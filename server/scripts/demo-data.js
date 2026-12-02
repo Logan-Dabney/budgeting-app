@@ -1,56 +1,65 @@
-// Fills the database with three months of made-up accounts and transactions,
+// Fills the database with six months of made-up accounts and transactions,
 // so the app can be tried before any real account is linked.
 // Usage: npm run demo   (then npm start). Remove with: npm run demo -- --clear
 import { loadConfig } from '../src/config.js';
 import { openDatabase, transaction } from '../src/db.js';
 import { categorizeAll } from '../src/categories.js';
 import { encrypt } from '../src/crypto.js';
+import { localToday, addDays, daysBetween } from '../src/dates.js';
+import { recordNetWorth } from '../src/networth.js';
 
 const config = loadConfig();
 const db = openDatabase(config.databasePath);
 
 if (process.argv.includes('--clear')) {
   db.prepare("DELETE FROM items WHERE item_id LIKE 'demo-%'").run();
+  db.prepare('DELETE FROM net_worth_snapshots').run();
+  db.prepare('DELETE FROM alerts').run();
   console.log('Demo data removed.');
   process.exit(0);
 }
 
-const today = new Date();
+const today = localToday(config.timezone);
+const [ty, tm] = today.split('-').map(Number);
 const ym = (offset) => {
-  const d = new Date(today.getFullYear(), today.getMonth() + offset, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const d = new Date(Date.UTC(ty, tm - 1 + offset, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 };
 const day = (month, d) => `${month}-${String(d).padStart(2, '0')}`;
 
-// [name, merchant, amount, plaid primary, plaid detailed, day of month]
+// [name, merchant, amount, plaid primary, plaid detailed, day of month, fixed amount?]
 const monthly = [
-  ['ACME CORP PAYROLL', null, -2600, 'INCOME', 'INCOME_WAGES', 1],
-  ['ACME CORP PAYROLL', null, -2600, 'INCOME', 'INCOME_WAGES', 15],
-  ['Maple Court Apartments', 'Maple Court', 1650, 'RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_RENT', 1],
-  ['XCEL ENERGY', 'Xcel Energy', 84, 'RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_GAS_AND_ELECTRICITY', 6],
-  ['COMCAST', 'Comcast', 70, 'RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_INTERNET_AND_CABLE', 9],
-  ['KING SOOPERS #12', 'King Soopers', 132, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES', 3],
-  ['KING SOOPERS #12', 'King Soopers', 98, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES', 11],
-  ['TRADER JOES', "Trader Joe's", 76, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES', 19],
-  ['KING SOOPERS #12', 'King Soopers', 115, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES', 25],
-  ['CHIPOTLE 1123', 'Chipotle', 14, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_FAST_FOOD', 4],
-  ['STARBUCKS', 'Starbucks', 7, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_COFFEE', 8],
-  ['SNOOZE EATERY', 'Snooze', 46, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_RESTAURANT', 13],
-  ['SUSHI DEN', 'Sushi Den', 92, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_RESTAURANT', 21],
-  ['STARBUCKS', 'Starbucks', 7, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_COFFEE', 22],
-  ['SHELL OIL', 'Shell', 48, 'TRANSPORTATION', 'TRANSPORTATION_GAS', 10],
-  ['SHELL OIL', 'Shell', 51, 'TRANSPORTATION', 'TRANSPORTATION_GAS', 24],
-  ['AMAZON.COM', 'Amazon', 63, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES', 12],
-  ['TARGET', 'Target', 41, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_SUPERSTORES', 17],
-  ['NETFLIX.COM', 'Netflix', 15.49, 'ENTERTAINMENT', 'ENTERTAINMENT_TV_AND_MOVIES', 5],
-  ['SPOTIFY', 'Spotify', 11.99, 'ENTERTAINMENT', 'ENTERTAINMENT_MUSIC_AND_AUDIO', 5],
-  ['PLANET FITNESS', 'Planet Fitness', 25, 'PERSONAL_CARE', 'PERSONAL_CARE_GYMS_AND_FITNESS_CENTERS', 2],
-  ['STATE FARM', 'State Farm', 118, 'GENERAL_SERVICES', 'GENERAL_SERVICES_INSURANCE', 14],
-  ['CHASE CARD PAYMENT', null, 600, 'LOAN_PAYMENTS', 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT', 20],
+  ['ACME CORP PAYROLL', null, -2600, 'INCOME', 'INCOME_WAGES', 1, true],
+  ['ACME CORP PAYROLL', null, -2600, 'INCOME', 'INCOME_WAGES', 15, true],
+  ['Maple Court Apartments', 'Maple Court', 1650, 'RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_RENT', 1, true],
+  ['XCEL ENERGY', 'Xcel Energy', 84, 'RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_GAS_AND_ELECTRICITY', 6, false],
+  ['COMCAST', 'Comcast', 70, 'RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_INTERNET_AND_CABLE', 9, true],
+  ['VERIZON WIRELESS', 'Verizon', 65, 'RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_TELEPHONE', 18, true],
+  ['KING SOOPERS #12', 'King Soopers', 132, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES', 3, false],
+  ['KING SOOPERS #12', 'King Soopers', 98, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES', 11, false],
+  ['TRADER JOES', "Trader Joe's", 76, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES', 19, false],
+  ['KING SOOPERS #12', 'King Soopers', 115, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES', 25, false],
+  ['CHIPOTLE 1123', 'Chipotle', 14, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_FAST_FOOD', 4, false],
+  ['STARBUCKS', 'Starbucks', 7, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_COFFEE', 8, false],
+  ['SNOOZE EATERY', 'Snooze', 46, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_RESTAURANT', 13, false],
+  ['SUSHI DEN', 'Sushi Den', 92, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_RESTAURANT', 21, false],
+  ['STARBUCKS', 'Starbucks', 7, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_COFFEE', 22, false],
+  ['SHELL OIL', 'Shell', 48, 'TRANSPORTATION', 'TRANSPORTATION_GAS', 10, false],
+  ['SHELL OIL', 'Shell', 51, 'TRANSPORTATION', 'TRANSPORTATION_GAS', 24, false],
+  ['AMAZON.COM', 'Amazon', 63, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES', 12, false],
+  ['TARGET', 'Target', 41, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_SUPERSTORES', 17, false],
+  ['NETFLIX.COM', 'Netflix', 15.49, 'ENTERTAINMENT', 'ENTERTAINMENT_TV_AND_MOVIES', 5, true],
+  ['SPOTIFY', 'Spotify', 11.99, 'ENTERTAINMENT', 'ENTERTAINMENT_MUSIC_AND_AUDIO', 7, true],
+  ['PLANET FITNESS', 'Planet Fitness', 25, 'PERSONAL_CARE', 'PERSONAL_CARE_GYMS_AND_FITNESS_CENTERS', 2, true],
+  ['STATE FARM', 'State Farm', 118, 'GENERAL_SERVICES', 'GENERAL_SERVICES_INSURANCE', 14, true],
+  ['CHASE CARD PAYMENT', null, 600, 'LOAN_PAYMENTS', 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT', 20, true],
 ];
 
+let n = 0;
 transaction(db, () => {
   db.prepare("DELETE FROM items WHERE item_id LIKE 'demo-%'").run();
+  db.prepare('DELETE FROM net_worth_snapshots').run();
+  db.prepare('DELETE FROM alerts').run();
   const item = db.prepare(`INSERT INTO items (item_id, access_token_enc, institution_name, kind, last_synced_at)
     VALUES (?, ?, ?, ?, datetime('now'))`);
   item.run('demo-bank', encrypt('demo', config.encryptionKey), 'Demo Bank', 'bank');
@@ -69,29 +78,55 @@ transaction(db, () => {
 
   const txn = db.prepare(`INSERT INTO transactions (transaction_id, account_id, date, name, merchant_name, amount,
     iso_currency_code, plaid_category_primary, plaid_category_detailed) VALUES (?, ?, ?, ?, ?, ?, 'USD', ?, ?)`);
-  let n = 0;
-  for (const offset of [-3, -2, -1, 0]) {
+  const add = (date, name, merchant, amount, primary, detailed, account = 'demo-checking') =>
+    txn.run(`demo-${++n}`, account, date, name, merchant, amount, primary, detailed);
+
+  for (let offset = -6; offset <= 0; offset++) {
     const month = ym(offset);
-    const lastDay = offset === 0 ? today.getDate() : 28;
-    for (const [name, merchant, amount, primary, detailed, d] of monthly) {
-      if (d > lastDay) continue;
-      // Wiggle amounts a bit so months differ.
-      const wiggle = amount > 0 && amount < 200 ? Math.round(amount * (0.85 + ((n * 37) % 30) / 100) * 100) / 100 : amount;
-      const account = name.includes('CHASE') ? 'demo-checking' : amount < 0 ? 'demo-checking' : (n % 3 === 0 ? 'demo-credit' : 'demo-checking');
-      txn.run(`demo-${++n}`, account, day(month, d), name, merchant, wiggle, primary, detailed);
+    for (const [name, merchant, amount, primary, detailed, d, fixed] of monthly) {
+      const date = day(month, d);
+      if (date > today) continue;
+      let value = amount;
+      if (!fixed) value = Math.round(amount * (0.85 + ((n * 37) % 30) / 100) * 100) / 100;
+      // Netflix raised its price two months ago.
+      if (merchant === 'Netflix' && offset >= -1) value = 17.99;
+      const account = amount < 0 || fixed ? 'demo-checking' : (n % 3 === 0 ? 'demo-credit' : 'demo-checking');
+      add(date, name, merchant, value, primary, detailed, account);
     }
   }
+  // A yearly subscription renewing soon.
+  for (const offset of [-24, -12]) {
+    add(day(ym(offset + 1), 9), 'AMAZON PRIME', 'Amazon Prime', 139, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES');
+  }
+  // Something out of the ordinary in the last few days, to show alerts and the digest.
+  add(addDays(today, -1), 'BEST BUY 0042', 'Best Buy', 329.99, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_ELECTRONICS', 'demo-credit');
 
-  const budgets = { Housing: 1650, Utilities: 160, Groceries: 400, 'Dining Out': 120, Transportation: 120,
+  const budgets = { Housing: 1650, Utilities: 220, Groceries: 400, 'Dining Out': 120, Transportation: 120,
     Shopping: 100, Health: 30, Entertainment: 30, 'Bills & Services': 120 };
   const setBudget = db.prepare('UPDATE categories SET monthly_budget = ? WHERE name = ? AND monthly_budget = 0');
   for (const [name, amount] of Object.entries(budgets)) setBudget.run(amount, name);
   if (!db.prepare("SELECT 1 FROM goals WHERE name = 'Japan trip'").get()) {
-    const d = new Date(today.getFullYear(), today.getMonth() + 8, 1).toISOString().slice(0, 10);
+    const d = day(ym(8), 1);
     db.prepare("INSERT INTO goals (name, target_amount, saved_amount, target_date) VALUES ('Japan trip', 4000, 800, ?)").run(d);
   }
+  db.prepare("UPDATE goals SET saved_amount = 2500 WHERE is_emergency_fund = 1 AND saved_amount = 0").run();
   categorizeAll(db);
+
+  // Six months of net worth history, trending up with some wobble.
+  const end = recordNetWorth(db, today);
+  const days = 182;
+  const ins = db.prepare(`INSERT OR REPLACE INTO net_worth_snapshots (date, cash, investments, other_assets, liabilities, net_worth)
+    VALUES (?, ?, ?, 0, ?, ?)`);
+  for (let i = days; i >= 1; i--) {
+    const date = addDays(today, -i);
+    const f = i / days;
+    const wobble = Math.sin(i / 9) * 180 + Math.sin(i / 3.3) * 60;
+    const cash = Math.round((end.cash - 3100 * f + Math.sin(i / 15) * 900) * 100) / 100;
+    const investments = Math.round((end.investments - 1500 * f + wobble) * 100) / 100;
+    const liabilities = Math.round((350 + Math.abs(Math.sin(i / 11)) * 500) * 100) / 100;
+    ins.run(date, cash, investments, liabilities, Math.round((cash + investments - liabilities) * 100) / 100);
+  }
+  if (daysBetween(addDays(today, -days), today) !== days) throw new Error('date math');
 });
 
-console.log(`Demo data added: ${n_count()} transactions. Start the server with npm start.`);
-function n_count() { return db.prepare("SELECT COUNT(*) AS n FROM transactions WHERE transaction_id LIKE 'demo-%'").get().n; }
+console.log(`Demo data added: ${n} transactions. Start the server with npm start.`);

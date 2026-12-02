@@ -56,6 +56,35 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL
 );
 
+-- One row per day: what you own minus what you owe.
+CREATE TABLE IF NOT EXISTS net_worth_snapshots (
+  date TEXT PRIMARY KEY,          -- 'YYYY-MM-DD'
+  cash REAL NOT NULL,
+  investments REAL NOT NULL,
+  other_assets REAL NOT NULL,
+  liabilities REAL NOT NULL,
+  net_worth REAL NOT NULL
+);
+
+-- Alerts shown in the app (and pushed to the phone). key stops duplicates.
+CREATE TABLE IF NOT EXISTS alerts (
+  id INTEGER PRIMARY KEY,
+  key TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL,             -- 'budget' | 'large' | 'price' | 'digest'
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  data TEXT,                      -- JSON, e.g. the full weekly digest
+  url TEXT,                       -- where tapping it goes in the app
+  read INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint TEXT PRIMARY KEY,
+  subscription TEXT NOT NULL,     -- JSON from PushManager.subscribe()
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS items (
   item_id TEXT PRIMARY KEY,
   access_token_enc TEXT NOT NULL,

@@ -6,9 +6,15 @@ import { describePlaidError } from './plaid.js';
 import { categorizeAll, rulePatternFor } from './categories.js';
 import {
   monthSummary, suggestAllocations, applyAllocations, undoAllocations,
-  getSettings, saveSettings, currentMonth, monthBounds,
+  getSettings, saveSettings, monthBounds,
 } from './budget.js';
 import { existsSync } from 'node:fs';
+import { localToday, addDays } from './dates.js';
+import { loadRecurring } from './recurring.js';
+import { cashForecast } from './forecast.js';
+import { netWorthHistory } from './networth.js';
+import { weeklyDigest, checkAlerts } from './alerts.js';
+import { afterSync } from './jobs.js';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 
@@ -24,7 +30,10 @@ function sameSecret(a, b) {
   return timingSafeEqual(ha, hb);
 }
 
-export function createApp({ db, plaid, config }) {
+export function createApp({ db, plaid, config, notifier = null, pushPublicKey = null, now = () => new Date() }) {
+  const timezone = config.timezone || 'America/Denver';
+  const today = () => localToday(timezone, now());
+  const runAfterSync = () => afterSync({ db, config: { ...config, timezone }, notifier, now });
   const app = express();
   app.use(express.json());
 
@@ -91,11 +100,14 @@ export function createApp({ db, plaid, config }) {
         institution?.institution_id ?? null, institution?.name ?? null, kind);
     const item = db.prepare('SELECT * FROM items WHERE item_id = ?').get(data.item_id);
     const sync = await syncItem(db, plaid, config.encryptionKey, item);
+    await runAfterSync();
     res.json({ item_id: data.item_id, sync });
   }));
 
   app.post('/api/sync', wrap(async (req, res) => {
-    res.json(await syncAll(db, plaid, config.encryptionKey));
+    const result = await syncAll(db, plaid, config.encryptionKey);
+    await runAfterSync();
+    res.json(result);
   }));
 
   app.get('/api/items', (req, res) => {
@@ -232,7 +244,7 @@ export function createApp({ db, plaid, config }) {
   // ---- Budgets, goals and month-end ------------------------------------------
 
   const monthParam = (req) => {
-    const month = req.query.month || req.params.month || currentMonth();
+    const month = req.query.month || req.params.month || today().slice(0, 7);
     monthBounds(month);
     return month;
   };
@@ -268,8 +280,23 @@ export function createApp({ db, plaid, config }) {
     res.json({ undone: true });
   }));
 
+  // Each goal with how much it needs per month to hit its date.
   app.get('/api/goals', (req, res) => {
-    res.json(db.prepare('SELECT * FROM goals ORDER BY is_emergency_fund DESC, target_date IS NULL, target_date, id').all());
+    const goals = db.prepare('SELECT * FROM goals ORDER BY is_emergency_fund DESC, target_date IS NULL, target_date, id').all();
+    const month = today().slice(0, 7);
+    const [y1, m1] = month.split('-').map(Number);
+    res.json(goals.map((g) => {
+      const gap = g.target_amount ? Math.max(0, g.target_amount - g.saved_amount) : null;
+      let monthsLeft = null, monthly = null;
+      if (gap && g.target_date) {
+        const [y2, m2] = g.target_date.split('-').map(Number);
+        monthsLeft = Math.max(1, (y2 - y1) * 12 + (m2 - m1));
+        monthly = Math.ceil(gap / monthsLeft);
+      }
+      const contributed = db.prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM allocations WHERE type = 'goal' AND target_id = ?").get(g.id).s;
+      return { ...g, remaining: gap, months_left: monthsLeft, monthly_needed: monthly, from_month_end: contributed,
+        done: g.target_amount ? g.saved_amount >= g.target_amount : false };
+    }));
   });
 
   app.post('/api/goals', wrap(async (req, res) => {
@@ -295,6 +322,71 @@ export function createApp({ db, plaid, config }) {
     if (goal?.is_emergency_fund) return res.status(400).json({ error: 'The emergency fund cannot be deleted' });
     db.prepare('DELETE FROM goals WHERE id = ?').run(Number(req.params.id));
     res.json({ deleted: Number(req.params.id) });
+  }));
+
+  // ---- Insights ---------------------------------------------------------------
+
+  app.get('/api/recurring', (req, res) => {
+    const { bills, income } = loadRecurring(db, today());
+    const strip = ({ transaction_ids, ...rest }) => rest;
+    res.json({
+      bills: bills.map(strip),
+      income: income.map(strip),
+      monthly_total: Math.round(bills.reduce((s, b) => s + b.monthly_cost, 0) * 100) / 100,
+    });
+  });
+
+  app.get('/api/forecast', (req, res) => res.json(cashForecast(db, today())));
+
+  app.get('/api/net-worth', (req, res) => {
+    const days = Math.min(Number(req.query.days) || 180, 3650);
+    res.json(netWorthHistory(db, addDays(today(), -days)));
+  });
+
+  app.get('/api/digest', (req, res) => res.json(weeklyDigest(db, req.query.date || today())));
+
+  // ---- Alerts and push ----------------------------------------------------------
+
+  app.get('/api/alerts', (req, res) => {
+    const limit = Math.min(Number(req.query.limit) || 50, 200);
+    const rows = db.prepare('SELECT * FROM alerts ORDER BY id DESC LIMIT ?').all(limit)
+      .map((a) => ({ ...a, data: a.data ? JSON.parse(a.data) : null, read: Boolean(a.read) }));
+    const unread = db.prepare('SELECT COUNT(*) AS n FROM alerts WHERE read = 0').get().n;
+    res.json({ unread, alerts: rows });
+  });
+
+  app.post('/api/alerts/read', (req, res) => {
+    db.prepare('UPDATE alerts SET read = 1 WHERE read = 0').run();
+    res.json({ ok: true });
+  });
+
+  // Re-check alerts now (they also run after every sync).
+  app.post('/api/alerts/check', wrap(async (req, res) => {
+    const created = checkAlerts(db, today());
+    await notifier?.send(created);
+    res.json({ created: created.length });
+  }));
+
+  app.get('/api/push/key', (req, res) => res.json({ publicKey: pushPublicKey }));
+
+  app.post('/api/push/subscribe', (req, res) => {
+    const sub = req.body?.subscription;
+    if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
+      return res.status(400).json({ error: 'A push subscription is required' });
+    }
+    db.prepare(`INSERT INTO push_subscriptions (endpoint, subscription) VALUES (?, ?)
+      ON CONFLICT(endpoint) DO UPDATE SET subscription = excluded.subscription`).run(sub.endpoint, JSON.stringify(sub));
+    res.json({ subscribed: true });
+  });
+
+  app.post('/api/push/unsubscribe', (req, res) => {
+    if (req.body?.endpoint) db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(req.body.endpoint);
+    res.json({ subscribed: false });
+  });
+
+  app.post('/api/push/test', wrap(async (req, res) => {
+    const result = await notifier?.send([{ kind: 'test', title: 'Notifications are on', body: "You'll hear from Budget here.", url: '#/insights' }]);
+    res.json(result ?? { sent: 0 });
   }));
 
   app.get('/api/settings', (req, res) => res.json(getSettings(db)));

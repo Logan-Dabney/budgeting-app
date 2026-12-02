@@ -26,5 +26,10 @@ export function loadConfig() {
     databasePath: process.env.DATABASE_PATH || './data/budget.db',
     autoSyncHours: Number(process.env.AUTO_SYNC_HOURS || 6),
     corsOrigin: process.env.CORS_ORIGIN || '',
+    // "Today", month boundaries and the Sunday digest use this time zone.
+    timezone: process.env.TIMEZONE || 'America/Denver',
+    vapidPublicKey: process.env.VAPID_PUBLIC_KEY || '',
+    vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || '',
+    vapidSubject: process.env.VAPID_SUBJECT || 'mailto:budget-app@example.com',
   };
 }

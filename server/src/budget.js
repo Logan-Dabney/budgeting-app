@@ -20,21 +20,29 @@ export function currentMonth(now = new Date()) {
 
 const round = (n) => Math.round(n * 100) / 100;
 
+export const SETTING_DEFAULTS = {
+  emergencyFundMonths: 3,
+  investShare: 0.5, // share of the final remainder suggested for investing
+  emergencyFundShare: 0.5, // max share of leftover for the emergency fund
+  budgetAlertPercent: 90, // alert when a category reaches this % of its budget
+  largeChargeAmount: 200, // alert on any single charge this big or bigger
+  digestEnabled: true, // weekly Sunday digest
+  digestHour: 18, // hour of day (owner's time zone) the digest goes out
+};
+
 export function getSettings(db) {
   const rows = db.prepare('SELECT key, value FROM settings').all();
   const s = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)]));
-  return {
-    emergencyFundMonths: s.emergencyFundMonths ?? 3,
-    investShare: s.investShare ?? 0.5, // share of the final remainder suggested for investing
-    emergencyFundShare: s.emergencyFundShare ?? 0.5, // max share of leftover for the emergency fund
-  };
+  return Object.fromEntries(Object.entries(SETTING_DEFAULTS).map(([k, v]) => [k, s[k] ?? v]));
 }
 
 export function saveSettings(db, values) {
-  const allowed = ['emergencyFundMonths', 'investShare', 'emergencyFundShare'];
   const stmt = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
-  for (const key of allowed) {
-    if (values[key] !== undefined) stmt.run(key, JSON.stringify(Number(values[key])));
+  for (const [key, def] of Object.entries(SETTING_DEFAULTS)) {
+    if (values[key] === undefined) continue;
+    const value = typeof def === 'boolean' ? Boolean(values[key]) : Number(values[key]);
+    if (typeof value === 'number' && !Number.isFinite(value)) continue;
+    stmt.run(key, JSON.stringify(value));
   }
   return getSettings(db);
 }

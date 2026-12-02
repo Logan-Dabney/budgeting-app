@@ -1,0 +1,214 @@
+// Alerts (category near its limit, large charges, price increases), the
+// weekly digest, and sending them as push notifications to the phone.
+import { addDays, weekStart } from './dates.js';
+import { monthSummary, getSettings } from './budget.js';
+import { loadRecurring, merchantKey } from './recurring.js';
+
+const money = (n) => `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
+const round2 = (n) => Math.round(n * 100) / 100;
+const daysInMonth = (month) => {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+};
+
+// Insert alerts we haven't raised before; returns only the new ones.
+function addAlerts(db, candidates) {
+  const ins = db.prepare('INSERT OR IGNORE INTO alerts (key, kind, title, body, data, url) VALUES (?, ?, ?, ?, ?, ?)');
+  const created = [];
+  for (const a of candidates) {
+    const r = ins.run(a.key, a.kind, a.title, a.body, a.data ? JSON.stringify(a.data) : null, a.url ?? null);
+    if (r.changes) created.push({ id: Number(r.lastInsertRowid), ...a });
+  }
+  return created;
+}
+
+export function checkAlerts(db, today, { recurring } = {}) {
+  const settings = getSettings(db);
+  const month = today.slice(0, 7);
+  const candidates = [];
+
+  const { bills } = recurring ?? loadRecurring(db, today);
+  const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
+
+  // Categories near or over their budget this month. Categories that only hold
+  // a fixed bill so far (rent on the 1st) aren't worth an alert.
+  const summary = monthSummary(db, month);
+  const monthTxns = db.prepare('SELECT transaction_id, category_id FROM transactions WHERE date BETWEEN ? AND ?')
+    .all(`${month}-01`, `${month}-31`);
+  const daysLeft = daysInMonth(month) - Number(today.slice(8));
+  const threshold = settings.budgetAlertPercent / 100;
+  for (const c of summary.categories) {
+    if (c.kind !== 'expense' || c.budget <= 0) continue;
+    const pct = c.spent / c.budget;
+    const level = pct > 1.001 ? 'over' : pct >= threshold ? 'near' : null;
+    if (!level) continue;
+    if (monthTxns.filter((t) => t.category_id === c.id).every((t) => billTxnIds.has(t.transaction_id))) continue;
+    candidates.push({
+      key: `budget:${month}:${c.id}:${level}`,
+      kind: 'budget',
+      title: level === 'over' ? `${c.name} is over budget` : `${c.name} is at ${Math.round(pct * 100)}% of its budget`,
+      body: `${money(c.spent)} of ${money0(c.budget)} spent, ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left this month.`,
+      url: `#/activity?category_id=${c.id}&month=${month}`,
+    });
+  }
+
+  // Large charges in the last 3 days (older ones were already seen, or came in with the first sync).
+  const large = db.prepare(`
+    SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+    WHERE t.amount >= ? AND t.date >= ? AND COALESCE(c.kind, 'expense') != 'transfer'`)
+    .all(settings.largeChargeAmount, addDays(today, -3));
+  for (const t of large) {
+    if (billTxnIds.has(t.transaction_id)) continue; // expected bills like rent
+    candidates.push({
+      key: `large:${t.transaction_id}`,
+      kind: 'large',
+      title: `Large charge: ${money(t.amount)}`,
+      body: `${t.merchant_name || t.name}${t.category ? ` · ${t.category}` : ''}${t.pending ? ' · pending' : ''}`,
+      url: `#/activity?month=${t.date.slice(0, 7)}`,
+    });
+  }
+
+  // A subscription or bill that just went up.
+  for (const b of bills) {
+    if (!b.price_change || b.price_change.on < addDays(today, -7)) continue;
+    candidates.push({
+      key: `price:${b.key}:${b.price_change.on}`,
+      kind: 'price',
+      title: `${b.name} went up`,
+      body: `${money(b.price_change.from)} → ${money(b.price_change.to)} (${b.cadence_label.toLowerCase()}).`,
+      url: '#/insights',
+    });
+  }
+
+  return addAlerts(db, candidates);
+}
+
+// ---- Weekly digest -----------------------------------------------------------
+
+export function weeklyDigest(db, today, { recurring } = {}) {
+  const from = weekStart(today);
+  const to = addDays(from, 6);
+  const month = today.slice(0, 7);
+  const expenseRows = (a, b) => db.prepare(`
+    SELECT t.*, c.name AS category FROM transactions t JOIN categories c ON c.id = t.category_id
+    WHERE c.kind = 'expense' AND t.date BETWEEN ? AND ?`).all(a, b);
+
+  const week = expenseRows(from, to);
+  const spent = week.reduce((s, t) => s + t.amount, 0);
+
+  // Typical week: the median of the (up to) 8 weeks before this one, so a
+  // rent week doesn't make every other week look cheap.
+  const firstDate = db.prepare('SELECT MIN(date) AS d FROM transactions').get().d;
+  const weekTotals = [];
+  for (let i = 1; i <= 8; i++) {
+    const ws = addDays(from, -7 * i);
+    if (!firstDate || addDays(ws, 6) < firstDate) break;
+    weekTotals.push(expenseRows(ws, addDays(ws, 6)).reduce((s, t) => s + t.amount, 0));
+  }
+  const sorted = [...weekTotals].sort((a, b) => a - b);
+  const typicalWeek = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+
+  const byCat = new Map();
+  for (const t of week) byCat.set(t.category, (byCat.get(t.category) || 0) + t.amount);
+  const topCategories = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3)
+    .map(([name, amount]) => ({ name, amount: round2(amount) }));
+
+  // Month so far against budget, and categories spending faster than the month is passing.
+  const summary = monthSummary(db, month);
+  const dayOfMonth = Number(today.slice(8));
+  const monthShare = dayOfMonth / daysInMonth(month);
+  const aheadOfPace = summary.categories
+    .filter((c) => c.kind === 'expense' && c.budget > 0 && c.spent / c.budget > monthShare + 0.15)
+    .map((c) => ({ name: c.name, spent: c.spent, budget: c.budget, percent: Math.round((c.spent / c.budget) * 100) }));
+
+  // Unusual: much bigger than you normally pay that merchant, or a big first-time charge.
+  const history = expenseRows(addDays(from, -180), addDays(from, -1));
+  const typicalBy = new Map();
+  for (const t of history) {
+    const k = merchantKey(t);
+    if (!typicalBy.has(k)) typicalBy.set(k, []);
+    typicalBy.get(k).push(t.amount);
+  }
+  const unusual = [];
+  for (const t of week) {
+    const past = typicalBy.get(merchantKey(t));
+    const med = past ? [...past].sort((a, b) => a - b)[Math.floor(past.length / 2)] : null;
+    if (med && t.amount > Math.max(50, med * 2)) {
+      unusual.push({ name: t.merchant_name || t.name, amount: t.amount, date: t.date, reason: `about ${Math.round(t.amount / med)}× your usual ${money0(med)}` });
+    } else if (!past && t.amount >= 100) {
+      unusual.push({ name: t.merchant_name || t.name, amount: t.amount, date: t.date, reason: 'first time here' });
+    }
+  }
+
+  const { bills } = recurring ?? loadRecurring(db, today);
+  const upcoming = bills.filter((b) => b.next_date > today && b.next_date <= addDays(today, 7))
+    .map((b) => ({ name: b.name, amount: b.amount, date: b.next_date }));
+  const priceIncreases = bills.filter((b) => b.price_change && b.price_change.on >= addDays(from, -7))
+    .map((b) => ({ name: b.name, ...b.price_change }));
+
+  const left = summary.budgeted - summary.spent;
+  const diff = spent - typicalWeek;
+  const compare = typicalWeek > 0 && Math.abs(diff) >= typicalWeek * 0.1
+    ? `${money0(diff)} ${diff > 0 ? 'more' : 'less'} than a typical week`
+    : 'about a typical week';
+
+  return {
+    week: { from, to },
+    spent: round2(spent),
+    typical_week: round2(typicalWeek),
+    compare,
+    top_categories: topCategories,
+    month: { month, spent: summary.spent, budgeted: summary.budgeted, left: round2(left), days_left: daysInMonth(month) - dayOfMonth },
+    ahead_of_pace: aheadOfPace,
+    unusual,
+    upcoming_bills: upcoming,
+    price_increases: priceIncreases,
+    headline: `You spent ${money0(spent)} this week, ${compare}. ${left >= 0 ? `${money0(left)} left` : `${money0(left)} over`} in this month's budget.`,
+  };
+}
+
+export function createDigestAlert(db, today) {
+  const digest = weeklyDigest(db, today);
+  const extras = [];
+  if (digest.unusual.length) extras.push(`${digest.unusual.length} unusual ${digest.unusual.length === 1 ? 'charge' : 'charges'}`);
+  if (digest.upcoming_bills.length) extras.push(`${digest.upcoming_bills.length} ${digest.upcoming_bills.length === 1 ? 'bill' : 'bills'} due this week`);
+  return addAlerts(db, [{
+    key: `digest:${digest.week.from}`,
+    kind: 'digest',
+    title: 'Your week in money',
+    body: digest.headline + (extras.length ? ` ${extras.join(', ')}.` : ''),
+    data: digest,
+    url: '#/insights',
+  }]);
+}
+
+// ---- Push --------------------------------------------------------------------
+
+export function createNotifier(db, webpush) {
+  return {
+    async send(alerts) {
+      if (!alerts.length || !webpush) return { sent: 0 };
+      const subs = db.prepare('SELECT * FROM push_subscriptions').all();
+      let sent = 0;
+      for (const sub of subs) {
+        for (const a of alerts) {
+          try {
+            await webpush.sendNotification(JSON.parse(sub.subscription), JSON.stringify({
+              title: a.title, body: a.body, url: a.url || '/', tag: a.kind === 'budget' ? a.key : undefined,
+            }), { TTL: 60 * 60 * 24 });
+            sent++;
+          } catch (err) {
+            // The phone unsubscribed or the app was removed from the home screen.
+            if (err.statusCode === 404 || err.statusCode === 410) {
+              db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(sub.endpoint);
+              break;
+            }
+            console.error('Push failed:', err.statusCode || err.message);
+          }
+        }
+      }
+      return { sent };
+    },
+  };
+}
