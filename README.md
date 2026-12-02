@@ -79,14 +79,90 @@ Remove the demo data later with `npm run demo -- --clear`.
    (free for a limited number of accounts for personal use; check the dashboard
    for current terms), then set `PLAID_ENV=production` and the production secret.
 3. Banks that sign you in on their own site (Chase, Capital One and others) need
-   `PLAID_REDIRECT_URI` set to your app's address, e.g. `https://your-app.fly.dev/`,
+   `PLAID_REDIRECT_URI` set to your app's address, e.g. `https://nas.your-tailnet.ts.net/`
+   or `https://your-app.fly.dev/`,
    and the same address added in the Plaid dashboard under Allowed redirect URIs.
 
 ## Put it on your phone
 
-The server has to be reachable from your phone over HTTPS. The included
-`Dockerfile` and `fly.toml` deploy it to Fly.io (a few dollars a month for one
-small machine plus a 1 GB volume; check fly.io pricing):
+The server has to be reachable from your phone over HTTPS, which iPhone needs to
+install the app and send notifications. Run it on an always-on Windows machine
+(free, private) or on Fly.io (hosted, a few dollars a month).
+
+### On your own Windows machine, with Tailscale
+
+[Tailscale](https://tailscale.com) (free for personal use) connects your phone to
+the machine privately and gives the app a real HTTPS address. Only your own devices
+can reach it. Run these in PowerShell **as administrator** on that machine.
+
+1. Install Node.js, Git and Tailscale, then open a new PowerShell window and sign
+   in to Tailscale from its tray icon:
+   ```powershell
+   winget install OpenJS.NodeJS.LTS Git.Git Tailscale.Tailscale
+   ```
+2. Get the code and build it:
+   ```powershell
+   git clone https://github.com/Logan-Dabney/budgeting-app C:\repos\budgeting-app
+   cd C:\repos\budgeting-app\server; npm ci; cd ..\web; npm ci; npm run build
+   ```
+3. Create `server\.env`. Don't copy it through git. Making a new one is fine
+   as long as no real accounts are linked yet:
+   ```powershell
+   cd C:\repos\budgeting-app\server; Copy-Item .env.example .env; npm run gen-key; notepad .env
+   ```
+   Paste the printed key after `ENCRYPTION_KEY=`, set a long `APP_PASSCODE`, add
+   your Plaid client ID and secret, and save.
+4. Start it at every boot, even when nobody is signed in:
+   ```powershell
+   $a = New-ScheduledTaskAction -Execute "C:\Program Files\nodejs\node.exe" -Argument "src\index.js" -WorkingDirectory "C:\repos\budgeting-app\server"
+   $s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+   Register-ScheduledTask -TaskName "Budget server" -Action $a -Trigger (New-ScheduledTaskTrigger -AtStartup) -Settings $s -User SYSTEM -RunLevel Highest
+   Start-ScheduledTask "Budget server"
+   ```
+5. Check it's running. This should print `200`:
+   ```powershell
+   (Invoke-WebRequest http://localhost:8787 -UseBasicParsing).StatusCode
+   ```
+6. Give it an HTTPS address. If it asks you to enable HTTPS certificates, follow
+   the link and run it again. `tailscale serve status` shows the address, e.g.
+   `https://nas.your-tailnet.ts.net`:
+   ```powershell
+   tailscale serve --bg 8787
+   ```
+   If something else on the machine already uses port 443 (for example Nginx
+   Proxy Manager) and that page opens instead, serve the app on its own port and
+   add `:8443` to the address:
+   ```powershell
+   tailscale serve reset; tailscale serve --bg --https=8443 8787
+   ```
+7. On your iPhone, install the Tailscale app and sign in with the same account.
+   Tailscale must be connected whenever you use the budget app.
+
+**Restart after changing `.env`** (the server reads it only at start):
+
+```powershell
+Stop-ScheduledTask "Budget server"; Start-Sleep 2; Start-ScheduledTask "Budget server"
+```
+
+**If it isn't working:** if the `200` check says "Unable to connect", the server
+isn't running. Run it by hand to see the error, e.g. a missing `.env` value:
+
+```powershell
+cd C:\repos\budgeting-app\server; node src\index.js
+```
+
+**Update to a new version:**
+
+```powershell
+cd C:\repos\budgeting-app; git pull; cd server; npm ci; cd ..\web; npm ci; npm run build
+```
+
+Then restart it as above.
+
+### On Fly.io
+
+The included `Dockerfile` and `fly.toml` deploy it to Fly.io (a few dollars a
+month for one small machine plus a 1 GB volume; check fly.io pricing):
 
 ```sh
 fly launch --no-deploy --copy-config   # pick a unique app name
@@ -95,8 +171,11 @@ fly secrets set PLAID_CLIENT_ID=... PLAID_SECRET=... APP_PASSCODE=... ENCRYPTION
 fly deploy
 ```
 
-Then on your iPhone open the app's address in Safari, tap Share, then
-**Add to Home Screen**. It opens full screen with its own icon.
+### Add it to your Home Screen
+
+On your iPhone open the app's address in Safari, enter your passcode, tap Share,
+then **Add to Home Screen**. It opens full screen with its own icon. Turn on
+notifications from the app's Settings.
 
 Keep `ENCRYPTION_KEY` safe: without it the saved Plaid connections can't be read
 and you'd have to link your accounts again.
