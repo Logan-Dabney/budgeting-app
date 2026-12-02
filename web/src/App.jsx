@@ -48,15 +48,15 @@ export default function App() {
   const screens = {
     budget: <Budget navigate={navigate} />,
     activity: <Activity params={route.params} navigate={navigate} />,
-    insights: <Insights />,
-    'month-end': <MonthEnd />,
+    insights: <Insights params={route.params} navigate={navigate} />,
+    'month-end': <MonthEnd navigate={navigate} />,
     accounts: <Accounts />,
     settings: <Settings onSignOut={signOut} />,
   };
 
   return (
     <div className="app">
-      <main className="screen" key={route.tab}>{screens[route.tab]}</main>
+      <main className="screen" key={`${route.tab}-${route.params.get('view') || ''}`}>{screens[route.tab]}</main>
       <nav className="tabbar" aria-label="Sections">
         {TABS.map((t) => (
           <button key={t.id} className={route.tab === t.id ? 'tab active' : 'tab'} onClick={() => navigate(t.id)}

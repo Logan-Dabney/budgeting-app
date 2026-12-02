@@ -1,5 +1,6 @@
 // Monthly budget summaries and the "where should my leftover money go" suggestions.
 import { transaction } from './db.js';
+import { listDebts, focusDebt } from './debt.js';
 
 export function monthBounds(month) {
   if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('month must look like YYYY-MM');
@@ -19,6 +20,7 @@ export function currentMonth(now = new Date()) {
 }
 
 const round = (n) => Math.round(n * 100) / 100;
+const money0 = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
 
 export const SETTING_DEFAULTS = {
   emergencyFundMonths: 3,
@@ -28,7 +30,13 @@ export const SETTING_DEFAULTS = {
   largeChargeAmount: 200, // alert on any single charge this big or bigger
   digestEnabled: true, // weekly Sunday digest
   digestHour: 18, // hour of day (owner's time zone) the digest goes out
+  debtStrategy: 'avalanche', // 'avalanche' (highest rate first) or 'snowball' (smallest balance first)
+  debtExtra: 0, // extra per month on top of minimums, for the payoff plan
+  debtShare: 0.5, // max share of leftover (after the emergency fund) suggested for debt
+  debtMinRate: 5, // month end only suggests extra payments on debts at or above this APR (%)
 };
+
+const SETTING_CHOICES = { debtStrategy: ['avalanche', 'snowball'] };
 
 export function getSettings(db) {
   const rows = db.prepare('SELECT key, value FROM settings').all();
@@ -40,6 +48,10 @@ export function saveSettings(db, values) {
   const stmt = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   for (const [key, def] of Object.entries(SETTING_DEFAULTS)) {
     if (values[key] === undefined) continue;
+    if (typeof def === 'string') {
+      if (SETTING_CHOICES[key]?.includes(values[key])) stmt.run(key, JSON.stringify(values[key]));
+      continue;
+    }
     const value = typeof def === 'boolean' ? Boolean(values[key]) : Number(values[key]);
     if (typeof value === 'number' && !Number.isFinite(value)) continue;
     stmt.run(key, JSON.stringify(value));
@@ -98,8 +110,10 @@ function monthsUntil(month, date) {
  * Suggest where a month's leftover money should go. Order of priority:
  *  1. Raise next month's budget for categories you keep overspending.
  *  2. Build the emergency fund (up to emergencyFundShare of the leftover).
- *  3. Stay on pace for goals with a target date, soonest first.
- *  4. Split the rest between investing and savings.
+ *  3. Pay extra on debt at debtMinRate APR or more (up to debtShare of what's left),
+ *     aimed at the debt your payoff plan (avalanche or snowball) works on first.
+ *  4. Stay on pace for goals with a target date, soonest first.
+ *  5. Split the rest between investing and savings.
  * Nothing moves money: these are suggestions you accept or edit.
  */
 export function suggestAllocations(db, month) {
@@ -166,7 +180,20 @@ export function suggestAllocations(db, month) {
     }
   }
 
-  // 3. Goals with a deadline: what it takes each month to get there on time.
+  // 3. Debt with a meaningful interest rate.
+  const debts = listDebts(db).filter((d) => (d.interest_rate ?? 0) >= settings.debtMinRate);
+  const focus = focusDebt(debts, settings.debtStrategy);
+  if (focus && remaining > 0) {
+    const amount = take(Math.min(Math.ceil(focus.balance), remaining * settings.debtShare));
+    if (amount > 0) {
+      const why = settings.debtStrategy === 'snowball'
+        ? `Smallest balance (${money0(focus.balance)} owed), so it's gone soonest and its minimum frees up.`
+        : `Highest interest rate (${focus.interest_rate}% APR, ${money0(focus.balance)} owed), so each dollar saves the most interest.`;
+      suggestions.push({ type: 'debt', target_id: focus.account_id, label: `Pay down ${focus.name}`, amount, reason: why });
+    }
+  }
+
+  // 4. Goals with a deadline: what it takes each month to get there on time.
   const goals = db.prepare(`
     SELECT * FROM goals WHERE is_emergency_fund = 0 AND target_amount > saved_amount
     ORDER BY target_date IS NULL, target_date`).all();
@@ -186,7 +213,7 @@ export function suggestAllocations(db, month) {
   // Open-ended goals (no date) share in the remainder with savings.
   const openGoal = goals.find((g) => !g.target_date);
 
-  // 4. The rest.
+  // 5. The rest.
   if (remaining > 0) {
     const invest = Math.floor(remaining * settings.investShare);
     const rest = remaining - invest;
@@ -210,7 +237,7 @@ export function suggestAllocations(db, month) {
 // Record what you decided. Goals get credited and raised budgets land on next month.
 export function applyAllocations(db, month, allocations) {
   monthBounds(month);
-  const valid = ['goal', 'raise_budget', 'invest', 'savings'];
+  const valid = ['goal', 'raise_budget', 'debt', 'invest', 'savings'];
   for (const a of allocations) {
     if (!valid.includes(a.type)) throw new Error(`Unknown allocation type ${a.type}`);
     if (!(Number(a.amount) > 0)) throw new Error('Each amount must be more than 0');

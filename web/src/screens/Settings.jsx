@@ -41,18 +41,7 @@ export default function Settings({ onSignOut }) {
         </ul>
       </section>
 
-      <section className="card">
-        <h2>Your rules</h2>
-        {rules.data?.length === 0 && <p className="muted small">When you change a transaction's category and choose “Always put it here”, a rule shows up here.</p>}
-        <ul className="list tight">
-          {rules.data?.map((r) => (
-            <li key={r.id} className="acct">
-              <div><span>“{r.pattern}”</span><span className="muted small">→ {r.category}</span></div>
-              <button className="link danger" onClick={() => run(async () => { await api(`/rules/${r.id}`, { method: 'DELETE' }); await rules.reload(); })}>Remove</button>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <RulesCard rules={rules} categories={cats.data} />
 
       {settings.data && <Preferences value={settings.data} onSave={(body) => run(async () => { await api('/settings', { method: 'PUT', body }); await settings.reload(); })} />}
 
@@ -105,12 +94,18 @@ function CategorySheet({ category, onClose, onSave, onDelete }) {
 function Preferences({ value, onSave }) {
   const [months, setMonths] = useState(String(value.emergencyFundMonths));
   const [invest, setInvest] = useState(String(Math.round(value.investShare * 100)));
+  const [debtRate, setDebtRate] = useState(String(value.debtMinRate));
+  const [debtShare, setDebtShare] = useState(String(Math.round(value.debtShare * 100)));
   return (
     <section className="card">
       <h2>Leftover money</h2>
-      <form className="form" onSubmit={(e) => { e.preventDefault(); onSave({ emergencyFundMonths: Number(months), investShare: Number(invest) / 100 }); }}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); onSave({ emergencyFundMonths: Number(months), investShare: Number(invest) / 100, debtMinRate: Number(debtRate), debtShare: Number(debtShare) / 100 }); }}>
         <label htmlFor="pref-months">Emergency fund size (months of spending)</label>
         <input id="pref-months" inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} />
+        <label htmlFor="pref-debt-rate">Suggest paying extra on debt with an APR of at least (%)</label>
+        <input id="pref-debt-rate" inputMode="decimal" value={debtRate} onChange={(e) => setDebtRate(e.target.value)} />
+        <label htmlFor="pref-debt-share">Put at most this share of what's left toward that debt (%)</label>
+        <input id="pref-debt-share" inputMode="numeric" value={debtShare} onChange={(e) => setDebtShare(e.target.value)} />
         <label htmlFor="pref-invest">Of what's left at the end, invest this share (%)</label>
         <input id="pref-invest" inputMode="numeric" value={invest} onChange={(e) => setInvest(e.target.value)} />
         <p className="muted small">The rest goes to savings, or to a goal without a date if you have one.</p>
@@ -199,5 +194,115 @@ function Notifications({ settings, onSave }) {
         </form>
       )}
     </section>
+  );
+}
+
+// Rules sort new transactions automatically: "if it mentions X, it's category Y".
+function RulesCard({ rules, categories }) {
+  const suggestions = useApi(() => api('/rules/suggestions'), []);
+  const [editing, setEditing] = useState(null);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState(null);
+
+  const after = async (res, verb) => {
+    setEditing(null);
+    setMessage(`Rule ${verb}.${res?.recategorized ? ` ${res.recategorized} transaction${res.recategorized === 1 ? '' : 's'} re-sorted.` : ''}`);
+    await Promise.all([rules.reload(), suggestions.reload()]);
+  };
+  const add = async (pattern, categoryId) => {
+    setError(null);
+    try { await after(await api('/rules', { method: 'POST', body: { pattern, category_id: categoryId } }), 'added'); }
+    catch (err) { setError(err); }
+  };
+
+  return (
+    <section className="card">
+      <div className="row-head">
+        <h2>Auto-rules</h2>
+        <button className="link" onClick={() => setEditing({})}>Add</button>
+      </div>
+      <p className="muted small">New transactions that mention the words in a rule go to its category automatically. Changing a category with “Always put it here” checked adds one for you.</p>
+      {message && <p className="note" role="status">{message}</p>}
+      <ErrorNote error={error || rules.error} />
+
+      {suggestions.data?.length > 0 && (
+        <div className="flags">
+          <h3>Suggested</h3>
+          <ul className="list tight">
+            {suggestions.data.map((s) => (
+              <li key={`${s.pattern}-${s.category_id}`} className="acct">
+                <div><span>“{s.pattern}” → {s.category}</span><span className="muted small">You moved {s.count} of these by hand</span></div>
+                <button className="link" onClick={() => add(s.pattern, s.category_id)}>Make a rule</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <ul className="list tight">
+        {rules.data?.map((r) => (
+          <li key={r.id}>
+            <button className="acct as-button" onClick={() => setEditing(r)}>
+              <div><span>“{r.pattern}”</span><span className="muted small">→ {r.category} · {r.matches} transaction{r.matches === 1 ? '' : 's'}</span></div>
+              <span className="muted" aria-hidden="true">›</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {rules.data?.length === 0 && <p className="muted small">No rules yet.</p>}
+
+      {editing && categories && (
+        <RuleSheet rule={editing} categories={categories} onClose={() => setEditing(null)}
+          onSave={async (body) => {
+            const res = await api(editing.id ? `/rules/${editing.id}` : '/rules', { method: editing.id ? 'PUT' : 'POST', body });
+            await after(res, editing.id ? 'saved' : 'added');
+          }}
+          onDelete={editing.id ? async () => {
+            const res = await api(`/rules/${editing.id}`, { method: 'DELETE' });
+            await after(res, 'removed');
+          } : null} />
+      )}
+    </section>
+  );
+}
+
+function RuleSheet({ rule, categories, onClose, onSave, onDelete }) {
+  const [pattern, setPattern] = useState(rule.pattern || '');
+  const [categoryId, setCategoryId] = useState(rule.category_id || categories.find((c) => c.kind === 'expense')?.id);
+  const [preview, setPreview] = useState(null);
+  const [error, setError] = useState(null);
+
+  // Show what the rule would catch as you type.
+  useEffect(() => {
+    const text = pattern.trim();
+    if (!text) { setPreview(null); return undefined; }
+    const t = setTimeout(() => {
+      api(`/rules/preview?${new URLSearchParams({ pattern: text })}`).then(setPreview).catch(() => setPreview(null));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [pattern]);
+
+  const guard = (fn) => async (...args) => { setError(null); try { await fn(...args); } catch (err) { setError(err); } };
+
+  return (
+    <Sheet title={rule.id ? 'Edit rule' : 'New rule'} onClose={onClose}>
+      <form className="form" onSubmit={guard(async (e) => { e.preventDefault(); await onSave({ pattern, category_id: Number(categoryId) }); })}>
+        <label htmlFor="rule-pattern">If the merchant or description mentions</label>
+        <input id="rule-pattern" value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder="e.g. Costco" required />
+        {preview && (
+          <p className="muted small">
+            Matches {preview.matches} transaction{preview.matches === 1 ? '' : 's'}{preview.examples.length ? `, like ${preview.examples.join(', ')}` : ''}.
+          </p>
+        )}
+        <label htmlFor="rule-cat">Put it in</label>
+        <select id="rule-cat" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value)}>
+          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <p className="muted small">Applies to past and future transactions, except ones you categorized by hand.</p>
+        <ErrorNote error={error} />
+        <button className="primary">Save</button>
+        {onDelete && <button type="button" className="secondary danger" onClick={guard(onDelete)}>Delete rule</button>}
+      </form>
+    </Sheet>
   );
 }

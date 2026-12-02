@@ -14,16 +14,25 @@ web/      React app (Vite), installable to the home screen
 
 - **Accounts**: link banks and cards (transactions and balances) and brokerages like
   Robinhood (holdings and balances). New transactions sync every 6 hours, or tap Sync.
+  Anything you can't link (cash, a car or home, crypto, a personal loan) you can add yourself
+  under "Added by you" and update the balance when it changes. These count toward net worth,
+  and loans or cards you add go into the debt planner. Tap any card or loan to enter its
+  interest rate and minimum payment.
 - **Categories**: each transaction gets a budget category from Plaid's own
   categories. Your rules win over Plaid ("anything from King Soopers is Groceries"),
   and a category you pick by hand always wins. Picking one with
   "Always put it here" creates the rule for you.
+- **Auto-rules** (Settings): see every rule and how many transactions it sorts, edit or delete
+  it, or add one by hand with a live preview of what it would catch. Rules apply to new
+  transactions as they sync and to past ones (except ones you picked by hand). When you move the
+  same merchant to the same category by hand twice, the app suggests a rule for it.
 - **Budget**: a monthly budget per category with how much is spent and left.
 - **Month end**: works out income minus spending and suggests, in order:
   1. raising next month's budget for categories you overspent in 2 of the last 3 months,
   2. building your emergency fund (3 months of spending by default),
-  3. staying on pace for goals with a date,
-  4. splitting the rest between investing and savings.
+  3. paying extra on your debt with an interest rate of 5% or more, aimed at the debt your payoff plan targets first,
+  4. staying on pace for goals with a date,
+  5. splitting the rest between investing and savings.
   You can edit or untick any line, then tap "Use this plan". Goals get credited and
   raised budgets apply next month. **It never moves money.** You do that in your bank or Robinhood.
 - **Insights**:
@@ -32,6 +41,15 @@ web/      React app (Vite), installable to the home screen
   - *Bills and subscriptions*: found automatically from charges that repeat on a schedule, with the next date and a flag when a price goes up.
   - *Savings goals*: progress, and how much a month each needs to hit its date. Month end feeds them.
   - *Net worth*: bank, brokerage and card balances over time (one point per day).
+  - *Trends*: spending by category month over month, with callouts like "92% more on Dining Out
+    than in October", and this month so far vs the same point last month.
+  - *Debt*: a payoff plan for your cards and loans. Avalanche (highest interest first, least
+    interest overall) or snowball (smallest balance first). Set an extra amount per month and see
+    your debt-free date, total interest, the payoff order, and how it compares with paying only minimums.
+  - *Ask*: questions in plain English ("how much did I spend at Amazon this year?"). Claude looks up
+    the answer in your data with read-only tools. Needs `ANTHROPIC_API_KEY` in `server/.env`
+    (from console.anthropic.com); without it the tab says how to turn it on. Your question and the
+    data Claude looks up are sent to Anthropic's API to answer it, and each question costs a little API usage.
 - **Alerts and notifications**: when a category passes 90% of its budget, a charge over $200 posts,
   or a bill goes up, plus a summary every Sunday at 6 PM. They appear under the bell, and as phone
   notifications once you turn them on in Settings. On iPhone this needs iOS 16.4+ and the app added
@@ -88,5 +106,5 @@ and you'd have to link your accounts again.
 ```sh
 cd server && npm run dev        # API on :8787
 cd web && npm run dev           # app on :5173, calls the API through a proxy
-cd server && npm test           # 21 tests, no network or keys needed
+cd server && npm test           # 28 tests, no network or keys needed
 ```

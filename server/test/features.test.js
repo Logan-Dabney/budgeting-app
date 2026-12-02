@@ -1,0 +1,264 @@
+// Manual accounts, rules, the debt planner, trends and "Ask your budget".
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { openDatabase } from '../src/db.js';
+import { createApp } from '../src/app.js';
+import { categorizeAll } from '../src/categories.js';
+import { simulate, debtPlan } from '../src/debt.js';
+import { spendingTrends } from '../src/trends.js';
+import { suggestAllocations, saveSettings } from '../src/budget.js';
+import { createAsk } from '../src/ask.js';
+import { currentNetWorth } from '../src/networth.js';
+
+const TODAY = '2026-12-15';
+const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
+const now = () => new Date(`${TODAY}T12:00:00Z`);
+
+function seed(db) {
+  db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name) VALUES ('i', 'x', 'Bank')").run();
+  db.prepare(`INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, balance_available)
+    VALUES ('chk', 'i', 'Checking', 'depository', 'checking', 2000, 2000),
+           ('cc', 'i', 'Card', 'credit', 'credit card', 3000, NULL)`).run();
+  let n = 0;
+  const add = (date, merchant, amount, primary, detailed = null) =>
+    db.prepare(`INSERT INTO transactions (transaction_id, account_id, date, name, merchant_name, amount,
+      plaid_category_primary, plaid_category_detailed) VALUES (?, 'chk', ?, ?, ?, ?, ?, ?)`)
+      .run(`t${++n}`, date, merchant.toUpperCase(), merchant, amount, primary, detailed);
+  return add;
+}
+
+async function start({ ask = null } = {}) {
+  const db = openDatabase(':memory:');
+  const app = createApp({ db, plaid: { itemRemove: async () => ({}) }, config, now, ask });
+  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (method, path, body) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-pass' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  return { db, server, call };
+}
+
+test('manual accounts count toward net worth and are never synced or unlinked', async () => {
+  const { db, server, call } = await start();
+  try {
+    const kinds = await call('GET', '/api/manual-accounts');
+    assert.ok(kinds.body.kinds.some((k) => k.id === 'vehicle'));
+
+    const car = await call('POST', '/api/manual-accounts', { name: 'Civic', kind: 'vehicle', balance: 15000 });
+    assert.equal(car.status, 201);
+    const loan = await call('POST', '/api/manual-accounts', { name: 'Car loan', kind: 'auto_loan', balance: 9000, interest_rate: 6.5, min_payment: 300 });
+    await call('POST', '/api/manual-accounts', { name: 'Wallet', kind: 'cash', balance: 120 });
+    assert.equal((await call('POST', '/api/manual-accounts', { name: 'x', kind: 'nope', balance: 1 })).status, 400);
+    assert.equal((await call('POST', '/api/manual-accounts', { name: 'x', kind: 'cash', balance: -5 })).status, 400);
+
+    const nw = currentNetWorth(db);
+    assert.equal(nw.other_assets, 15000);
+    assert.equal(nw.cash, 120);
+    assert.equal(nw.liabilities, 9000);
+    assert.equal(nw.net_worth, 15000 + 120 - 9000);
+    // A snapshot for today is recorded so the chart moves right away.
+    assert.ok(db.prepare('SELECT 1 FROM net_worth_snapshots WHERE date = ?').get(TODAY));
+
+    const updated = await call('PUT', `/api/manual-accounts/${loan.body.account_id}`, { balance: 8700 });
+    assert.equal(updated.body.balance_current, 8700);
+    assert.equal(updated.body.interest_rate, 6.5);
+
+    // The manual group isn't a Plaid institution.
+    assert.equal((await call('GET', '/api/items')).body.length, 0);
+    assert.equal((await call('DELETE', '/api/items/manual')).status, 404);
+    assert.equal((await call('GET', '/api/accounts')).body.filter((a) => a.manual).length, 3);
+
+    assert.equal((await call('DELETE', `/api/manual-accounts/${car.body.account_id}`)).status, 200);
+    assert.equal(currentNetWorth(db).other_assets, 0);
+  } finally { server.close(); }
+});
+
+test('rules: editing, no duplicates, match counts and suggestions', async () => {
+  const { db, server, call } = await start();
+  try {
+    const add = seed(db);
+    add('2026-12-01', 'Costco', 120, 'GENERAL_MERCHANDISE');
+    add('2026-12-05', 'Costco', 80, 'GENERAL_MERCHANDISE');
+    add('2026-12-06', 'Joe Coffee', 6, 'FOOD_AND_DRINK');
+    add('2026-12-07', 'Joe Coffee', 7, 'FOOD_AND_DRINK');
+    categorizeAll(db);
+    const cats = Object.fromEntries((await call('GET', '/api/categories')).body.map((c) => [c.name, c.id]));
+
+    const r = await call('POST', '/api/rules', { pattern: 'costco', category_id: cats.Shopping });
+    assert.equal(r.status, 201);
+    // Same text again replaces it instead of piling up.
+    await call('POST', '/api/rules', { pattern: 'Costco', category_id: cats.Groceries });
+    let rules = (await call('GET', '/api/rules')).body;
+    assert.equal(rules.length, 1);
+    assert.equal(rules[0].category, 'Groceries');
+    assert.equal(rules[0].matches, 2);
+
+    const preview = await call('GET', '/api/rules/preview?pattern=coffee');
+    assert.equal(preview.body.matches, 2);
+    assert.deepEqual(preview.body.examples, ['Joe Coffee']);
+
+    // Edit the rule: the transactions move with it.
+    await call('PUT', `/api/rules/${rules[0].id}`, { category_id: cats.Shopping });
+    const costco = db.prepare("SELECT category_id, category_source FROM transactions WHERE merchant_name = 'Costco'").all();
+    assert.ok(costco.every((t) => t.category_id === cats.Shopping && t.category_source === 'rule'));
+
+    // Moving the same merchant by hand twice suggests a rule.
+    for (const id of ['t3', 't4']) await call('PATCH', `/api/transactions/${id}`, { category_id: cats.Groceries });
+    const sugg = (await call('GET', '/api/rules/suggestions')).body;
+    assert.deepEqual(sugg.map((s) => [s.pattern, s.category, s.count]), [['Joe Coffee', 'Groceries', 2]]);
+
+    // "Always put it here" uses the same no-duplicates rule.
+    await call('PATCH', '/api/transactions/t1', { category_id: cats.Groceries, remember: true });
+    rules = (await call('GET', '/api/rules')).body;
+    assert.equal(rules.filter((x) => x.pattern.toLowerCase() === 'costco').length, 1);
+    assert.equal(rules[0].category, 'Groceries');
+  } finally { server.close(); }
+});
+
+const debts = [
+  { account_id: 'a', name: 'Card', balance: 3000, interest_rate: 24, plan_minimum: 90 },
+  { account_id: 'b', name: 'Small loan', balance: 1000, interest_rate: 8, plan_minimum: 50 },
+  { account_id: 'c', name: 'Car', balance: 8000, interest_rate: 5, plan_minimum: 250 },
+];
+
+test('debt plans: avalanche saves interest, snowball clears the smallest first', () => {
+  const av = simulate(debts, { extra: 300, strategy: 'avalanche', startMonth: '2026-12' });
+  const sb = simulate(debts, { extra: 300, strategy: 'snowball', startMonth: '2026-12' });
+  const min = simulate(debts, { extra: 0, strategy: 'minimum', startMonth: '2026-12' });
+  assert.equal(av.order[0].name, 'Card');
+  assert.equal(sb.order[0].name, 'Small loan');
+  assert.ok(av.total_interest <= sb.total_interest);
+  assert.ok(av.months < min.months);
+  assert.ok(min.total_interest > av.total_interest);
+  assert.equal(av.monthly_payment, 90 + 50 + 250 + 300);
+  assert.equal(av.schedule.at(-1).balance, 0);
+  assert.equal(av.debt_free_month, av.schedule.at(-1).month);
+
+  // A minimum that doesn't cover the interest never finishes.
+  const stuck = simulate([{ account_id: 'x', name: 'X', balance: 10000, interest_rate: 30, plan_minimum: 100 }],
+    { extra: 0, strategy: 'avalanche', startMonth: '2026-12' });
+  assert.equal(stuck.never, true);
+  assert.equal(stuck.months, null);
+});
+
+test('debt plan uses saved terms, estimates missing minimums, and feeds month end', () => {
+  const db = openDatabase(':memory:');
+  const add = seed(db);
+  db.prepare("UPDATE accounts SET interest_rate = 24.99 WHERE account_id = 'cc'").run();
+  const plan = debtPlan(db, TODAY, { extra: 200 });
+  assert.equal(plan.debts.length, 1);
+  assert.equal(plan.debts[0].min_payment_estimated, true);
+  assert.ok(plan.debts[0].plan_minimum >= 25);
+  assert.ok(plan.compared_to_minimums.interest_saved > 0);
+  assert.equal(plan.focus.account_id, 'cc');
+
+  // November: $5000 in, $1000 out, so $4000 left over.
+  add('2026-11-01', 'Payroll', -5000, 'INCOME');
+  add('2026-11-03', 'Grocer', 1000, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
+  categorizeAll(db);
+  const s = suggestAllocations(db, '2026-11');
+  const debt = s.suggestions.find((x) => x.type === 'debt');
+  assert.ok(debt, 'suggests paying down the card');
+  assert.equal(debt.target_id, 'cc');
+  assert.match(debt.reason, /24\.99% APR/);
+
+  // Below the minimum rate it's left to regular payments.
+  saveSettings(db, { debtMinRate: 30 });
+  assert.equal(suggestAllocations(db, '2026-11').suggestions.find((x) => x.type === 'debt'), undefined);
+  saveSettings(db, { debtStrategy: 'snowball' });
+  assert.equal(debtPlan(db, TODAY).strategy, 'snowball');
+  saveSettings(db, { debtStrategy: 'bogus' });
+  assert.equal(debtPlan(db, TODAY).strategy, 'snowball');
+});
+
+test('trends compare months and call out big changes', () => {
+  const db = openDatabase(':memory:');
+  const add = seed(db);
+  add('2026-10-10', 'Sushi', 100, 'FOOD_AND_DRINK');
+  add('2026-11-10', 'Sushi', 130, 'FOOD_AND_DRINK');
+  add('2026-10-12', 'Grocer', 400, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
+  add('2026-11-12', 'Grocer', 410, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
+  add('2026-11-05', 'Target', 90, 'GENERAL_MERCHANDISE');
+  add('2026-12-05', 'Target', 20, 'GENERAL_MERCHANDISE');
+  categorizeAll(db);
+  const t = spendingTrends(db, TODAY);
+  assert.deepEqual(t.months, ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
+  const dining = t.categories.find((c) => c.name === 'Dining Out');
+  assert.deepEqual(dining.series.slice(3), [100, 130, 0]);
+  assert.equal(dining.change_pct, 30);
+  const texts = t.callouts.map((c) => c.text);
+  assert.ok(texts.includes('In November you spent 30% more on Dining Out ($130 vs $100) than in October.'), texts.join('\n'));
+  // Groceries only moved 2.5%, so no callout.
+  assert.ok(!t.callouts.some((c) => c.period === 'last_month' && c.name === 'Groceries'));
+  // This month so far (Dec 1-15) vs Nov 1-15 for Shopping: $20 vs $90.
+  assert.ok(texts.some((x) => x.startsWith('So far this month: 78% less on Shopping')), texts.join('\n'));
+});
+
+// A stand-in for the Anthropic client: asks for one tool, then answers.
+function fakeClient(script) {
+  const calls = [];
+  return {
+    calls,
+    beta: { messages: { create: async (params) => {
+      calls.push(JSON.parse(JSON.stringify(params)));
+      return script(calls.length, params);
+    } } },
+  };
+}
+
+test('ask: uses tools against the data and returns the answer', async () => {
+  const client = fakeClient((n) => (n === 1
+    ? { stop_reason: 'tool_use', content: [
+      { type: 'text', text: 'Let me check.' },
+      { type: 'tool_use', id: 'tu1', name: 'spending_breakdown', input: { group_by: 'category', from: '2026-11-01', to: '2026-11-30' } },
+    ] }
+    : { stop_reason: 'end_turn', content: [{ type: 'text', text: 'You spent $130 on dining out in November.' }] }));
+  const { db, server, call } = await start({ ask: createAsk({ client }) });
+  try {
+    const add = seed(db);
+    add('2026-11-10', 'Sushi', 130, 'FOOD_AND_DRINK');
+    categorizeAll(db);
+    assert.deepEqual((await call('GET', '/api/ask')).body, { enabled: true });
+    const res = await call('POST', '/api/ask', { question: 'How much did I spend eating out last month?', history: [
+      { role: 'assistant', content: 'dropped: history must start with the user' },
+      { role: 'user', content: 'Hi' }, { role: 'assistant', content: 'Hello!' },
+    ] });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.answer, 'You spent $130 on dining out in November.');
+    assert.deepEqual(res.body.tools_used, ['spending_breakdown']);
+
+    const first = client.calls[0];
+    assert.equal(first.model, 'claude-opus-5-5');
+    assert.deepEqual(first.messages.map((m) => m.role), ['user', 'assistant', 'user']);
+    assert.match(first.messages.at(-1).content, /^Today is 2026-12-15\./);
+    const toolResult = client.calls[1].messages.at(-1).content[0];
+    assert.equal(toolResult.type, 'tool_result');
+    const data = JSON.parse(toolResult.content);
+    assert.deepEqual(data.groups, [{ name: 'Dining Out', spent: 130, transactions: 1 }]);
+  } finally { server.close(); }
+});
+
+test('ask: turned off without an API key, and refusals are handled', async () => {
+  const off = await start();
+  try {
+    assert.deepEqual((await off.call('GET', '/api/ask')).body, { enabled: false });
+    const res = await off.call('POST', '/api/ask', { question: 'hi' });
+    assert.equal(res.status, 503);
+    assert.match(res.body.error, /ANTHROPIC_API_KEY/);
+  } finally { off.server.close(); }
+
+  const client = fakeClient(() => ({ stop_reason: 'refusal', content: [] }));
+  const on = await start({ ask: createAsk({ client }) });
+  try {
+    const res = await on.call('POST', '/api/ask', { question: 'something' });
+    assert.equal(res.status, 200);
+    assert.match(res.body.answer, /couldn't answer/);
+    assert.equal((await on.call('POST', '/api/ask', { question: '  ' })).status, 400);
+  } finally { on.server.close(); }
+});
