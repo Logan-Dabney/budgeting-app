@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api, fmt, dayLabel, thisMonth, monthLabel } from '../api.js';
-import { useApi, Header, MonthPicker, ErrorNote, Empty, Sheet } from '../components.jsx';
+import { useApi, Header, MonthPicker, ErrorNote, Empty, Sheet, CategoryIcon } from '../components.jsx';
 
 function bounds(month) {
   const [y, m] = month.split('-').map(Number);
@@ -65,6 +65,7 @@ export default function Activity({ params, navigate }) {
             {list.map((t) => (
               <li key={t.transaction_id}>
                 <button className="txn" onClick={() => setSelected(t)}>
+                  <CategoryIcon name={t.category} small />
                   <div className="txn-main">
                     <span className="txn-name">{t.merchant_name || t.name}</span>
                     <span className="txn-meta muted">

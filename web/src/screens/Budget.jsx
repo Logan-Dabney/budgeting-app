@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, fmt, fmt0, thisMonth } from '../api.js';
-import { useApi, Header, MonthPicker, ErrorNote, Bar, Sheet } from '../components.jsx';
+import { useApi, Header, MonthPicker, ErrorNote, Bar, Sheet, CategoryIcon } from '../components.jsx';
 import { AlertsBell } from '../alerts.jsx';
 
 export default function Budget({ navigate }) {
@@ -18,13 +18,21 @@ export default function Budget({ navigate }) {
       <ErrorNote error={error} onRetry={reload} />
       {data && (
         <>
-          <section className="card stats">
-            <div><span className="label">Income</span><strong>{fmt0(data.income)}</strong></div>
-            <div><span className="label">Spent</span><strong>{fmt0(data.spent)}</strong></div>
-            <div>
-              <span className="label">Left over</span>
-              <strong className={data.leftover < 0 ? 'neg' : 'pos'}>{fmt0(data.leftover)}</strong>
+          <section className="card hero">
+            <div className="budget-hero">
+              <div className="hero-text">
+                <span className="label">{data.leftover < 0 ? 'Over by' : 'Left over'}</span>
+                <strong>{fmt0(Math.abs(data.leftover))}</strong>
+                <span className="muted small">{fmt0(data.income)} in, {fmt0(data.spent)} spent</span>
+              </div>
+              <Ring spent={data.spent} budget={data.budgeted} />
             </div>
+            {data.budgeted > 0 && (
+              <div className="hero-pills">
+                <span className="hero-pill">Budgeted<b>{fmt0(data.budgeted)}</b></span>
+                <span className="hero-pill">{data.spent > data.budgeted ? 'Over budget' : 'Budget left'}<b>{fmt0(Math.abs(data.budgeted - data.spent))}</b></span>
+              </div>
+            )}
           </section>
           <section className="card">
             <div className="row-head">
@@ -34,17 +42,20 @@ export default function Budget({ navigate }) {
             <ul className="list">
               {expenses.map((c) => (
                 <li key={c.id}>
-                  <button className="cat-row" onClick={() => setEditing(c)}>
-                    <div className="cat-line">
-                      <span>{c.name}</span>
-                      <span className={c.remaining < 0 ? 'neg' : 'muted'}>
-                        {c.budget > 0
-                          ? c.remaining < 0 ? `${fmt0(-c.remaining)} over` : `${fmt0(c.remaining)} left`
-                          : `${fmt0(c.spent)} spent`}
-                      </span>
+                  <button className="cat-row cat-head" onClick={() => setEditing(c)}>
+                    <CategoryIcon name={c.name} />
+                    <div className="cat-body">
+                      <div className="cat-line">
+                        <span>{c.name}</span>
+                        <span className={c.remaining < 0 ? 'neg' : 'muted'}>
+                          {c.budget > 0
+                            ? c.remaining < 0 ? `${fmt0(-c.remaining)} over` : `${fmt0(c.remaining)} left`
+                            : `${fmt0(c.spent)} spent`}
+                        </span>
+                      </div>
+                      <Bar value={c.spent} max={c.budget} over={c.remaining < 0} />
+                      <div className="cat-sub muted">{fmt(c.spent)}{c.budget > 0 ? ` of ${fmt0(c.budget)}` : ', no budget set'}</div>
                     </div>
-                    <Bar value={c.spent} max={c.budget} over={c.remaining < 0} />
-                    <div className="cat-sub muted">{fmt(c.spent)}{c.budget > 0 ? ` of ${fmt0(c.budget)}` : ' · no budget set'}</div>
                   </button>
                 </li>
               ))}
@@ -69,6 +80,29 @@ export default function Budget({ navigate }) {
           onShow={() => navigate('activity', { category_id: editing.id, month })} />
       )}
     </>
+  );
+}
+
+// How much of the month's budget is spent, as a ring.
+function Ring({ spent, budget }) {
+  const r = 46;
+  const c = 2 * Math.PI * r;
+  const pct = budget > 0 ? spent / budget : 0;
+  const shown = Math.min(1, pct);
+  const [drawn, setDrawn] = useState(0);
+  // Fill the ring once it's on screen, so it sweeps around.
+  useEffect(() => { const id = requestAnimationFrame(() => setDrawn(shown)); return () => cancelAnimationFrame(id); }, [shown]);
+  return (
+    <div className="ring" role="img" aria-label={budget > 0 ? `${Math.round(pct * 100)}% of budget spent` : 'No budget set'}>
+      <svg viewBox="0 0 112 112">
+        <circle className="track" cx="56" cy="56" r={r} />
+        <circle className={pct > 1 ? 'fill over' : 'fill'} cx="56" cy="56" r={r}
+          strokeDasharray={c} strokeDashoffset={c * (1 - drawn)} />
+      </svg>
+      <div className="ring-label" aria-hidden="true">
+        <div><b>{budget > 0 ? `${Math.round(pct * 100)}%` : '–'}</b><span>{budget > 0 ? 'spent' : 'no budget'}</span></div>
+      </div>
+    </div>
   );
 }
 

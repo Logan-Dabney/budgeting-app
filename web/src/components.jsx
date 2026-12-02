@@ -28,10 +28,18 @@ export function MonthPicker({ month, onChange, max }) {
   const next = shiftMonth(month, 1);
   return (
     <div className="month-picker">
-      <button className="icon-btn" onClick={() => onChange(shiftMonth(month, -1))} aria-label="Previous month">‹</button>
+      <button className="icon-btn" onClick={() => onChange(shiftMonth(month, -1))} aria-label="Previous month"><Chevron dir="left" /></button>
       <span>{monthLabel(month)}</span>
-      <button className="icon-btn" onClick={() => onChange(next)} disabled={max && next > max} aria-label="Next month">›</button>
+      <button className="icon-btn" onClick={() => onChange(next)} disabled={max && next > max} aria-label="Next month"><Chevron dir="right" /></button>
     </div>
+  );
+}
+
+function Chevron({ dir }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d={dir === 'left' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} />
+    </svg>
   );
 }
 
@@ -120,4 +128,23 @@ export function LineChart({ points, height = 140, format = (v) => v, label, mark
       </div>
     </figure>
   );
+}
+
+// A round emoji bubble for a category, tinted per category.
+const CATEGORY_STYLE = {
+  income: ['💸', '#dcf5ea'], housing: ['🏠', '#e7e1ff'], utilities: ['💡', '#fff3c9'], groceries: ['🛒', '#dcf5ea'],
+  'dining out': ['🍜', '#ffe6d6'], transportation: ['🚗', '#ddeeff'], shopping: ['🛍️', '#ffe1ee'], health: ['🩺', '#ffe4ea'],
+  entertainment: ['🎬', '#efe3ff'], travel: ['✈️', '#ddf4ff'], 'bills & services': ['🧾', '#eeebfb'],
+  uncategorized: ['❔', '#eeebfb'], transfers: ['🔁', '#eeebfb'],
+};
+const FALLBACK_TINTS = ['#e7e1ff', '#ffe6d6', '#dcf5ea', '#ddeeff', '#fff3c9', '#ffe1ee'];
+
+export function CategoryIcon({ name, small }) {
+  const key = (name || 'uncategorized').toLowerCase();
+  let [emoji, tint] = CATEGORY_STYLE[key] ?? [];
+  if (!emoji) {
+    emoji = (name || '?').trim().charAt(0).toUpperCase();
+    tint = FALLBACK_TINTS[[...key].reduce((s, c) => s + c.charCodeAt(0), 0) % FALLBACK_TINTS.length];
+  }
+  return <span className={small ? 'cat-icon sm' : 'cat-icon'} style={{ '--tint': tint }} aria-hidden="true">{emoji}</span>;
 }
