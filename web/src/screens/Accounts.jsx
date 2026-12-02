@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { usePlaidLink } from 'react-plaid-link';
 import { api, fmt } from '../api.js';
-import { useApi, Header, ErrorNote, Empty } from '../components.jsx';
+import { useApi, Header, ErrorNote, Empty, Sheet } from '../components.jsx';
+import { DebtTermsSheet } from './Debt.jsx';
+
+const isDebt = (a) => a.type === 'credit' || a.type === 'loan';
 
 const LINK_KEY = 'budget.pendingLink';
 
@@ -28,12 +31,15 @@ export default function Accounts() {
   const items = useApi(() => api('/items'), []);
   const accounts = useApi(() => api('/accounts'), []);
   const holdings = useApi(() => api('/holdings'), []);
+  const manual = useApi(() => api('/manual-accounts'), []);
+  const [editManual, setEditManual] = useState(null);
+  const [editTerms, setEditTerms] = useState(null);
   const [link, setLink] = useState(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const reloadAll = () => Promise.all([items.reload(), accounts.reload(), holdings.reload()]);
+  const reloadAll = () => Promise.all([items.reload(), accounts.reload(), holdings.reload(), manual.reload()]);
 
   // Returning from an OAuth bank sign-in.
   useEffect(() => {
@@ -102,7 +108,7 @@ export default function Accounts() {
         </section>
       )}
 
-      {items.data?.length === 0 && <Empty>No accounts linked yet.</Empty>}
+      {items.data?.length === 0 && !manual.data?.accounts.length && <Empty>No accounts yet. Link one, or add one yourself.</Empty>}
 
       {items.data?.map((item) => {
         const accts = (accounts.data ?? []).filter((a) => a.item_id === item.item_id);
@@ -118,15 +124,26 @@ export default function Accounts() {
               </p>
             )}
             <ul className="list tight">
-              {accts.map((a) => (
-                <li key={a.account_id} className="acct">
-                  <div>
-                    <span>{a.name}</span>
-                    <span className="muted small">{[a.subtype, a.mask && `••${a.mask}`].filter(Boolean).join(' · ')}</span>
-                  </div>
-                  <strong className={a.type === 'credit' || a.type === 'loan' ? 'neg' : ''}>{fmt(a.balance_current)}</strong>
-                </li>
-              ))}
+              {accts.map((a) => {
+                const row = (
+                  <>
+                    <div>
+                      <span>{a.name}</span>
+                      <span className="muted small">
+                        {[a.subtype, a.mask && `••${a.mask}`, isDebt(a) && (a.interest_rate != null ? `${a.interest_rate}% APR` : 'tap to add APR')].filter(Boolean).join(' · ')}
+                      </span>
+                    </div>
+                    <strong className={isDebt(a) ? 'neg' : ''}>{fmt(a.balance_current)}</strong>
+                  </>
+                );
+                return (
+                  <li key={a.account_id}>
+                    {isDebt(a)
+                      ? <button className="acct as-button" onClick={() => setEditTerms(a)}>{row}</button>
+                      : <div className="acct">{row}</div>}
+                  </li>
+                );
+              })}
             </ul>
             {item.kind === 'investments' && (
               <ul className="list tight holdings">
@@ -148,15 +165,114 @@ export default function Accounts() {
         );
       })}
 
+      <section className="card">
+        <div className="row-head">
+          <h2>Added by you</h2>
+          <button className="link" onClick={() => setEditManual({})}>Add</button>
+        </div>
+        {manual.data?.accounts.length === 0 && (
+          <p className="muted small">Cash, a car or home, crypto, a personal loan: anything you can't link. You enter the balance and update it when it changes.</p>
+        )}
+        <ul className="list tight">
+          {manual.data?.accounts.map((a) => {
+            const kind = manual.data.kinds.find((k) => k.id === a.manual_kind);
+            return (
+              <li key={a.account_id}>
+                <button className="acct as-button" onClick={() => setEditManual(a)}>
+                  <div>
+                    <span>{a.name}</span>
+                    <span className="muted small">
+                      {[kind?.label, isDebt(a) && a.interest_rate != null && `${a.interest_rate}% APR`, `updated ${new Date(a.updated_at.replace(' ', 'T') + 'Z').toLocaleDateString()}`].filter(Boolean).join(' · ')}
+                    </span>
+                  </div>
+                  <strong className={isDebt(a) ? 'neg' : ''}>{fmt(a.balance_current)}</strong>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
       <section className="actions">
         <button className="primary" onClick={() => startLink('bank')} disabled={busy}>Link a bank or card</button>
         <button className="secondary" onClick={() => startLink('investments')} disabled={busy}>Link a brokerage (Robinhood)</button>
       </section>
+
+      {editManual && manual.data && (
+        <ManualSheet account={editManual} kinds={manual.data.kinds} onClose={() => setEditManual(null)}
+          onSaved={() => { setEditManual(null); reloadAll(); }} />
+      )}
+      {editTerms && (
+        <DebtTermsSheet debt={editTerms} onClose={() => setEditTerms(null)}
+          onSaved={() => { setEditTerms(null); reloadAll(); }} />
+      )}
 
       {link && (
         <PlaidLauncher {...link} onLinked={onLinked}
           onExit={(err) => { setLink(null); if (err) setError(new Error(err.display_message || err.error_message || 'Linking was cancelled.')); }} />
       )}
     </>
+  );
+}
+
+function ManualSheet({ account, kinds, onClose, onSaved }) {
+  const [name, setName] = useState(account.name || '');
+  const [kind, setKind] = useState(account.manual_kind || 'cash');
+  const [balance, setBalance] = useState(account.balance_current != null ? String(account.balance_current) : '');
+  const [rate, setRate] = useState(account.interest_rate ?? '');
+  const [min, setMin] = useState(account.min_payment ?? '');
+  const [note, setNote] = useState(account.note || '');
+  const [error, setError] = useState(null);
+  const debt = kinds.find((k) => k.id === kind)?.debt;
+
+  const save = async (e) => {
+    e.preventDefault();
+    const body = { name, kind, balance: Number(balance), note, ...(debt ? { interest_rate: rate, min_payment: min } : {}) };
+    try {
+      await api(account.account_id ? `/manual-accounts/${encodeURIComponent(account.account_id)}` : '/manual-accounts',
+        { method: account.account_id ? 'PUT' : 'POST', body });
+      onSaved();
+    } catch (err) { setError(err); }
+  };
+  const remove = async () => {
+    if (!window.confirm(`Remove ${account.name}?`)) return;
+    try { await api(`/manual-accounts/${encodeURIComponent(account.account_id)}`, { method: 'DELETE' }); onSaved(); }
+    catch (err) { setError(err); }
+  };
+
+  return (
+    <Sheet title={account.account_id ? account.name : 'Add an account'} onClose={onClose}>
+      <form className="form" onSubmit={save}>
+        <label htmlFor="m-kind">What is it?</label>
+        <select id="m-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <optgroup label="Something you own">
+            {kinds.filter((k) => !k.debt).map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+          </optgroup>
+          <optgroup label="Something you owe">
+            {kinds.filter((k) => k.debt).map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+          </optgroup>
+        </select>
+        <label htmlFor="m-name">Name</label>
+        <input id="m-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={debt ? 'e.g. Car loan' : 'e.g. 2019 Civic'} required />
+        <label htmlFor="m-bal">{debt ? 'How much you owe' : "What it's worth"}</label>
+        <div className="money-input"><span>$</span><input id="m-bal" inputMode="decimal" value={balance}
+          onChange={(e) => setBalance(e.target.value.replace(/[^0-9.]/g, ''))} required /></div>
+        {debt && (
+          <>
+            <label htmlFor="m-rate">Interest rate (APR %)</label>
+            <input id="m-rate" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 6.9" />
+            <label htmlFor="m-min">Monthly payment</label>
+            <div className="money-input"><span>$</span><input id="m-min" inputMode="decimal" value={min}
+              onChange={(e) => setMin(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
+          </>
+        )}
+        <label htmlFor="m-note">Note (optional)</label>
+        <input id="m-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={debt ? 'Lender, due date…' : 'Where the value comes from…'} />
+        <p className="muted small">{debt ? 'Counts against your net worth and goes into the debt payoff plan.' : 'Counts toward your net worth.'} Update the amount whenever it changes.</p>
+        <ErrorNote error={error} />
+        <button className="primary">Save</button>
+        {account.account_id && <button type="button" className="secondary danger" onClick={remove}>Remove</button>}
+      </form>
+    </Sheet>
   );
 }

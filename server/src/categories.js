@@ -100,3 +100,58 @@ export function categorizeAll(db) {
 export function rulePatternFor(txn) {
   return (txn.merchant_name || txn.name || '').trim();
 }
+
+// Add a rule, or point an existing rule with the same text at the new category.
+// Either way it becomes the newest rule, so it wins over older ones.
+export function saveRule(db, pattern, categoryId) {
+  const text = String(pattern).trim();
+  db.prepare('DELETE FROM rules WHERE lower(pattern) = lower(?)').run(text);
+  const r = db.prepare('INSERT INTO rules (pattern, category_id) VALUES (?, ?)').run(text, Number(categoryId));
+  return Number(r.lastInsertRowid);
+}
+
+// Every rule with how many transactions it currently sorts (the newest
+// matching rule wins, and categories you picked by hand don't count).
+export function rulesWithCounts(db) {
+  const rules = db.prepare(`SELECT r.*, c.name AS category FROM rules r JOIN categories c ON c.id = r.category_id
+    ORDER BY r.id DESC`).all();
+  const counts = new Map(rules.map((r) => [r.id, 0]));
+  const txns = db.prepare(`SELECT name, merchant_name FROM transactions
+    WHERE category_source IS NULL OR category_source != 'user'`).all();
+  for (const t of txns) {
+    const rule = matchRule(rules, t);
+    if (rule) counts.set(rule.id, counts.get(rule.id) + 1);
+  }
+  return rules.map((r) => ({ ...r, matches: counts.get(r.id) }));
+}
+
+// Which transactions a rule with this text would catch, before saving it.
+export function previewRule(db, pattern) {
+  const text = String(pattern || '').trim().toLowerCase();
+  if (!text) return { matches: 0, examples: [] };
+  const rows = db.prepare(`SELECT DISTINCT COALESCE(merchant_name, name) AS merchant, name, merchant_name FROM transactions`).all()
+    .filter((t) => `${t.merchant_name || ''} ${t.name || ''}`.toLowerCase().includes(text));
+  const matches = db.prepare(`SELECT COUNT(*) AS n FROM transactions
+    WHERE instr(lower(COALESCE(merchant_name, '') || ' ' || name), ?) > 0`).get(text).n;
+  return { matches, examples: [...new Set(rows.map((r) => r.merchant))].slice(0, 5) };
+}
+
+// Merchants you've moved to the same category by hand at least twice without
+// a rule: good candidates for one.
+export function ruleSuggestions(db) {
+  const rules = db.prepare('SELECT * FROM rules ORDER BY id DESC').all();
+  const picks = db.prepare(`SELECT t.name, t.merchant_name, t.category_id, c.name AS category
+    FROM transactions t JOIN categories c ON c.id = t.category_id WHERE t.category_source = 'user'`).all();
+  const groups = new Map();
+  for (const t of picks) {
+    const pattern = rulePatternFor(t);
+    if (!pattern) continue;
+    const rule = matchRule(rules, t);
+    if (rule && rule.category_id === t.category_id) continue;
+    const key = `${pattern.toLowerCase()}|${t.category_id}`;
+    const g = groups.get(key) ?? { pattern, category_id: t.category_id, category: t.category, count: 0 };
+    g.count++;
+    groups.set(key, g);
+  }
+  return [...groups.values()].filter((g) => g.count >= 2).sort((a, b) => b.count - a.count);
+}

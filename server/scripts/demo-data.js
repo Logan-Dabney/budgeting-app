@@ -3,7 +3,7 @@
 // Usage: npm run demo   (then npm start). Remove with: npm run demo -- --clear
 import { loadConfig } from '../src/config.js';
 import { openDatabase, transaction } from '../src/db.js';
-import { categorizeAll } from '../src/categories.js';
+import { categorizeAll, saveRule } from '../src/categories.js';
 import { encrypt } from '../src/crypto.js';
 import { localToday, addDays, daysBetween } from '../src/dates.js';
 import { recordNetWorth } from '../src/networth.js';
@@ -53,6 +53,8 @@ const monthly = [
   ['PLANET FITNESS', 'Planet Fitness', 25, 'PERSONAL_CARE', 'PERSONAL_CARE_GYMS_AND_FITNESS_CENTERS', 2, true],
   ['STATE FARM', 'State Farm', 118, 'GENERAL_SERVICES', 'GENERAL_SERVICES_INSURANCE', 14, true],
   ['CHASE CARD PAYMENT', null, 600, 'LOAN_PAYMENTS', 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT', 20, true],
+  ['NELNET STUDENT LOAN', 'Nelnet', 210, 'LOAN_PAYMENTS', 'LOAN_PAYMENTS_STUDENT_LOAN_PAYMENT', 16, true],
+  ['TOYOTA FINANCIAL', 'Toyota Financial', 385, 'LOAN_PAYMENTS', 'LOAN_PAYMENTS_CAR_PAYMENT', 12, true],
 ];
 
 let n = 0;
@@ -68,7 +70,18 @@ transaction(db, () => {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
   acct.run('demo-checking', 'demo-bank', 'Everyday Checking', '4821', 'depository', 'checking', 3240.18, 3240.18);
   acct.run('demo-savings', 'demo-bank', 'High Yield Savings', '9902', 'depository', 'savings', 8150, 8150);
-  acct.run('demo-credit', 'demo-bank', 'Rewards Card', '1177', 'credit', 'credit card', 412.55, null);
+  acct.run('demo-credit', 'demo-bank', 'Rewards Card', '1177', 'credit', 'credit card', 2860.55, null);
+  acct.run('demo-student', 'demo-bank', 'Student Loan', '3310', 'loan', 'student', 18400, null);
+  db.prepare("UPDATE accounts SET interest_rate = 24.99 WHERE account_id = 'demo-credit'").run();
+  db.prepare("UPDATE accounts SET interest_rate = 5.5, min_payment = 210 WHERE account_id = 'demo-student'").run();
+  // Things you can't link, entered by hand.
+  item.run('demo-manual', '', 'Added by you', 'manual');
+  const manual = db.prepare(`INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current,
+    balance_available, interest_rate, min_payment) VALUES (?, 'demo-manual', ?, ?, ?, ?, ?, ?, ?)`);
+  manual.run('demo-car', '2019 Civic', 'other', 'vehicle', 16500, null, null, null);
+  manual.run('demo-car-loan', 'Car loan', 'loan', 'auto loan', 11200, null, 6.9, 385);
+  manual.run('demo-crypto', 'Coinbase', 'investment', 'crypto', 1250, null, null, null);
+  manual.run('demo-cash', 'Cash', 'depository', 'cash', 140, 140, null, null);
   acct.run('demo-invest', 'demo-brokerage', 'Individual Investing', '0042', 'investment', 'brokerage', 6420.9, null);
   const hold = db.prepare(`INSERT INTO holdings (account_id, security_id, ticker, name, security_type, quantity,
     institution_price, institution_value, cost_basis) VALUES ('demo-invest', ?, ?, ?, ?, ?, ?, ?, ?)`);
@@ -94,6 +107,12 @@ transaction(db, () => {
       add(date, name, merchant, value, primary, detailed, account);
     }
   }
+  // Some month-to-month swings for Trends: more dining out last month, a big
+  // shopping month the month before.
+  add(day(ym(-1), 27), 'SUSHI DEN', 'Sushi Den', 88, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_RESTAURANT', 'demo-credit');
+  add(day(ym(-1), 28), 'SNOOZE EATERY', 'Snooze', 52, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_RESTAURANT');
+  add(day(ym(-2), 23), 'AMAZON.COM', 'Amazon', 146, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES', 'demo-credit');
+  add(day(ym(-2), 26), 'REI', 'REI', 118, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_SPORTING_GOODS', 'demo-credit');
   // A yearly subscription renewing soon.
   for (const offset of [-24, -12]) {
     add(day(ym(offset + 1), 9), 'AMAZON PRIME', 'Amazon Prime', 139, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES');
@@ -101,8 +120,8 @@ transaction(db, () => {
   // Something out of the ordinary in the last few days, to show alerts and the digest.
   add(addDays(today, -1), 'BEST BUY 0042', 'Best Buy', 329.99, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_ELECTRONICS', 'demo-credit');
 
-  const budgets = { Housing: 1650, Utilities: 220, Groceries: 400, 'Dining Out': 120, Transportation: 120,
-    Shopping: 100, Health: 30, Entertainment: 30, 'Bills & Services': 120 };
+  const budgets = { Housing: 1650, Utilities: 220, Groceries: 400, 'Dining Out': 120, Transportation: 505,
+    Shopping: 100, Health: 30, Entertainment: 30, 'Bills & Services': 330 };
   const setBudget = db.prepare('UPDATE categories SET monthly_budget = ? WHERE name = ? AND monthly_budget = 0');
   for (const [name, amount] of Object.entries(budgets)) setBudget.run(amount, name);
   if (!db.prepare("SELECT 1 FROM goals WHERE name = 'Japan trip'").get()) {
@@ -110,7 +129,15 @@ transaction(db, () => {
     db.prepare("INSERT INTO goals (name, target_amount, saved_amount, target_date) VALUES ('Japan trip', 4000, 800, ?)").run(d);
   }
   db.prepare("UPDATE goals SET saved_amount = 2500 WHERE is_emergency_fund = 1 AND saved_amount = 0").run();
+  // An auto-rule, and two Target runs moved to Groceries by hand (so a rule gets suggested).
+  const ent = db.prepare("SELECT id FROM categories WHERE name = 'Entertainment'").get();
+  if (ent) saveRule(db, 'Amazon Prime', ent.id);
   categorizeAll(db);
+  const groceries = db.prepare("SELECT id FROM categories WHERE name = 'Groceries'").get();
+  if (groceries) {
+    db.prepare(`UPDATE transactions SET category_id = ?, category_source = 'user' WHERE transaction_id IN
+      (SELECT transaction_id FROM transactions WHERE merchant_name = 'Target' ORDER BY date DESC LIMIT 2)`).run(groceries.id);
+  }
 
   // Six months of net worth history, trending up with some wobble.
   const end = recordNetWorth(db, today);

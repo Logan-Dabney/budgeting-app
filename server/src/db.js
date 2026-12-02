@@ -44,8 +44,8 @@ CREATE TABLE IF NOT EXISTS goals (
 CREATE TABLE IF NOT EXISTS allocations (
   id INTEGER PRIMARY KEY,
   month TEXT NOT NULL,
-  type TEXT NOT NULL,             -- 'goal' | 'raise_budget' | 'invest' | 'savings'
-  target_id INTEGER,              -- goal id or category id
+  type TEXT NOT NULL,             -- 'goal' | 'raise_budget' | 'debt' | 'invest' | 'savings'
+  target_id INTEGER,              -- goal id, category id, or account id for debt
   label TEXT NOT NULL,
   amount REAL NOT NULL,
   applied_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -90,7 +90,7 @@ CREATE TABLE IF NOT EXISTS items (
   access_token_enc TEXT NOT NULL,
   institution_id TEXT,
   institution_name TEXT,
-  kind TEXT NOT NULL DEFAULT 'bank',          -- 'bank' or 'investments'
+  kind TEXT NOT NULL DEFAULT 'bank',          -- 'bank', 'investments' or 'manual' (balances you enter)
   cursor TEXT,                                -- transactions/sync cursor
   last_synced_at TEXT,
   last_error TEXT,
@@ -154,8 +154,28 @@ export function openDatabase(path) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  migrate(db);
   seedDefaults(db);
   return db;
+}
+
+// Columns added after the first release. CREATE TABLE IF NOT EXISTS won't add
+// them to an existing database, so add any that are missing.
+const ADDED_COLUMNS = {
+  accounts: {
+    interest_rate: 'REAL',           // APR in percent, for cards and loans (you enter it)
+    min_payment: 'REAL',             // minimum monthly payment, for cards and loans
+    note: 'TEXT',                    // manual accounts: anything you want to remember
+  },
+};
+
+function migrate(db) {
+  for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
+    const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+    for (const [name, type] of Object.entries(columns)) {
+      if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    }
+  }
 }
 
 export function transaction(db, fn) {

@@ -6,13 +6,18 @@ import { syncAll } from './sync.js';
 import { setupWebPush } from './push.js';
 import { createNotifier } from './alerts.js';
 import { afterSync, scheduledTick } from './jobs.js';
+import Anthropic from '@anthropic-ai/sdk';
+import { createAsk, DEFAULT_MODEL } from './ask.js';
 
 const config = loadConfig();
 const db = openDatabase(config.databasePath);
 const plaid = createPlaidClient(config);
 const push = setupWebPush(db, config);
 const notifier = createNotifier(db, push.webpush);
-const app = createApp({ db, plaid, config, notifier, pushPublicKey: push.publicKey });
+const ask = config.anthropicApiKey
+  ? createAsk({ client: new Anthropic({ apiKey: config.anthropicApiKey }), model: config.anthropicModel || DEFAULT_MODEL })
+  : null;
+const app = createApp({ db, plaid, config, notifier, pushPublicKey: push.publicKey, ask });
 
 app.listen(config.port, () => {
   console.log(`Budget server listening on http://localhost:${config.port} (Plaid ${config.plaidEnv})`);

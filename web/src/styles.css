@@ -240,3 +240,46 @@ button.link { background: none; border: 0; color: var(--accent); font-weight: 60
   background: var(--note-bg); color: var(--accent);
 }
 .alert-icon.large, .alert-icon.price { background: var(--warn-bg); color: var(--neg); }
+
+/* Insights views, trends, debt and ask */
+.segmented.wide { display: flex; width: 100%; }
+.segmented.wide button { flex: 1; padding: 7px 4px; font-size: 14px; }
+.segmented.views { margin: 4px 0 12px; }
+.as-link { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cat-sub .as-link, p .as-link { color: var(--accent); font-weight: 600; }
+
+.callouts { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.callouts li { display: grid; grid-template-columns: 18px 1fr; gap: 8px; align-items: start; font-size: 15px; }
+.callouts .arrow { font-size: 12px; line-height: 22px; }
+.callouts .up .arrow { color: var(--neg); }
+.callouts .down .arrow { color: var(--pos); }
+
+.mini-bars { display: flex; align-items: flex-end; gap: 4px; margin-top: 8px; }
+.mini-bar-col { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.mini-bar { width: 100%; background: var(--bar); border-radius: 4px 4px 2px 2px; }
+.mini-bar.partial { opacity: 0.4; }
+.mini-axis { display: flex; gap: 4px; margin-top: 4px; }
+.mini-axis span { flex: 1; text-align: center; }
+
+.inline-input { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+.inline-input button { min-height: 44px; padding: 0 16px; }
+.payoff { padding: 0; }
+.step {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; margin-right: 8px;
+  background: var(--note-bg); color: var(--accent); font-size: 12px; font-weight: 700;
+}
+.hero .note { margin-bottom: 0; }
+
+.chat { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.bubble { max-width: 86%; padding: 10px 14px; border-radius: 18px; white-space: pre-wrap; line-height: 1.4; font-size: 15px; }
+.bubble.user { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 6px; }
+.bubble.assistant { align-self: flex-start; background: var(--surface-2); border-bottom-left-radius: 6px; }
+.bubble.thinking { display: flex; gap: 4px; padding: 14px; }
+.bubble.thinking span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite ease-in-out; }
+.bubble.thinking span:nth-child(2) { animation-delay: 0.2s; }
+.bubble.thinking span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+.ask-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 8px 0; }
+.ask-form button { min-height: 44px; padding: 0 18px; }
+.chips .chip { text-align: left; }
+code { font-size: 13px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }

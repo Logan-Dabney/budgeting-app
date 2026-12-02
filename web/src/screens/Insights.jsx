@@ -3,6 +3,16 @@ import { api, fmt, fmt0, dayLabel } from '../api.js';
 import { useApi, Header, ErrorNote, Bar, LineChart } from '../components.jsx';
 import { AlertsBell } from '../alerts.jsx';
 import { GoalSheet } from '../goals.jsx';
+import Trends from './Trends.jsx';
+import Debt from './Debt.jsx';
+import Ask from './Ask.jsx';
+
+const VIEWS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'trends', label: 'Trends' },
+  { id: 'debt', label: 'Debt' },
+  { id: 'ask', label: 'Ask' },
+];
 
 const shortDate = (d) => {
   const [y, m, day] = d.split('-').map(Number);
@@ -10,15 +20,29 @@ const shortDate = (d) => {
 };
 const inDays = (n) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
 
-export default function Insights() {
+export default function Insights({ params, navigate }) {
+  const view = VIEWS.some((v) => v.id === params?.get('view')) ? params.get('view') : 'overview';
   return (
     <>
       <Header title="Insights"><AlertsBell /></Header>
-      <WeekCard />
-      <ForecastCard />
-      <BillsCard />
-      <GoalsCard />
-      <NetWorthCard />
+      <div className="segmented wide views" role="tablist" aria-label="Insights">
+        {VIEWS.map((v) => (
+          <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''}
+            onClick={() => navigate('insights', v.id === 'overview' ? undefined : { view: v.id })}>{v.label}</button>
+        ))}
+      </div>
+      {view === 'overview' && (
+        <>
+          <WeekCard />
+          <ForecastCard />
+          <BillsCard />
+          <GoalsCard />
+          <NetWorthCard />
+        </>
+      )}
+      {view === 'trends' && <Trends navigate={navigate} />}
+      {view === 'debt' && <Debt navigate={navigate} />}
+      {view === 'ask' && <Ask />}
     </>
   );
 }

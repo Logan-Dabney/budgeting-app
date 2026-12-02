@@ -135,7 +135,8 @@ export async function syncItem(db, plaid, encryptionKey, item) {
 }
 
 export async function syncAll(db, plaid, encryptionKey) {
-  const items = db.prepare('SELECT * FROM items').all();
+  // Manual accounts have nothing to sync.
+  const items = db.prepare("SELECT * FROM items WHERE kind != 'manual'").all();
   const results = {};
   for (const item of items) {
     results[item.institution_name || item.item_id] = await syncItem(db, plaid, encryptionKey, item);

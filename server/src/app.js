@@ -3,7 +3,17 @@ import { timingSafeEqual, createHash } from 'node:crypto';
 import { encrypt, decrypt } from './crypto.js';
 import { syncAll, syncItem } from './sync.js';
 import { describePlaidError } from './plaid.js';
-import { categorizeAll, rulePatternFor } from './categories.js';
+import {
+  categorizeAll, rulePatternFor, saveRule, rulesWithCounts, previewRule, ruleSuggestions,
+} from './categories.js';
+import {
+  listManualAccounts, createManualAccount, updateManualAccount, deleteManualAccount, updateDebtTerms,
+  MANUAL_KINDS,
+} from './manual.js';
+import { debtPlan } from './debt.js';
+import { spendingTrends } from './trends.js';
+import { friendlyAskError } from './ask.js';
+import { recordNetWorth } from './networth.js';
 import {
   monthSummary, suggestAllocations, applyAllocations, undoAllocations,
   getSettings, saveSettings, monthBounds,
@@ -30,7 +40,7 @@ function sameSecret(a, b) {
   return timingSafeEqual(ha, hb);
 }
 
-export function createApp({ db, plaid, config, notifier = null, pushPublicKey = null, now = () => new Date() }) {
+export function createApp({ db, plaid, config, notifier = null, pushPublicKey = null, ask = null, now = () => new Date() }) {
   const timezone = config.timezone || 'America/Denver';
   const today = () => localToday(timezone, now());
   const runAfterSync = () => afterSync({ db, config: { ...config, timezone }, notifier, now });
@@ -113,12 +123,12 @@ export function createApp({ db, plaid, config, notifier = null, pushPublicKey = 
   app.get('/api/items', (req, res) => {
     res.json(db.prepare(`
       SELECT item_id, institution_name, kind, last_synced_at, last_error, created_at FROM items
-      ORDER BY created_at`).all());
+      WHERE kind != 'manual' ORDER BY created_at`).all());
   });
 
   app.delete('/api/items/:itemId', wrap(async (req, res) => {
     const item = db.prepare('SELECT * FROM items WHERE item_id = ?').get(req.params.itemId);
-    if (!item) return res.status(404).json({ error: 'Not found' });
+    if (!item || item.kind === 'manual') return res.status(404).json({ error: 'Not found' });
     await plaid.itemRemove({ access_token: decrypt(item.access_token_enc, config.encryptionKey) });
     db.prepare('DELETE FROM items WHERE item_id = ?').run(item.item_id);
     res.json({ removed: item.item_id });
@@ -126,8 +136,80 @@ export function createApp({ db, plaid, config, notifier = null, pushPublicKey = 
 
   app.get('/api/accounts', (req, res) => {
     res.json(db.prepare(`
-      SELECT a.*, i.institution_name, i.kind FROM accounts a JOIN items i USING (item_id)
+      SELECT a.*, i.institution_name, i.kind, i.kind = 'manual' AS manual FROM accounts a JOIN items i USING (item_id)
       ORDER BY i.institution_name, a.name`).all());
+  });
+
+  // ---- Accounts you enter yourself (cash, car, home, crypto, loans) -------------
+
+  const recordToday = () => recordNetWorth(db, today());
+
+  app.get('/api/manual-accounts', (req, res) => {
+    res.json({
+      kinds: Object.entries(MANUAL_KINDS).map(([id, k]) => ({ id, label: k.label, debt: Boolean(k.debt) })),
+      accounts: listManualAccounts(db),
+    });
+  });
+
+  app.post('/api/manual-accounts', wrap(async (req, res) => {
+    const account = createManualAccount(db, req.body || {});
+    recordToday();
+    res.status(201).json(account);
+  }));
+
+  app.put('/api/manual-accounts/:id', wrap(async (req, res) => {
+    const account = updateManualAccount(db, req.params.id, req.body || {});
+    if (!account) return res.status(404).json({ error: 'Not found' });
+    recordToday();
+    res.json(account);
+  }));
+
+  app.delete('/api/manual-accounts/:id', wrap(async (req, res) => {
+    if (!deleteManualAccount(db, req.params.id)) return res.status(404).json({ error: 'Not found' });
+    recordToday();
+    res.json({ deleted: req.params.id });
+  }));
+
+  // ---- Debt payoff planner ------------------------------------------------------
+
+  app.get('/api/debt-plan', wrap(async (req, res) => {
+    res.json(debtPlan(db, today(), { extra: req.query.extra, strategy: req.query.strategy }));
+  }));
+
+  // Interest rate and minimum payment for any card or loan (linked or yours).
+  app.put('/api/accounts/:id/debt', wrap(async (req, res) => {
+    const account = updateDebtTerms(db, req.params.id, req.body || {});
+    if (!account) return res.status(404).json({ error: 'Not found' });
+    res.json(account);
+  }));
+
+  // ---- Spending trends ----------------------------------------------------------
+
+  app.get('/api/trends', wrap(async (req, res) => {
+    const months = Math.min(Math.max(Number(req.query.months) || 6, 3), 12);
+    res.json(spendingTrends(db, today(), { months }));
+  }));
+
+  // ---- Ask your budget ----------------------------------------------------------
+
+  app.get('/api/ask', (req, res) => res.json({ enabled: Boolean(ask) }));
+
+  app.post('/api/ask', async (req, res) => {
+    if (!ask) {
+      return res.status(503).json({ error: 'Asking questions needs an Anthropic API key. Add ANTHROPIC_API_KEY to the server .env and restart it.' });
+    }
+    const question = String(req.body?.question ?? '').trim();
+    if (!question) return res.status(400).json({ error: 'Type a question first' });
+    if (question.length > 2000) return res.status(400).json({ error: 'That question is too long' });
+    const history = Array.isArray(req.body?.history) ? req.body.history : [];
+    try {
+      res.json(await ask(db, today(), question, history));
+    } catch (err) {
+      const friendly = friendlyAskError(err);
+      // Log the kind of failure only, never request contents (they hold your financial data).
+      console.error('Ask failed:', friendly?.message ?? err.message);
+      res.status(friendly?.status ?? 500).json({ error: friendly?.message ?? 'Something went wrong answering that.' });
+    }
   });
 
   app.get('/api/transactions', (req, res) => {
@@ -193,18 +275,39 @@ export function createApp({ db, plaid, config, notifier = null, pushPublicKey = 
     res.json({ deleted: cat.id });
   }));
 
-  app.get('/api/rules', (req, res) => {
-    res.json(db.prepare(`
-      SELECT r.*, c.name AS category FROM rules r JOIN categories c ON c.id = r.category_id
-      ORDER BY r.id DESC`).all());
-  });
+  // Rules, newest first, with how many transactions each one sorts.
+  app.get('/api/rules', (req, res) => res.json(rulesWithCounts(db)));
+
+  // Merchants you keep moving by hand: offered as rules.
+  app.get('/api/rules/suggestions', (req, res) => res.json(ruleSuggestions(db)));
+
+  app.get('/api/rules/preview', (req, res) => res.json(previewRule(db, req.query.pattern)));
+
+  const checkRule = (body) => {
+    const { pattern, category_id: categoryId } = body || {};
+    if (!String(pattern ?? '').trim() || !categoryId) return 'pattern and category_id are required';
+    if (!db.prepare('SELECT 1 FROM categories WHERE id = ?').get(Number(categoryId))) return 'Unknown category';
+    return null;
+  };
 
   app.post('/api/rules', wrap(async (req, res) => {
-    const { pattern, category_id: categoryId } = req.body || {};
-    if (!pattern?.trim() || !categoryId) return res.status(400).json({ error: 'pattern and category_id are required' });
-    const r = db.prepare('INSERT INTO rules (pattern, category_id) VALUES (?, ?)').run(pattern.trim(), Number(categoryId));
+    const problem = checkRule(req.body);
+    if (problem) return res.status(400).json({ error: problem });
+    const id = saveRule(db, req.body.pattern, req.body.category_id);
     const changed = categorizeAll(db);
-    res.status(201).json({ id: Number(r.lastInsertRowid), recategorized: changed });
+    res.status(201).json({ id, recategorized: changed });
+  }));
+
+  app.put('/api/rules/:id', wrap(async (req, res) => {
+    const rule = db.prepare('SELECT * FROM rules WHERE id = ?').get(Number(req.params.id));
+    if (!rule) return res.status(404).json({ error: 'Not found' });
+    const body = { pattern: req.body?.pattern ?? rule.pattern, category_id: req.body?.category_id ?? rule.category_id };
+    const problem = checkRule(body);
+    if (problem) return res.status(400).json({ error: problem });
+    const clash = db.prepare('SELECT id FROM rules WHERE lower(pattern) = lower(?) AND id != ?').get(String(body.pattern).trim(), rule.id);
+    if (clash) db.prepare('DELETE FROM rules WHERE id = ?').run(clash.id);
+    db.prepare('UPDATE rules SET pattern = ?, category_id = ? WHERE id = ?').run(String(body.pattern).trim(), Number(body.category_id), rule.id);
+    res.json({ id: rule.id, recategorized: categorizeAll(db) });
   }));
 
   app.delete('/api/rules/:id', wrap(async (req, res) => {
@@ -231,7 +334,7 @@ export function createApp({ db, plaid, config, notifier = null, pushPublicKey = 
       if (remember) {
         const pattern = rulePatternFor(txn);
         if (pattern) {
-          db.prepare('INSERT INTO rules (pattern, category_id) VALUES (?, ?)').run(pattern, Number(categoryId));
+          saveRule(db, pattern, categoryId);
           categorizeAll(db);
         }
       }
