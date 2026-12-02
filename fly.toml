@@ -1,0 +1,26 @@
+# Fly.io config. Change "app" to a unique name before the first deploy.
+app = "budget-CHANGE-ME"
+primary_region = "den"
+
+[build]
+
+[env]
+  PORT = "8787"
+  PLAID_ENV = "sandbox"
+  DATABASE_PATH = "/data/budget.db"
+  AUTO_SYNC_HOURS = "6"
+
+[mounts]
+  source = "budget_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  # Keep one machine running so the 6-hourly sync happens.
+  auto_stop_machines = "off"
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

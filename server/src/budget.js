@@ -134,7 +134,7 @@ export function suggestAllocations(db, month) {
       const amount = take(avg);
       if (amount > 0) {
         suggestions.push({
-          type: 'raise_budget', target_id: cat.id, label: `Raise ${cat.name} budget`, amount,
+          type: 'raise_budget', target_id: cat.id, label: `${cat.name} budget`, amount,
           reason: `Over budget in ${overages.length} of the last 3 months, by about $${avg} on average.`,
         });
       }

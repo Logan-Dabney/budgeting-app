@@ -12,7 +12,8 @@
     "dev": "node --watch src/index.js",
     "test": "node --test test/*.test.js",
     "gen-key": "node scripts/gen-key.js",
-    "sandbox-link": "node scripts/sandbox-link.js"
+    "sandbox-link": "node scripts/sandbox-link.js",
+    "demo": "node scripts/demo-data.js"
   },
   "dependencies": {
     "dotenv": "^18.0.10",

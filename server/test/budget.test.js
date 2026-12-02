@@ -72,7 +72,7 @@ test('suggestions: chronic overspend, emergency fund, dated goal, then invest an
   assert.equal(r.leftover, 2000);
   const byType = Object.fromEntries(r.suggestions.map((s) => [s.label, s]));
 
-  assert.equal(byType['Raise Dining Out budget'].amount, 100);
+  assert.equal(byType['Dining Out budget'].amount, 100);
   // Emergency fund target = 3 x $2000/month = $6000; capped at half of what's left (1900 / 2).
   assert.equal(byType['Emergency fund'].amount, 950);
   // Vacation: $1200 over 6 months.

@@ -1,0 +1,112 @@
+import { useEffect, useState } from 'react';
+import { api, fmt0, thisMonth, shiftMonth, monthLabel } from '../api.js';
+import { useApi, Header, MonthPicker, ErrorNote, Empty } from '../components.jsx';
+
+const TYPE_LABEL = { raise_budget: 'Raise', goal: 'Goal', invest: 'Invest', savings: 'Save' };
+
+export default function MonthEnd() {
+  // Default to last month: that's the one that has finished.
+  const [month, setMonth] = useState(shiftMonth(thisMonth(), -1));
+  const { data, error, reload } = useApi(() => api(`/months/${month}/suggestions`), [month]);
+  const [rows, setRows] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState(null);
+
+  useEffect(() => {
+    setRows((data?.suggestions ?? []).map((s) => ({ ...s, include: true, amount: String(s.amount) })));
+  }, [data]);
+
+  const included = rows.filter((r) => r.include && Number(r.amount) > 0);
+  const total = included.reduce((a, r) => a + Number(r.amount), 0);
+  const leftover = Math.floor(data?.leftover ?? 0);
+  const applied = data?.applied ?? [];
+  const isCurrent = month >= thisMonth();
+
+  const update = (i, changes) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...changes } : r)));
+
+  const apply = async () => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await api(`/months/${month}/apply`, {
+        method: 'POST',
+        body: { allocations: included.map(({ type, target_id, label, amount }) => ({ type, target_id, label, amount: Number(amount) })) },
+      });
+      await reload();
+    } catch (err) { setActionError(err); } finally { setBusy(false); }
+  };
+
+  const undo = async () => {
+    setBusy(true);
+    try { await api(`/months/${month}/apply`, { method: 'DELETE' }); await reload(); }
+    catch (err) { setActionError(err); } finally { setBusy(false); }
+  };
+
+  return (
+    <>
+      <Header title="Month end" />
+      <MonthPicker month={month} onChange={setMonth} max={thisMonth()} />
+      <ErrorNote error={error} onRetry={reload} />
+      {data && (
+        <>
+          <section className="card hero">
+            <span className="label">Left over in {monthLabel(month)}</span>
+            <strong className={leftover < 0 ? 'neg' : 'pos'}>{fmt0(data.leftover)}</strong>
+            <span className="muted">{fmt0(data.summary.income)} in, {fmt0(data.summary.spent)} spent</span>
+            {isCurrent && <p className="note">This month isn't over yet, so these numbers will change.</p>}
+          </section>
+
+          {data.shortfall && (
+            <section className="card">
+              <h2>No leftover this month</h2>
+              <p>{data.shortfall.message}</p>
+              <p className="muted">Next month, try trimming those categories by a total of about {fmt0(data.shortfall.amount)}.</p>
+            </section>
+          )}
+
+          {applied.length > 0 ? (
+            <section className="card">
+              <div className="row-head"><h2>What you decided</h2><button className="link" onClick={undo} disabled={busy}>Undo</button></div>
+              <ul className="list tight">
+                {applied.map((a) => (
+                  <li key={a.id} className="alloc-row"><span>{a.label}</span><strong>{fmt0(a.amount)}</strong></li>
+                ))}
+              </ul>
+              <p className="muted small">Goals were credited and any raised budgets apply to {monthLabel(shiftMonth(month, 1))}. Remember to move the money in your bank or Robinhood yourself.</p>
+            </section>
+          ) : rows.length > 0 ? (
+            <section className="card">
+              <h2>Suggestions</h2>
+              <ul className="list">
+                {rows.map((r, i) => (
+                  <li key={`${r.type}-${r.target_id}-${i}`} className={r.include ? 'sugg' : 'sugg off'}>
+                    <label className="sugg-toggle">
+                      <input type="checkbox" checked={r.include} onChange={(e) => update(i, { include: e.target.checked })} />
+                      <span className="tag">{TYPE_LABEL[r.type]}</span>
+                      <span className="sugg-label">{r.label}</span>
+                    </label>
+                    <div className="money-input small">
+                      <span>$</span>
+                      <input inputMode="numeric" value={r.amount} aria-label={`Amount for ${r.label}`}
+                        onChange={(e) => update(i, { amount: e.target.value.replace(/[^0-9.]/g, '') })} />
+                    </div>
+                    <p className="muted small">{r.reason}</p>
+                  </li>
+                ))}
+              </ul>
+              <div className="row-head total">
+                <span>Total</span>
+                <strong className={total > leftover ? 'neg' : ''}>{fmt0(total)} of {fmt0(leftover)}</strong>
+              </div>
+              {total > leftover && <p className="field-error">That's more than you have left over.</p>}
+              <ErrorNote error={actionError} />
+              <button className="primary" onClick={apply} disabled={busy || included.length === 0 || total > leftover}>
+                {busy ? 'Saving…' : 'Use this plan'}
+              </button>
+            </section>
+          ) : !data.shortfall && <Empty>No suggestions for this month.</Empty>}
+        </>
+      )}
+    </>
+  );
+}
