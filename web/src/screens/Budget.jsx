@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, fmt, fmt0, thisMonth } from '../api.js';
 import { useApi, Header, MonthPicker, ErrorNote, Bar, Sheet } from '../components.jsx';
+import { AlertsBell } from '../alerts.jsx';
 
 export default function Budget({ navigate }) {
   const [month, setMonth] = useState(thisMonth());
@@ -12,7 +13,7 @@ export default function Budget({ navigate }) {
 
   return (
     <>
-      <Header title="Budget" />
+      <Header title="Budget"><AlertsBell /></Header>
       <MonthPicker month={month} onChange={setMonth} />
       <ErrorNote error={error} onRetry={reload} />
       {data && (

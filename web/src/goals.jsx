@@ -1,0 +1,33 @@
+import { useState } from 'react';
+import { Sheet } from './components.jsx';
+
+export function GoalSheet({ goal, onClose, onSave, onDelete }) {
+  const [name, setName] = useState(goal.name || '');
+  const [target, setTarget] = useState(goal.target_amount != null ? String(goal.target_amount) : '');
+  const [saved, setSaved] = useState(String(goal.saved_amount || ''));
+  const [date, setDate] = useState(goal.target_date || '');
+  return (
+    <Sheet title={goal.id ? goal.name : 'New goal'} onClose={onClose}>
+      <form className="form" onSubmit={(e) => {
+        e.preventDefault();
+        onSave({ name, target_amount: target === '' ? null : Number(target), saved_amount: Number(saved) || 0, target_date: date || null });
+      }}>
+        {!goal.is_emergency_fund && (<><label htmlFor="goal-name">Name</label><input id="goal-name" value={name} onChange={(e) => setName(e.target.value)} required /></>)}
+        <label htmlFor="goal-target">Target</label>
+        <div className="money-input"><span>$</span><input id="goal-target" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)}
+          placeholder={goal.is_emergency_fund ? 'Leave empty to use months of spending' : ''} /></div>
+        <label htmlFor="goal-saved">Saved so far</label>
+        <div className="money-input"><span>$</span><input id="goal-saved" inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} /></div>
+        {!goal.is_emergency_fund && (
+          <>
+            <label htmlFor="goal-date">Target date (optional)</label>
+            <input id="goal-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </>
+        )}
+        <button className="primary">Save</button>
+        {onDelete && <button type="button" className="secondary danger" onClick={onDelete}>Delete goal</button>}
+      </form>
+    </Sheet>
+  );
+}
+

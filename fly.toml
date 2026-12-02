@@ -9,6 +9,7 @@ primary_region = "den"
   PLAID_ENV = "sandbox"
   DATABASE_PATH = "/data/budget.db"
   AUTO_SYNC_HOURS = "6"
+  TIMEZONE = "America/Denver"
 
 [mounts]
   source = "budget_data"

@@ -1,16 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { pushSupport, currentSubscription, enablePush, disablePush } from '../push.js';
 import { api, fmt0 } from '../api.js';
-import { useApi, Header, ErrorNote, Sheet, Bar } from '../components.jsx';
+import { useApi, Header, ErrorNote, Sheet } from '../components.jsx';
 
 const KINDS = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
 
 export default function Settings({ onSignOut }) {
   const cats = useApi(() => api('/categories'), []);
-  const goals = useApi(() => api('/goals'), []);
   const rules = useApi(() => api('/rules'), []);
   const settings = useApi(() => api('/settings'), []);
   const [editCat, setEditCat] = useState(null);
-  const [editGoal, setEditGoal] = useState(null);
   const [error, setError] = useState(null);
 
   const run = async (fn) => {
@@ -23,28 +22,7 @@ export default function Settings({ onSignOut }) {
       <Header title="Settings" />
       <ErrorNote error={error} />
 
-      <section className="card">
-        <div className="row-head">
-          <h2>Goals</h2>
-          <button className="link" onClick={() => setEditGoal({})}>Add</button>
-        </div>
-        <ul className="list">
-          {goals.data?.map((g) => (
-            <li key={g.id}>
-              <button className="cat-row" onClick={() => setEditGoal(g)}>
-                <div className="cat-line">
-                  <span>{g.name}</span>
-                  <span className="muted">
-                    {fmt0(g.saved_amount)}{g.target_amount ? ` of ${fmt0(g.target_amount)}` : g.is_emergency_fund ? ' · target set from your spending' : ''}
-                  </span>
-                </div>
-                {g.target_amount > 0 && <Bar value={g.saved_amount} max={g.target_amount} />}
-                {g.target_date && <div className="cat-sub muted">By {g.target_date}</div>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <Notifications settings={settings.data} onSave={(body) => run(async () => { await api('/settings', { method: 'PUT', body }); await settings.reload(); })} />
 
       <section className="card">
         <div className="row-head">
@@ -94,17 +72,6 @@ export default function Settings({ onSignOut }) {
             setEditCat(null); await Promise.all([cats.reload(), rules.reload()]);
           }) : null} />
       )}
-      {editGoal && (
-        <GoalSheet goal={editGoal} onClose={() => setEditGoal(null)}
-          onSave={(body) => run(async () => {
-            await api(editGoal.id ? `/goals/${editGoal.id}` : '/goals', { method: editGoal.id ? 'PUT' : 'POST', body });
-            setEditGoal(null); await goals.reload();
-          })}
-          onDelete={editGoal.id && !editGoal.is_emergency_fund ? () => run(async () => {
-            await api(`/goals/${editGoal.id}`, { method: 'DELETE' });
-            setEditGoal(null); await goals.reload();
-          }) : null} />
-      )}
     </>
   );
 }
@@ -135,36 +102,6 @@ function CategorySheet({ category, onClose, onSave, onDelete }) {
   );
 }
 
-function GoalSheet({ goal, onClose, onSave, onDelete }) {
-  const [name, setName] = useState(goal.name || '');
-  const [target, setTarget] = useState(goal.target_amount != null ? String(goal.target_amount) : '');
-  const [saved, setSaved] = useState(String(goal.saved_amount || ''));
-  const [date, setDate] = useState(goal.target_date || '');
-  return (
-    <Sheet title={goal.id ? goal.name : 'New goal'} onClose={onClose}>
-      <form className="form" onSubmit={(e) => {
-        e.preventDefault();
-        onSave({ name, target_amount: target === '' ? null : Number(target), saved_amount: Number(saved) || 0, target_date: date || null });
-      }}>
-        {!goal.is_emergency_fund && (<><label htmlFor="goal-name">Name</label><input id="goal-name" value={name} onChange={(e) => setName(e.target.value)} required /></>)}
-        <label htmlFor="goal-target">Target</label>
-        <div className="money-input"><span>$</span><input id="goal-target" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)}
-          placeholder={goal.is_emergency_fund ? 'Leave empty to use months of spending' : ''} /></div>
-        <label htmlFor="goal-saved">Saved so far</label>
-        <div className="money-input"><span>$</span><input id="goal-saved" inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} /></div>
-        {!goal.is_emergency_fund && (
-          <>
-            <label htmlFor="goal-date">Target date (optional)</label>
-            <input id="goal-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </>
-        )}
-        <button className="primary">Save</button>
-        {onDelete && <button type="button" className="secondary danger" onClick={onDelete}>Delete goal</button>}
-      </form>
-    </Sheet>
-  );
-}
-
 function Preferences({ value, onSave }) {
   const [months, setMonths] = useState(String(value.emergencyFundMonths));
   const [invest, setInvest] = useState(String(Math.round(value.investShare * 100)));
@@ -179,6 +116,88 @@ function Preferences({ value, onSave }) {
         <p className="muted small">The rest goes to savings, or to a goal without a date if you have one.</p>
         <button className="secondary">Save</button>
       </form>
+    </section>
+  );
+}
+
+function Notifications({ settings, onSave }) {
+  const support = pushSupport();
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState(null);
+  const [percent, setPercent] = useState('');
+  const [large, setLarge] = useState('');
+  const [hour, setHour] = useState('18');
+  const [digest, setDigest] = useState(true);
+
+  useEffect(() => {
+    if (support.supported) currentSubscription().then((s) => setOn(Boolean(s))).catch(() => {});
+  }, [support.supported]);
+  useEffect(() => {
+    if (!settings) return;
+    setPercent(String(settings.budgetAlertPercent));
+    setLarge(String(settings.largeChargeAmount));
+    setHour(String(settings.digestHour));
+    setDigest(settings.digestEnabled);
+  }, [settings]);
+
+  const toggle = async () => {
+    setBusy(true); setError(null); setMessage('');
+    try {
+      if (on) { await disablePush(); setOn(false); }
+      else { await enablePush(); setOn(true); setMessage('Notifications are on.'); }
+    } catch (err) { setError(err); } finally { setBusy(false); }
+  };
+  const test = async () => {
+    setError(null);
+    try { const r = await api('/push/test', { method: 'POST' }); setMessage(r.sent ? 'Test sent.' : 'No phone is signed up yet.'); }
+    catch (err) { setError(err); }
+  };
+
+  return (
+    <section className="card">
+      <h2>Notifications</h2>
+      {!support.supported
+        ? <p className="muted small">{support.reason}</p>
+        : (
+          <div className="form">
+            <p className="muted small">Get a notification when a category is close to its limit, a large charge posts, a bill goes up, and every Sunday evening with your week.</p>
+            <button className={on ? 'secondary' : 'primary'} onClick={toggle} disabled={busy}>
+              {busy ? 'One moment…' : on ? 'Turn off on this phone' : 'Turn on notifications'}
+            </button>
+            {on && <button className="secondary" onClick={test}>Send a test</button>}
+          </div>
+        )}
+      {message && <p className="note" role="status">{message}</p>}
+      <ErrorNote error={error} />
+      {settings && (
+        <form className="form" onSubmit={(e) => {
+          e.preventDefault();
+          onSave({ budgetAlertPercent: Number(percent), largeChargeAmount: Number(large), digestHour: Number(hour), digestEnabled: digest });
+          setMessage('Saved.');
+        }}>
+          <label htmlFor="n-percent">Warn when a category reaches (% of budget)</label>
+          <input id="n-percent" inputMode="numeric" value={percent} onChange={(e) => setPercent(e.target.value)} />
+          <label htmlFor="n-large">Tell me about any charge over</label>
+          <div className="money-input"><span>$</span><input id="n-large" inputMode="numeric" value={large} onChange={(e) => setLarge(e.target.value)} /></div>
+          <label className="check">
+            <input type="checkbox" checked={digest} onChange={(e) => setDigest(e.target.checked)} />
+            Sunday summary of my week
+          </label>
+          {digest && (
+            <>
+              <label htmlFor="n-hour">Send it at</label>
+              <select id="n-hour" value={hour} onChange={(e) => setHour(e.target.value)}>
+                {[8, 9, 10, 12, 15, 17, 18, 19, 20, 21].map((h) => (
+                  <option key={h} value={h}>{h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`}</option>
+                ))}
+              </select>
+            </>
+          )}
+          <button className="secondary">Save</button>
+        </form>
+      )}
     </section>
   );
 }

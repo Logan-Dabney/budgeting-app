@@ -1,0 +1,221 @@
+import { useState } from 'react';
+import { api, fmt, fmt0, dayLabel } from '../api.js';
+import { useApi, Header, ErrorNote, Bar, LineChart } from '../components.jsx';
+import { AlertsBell } from '../alerts.jsx';
+import { GoalSheet } from '../goals.jsx';
+
+const shortDate = (d) => {
+  const [y, m, day] = d.split('-').map(Number);
+  return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+};
+const inDays = (n) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
+
+export default function Insights() {
+  return (
+    <>
+      <Header title="Insights"><AlertsBell /></Header>
+      <WeekCard />
+      <ForecastCard />
+      <BillsCard />
+      <GoalsCard />
+      <NetWorthCard />
+    </>
+  );
+}
+
+function WeekCard() {
+  const { data: d, error, reload } = useApi(() => api('/digest'), []);
+  if (error) return <ErrorNote error={error} onRetry={reload} />;
+  if (!d) return null;
+  return (
+    <section className="card">
+      <div className="row-head">
+        <h2>This week</h2>
+        <span className="muted small">{shortDate(d.week.from)} to {shortDate(d.week.to)}</span>
+      </div>
+      <p className="lead">{d.headline}</p>
+      {d.top_categories.length > 0 && (
+        <ul className="list tight">
+          {d.top_categories.map((c) => (
+            <li key={c.name} className="acct"><span>{c.name}</span><strong>{fmt(c.amount)}</strong></li>
+          ))}
+        </ul>
+      )}
+      {(d.unusual.length > 0 || d.ahead_of_pace.length > 0 || d.price_increases.length > 0) && (
+        <div className="flags">
+          <h3>Worth a look</h3>
+          <ul>
+            {d.unusual.map((u) => <li key={`${u.name}-${u.date}`}><strong>{u.name}</strong> {fmt(u.amount)}, {u.reason}</li>)}
+            {d.ahead_of_pace.map((c) => <li key={c.name}><strong>{c.name}</strong> is at {c.percent}% of its budget</li>)}
+            {d.price_increases.map((p) => <li key={p.name}><strong>{p.name}</strong> went from {fmt(p.from)} to {fmt(p.to)}</li>)}
+          </ul>
+        </div>
+      )}
+      {d.bills_paid.length > 0 && (
+        <p className="muted small">Bills paid: {d.bills_paid.map((b) => `${b.name} ${fmt0(b.amount)}`).join(', ')}.</p>
+      )}
+      <p className="muted small">A summary like this is sent every Sunday evening.</p>
+    </section>
+  );
+}
+
+function ForecastCard() {
+  const { data: f, error } = useApi(() => api('/forecast'), []);
+  if (error || !f || f.accounts.length === 0) return null;
+  const points = f.points.map((p) => ({ y: p.balance, label: shortDate(p.date) }));
+  const tight = f.low.balance < 200;
+  return (
+    <section className="card">
+      <div className="row-head">
+        <h2>Cash until payday</h2>
+        <span className="muted small">{f.payday ? `${shortDate(f.payday.date)} payday` : 'next 2 weeks'}</span>
+      </div>
+      <LineChart points={points} format={fmt0} label="Projected checking balance" zeroLine height={110} />
+      <div className="stats three">
+        <div><span className="label">Now</span><strong>{fmt0(f.start_balance)}</strong></div>
+        <div><span className="label">Lowest</span><strong className={tight ? 'neg' : ''}>{fmt0(f.low.balance)}</strong></div>
+        <div><span className="label">After payday</span><strong>{fmt0(f.end_balance)}</strong></div>
+      </div>
+      <p className="muted small">
+        {fmt0(f.bills_total)} in bills before payday, plus about {fmt0(f.daily_spend)} a day of everyday spending.
+        {tight && ' Your balance gets low before payday, so watch the extras.'}
+      </p>
+      {f.events.length > 0 && (
+        <details className="more">
+          <summary>What's coming out</summary>
+          <ul className="list tight">
+            {f.events.map((e, i) => (
+              <li key={i} className="acct">
+                <div><span>{e.name}</span><span className="muted small">{dayLabel(e.date)}</span></div>
+                <strong className={e.amount > 0 ? 'pos' : ''}>{e.amount > 0 ? `+${fmt(e.amount)}` : fmt(-e.amount)}</strong>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function BillsCard() {
+  const { data, error } = useApi(() => api('/recurring'), []);
+  if (error || !data) return null;
+  const increases = data.bills.filter((b) => b.price_change);
+  return (
+    <section className="card">
+      <div className="row-head">
+        <h2>Bills and subscriptions</h2>
+        <span className="muted small">{fmt0(data.monthly_total)}/mo</span>
+      </div>
+      {data.bills.length === 0 && <p className="muted small">None found yet. Bills show up once they've repeated a few times.</p>}
+      {increases.map((b) => (
+        <p key={b.key} className="note warn">
+          <strong>{b.name}</strong> went up from {fmt(b.price_change.from)} to {fmt(b.price_change.to)} on {shortDate(b.price_change.on)}.
+        </p>
+      ))}
+      <ul className="list tight">
+        {data.bills.map((b) => (
+          <li key={b.key} className="acct">
+            <div>
+              <span>{b.name}</span>
+              <span className="muted small">
+                {b.cadence_label}{b.variable ? ', varies' : ''} · {b.overdue ? `was due ${shortDate(b.next_date)}` : `next ${shortDate(b.next_date)}, ${inDays(b.days_until)}`}
+              </span>
+            </div>
+            <strong>{b.variable ? '~' : ''}{fmt(b.amount)}</strong>
+          </li>
+        ))}
+      </ul>
+      {data.income.length > 0 && (
+        <p className="muted small">
+          Paychecks: {data.income.map((i) => `${i.name} ${fmt0(i.amount)} ${i.cadence_label.toLowerCase()}, next ${shortDate(i.next_date)}`).join('; ')}.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function GoalsCard() {
+  const goals = useApi(() => api('/goals'), []);
+  const [editing, setEditing] = useState(null);
+  const [error, setError] = useState(null);
+  const run = async (fn) => { setError(null); try { await fn(); } catch (e) { setError(e); } };
+
+  return (
+    <section className="card">
+      <div className="row-head">
+        <h2>Savings goals</h2>
+        <button className="link" onClick={() => setEditing({})}>Add</button>
+      </div>
+      <ErrorNote error={error || goals.error} />
+      <ul className="list">
+        {goals.data?.map((g) => (
+          <li key={g.id}>
+            <button className="cat-row" onClick={() => setEditing(g)}>
+              <div className="cat-line">
+                <span>{g.name}{g.done ? ' ✓' : ''}</span>
+                <span className="muted">{fmt0(g.saved_amount)}{g.target_amount ? ` of ${fmt0(g.target_amount)}` : ''}</span>
+              </div>
+              {g.target_amount > 0 && <Bar value={g.saved_amount} max={g.target_amount} />}
+              <div className="cat-sub muted">
+                {g.done ? 'Reached. Nice work.'
+                  : g.monthly_needed ? `${fmt0(g.monthly_needed)} a month to reach it by ${shortDate(g.target_date)}`
+                  : g.is_emergency_fund && !g.target_amount ? 'Target is set from your spending (see Month end)'
+                  : 'No date set: gets whatever is left over each month'}
+                {g.from_month_end > 0 ? ` · ${fmt0(g.from_month_end)} from month-end plans` : ''}
+              </div>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">Month end suggests how much of your leftover to put toward each goal.</p>
+      {editing && (
+        <GoalSheet goal={editing} onClose={() => setEditing(null)}
+          onSave={(body) => run(async () => {
+            await api(editing.id ? `/goals/${editing.id}` : '/goals', { method: editing.id ? 'PUT' : 'POST', body });
+            setEditing(null); await goals.reload();
+          })}
+          onDelete={editing.id && !editing.is_emergency_fund ? () => run(async () => {
+            await api(`/goals/${editing.id}`, { method: 'DELETE' });
+            setEditing(null); await goals.reload();
+          }) : null} />
+      )}
+    </section>
+  );
+}
+
+const RANGES = [{ id: 90, label: '3M' }, { id: 180, label: '6M' }, { id: 365, label: '1Y' }, { id: 3650, label: 'All' }];
+
+function NetWorthCard() {
+  const [days, setDays] = useState(180);
+  const { data, error } = useApi(() => api(`/net-worth?days=${days}`), [days]);
+  if (error || !data) return null;
+  const points = data.points.map((p) => ({ y: p.net_worth, label: shortDate(p.date) }));
+  const c = data.current;
+  return (
+    <section className="card">
+      <div className="row-head">
+        <h2>Net worth</h2>
+        <div className="segmented" role="group" aria-label="Time range">
+          {RANGES.map((r) => (
+            <button key={r.id} className={days === r.id ? 'on' : ''} onClick={() => setDays(r.id)} aria-pressed={days === r.id}>{r.label}</button>
+          ))}
+        </div>
+      </div>
+      {points.length > 1
+        ? <LineChart points={points} format={fmt0} label="Net worth over time" />
+        : <p className="muted small">The chart fills in day by day once your accounts are linked.</p>}
+      {data.since && (
+        <p className={data.change >= 0 ? 'pos small' : 'neg small'}>
+          {data.change >= 0 ? '+' : '−'}{fmt0(Math.abs(data.change))} since {shortDate(data.since)}
+        </p>
+      )}
+      <ul className="list tight">
+        <li className="acct"><span>Cash</span><strong>{fmt0(c.cash)}</strong></li>
+        <li className="acct"><span>Investments</span><strong>{fmt0(c.investments)}</strong></li>
+        {c.other_assets !== 0 && <li className="acct"><span>Other</span><strong>{fmt0(c.other_assets)}</strong></li>}
+        <li className="acct"><span>Cards and loans</span><strong className="neg">−{fmt0(c.liabilities)}</strong></li>
+      </ul>
+    </section>
+  );
+}

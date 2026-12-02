@@ -1,0 +1,57 @@
+import { useEffect, useState } from 'react';
+import { api } from './api.js';
+import { Sheet } from './components.jsx';
+
+const ICON = { budget: '◔', large: '$', price: '↑', digest: '✦', test: '•' };
+
+function timeAgo(sqlTime) {
+  const t = new Date(sqlTime.replace(' ', 'T') + 'Z');
+  const mins = Math.round((Date.now() - t) / 60000);
+  if (mins < 60) return `${Math.max(1, mins)}m ago`;
+  if (mins < 60 * 24) return `${Math.round(mins / 60)}h ago`;
+  return t.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+// Bell in the header with a count of unread alerts; tapping opens the list.
+export function AlertsBell() {
+  const [data, setData] = useState(null);
+  const [open, setOpen] = useState(false);
+  const load = () => api('/alerts').then(setData).catch(() => {});
+  useEffect(() => { load(); }, []);
+
+  const show = async () => {
+    setOpen(true);
+    if (data?.unread) {
+      await api('/alerts/read', { method: 'POST' }).catch(() => {});
+      setData((d) => d && { ...d, unread: 0 });
+    }
+  };
+
+  return (
+    <>
+      <button className="icon-btn bell" onClick={show} aria-label={`Alerts${data?.unread ? `, ${data.unread} new` : ''}`}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1112 0v5l1.5 2h-15zM10 20a2 2 0 004 0" /></svg>
+        {data?.unread > 0 && <span className="badge">{data.unread > 9 ? '9+' : data.unread}</span>}
+      </button>
+      {open && (
+        <Sheet title="Alerts" onClose={() => { setOpen(false); load(); }}>
+          {data?.alerts.length === 0 && <p className="empty">No alerts yet. You'll see budget warnings, large charges and your Sunday digest here.</p>}
+          <ul className="list">
+            {data?.alerts.map((a) => (
+              <li key={a.id}>
+                <a className={a.read ? 'alert-row' : 'alert-row unread'} href={a.url || '#/budget'} onClick={() => setOpen(false)}>
+                  <span className={`alert-icon ${a.kind}`} aria-hidden="true">{ICON[a.kind] || '•'}</span>
+                  <span className="alert-text">
+                    <strong>{a.title}</strong>
+                    <span className="muted small">{a.body}</span>
+                  </span>
+                  <span className="muted small nowrap">{timeAgo(a.created_at)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
+      )}
+    </>
+  );
+}

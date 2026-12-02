@@ -26,6 +26,16 @@ web/      React app (Vite), installable to the home screen
   4. splitting the rest between investing and savings.
   You can edit or untick any line, then tap "Use this plan". Goals get credited and
   raised budgets apply next month. **It never moves money.** You do that in your bank or Robinhood.
+- **Insights**:
+  - *This week*: what you spent (bills listed separately), compared with a typical week, plus anything unusual.
+  - *Cash until payday*: your checking balance projected to the next paycheck, from upcoming bills and your usual daily spending.
+  - *Bills and subscriptions*: found automatically from charges that repeat on a schedule, with the next date and a flag when a price goes up.
+  - *Savings goals*: progress, and how much a month each needs to hit its date. Month end feeds them.
+  - *Net worth*: bank, brokerage and card balances over time (one point per day).
+- **Alerts and notifications**: when a category passes 90% of its budget, a charge over $200 posts,
+  or a bill goes up, plus a summary every Sunday at 6 PM. They appear under the bell, and as phone
+  notifications once you turn them on in Settings. On iPhone this needs iOS 16.4+ and the app added
+  to your Home Screen.
 
 ## Try it on your computer (no Plaid account needed)
 
@@ -35,7 +45,7 @@ Needs Node.js 22.13+.
 cd server && npm install && cp .env.example .env
 npm run gen-key            # paste into ENCRYPTION_KEY in .env; also set APP_PASSCODE
 # PLAID_CLIENT_ID / PLAID_SECRET can be any text for the demo
-npm run demo               # fills in 3 months of made-up data
+npm run demo               # fills in 6 months of made-up data
 cd ../web && npm install && npm run build
 cd ../server && npm start  # open http://localhost:8787 and enter your passcode
 ```
@@ -78,5 +88,5 @@ and you'd have to link your accounts again.
 ```sh
 cd server && npm run dev        # API on :8787
 cd web && npm run dev           # app on :5173, calls the API through a proxy
-cd server && npm test           # 11 tests, no network or keys needed
+cd server && npm test           # 21 tests, no network or keys needed
 ```

@@ -197,3 +197,46 @@ button.link { background: none; border: 0; color: var(--accent); font-weight: 60
 .login img { border-radius: 18px; }
 .login form { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .login label { color: var(--muted); font-size: 14px; }
+
+/* ---- Insights, charts, alerts ---- */
+.tabbar { grid-template-columns: repeat(6, 1fr); }
+.tab { font-size: 10px; }
+.lead { margin: 0 0 8px; }
+.stats.three { margin-top: 12px; }
+.stats.three strong { font-size: 17px; }
+.flags { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.flags h3 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+.flags ul { margin: 0; padding-left: 18px; }
+.flags li { margin: 4px 0; font-size: 15px; }
+.note.warn { background: var(--warn-bg); }
+.nowrap { white-space: nowrap; }
+
+.chart { margin: 4px 0 0; }
+.chart svg { width: 100%; height: auto; display: block; touch-action: none; overflow: visible; }
+.chart-readout { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.chart-readout strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.chart-line { fill: none; stroke: var(--bar); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart-area { fill: var(--bar); opacity: 0.12; }
+.chart-cursor { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart-zero { stroke: var(--neg); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.chart-marker { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart-axis { display: flex; justify-content: space-between; margin-top: 4px; }
+
+.segmented { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 2px; }
+.segmented button { border: 0; background: none; padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.segmented button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+
+.bell { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.bell svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.badge {
+  position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--neg); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+.alert-row { display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; align-items: start; padding: 12px 0; color: inherit; text-decoration: none; }
+.alert-row.unread strong::after { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
+.alert-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.alert-icon {
+  width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
+  background: var(--note-bg); color: var(--accent);
+}
+.alert-icon.large, .alert-icon.price { background: var(--warn-bg); color: var(--neg); }

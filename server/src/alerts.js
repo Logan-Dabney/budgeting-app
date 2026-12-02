@@ -94,7 +94,15 @@ export function weeklyDigest(db, today, { recurring } = {}) {
     SELECT t.*, c.name AS category FROM transactions t JOIN categories c ON c.id = t.category_id
     WHERE c.kind = 'expense' AND t.date BETWEEN ? AND ?`).all(a, b);
 
-  const week = expenseRows(from, to);
+  // Fixed bills (rent, subscriptions) are listed separately so they don't make
+  // one week look expensive and the next cheap.
+  const { bills } = recurring ?? loadRecurring(db, today);
+  const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
+  const everyday = (rows) => rows.filter((t) => !billTxnIds.has(t.transaction_id));
+
+  const weekAll = expenseRows(from, to);
+  const week = everyday(weekAll);
+  const billsPaid = weekAll.filter((t) => billTxnIds.has(t.transaction_id));
   const spent = week.reduce((s, t) => s + t.amount, 0);
 
   // Typical week: the median of the (up to) 8 weeks before this one, so a
@@ -104,7 +112,7 @@ export function weeklyDigest(db, today, { recurring } = {}) {
   for (let i = 1; i <= 8; i++) {
     const ws = addDays(from, -7 * i);
     if (!firstDate || addDays(ws, 6) < firstDate) break;
-    weekTotals.push(expenseRows(ws, addDays(ws, 6)).reduce((s, t) => s + t.amount, 0));
+    weekTotals.push(everyday(expenseRows(ws, addDays(ws, 6))).reduce((s, t) => s + t.amount, 0));
   }
   const sorted = [...weekTotals].sort((a, b) => a - b);
   const typicalWeek = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
@@ -118,12 +126,15 @@ export function weeklyDigest(db, today, { recurring } = {}) {
   const summary = monthSummary(db, month);
   const dayOfMonth = Number(today.slice(8));
   const monthShare = dayOfMonth / daysInMonth(month);
+  const monthTxns = db.prepare('SELECT transaction_id, category_id FROM transactions WHERE date BETWEEN ? AND ?')
+    .all(`${month}-01`, `${month}-31`);
+  const onlyBills = (catId) => monthTxns.filter((t) => t.category_id === catId).every((t) => billTxnIds.has(t.transaction_id));
   const aheadOfPace = summary.categories
-    .filter((c) => c.kind === 'expense' && c.budget > 0 && c.spent / c.budget > monthShare + 0.15)
+    .filter((c) => c.kind === 'expense' && c.budget > 0 && c.spent / c.budget > monthShare + 0.15 && !onlyBills(c.id))
     .map((c) => ({ name: c.name, spent: c.spent, budget: c.budget, percent: Math.round((c.spent / c.budget) * 100) }));
 
   // Unusual: much bigger than you normally pay that merchant, or a big first-time charge.
-  const history = expenseRows(addDays(from, -180), addDays(from, -1));
+  const history = everyday(expenseRows(addDays(from, -180), addDays(from, -1)));
   const typicalBy = new Map();
   for (const t of history) {
     const k = merchantKey(t);
@@ -141,7 +152,6 @@ export function weeklyDigest(db, today, { recurring } = {}) {
     }
   }
 
-  const { bills } = recurring ?? loadRecurring(db, today);
   const upcoming = bills.filter((b) => b.next_date > today && b.next_date <= addDays(today, 7))
     .map((b) => ({ name: b.name, amount: b.amount, date: b.next_date }));
   const priceIncreases = bills.filter((b) => b.price_change && b.price_change.on >= addDays(from, -7))
@@ -159,12 +169,13 @@ export function weeklyDigest(db, today, { recurring } = {}) {
     typical_week: round2(typicalWeek),
     compare,
     top_categories: topCategories,
+    bills_paid: billsPaid.map((t) => ({ name: t.merchant_name || t.name, amount: t.amount, date: t.date })),
     month: { month, spent: summary.spent, budgeted: summary.budgeted, left: round2(left), days_left: daysInMonth(month) - dayOfMonth },
     ahead_of_pace: aheadOfPace,
     unusual,
     upcoming_bills: upcoming,
     price_increases: priceIncreases,
-    headline: `You spent ${money0(spent)} this week, ${compare}. ${left >= 0 ? `${money0(left)} left` : `${money0(left)} over`} in this month's budget.`,
+    headline: `You spent ${money0(spent)} this week (not counting bills), ${compare}. ${left >= 0 ? `${money0(left)} left` : `${money0(left)} over`} in this month's budget.`,
   };
 }
 
