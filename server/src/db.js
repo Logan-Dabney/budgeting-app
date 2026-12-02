@@ -1,8 +1,61 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { seedDefaults } from './categories.js';
 
 const SCHEMA = `
+-- kind: 'expense' counts toward spending, 'income' toward income,
+-- 'transfer' is ignored (moving money between your own accounts).
+CREATE TABLE IF NOT EXISTS categories (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL DEFAULT 'expense' CHECK (kind IN ('expense', 'income', 'transfer')),
+  monthly_budget REAL NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+-- "If the merchant or description contains <pattern>, use <category>".
+CREATE TABLE IF NOT EXISTS rules (
+  id INTEGER PRIMARY KEY,
+  pattern TEXT NOT NULL,
+  category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- A budget for one category in one month, overriding monthly_budget.
+CREATE TABLE IF NOT EXISTS month_budgets (
+  month TEXT NOT NULL,            -- 'YYYY-MM'
+  category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  amount REAL NOT NULL,
+  PRIMARY KEY (month, category_id)
+);
+
+CREATE TABLE IF NOT EXISTS goals (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  target_amount REAL,             -- NULL for the emergency fund = work it out from spending
+  saved_amount REAL NOT NULL DEFAULT 0,
+  target_date TEXT,               -- 'YYYY-MM-DD', optional
+  is_emergency_fund INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- What you decided to do with a month's leftover money.
+CREATE TABLE IF NOT EXISTS allocations (
+  id INTEGER PRIMARY KEY,
+  month TEXT NOT NULL,
+  type TEXT NOT NULL,             -- 'goal' | 'raise_budget' | 'invest' | 'savings'
+  target_id INTEGER,              -- goal id or category id
+  label TEXT NOT NULL,
+  amount REAL NOT NULL,
+  applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS items (
   item_id TEXT PRIMARY KEY,
   access_token_enc TEXT NOT NULL,
@@ -44,7 +97,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   plaid_category_primary TEXT,
   plaid_category_detailed TEXT,
   plaid_category_confidence TEXT,
-  category TEXT,                -- our category, filled in by step 2
+  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
   category_source TEXT,         -- 'plaid' | 'rule' | 'user'
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -72,6 +125,7 @@ export function openDatabase(path) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  seedDefaults(db);
   return db;
 }
 

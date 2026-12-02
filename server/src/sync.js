@@ -1,4 +1,5 @@
 import { transaction } from './db.js';
+import { categorizeAll } from './categories.js';
 import { decrypt } from './crypto.js';
 import { plaidErrorCode, describePlaidError } from './plaid.js';
 
@@ -88,6 +89,7 @@ async function syncBankItem(db, plaid, item, accessToken) {
     for (const r of changes.removed) del.run(r.transaction_id);
     db.prepare("UPDATE items SET cursor = ?, last_synced_at = datetime('now'), last_error = NULL WHERE item_id = ?")
       .run(changes.nextCursor, item.item_id);
+    categorizeAll(db);
   });
   return {
     added: changes.added.length,

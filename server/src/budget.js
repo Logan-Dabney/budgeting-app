@@ -1,0 +1,248 @@
+// Monthly budget summaries and the "where should my leftover money go" suggestions.
+import { transaction } from './db.js';
+
+export function monthBounds(month) {
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('month must look like YYYY-MM');
+  const [y, m] = month.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` };
+}
+
+export function shiftMonth(month, delta) {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+export function currentMonth(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+const round = (n) => Math.round(n * 100) / 100;
+
+export function getSettings(db) {
+  const rows = db.prepare('SELECT key, value FROM settings').all();
+  const s = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)]));
+  return {
+    emergencyFundMonths: s.emergencyFundMonths ?? 3,
+    investShare: s.investShare ?? 0.5, // share of the final remainder suggested for investing
+    emergencyFundShare: s.emergencyFundShare ?? 0.5, // max share of leftover for the emergency fund
+  };
+}
+
+export function saveSettings(db, values) {
+  const allowed = ['emergencyFundMonths', 'investShare', 'emergencyFundShare'];
+  const stmt = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+  for (const key of allowed) {
+    if (values[key] !== undefined) stmt.run(key, JSON.stringify(Number(values[key])));
+  }
+  return getSettings(db);
+}
+
+// Budget, spending and what's left for every category in one month.
+export function monthSummary(db, month) {
+  const { from, to } = monthBounds(month);
+  const categories = db.prepare(`
+    SELECT c.id, c.name, c.kind, c.sort_order,
+      COALESCE(mb.amount, c.monthly_budget) AS budget,
+      COALESCE((SELECT SUM(t.amount) FROM transactions t
+        WHERE t.category_id = c.id AND t.date BETWEEN ? AND ?), 0) AS net
+    FROM categories c
+    LEFT JOIN month_budgets mb ON mb.category_id = c.id AND mb.month = ?
+    ORDER BY c.sort_order, c.name`).all(from, to, month);
+
+  let income = 0, spent = 0, budgeted = 0;
+  const rows = categories.map((c) => {
+    // Plaid amounts are positive for money out, so income comes in negative.
+    const amount = c.kind === 'income' ? -c.net : c.net;
+    if (c.kind === 'income') income += amount;
+    if (c.kind === 'expense') { spent += amount; budgeted += c.budget; }
+    return {
+      id: c.id, name: c.name, kind: c.kind, budget: round(c.budget),
+      spent: round(amount), remaining: round(c.budget - amount),
+    };
+  });
+  return {
+    month, from, to,
+    income: round(income), spent: round(spent), budgeted: round(budgeted),
+    leftover: round(income - spent),
+    categories: rows,
+  };
+}
+
+// Average monthly spending over the `months` complete months before `month`.
+function averageSpending(db, month, months) {
+  const totals = [];
+  for (let i = 1; i <= months; i++) {
+    const s = monthSummary(db, shiftMonth(month, -i));
+    if (s.spent > 0 || s.income > 0) totals.push(s.spent);
+  }
+  return totals.length ? totals.reduce((a, b) => a + b, 0) / totals.length : 0;
+}
+
+function monthsUntil(month, date) {
+  const [y1, m1] = month.split('-').map(Number);
+  const [y2, m2] = date.split('-').map(Number);
+  return Math.max(1, (y2 - y1) * 12 + (m2 - m1));
+}
+
+/**
+ * Suggest where a month's leftover money should go. Order of priority:
+ *  1. Raise next month's budget for categories you keep overspending.
+ *  2. Build the emergency fund (up to emergencyFundShare of the leftover).
+ *  3. Stay on pace for goals with a target date, soonest first.
+ *  4. Split the rest between investing and savings.
+ * Nothing moves money: these are suggestions you accept or edit.
+ */
+export function suggestAllocations(db, month) {
+  const summary = monthSummary(db, month);
+  const settings = getSettings(db);
+  const suggestions = [];
+  let remaining = Math.floor(summary.leftover);
+
+  if (remaining <= 0) {
+    const over = summary.categories
+      .filter((c) => c.kind === 'expense' && c.remaining < 0)
+      .sort((a, b) => a.remaining - b.remaining)
+      .slice(0, 3);
+    return {
+      summary, settings, leftover: summary.leftover, suggestions,
+      shortfall: {
+        amount: round(-summary.leftover),
+        message: over.length
+          ? `You spent more than you earned. The biggest overruns were ${over.map((c) => `${c.name} ($${-c.remaining})`).join(', ')}.`
+          : 'You spent more than you earned this month.',
+      },
+    };
+  }
+
+  const take = (amount) => {
+    const a = Math.max(0, Math.min(Math.floor(amount), remaining));
+    remaining -= a;
+    return a;
+  };
+
+  // 1. Categories over budget in at least 2 of the last 3 months (this one included).
+  const history = [0, -1, -2].map((d) => monthSummary(db, shiftMonth(month, d)));
+  for (const cat of summary.categories.filter((c) => c.kind === 'expense' && c.budget > 0)) {
+    const overages = history
+      .map((h) => h.categories.find((c) => c.id === cat.id))
+      .filter((c) => c && c.remaining < 0)
+      .map((c) => -c.remaining);
+    if (overages.length >= 2) {
+      const avg = Math.ceil(overages.reduce((a, b) => a + b, 0) / overages.length);
+      const amount = take(avg);
+      if (amount > 0) {
+        suggestions.push({
+          type: 'raise_budget', target_id: cat.id, label: `Raise ${cat.name} budget`, amount,
+          reason: `Over budget in ${overages.length} of the last 3 months, by about $${avg} on average.`,
+        });
+      }
+    }
+  }
+
+  // 2. Emergency fund.
+  const ef = db.prepare('SELECT * FROM goals WHERE is_emergency_fund = 1').get();
+  if (ef) {
+    const avgSpend = averageSpending(db, month, 3) || summary.spent;
+    const target = ef.target_amount ?? Math.round(avgSpend * settings.emergencyFundMonths);
+    const gap = target - ef.saved_amount;
+    if (gap > 0) {
+      const amount = take(Math.min(gap, remaining * settings.emergencyFundShare));
+      if (amount > 0) {
+        suggestions.push({
+          type: 'goal', target_id: ef.id, label: ef.name, amount,
+          reason: `$${Math.round(ef.saved_amount)} of a $${target} target (${settings.emergencyFundMonths} months of spending).`,
+        });
+      }
+    }
+  }
+
+  // 3. Goals with a deadline: what it takes each month to get there on time.
+  const goals = db.prepare(`
+    SELECT * FROM goals WHERE is_emergency_fund = 0 AND target_amount > saved_amount
+    ORDER BY target_date IS NULL, target_date`).all();
+  for (const g of goals) {
+    const gap = g.target_amount - g.saved_amount;
+    const perMonth = g.target_date ? Math.ceil(gap / monthsUntil(month, g.target_date)) : 0;
+    if (!perMonth) continue;
+    const amount = take(perMonth);
+    if (amount > 0) {
+      suggestions.push({
+        type: 'goal', target_id: g.id, label: g.name, amount,
+        reason: `$${Math.ceil(gap)} to go by ${g.target_date}, about $${perMonth} a month.`,
+      });
+    }
+  }
+
+  // Open-ended goals (no date) share in the remainder with savings.
+  const openGoal = goals.find((g) => !g.target_date);
+
+  // 4. The rest.
+  if (remaining > 0) {
+    const invest = Math.floor(remaining * settings.investShare);
+    const rest = remaining - invest;
+    if (invest > 0) {
+      suggestions.push({
+        type: 'invest', target_id: null, label: 'Invest (e.g. Robinhood)', amount: take(invest),
+        reason: `${Math.round(settings.investShare * 100)}% of what's left after the above.`,
+      });
+    }
+    if (rest > 0) {
+      suggestions.push(openGoal
+        ? { type: 'goal', target_id: openGoal.id, label: openGoal.name, amount: take(rest), reason: 'The rest of the leftover, toward your goal.' }
+        : { type: 'savings', target_id: null, label: 'Savings', amount: take(rest), reason: 'The rest of the leftover.' });
+    }
+  }
+
+  const applied = db.prepare('SELECT * FROM allocations WHERE month = ? ORDER BY id').all(month);
+  return { summary, settings, leftover: summary.leftover, suggestions, applied };
+}
+
+// Record what you decided. Goals get credited and raised budgets land on next month.
+export function applyAllocations(db, month, allocations) {
+  monthBounds(month);
+  const valid = ['goal', 'raise_budget', 'invest', 'savings'];
+  for (const a of allocations) {
+    if (!valid.includes(a.type)) throw new Error(`Unknown allocation type ${a.type}`);
+    if (!(Number(a.amount) > 0)) throw new Error('Each amount must be more than 0');
+  }
+  if (db.prepare('SELECT COUNT(*) AS n FROM allocations WHERE month = ?').get(month).n > 0) {
+    const err = new Error(`Leftover for ${month} was already applied`);
+    err.status = 409;
+    throw err;
+  }
+  const next = shiftMonth(month, 1);
+  transaction(db, () => {
+    const rec = db.prepare('INSERT INTO allocations (month, type, target_id, label, amount) VALUES (?, ?, ?, ?, ?)');
+    for (const a of allocations) {
+      const amount = Number(a.amount);
+      rec.run(month, a.type, a.target_id ?? null, a.label || a.type, amount);
+      if (a.type === 'goal') {
+        db.prepare('UPDATE goals SET saved_amount = saved_amount + ? WHERE id = ?').run(amount, a.target_id);
+      } else if (a.type === 'raise_budget') {
+        const cat = db.prepare('SELECT monthly_budget FROM categories WHERE id = ?').get(a.target_id);
+        const existing = db.prepare('SELECT amount FROM month_budgets WHERE month = ? AND category_id = ?').get(next, a.target_id);
+        const base = existing ? existing.amount : cat.monthly_budget;
+        db.prepare(`INSERT INTO month_budgets (month, category_id, amount) VALUES (?, ?, ?)
+          ON CONFLICT(month, category_id) DO UPDATE SET amount = excluded.amount`).run(next, a.target_id, base + amount);
+      }
+    }
+  });
+  return db.prepare('SELECT * FROM allocations WHERE month = ? ORDER BY id').all(month);
+}
+
+// Undo a month's applied leftover (e.g. you changed your mind).
+export function undoAllocations(db, month) {
+  const next = shiftMonth(month, 1);
+  transaction(db, () => {
+    for (const a of db.prepare('SELECT * FROM allocations WHERE month = ?').all(month)) {
+      if (a.type === 'goal') {
+        db.prepare('UPDATE goals SET saved_amount = saved_amount - ? WHERE id = ?').run(a.amount, a.target_id);
+      } else if (a.type === 'raise_budget') {
+        db.prepare('UPDATE month_budgets SET amount = amount - ? WHERE month = ? AND category_id = ?').run(a.amount, next, a.target_id);
+      }
+    }
+    db.prepare('DELETE FROM allocations WHERE month = ?').run(month);
+  });
+}

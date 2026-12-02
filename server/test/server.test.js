@@ -99,7 +99,7 @@ test('link, sync pages, then apply modified and removed transactions', async (t)
   assert.equal(stored.cursor, 'c2');
 
   // A user-chosen category survives Plaid updating the transaction.
-  db.prepare("UPDATE transactions SET category = 'Treats', category_source = 'user' WHERE transaction_id = 't1'").run();
+  db.prepare("UPDATE transactions SET category_id = (SELECT id FROM categories WHERE name = 'Travel'), category_source = 'user' WHERE transaction_id = 't1'").run();
 
   const sync = await call('POST', '/api/sync');
   assert.deepEqual(sync.body['Test Bank'], { added: 0, modified: 1, removed: 1 });
@@ -109,7 +109,7 @@ test('link, sync pages, then apply modified and removed transactions', async (t)
   assert.deepEqual(txns.map((x) => x.transaction_id).sort(), ['t1', 't3']);
   const t1 = txns.find((x) => x.transaction_id === 't1');
   assert.equal(t1.amount, 13);
-  assert.equal(t1.category, 'Treats');
+  assert.equal(t1.category, 'Travel');
   assert.equal(t1.plaid_category_primary, 'FOOD_AND_DRINK');
 
   const accounts = (await call('GET', '/api/accounts')).body;
@@ -144,4 +144,23 @@ test('a Plaid error is recorded on the item instead of crashing sync', async (t)
   assert.match(linked.body.sync.error, /ITEM_LOGIN_REQUIRED/);
   const items = (await call('GET', '/api/items')).body;
   assert.match(items[0].last_error, /ITEM_LOGIN_REQUIRED/);
+});
+
+test('changing a category with "remember" creates a rule for that merchant', async (t) => {
+  const plaid = fakePlaid();
+  const { db, server, call } = await start(plaid);
+  t.after(() => server.close());
+  await call('POST', '/api/link/exchange', { public_token: 'p', institution: { name: 'Bank' } });
+  const cats = (await call('GET', '/api/categories')).body;
+  const travel = cats.find((c) => c.name === 'Travel');
+  const res = await call('PATCH', '/api/transactions/t1', { category_id: travel.id, remember: true });
+  assert.equal(res.body.category, 'Travel');
+  const rules = (await call('GET', '/api/rules')).body;
+  assert.equal(rules[0].pattern, 'Txn t1');
+  assert.equal(rules[0].category, 'Travel');
+  const summary = (await call('GET', '/api/summary?month=2026-11')).body;
+  assert.equal(summary.categories.find((c) => c.name === 'Travel').spent, 12.5);
+  const sugg = (await call('GET', '/api/months/2026-11/suggestions')).body;
+  assert.ok(Array.isArray(sugg.suggestions));
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE category_id IS NULL').get().n, 0);
 });

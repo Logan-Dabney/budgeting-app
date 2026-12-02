@@ -3,6 +3,14 @@ import { timingSafeEqual, createHash } from 'node:crypto';
 import { encrypt, decrypt } from './crypto.js';
 import { syncAll, syncItem } from './sync.js';
 import { describePlaidError } from './plaid.js';
+import { categorizeAll, rulePatternFor } from './categories.js';
+import {
+  monthSummary, suggestAllocations, applyAllocations, undoAllocations,
+  getSettings, saveSettings, currentMonth, monthBounds,
+} from './budget.js';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join, dirname } from 'node:path';
 
 const LINK_PRODUCTS = {
   bank: { products: ['transactions'] },
@@ -48,7 +56,8 @@ export function createApp({ db, plaid, config }) {
     } catch (err) {
       // Never log the raw error: Plaid's axios errors include the API secret header.
       console.error(describePlaidError(err));
-      res.status(500).json({ error: describePlaidError(err) });
+      const status = err.status || (err.response ? 502 : 500);
+      res.status(status).json({ error: describePlaidError(err) });
     }
   };
 
@@ -117,8 +126,15 @@ export function createApp({ db, plaid, config }) {
     if (from) { where.push('t.date >= ?'); params.push(from); }
     if (to) { where.push('t.date <= ?'); params.push(to); }
     if (accountId) { where.push('t.account_id = ?'); params.push(accountId); }
+    if (req.query.category_id) { where.push('t.category_id = ?'); params.push(Number(req.query.category_id)); }
+    if (req.query.q) {
+      where.push("(t.name LIKE ? OR COALESCE(t.merchant_name, '') LIKE ?)");
+      params.push(`%${req.query.q}%`, `%${req.query.q}%`);
+    }
     const sql = `
-      SELECT t.*, a.name AS account_name FROM transactions t JOIN accounts a USING (account_id)
+      SELECT t.*, a.name AS account_name, c.name AS category, c.kind AS category_kind
+      FROM transactions t JOIN accounts a USING (account_id)
+      LEFT JOIN categories c ON c.id = t.category_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
       ORDER BY t.date DESC, t.transaction_id LIMIT ?`;
     res.json(db.prepare(sql).all(...params, limit));
@@ -129,6 +145,171 @@ export function createApp({ db, plaid, config }) {
       SELECT h.*, a.name AS account_name FROM holdings h JOIN accounts a USING (account_id)
       ORDER BY h.institution_value DESC`).all());
   });
+
+  // ---- Categories and rules -------------------------------------------------
+
+  app.get('/api/categories', (req, res) => {
+    res.json(db.prepare('SELECT * FROM categories ORDER BY sort_order, name').all());
+  });
+
+  app.post('/api/categories', wrap(async (req, res) => {
+    const { name, kind = 'expense', monthly_budget: budget = 0 } = req.body || {};
+    if (!name?.trim()) return res.status(400).json({ error: 'name is required' });
+    const max = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM categories').get().m;
+    const r = db.prepare('INSERT INTO categories (name, kind, monthly_budget, sort_order) VALUES (?, ?, ?, ?)')
+      .run(name.trim(), kind, Number(budget) || 0, max + 1);
+    res.status(201).json(db.prepare('SELECT * FROM categories WHERE id = ?').get(r.lastInsertRowid));
+  }));
+
+  app.put('/api/categories/:id', wrap(async (req, res) => {
+    const cat = db.prepare('SELECT * FROM categories WHERE id = ?').get(Number(req.params.id));
+    if (!cat) return res.status(404).json({ error: 'Not found' });
+    const next = { ...cat, ...req.body };
+    db.prepare('UPDATE categories SET name = ?, kind = ?, monthly_budget = ?, sort_order = ? WHERE id = ?')
+      .run(String(next.name).trim(), next.kind, Number(next.monthly_budget) || 0, Number(next.sort_order) || 0, cat.id);
+    res.json(db.prepare('SELECT * FROM categories WHERE id = ?').get(cat.id));
+  }));
+
+  app.delete('/api/categories/:id', wrap(async (req, res) => {
+    const cat = db.prepare('SELECT * FROM categories WHERE id = ?').get(Number(req.params.id));
+    if (!cat) return res.status(404).json({ error: 'Not found' });
+    if (cat.name === 'Uncategorized') return res.status(400).json({ error: 'Uncategorized cannot be deleted' });
+    db.prepare('DELETE FROM categories WHERE id = ?').run(cat.id);
+    // Hand-picked transactions in that category go back to automatic.
+    db.prepare("UPDATE transactions SET category_source = NULL WHERE category_id IS NULL").run();
+    categorizeAll(db);
+    res.json({ deleted: cat.id });
+  }));
+
+  app.get('/api/rules', (req, res) => {
+    res.json(db.prepare(`
+      SELECT r.*, c.name AS category FROM rules r JOIN categories c ON c.id = r.category_id
+      ORDER BY r.id DESC`).all());
+  });
+
+  app.post('/api/rules', wrap(async (req, res) => {
+    const { pattern, category_id: categoryId } = req.body || {};
+    if (!pattern?.trim() || !categoryId) return res.status(400).json({ error: 'pattern and category_id are required' });
+    const r = db.prepare('INSERT INTO rules (pattern, category_id) VALUES (?, ?)').run(pattern.trim(), Number(categoryId));
+    const changed = categorizeAll(db);
+    res.status(201).json({ id: Number(r.lastInsertRowid), recategorized: changed });
+  }));
+
+  app.delete('/api/rules/:id', wrap(async (req, res) => {
+    db.prepare('DELETE FROM rules WHERE id = ?').run(Number(req.params.id));
+    res.json({ recategorized: categorizeAll(db) });
+  }));
+
+  // Change one transaction's category. With remember: true, also create a
+  // rule so future transactions from the same merchant land there too.
+  app.patch('/api/transactions/:id', wrap(async (req, res) => {
+    const txn = db.prepare('SELECT * FROM transactions WHERE transaction_id = ?').get(req.params.id);
+    if (!txn) return res.status(404).json({ error: 'Not found' });
+    const { category_id: categoryId, remember } = req.body || {};
+    if (categoryId === null) {
+      // Back to automatic.
+      db.prepare('UPDATE transactions SET category_source = NULL WHERE transaction_id = ?').run(txn.transaction_id);
+      categorizeAll(db);
+    } else {
+      if (!db.prepare('SELECT 1 FROM categories WHERE id = ?').get(Number(categoryId))) {
+        return res.status(400).json({ error: 'Unknown category' });
+      }
+      db.prepare("UPDATE transactions SET category_id = ?, category_source = 'user' WHERE transaction_id = ?")
+        .run(Number(categoryId), txn.transaction_id);
+      if (remember) {
+        const pattern = rulePatternFor(txn);
+        if (pattern) {
+          db.prepare('INSERT INTO rules (pattern, category_id) VALUES (?, ?)').run(pattern, Number(categoryId));
+          categorizeAll(db);
+        }
+      }
+    }
+    res.json(db.prepare(`
+      SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+      WHERE transaction_id = ?`).get(txn.transaction_id));
+  }));
+
+  // ---- Budgets, goals and month-end ------------------------------------------
+
+  const monthParam = (req) => {
+    const month = req.query.month || req.params.month || currentMonth();
+    monthBounds(month);
+    return month;
+  };
+
+  app.get('/api/summary', wrap(async (req, res) => res.json(monthSummary(db, monthParam(req)))));
+
+  app.put('/api/budgets/:month/:categoryId', wrap(async (req, res) => {
+    const month = monthParam(req);
+    const amount = Number(req.body?.amount);
+    if (!(amount >= 0)) return res.status(400).json({ error: 'amount must be 0 or more' });
+    db.prepare(`INSERT INTO month_budgets (month, category_id, amount) VALUES (?, ?, ?)
+      ON CONFLICT(month, category_id) DO UPDATE SET amount = excluded.amount`)
+      .run(month, Number(req.params.categoryId), amount);
+    res.json(monthSummary(db, month));
+  }));
+
+  app.get('/api/months/:month/suggestions', wrap(async (req, res) => {
+    res.json(suggestAllocations(db, monthParam(req)));
+  }));
+
+  app.post('/api/months/:month/apply', wrap(async (req, res) => {
+    const allocations = req.body?.allocations;
+    if (!Array.isArray(allocations)) return res.status(400).json({ error: 'allocations must be a list' });
+    try {
+      res.json({ applied: applyAllocations(db, monthParam(req), allocations) });
+    } catch (err) {
+      res.status(err.status || 400).json({ error: err.message });
+    }
+  }));
+
+  app.delete('/api/months/:month/apply', wrap(async (req, res) => {
+    undoAllocations(db, monthParam(req));
+    res.json({ undone: true });
+  }));
+
+  app.get('/api/goals', (req, res) => {
+    res.json(db.prepare('SELECT * FROM goals ORDER BY is_emergency_fund DESC, target_date IS NULL, target_date, id').all());
+  });
+
+  app.post('/api/goals', wrap(async (req, res) => {
+    const { name, target_amount: target, target_date: date, saved_amount: saved = 0 } = req.body || {};
+    if (!name?.trim()) return res.status(400).json({ error: 'name is required' });
+    const r = db.prepare('INSERT INTO goals (name, target_amount, target_date, saved_amount) VALUES (?, ?, ?, ?)')
+      .run(name.trim(), target ? Number(target) : null, date || null, Number(saved) || 0);
+    res.status(201).json(db.prepare('SELECT * FROM goals WHERE id = ?').get(r.lastInsertRowid));
+  }));
+
+  app.put('/api/goals/:id', wrap(async (req, res) => {
+    const goal = db.prepare('SELECT * FROM goals WHERE id = ?').get(Number(req.params.id));
+    if (!goal) return res.status(404).json({ error: 'Not found' });
+    const g = { ...goal, ...req.body };
+    db.prepare('UPDATE goals SET name = ?, target_amount = ?, target_date = ?, saved_amount = ? WHERE id = ?')
+      .run(String(g.name).trim(), g.target_amount === '' || g.target_amount == null ? null : Number(g.target_amount),
+        g.target_date || null, Number(g.saved_amount) || 0, goal.id);
+    res.json(db.prepare('SELECT * FROM goals WHERE id = ?').get(goal.id));
+  }));
+
+  app.delete('/api/goals/:id', wrap(async (req, res) => {
+    const goal = db.prepare('SELECT * FROM goals WHERE id = ?').get(Number(req.params.id));
+    if (goal?.is_emergency_fund) return res.status(400).json({ error: 'The emergency fund cannot be deleted' });
+    db.prepare('DELETE FROM goals WHERE id = ?').run(Number(req.params.id));
+    res.json({ deleted: Number(req.params.id) });
+  }));
+
+  app.get('/api/settings', (req, res) => res.json(getSettings(db)));
+  app.put('/api/settings', (req, res) => res.json(saveSettings(db, req.body || {})));
+
+  app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+
+  // ---- The web app ------------------------------------------------------------
+  // In production the built React app (web/dist) is served from here too, so
+  // there is one thing to host.
+  const webDist = config.webDist ?? join(dirname(fileURLToPath(import.meta.url)), '../../web/dist');
+  if (existsSync(webDist)) {
+    app.use(express.static(webDist, { index: false, maxAge: '1h' }));
+    app.get(/^\/(?!api\/).*/, (req, res) => res.sendFile(join(webDist, 'index.html')));
+  }
 
   return app;
 }
