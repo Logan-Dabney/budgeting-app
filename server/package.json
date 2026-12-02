@@ -1,0 +1,22 @@
+{
+  "name": "budgeting-app-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Private server that links accounts through Plaid and stores transactions.",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test test/*.test.js",
+    "gen-key": "node scripts/gen-key.js",
+    "sandbox-link": "node scripts/sandbox-link.js"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "plaid": "^52.0.0"
+  }
+}

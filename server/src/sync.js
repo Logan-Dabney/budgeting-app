@@ -1,0 +1,142 @@
+import { transaction } from './db.js';
+import { decrypt } from './crypto.js';
+import { plaidErrorCode, describePlaidError } from './plaid.js';
+
+function upsertAccounts(db, itemId, accounts) {
+  const stmt = db.prepare(`
+    INSERT INTO accounts (account_id, item_id, name, official_name, mask, type, subtype,
+      balance_current, balance_available, balance_limit, iso_currency_code, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    ON CONFLICT(account_id) DO UPDATE SET
+      name = excluded.name, official_name = excluded.official_name, mask = excluded.mask,
+      type = excluded.type, subtype = excluded.subtype,
+      balance_current = excluded.balance_current, balance_available = excluded.balance_available,
+      balance_limit = excluded.balance_limit, iso_currency_code = excluded.iso_currency_code,
+      updated_at = excluded.updated_at`);
+  for (const a of accounts) {
+    stmt.run(
+      a.account_id, itemId, a.name, a.official_name ?? null, a.mask ?? null,
+      a.type ?? null, a.subtype ?? null,
+      a.balances?.current ?? null, a.balances?.available ?? null, a.balances?.limit ?? null,
+      a.balances?.iso_currency_code ?? null,
+    );
+  }
+}
+
+function upsertTransactions(db, txns) {
+  // Keep our own category and its source when Plaid updates a transaction,
+  // so a category the user picked is never overwritten by a sync.
+  const stmt = db.prepare(`
+    INSERT INTO transactions (transaction_id, account_id, date, authorized_date, name, merchant_name,
+      amount, iso_currency_code, pending, plaid_category_primary, plaid_category_detailed,
+      plaid_category_confidence, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    ON CONFLICT(transaction_id) DO UPDATE SET
+      account_id = excluded.account_id, date = excluded.date, authorized_date = excluded.authorized_date,
+      name = excluded.name, merchant_name = excluded.merchant_name, amount = excluded.amount,
+      iso_currency_code = excluded.iso_currency_code, pending = excluded.pending,
+      plaid_category_primary = excluded.plaid_category_primary,
+      plaid_category_detailed = excluded.plaid_category_detailed,
+      plaid_category_confidence = excluded.plaid_category_confidence,
+      updated_at = excluded.updated_at`);
+  for (const t of txns) {
+    const pfc = t.personal_finance_category || {};
+    stmt.run(
+      t.transaction_id, t.account_id, t.date, t.authorized_date ?? null, t.name,
+      t.merchant_name ?? null, t.amount, t.iso_currency_code ?? null, t.pending ? 1 : 0,
+      pfc.primary ?? null, pfc.detailed ?? null, pfc.confidence_level ?? null,
+    );
+  }
+}
+
+// Fetch every page from /transactions/sync starting at `cursor`. If the data
+// changes mid-pagination Plaid asks us to restart from the original cursor.
+async function fetchTransactionChanges(plaid, accessToken, cursor) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const added = [], modified = [], removed = [];
+    let next = cursor ?? undefined;
+    let accounts = [];
+    try {
+      let hasMore = true;
+      while (hasMore) {
+        const { data } = await plaid.transactionsSync({ access_token: accessToken, cursor: next, count: 500 });
+        added.push(...data.added);
+        modified.push(...data.modified);
+        removed.push(...data.removed);
+        if (data.accounts?.length) accounts = data.accounts;
+        hasMore = data.has_more;
+        next = data.next_cursor;
+      }
+      return { added, modified, removed, accounts, nextCursor: next };
+    } catch (err) {
+      if (plaidErrorCode(err) === 'TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION') continue;
+      throw err;
+    }
+  }
+  throw new Error('Transactions kept changing during sync; try again shortly.');
+}
+
+async function syncBankItem(db, plaid, item, accessToken) {
+  const changes = await fetchTransactionChanges(plaid, accessToken, item.cursor);
+  // /transactions/sync only returns accounts on some responses; fetch them
+  // explicitly so balances are always fresh.
+  const { data: acctData } = await plaid.accountsGet({ access_token: accessToken });
+  transaction(db, () => {
+    upsertAccounts(db, item.item_id, acctData.accounts);
+    upsertTransactions(db, [...changes.added, ...changes.modified]);
+    const del = db.prepare('DELETE FROM transactions WHERE transaction_id = ?');
+    for (const r of changes.removed) del.run(r.transaction_id);
+    db.prepare("UPDATE items SET cursor = ?, last_synced_at = datetime('now'), last_error = NULL WHERE item_id = ?")
+      .run(changes.nextCursor, item.item_id);
+  });
+  return {
+    added: changes.added.length,
+    modified: changes.modified.length,
+    removed: changes.removed.length,
+  };
+}
+
+async function syncInvestmentItem(db, plaid, item, accessToken) {
+  const { data } = await plaid.investmentsHoldingsGet({ access_token: accessToken });
+  const securities = new Map(data.securities.map((s) => [s.security_id, s]));
+  transaction(db, () => {
+    upsertAccounts(db, item.item_id, data.accounts);
+    const accountIds = data.accounts.map((a) => a.account_id);
+    const clear = db.prepare('DELETE FROM holdings WHERE account_id = ?');
+    for (const id of accountIds) clear.run(id);
+    const ins = db.prepare(`
+      INSERT INTO holdings (account_id, security_id, ticker, name, security_type, quantity,
+        institution_price, institution_value, cost_basis, iso_currency_code)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const h of data.holdings) {
+      const s = securities.get(h.security_id) || {};
+      ins.run(h.account_id, h.security_id, s.ticker_symbol ?? null, s.name ?? null, s.type ?? null,
+        h.quantity, h.institution_price, h.institution_value, h.cost_basis ?? null,
+        h.iso_currency_code ?? null);
+    }
+    db.prepare("UPDATE items SET last_synced_at = datetime('now'), last_error = NULL WHERE item_id = ?")
+      .run(item.item_id);
+  });
+  return { holdings: data.holdings.length };
+}
+
+export async function syncItem(db, plaid, encryptionKey, item) {
+  const accessToken = decrypt(item.access_token_enc, encryptionKey);
+  try {
+    if (item.kind === 'investments') return await syncInvestmentItem(db, plaid, item, accessToken);
+    return await syncBankItem(db, plaid, item, accessToken);
+  } catch (err) {
+    const message = describePlaidError(err);
+    db.prepare('UPDATE items SET last_error = ? WHERE item_id = ?').run(message, item.item_id);
+    return { error: message };
+  }
+}
+
+export async function syncAll(db, plaid, encryptionKey) {
+  const items = db.prepare('SELECT * FROM items').all();
+  const results = {};
+  for (const item of items) {
+    results[item.institution_name || item.item_id] = await syncItem(db, plaid, encryptionKey, item);
+  }
+  return results;
+}

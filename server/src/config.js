@@ -1,0 +1,30 @@
+import 'dotenv/config';
+
+function required(name) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required environment variable ${name}. See .env.example.`);
+  return value;
+}
+
+export function loadConfig() {
+  const plaidEnv = process.env.PLAID_ENV || 'sandbox';
+  if (!['sandbox', 'production'].includes(plaidEnv)) {
+    throw new Error(`PLAID_ENV must be "sandbox" or "production", got "${plaidEnv}"`);
+  }
+  const encryptionKey = Buffer.from(required('ENCRYPTION_KEY'), 'base64');
+  if (encryptionKey.length !== 32) {
+    throw new Error('ENCRYPTION_KEY must be 32 bytes, base64 encoded. Generate one with: npm run gen-key');
+  }
+  return {
+    port: Number(process.env.PORT || 8787),
+    plaidClientId: required('PLAID_CLIENT_ID'),
+    plaidSecret: required('PLAID_SECRET'),
+    plaidEnv,
+    plaidRedirectUri: process.env.PLAID_REDIRECT_URI || undefined,
+    appPasscode: required('APP_PASSCODE'),
+    encryptionKey,
+    databasePath: process.env.DATABASE_PATH || './data/budget.db',
+    autoSyncHours: Number(process.env.AUTO_SYNC_HOURS || 6),
+    corsOrigin: process.env.CORS_ORIGIN || '',
+  };
+}
