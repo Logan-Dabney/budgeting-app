@@ -252,8 +252,24 @@ then **Add to Home Screen**. It opens full screen with its own icon. Turn on
 notifications from the app's Settings. Tailscale must be connected on the phone
 whenever you use the app.
 
-Keep `ENCRYPTION_KEY` safe: without it the saved Plaid connections can't be read
-and you'd have to link your accounts again.
+Keep `ENCRYPTION_KEY` safe (a password manager is a good place): without it the saved
+Plaid connections can't be read.
+
+**If the key is lost.** The app keeps running, and your transactions, budgets, rules
+and goals are safe. Each linked bank shows "Can't read this connection" and is skipped
+when syncing. Don't rush to re-link: on Plaid's Trial plan every link uses one of your
+10 connections, and removing one doesn't give it back. Instead:
+
+1. Look for the old key (password manager, Notepad's saved tabs, editor history,
+   Windows Previous Versions) and put it back in `server\.env`.
+2. Or get your access tokens from Plaid support and re-save them under the new key:
+   ```powershell
+   docker compose run --rm --no-deps budget node scripts/restore-tokens.js access-production-... access-production-...
+   docker compose restart budget
+   ```
+3. Only as a last resort, remove the connection in Accounts and link the bank again
+   (this pulls in up to 2 years of history; categories picked by hand on single
+   transactions are lost). Remove first, so accounts don't show up twice.
 
 ## Security
 
