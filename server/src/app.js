@@ -11,6 +11,7 @@ import {
   MANUAL_KINDS,
 } from './manual.js';
 import { debtPlan } from './debt.js';
+import { mortgageSummary } from './mortgage.js';
 import { spendingTrends } from './trends.js';
 import { friendlyAskError } from './ask.js';
 import { recordNetWorth } from './networth.js';
@@ -31,10 +32,15 @@ import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 
 const LINK_PRODUCTS = {
-  bank: { products: ['transactions'] },
+  // Liabilities is optional: banks that hold your mortgage, card or student
+  // loan send its rate, payment and due date; others link just the same.
+  bank: { products: ['transactions'], optional_products: ['liabilities'] },
   // Brokerages like Robinhood: holdings and balances rather than spending.
   investments: { products: ['investments'] },
+  // Mortgage lenders and loan servicers, which often have no transactions.
+  liabilities: { products: ['liabilities'] },
 };
+const linkKind = (k) => (Object.hasOwn(LINK_PRODUCTS, k) ? k : 'bank');
 
 export function createApp({
   db, plaid, config, notifier = null, pushPublicKey = null, ask = null, now = () => new Date(), guardOptions = {},
@@ -90,7 +96,7 @@ export function createApp({
 
   // Step 1 of linking: the app asks for a link token and opens Plaid Link with it.
   app.post('/api/link/token', wrap(async (req, res) => {
-    const kind = req.body?.kind === 'investments' ? 'investments' : 'bank';
+    const kind = linkKind(req.body?.kind);
     const { data } = await plaid.linkTokenCreate({
       user: { client_user_id: 'owner' },
       client_name: 'Budget',
@@ -108,7 +114,7 @@ export function createApp({
   app.post('/api/link/exchange', wrap(async (req, res) => {
     const { public_token: publicToken, institution, kind: rawKind } = req.body || {};
     if (!publicToken) return res.status(400).json({ error: 'public_token is required' });
-    const kind = rawKind === 'investments' ? 'investments' : 'bank';
+    const kind = linkKind(rawKind);
     const { data } = await plaid.itemPublicTokenExchange({ public_token: publicToken });
     db.prepare(`
       INSERT INTO items (item_id, access_token_enc, institution_id, institution_name, kind)
@@ -160,13 +166,13 @@ export function createApp({
   });
 
   app.post('/api/manual-accounts', wrap(async (req, res) => {
-    const account = createManualAccount(db, req.body || {});
+    const account = createManualAccount(db, req.body || {}, today());
     recordToday();
     res.status(201).json(account);
   }));
 
   app.put('/api/manual-accounts/:id', wrap(async (req, res) => {
-    const account = updateManualAccount(db, req.params.id, req.body || {});
+    const account = updateManualAccount(db, req.params.id, req.body || {}, today());
     if (!account) return res.status(404).json({ error: 'Not found' });
     recordToday();
     res.json(account);
@@ -190,6 +196,10 @@ export function createApp({
     if (!account) return res.status(404).json({ error: 'Not found' });
     res.json(account);
   }));
+
+  // ---- Mortgages ---------------------------------------------------------------
+
+  app.get('/api/mortgages', (req, res) => res.json(mortgageSummary(db, today())));
 
   // ---- Spending trends ----------------------------------------------------------
 

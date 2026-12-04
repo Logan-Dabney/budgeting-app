@@ -31,7 +31,7 @@ const day = (month, d) => `${month}-${String(d).padStart(2, '0')}`;
 const monthly = [
   ['ACME CORP PAYROLL', null, -2600, 'INCOME', 'INCOME_WAGES', 1, true],
   ['ACME CORP PAYROLL', null, -2600, 'INCOME', 'INCOME_WAGES', 15, true],
-  ['Maple Court Apartments', 'Maple Court', 1650, 'RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_RENT', 1, true],
+  ['ROCKET MORTGAGE PMT', 'Rocket Mortgage', 1650, 'LOAN_PAYMENTS', 'LOAN_PAYMENTS_MORTGAGE_PAYMENT', 1, true],
   ['XCEL ENERGY', 'Xcel Energy', 84, 'RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_GAS_AND_ELECTRICITY', 6, false],
   ['COMCAST', 'Comcast', 70, 'RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_INTERNET_AND_CABLE', 9, true],
   ['VERIZON WIRELESS', 'Verizon', 65, 'RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_TELEPHONE', 18, true],
@@ -74,6 +74,16 @@ transaction(db, () => {
   acct.run('demo-student', 'demo-bank', 'Student Loan', '3310', 'loan', 'student', 18400, null);
   db.prepare("UPDATE accounts SET interest_rate = 24.99 WHERE account_id = 'demo-credit'").run();
   db.prepare("UPDATE accounts SET interest_rate = 5.5, min_payment = 210 WHERE account_id = 'demo-student'").run();
+  // A mortgage lender linked through Plaid Liabilities: everything filled in for you.
+  item.run('demo-lender', encrypt('demo', config.encryptionKey), 'Rocket Mortgage', 'liabilities');
+  acct.run('demo-mortgage', 'demo-lender', 'Home Loan', '7788', 'loan', 'mortgage', 241870.44, null);
+  db.prepare(`UPDATE accounts SET interest_rate = 5.875, min_payment = 1650, terms_source = 'plaid',
+    next_payment_due = ? WHERE account_id = 'demo-mortgage'`).run(day(ym(1), 1));
+  db.prepare(`INSERT INTO mortgage_details (account_id, source, rate_type, loan_type, escrow_balance, maturity_date,
+      origination_date, origination_principal, ytd_interest_paid, ytd_principal_paid, last_payment_amount,
+      last_payment_date, past_due_amount, has_pmi)
+    VALUES ('demo-mortgage', 'plaid', 'fixed', 'conventional', 2140.18, '2053-04-01', '2023-04-01', 255000,
+      13120.4, 2980.6, 1650, ?, 0, 0)`).run(day(ym(0), 1));
   // Things you can't link, entered by hand.
   item.run('demo-manual', '', 'Added by you', 'manual');
   const manual = db.prepare(`INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current,
