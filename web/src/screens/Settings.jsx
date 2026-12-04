@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { pushSupport, currentSubscription, enablePush, disablePush } from '../push.js';
-import { api, fmt0, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api.js';
+import { api, fmt, fmt0, dayLabel, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api.js';
 import { useApi, Header, ErrorNote, Sheet, Section } from '../components.jsx';
 import { faceIdSupported, setUpFaceId } from '../faceid.js';
 import { FaceIdGlyph } from './Login.jsx';
@@ -311,6 +311,7 @@ function RulesCard({ rules, categories }) {
   const after = async (res, verb) => {
     setEditing(null);
     setMessage(`Rule ${verb}.${res?.recategorized ? ` ${res.recategorized} transaction${res.recategorized === 1 ? '' : 's'} re-sorted.` : ''}`);
+    setError(null);
     await Promise.all([rules.reload(), suggestions.reload()]);
   };
   const add = async (pattern, categoryId) => {
@@ -324,7 +325,7 @@ function RulesCard({ rules, categories }) {
       <Section id="settings.rules" title="Auto-rules" defaultOpen={false}
         summary={suggestions.data?.length ? `${suggestions.data.length} new` : rules.data ? String(rules.data.length) : null}
         action={<button className="link" onClick={() => setEditing({})}>Add</button>}>
-        <p className="muted small">New transactions that mention the words in a rule go to its category automatically. Changing a category with “Always put it here” checked adds one for you.</p>
+        <p className="muted small">Transactions that mention a rule’s words (and fit its amount range, if it has one) go to its category automatically. Changing a category with “Always put it here” checked adds one for you.</p>
         {message && <p className="note" role="status">{message}</p>}
         <ErrorNote error={error || rules.error} />
 
@@ -346,7 +347,10 @@ function RulesCard({ rules, categories }) {
           {rules.data?.map((r) => (
             <li key={r.id}>
               <button className="acct as-button" onClick={() => setEditing(r)}>
-                <div><span>“{r.pattern}”</span><span className="muted small">→ {r.category} · {r.matches} transaction{r.matches === 1 ? '' : 's'}</span></div>
+                <div>
+                  <span>“{r.pattern}”{(r.min_amount != null || r.max_amount != null) && <span className="muted"> · {amountRange(r.min_amount, r.max_amount)}</span>}</span>
+                  <span className="muted small">→ {r.category} · {r.matches} transaction{r.matches === 1 ? '' : 's'}{r.starts_on ? ` · from ${dayLabel(r.starts_on)}` : ''}</span>
+                </div>
                 <span className="muted" aria-hidden="true">›</span>
               </button>
             </li>
@@ -370,9 +374,21 @@ function RulesCard({ rules, categories }) {
   );
 }
 
+// "$50–$200", "over $100", "under $20" or nothing.
+function amountRange(min, max) {
+  if (min != null && max != null) return `${fmt(min)}–${fmt(max)}`;
+  if (min != null) return `${fmt(min)} or more`;
+  if (max != null) return `${fmt(max)} or less`;
+  return '';
+}
+
 function RuleSheet({ rule, categories, onClose, onSave, onDelete }) {
   const [pattern, setPattern] = useState(rule.pattern || '');
   const [categoryId, setCategoryId] = useState(rule.category_id || categories.find((c) => c.kind === 'expense')?.id);
+  const [minAmount, setMinAmount] = useState(rule.min_amount ?? '');
+  const [maxAmount, setMaxAmount] = useState(rule.max_amount ?? '');
+  const [applyPast, setApplyPast] = useState(!rule.starts_on);
+  const [includeByHand, setIncludeByHand] = useState(false);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
 
@@ -381,28 +397,58 @@ function RuleSheet({ rule, categories, onClose, onSave, onDelete }) {
     const text = pattern.trim();
     if (!text) { setPreview(null); return undefined; }
     const t = setTimeout(() => {
-      api(`/rules/preview?${new URLSearchParams({ pattern: text })}`).then(setPreview).catch(() => setPreview(null));
+      const q = new URLSearchParams({ pattern: text, apply_past: String(applyPast) });
+      if (minAmount !== '') q.set('min_amount', minAmount);
+      if (maxAmount !== '') q.set('max_amount', maxAmount);
+      api(`/rules/preview?${q}`).then(setPreview).catch(() => setPreview(null));
     }, 250);
     return () => clearTimeout(t);
-  }, [pattern]);
+  }, [pattern, minAmount, maxAmount, applyPast]);
 
   const guard = (fn) => async (...args) => { setError(null); try { await fn(...args); } catch (err) { setError(err); } };
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   return (
     <Sheet title={rule.id ? 'Edit rule' : 'New rule'} onClose={onClose}>
-      <form className="form" onSubmit={guard(async (e) => { e.preventDefault(); await onSave({ pattern, category_id: Number(categoryId) }); })}>
+      <form className="form" onSubmit={guard(async (e) => {
+        e.preventDefault();
+        await onSave({
+          pattern, category_id: Number(categoryId), min_amount: minAmount, max_amount: maxAmount,
+          apply_past: applyPast, include_by_hand: applyPast && includeByHand,
+        });
+      })}>
         <label htmlFor="rule-pattern">If the merchant or description mentions</label>
-        <input id="rule-pattern" value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder="e.g. Costco" required />
-        {preview && (
-          <p className="muted small">
-            Matches {preview.matches} transaction{preview.matches === 1 ? '' : 's'}{preview.examples.length ? `, like ${preview.examples.join(', ')}` : ''}.
-          </p>
-        )}
+        <input id="rule-pattern" value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder="e.g. Kroger" required />
+        <label htmlFor="rule-min">And the amount is (optional)</label>
+        <div className="amount-range">
+          <input id="rule-min" type="number" inputMode="decimal" min="0" step="0.01" placeholder="From $0"
+            value={minAmount} onChange={(e) => setMinAmount(e.target.value)} aria-label="Smallest amount" />
+          <span className="muted" aria-hidden="true">to</span>
+          <input id="rule-max" type="number" inputMode="decimal" min="0" step="0.01" placeholder="Any"
+            value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} aria-label="Largest amount" />
+        </div>
         <label htmlFor="rule-cat">Put it in</label>
         <select id="rule-cat" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value)}>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <p className="muted small">Applies to past and future transactions, except ones you categorized by hand.</p>
+        <label className="check">
+          <input type="checkbox" checked={applyPast} onChange={(e) => setApplyPast(e.target.checked)} />
+          Re-sort past transactions too
+        </label>
+        {applyPast && preview?.by_hand > 0 && (
+          <label className="check">
+            <input type="checkbox" checked={includeByHand} onChange={(e) => setIncludeByHand(e.target.checked)} />
+            Also change the {plural(preview.by_hand, 'one')} I set by hand
+          </label>
+        )}
+        {preview && (
+          <p className="muted small">
+            {applyPast
+              ? `Matches ${plural(preview.matches, 'transaction')}${preview.examples.length ? `, like ${preview.examples.join(', ')}` : ''}.`
+              : `Past transactions stay where they are (${preview.past} match). New ones from ${rule.starts_on ? dayLabel(rule.starts_on) : 'today'} on get sorted.`}
+            {applyPast && preview.by_hand > 0 && !includeByHand ? ` ${plural(preview.by_hand, 'one')} you set by hand will stay put.` : ''}
+          </p>
+        )}
         <ErrorNote error={error} />
         <button className="primary">Save</button>
         {onDelete && <button type="button" className="secondary danger" onClick={guard(onDelete)}>Delete rule</button>}

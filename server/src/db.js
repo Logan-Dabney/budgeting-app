@@ -273,6 +273,11 @@ const ADDED_COLUMNS = {
     next_payment_due: 'TEXT',        // cards and loans, from Plaid Liabilities
     terms_source: 'TEXT',            // 'plaid' when the rate and payment come from the lender
   },
+  rules: {
+    starts_on: 'TEXT',               // 'YYYY-MM-DD': only sort transactions from this day on (NULL = past ones too)
+    min_amount: 'REAL',              // optional: only amounts at least this big (ignoring sign)
+    max_amount: 'REAL',              // optional: only amounts at most this big
+  },
   home_values: {
     bedrooms: 'REAL',                // your home's details, sent with each value estimate
     bathrooms: 'REAL',

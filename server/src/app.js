@@ -5,6 +5,7 @@ import { syncAll, syncItem, readAccessToken } from './sync.js';
 import { describePlaidError } from './plaid.js';
 import {
   categorizeAll, rulePatternFor, saveRule, rulesWithCounts, previewRule, ruleSuggestions,
+  ruleFields, updateRule, releaseHandPicked,
 } from './categories.js';
 import {
   listManualAccounts, createManualAccount, updateManualAccount, deleteManualAccount, updateDebtTerms,
@@ -353,33 +354,39 @@ export function createApp({
   // Merchants you keep moving by hand: offered as rules.
   app.get('/api/rules/suggestions', (req, res) => res.json(ruleSuggestions(db)));
 
-  app.get('/api/rules/preview', (req, res) => res.json(previewRule(db, req.query.pattern)));
+  app.get('/api/rules/preview', (req, res) => res.json(previewRule(db, req.query, today())));
 
-  const checkRule = (body) => {
-    const { pattern, category_id: categoryId } = body || {};
-    if (!String(pattern ?? '').trim() || !categoryId) return 'pattern and category_id are required';
-    if (!db.prepare('SELECT 1 FROM categories WHERE id = ?').get(Number(categoryId))) return 'Unknown category';
+  const checkRule = (f) => {
+    if (!f.pattern || !f.category_id) return 'pattern and category_id are required';
+    if (!db.prepare('SELECT 1 FROM categories WHERE id = ?').get(f.category_id)) return 'Unknown category';
+    if (f.min_amount != null && f.max_amount != null && f.min_amount > f.max_amount) return 'The smallest amount is bigger than the largest';
     return null;
   };
 
+  // include_by_hand: also re-sort past transactions you categorized yourself
+  // that this rule catches.
+  const afterRuleSaved = (id, body) => {
+    const rule = db.prepare('SELECT * FROM rules WHERE id = ?').get(id);
+    const released = body?.include_by_hand ? releaseHandPicked(db, rule) : 0;
+    return { id, recategorized: categorizeAll(db), released };
+  };
+
   app.post('/api/rules', wrap(async (req, res) => {
-    const problem = checkRule(req.body);
+    const f = ruleFields(req.body, {}, today());
+    const problem = checkRule(f);
     if (problem) return res.status(400).json({ error: problem });
-    const id = saveRule(db, req.body.pattern, req.body.category_id);
-    const changed = categorizeAll(db);
-    res.status(201).json({ id, recategorized: changed });
+    const id = saveRule(db, f);
+    res.status(201).json(afterRuleSaved(id, req.body));
   }));
 
   app.put('/api/rules/:id', wrap(async (req, res) => {
     const rule = db.prepare('SELECT * FROM rules WHERE id = ?').get(Number(req.params.id));
     if (!rule) return res.status(404).json({ error: 'Not found' });
-    const body = { pattern: req.body?.pattern ?? rule.pattern, category_id: req.body?.category_id ?? rule.category_id };
-    const problem = checkRule(body);
+    const f = ruleFields(req.body, rule, today());
+    const problem = checkRule(f);
     if (problem) return res.status(400).json({ error: problem });
-    const clash = db.prepare('SELECT id FROM rules WHERE lower(pattern) = lower(?) AND id != ?').get(String(body.pattern).trim(), rule.id);
-    if (clash) db.prepare('DELETE FROM rules WHERE id = ?').run(clash.id);
-    db.prepare('UPDATE rules SET pattern = ?, category_id = ? WHERE id = ?').run(String(body.pattern).trim(), Number(body.category_id), rule.id);
-    res.json({ id: rule.id, recategorized: categorizeAll(db) });
+    updateRule(db, rule.id, f);
+    res.json(afterRuleSaved(rule.id, req.body));
   }));
 
   app.delete('/api/rules/:id', wrap(async (req, res) => {
@@ -388,11 +395,16 @@ export function createApp({
   }));
 
   // Change one transaction's category. With remember: true, also create a
-  // rule so future transactions from the same merchant land there too.
+  // rule so future transactions from the same merchant land there too
+  // (apply_past: false keeps past ones where they are). Without it, the reply
+  // says how many other transactions from the merchant sit elsewhere, so the
+  // app can offer a rule.
   app.patch('/api/transactions/:id', wrap(async (req, res) => {
     const txn = db.prepare('SELECT * FROM transactions WHERE transaction_id = ?').get(req.params.id);
     if (!txn) return res.status(404).json({ error: 'Not found' });
-    const { category_id: categoryId, remember } = req.body || {};
+    const { category_id: categoryId, remember, apply_past: applyPast } = req.body || {};
+    let rule = null;
+    let offer = null;
     if (categoryId === null) {
       // Back to automatic.
       db.prepare('UPDATE transactions SET category_source = NULL WHERE transaction_id = ?').run(txn.transaction_id);
@@ -403,17 +415,25 @@ export function createApp({
       }
       db.prepare("UPDATE transactions SET category_id = ?, category_source = 'user' WHERE transaction_id = ?")
         .run(Number(categoryId), txn.transaction_id);
-      if (remember) {
-        const pattern = rulePatternFor(txn);
-        if (pattern) {
-          saveRule(db, pattern, categoryId);
-          categorizeAll(db);
-        }
+      const pattern = rulePatternFor(txn);
+      if (remember && pattern) {
+        const id = saveRule(db, ruleFields({ pattern, category_id: categoryId, apply_past: applyPast !== false }, {}, today()));
+        rule = { id, pattern, recategorized: categorizeAll(db) };
+      } else if (pattern) {
+        const others = db.prepare(`SELECT COUNT(*) AS n FROM transactions
+          WHERE transaction_id != ? AND category_source IS NOT 'user' AND (category_id IS NOT ?)
+            AND instr(lower(COALESCE(merchant_name, '') || ' ' || name), lower(?)) > 0`)
+          .get(txn.transaction_id, Number(categoryId), pattern).n;
+        offer = { pattern, category_id: Number(categoryId), others };
       }
     }
-    res.json(db.prepare(`
-      SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-      WHERE transaction_id = ?`).get(txn.transaction_id));
+    res.json({
+      ...db.prepare(`
+        SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+        WHERE transaction_id = ?`).get(txn.transaction_id),
+      rule,
+      offer,
+    });
   }));
 
   // ---- Receipt photos -------------------------------------------------------
