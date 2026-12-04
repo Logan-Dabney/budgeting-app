@@ -30,7 +30,7 @@ web/      React app (Vite), installable to the home screen
 - **Month end**: works out income minus spending and suggests, in order:
   1. raising next month's budget for categories you overspent in 2 of the last 3 months,
   2. building your emergency fund (3 months of spending by default),
-  3. paying extra on your debt with an interest rate of 5% or more, aimed at the debt your payoff plan targets first,
+  3. the extra mortgage payments your mortgage payoff plan calls for that month, then paying extra on your debt with an interest rate of 5% or more, aimed at the debt your payoff plan targets first,
   4. staying on pace for goals with a date,
   5. splitting the rest between investing and savings.
   You can edit or untick any line, then tap "Use this plan". Goals get credited and
@@ -51,6 +51,11 @@ web/      React app (Vite), installable to the home screen
     interest overall) or snowball (smallest balance first). Set an extra amount per month and see
     your debt-free date, total interest, the payoff order, and how it compares with paying only minimums.
     Your home shows here too: its value, what you owe on it, and your equity.
+  - *Mortgage payoff planner* (Debt tab, under your mortgage): your payoff date and interest left on
+    schedule, and what extra payments change: an amount every month, one a year (pick the month), and
+    one-time lump sums. Numbers update as you type; "Save my plan" makes month end suggest each extra
+    payment when it comes due. Escrow is left out, so only principal and interest count. It also shows
+    what half your usual month-end leftover would do if it went to the mortgage too.
   - *Home value*: add your home under Accounts (Add > Home or property) with its address. With a free
     [RentCast](https://app.rentcast.io/app/api) API key in `RENTCAST_API_KEY`, the server gets a new value
     estimate about once a month (1 of the free plan's 50 requests) and counts it in net worth. Zillow and

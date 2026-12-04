@@ -614,3 +614,13 @@ h3.sub { font-size: 14px; color: var(--muted); margin: 18px 0 2px; }
 .offer { display: grid; gap: 8px; }
 .offer .row { display: flex; gap: 8px; }
 .offer .row button { flex: 1; min-height: 44px; }
+/* Mortgage payoff planner */
+.form .label-like { font-size: 14px; color: var(--muted); margin-top: 8px; font-weight: 700; }
+.payoff-annual { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.payoff-lump { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 40px; gap: 8px; align-items: center; }
+.payoff-lump input[type="month"] { min-width: 0; }
+.icon-button { background: var(--surface-2); border: 0; border-radius: 999px; width: 40px; height: 40px; color: var(--muted); font-weight: 800; cursor: pointer; }
+.payoff-years { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; margin-top: 6px; }
+.payoff-years th { text-align: right; color: var(--muted); font-weight: 700; padding: 6px 4px; border-bottom: 1px solid var(--line, rgb(127 127 127 / 0.2)); }
+.payoff-years td { text-align: right; padding: 6px 4px; }
+.payoff-years th:first-child, .payoff-years td:first-child { text-align: left; }
