@@ -26,6 +26,7 @@ import { loadRecurring } from './recurring.js';
 import { cashForecast } from './forecast.js';
 import { billCalendar } from './calendar.js';
 import { netWorthHistory } from './networth.js';
+import { investmentSummary, investmentHistory } from './investments.js';
 import { weeklyDigest, checkAlerts } from './alerts.js';
 import { afterSync } from './jobs.js';
 import { fileURLToPath } from 'node:url';
@@ -256,6 +257,13 @@ export function createApp({
     res.json(db.prepare(`
       SELECT h.*, a.name AS account_name FROM holdings h JOIN accounts a USING (account_id)
       ORDER BY h.institution_value DESC`).all());
+  });
+
+  app.get('/api/investments', (req, res) => res.json(investmentSummary(db, today())));
+
+  app.get('/api/investments/history', (req, res) => {
+    const days = Math.min(Number(req.query.days) || 180, 3650);
+    res.json(investmentHistory(db, addDays(today(), -days)));
   });
 
   // ---- Categories and rules -------------------------------------------------

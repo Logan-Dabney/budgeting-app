@@ -168,6 +168,25 @@ CREATE TABLE IF NOT EXISTS holdings (
   PRIMARY KEY (account_id, security_id)
 );
 
+-- Buys, sells, dividends and deposits at a brokerage (Plaid Investments).
+-- amount follows Plaid: positive = cash leaving the account (a buy), negative = cash coming in.
+CREATE TABLE IF NOT EXISTS investment_transactions (
+  investment_transaction_id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
+  security_id TEXT,
+  ticker TEXT,
+  date TEXT NOT NULL,
+  name TEXT NOT NULL,
+  type TEXT,                    -- 'buy' | 'sell' | 'cash' | 'fee' | 'transfer' | 'cancel'
+  subtype TEXT,                 -- 'dividend', 'deposit', 'buy', ...
+  quantity REAL,
+  price REAL,
+  amount REAL NOT NULL,
+  fees REAL,
+  iso_currency_code TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_inv_txn_date ON investment_transactions(date);
 -- Extra mortgage facts. source 'plaid' = from the lender through Plaid
 -- Liabilities; 'manual' = a mortgage you added, kept current from payments.
 CREATE TABLE IF NOT EXISTS mortgage_details (

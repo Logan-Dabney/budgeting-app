@@ -97,7 +97,29 @@ transaction(db, () => {
     institution_price, institution_value, cost_basis) VALUES ('demo-invest', ?, ?, ?, ?, ?, ?, ?, ?)`);
   hold.run('demo-voo', 'VOO', 'Vanguard S&P 500 ETF', 'etf', 8, 552.4, 4419.2, 3900);
   hold.run('demo-aapl', 'AAPL', 'Apple Inc.', 'equity', 7, 241.1, 1687.7, 1500);
+  hold.run('demo-nvda', 'NVDA', 'NVIDIA Corp.', 'equity', 6, 182.5, 1095, 720);
+  hold.run('demo-rivn', 'RIVN', 'Rivian Automotive', 'equity', 30, 13.2, 396, 540);
+  hold.run('demo-btc', 'BTC', 'Bitcoin', 'cryptocurrency', 0.0061, 97500, 594.75, 410);
   hold.run('demo-cash', null, 'Cash', 'cash', 314, 1, 314, null);
+  // Keep the balance equal to the holdings, like a real brokerage.
+  db.prepare(`UPDATE accounts SET balance_current = (SELECT ROUND(SUM(institution_value), 2) FROM holdings
+    WHERE account_id = 'demo-invest') WHERE account_id = 'demo-invest'`).run();
+  // A year of investing activity: a deposit and a buy each month, dividends each quarter.
+  const itxn = db.prepare(`INSERT INTO investment_transactions (investment_transaction_id, account_id, security_id, ticker,
+    date, name, type, subtype, quantity, price, amount) VALUES (?, 'demo-invest', ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  for (let offset = -11; offset <= 0; offset++) {
+    const month = ym(offset);
+    const dep = day(month, 2), buy = day(month, 3);
+    if (dep <= today) itxn.run(`demo-dep-${month}`, null, null, dep, 'Deposit from Everyday Checking', 'cash', 'deposit', 0, 0, -250);
+    if (buy <= today) itxn.run(`demo-buy-${month}`, 'demo-voo', 'VOO', buy, 'Buy VOO', 'buy', 'buy', 0.45, 540, 243);
+    const div = day(month, 26);
+    if (Number(month.slice(5)) % 3 === 0 && div <= today) {
+      itxn.run(`demo-div-voo-${month}`, 'demo-voo', 'VOO', div, 'VOO dividend', 'cash', 'dividend', 0, 0, -13.42);
+    }
+    if (Number(month.slice(5)) % 3 === 0 && day(month, 14) <= today) {
+      itxn.run(`demo-div-aapl-${month}`, 'demo-aapl', 'AAPL', day(month, 14), 'AAPL dividend', 'cash', 'qualified dividend', 0, 0, -1.82);
+    }
+  }
 
   const txn = db.prepare(`INSERT INTO transactions (transaction_id, account_id, date, name, merchant_name, amount,
     iso_currency_code, plaid_category_primary, plaid_category_detailed) VALUES (?, ?, ?, ?, ?, ?, 'USD', ?, ?)`);
