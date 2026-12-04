@@ -1,0 +1,168 @@
+// Home value: RentCast estimates once a month, a manual fallback, and equity
+// against the mortgage.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { openDatabase } from '../src/db.js';
+import { createApp } from '../src/app.js';
+import { scheduledTick } from '../src/jobs.js';
+import { currentNetWorth } from '../src/networth.js';
+import { createManualAccount } from '../src/manual.js';
+import { refreshHomeValues, homeSummary, fetchRentcastValue } from '../src/homevalue.js';
+
+const TODAY = '2026-12-15';
+const ADDRESS = '123 Main St, Denver, CO 80202';
+const baseConfig = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
+
+// A stand-in for RentCast that records each request.
+function fakeRentcast(reply = () => ({ status: 200, body: { price: 512345.6, priceRangeLow: 470000, priceRangeHigh: 555000 } })) {
+  const calls = [];
+  const fetchImpl = async (url, opts) => {
+    calls.push({ url: new URL(url), headers: opts.headers });
+    const { status, body } = reply(calls.length);
+    return { ok: status >= 200 && status < 300, status, json: async () => body };
+  };
+  return { calls, fetchImpl };
+}
+
+async function start({ apiKey = 'rc-key', rentcast = fakeRentcast(), today = TODAY } = {}) {
+  const db = openDatabase(':memory:');
+  const config = { ...baseConfig, rentcastApiKey: apiKey };
+  const app = createApp({ db, plaid: {}, config, now: () => new Date(`${today}T12:00:00Z`), fetchImpl: rentcast.fetchImpl });
+  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (method, path, body) => {
+    const res = await fetch(base + path, {
+      method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-pass' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  return { db, server, call, rentcast };
+}
+
+test('RentCast request sends the address, property type and key, and rounds the estimate', async () => {
+  const rc = fakeRentcast();
+  const est = await fetchRentcastValue({ apiKey: 'k', address: ADDRESS, propertyType: 'Condo', fetchImpl: rc.fetchImpl });
+  assert.deepEqual(est, { value: 512346, low: 470000, high: 555000 });
+  assert.equal(rc.calls[0].url.origin + rc.calls[0].url.pathname, 'https://api.rentcast.io/v1/avm/value');
+  assert.equal(rc.calls[0].url.searchParams.get('address'), ADDRESS);
+  assert.equal(rc.calls[0].url.searchParams.get('propertyType'), 'Condo');
+  assert.equal(rc.calls[0].headers['X-Api-Key'], 'k');
+});
+
+test('adding a home with an address gets its value right away and counts it in net worth', async () => {
+  const { db, server, call, rentcast } = await start();
+  try {
+    const res = await call('POST', '/api/manual-accounts', {
+      name: 'House', kind: 'property', balance: 0, address: ADDRESS, property_type: 'Single Family', auto_update: true,
+    });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.balance_current, 512346);
+    assert.equal(res.body.estimated_at, TODAY);
+    assert.equal(rentcast.calls.length, 1);
+    assert.equal(currentNetWorth(db).home_value, 512346);
+
+    // Saving again (e.g. renaming) doesn't spend another request.
+    await call('PUT', `/api/manual-accounts/${res.body.account_id}`, { name: 'Our house' });
+    assert.equal(rentcast.calls.length, 1);
+
+    const homes = (await call('GET', '/api/homes')).body;
+    assert.equal(homes.homes[0].source, 'rentcast');
+    assert.deepEqual(homes.homes[0].range, { low: 470000, high: 555000 });
+    assert.equal(homes.homes[0].next_estimate, '2027-01-14');
+  } finally { server.close(); }
+});
+
+test('the scheduled job re-checks a home only after 30 days, and retries a failure once a day', async () => {
+  const db = openDatabase(':memory:');
+  let price = 500000;
+  let fail = false;
+  const rc = fakeRentcast(() => (fail ? { status: 404, body: { message: 'No results' } } : { status: 200, body: { price } }));
+  const config = { ...baseConfig, rentcastApiKey: 'k' };
+  createManualAccount(db, { name: 'House', kind: 'property', balance: 450000, address: ADDRESS, auto_update: true }, TODAY);
+  const tick = (date) => scheduledTick({ db, config, now: () => new Date(`${date}T12:00:00Z`), fetchImpl: rc.fetchImpl });
+  const value = () => db.prepare("SELECT balance_current FROM accounts WHERE subtype = 'property'").get().balance_current;
+
+  await tick('2026-12-15');
+  assert.equal(value(), 500000);
+  await tick('2026-12-15');
+  await tick('2027-01-10');
+  assert.equal(rc.calls.length, 1, 'not due again until 30 days pass');
+
+  price = 510000;
+  fail = true;
+  await tick('2027-01-14');
+  await tick('2027-01-14');
+  assert.equal(rc.calls.length, 2, 'one try per day when it fails');
+  assert.equal(value(), 500000, 'a failure keeps the last value');
+  assert.match(homeSummary(db, { autoAvailable: true }).homes[0].last_error, /no estimate/);
+
+  fail = false;
+  await tick('2027-01-15');
+  assert.equal(rc.calls.length, 3);
+  assert.equal(value(), 510000);
+  assert.equal(db.prepare("SELECT net_worth FROM net_worth_snapshots WHERE date = '2027-01-15'").get().net_worth, 510000);
+});
+
+test('without an API key, or with automatic updates off, the value you type stays', async () => {
+  const rc = fakeRentcast();
+  const { db, server, call } = await start({ apiKey: '', rentcast: rc });
+  try {
+    const list = (await call('GET', '/api/manual-accounts')).body;
+    assert.equal(list.home_value_auto, false);
+    const res = await call('POST', '/api/manual-accounts', { name: 'House', kind: 'property', balance: 430000, address: ADDRESS, auto_update: true });
+    assert.equal(res.body.balance_current, 430000);
+    assert.equal((await call('POST', `/api/homes/${res.body.account_id}/refresh`)).status, 400);
+    assert.equal((await call('GET', '/api/homes')).body.homes[0].source, 'manual');
+
+    createManualAccount(db, { name: 'Cabin', kind: 'property', balance: 200000, auto_update: false }, TODAY);
+    await refreshHomeValues(db, { apiKey: 'k', today: TODAY, fetchImpl: rc.fetchImpl });
+    assert.equal(rc.calls.length, 1, 'only the home with automatic updates on is checked');
+    assert.equal(db.prepare("SELECT balance_current FROM accounts WHERE name = 'Cabin'").get().balance_current, 200000);
+  } finally { server.close(); }
+  assert.equal(rc.calls.length, 1);
+});
+
+test('automatic updates need an address, and the property type must be one RentCast knows', async () => {
+  const { server, call } = await start();
+  try {
+    assert.equal((await call('POST', '/api/manual-accounts', { name: 'H', kind: 'property', balance: 1, auto_update: true })).status, 400);
+    assert.equal((await call('POST', '/api/manual-accounts', { name: 'H', kind: 'property', balance: 1, address: ADDRESS, property_type: 'Castle' })).status, 400);
+  } finally { server.close(); }
+});
+
+test('refresh now reports a bad address plainly and keeps the old value', async () => {
+  const rc = fakeRentcast((n) => (n === 1 ? { status: 200, body: { price: 400000 } } : { status: 400, body: { message: 'could not be parsed' } }));
+  const { server, call } = await start({ rentcast: rc });
+  try {
+    const home = (await call('POST', '/api/manual-accounts', { name: 'House', kind: 'property', balance: 0, address: ADDRESS, auto_update: true })).body;
+    const res = await call('POST', `/api/homes/${home.account_id}/refresh`);
+    assert.equal(res.status, 422);
+    assert.match(res.body.error, /couldn't find that address/);
+    assert.equal((await call('GET', '/api/homes')).body.homes[0].value, 400000);
+  } finally { server.close(); }
+});
+
+test('equity is the home value minus its mortgage', async () => {
+  const { db, server, call } = await start();
+  try {
+    await call('POST', '/api/manual-accounts', { name: 'House', kind: 'property', balance: 0, address: ADDRESS, auto_update: true });
+    await call('POST', '/api/manual-accounts', { name: 'Mortgage', kind: 'mortgage', balance: 312346, interest_rate: 6 });
+    const { homes, total_equity: equity } = (await call('GET', '/api/homes')).body;
+    assert.equal(homes[0].owed, 312346);
+    assert.equal(equity, 200000);
+    assert.equal(homes[0].equity_percent, 39);
+    assert.equal(currentNetWorth(db).home_equity, 200000);
+
+    // With two homes, a mortgage counts against the home it's tied to.
+    const mtg = db.prepare("SELECT account_id FROM accounts WHERE subtype = 'mortgage'").get().account_id;
+    const cabin = (await call('POST', '/api/manual-accounts', { name: 'Cabin', kind: 'property', balance: 150000 })).body;
+    let two = (await call('GET', '/api/homes')).body;
+    assert.equal(two.homes.find((h) => h.name === 'Cabin').owed, 0);
+    assert.equal(two.homes.find((h) => h.name === 'House').owed, 0, 'untied mortgage with two homes counts against neither');
+    await call('PUT', `/api/manual-accounts/${cabin.account_id}`, { mortgage_account_id: mtg });
+    two = (await call('GET', '/api/homes')).body;
+    assert.equal(two.homes.find((h) => h.name === 'Cabin').equity, 150000 - 312346);
+  } finally { server.close(); }
+});

@@ -182,7 +182,9 @@ export default function Accounts() {
                   <div>
                     <span>{a.name}</span>
                     <span className="muted small">
-                      {[kind?.label, isDebt(a) && a.interest_rate != null && `${a.interest_rate}% APR`, `updated ${new Date(a.updated_at.replace(' ', 'T') + 'Z').toLocaleDateString()}`].filter(Boolean).join(' · ')}
+                      {[kind?.label, isDebt(a) && a.interest_rate != null && `${a.interest_rate}% APR`,
+                        a.auto_update && manual.data.home_value_auto && (a.value_error ? 'estimate failed, tap to check' : 'value updates monthly'),
+                        `updated ${new Date(a.updated_at.replace(' ', 'T') + 'Z').toLocaleDateString()}`].filter(Boolean).join(' · ')}
                     </span>
                   </div>
                   <strong className={isDebt(a) ? 'neg' : ''}>{fmt(a.balance_current)}</strong>
@@ -200,7 +202,9 @@ export default function Accounts() {
       </section>
 
       {editManual && manual.data && (
-        <ManualSheet account={editManual} kinds={manual.data.kinds} onClose={() => setEditManual(null)}
+        <ManualSheet account={editManual} kinds={manual.data.kinds} propertyTypes={manual.data.property_types}
+          autoAvailable={manual.data.home_value_auto}
+          mortgages={(accounts.data ?? []).filter((a) => a.type === 'loan' && a.subtype === 'mortgage')} onClose={() => setEditManual(null)}
           onSaved={() => { setEditManual(null); reloadAll(); }} />
       )}
       {editTerms && (
@@ -216,7 +220,7 @@ export default function Accounts() {
   );
 }
 
-function ManualSheet({ account, kinds, onClose, onSaved }) {
+function ManualSheet({ account, kinds, propertyTypes = [], autoAvailable, mortgages = [], onClose, onSaved }) {
   const [name, setName] = useState(account.name || '');
   const [kind, setKind] = useState(account.manual_kind || 'cash');
   const [balance, setBalance] = useState(account.balance_current != null ? String(account.balance_current) : '');
@@ -225,15 +229,24 @@ function ManualSheet({ account, kinds, onClose, onSaved }) {
   const [note, setNote] = useState(account.note || '');
   const [escrow, setEscrow] = useState(account.escrow_monthly ?? '');
   const [match, setMatch] = useState(account.payment_match || '');
+  const [address, setAddress] = useState(account.address || '');
+  const [propertyType, setPropertyType] = useState(account.property_type || 'Single Family');
+  // New homes start with automatic updates on when the server has a RentCast key.
+  const [auto, setAuto] = useState(account.account_id ? Boolean(account.auto_update) : Boolean(autoAvailable));
+  const [mortgageId, setMortgageId] = useState(account.mortgage_account_id || '');
   const [error, setError] = useState(null);
   const debt = kinds.find((k) => k.id === kind)?.debt;
+  const home = kind === 'property';
+  // With automatic updates, the estimate fills in the value; you don't type it.
+  const autoValue = Boolean(home && auto && autoAvailable && address.trim());
 
   const save = async (e) => {
     e.preventDefault();
     const body = {
-      name, kind, balance: Number(balance), note,
+      name, kind, balance: Number(balance) || 0, note,
       ...(debt ? { interest_rate: rate, min_payment: min } : {}),
       ...(kind === 'mortgage' ? { escrow_monthly: escrow, payment_match: match } : {}),
+      ...(home ? { address, property_type: propertyType, auto_update: auto && Boolean(address.trim()), mortgage_account_id: mortgageId } : {}),
     };
     try {
       await api(account.account_id ? `/manual-accounts/${encodeURIComponent(account.account_id)}` : '/manual-accounts',
@@ -261,9 +274,40 @@ function ManualSheet({ account, kinds, onClose, onSaved }) {
         </select>
         <label htmlFor="m-name">Name</label>
         <input id="m-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={debt ? 'e.g. Car loan' : 'e.g. 2019 Civic'} required />
-        <label htmlFor="m-bal">{debt ? 'How much you owe' : "What it's worth"}</label>
+        {home && (
+          <>
+            <label htmlFor="m-addr">Address</label>
+            <input id="m-addr" value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="street-address"
+              placeholder="123 Main St, Denver, CO 80202" />
+            <label htmlFor="m-ptype">Type of home</label>
+            <select id="m-ptype" value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
+              {propertyTypes.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+            {autoAvailable ? (
+              <label className="check">
+                <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
+                <span>Update the value automatically each month (RentCast estimate)</span>
+              </label>
+            ) : (
+              <p className="muted small">Want the value to update itself? Add a free RentCast API key to the server (RENTCAST_API_KEY). Until then, type the value in.</p>
+            )}
+            {account.value_error && auto && <p className="note error">Last estimate failed: {account.value_error}</p>}
+          </>
+        )}
+        <label htmlFor="m-bal">{debt ? 'How much you owe' : autoValue ? 'Estimated value' : "What it's worth"}</label>
         <div className="money-input"><span>$</span><input id="m-bal" inputMode="decimal" value={balance}
-          onChange={(e) => setBalance(e.target.value.replace(/[^0-9.]/g, ''))} required /></div>
+          onChange={(e) => setBalance(e.target.value.replace(/[^0-9.]/g, ''))} required={!autoValue} disabled={autoValue}
+          placeholder={autoValue ? 'Fills in when you save' : undefined} /></div>
+        {autoValue && <p className="muted small">Turn off automatic updates to type your own value, e.g. from an appraisal.</p>}
+        {home && mortgages.length > 0 && (
+          <>
+            <label htmlFor="m-mtg">Mortgage on this home</label>
+            <select id="m-mtg" value={mortgageId} onChange={(e) => setMortgageId(e.target.value)}>
+              <option value="">{mortgages.length === 1 ? `${mortgages[0].name} (automatic)` : 'Automatic'}</option>
+              {mortgages.map((m) => <option key={m.account_id} value={m.account_id}>{m.name}</option>)}
+            </select>
+          </>
+        )}
         {debt && (
           <>
             <label htmlFor="m-rate">Interest rate (APR %)</label>
@@ -288,7 +332,7 @@ function ManualSheet({ account, kinds, onClose, onSaved }) {
         )}
         <label htmlFor="m-note">Note (optional)</label>
         <input id="m-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={debt ? 'Lender, due date…' : 'Where the value comes from…'} />
-        <p className="muted small">{debt ? 'Counts against your net worth and goes into the debt payoff plan.' : 'Counts toward your net worth.'}{kind === 'mortgage' ? '' : ' Update the amount whenever it changes.'}</p>
+        <p className="muted small">{debt ? 'Counts against your net worth and goes into the debt payoff plan.' : 'Counts toward your net worth.'}{kind === 'mortgage' || autoValue ? '' : ' Update the amount whenever it changes.'}</p>
         <ErrorNote error={error} />
         <button className="primary">Save</button>
         {account.account_id && <button type="button" className="secondary danger" onClick={remove}>Remove</button>}

@@ -106,11 +106,12 @@ p { margin: 8px 0; }
 .lead { margin: 0 0 10px; font-size: 17px; font-weight: 600; }
 .nowrap { white-space: nowrap; }
 
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .stats > div { background: var(--surface-2); border-radius: var(--r-md); padding: 10px 12px; }
 .stats strong { display: block; font-size: 20px; font-variant-numeric: tabular-nums; margin-top: 2px; letter-spacing: -0.02em; }
 .stats.three { margin-top: 12px; }
 .stats.three strong { font-size: 17px; }
+.stats.equity strong { font-size: 18px; }
 
 /* The one loud thing: a gradient bubble for each screen's headline number. */
 .hero {

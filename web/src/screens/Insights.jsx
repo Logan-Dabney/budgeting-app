@@ -250,9 +250,11 @@ function NetWorthCard({ navigate }) {
             <span>Investments <span className="link-arrow" aria-hidden="true">›</span></span><strong>{fmt0(c.investments)}</strong>
           </button>
         </li>
-        {c.other_assets !== 0 && <li className="acct"><span>Other</span><strong>{fmt0(c.other_assets)}</strong></li>}
+        {c.home_value > 0 && <li className="acct"><span>Home</span><strong>{fmt0(c.home_value)}</strong></li>}
+        {c.other_assets - (c.home_value || 0) !== 0 && <li className="acct"><span>Other</span><strong>{fmt0(c.other_assets - (c.home_value || 0))}</strong></li>}
         <li className="acct"><span>Cards and loans</span><strong className="neg">−{fmt0(c.liabilities)}</strong></li>
       </ul>
+      {c.home_equity != null && <p className="muted small">Home equity: {fmt0(c.home_equity)} (your home's value minus the mortgage)</p>}
     </section>
   );
 }

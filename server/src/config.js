@@ -44,6 +44,8 @@ export function loadConfig() {
     // "Ask your budget" is off unless this is set.
     anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
     anthropicModel: process.env.ANTHROPIC_MODEL || '',
+    // Home value estimates (free plan: 50 requests a month). Off unless set.
+    rentcastApiKey: process.env.RENTCAST_API_KEY || '',
     vapidSubject: process.env.VAPID_SUBJECT || 'mailto:budget-app@example.com',
   };
 }

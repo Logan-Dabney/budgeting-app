@@ -4,6 +4,7 @@ import { loadRecurring } from './recurring.js';
 import { checkAlerts, createDigestAlert } from './alerts.js';
 import { recordNetWorth } from './networth.js';
 import { getSettings } from './budget.js';
+import { refreshHomeValues } from './homevalue.js';
 
 export async function afterSync({ db, config, notifier, now = () => new Date() }) {
   const { date } = localParts(config.timezone, now());
@@ -14,8 +15,14 @@ export async function afterSync({ db, config, notifier, now = () => new Date() }
 }
 
 // Runs every few minutes: daily net worth point, and the Sunday digest.
-export async function scheduledTick({ db, config, notifier, now = () => new Date() }) {
+// Also checks home values; each home gets a new estimate about once a month.
+export async function scheduledTick({ db, config, notifier, now = () => new Date(), fetchImpl }) {
   const parts = localParts(config.timezone, now());
+  if (config.rentcastApiKey) {
+    const homes = await refreshHomeValues(db, { apiKey: config.rentcastApiKey, today: parts.date, fetchImpl });
+    for (const h of homes) console.log(h.error ? `Home value for ${h.name} failed: ${h.error}` : `Home value for ${h.name}: ${h.value}`);
+    if (homes.some((h) => !h.error)) recordNetWorth(db, parts.date);
+  }
   if (!db.prepare('SELECT 1 FROM net_worth_snapshots WHERE date = ?').get(parts.date)) recordNetWorth(db, parts.date);
   const settings = getSettings(db);
   if (settings.digestEnabled && parts.weekday === 'Sun' && parts.hour >= settings.digestHour) {

@@ -23,6 +23,55 @@ const dayLabel = (date) => {
   return new Date(y, m - 1, dd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
+// Your home's value next to what you owe on it. The value comes from a
+// monthly RentCast estimate, or from what you typed in.
+export function HomeEquity({ data, reload, navigate }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  if (!data?.homes.length) return null;
+  const refresh = async (id) => {
+    setBusy(true); setError(null);
+    try { await api(`/homes/${encodeURIComponent(id)}/refresh`, { method: 'POST' }); await reload(); }
+    catch (err) { setError(err); } finally { setBusy(false); }
+  };
+  return data.homes.map((h) => (
+    <section key={h.account_id} className="card">
+      <div className="row-head">
+        <h2>🏡 {h.name}</h2>
+        <span className="tag">{h.source === 'rentcast' ? 'Auto estimate' : 'Your value'}</span>
+      </div>
+      <div className="stats equity">
+        <div><span className="label">Worth</span><strong>{fmt0(h.value)}</strong></div>
+        <div><span className="label">Owed</span><strong>{fmt0(h.owed)}</strong></div>
+        <div><span className="label">Equity</span><strong className={h.equity < 0 ? 'neg' : 'pos'}>{fmt0(h.equity)}</strong></div>
+      </div>
+      {h.equity_percent != null && h.owed > 0 && (
+        <>
+          <p className="muted small">You own {Math.max(0, h.equity_percent)}% of your home</p>
+          <Bar value={Math.max(0, h.equity_percent)} max={100} />
+        </>
+      )}
+      <dl className="facts" style={{ marginTop: 12 }}>
+        {h.range && <div><dt>Likely range</dt><dd>{fmt0(h.range.low)} to {fmt0(h.range.high)}</dd></div>}
+        {h.estimated_at && <div><dt>Estimated</dt><dd>{dayLabel(h.estimated_at)}</dd></div>}
+        {h.next_estimate && <div><dt>Next estimate</dt><dd>{dayLabel(h.next_estimate)}</dd></div>}
+      </dl>
+      {h.last_error && <p className="note error">The last estimate failed: {h.last_error}</p>}
+      <ErrorNote error={error} />
+      {h.auto_update && data.auto_available ? (
+        <button className="link" onClick={() => refresh(h.account_id)} disabled={busy}>{busy ? 'Checking…' : 'Get a new estimate now'}</button>
+      ) : (
+        <p className="muted small">
+          {data.auto_available
+            ? 'Add the address and turn on automatic updates (Accounts, tap the home) to keep this current.'
+            : 'You set this value. Update it from Accounts any time.'}
+        </p>
+      )}
+      {!h.auto_update && <button className="link" onClick={() => navigate('accounts')}>Go to Accounts</button>}
+    </section>
+  ));
+}
+
 // Your mortgage, kept current for you: from the lender through Plaid, or
 // from the payments we spot if you added it yourself.
 export function Mortgages({ data, navigate }) {
@@ -85,6 +134,7 @@ export function Mortgages({ data, navigate }) {
 export default function Debt({ navigate }) {
   const settings = useApi(() => api('/settings'), []);
   const mortgages = useApi(() => api('/mortgages'), []);
+  const homes = useApi(() => api('/homes'), []);
   const [strategy, setStrategy] = useState(null);
   const [extra, setExtra] = useState('');
   const [query, setQuery] = useState(null);
@@ -119,6 +169,7 @@ export default function Debt({ navigate }) {
         <Empty>No cards or loans with a balance. If you have a loan that isn't linked, add it under Accounts.</Empty>
         <button className="secondary" onClick={() => navigate('accounts')}>Go to Accounts</button>
       </section>
+      <HomeEquity data={homes.data} reload={homes.reload} navigate={navigate} />
       <Mortgages data={mortgages.data} navigate={navigate} />
       </>
     );
@@ -144,6 +195,7 @@ export default function Debt({ navigate }) {
         {cmp?.minimums_never_finish && <p className="note">Paying only the minimums would never clear this debt.</p>}
       </section>
 
+      <HomeEquity data={homes.data} reload={homes.reload} navigate={navigate} />
       <Mortgages data={mortgages.data} navigate={navigate} />
 
       <section className="card">

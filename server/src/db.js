@@ -210,6 +210,21 @@ CREATE TABLE IF NOT EXISTS mortgage_details (
   anchor_date TEXT,               -- ...and the day you entered it
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- A home you own (a manual 'property' account): its address, and the last
+-- value estimate from RentCast. The value itself is the account's balance.
+CREATE TABLE IF NOT EXISTS home_values (
+  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
+  address TEXT,                   -- 'Street, City, State ZIP'
+  property_type TEXT,             -- RentCast type, e.g. 'Single Family'
+  auto_update INTEGER NOT NULL DEFAULT 0,
+  mortgage_account_id TEXT,       -- the mortgage on this home, for equity
+  estimate_low REAL,
+  estimate_high REAL,
+  estimated_at TEXT,              -- day of the last good estimate
+  last_attempt_at TEXT,           -- day of the last try, good or not
+  last_error TEXT
+);
 `;
 
 export function openDatabase(path) {

@@ -12,6 +12,7 @@ import {
 } from './manual.js';
 import { debtPlan } from './debt.js';
 import { mortgageSummary } from './mortgage.js';
+import { homeSummary, refreshHomeValues, PROPERTY_TYPES } from './homevalue.js';
 import { spendingTrends } from './trends.js';
 import { friendlyAskError } from './ask.js';
 import { recordNetWorth } from './networth.js';
@@ -45,6 +46,7 @@ const linkKind = (k) => (Object.hasOwn(LINK_PRODUCTS, k) ? k : 'bank');
 
 export function createApp({
   db, plaid, config, notifier = null, pushPublicKey = null, ask = null, now = () => new Date(), guardOptions = {},
+  fetchImpl = undefined,
 }) {
   const timezone = config.timezone || 'America/Denver';
   const today = () => localToday(timezone, now());
@@ -167,20 +169,47 @@ export function createApp({
     res.json({
       kinds: Object.entries(MANUAL_KINDS).map(([id, k]) => ({ id, label: k.label, debt: Boolean(k.debt) })),
       accounts: listManualAccounts(db),
+      property_types: PROPERTY_TYPES,
+      home_value_auto: Boolean(config.rentcastApiKey),
     });
   });
 
+  // A home with automatic updates on gets its first estimate as soon as it's
+  // saved (only when one is due, so re-saving doesn't use up requests).
+  const homeValueOpts = () => ({ apiKey: config.rentcastApiKey, today: today(), fetchImpl });
+  const refreshIfHome = async (account) => {
+    if (account?.manual_kind !== 'property' || !account.auto_update) return account;
+    await refreshHomeValues(db, homeValueOpts());
+    return listManualAccounts(db).find((a) => a.account_id === account.account_id) ?? account;
+  };
+
   app.post('/api/manual-accounts', wrap(async (req, res) => {
-    const account = createManualAccount(db, req.body || {}, today());
+    const account = await refreshIfHome(createManualAccount(db, req.body || {}, today()));
     recordToday();
     res.status(201).json(account);
   }));
 
   app.put('/api/manual-accounts/:id', wrap(async (req, res) => {
-    const account = updateManualAccount(db, req.params.id, req.body || {}, today());
+    const account = await refreshIfHome(updateManualAccount(db, req.params.id, req.body || {}, today()));
     if (!account) return res.status(404).json({ error: 'Not found' });
     recordToday();
     res.json(account);
+  }));
+
+  // ---- Home value and equity ----------------------------------------------------
+
+  app.get('/api/homes', (req, res) => res.json(homeSummary(db, { autoAvailable: Boolean(config.rentcastApiKey) })));
+
+  // Get a new estimate now instead of waiting for the monthly one. Uses one request.
+  app.post('/api/homes/:id/refresh', wrap(async (req, res) => {
+    if (!config.rentcastApiKey) {
+      return res.status(400).json({ error: 'Add RENTCAST_API_KEY to the server .env to update home values automatically.' });
+    }
+    const [result] = await refreshHomeValues(db, { ...homeValueOpts(), accountId: req.params.id });
+    if (!result) return res.status(404).json({ error: 'No home with an address and automatic updates on' });
+    if (result.error) return res.status(result.status === 401 || result.status === 403 ? 502 : 422).json({ error: result.error });
+    recordToday();
+    res.json(homeSummary(db, { autoAvailable: true }));
   }));
 
   app.delete('/api/manual-accounts/:id', wrap(async (req, res) => {
