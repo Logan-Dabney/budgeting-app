@@ -203,8 +203,26 @@ async function syncInvestmentTransactions(db, plaid, item, accessToken, securiti
   }
 }
 
+// Shown when a saved connection can't be read, almost always because
+// ENCRYPTION_KEY changed since it was linked.
+export const UNREADABLE_TOKEN =
+  "Can't read this connection: ENCRYPTION_KEY has changed since it was linked. Put the old key back, or remove it and link it again.";
+
+export function readAccessToken(item, encryptionKey) {
+  try {
+    return decrypt(item.access_token_enc, encryptionKey);
+  } catch {
+    return null;
+  }
+}
+
 export async function syncItem(db, plaid, encryptionKey, item) {
-  const accessToken = decrypt(item.access_token_enc, encryptionKey);
+  const accessToken = readAccessToken(item, encryptionKey);
+  if (!accessToken) {
+    // Record it on this connection and carry on with the others.
+    db.prepare('UPDATE items SET last_error = ? WHERE item_id = ?').run(UNREADABLE_TOKEN, item.item_id);
+    return { error: UNREADABLE_TOKEN };
+  }
   try {
     if (item.kind === 'investments') return await syncInvestmentItem(db, plaid, item, accessToken);
     if (item.kind === 'liabilities') return await syncLiabilitiesItem(db, plaid, item, accessToken);

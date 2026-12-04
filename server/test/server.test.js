@@ -200,3 +200,26 @@ test('changing a category with "remember" creates a rule for that merchant', asy
   assert.ok(Array.isArray(sugg.suggestions));
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE category_id IS NULL').get().n, 0);
 });
+
+test('a connection saved under a different ENCRYPTION_KEY is flagged, skipped and removable', async (t) => {
+  const plaid = fakePlaid();
+  const { db, server, call } = await start(plaid);
+  t.after(() => server.close());
+  await call('POST', '/api/link/exchange', { public_token: 'p', institution: { name: 'Bank' } });
+  // Pretend this item was saved with a key that is now lost.
+  db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('old', ?, 'Old Bank', 'bank')")
+    .run(encrypt('old-token', randomBytes(32)));
+  const removed = [];
+  plaid.itemRemove = async ({ access_token }) => { removed.push(access_token); return { data: {} }; };
+
+  const synced = await call('POST', '/api/sync');
+  assert.equal(synced.status, 200);
+  assert.match(synced.body['Old Bank'].error, /ENCRYPTION_KEY/);
+  assert.ok(!synced.body.Bank.error, 'the readable connection still syncs');
+  const items = (await call('GET', '/api/items')).body;
+  assert.match(items.find((i) => i.item_id === 'old').last_error, /ENCRYPTION_KEY/);
+
+  const del = await call('DELETE', '/api/items/old');
+  assert.deepEqual(del.body, { removed: 'old', plaid_notified: false });
+  assert.deepEqual(removed, [], 'Plaid is not called without a readable token');
+});

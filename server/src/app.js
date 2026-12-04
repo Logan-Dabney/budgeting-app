@@ -1,7 +1,7 @@
 import express from 'express';
 import { createPasscodeGuard, securityHeaders, isPushEndpoint } from './security.js';
 import { encrypt, decrypt } from './crypto.js';
-import { syncAll, syncItem } from './sync.js';
+import { syncAll, syncItem, readAccessToken } from './sync.js';
 import { describePlaidError } from './plaid.js';
 import {
   categorizeAll, rulePatternFor, saveRule, rulesWithCounts, previewRule, ruleSuggestions,
@@ -146,9 +146,13 @@ export function createApp({
   app.delete('/api/items/:itemId', wrap(async (req, res) => {
     const item = db.prepare('SELECT * FROM items WHERE item_id = ?').get(req.params.itemId);
     if (!item || item.kind === 'manual') return res.status(404).json({ error: 'Not found' });
-    await plaid.itemRemove({ access_token: decrypt(item.access_token_enc, config.encryptionKey) });
+    const accessToken = readAccessToken(item, config.encryptionKey);
+    // A connection saved under an old ENCRYPTION_KEY can't be read, so Plaid can't
+    // be told. Remove it here anyway so it can be linked again; it can be
+    // disconnected at Plaid through my.plaid.com.
+    if (accessToken) await plaid.itemRemove({ access_token: accessToken });
     db.prepare('DELETE FROM items WHERE item_id = ?').run(item.item_id);
-    res.json({ removed: item.item_id });
+    res.json({ removed: item.item_id, plaid_notified: Boolean(accessToken) });
   }));
 
   app.get('/api/accounts', (req, res) => {

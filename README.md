@@ -112,10 +112,11 @@ BitLocker for that drive. Run these in PowerShell on the server.
    git clone https://github.com/Logan-Dabney/budgeting-app C:\repos\budgeting-app
    cd C:\repos\budgeting-app
    ```
-3. Create `server\.env` (skip if you already have one). Docker makes the key, so
-   Node isn't needed on the server:
+3. Create `server\.env`. **If you already have one, skip this step**: copying the
+   example over it would wipe your `ENCRYPTION_KEY`. Docker makes the key, so Node
+   isn't needed on the server:
    ```powershell
-   Copy-Item server\.env.example server\.env
+   if (Test-Path server\.env) { "server\.env already exists, keep it" } else { Copy-Item server\.env.example server\.env }
    docker run --rm node:22-slim node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
    notepad server\.env
    ```
@@ -214,10 +215,15 @@ accounts, transactions and settings come with you. Run these in PowerShell
    aside local changes to built files so the pull goes through:
    ```powershell
    Copy-Item server\data "server\data-before-docker-$(Get-Date -Format yyyy-MM-dd)" -Recurse
+   Copy-Item server\.env "server\env-before-docker-$(Get-Date -Format yyyy-MM-dd).txt"
    git stash; git pull
    ```
-4. Keep your existing `server\.env`. It must have the same `ENCRYPTION_KEY`, or
-   your linked accounts can't be read. `APP_PASSCODE` now needs at least 12 characters.
+4. Keep your existing `server\.env` (don't do step 3 above). It must have the same
+   `ENCRYPTION_KEY`, or your linked accounts can't be read. `APP_PASSCODE` now needs
+   at least 12 characters. This prints `44` if the key is there, without showing it:
+   ```powershell
+   $m = Select-String -Path server\.env -Pattern '^\s*ENCRYPTION_KEY\s*=\s*"?([^"\s]*)'; if ($m) { $m.Matches[0].Groups[1].Value.Length } else { 0 }
+   ```
 5. Create the container without starting it, move the old database in, then start it:
    ```powershell
    docker compose up --no-start --build
@@ -252,8 +258,24 @@ then **Add to Home Screen**. It opens full screen with its own icon. Turn on
 notifications from the app's Settings. Tailscale must be connected on the phone
 whenever you use the app.
 
-Keep `ENCRYPTION_KEY` safe: without it the saved Plaid connections can't be read
-and you'd have to link your accounts again.
+Keep `ENCRYPTION_KEY` safe (a password manager is a good place): without it the saved
+Plaid connections can't be read.
+
+**If the key is lost.** The app keeps running, and your transactions, budgets, rules
+and goals are safe. Each linked bank shows "Can't read this connection" and is skipped
+when syncing. Don't rush to re-link: on Plaid's Trial plan every link uses one of your
+10 connections, and removing one doesn't give it back. Instead:
+
+1. Look for the old key (password manager, Notepad's saved tabs, editor history,
+   Windows Previous Versions) and put it back in `server\.env`.
+2. Or get your access tokens from Plaid support and re-save them under the new key:
+   ```powershell
+   docker compose run --rm --no-deps budget node scripts/restore-tokens.js access-production-... access-production-...
+   docker compose restart budget
+   ```
+3. Only as a last resort, remove the connection in Accounts and link the bank again
+   (this pulls in up to 2 years of history; categories picked by hand on single
+   transactions are lost). Remove first, so accounts don't show up twice.
 
 ## Security
 
