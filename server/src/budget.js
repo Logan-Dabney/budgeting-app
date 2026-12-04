@@ -28,6 +28,7 @@ export const SETTING_DEFAULTS = {
   emergencyFundShare: 0.5, // max share of leftover for the emergency fund
   budgetAlertPercent: 90, // alert when a category reaches this % of its budget
   largeChargeAmount: 200, // alert on any single charge this big or bigger
+  lowBalanceAmount: 100, // warn when checking is projected to drop below this
   digestEnabled: true, // weekly Sunday digest
   digestHour: 18, // hour of day (owner's time zone) the digest goes out
   debtStrategy: 'avalanche', // 'avalanche' (highest rate first) or 'snowball' (smallest balance first)

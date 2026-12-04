@@ -1,0 +1,193 @@
+import { useState } from 'react';
+import { api, fmt, fmt0, thisMonth, shiftMonth, dayLabel } from '../api.js';
+import { useApi, ErrorNote, MonthPicker, CategoryIcon } from '../components.jsx';
+
+const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const STATUS = { paid: 'Paid', pending: 'Pending', upcoming: 'Due', late: 'Not seen yet' };
+
+// "$1.5k" / "$400" so amounts fit in a calendar cell.
+const compact = (n) => (n >= 9950 ? `$${Math.round(n / 1000)}k` : n >= 1000 ? `$${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : `$${Math.round(n)}`);
+const shortDate = (d) => {
+  const [y, m, day] = d.split('-').map(Number);
+  return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+};
+
+export default function BillCalendar({ params }) {
+  const maxMonth = shiftMonth(thisMonth(), 3);
+  const initial = params?.get('month');
+  const [month, setMonth] = useState(/^\d{4}-\d{2}$/.test(initial || '') && initial <= maxMonth ? initial : thisMonth());
+  const { data: cal, error, reload } = useApi(() => api(`/bill-calendar?month=${month}`), [month]);
+  const [picked, setPicked] = useState(null);
+
+  const changeMonth = (m) => { setMonth(m); setPicked(null); };
+
+  if (error) return <><MonthPicker month={month} onChange={changeMonth} max={maxMonth} /><ErrorNote error={error} onRetry={reload} /></>;
+  if (!cal || cal.month !== month) return <MonthPicker month={month} onChange={changeMonth} max={maxMonth} />;
+
+  const inMonth = cal.today.slice(0, 7) === month;
+  const selected = cal.days.find((d) => d.date === picked)
+    ?? cal.days.find((d) => d.date === cal.today)
+    ?? cal.days.find((d) => d.items.length) ?? cal.days[0];
+  const lead = new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1).getDay();
+  const upcoming = cal.days.filter((d) => d.date >= cal.today && d.items.some((x) => x.status === 'upcoming' || x.status === 'late'));
+  const lowest = cal.days.filter((d) => d.low !== undefined).reduce((m, d) => (m === null || d.low < m.low ? d : m), null);
+  const nothing = cal.days.every((d) => d.items.length === 0);
+
+  return (
+    <>
+      <MonthPicker month={month} onChange={changeMonth} max={maxMonth} />
+
+      {cal.low && <LowWarning low={cal.low} threshold={cal.threshold} onPick={setPicked} />}
+
+      <section className="card">
+        <div className="stats three cal-stats">
+          <div><span className="label">Bills</span><strong>{fmt0(cal.totals.bills)}</strong></div>
+          {cal.projected
+            ? <div><span className="label">Still due</span><strong>{fmt0(cal.totals.bills_due)}</strong></div>
+            : <div><span className="label">Paid</span><strong>{fmt0(cal.totals.bills_paid)}</strong></div>}
+          {lowest
+            ? <div><span className="label">Lowest</span><strong className={lowest.below ? 'neg' : ''}>{fmt0(lowest.low)}</strong></div>
+            : <div><span className="label">Income</span><strong>{fmt0(cal.totals.income)}</strong></div>}
+        </div>
+
+        <div className="cal" role="grid" aria-label="Bill calendar">
+          <div className="cal-row cal-head" role="row">
+            {WEEKDAYS.map((w, i) => <span key={i} role="columnheader">{w}</span>)}
+          </div>
+          <div className="cal-grid">
+            {Array.from({ length: lead }, (_, i) => <span key={`e${i}`} className="cal-cell empty" aria-hidden="true" />)}
+            {cal.days.map((d) => <DayCell key={d.date} day={d} today={cal.today} selected={d.date === selected.date} onPick={setPicked} />)}
+          </div>
+        </div>
+        <p className="cal-legend muted small">
+          <span><i className="dot bill" /> bill due</span>
+          <span><i className="dot paid" /> paid</span>
+          <span><i className="dot income" /> payday</span>
+          {cal.projected && <span><i className="dot low" /> under {fmt0(cal.threshold)}</span>}
+        </p>
+      </section>
+
+      <DayDetail day={selected} today={cal.today} threshold={cal.threshold} />
+
+      {upcoming.length > 0 && (
+        <section className="card">
+          <div className="row-head">
+            <h2>{inMonth ? 'Still to come' : 'Coming up'}</h2>
+            <span className="muted small">checking after</span>
+          </div>
+          <ul className="list agenda">
+            {upcoming.map((d) => (
+              <li key={d.date}>
+                <button className={d.below ? 'agenda-day low' : 'agenda-day'} onClick={() => setPicked(d.date)}>
+                  <span className="agenda-date"><strong>{Number(d.date.slice(8))}</strong><span>{dayLabel(d.date).slice(0, 3)}</span></span>
+                  <span className="agenda-items">
+                    {d.items.filter((x) => x.status === 'upcoming' || x.status === 'late').map((x) => (
+                      <span key={x.key} className={x.type === 'income' ? 'agenda-item pos' : 'agenda-item'}>
+                        <span>{x.name}</span>
+                        <span className="muted">{x.type === 'income' ? `+${fmt0(x.amount)}` : `${x.variable ? '~' : ''}${fmt0(x.amount)}`}</span>
+                      </span>
+                    ))}
+                  </span>
+                  <strong className={d.balance < cal.threshold ? 'neg' : ''}>{d.balance !== undefined ? fmt0(d.balance) : ''}</strong>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {nothing && (
+        <p className="muted small center">No bills found for this month yet. Bills show up here once they've repeated a few times.</p>
+      )}
+      {cal.projected && cal.daily_spend > 0 && (
+        <p className="muted small center">
+          Projected from {cal.accounts.join(' + ') || 'checking'} ({fmt0(cal.start_balance)} today), your bills and paychecks,
+          and about {fmt0(cal.daily_spend)} a day of everyday spending.
+        </p>
+      )}
+    </>
+  );
+}
+
+function DayCell({ day, today, selected, onPick }) {
+  const bills = day.items.filter((x) => x.type === 'bill');
+  const due = bills.filter((x) => x.status === 'upcoming' || x.status === 'late');
+  const paid = bills.filter((x) => x.status === 'paid' || x.status === 'pending');
+  const income = day.items.some((x) => x.type === 'income');
+  const total = bills.reduce((s, x) => s + x.amount, 0);
+  const cls = ['cal-cell'];
+  if (day.date === today) cls.push('today');
+  if (day.date < today) cls.push('past');
+  if (day.below) cls.push('low');
+  if (selected) cls.push('on');
+  const label = [
+    dayLabel(day.date),
+    ...day.items.map((x) => `${x.name} ${fmt(x.amount)} ${STATUS[x.status].toLowerCase()}`),
+    day.below ? 'balance low' : '',
+  ].filter(Boolean).join(', ');
+  return (
+    <button className={cls.join(' ')} onClick={() => onPick(day.date)} aria-label={label} aria-pressed={selected}>
+      <span className="cal-num">{Number(day.date.slice(8))}</span>
+      {total > 0 && <span className={due.length ? 'cal-amt' : 'cal-amt paid'}>{compact(total)}</span>}
+      <span className="cal-dots" aria-hidden="true">
+        {due.length > 0 && <i className="dot bill" />}
+        {paid.length > 0 && <i className="dot paid" />}
+        {income && <i className="dot income" />}
+      </span>
+    </button>
+  );
+}
+
+function DayDetail({ day, today, threshold }) {
+  const past = day.date < today;
+  return (
+    <section className="card">
+      <div className="row-head">
+        <h2>{day.date === today ? 'Today' : dayLabel(day.date)}</h2>
+        {day.balance !== undefined && (
+          <span className={day.below ? 'pill neg' : 'pill'}>Checking {fmt0(day.balance)}</span>
+        )}
+      </div>
+      {day.items.length === 0
+        ? <p className="muted small">{past ? 'No bills or paychecks this day.' : 'Nothing due this day.'}</p>
+        : (
+          <ul className="list">
+            {day.items.map((x) => (
+              <li key={`${x.key}-${x.status}`} className="txn">
+                <CategoryIcon name={x.category} small />
+                <div className="txn-main">
+                  <span className="txn-name">{x.name}</span>
+                  <span className="txn-meta muted">{x.cadence_label}{x.variable ? ', amount varies' : ''}</span>
+                </div>
+                <div className="cal-item-end">
+                  <span className={x.type === 'income' ? 'amount pos' : 'amount'}>{x.type === 'income' ? '+' : ''}{x.variable && x.status === 'upcoming' ? '~' : ''}{fmt(x.amount)}</span>
+                  <span className={`status ${x.status}`}>{x.type === 'income' && x.status === 'paid' ? 'Received' : x.type === 'income' && x.status === 'upcoming' ? 'Expected' : STATUS[x.status]}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      {day.below && (
+        <p className="note warn">Checking is projected to be under {fmt0(threshold)} {day.low < day.balance ? 'before the paycheck lands' : 'by the end of'} this day.</p>
+      )}
+    </section>
+  );
+}
+
+function LowWarning({ low, threshold, onPick }) {
+  const biggest = [...low.bills].sort((a, b) => b.amount - a.amount)[0];
+  return (
+    <button className="note warn low-warning" onClick={() => onPick(low.date)}>
+      <strong>
+        {low.balance < 0
+          ? `Checking could go ${fmt0(-low.balance)} negative around ${shortDate(low.date)}.`
+          : `Checking could drop to ${fmt0(low.balance)} around ${shortDate(low.date)}.`}
+      </strong>
+      <span>
+        {biggest ? ` ${biggest.name} (${fmt(biggest.amount)}) is due ${shortDate(biggest.date)}.` : ''}
+        {low.payday ? ` Next paycheck ${shortDate(low.payday.date)}.` : ''}
+        {` Moving about ${fmt0(Math.ceil((threshold - low.balance) / 50) * 50)} into checking first would cover it.`}
+      </span>
+    </button>
+  );
+}
