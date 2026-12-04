@@ -15,6 +15,8 @@ export default function Activity({ params, navigate }) {
   const categoryId = params.get('category_id') || '';
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState(null);
+  const [offer, setOffer] = useState(null);   // "make this a rule?" after a one-off change
+  const [message, setMessage] = useState('');
 
   const setParam = (changes) => {
     const next = Object.fromEntries(params);
@@ -57,6 +59,10 @@ export default function Activity({ params, navigate }) {
         </select>
       </div>
       <ErrorNote error={txns.error} onRetry={txns.reload} />
+      {message && <p className="note" role="status">{message}</p>}
+      {offer && (
+        <RuleOffer offer={offer} onDone={(text) => { setOffer(null); setMessage(text || ''); if (text) txns.reload(); }} />
+      )}
       {txns.data && filtered.length === 0 && (
         <Empty>No transactions{categoryName ? ` in ${categoryName}` : ''} for {monthLabel(month)}.</Empty>
       )}
@@ -89,7 +95,19 @@ export default function Activity({ params, navigate }) {
       ))}
       {selected && cats.data && (
         <Recategorize txn={selected} categories={cats.data} onClose={() => setSelected(null)}
-          onSaved={() => { setSelected(null); txns.reload(); }} onChanged={txns.reload} />
+          onSaved={(res) => {
+            setSelected(null);
+            setOffer(null);
+            const cat = cats.data.find((c) => c.id === res?.category_id)?.name;
+            if (res?.rule) {
+              const n = res.rule.recategorized;
+              setMessage(`Rule made: “${res.rule.pattern}” goes to ${cat}.${n ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`);
+            } else {
+              setMessage('');
+              if (res?.offer?.others > 0) setOffer({ ...res.offer, category: cat });
+            }
+            txns.reload();
+          }} onChanged={txns.reload} />
       )}
     </>
   );
@@ -98,13 +116,22 @@ export default function Activity({ params, navigate }) {
 function Recategorize({ txn, categories, onClose, onSaved, onChanged }) {
   const [categoryId, setCategoryId] = useState(txn.category_id);
   const [remember, setRemember] = useState(true);
+  const [applyPast, setApplyPast] = useState(true);
+  const [others, setOthers] = useState(null);
   const [error, setError] = useState(null);
   const who = txn.merchant_name || txn.name;
 
+  // How many other transactions a rule for this merchant would catch.
+  useEffect(() => {
+    if (!who) return;
+    api(`/rules/preview?${new URLSearchParams({ pattern: who })}`)
+      .then((p) => setOthers(Math.max(0, p.matches - p.by_hand - (txn.category_source === 'user' ? 0 : 1))))
+      .catch(() => setOthers(null));
+  }, [who, txn.category_source]);
+
   const save = async (body) => {
     try {
-      await api(`/transactions/${encodeURIComponent(txn.transaction_id)}`, { method: 'PATCH', body });
-      onSaved();
+      onSaved(await api(`/transactions/${encodeURIComponent(txn.transaction_id)}`, { method: 'PATCH', body }));
     } catch (err) { setError(err); }
   };
 
@@ -116,7 +143,7 @@ function Recategorize({ txn, categories, onClose, onSaved, onChanged }) {
         <div><dt>Account</dt><dd>{txn.account_name}</dd></div>
         {txn.name !== who && <div><dt>Description</dt><dd>{txn.name}</dd></div>}
       </dl>
-      <form className="form" onSubmit={(e) => { e.preventDefault(); save({ category_id: Number(categoryId), remember }); }}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); save({ category_id: Number(categoryId), remember, apply_past: applyPast }); }}>
         <label htmlFor="txn-cat">Category</label>
         <select id="txn-cat" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value)}>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -125,6 +152,12 @@ function Recategorize({ txn, categories, onClose, onSaved, onChanged }) {
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
           Always put “{who}” here
         </label>
+        {remember && others > 0 && (
+          <label className="check sub">
+            <input type="checkbox" checked={applyPast} onChange={(e) => setApplyPast(e.target.checked)} />
+            Move the {others} past one{others === 1 ? '' : 's'} too
+          </label>
+        )}
         <ErrorNote error={error} />
         <button className="primary">Save</button>
         {txn.category_source === 'user' && (
@@ -134,6 +167,29 @@ function Recategorize({ txn, categories, onClose, onSaved, onChanged }) {
       <Receipts txn={txn} onChanged={onChanged} />
       <TaxTagPicker txn={txn} onSaved={onSaved} />
     </Sheet>
+  );
+}
+
+// After a one-off change: "N other Kroger transactions are elsewhere. Make a rule?"
+function RuleOffer({ offer, onDone }) {
+  const [error, setError] = useState(null);
+  const make = async (applyPast) => {
+    try {
+      const res = await api('/rules', { method: 'POST', body: { pattern: offer.pattern, category_id: offer.category_id, apply_past: applyPast } });
+      const n = res.recategorized;
+      onDone(`Rule made: “${offer.pattern}” goes to ${offer.category}.${n ? ` ${n} transaction${n === 1 ? '' : 's'} moved.` : ''}`);
+    } catch (err) { setError(err); }
+  };
+  return (
+    <div className="note offer" role="status">
+      <span>Put every “{offer.pattern}” in {offer.category}? {offer.others} other{offer.others === 1 ? ' is' : 's are'} somewhere else.</span>
+      <button className="primary" onClick={() => make(true)}>Make a rule and move them</button>
+      <div className="row">
+        <button className="secondary" onClick={() => make(false)}>Only new ones</button>
+        <button className="secondary" onClick={() => onDone('')}>No thanks</button>
+      </div>
+      <ErrorNote error={error} />
+    </div>
   );
 }
 

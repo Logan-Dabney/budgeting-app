@@ -61,10 +61,22 @@ export function plaidCategoryName(primary, detailed) {
   return DETAILED_MAP[detailed] || PRIMARY_MAP[primary] || 'Uncategorized';
 }
 
+// Does one rule catch this transaction? Its words must appear in the merchant
+// or description; a rule can also be limited by amount (ignoring sign) and,
+// for rules that only look forward, to transactions from its start day on.
+export function ruleMatches(rule, txn) {
+  const text = `${txn.merchant_name || ''} ${txn.name || ''}`.toLowerCase();
+  if (!text.includes(String(rule.pattern).toLowerCase())) return false;
+  const amount = Math.abs(Number(txn.amount) || 0);
+  if (rule.min_amount != null && amount < rule.min_amount) return false;
+  if (rule.max_amount != null && amount > rule.max_amount) return false;
+  if (rule.starts_on && txn.date && txn.date < rule.starts_on) return false;
+  return true;
+}
+
 // Rules are matched newest first, so a newer rule wins over an older one.
 export function matchRule(rules, txn) {
-  const text = `${txn.merchant_name || ''} ${txn.name || ''}`.toLowerCase();
-  return rules.find((r) => text.includes(r.pattern.toLowerCase()));
+  return rules.find((r) => ruleMatches(r, txn));
 }
 
 // Re-categorize every transaction the user hasn't set by hand.
@@ -73,7 +85,7 @@ export function categorizeAll(db) {
   const fallback = byName.get('Uncategorized') ?? null;
   const rules = db.prepare('SELECT * FROM rules ORDER BY id DESC').all();
   const txns = db.prepare(`
-    SELECT transaction_id, name, merchant_name, plaid_category_primary, plaid_category_detailed,
+    SELECT transaction_id, date, amount, name, merchant_name, plaid_category_primary, plaid_category_detailed,
       category_id, category_source
     FROM transactions WHERE category_source IS NULL OR category_source != 'user'`).all();
   const update = db.prepare('UPDATE transactions SET category_id = ?, category_source = ? WHERE transaction_id = ?');
@@ -101,13 +113,64 @@ export function rulePatternFor(txn) {
   return (txn.merchant_name || txn.name || '').trim();
 }
 
+// Turn what the app sent into a clean rule: trimmed text, a category, an
+// optional amount range, and whether it re-sorts past transactions.
+export function ruleFields(body, existing = {}, today = todayIso()) {
+  const num = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Math.abs(Number(v)));
+  const has = (k) => body && Object.prototype.hasOwnProperty.call(body, k);
+  const fields = {
+    pattern: String(has('pattern') ? body.pattern : existing.pattern ?? '').trim(),
+    category_id: Number(has('category_id') ? body.category_id : existing.category_id),
+    min_amount: has('min_amount') ? num(body.min_amount) : existing.min_amount ?? null,
+    max_amount: has('max_amount') ? num(body.max_amount) : existing.max_amount ?? null,
+    starts_on: existing.starts_on ?? null,
+  };
+  if (has('apply_past')) {
+    // Turning "past ones too" off starts the rule today (or keeps its old start day).
+    fields.starts_on = body.apply_past === false ? (existing.starts_on || today) : null;
+  }
+  return fields;
+}
+
+function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// The same words with the same amount range count as the same rule.
+function sameRuleId(db, f, exceptId = 0) {
+  return db.prepare(`SELECT id FROM rules WHERE lower(pattern) = lower(?) AND id != ?
+    AND min_amount IS ? AND max_amount IS ?`).get(f.pattern, exceptId, f.min_amount, f.max_amount)?.id;
+}
+
 // Add a rule, or point an existing rule with the same text at the new category.
 // Either way it becomes the newest rule, so it wins over older ones.
-export function saveRule(db, pattern, categoryId) {
-  const text = String(pattern).trim();
-  db.prepare('DELETE FROM rules WHERE lower(pattern) = lower(?)').run(text);
-  const r = db.prepare('INSERT INTO rules (pattern, category_id) VALUES (?, ?)').run(text, Number(categoryId));
+export function saveRule(db, pattern, categoryId, options = {}) {
+  const f = typeof pattern === 'object' ? pattern : ruleFields({ pattern, category_id: categoryId, ...options });
+  const old = sameRuleId(db, f);
+  if (old) db.prepare('DELETE FROM rules WHERE id = ?').run(old);
+  const r = db.prepare('INSERT INTO rules (pattern, category_id, min_amount, max_amount, starts_on) VALUES (?, ?, ?, ?, ?)')
+    .run(f.pattern, f.category_id, f.min_amount, f.max_amount, f.starts_on);
   return Number(r.lastInsertRowid);
+}
+
+// Update a rule in place (keeping its place in line), dropping any other rule
+// it now duplicates.
+export function updateRule(db, id, f) {
+  const clash = sameRuleId(db, f, id);
+  if (clash) db.prepare('DELETE FROM rules WHERE id = ?').run(clash);
+  db.prepare('UPDATE rules SET pattern = ?, category_id = ?, min_amount = ?, max_amount = ?, starts_on = ? WHERE id = ?')
+    .run(f.pattern, f.category_id, f.min_amount, f.max_amount, f.starts_on, id);
+}
+
+// "Also change ones I picked by hand": hand them back to the rules, but only
+// the ones this rule catches.
+export function releaseHandPicked(db, rule) {
+  const picked = db.prepare(`SELECT transaction_id, date, amount, name, merchant_name FROM transactions
+    WHERE category_source = 'user'`).all().filter((t) => ruleMatches(rule, t));
+  const reset = db.prepare('UPDATE transactions SET category_source = NULL WHERE transaction_id = ?');
+  for (const t of picked) reset.run(t.transaction_id);
+  return picked.length;
 }
 
 // Every rule with how many transactions it currently sorts (the newest
@@ -116,7 +179,7 @@ export function rulesWithCounts(db) {
   const rules = db.prepare(`SELECT r.*, c.name AS category FROM rules r JOIN categories c ON c.id = r.category_id
     ORDER BY r.id DESC`).all();
   const counts = new Map(rules.map((r) => [r.id, 0]));
-  const txns = db.prepare(`SELECT name, merchant_name FROM transactions
+  const txns = db.prepare(`SELECT date, amount, name, merchant_name FROM transactions
     WHERE category_source IS NULL OR category_source != 'user'`).all();
   for (const t of txns) {
     const rule = matchRule(rules, t);
@@ -125,22 +188,31 @@ export function rulesWithCounts(db) {
   return rules.map((r) => ({ ...r, matches: counts.get(r.id) }));
 }
 
-// Which transactions a rule with this text would catch, before saving it.
-export function previewRule(db, pattern) {
-  const text = String(pattern || '').trim().toLowerCase();
-  if (!text) return { matches: 0, examples: [] };
-  const rows = db.prepare(`SELECT DISTINCT COALESCE(merchant_name, name) AS merchant, name, merchant_name FROM transactions`).all()
-    .filter((t) => `${t.merchant_name || ''} ${t.name || ''}`.toLowerCase().includes(text));
-  const matches = db.prepare(`SELECT COUNT(*) AS n FROM transactions
-    WHERE instr(lower(COALESCE(merchant_name, '') || ' ' || name), ?) > 0`).get(text).n;
-  return { matches, examples: [...new Set(rows.map((r) => r.merchant))].slice(0, 5) };
+// What a rule would catch, before saving it: how many past transactions it
+// would sort (none if it only looks forward), how many of those you picked by
+// hand (left alone unless you say so), and a few example merchants.
+export function previewRule(db, query = {}, today = undefined) {
+  const f = ruleFields(typeof query === 'string' ? { pattern: query } : {
+    ...query,
+    ...(query.apply_past != null ? { apply_past: !['false', '0', false].includes(query.apply_past) } : {}),
+  }, {}, today);
+  if (!f.pattern) return { matches: 0, by_hand: 0, examples: [] };
+  const all = db.prepare(`SELECT transaction_id, date, amount, name, merchant_name, category_source FROM transactions`).all()
+    .filter((t) => ruleMatches({ ...f, starts_on: null }, t));
+  const hits = f.starts_on ? all.filter((t) => t.date >= f.starts_on) : all;
+  return {
+    matches: hits.length,
+    by_hand: hits.filter((t) => t.category_source === 'user').length,
+    past: all.length,
+    examples: [...new Set(all.map((t) => t.merchant_name || t.name))].slice(0, 5),
+  };
 }
 
 // Merchants you've moved to the same category by hand at least twice without
 // a rule: good candidates for one.
 export function ruleSuggestions(db) {
   const rules = db.prepare('SELECT * FROM rules ORDER BY id DESC').all();
-  const picks = db.prepare(`SELECT t.name, t.merchant_name, t.category_id, c.name AS category
+  const picks = db.prepare(`SELECT t.date, t.amount, t.name, t.merchant_name, t.category_id, c.name AS category
     FROM transactions t JOIN categories c ON c.id = t.category_id WHERE t.category_source = 'user'`).all();
   const groups = new Map();
   for (const t of picks) {

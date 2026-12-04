@@ -606,3 +606,11 @@ h3.sub { font-size: 14px; color: var(--muted); margin: 18px 0 2px; }
 }
 .receipt-viewer img { max-width: 100%; max-height: calc(100dvh - 140px); object-fit: contain; border-radius: var(--r-md); touch-action: pinch-zoom; }
 .receipt-viewer-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 420px; }
+
+/* Rule amount range: "From $0 to Any" */
+.amount-range { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+.amount-range input { min-width: 0; }
+.check.sub { margin-left: 34px; margin-top: 0; font-weight: 500; font-size: 15px; }
+.offer { display: grid; gap: 8px; }
+.offer .row { display: flex; gap: 8px; }
+.offer .row button { flex: 1; min-height: 44px; }

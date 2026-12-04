@@ -262,3 +262,67 @@ test('ask: turned off without an API key, and refusals are handled', async () =>
     assert.equal((await on.call('POST', '/api/ask', { question: '  ' })).status, 400);
   } finally { on.server.close(); }
 });
+
+test('rules: amount ranges, forward-only rules, hand-picked overrides and the offer to make one', async () => {
+  const { db, server, call } = await start();
+  try {
+    const add = seed(db);
+    add('2026-12-01', 'Amazon', 25, 'GENERAL_MERCHANDISE');       // t1
+    add('2026-12-02', 'Amazon', 400, 'GENERAL_MERCHANDISE');      // t2
+    add('2026-12-03', 'Kroger', 60, 'FOOD_AND_DRINK');            // t3
+    add('2026-12-04', 'Kroger', 45, 'FOOD_AND_DRINK');            // t4
+    add('2026-12-20', 'Kroger', 30, 'FOOD_AND_DRINK');            // t5: after "today"
+    add('2026-12-05', 'Shell', 50, 'TRANSPORTATION');             // t6
+    categorizeAll(db);
+    const cats = Object.fromEntries((await call('GET', '/api/categories')).body.map((c) => [c.name, c.id]));
+    const catOf = (id) => db.prepare('SELECT category_id, category_source FROM transactions WHERE transaction_id = ?').get(id);
+
+    // "Amazon over $100 is Housing (furniture)": only the big one moves.
+    const preview = (await call('GET', '/api/rules/preview?pattern=amazon&min_amount=100')).body;
+    assert.equal(preview.matches, 1);
+    let r = await call('POST', '/api/rules', { pattern: 'amazon', category_id: cats.Housing, min_amount: 100 });
+    assert.equal(r.status, 201);
+    assert.equal(catOf('t2').category_id, cats.Housing);
+    assert.equal(catOf('t1').category_id, cats.Shopping);
+    assert.equal((await call('POST', '/api/rules', { pattern: 'x', category_id: cats.Housing, min_amount: 50, max_amount: 10 })).status, 400);
+
+    // A forward-only rule leaves past Kroger alone but sorts new ones.
+    const fwd = (await call('GET', '/api/rules/preview?pattern=kroger&apply_past=false')).body;
+    assert.deepEqual([fwd.matches, fwd.past], [1, 3]);
+    r = await call('POST', '/api/rules', { pattern: 'Kroger', category_id: cats.Groceries, apply_past: false });
+    let rule = (await call('GET', '/api/rules')).body.find((x) => x.pattern === 'Kroger');
+    assert.equal(rule.starts_on, TODAY);
+    assert.equal(catOf('t3').category_id, cats['Dining Out']);
+    assert.equal(catOf('t5').category_id, cats.Groceries);
+    add('2026-12-21', 'Kroger', 20, 'FOOD_AND_DRINK');
+    categorizeAll(db);
+    assert.equal(catOf('t7').category_id, cats.Groceries);
+
+    // Switching it to "past ones too" moves the rest, but not ones picked by hand...
+    await call('PATCH', '/api/transactions/t3', { category_id: cats.Health });
+    r = await call('PUT', `/api/rules/${rule.id}`, { apply_past: true });
+    assert.equal(catOf('t4').category_id, cats.Groceries);
+    assert.deepEqual({ ...catOf('t3') }, { category_id: cats.Health, category_source: 'user' });
+    // ...unless asked to.
+    const byHand = (await call('GET', '/api/rules/preview?pattern=kroger')).body;
+    assert.equal(byHand.by_hand, 1);
+    r = await call('PUT', `/api/rules/${rule.id}`, { include_by_hand: true });
+    assert.equal(r.body.released, 1);
+    assert.deepEqual({ ...catOf('t3') }, { category_id: cats.Groceries, category_source: 'rule' });
+
+    // Recategorizing without "always" offers a rule, counting the others.
+    const moved = (await call('PATCH', '/api/transactions/t6', { category_id: cats.Travel })).body;
+    assert.equal(moved.rule, null);
+    assert.deepEqual(moved.offer, { pattern: 'Shell', category_id: cats.Travel, others: 0 });
+    add('2026-12-06', 'Shell', 40, 'TRANSPORTATION');
+    categorizeAll(db);
+    const again = (await call('PATCH', '/api/transactions/t6', { category_id: cats.Travel })).body;
+    assert.equal(again.offer.others, 1);
+    // With "always", only future ones if asked.
+    const made = (await call('PATCH', '/api/transactions/t6', { category_id: cats.Travel, remember: true, apply_past: false })).body;
+    assert.equal(made.rule.pattern, 'Shell');
+    assert.equal(catOf('t8').category_id, cats.Transportation);
+    rule = (await call('GET', '/api/rules')).body.find((x) => x.pattern === 'Shell');
+    assert.equal(rule.starts_on, TODAY);
+  } finally { server.close(); }
+});
