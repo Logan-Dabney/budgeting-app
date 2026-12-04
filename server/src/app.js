@@ -1,4 +1,5 @@
 import express from 'express';
+import { VERSION } from './version.js';
 import { createPasscodeGuard, securityHeaders, isPushEndpoint } from './security.js';
 import { encrypt, decrypt } from './crypto.js';
 import { syncAll, syncItem, readAccessToken } from './sync.js';
@@ -80,7 +81,14 @@ export function createApp({
     });
   }
 
-  app.get('/api/health', (req, res) => res.json({ ok: true, plaidEnv: config.plaidEnv }));
+  app.get('/api/health', (req, res) => res.json({
+    ok: true,
+    plaidEnv: config.plaidEnv,
+    version: VERSION,
+    demo: Boolean(config.demo),
+    // Only in demo mode with the built-in passcode, so the lock screen can show it.
+    ...(config.demoPasscodeHint ? { demoPasscode: config.demoPasscodeHint } : {}),
+  }));
 
   // Face ID unlock: these routes trade a Face ID signature for a session token.
   const passkeys = createPasskeys({ db, config, now: () => now().getTime() });
@@ -110,6 +118,11 @@ export function createApp({
       res.status(status).json({ error: describePlaidError(err) });
     }
   };
+
+  // Demo mode has no Plaid keys, so linking is off.
+  app.use('/api/link', (req, res, next) => (config.demo
+    ? res.status(403).json({ error: 'Linking accounts is off in demo mode. Set up your own server to link real accounts.' })
+    : next()));
 
   // Step 1 of linking: the app asks for a link token and opens Plaid Link with it.
   app.post('/api/link/token', wrap(async (req, res) => {
@@ -164,9 +177,11 @@ export function createApp({
     // A connection saved under an old ENCRYPTION_KEY can't be read, so Plaid can't
     // be told. Remove it here anyway so it can be linked again; it can be
     // disconnected at Plaid through my.plaid.com.
-    if (accessToken) await plaid.itemRemove({ access_token: accessToken });
+    // Demo connections were never at Plaid.
+    const atPlaid = Boolean(accessToken) && !item.item_id.startsWith('demo-');
+    if (atPlaid) await plaid.itemRemove({ access_token: accessToken });
     db.prepare('DELETE FROM items WHERE item_id = ?').run(item.item_id);
-    res.json({ removed: item.item_id, plaid_notified: Boolean(accessToken) });
+    res.json({ removed: item.item_id, plaid_notified: atPlaid });
   }));
 
   app.get('/api/accounts', (req, res) => {

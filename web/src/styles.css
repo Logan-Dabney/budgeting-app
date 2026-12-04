@@ -714,3 +714,14 @@ h3.sub { font-size: 14px; color: var(--muted); margin: 18px 0 2px; }
   .status.fund { color: #ffc35c; }
   .dot.fund { background: #ffc35c; }
 }
+
+/* Demo mode and version */
+.demo-banner {
+  position: sticky; top: 0; z-index: 20;
+  padding: calc(env(safe-area-inset-top) + 6px) 16px 6px;
+  background: var(--accent-soft); color: var(--accent);
+  font-size: 13px; font-weight: 800; text-align: center;
+}
+.about { text-align: center; margin: 4px 0 24px; }
+.about a { color: inherit; }
+.demo-banner + .screen { padding-top: 12px; }
