@@ -30,6 +30,7 @@ import { cashForecast } from './forecast.js';
 import { billCalendar } from './calendar.js';
 import { netWorthHistory } from './networth.js';
 import { investmentSummary, investmentHistory } from './investments.js';
+import { retirementSummary, savePlan as saveRetirementPlan, PLAN_DEFAULTS as RETIREMENT_DEFAULTS } from './retirement.js';
 import { weeklyDigest, checkAlerts } from './alerts.js';
 import { afterSync } from './jobs.js';
 import { taxSummary, saveTaxSettings, setTaxTag, effectiveTaxTag, taxCsv } from './taxes.js';
@@ -259,6 +260,21 @@ export function createApp({
     const plan = savePlan(db, req.params.id, req.body || {});
     if (!plan) return res.status(404).json({ error: 'Not found' });
     res.json(plan);
+  }));
+
+  // ---- Retirement projection ----------------------------------------------------
+
+  // Your saved plan and the projection. Pass any plan field in the query to
+  // try other numbers without saving them.
+  app.get('/api/retirement', wrap(async (req, res) => {
+    const overrides = Object.fromEntries(Object.keys(RETIREMENT_DEFAULTS)
+      .filter((k) => req.query[k] !== undefined).map((k) => [k, req.query[k]]));
+    res.json(retirementSummary(db, today(), Object.keys(overrides).length ? overrides : null));
+  }));
+
+  app.put('/api/retirement/plan', wrap(async (req, res) => {
+    saveRetirementPlan(db, req.body || {});
+    res.json(retirementSummary(db, today()));
   }));
 
   // ---- Spending trends ----------------------------------------------------------

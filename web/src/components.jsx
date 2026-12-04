@@ -86,7 +86,7 @@ export function Bar({ value, max, over }) {
 }
 
 // A small line chart in SVG. Tap or drag to read a value.
-export function LineChart({ points, height = 140, format = (v) => v, label, markers = [], zeroLine = false }) {
+export function LineChart({ points, height = 140, format = (v) => v, label, markers = [], zeroLine = false, target = null, targetLabel, defaultIndex = null }) {
   const [active, setActive] = useState(null);
   if (!points?.length) return null;
   const width = 340;
@@ -94,12 +94,13 @@ export function LineChart({ points, height = 140, format = (v) => v, label, mark
   const ys = points.map((p) => p.y);
   let min = Math.min(...ys), max = Math.max(...ys);
   if (zeroLine) { min = Math.min(min, 0); max = Math.max(max, 0); }
+  if (target != null) { min = Math.min(min, target); max = Math.max(max, target); }
   if (max === min) { max += 1; min -= 1; }
   const x = (i) => (points.length === 1 ? width / 2 : (i / (points.length - 1)) * width);
   const y = (v) => pad.top + (1 - (v - min) / (max - min)) * (height - pad.top - pad.bottom);
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join('');
   const area = `${line}L${width},${height}L0,${height}Z`;
-  const shown = active ?? points.length - 1;
+  const shown = active ?? (defaultIndex != null && points[defaultIndex] ? defaultIndex : points.length - 1);
 
   const pick = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -120,6 +121,11 @@ export function LineChart({ points, height = 140, format = (v) => v, label, mark
         {markers.map((m) => (
           <line key={m.index} x1={x(m.index)} x2={x(m.index)} y1="0" y2={height} className="chart-marker" />
         ))}
+        {target != null && (
+          <line x1="0" x2={width} y1={y(target)} y2={y(target)} className="chart-target" vectorEffect="non-scaling-stroke">
+            {targetLabel && <title>{targetLabel}</title>}
+          </line>
+        )}
         <path d={line} className="chart-line" vectorEffect="non-scaling-stroke" />
         <line x1={x(shown)} x2={x(shown)} y1="0" y2={height} className="chart-cursor" vectorEffect="non-scaling-stroke" />
       </svg>
