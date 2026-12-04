@@ -106,10 +106,11 @@ BitLocker for that drive. Run these in PowerShell on the server.
    git clone https://github.com/Logan-Dabney/budgeting-app C:\repos\budgeting-app
    cd C:\repos\budgeting-app
    ```
-3. Create `server\.env` (skip if you already have one). Docker makes the key, so
-   Node isn't needed on the server:
+3. Create `server\.env`. **If you already have one, skip this step**: copying the
+   example over it would wipe your `ENCRYPTION_KEY`. Docker makes the key, so Node
+   isn't needed on the server:
    ```powershell
-   Copy-Item server\.env.example server\.env
+   if (Test-Path server\.env) { "server\.env already exists, keep it" } else { Copy-Item server\.env.example server\.env }
    docker run --rm node:22-slim node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
    notepad server\.env
    ```
@@ -208,10 +209,15 @@ accounts, transactions and settings come with you. Run these in PowerShell
    aside local changes to built files so the pull goes through:
    ```powershell
    Copy-Item server\data "server\data-before-docker-$(Get-Date -Format yyyy-MM-dd)" -Recurse
+   Copy-Item server\.env "server\env-before-docker-$(Get-Date -Format yyyy-MM-dd).txt"
    git stash; git pull
    ```
-4. Keep your existing `server\.env`. It must have the same `ENCRYPTION_KEY`, or
-   your linked accounts can't be read. `APP_PASSCODE` now needs at least 12 characters.
+4. Keep your existing `server\.env` (don't do step 3 above). It must have the same
+   `ENCRYPTION_KEY`, or your linked accounts can't be read. `APP_PASSCODE` now needs
+   at least 12 characters. This prints `44` if the key is there, without showing it:
+   ```powershell
+   $m = Select-String -Path server\.env -Pattern '^\s*ENCRYPTION_KEY\s*=\s*"?([^"\s]*)'; if ($m) { $m.Matches[0].Groups[1].Value.Length } else { 0 }
+   ```
 5. Create the container without starting it, move the old database in, then start it:
    ```powershell
    docker compose up --no-start --build
