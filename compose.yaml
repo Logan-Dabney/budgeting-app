@@ -14,12 +14,18 @@ services:
       HOST: 0.0.0.0
       PORT: "8787"
       DATABASE_PATH: /data/budget.db
+      # Nightly encrypted backups go here (see "Automatic backups" in the README).
+      BACKUP_DIR: /backups
     ports:
       # Only this computer can reach it. tailscale serve (on the host) adds HTTPS
       # for your phone. Change to "8787:8787" only if something else adds HTTPS.
       - "127.0.0.1:8787:8787"
     volumes:
       - budget-data:/data
+      # The folder on this computer that backups land in. Set BACKUP_HOST_DIR in a
+      # .env file next to this one (e.g. your OneDrive or another drive); without
+      # it they go to .\backups here, which is not off the server.
+      - ${BACKUP_HOST_DIR:-./backups}:/backups
     logging:
       driver: local
       options:

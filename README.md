@@ -195,16 +195,76 @@ docker compose exec budget npm run demo       # try it with made-up data
 docker compose down                           # stop it (the data stays in the volume)
 ```
 
-**Back up the database.** This is safe while it's running and writes a file to
-`C:\repos\budgeting-app\backups`. Keep backups away from `server\.env`, and copy
-them somewhere off the server:
+### Automatic backups
+
+Every night (3 AM by default, in your `TIMEZONE`) the app saves an encrypted copy
+of the database, receipt photos included, to a folder you pick. Point it at a
+folder that leaves the server: your OneDrive folder (it uploads each night's file)
+or another physical drive. It keeps the newest backup from each of the last 14
+days that have one and from each of the last 12 months, and deletes older ones.
+A stretch of failed nights never eats into the backups you already have.
+
+Settings > **Backups** shows when the last one ran and has a **Back up now**
+button. If no backup works for 36 hours, you get an alert (and a phone
+notification, if those are on).
+
+**What's not in a backup: `server\.env`.** It holds `ENCRYPTION_KEY` (without it,
+every linked bank has to be linked again, and Plaid's Trial plan doesn't give
+those connections back) and `BACKUP_PASSPHRASE` (without it, the backups can't be
+opened). Keep both in your password manager now, not just on the server.
+
+Turn it on, in PowerShell from `C:\repos\budgeting-app`:
+
+1. Make the backup folder. For OneDrive, OneDrive must be signed in on the server
+   as the Windows user that runs Docker Desktop:
+   ```powershell
+   New-Item -ItemType Directory -Force "$env:USERPROFILE\OneDrive\Budget backups"
+   ```
+   For another drive, use its path instead, e.g. `D:\Budget backups`. A network
+   share (`\\nas\...`) doesn't work directly with Docker Desktop; use OneDrive or
+   a local drive.
+2. Tell Docker about it. This adds one line to a **new** `.env` file next to
+   `compose.yaml` (not `server\.env`); it never changes `server\.env`:
+   ```powershell
+   Add-Content -Encoding ascii .env "BACKUP_HOST_DIR=$env:USERPROFILE\OneDrive\Budget backups"
+   ```
+   Without this line, backups go to `C:\repos\budgeting-app\backups`, which is on
+   the same server and the app can't tell the difference.
+3. Choose a passphrase (at least 12 characters; let your password manager
+   generate one and save it there). Open `server\.env` with `notepad server\.env`,
+   add a line at the end and save:
+   ```
+   BACKUP_PASSPHRASE=your-long-passphrase
+   ```
+   Optional lines: `BACKUP_HOUR=3`, `BACKUP_KEEP_DAILY=14`, `BACKUP_KEEP_MONTHLY=12`.
+4. Restart it and make the first backup:
+   ```powershell
+   docker compose up -d
+   ```
+   Then tap **Back up now** in Settings > Backups. A file named like
+   `budget-2026-12-04-0300.db.gz.enc` should appear in the folder.
+
+**Restore from a backup.** Use the same `BACKUP_PASSPHRASE` the backup was made
+with (it's read from `server\.env`) and, for your linked banks to keep working,
+the same `ENCRYPTION_KEY`. Pick the file in your backup folder, then:
 
 ```powershell
-docker compose run --rm --no-deps -v "${PWD}\backups:/backups" budget node scripts/backup.js /backups/budget-$(Get-Date -Format yyyy-MM-dd).db
+docker compose run --rm --no-deps -v "${PWD}\restore:/restore" budget node scripts/restore-backup.js /backups/budget-2026-12-04-0300.db.gz.enc /restore/budget.db
 ```
 
-**Restore a backup, or move in a database from running without Docker**
-(for example `server\data\budget.db`). Use the same `ENCRYPTION_KEY` that
+That writes `restore\budget.db`. Put it in place with the commands below (they use
+`server\data`; change that to `restore`), then delete the `restore` folder: it's
+not encrypted.
+
+**A one-off unencrypted copy** (for example before a big change). This is safe
+while it's running and writes to `C:\repos\budgeting-app\backups`:
+
+```powershell
+docker compose run --rm --no-deps -v "${PWD}\backups:/copies" budget node scripts/backup.js /copies/budget-$(Get-Date -Format yyyy-MM-dd).db
+```
+
+**Put a database in place**: a restored backup, or one from running without
+Docker (for example `server\data\budget.db`). Use the same `ENCRYPTION_KEY` that
 database was made with:
 
 ```powershell
@@ -312,7 +372,8 @@ when syncing. Don't rush to re-link: on Plaid's Trial plan every link uses one o
 - Plaid access tokens are encrypted with `ENCRYPTION_KEY`. Transactions and balances in the SQLite
   database are not, so turn on BitLocker (or similar) for the drive that holds `server/data`
   (or Docker Desktop's disk image, normally on `C:`), and
-  keep backups of the database apart from `server/.env`.
+  keep backups of the database apart from `server/.env`. The automatic backups are encrypted with
+  `BACKUP_PASSPHRASE` (AES-256-GCM, key from scrypt) before they leave the container.
 - The app only asks Plaid for read-only products (transactions and investments). It can't move money.
 - If you lose your phone, change `APP_PASSCODE` and restart the server; the phone's saved passcode stops working.
 
@@ -321,5 +382,5 @@ when syncing. Don't rush to re-link: on Plaid's Trial plan every link uses one o
 ```sh
 cd server && npm run dev        # API on :8787
 cd web && npm run dev           # app on :5173, calls the API through a proxy
-cd server && npm test           # 28 tests, no network or keys needed
+cd server && npm test           # no network or keys needed
 ```

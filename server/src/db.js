@@ -272,6 +272,35 @@ CREATE TABLE IF NOT EXISTS mortgage_plans (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Sinking funds (see funds.js): money set aside each month for a known cost.
+-- parent_id makes a fund a group inside another fund (one level deep).
+CREATE TABLE IF NOT EXISTS funds (
+  id INTEGER PRIMARY KEY,
+  parent_id INTEGER REFERENCES funds(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  emoji TEXT,
+  target_amount REAL,             -- what it needs by the due date
+  due_date TEXT,                  -- 'YYYY-MM-DD': first (or only) due date
+  repeat_months INTEGER NOT NULL DEFAULT 0,  -- 0 = once, 12 = every year...
+  monthly_amount REAL,            -- a fixed monthly set-aside instead of working it out
+  starting_balance REAL NOT NULL DEFAULT 0,  -- already set aside when you added it
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Money put into (or taken out of) a fund. allocation_id = from a month-end
+-- plan; undoing that month deletes it.
+CREATE TABLE IF NOT EXISTS fund_contributions (
+  id INTEGER PRIMARY KEY,
+  fund_id INTEGER NOT NULL REFERENCES funds(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  amount REAL NOT NULL,
+  note TEXT,
+  allocation_id INTEGER REFERENCES allocations(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_fund_contrib_fund ON fund_contributions(fund_id);
+
 CREATE TABLE IF NOT EXISTS rentcast_usage (
   month TEXT PRIMARY KEY,
   requests INTEGER NOT NULL DEFAULT 0
@@ -303,6 +332,14 @@ const ADDED_COLUMNS = {
     starts_on: 'TEXT',               // 'YYYY-MM-DD': only sort transactions from this day on (NULL = past ones too)
     min_amount: 'REAL',              // optional: only amounts at least this big (ignoring sign)
     max_amount: 'REAL',              // optional: only amounts at most this big
+    fund_id: 'INTEGER',              // optional: matching spending draws from this sinking fund
+  },
+  transactions: {
+    fund_id: 'INTEGER',              // the sinking fund this was paid from (see funds.js)
+    fund_source: 'TEXT',             // 'rule' | 'user' (NULL = no fund)
+  },
+  transaction_splits: {
+    fund_id: 'INTEGER',              // the sinking fund this part was paid from
   },
   home_values: {
     bedrooms: 'REAL',                // your home's details, sent with each value estimate
@@ -324,7 +361,7 @@ function migrate(db) {
 
 // Spending as it should be counted by category: one row per transaction, or
 // one row per split for a split transaction (amount and category from the
-// split). Budgets, trends, reports and the tax helper read this instead of
+// split, fund_id too). Budgets, trends, reports and the tax helper read this instead of
 // transactions. Rebuilt on every start so it picks up schema changes.
 const LINE_COLUMNS = ['transaction_id', 'account_id', 'date', 'authorized_date', 'name', 'merchant_name',
   'iso_currency_code', 'pending', 'plaid_category_primary', 'plaid_category_detailed',
@@ -334,12 +371,12 @@ function createViews(db) {
   const cols = LINE_COLUMNS.map((c) => `t.${c}`).join(', ');
   db.exec(`DROP VIEW IF EXISTS transaction_lines;
     CREATE VIEW transaction_lines AS
-      SELECT ${cols}, t.amount, t.category_id, t.category_source,
+      SELECT ${cols}, t.amount, t.category_id, t.category_source, t.fund_id,
         NULL AS split_id, NULL AS split_note, NULL AS split_tax_tag, t.amount AS total_amount
       FROM transactions t
       WHERE NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)
       UNION ALL
-      SELECT ${cols}, s.amount, s.category_id, 'split',
+      SELECT ${cols}, s.amount, s.category_id, 'split', s.fund_id,
         s.id, s.note, s.tax_tag, t.amount
       FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.transaction_id;`);
 }

@@ -677,3 +677,40 @@ h3.sub { font-size: 14px; color: var(--muted); margin: 18px 0 2px; }
 .slider input[type="range"]::-moz-range-track { height: 10px; border-radius: 999px; background: var(--surface-2); }
 .slider input[type="range"]::-moz-range-progress { height: 10px; border-radius: 999px; background: var(--accent); }
 .slider input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); }
+/* ---- Sinking funds ---- */
+.fund-icon { background: var(--accent-soft); }
+.fund-empty .secondary { width: 100%; }
+.fund-stats { margin: 0 0 6px; }
+.fund-list > li + li { border-top: 1px solid var(--line); }
+.fund-groups { list-style: none; margin: -4px 0 10px 54px; padding: 0; display: grid; gap: 6px; }
+.fund-group {
+  display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; text-align: left; cursor: pointer;
+  border: 0; background: var(--surface-2); border-radius: var(--r-md); padding: 10px 14px; font-variant-numeric: tabular-nums;
+}
+.fund-group-name { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fund-group > span:nth-child(2) { font-weight: 700; white-space: nowrap; }
+.fund-group-sub { grid-column: 1 / -1; font-size: 13px; font-weight: 600; }
+.fund-hero { display: grid; gap: 2px; background: var(--surface-2); border-radius: var(--r-md); padding: 14px 16px; margin-bottom: 12px; }
+.fund-hero strong { font-size: 32px; font-weight: 900; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.fund-hero .bar { margin: 6px 0 4px; background: var(--surface); }
+.fund-actions { display: flex; gap: 8px; margin: 4px 0 8px; }
+.fund-actions button { flex: 1; }
+.sheet-sub-head { margin: 16px 0 4px; }
+.sheet-sub-head .sheet-sub { margin: 0; }
+.fund-move-end { display: flex; align-items: center; gap: 6px; }
+.fund-move-end strong { font-variant-numeric: tabular-nums; }
+.icon-btn.small { width: 28px; height: 28px; font-size: 18px; }
+.fund-form { margin-top: 12px; }
+.split-row.extra .fund-select { max-width: 100%; flex: 1; }
+.emoji-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
+.emoji-pick button {
+  width: 40px; height: 40px; border-radius: 50%; border: 2px solid transparent; background: var(--surface-2);
+  font-size: 19px; line-height: 1; cursor: pointer; padding: 0;
+}
+.emoji-pick button.on { border-color: var(--accent); background: var(--accent-soft); }
+.dot.fund { background: #f0a020; }
+.status.fund { color: #c47d00; }
+@media (prefers-color-scheme: dark) {
+  .status.fund { color: #ffc35c; }
+  .dot.fund { background: #ffc35c; }
+}

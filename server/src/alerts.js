@@ -15,7 +15,7 @@ const daysInMonth = (month) => {
 };
 
 // Insert alerts we haven't raised before; returns only the new ones.
-function addAlerts(db, candidates) {
+export function addAlerts(db, candidates) {
   const ins = db.prepare('INSERT OR IGNORE INTO alerts (key, kind, title, body, data, url) VALUES (?, ?, ?, ?, ?, ?)');
   const created = [];
   for (const a of candidates) {

@@ -3,6 +3,7 @@ import { carryReceiptsToPosted } from './receipts.js';
 import { categorizeAll } from './categories.js';
 import { decrypt } from './crypto.js';
 import { carryOverSplits } from './splits.js';
+import { carryFundsToPosted } from './funds.js';
 import { plaidErrorCode, describePlaidError } from './plaid.js';
 import { applyLiabilities, updateManualMortgages, NO_LIABILITIES_ERRORS } from './mortgage.js';
 
@@ -105,6 +106,7 @@ async function syncBankItem(db, plaid, item, accessToken) {
     upsertTransactions(db, [...changes.added, ...changes.modified]);
     carryReceiptsToPosted(db, changes.added);
     carryOverSplits(db, changes.added);
+    carryFundsToPosted(db, changes.added);
     const del = db.prepare('DELETE FROM transactions WHERE transaction_id = ?');
     for (const r of changes.removed) del.run(r.transaction_id);
     db.prepare("UPDATE items SET cursor = ?, last_synced_at = datetime('now'), last_error = NULL WHERE item_id = ?")

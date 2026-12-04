@@ -4,6 +4,7 @@ import { api, fmt, fmt0, dayLabel, faceIdOnThisDevice, setFaceIdOnThisDevice } f
 import { useApi, Header, ErrorNote, Sheet, Section } from '../components.jsx';
 import { faceIdSupported, setUpFaceId } from '../faceid.js';
 import { FaceIdGlyph } from './Login.jsx';
+import { FundSelect } from '../funds.jsx';
 
 const KINDS = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
 
@@ -25,6 +26,8 @@ export default function Settings({ onSignOut }) {
       <ErrorNote error={error} />
 
       <FaceIdCard />
+
+      <BackupsCard />
 
       <Notifications settings={settings.data} onSave={(body) => run(async () => { await api('/settings', { method: 'PUT', body }); await settings.reload(); })} />
 
@@ -223,6 +226,61 @@ function Notifications({ settings, onSave }) {
 // SQLite's datetime('now') is UTC without a zone marker.
 const shortDate = (s) => new Date(`${s.replace(' ', 'T')}Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
+// Nightly encrypted backups to a folder off the server.
+const whenText = (iso) => {
+  const d = new Date(iso);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  if (days === 0) return `today, ${time}`;
+  if (days === 1) return `yesterday, ${time}`;
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + `, ${time}`;
+};
+const sizeText = (b) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const hourText = (h) => (h === 0 ? '12 AM' : h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`);
+
+function BackupsCard() {
+  const status = useApi(() => api('/backup'), []);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState(null);
+  const s = status.data;
+
+  const now = async () => {
+    setBusy(true); setError(null); setMessage('');
+    try { await api('/backup', { method: 'POST' }); setMessage('Backed up.'); }
+    catch (err) { setError(err); }
+    finally { setBusy(false); await status.reload(); }
+  };
+
+  const summary = !s ? null : !s.enabled ? 'Off' : s.stale ? 'Stopped' : s.lastSuccess ? 'On' : 'Waiting';
+  return (
+    <Section id="settings.backups" title="Backups" defaultOpen={false} summary={summary}>
+      <ErrorNote error={status.error} />
+      {s && !s.enabled && (
+        <p className="note warn">Backups are off: {s.problem}. The README's "Automatic backups" section shows how to turn them on.</p>
+      )}
+      {s?.enabled && (
+        <div className="form">
+          {s.stale && <p className="note warn">No backup since {s.lastSuccess ? whenText(s.lastSuccess) : 'they were turned on'}.{s.lastError ? ` ${s.lastError}` : ''}</p>}
+          <p className="small">
+            {s.lastSuccess ? <>Last backup <strong>{whenText(s.lastSuccess)}</strong>{s.lastSize ? ` (${sizeText(s.lastSize)})` : ''}.</> : 'No backup yet.'}
+            {' '}{s.count} kept{s.totalSize ? `, ${sizeText(s.totalSize)} in all` : ''}.
+          </p>
+          {!s.stale && s.lastError && s.lastAttempt && s.lastAttempt !== s.lastSuccess && <p className="note warn">The last try failed: {s.lastError}</p>}
+          <p className="muted small">
+            Every night around {hourText(s.hour)}, an encrypted copy of everything (receipt photos included) goes to your backup folder.
+            It keeps one a day for {s.keepDaily} days and one a month for {s.keepMonthly} months.
+            Your passcode, ENCRYPTION_KEY and BACKUP_PASSPHRASE are not in it: keep server\.env's values in your password manager.
+          </p>
+          <button className="secondary" onClick={now} disabled={busy}>{busy ? 'Backing up…' : 'Back up now'}</button>
+        </div>
+      )}
+      {message && <p className="note" role="status">{message}</p>}
+      <ErrorNote error={error} />
+    </Section>
+  );
+}
+
 // Face ID lock: a passkey on this phone unlocks the app instead of the passcode.
 function FaceIdCard() {
   const [supported, setSupported] = useState(null);
@@ -304,6 +362,15 @@ function FaceIdCard() {
 // Rules sort new transactions automatically: "if it mentions X, it's category Y".
 function RulesCard({ rules, categories }) {
   const suggestions = useApi(() => api('/rules/suggestions'), []);
+  const funds = useApi(() => api('/funds'), []);
+  const fundName = (id) => {
+    for (const f of funds.data?.funds ?? []) {
+      if (f.id === id) return f.name;
+      const g = f.groups.find((x) => x.id === id);
+      if (g) return `${f.name} › ${g.name}`;
+    }
+    return null;
+  };
   const [editing, setEditing] = useState(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(null);
@@ -349,7 +416,7 @@ function RulesCard({ rules, categories }) {
               <button className="acct as-button" onClick={() => setEditing(r)}>
                 <div>
                   <span>“{r.pattern}”{(r.min_amount != null || r.max_amount != null) && <span className="muted"> · {amountRange(r.min_amount, r.max_amount)}</span>}</span>
-                  <span className="muted small">→ {r.category} · {r.matches} transaction{r.matches === 1 ? '' : 's'}{r.starts_on ? ` · from ${dayLabel(r.starts_on)}` : ''}</span>
+                  <span className="muted small">→ {r.category}{r.fund_id && fundName(r.fund_id) ? ` · 🪣 ${fundName(r.fund_id)}` : ''} · {r.matches} transaction{r.matches === 1 ? '' : 's'}{r.starts_on ? ` · from ${dayLabel(r.starts_on)}` : ''}</span>
                 </div>
                 <span className="muted" aria-hidden="true">›</span>
               </button>
@@ -360,7 +427,7 @@ function RulesCard({ rules, categories }) {
       </Section>
 
       {editing && categories && (
-        <RuleSheet rule={editing} categories={categories} onClose={() => setEditing(null)}
+        <RuleSheet rule={editing} categories={categories} funds={funds.data} onClose={() => setEditing(null)}
           onSave={async (body) => {
             const res = await api(editing.id ? `/rules/${editing.id}` : '/rules', { method: editing.id ? 'PUT' : 'POST', body });
             await after(res, editing.id ? 'saved' : 'added');
@@ -382,12 +449,13 @@ function amountRange(min, max) {
   return '';
 }
 
-function RuleSheet({ rule, categories, onClose, onSave, onDelete }) {
+function RuleSheet({ rule, categories, funds, onClose, onSave, onDelete }) {
   const [pattern, setPattern] = useState(rule.pattern || '');
   const [categoryId, setCategoryId] = useState(rule.category_id || categories.find((c) => c.kind === 'expense')?.id);
   const [minAmount, setMinAmount] = useState(rule.min_amount ?? '');
   const [maxAmount, setMaxAmount] = useState(rule.max_amount ?? '');
   const [applyPast, setApplyPast] = useState(!rule.starts_on);
+  const [fundId, setFundId] = useState(rule.fund_id ? String(rule.fund_id) : '');
   const [includeByHand, setIncludeByHand] = useState(false);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
@@ -414,6 +482,7 @@ function RuleSheet({ rule, categories, onClose, onSave, onDelete }) {
         e.preventDefault();
         await onSave({
           pattern, category_id: Number(categoryId), min_amount: minAmount, max_amount: maxAmount,
+          fund_id: fundId ? Number(fundId) : null,
           apply_past: applyPast, include_by_hand: applyPast && includeByHand,
         });
       })}>
@@ -431,6 +500,12 @@ function RuleSheet({ rule, categories, onClose, onSave, onDelete }) {
         <select id="rule-cat" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value)}>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
+        {funds?.funds.length > 0 && (
+          <>
+            <label htmlFor="rule-fund">And pay it from</label>
+            <FundSelect id="rule-fund" plan={funds} value={fundId} onChange={setFundId} noneLabel="No sinking fund" />
+          </>
+        )}
         <label className="check">
           <input type="checkbox" checked={applyPast} onChange={(e) => setApplyPast(e.target.checked)} />
           Re-sort past transactions too
