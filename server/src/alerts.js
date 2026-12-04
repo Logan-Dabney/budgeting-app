@@ -3,6 +3,7 @@
 import { addDays, weekStart } from './dates.js';
 import { monthSummary, getSettings } from './budget.js';
 import { loadRecurring, merchantKey } from './recurring.js';
+import { projectBalance, findLowBalance } from './calendar.js';
 
 const money = (n) => `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
@@ -28,7 +29,8 @@ export function checkAlerts(db, today, { recurring } = {}) {
   const month = today.slice(0, 7);
   const candidates = [];
 
-  const { bills } = recurring ?? loadRecurring(db, today);
+  const rec = recurring ?? loadRecurring(db, today);
+  const { bills } = rec;
   const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
 
   // Categories near or over their budget this month. Categories that only hold
@@ -81,8 +83,41 @@ export function checkAlerts(db, today, { recurring } = {}) {
     });
   }
 
+  // Checking is projected to run low in the next two weeks. One alert per dip
+  // (keyed by the day it starts), so it isn't repeated every day until then.
+  const low = lowBalanceWarning(db, today, { recurring: rec }, settings);
+  if (low) candidates.push(low);
+
   return addAlerts(db, candidates);
 }
+
+export const LOW_BALANCE_DAYS = 14;
+
+export function lowBalanceWarning(db, today, { recurring } = {}, settings = getSettings(db)) {
+  const projection = projectBalance(db, today, addDays(today, LOW_BALANCE_DAYS), { recurring });
+  if (projection.accounts.length === 0) return null;
+  const low = findLowBalance(projection, settings.lowBalanceAmount);
+  if (!low) return null;
+  const when = shortDate(low.date);
+  const biggest = [...low.bills].sort((a, b) => b.amount - a.amount)[0];
+  const parts = [];
+  if (biggest) parts.push(`${biggest.name} (${money(biggest.amount)}) is due ${shortDate(biggest.date)}.`);
+  if (low.payday) parts.push(`Next paycheck ${shortDate(low.payday.date)}.`);
+  parts.push('Consider moving money into checking before then.');
+  return {
+    key: `lowbal:${low.starts}`,
+    kind: 'lowbalance',
+    title: low.balance < 0 ? `Checking could go ${money0(low.balance)} negative around ${when}` : `Checking could drop to ${money0(low.balance)} around ${when}`,
+    body: parts.join(' '),
+    data: low,
+    url: `#/insights?view=bills&month=${low.date.slice(0, 7)}`,
+  };
+}
+
+const shortDate = (d) => {
+  const [y, m, day] = d.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, day)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+};
 
 // ---- Weekly digest -----------------------------------------------------------
 

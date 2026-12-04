@@ -1,0 +1,209 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes, createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { openDatabase } from '../src/db.js';
+import { createApp } from '../src/app.js';
+import { SESSION_IDLE_MS } from '../src/passkeys.js';
+
+const ORIGIN = 'https://budget.example.ts.net';
+const RP_ID = 'budget.example.ts.net';
+const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox' };
+
+// ---- A tiny software "Face ID": just enough WebAuthn to test the server ----
+
+function cbor(value) {
+  const head = (major, n) => {
+    if (n < 24) return Buffer.from([(major << 5) | n]);
+    if (n < 256) return Buffer.from([(major << 5) | 24, n]);
+    return Buffer.from([(major << 5) | 25, n >> 8, n & 255]);
+  };
+  if (Buffer.isBuffer(value)) return Buffer.concat([head(2, value.length), value]);
+  if (typeof value === 'string') return Buffer.concat([head(3, Buffer.byteLength(value)), Buffer.from(value)]);
+  if (typeof value === 'number') return value >= 0 ? head(0, value) : head(1, -1 - value);
+  if (value instanceof Map) {
+    return Buffer.concat([head(5, value.size), ...[...value].flatMap(([k, v]) => [cbor(k), cbor(v)])]);
+  }
+  throw new Error('unsupported');
+}
+
+const b64url = (b) => Buffer.from(b).toString('base64url');
+const sha256 = (b) => createHash('sha256').update(b).digest();
+
+function fakeAuthenticator({ origin = ORIGIN, rpID = RP_ID, userVerified = true } = {}) {
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const jwk = publicKey.export({ format: 'jwk' });
+  const credId = randomBytes(16);
+  let counter = 0;
+  const flags = (extra) => 0x01 | (userVerified ? 0x04 : 0) | extra;
+  const clientData = (type, challenge) => Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: false }));
+
+  return {
+    id: b64url(credId),
+    register(options) {
+      const coseKey = cbor(new Map([[1, 2], [3, -7], [-1, 1],
+        [-2, Buffer.from(jwk.x, 'base64url')], [-3, Buffer.from(jwk.y, 'base64url')]]));
+      const authData = Buffer.concat([
+        sha256(rpID), Buffer.from([flags(0x40)]), Buffer.alloc(4),
+        Buffer.alloc(16), Buffer.from([0, credId.length]), credId, coseKey,
+      ]);
+      const attestationObject = cbor(new Map([['fmt', 'none'], ['attStmt', new Map()], ['authData', authData]]));
+      return {
+        id: b64url(credId), rawId: b64url(credId), type: 'public-key', clientExtensionResults: {},
+        response: {
+          clientDataJSON: b64url(clientData('webauthn.create', options.challenge)),
+          attestationObject: b64url(attestationObject),
+          transports: ['internal'],
+        },
+      };
+    },
+    login(options) {
+      counter++;
+      const authData = Buffer.concat([sha256(rpID), Buffer.from([flags(0)]),
+        Buffer.from([counter >> 24, counter >> 16, counter >> 8, counter].map((n) => n & 255))]);
+      const cd = clientData('webauthn.get', options.challenge);
+      const signature = sign('sha256', Buffer.concat([authData, sha256(cd)]), privateKey);
+      return {
+        id: b64url(credId), rawId: b64url(credId), type: 'public-key', clientExtensionResults: {},
+        response: { clientDataJSON: b64url(cd), authenticatorData: b64url(authData), signature: b64url(signature) },
+      };
+    },
+  };
+}
+
+async function start({ extraConfig = {} } = {}) {
+  const db = openDatabase(':memory:');
+  let clock = Date.UTC(2026, 11, 3, 18);
+  const app = createApp({ db, plaid: {}, config: { ...config, ...extraConfig }, now: () => new Date(clock) });
+  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (method, path, body, { token = 'test-pass', origin = ORIGIN } = {}) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(origin ? { Origin: origin } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  return { db, server, call, advance: (ms) => { clock += ms; } };
+}
+
+async function register(call, device) {
+  const options = await call('POST', '/api/passkey/register/options');
+  assert.equal(options.status, 200);
+  assert.equal(options.body.rp.id, RP_ID);
+  assert.equal(options.body.authenticatorSelection.userVerification, 'required');
+  return call('POST', '/api/passkey/register/verify', { response: device.register(options.body), name: 'iPhone' });
+}
+
+async function unlock(call, device) {
+  const options = await call('POST', '/api/passkey/login/options', null, { token: null });
+  assert.equal(options.status, 200);
+  return call('POST', '/api/passkey/login/verify', { response: device.login(options.body) }, { token: null });
+}
+
+test('Face ID: set up with the passcode, then unlock without it', async (t) => {
+  const { server, call } = await start();
+  t.after(() => server.close());
+  const phone = fakeAuthenticator();
+
+  assert.deepEqual((await call('GET', '/api/passkey/status', null, { token: null })).body, { enabled: false });
+  // Setting up needs you to be signed in.
+  assert.equal((await call('POST', '/api/passkey/register/options', null, { token: null })).status, 401);
+
+  const reg = await register(call, phone);
+  assert.equal(reg.status, 200, JSON.stringify(reg.body));
+  assert.equal(reg.body.name, 'iPhone');
+  assert.deepEqual((await call('GET', '/api/passkey/status', null, { token: null })).body, { enabled: true });
+
+  const session = await unlock(call, phone);
+  assert.equal(session.status, 200, JSON.stringify(session.body));
+  assert.match(session.body.token, /^s_/);
+
+  // The session token opens the API like the passcode does.
+  assert.equal((await call('GET', '/api/accounts', null, { token: session.body.token })).status, 200);
+  const keys = (await call('GET', '/api/passkeys', null, { token: session.body.token })).body;
+  assert.equal(keys.length, 1);
+  assert.ok(keys[0].last_used_at);
+
+  // Locking ends it.
+  await call('POST', '/api/passkey/logout', null, { token: session.body.token });
+  assert.equal((await call('GET', '/api/accounts', null, { token: session.body.token })).status, 401);
+});
+
+test('Face ID: a challenge works once, and a made-up token does nothing', async (t) => {
+  const { server, call } = await start();
+  t.after(() => server.close());
+  const phone = fakeAuthenticator();
+  await register(call, phone);
+
+  const options = (await call('POST', '/api/passkey/login/options', null, { token: null })).body;
+  const signed = phone.login(options);
+  assert.equal((await call('POST', '/api/passkey/login/verify', { response: signed }, { token: null })).status, 200);
+  const replay = await call('POST', '/api/passkey/login/verify', { response: signed }, { token: null });
+  assert.notEqual(replay.status, 200);
+  assert.equal(replay.body.token, undefined);
+
+  // Ended sessions don't count as wrong passcodes, so they can't trigger the lockout.
+  for (let i = 0; i < 8; i++) {
+    assert.equal((await call('GET', '/api/accounts', null, { token: 's_not-a-real-session' })).status, 401);
+  }
+  assert.equal((await call('GET', '/api/accounts')).status, 200);
+});
+
+test('Face ID: refuses a key that was never set up, another site, and no Face ID check', async (t) => {
+  const { server, call } = await start();
+  t.after(() => server.close());
+  const phone = fakeAuthenticator();
+  await register(call, phone);
+
+  const stranger = fakeAuthenticator();
+  const options = (await call('POST', '/api/passkey/login/options', null, { token: null })).body;
+  assert.equal((await call('POST', '/api/passkey/login/verify', { response: stranger.login(options) }, { token: null })).status, 401);
+
+  // Signed for a different site (the browser would never do this, but the server checks too).
+  const phishing = fakeAuthenticator({ origin: 'https://evil.example', rpID: 'evil.example' });
+  const regOptions = (await call('POST', '/api/passkey/register/options')).body;
+  const bad = await call('POST', '/api/passkey/register/verify', { response: phishing.register(regOptions) });
+  assert.equal(bad.status, 400);
+
+  // Registered without Face ID / passcode on the phone (user not verified).
+  const noUv = fakeAuthenticator({ userVerified: false });
+  const regOptions2 = (await call('POST', '/api/passkey/register/options')).body;
+  assert.equal((await call('POST', '/api/passkey/register/verify', { response: noUv.register(regOptions2) })).status, 400);
+
+  // Plain http on a real host name isn't allowed.
+  assert.equal((await call('POST', '/api/passkey/login/options', null, { token: null, origin: 'http://budget.example.ts.net' })).status, 400);
+});
+
+test('Face ID: APP_ORIGIN pins the site', async (t) => {
+  const { server, call } = await start({ extraConfig: { appOrigin: ORIGIN } });
+  t.after(() => server.close());
+  const phone = fakeAuthenticator();
+  assert.equal((await register(call, phone)).status, 200);
+  assert.equal((await call('POST', '/api/passkey/login/options', null, { token: null, origin: 'https://other.example' })).status, 403);
+  assert.equal((await unlock(call, phone)).status, 200);
+});
+
+test('Face ID: sessions end after 30 idle minutes, and when the key is removed', async (t) => {
+  const { server, call, advance } = await start();
+  t.after(() => server.close());
+  const phone = fakeAuthenticator();
+  await register(call, phone);
+
+  const first = (await unlock(call, phone)).body.token;
+  advance(SESSION_IDLE_MS - 1000);
+  assert.equal((await call('GET', '/api/accounts', null, { token: first })).status, 200); // keeps it alive
+  advance(SESSION_IDLE_MS - 1000);
+  assert.equal((await call('GET', '/api/accounts', null, { token: first })).status, 200);
+  advance(SESSION_IDLE_MS + 1000);
+  assert.equal((await call('GET', '/api/accounts', null, { token: first })).status, 401);
+
+  const second = (await unlock(call, phone)).body.token;
+  assert.equal((await call('DELETE', `/api/passkeys/${phone.id}`)).status, 200);
+  assert.equal((await call('GET', '/api/accounts', null, { token: second })).status, 401);
+  assert.deepEqual((await call('GET', '/api/passkey/status', null, { token: null })).body, { enabled: false });
+});

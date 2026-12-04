@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Sheet } from './components.jsx';
 
-const ICON = { budget: '◔', large: '$', price: '↑', digest: '✦', test: '•' };
+const ICON = { budget: '◔', large: '$', price: '↑', lowbalance: '!', digest: '✦', test: '•' };
 
 function timeAgo(sqlTime) {
   const t = new Date(sqlTime.replace(' ', 'T') + 'Z');

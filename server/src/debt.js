@@ -4,6 +4,7 @@
 //  - Snowball: smallest balance first. Clears whole debts soonest.
 // When a debt is paid off, its minimum rolls into the extra for the next one.
 import { getSettings, shiftMonth } from './budget.js';
+import { principalAndInterest, monthsUntil } from './mortgage.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const MAX_MONTHS = 600;
@@ -17,20 +18,35 @@ function estimateMinimum(d) {
   return Math.min(d.balance, Math.max(25, Math.ceil(d.balance * 0.02)));
 }
 
-export function listDebts(db) {
+// Mortgage payments usually include escrow (taxes, insurance), which doesn't
+// pay down the loan. Plan with the principal-and-interest part when we can
+// work it out: from the payoff date the lender reports, or the escrow you entered.
+function mortgageMinimum(a, today) {
+  const pi = principalAndInterest(a.balance_current, a.interest_rate, monthsUntil(today, a.maturity_date));
+  if (pi != null) return a.min_payment > 0 ? Math.min(pi, a.min_payment) : pi;
+  if (a.min_payment > 0 && a.escrow_monthly > 0 && a.min_payment > a.escrow_monthly) return a.min_payment - a.escrow_monthly;
+  return null;
+}
+
+export function listDebts(db, today = new Date().toISOString().slice(0, 10)) {
   return db.prepare(`
     SELECT a.account_id, a.name, a.type, a.subtype, a.balance_current, a.interest_rate, a.min_payment,
-      a.item_id, i.institution_name, i.kind AS item_kind
-    FROM accounts a JOIN items i USING (item_id)
+      a.next_payment_due, a.terms_source, a.item_id, i.institution_name, i.kind AS item_kind,
+      m.maturity_date, m.escrow_monthly
+    FROM accounts a JOIN items i USING (item_id) LEFT JOIN mortgage_details m USING (account_id)
     WHERE a.type IN ('credit', 'loan') AND COALESCE(a.balance_current, 0) > 0
     ORDER BY a.name`).all().map((a) => {
     const d = {
       account_id: a.account_id, name: a.name, type: a.type, subtype: a.subtype,
       institution: a.institution_name, manual: a.item_kind === 'manual',
       balance: round2(a.balance_current), interest_rate: a.interest_rate, min_payment: a.min_payment,
+      next_payment_due: a.next_payment_due, from_lender: a.terms_source === 'plaid',
     };
-    d.min_payment_estimated = !(a.min_payment > 0);
-    d.plan_minimum = d.min_payment_estimated ? estimateMinimum(d) : Math.min(a.min_payment, d.balance);
+    const mortgagePI = a.subtype === 'mortgage' ? mortgageMinimum(a, today) : null;
+    d.min_payment_estimated = !(a.min_payment > 0) && mortgagePI == null;
+    d.plan_minimum = mortgagePI != null ? round2(Math.min(mortgagePI, d.balance))
+      : d.min_payment_estimated ? estimateMinimum(d) : Math.min(a.min_payment, d.balance);
+    if (mortgagePI != null) d.excludes_escrow = true;
     return d;
   });
 }
@@ -115,7 +131,7 @@ export function focusDebt(debts, strategy) {
 
 export function debtPlan(db, today, { extra, strategy } = {}) {
   const settings = getSettings(db);
-  const debts = listDebts(db);
+  const debts = listDebts(db, today);
   const useExtra = Math.max(0, Number(extra ?? settings.debtExtra) || 0);
   const chosen = STRATEGIES.includes(strategy) ? strategy : settings.debtStrategy;
   const startMonth = today.slice(0, 7);

@@ -2,6 +2,20 @@ import { transaction } from './db.js';
 import { categorizeAll } from './categories.js';
 import { decrypt } from './crypto.js';
 import { plaidErrorCode, describePlaidError } from './plaid.js';
+import { applyLiabilities, updateManualMortgages, NO_LIABILITIES_ERRORS } from './mortgage.js';
+
+// Mortgage, card and student loan details, for banks that have them. Most
+// checking-only banks don't, and that's not an error. For a bank, a
+// liabilities problem never stops its transactions from syncing.
+async function fetchLiabilities(plaid, accessToken, { required = false } = {}) {
+  try {
+    const { data } = await plaid.liabilitiesGet({ access_token: accessToken });
+    return data;
+  } catch (err) {
+    if (!required || NO_LIABILITIES_ERRORS.has(plaidErrorCode(err))) return null;
+    throw err;
+  }
+}
 
 function upsertAccounts(db, itemId, accounts) {
   const stmt = db.prepare(`
@@ -82,20 +96,39 @@ async function syncBankItem(db, plaid, item, accessToken) {
   // /transactions/sync only returns accounts on some responses; fetch them
   // explicitly so balances are always fresh.
   const { data: acctData } = await plaid.accountsGet({ access_token: accessToken });
+  const liab = await fetchLiabilities(plaid, accessToken);
   transaction(db, () => {
     upsertAccounts(db, item.item_id, acctData.accounts);
+    if (liab) applyLiabilities(db, liab.liabilities);
     upsertTransactions(db, [...changes.added, ...changes.modified]);
     const del = db.prepare('DELETE FROM transactions WHERE transaction_id = ?');
     for (const r of changes.removed) del.run(r.transaction_id);
     db.prepare("UPDATE items SET cursor = ?, last_synced_at = datetime('now'), last_error = NULL WHERE item_id = ?")
       .run(changes.nextCursor, item.item_id);
     categorizeAll(db);
+    updateManualMortgages(db);
   });
   return {
     added: changes.added.length,
     modified: changes.modified.length,
     removed: changes.removed.length,
+    ...(liab ? { liabilities: true } : {}),
   };
+}
+
+// Mortgage lenders and loan servicers that only offer balances and loan
+// details (no spending to categorize).
+async function syncLiabilitiesItem(db, plaid, item, accessToken) {
+  const liab = await fetchLiabilities(plaid, accessToken, { required: true });
+  const accounts = liab?.accounts ?? (await plaid.accountsGet({ access_token: accessToken })).data.accounts;
+  let counts = null;
+  transaction(db, () => {
+    upsertAccounts(db, item.item_id, accounts);
+    if (liab) counts = applyLiabilities(db, liab.liabilities);
+    db.prepare("UPDATE items SET last_synced_at = datetime('now'), last_error = NULL WHERE item_id = ?")
+      .run(item.item_id);
+  });
+  return { accounts: accounts.length, liabilities: counts };
 }
 
 async function syncInvestmentItem(db, plaid, item, accessToken) {
@@ -174,6 +207,7 @@ export async function syncItem(db, plaid, encryptionKey, item) {
   const accessToken = decrypt(item.access_token_enc, encryptionKey);
   try {
     if (item.kind === 'investments') return await syncInvestmentItem(db, plaid, item, accessToken);
+    if (item.kind === 'liabilities') return await syncLiabilitiesItem(db, plaid, item, accessToken);
     return await syncBankItem(db, plaid, item, accessToken);
   } catch (err) {
     const message = describePlaidError(err);

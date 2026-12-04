@@ -62,7 +62,7 @@ export default function Accounts() {
 
   const onLinked = async (body) => {
     setLink(null);
-    setStatus('Linking and pulling in your transactions…');
+    setStatus(body.kind === 'liabilities' ? 'Linking and pulling in your loan details…' : 'Linking and pulling in your transactions…');
     try {
       const res = await api('/link/exchange', { method: 'POST', body });
       setStatus(res.sync?.error ? `Linked, but the first sync failed: ${res.sync.error}` : 'Linked.');
@@ -130,7 +130,7 @@ export default function Accounts() {
                     <div>
                       <span>{a.name}</span>
                       <span className="muted small">
-                        {[a.subtype, a.mask && `••${a.mask}`, isDebt(a) && (a.interest_rate != null ? `${a.interest_rate}% APR` : 'tap to add APR')].filter(Boolean).join(' · ')}
+                        {[a.subtype, a.mask && `••${a.mask}`, isDebt(a) && (a.interest_rate != null ? `${a.interest_rate}% APR` : 'tap to add APR'), a.terms_source === 'plaid' && 'from lender'].filter(Boolean).join(' · ')}
                       </span>
                     </div>
                     <strong className={isDebt(a) ? 'neg' : ''}>{fmt(a.balance_current)}</strong>
@@ -196,6 +196,7 @@ export default function Accounts() {
       <section className="actions">
         <button className="primary" onClick={() => startLink('bank')} disabled={busy}>Link a bank or card</button>
         <button className="secondary" onClick={() => startLink('investments')} disabled={busy}>Link a brokerage (Robinhood)</button>
+        <button className="secondary" onClick={() => startLink('liabilities')} disabled={busy}>Link a mortgage or loan lender</button>
       </section>
 
       {editManual && manual.data && (
@@ -222,12 +223,18 @@ function ManualSheet({ account, kinds, onClose, onSaved }) {
   const [rate, setRate] = useState(account.interest_rate ?? '');
   const [min, setMin] = useState(account.min_payment ?? '');
   const [note, setNote] = useState(account.note || '');
+  const [escrow, setEscrow] = useState(account.escrow_monthly ?? '');
+  const [match, setMatch] = useState(account.payment_match || '');
   const [error, setError] = useState(null);
   const debt = kinds.find((k) => k.id === kind)?.debt;
 
   const save = async (e) => {
     e.preventDefault();
-    const body = { name, kind, balance: Number(balance), note, ...(debt ? { interest_rate: rate, min_payment: min } : {}) };
+    const body = {
+      name, kind, balance: Number(balance), note,
+      ...(debt ? { interest_rate: rate, min_payment: min } : {}),
+      ...(kind === 'mortgage' ? { escrow_monthly: escrow, payment_match: match } : {}),
+    };
     try {
       await api(account.account_id ? `/manual-accounts/${encodeURIComponent(account.account_id)}` : '/manual-accounts',
         { method: account.account_id ? 'PUT' : 'POST', body });
@@ -266,9 +273,22 @@ function ManualSheet({ account, kinds, onClose, onSaved }) {
               onChange={(e) => setMin(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
           </>
         )}
+        {kind === 'mortgage' && (
+          <>
+            <label htmlFor="m-escrow">Escrow part of the payment (taxes, insurance)</label>
+            <div className="money-input"><span>$</span><input id="m-escrow" inputMode="decimal" value={escrow}
+              onChange={(e) => setEscrow(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="On your statement; 0 if none" /></div>
+            <label htmlFor="m-match">Payment shows up on your bank as (optional)</label>
+            <input id="m-match" value={match} onChange={(e) => setMatch(e.target.value)} placeholder="e.g. ROCKET MORTGAGE" />
+            <p className="muted small">
+              You don't need to update this one. Each mortgage payment from your linked bank brings the balance down by its principal.
+              If your lender can be linked, that's even better: use "Link a mortgage or loan lender" below.
+            </p>
+          </>
+        )}
         <label htmlFor="m-note">Note (optional)</label>
         <input id="m-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={debt ? 'Lender, due date…' : 'Where the value comes from…'} />
-        <p className="muted small">{debt ? 'Counts against your net worth and goes into the debt payoff plan.' : 'Counts toward your net worth.'} Update the amount whenever it changes.</p>
+        <p className="muted small">{debt ? 'Counts against your net worth and goes into the debt payoff plan.' : 'Counts toward your net worth.'}{kind === 'mortgage' ? '' : ' Update the amount whenever it changes.'}</p>
         <ErrorNote error={error} />
         <button className="primary">Save</button>
         {account.account_id && <button type="button" className="secondary danger" onClick={remove}>Remove</button>}

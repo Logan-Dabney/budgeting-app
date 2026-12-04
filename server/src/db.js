@@ -85,6 +85,26 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Face ID / Touch ID keys (WebAuthn passkeys) that can unlock the app.
+CREATE TABLE IF NOT EXISTS passkeys (
+  id TEXT PRIMARY KEY,            -- credential ID, base64url
+  public_key TEXT NOT NULL,       -- COSE public key, base64url
+  counter INTEGER NOT NULL DEFAULT 0,
+  transports TEXT,                -- JSON array
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_used_at TEXT
+);
+
+-- Short-lived sessions handed out after a Face ID unlock. Only a hash of the
+-- token is stored. Times are milliseconds since 1970.
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  passkey_id TEXT REFERENCES passkeys(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS items (
   item_id TEXT PRIMARY KEY,
   access_token_enc TEXT NOT NULL,
@@ -167,6 +187,29 @@ CREATE TABLE IF NOT EXISTS investment_transactions (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_inv_txn_date ON investment_transactions(date);
+-- Extra mortgage facts. source 'plaid' = from the lender through Plaid
+-- Liabilities; 'manual' = a mortgage you added, kept current from payments.
+CREATE TABLE IF NOT EXISTS mortgage_details (
+  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
+  source TEXT NOT NULL DEFAULT 'manual',
+  rate_type TEXT,                 -- 'fixed' | 'variable'
+  loan_type TEXT,                 -- e.g. 'conventional'
+  escrow_balance REAL,
+  escrow_monthly REAL,            -- manual: part of each payment that goes to escrow
+  payment_match TEXT,             -- manual: text the payment shows up with, e.g. 'ROCKET'
+  maturity_date TEXT,
+  origination_date TEXT,
+  origination_principal REAL,
+  ytd_interest_paid REAL,
+  ytd_principal_paid REAL,
+  last_payment_amount REAL,
+  last_payment_date TEXT,
+  past_due_amount REAL,
+  has_pmi INTEGER,
+  anchor_balance REAL,            -- manual: the balance you last entered...
+  anchor_date TEXT,               -- ...and the day you entered it
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `;
 
 export function openDatabase(path) {
@@ -186,6 +229,8 @@ const ADDED_COLUMNS = {
     interest_rate: 'REAL',           // APR in percent, for cards and loans (you enter it)
     min_payment: 'REAL',             // minimum monthly payment, for cards and loans
     note: 'TEXT',                    // manual accounts: anything you want to remember
+    next_payment_due: 'TEXT',        // cards and loans, from Plaid Liabilities
+    terms_source: 'TEXT',            // 'plaid' when the rate and payment come from the lender
   },
 };
 
