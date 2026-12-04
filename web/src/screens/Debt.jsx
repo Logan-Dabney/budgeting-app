@@ -59,7 +59,18 @@ export function HomeEquity({ data, reload, navigate }) {
       {h.last_error && <p className="note error">The last estimate failed: {h.last_error}</p>}
       <ErrorNote error={error} />
       {h.auto_update && data.auto_available ? (
-        <button className="link" onClick={() => refresh(h.account_id)} disabled={busy}>{busy ? 'Checking…' : 'Get a new estimate now'}</button>
+        <>
+          <button className="link" onClick={() => refresh(h.account_id)} disabled={busy || data.usage?.left === 0}>
+            {busy ? 'Checking…' : 'Get a new estimate now'}
+          </button>
+          {data.usage && (
+            <p className="muted small">
+              {data.usage.left === 0
+                ? `This month's ${data.usage.limit} home value lookups are used up, so the value stays as is until the 1st. Everything else still syncs.`
+                : `${data.usage.used} of ${data.usage.limit} home value lookups used this month.`}
+            </p>
+          )}
+        </>
       ) : (
         <p className="muted small">
           {data.auto_available

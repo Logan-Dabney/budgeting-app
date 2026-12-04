@@ -12,6 +12,33 @@ import { addDays } from './dates.js';
 
 export const RENTCAST_VALUE_URL = 'https://api.rentcast.io/v1/avm/value';
 export const REFRESH_DAYS = 30;
+// A hard cap on RentCast requests per calendar month, counting every try
+// (good or failed), kept in the database so a restart doesn't reset it.
+// RENTCAST_MONTHLY_LIMIT can lower or raise it, never past the free plan's 50.
+export const DEFAULT_MONTHLY_LIMIT = 2;
+export const MAX_MONTHLY_LIMIT = 50;
+
+export function monthlyLimit(value) {
+  const n = Math.floor(Number(value));
+  if (value === undefined || value === null || value === '' || !Number.isFinite(n)) return DEFAULT_MONTHLY_LIMIT;
+  return Math.min(Math.max(n, 0), MAX_MONTHLY_LIMIT);
+}
+
+export function rentcastUsage(db, today, limit = DEFAULT_MONTHLY_LIMIT) {
+  const month = today.slice(0, 7);
+  const used = db.prepare('SELECT requests FROM rentcast_usage WHERE month = ?').get(month)?.requests ?? 0;
+  return { month, used, limit: monthlyLimit(limit), left: Math.max(0, monthlyLimit(limit) - used) };
+}
+
+// Takes one request from this month's allowance, or returns false when none
+// are left. Runs before the request is sent, so nothing can slip past it.
+function takeRequest(db, today, limit) {
+  const usage = rentcastUsage(db, today, limit);
+  if (usage.left <= 0) return false;
+  db.prepare(`INSERT INTO rentcast_usage (month, requests) VALUES (?, 1)
+    ON CONFLICT(month) DO UPDATE SET requests = requests + 1`).run(usage.month);
+  return true;
+}
 
 // RentCast's property types. 'Single Family' is the default when you don't pick one.
 export const PROPERTY_TYPES = ['Single Family', 'Condo', 'Townhouse', 'Manufactured', 'Multi-Family'];
@@ -96,11 +123,17 @@ function dueHomes(db, today, { accountId, force }) {
   });
 }
 
-// Ask RentCast for every home that's due. Returns what happened to each.
-export async function refreshHomeValues(db, { apiKey, today, accountId, force = false, fetchImpl } = {}) {
+// Ask RentCast for every home that's due, within the monthly cap. Returns what happened to each.
+export async function refreshHomeValues(db, { apiKey, today, accountId, force = false, fetchImpl, limit } = {}) {
   if (!apiKey) return [];
   const results = [];
   for (const home of dueHomes(db, today, { accountId, force })) {
+    if (!takeRequest(db, today, limit)) {
+      const { limit: max } = rentcastUsage(db, today, limit);
+      results.push({ account_id: home.account_id, name: home.name, limited: true, status: 429,
+        error: `This month's ${max} home value lookup${max === 1 ? ' is' : 's are'} used up. The next one can happen on the 1st.` });
+      continue;
+    }
     try {
       const est = await fetchRentcastValue({ apiKey, address: home.address, propertyType: home.property_type, fetchImpl });
       db.prepare(`UPDATE accounts SET balance_current = ?, updated_at = datetime('now') WHERE account_id = ?`)
@@ -120,7 +153,7 @@ export async function refreshHomeValues(db, { apiKey, today, accountId, force = 
 // Each home's value next to its mortgage: what you'd own outright if you sold.
 // A home counts the mortgage you tied to it; with one home and no tie, all of
 // your mortgages count against it.
-export function homeSummary(db, { autoAvailable = false } = {}) {
+export function homeSummary(db, { autoAvailable = false, today, limit } = {}) {
   const homes = db.prepare(`SELECT a.account_id, a.name, a.balance_current, a.updated_at, h.address, h.property_type,
       h.auto_update, h.mortgage_account_id, h.estimate_low, h.estimate_high, h.estimated_at, h.last_error
     FROM accounts a LEFT JOIN home_values h USING (account_id) WHERE ${isProperty} ORDER BY a.name`).all();
@@ -153,6 +186,7 @@ export function homeSummary(db, { autoAvailable = false } = {}) {
   return {
     homes: out,
     auto_available: autoAvailable,
+    usage: today ? rentcastUsage(db, today, limit) : null,
     total_value: round0(out.reduce((s, h) => s + h.value, 0)),
     total_equity: round0(out.reduce((s, h) => s + h.equity, 0)),
   };

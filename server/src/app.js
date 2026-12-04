@@ -176,7 +176,8 @@ export function createApp({
 
   // A home with automatic updates on gets its first estimate as soon as it's
   // saved (only when one is due, so re-saving doesn't use up requests).
-  const homeValueOpts = () => ({ apiKey: config.rentcastApiKey, today: today(), fetchImpl });
+  const homeValueOpts = () => ({ apiKey: config.rentcastApiKey, today: today(), fetchImpl, limit: config.rentcastMonthlyLimit });
+  const homesNow = () => homeSummary(db, { autoAvailable: Boolean(config.rentcastApiKey), today: today(), limit: config.rentcastMonthlyLimit });
   const refreshIfHome = async (account) => {
     if (account?.manual_kind !== 'property' || !account.auto_update) return account;
     await refreshHomeValues(db, homeValueOpts());
@@ -198,7 +199,7 @@ export function createApp({
 
   // ---- Home value and equity ----------------------------------------------------
 
-  app.get('/api/homes', (req, res) => res.json(homeSummary(db, { autoAvailable: Boolean(config.rentcastApiKey) })));
+  app.get('/api/homes', (req, res) => res.json(homesNow()));
 
   // Get a new estimate now instead of waiting for the monthly one. Uses one request.
   app.post('/api/homes/:id/refresh', wrap(async (req, res) => {
@@ -207,9 +208,10 @@ export function createApp({
     }
     const [result] = await refreshHomeValues(db, { ...homeValueOpts(), accountId: req.params.id });
     if (!result) return res.status(404).json({ error: 'No home with an address and automatic updates on' });
+    if (result.limited) return res.status(429).json({ error: result.error });
     if (result.error) return res.status(result.status === 401 || result.status === 403 ? 502 : 422).json({ error: result.error });
     recordToday();
-    res.json(homeSummary(db, { autoAvailable: true }));
+    res.json(homesNow());
   }));
 
   app.delete('/api/manual-accounts/:id', wrap(async (req, res) => {
