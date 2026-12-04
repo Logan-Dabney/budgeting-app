@@ -79,7 +79,7 @@ Remove the demo data later with `npm run demo -- --clear`.
    (free for a limited number of accounts for personal use; check the dashboard
    for current terms), then set `PLAID_ENV=production` and the production secret.
 3. Banks that sign you in on their own site (Chase, Capital One and others) need
-   `PLAID_REDIRECT_URI` set to your app's address, e.g. `https://your-app.fly.dev/`,
+   `PLAID_REDIRECT_URI` set to your app's address, e.g. `https://nas.your-tailnet.ts.net/`,
    and the same address added in the Plaid dashboard under Allowed redirect URIs.
 
 ## Run it in Docker on your Windows server
@@ -128,8 +128,18 @@ BitLocker for that drive. Run these in PowerShell on the server.
    tailscale serve --bg 8787
    tailscale serve status    # shows the address, e.g. https://nas.your-tailnet.ts.net
    ```
+   If it asks you to enable HTTPS certificates, follow the link and run it again.
+   If something else on the server already uses port 443 (for example Nginx Proxy
+   Manager) and that page opens instead, serve the app on its own port and add
+   `:8443` to the address:
+   ```powershell
+   tailscale serve reset; tailscale serve --bg --https=8443 8787
+   ```
    Install Tailscale on your iPhone with the same account, open that address in
    Safari, and add it to your Home Screen (see below).
+
+**If it isn't working:** `docker compose ps` shows whether it's running, and
+`docker compose logs budget` shows why it stopped, for example a missing `.env` value.
 
 **After a reboot:** Docker Desktop starts when you sign in to Windows, and the
 container starts with it. If nobody signs in, it won't start. To have the server
@@ -186,8 +196,12 @@ fly secrets set PLAID_CLIENT_ID=... PLAID_SECRET=... APP_PASSCODE=... ENCRYPTION
 fly deploy
 ```
 
-Then on your iPhone open the app's address in Safari, tap Share, then
-**Add to Home Screen**. It opens full screen with its own icon.
+### Add it to your Home Screen
+
+On your iPhone open the app's address in Safari, enter your passcode, tap Share,
+then **Add to Home Screen**. It opens full screen with its own icon. Turn on
+notifications from the app's Settings. Tailscale must be connected on the phone
+whenever you use the app.
 
 Keep `ENCRYPTION_KEY` safe: without it the saved Plaid connections can't be read
 and you'd have to link your accounts again.
