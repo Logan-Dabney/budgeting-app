@@ -61,6 +61,15 @@ web/      React app (Vite), installable to the home screen
     lookups are used up, the home keeps its last value until the 1st; account syncing isn't affected.
     If the estimate looks off, add the home's bedrooms, bathrooms and square feet: they're sent with each
     lookup in place of RentCast's public records, and the Debt tab shows what RentCast based its estimate on.
+  - *Taxes*: a year-round tracker for tax time (not tax advice). It spots donations, medical and
+    dental bills, HSA contributions, property tax and state, local and federal tax payments in your
+    transactions (pharmacy runs and vet bills are left out). Change or add a tag from any transaction
+    in Activity. Mortgage interest comes from your lender through Plaid, or is estimated from each
+    payment for a mortgage you added; type in the number from your 1098 to replace it. From taxable
+    brokerage accounts (IRAs, 401(k)s and HSAs are left out) it adds up dividends, interest and an
+    estimate of gains on what you sold (oldest shares first, long vs short term). It compares
+    itemizing with the standard deduction for your filing status (2025 and 2026 IRS amounts), and
+    "Export CSV" makes a file for your tax preparer.
   - *Ask*: questions in plain English ("how much did I spend at Amazon this year?"). Claude looks up
     the answer in your data with read-only tools. Needs `ANTHROPIC_API_KEY` in `server/.env`
     (from console.anthropic.com); without it the tab says how to turn it on. Your question and the

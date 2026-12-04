@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { api, fmt, dayLabel, thisMonth, monthLabel } from '../api.js';
 import { useApi, Header, MonthPicker, ErrorNote, Empty, Sheet, CategoryIcon } from '../components.jsx';
+import { TAX_TAG_OPTIONS } from './Taxes.jsx';
 
 function bounds(month) {
   const [y, m] = month.split('-').map(Number);
@@ -72,6 +73,7 @@ export default function Activity({ params, navigate }) {
                       {t.category || 'Uncategorized'}
                       {t.category_source === 'user' ? ' · set by you' : t.category_source === 'rule' ? ' · your rule' : ''}
                       {t.pending ? ' · pending' : ''}
+                      {t.tax_tag ? ' · 🧾 tax' : ''}
                     </span>
                   </div>
                   <span className={t.amount < 0 ? 'amount pos' : 'amount'}>
@@ -127,6 +129,32 @@ function Recategorize({ txn, categories, onClose, onSaved }) {
           <button type="button" className="secondary" onClick={() => save({ category_id: null })}>Let the app choose again</button>
         )}
       </form>
+      <TaxTagPicker txn={txn} onSaved={onSaved} />
     </Sheet>
+  );
+}
+
+// For the tax helper: mark a transaction as tax-related (or not).
+function TaxTagPicker({ txn, onSaved }) {
+  const [error, setError] = useState(null);
+  const auto = txn.tax_tag_source === 'auto';
+  const value = txn.tax_tag_set ?? (auto ? txn.tax_tag : 'none');
+  const save = async (tag) => {
+    try {
+      await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/tax`, { method: 'PUT', body: { tag } });
+      onSaved();
+    } catch (err) { setError(err); }
+  };
+  return (
+    <div className="form tax-tag-form">
+      <label htmlFor="txn-tax">Tax tag</label>
+      <select id="txn-tax" value={value} onChange={(e) => save(e.target.value === 'auto' ? null : e.target.value)}>
+        <option value="none">Not tax-related</option>
+        {TAX_TAG_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        {txn.tax_tag_set && <option value="auto">Let the app decide</option>}
+      </select>
+      {auto && <p className="muted small">The app spotted this one. It's counted in Insights › Taxes.</p>}
+      <ErrorNote error={error} />
+    </div>
   );
 }
