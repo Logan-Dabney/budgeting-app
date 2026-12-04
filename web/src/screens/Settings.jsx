@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { pushSupport, currentSubscription, enablePush, disablePush } from '../push.js';
 import { api, fmt0, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api.js';
-import { useApi, Header, ErrorNote, Sheet } from '../components.jsx';
+import { useApi, Header, ErrorNote, Sheet, Section } from '../components.jsx';
 import { faceIdSupported, setUpFaceId } from '../faceid.js';
 import { FaceIdGlyph } from './Login.jsx';
 
@@ -28,11 +28,9 @@ export default function Settings({ onSignOut }) {
 
       <Notifications settings={settings.data} onSave={(body) => run(async () => { await api('/settings', { method: 'PUT', body }); await settings.reload(); })} />
 
-      <section className="card">
-        <div className="row-head">
-          <h2>Categories</h2>
-          <button className="link" onClick={() => setEditCat({ kind: 'expense', monthly_budget: 0 })}>Add</button>
-        </div>
+      <Section id="settings.categories" title="Categories" defaultOpen={false}
+        summary={cats.data ? String(cats.data.length) : null}
+        action={<button className="link" onClick={() => setEditCat({ kind: 'expense', monthly_budget: 0 })}>Add</button>}>
         <ul className="list tight">
           {cats.data?.map((c) => (
             <li key={c.id}>
@@ -43,7 +41,7 @@ export default function Settings({ onSignOut }) {
             </li>
           ))}
         </ul>
-      </section>
+      </Section>
 
       <RulesCard rules={rules} categories={cats.data} />
 
@@ -101,8 +99,7 @@ function Preferences({ value, onSave }) {
   const [debtRate, setDebtRate] = useState(String(value.debtMinRate));
   const [debtShare, setDebtShare] = useState(String(Math.round(value.debtShare * 100)));
   return (
-    <section className="card">
-      <h2>Leftover money</h2>
+    <Section id="settings.leftover" title="Leftover money" defaultOpen={false}>
       <form className="form" onSubmit={(e) => { e.preventDefault(); onSave({ emergencyFundMonths: Number(months), investShare: Number(invest) / 100, debtMinRate: Number(debtRate), debtShare: Number(debtShare) / 100 }); }}>
         <label htmlFor="pref-months">Emergency fund size (months of spending)</label>
         <input id="pref-months" inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} />
@@ -115,7 +112,7 @@ function Preferences({ value, onSave }) {
         <p className="muted small">The rest goes to savings, or to a goal without a date if you have one.</p>
         <button className="secondary">Save</button>
       </form>
-    </section>
+    </Section>
   );
 }
 
@@ -161,8 +158,8 @@ function Notifications({ settings, onSave }) {
   };
 
   return (
-    <section className="card">
-      <h2>Notifications</h2>
+    <Section id="settings.notifications" title="Notifications" defaultOpen={false}
+      summary={support.supported ? (on ? 'On' : 'Off') : null}>
       {!support.supported
         ? <p className="muted small">{support.reason}</p>
         : (
@@ -219,7 +216,7 @@ function Notifications({ settings, onSave }) {
           <button className="secondary">Save</button>
         </form>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -261,8 +258,7 @@ function FaceIdCard() {
   };
 
   return (
-    <section className="card">
-      <h2>Face ID</h2>
+    <Section id="settings.faceid" title="Face ID" defaultOpen={false} summary={on ? 'On' : 'Off'}>
       {supported === false && !on
         ? <p className="muted small">This browser can't use Face ID. Open the app from your home screen on your iPhone to turn it on.</p>
         : (
@@ -301,7 +297,7 @@ function FaceIdCard() {
           </ul>
         </>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -324,40 +320,40 @@ function RulesCard({ rules, categories }) {
   };
 
   return (
-    <section className="card">
-      <div className="row-head">
-        <h2>Auto-rules</h2>
-        <button className="link" onClick={() => setEditing({})}>Add</button>
-      </div>
-      <p className="muted small">New transactions that mention the words in a rule go to its category automatically. Changing a category with “Always put it here” checked adds one for you.</p>
-      {message && <p className="note" role="status">{message}</p>}
-      <ErrorNote error={error || rules.error} />
+    <>
+      <Section id="settings.rules" title="Auto-rules" defaultOpen={false}
+        summary={suggestions.data?.length ? `${suggestions.data.length} new` : rules.data ? String(rules.data.length) : null}
+        action={<button className="link" onClick={() => setEditing({})}>Add</button>}>
+        <p className="muted small">New transactions that mention the words in a rule go to its category automatically. Changing a category with “Always put it here” checked adds one for you.</p>
+        {message && <p className="note" role="status">{message}</p>}
+        <ErrorNote error={error || rules.error} />
 
-      {suggestions.data?.length > 0 && (
-        <div className="flags">
-          <h3>Suggested</h3>
-          <ul className="list tight">
-            {suggestions.data.map((s) => (
-              <li key={`${s.pattern}-${s.category_id}`} className="acct">
-                <div><span>“{s.pattern}” → {s.category}</span><span className="muted small">You moved {s.count} of these by hand</span></div>
-                <button className="link" onClick={() => add(s.pattern, s.category_id)}>Make a rule</button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+        {suggestions.data?.length > 0 && (
+          <div className="flags">
+            <h3>Suggested</h3>
+            <ul className="list tight">
+              {suggestions.data.map((s) => (
+                <li key={`${s.pattern}-${s.category_id}`} className="acct">
+                  <div><span>“{s.pattern}” → {s.category}</span><span className="muted small">You moved {s.count} of these by hand</span></div>
+                  <button className="link" onClick={() => add(s.pattern, s.category_id)}>Make a rule</button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
-      <ul className="list tight">
-        {rules.data?.map((r) => (
-          <li key={r.id}>
-            <button className="acct as-button" onClick={() => setEditing(r)}>
-              <div><span>“{r.pattern}”</span><span className="muted small">→ {r.category} · {r.matches} transaction{r.matches === 1 ? '' : 's'}</span></div>
-              <span className="muted" aria-hidden="true">›</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {rules.data?.length === 0 && <p className="muted small">No rules yet.</p>}
+        <ul className="list tight">
+          {rules.data?.map((r) => (
+            <li key={r.id}>
+              <button className="acct as-button" onClick={() => setEditing(r)}>
+                <div><span>“{r.pattern}”</span><span className="muted small">→ {r.category} · {r.matches} transaction{r.matches === 1 ? '' : 's'}</span></div>
+                <span className="muted" aria-hidden="true">›</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {rules.data?.length === 0 && <p className="muted small">No rules yet.</p>}
+      </Section>
 
       {editing && categories && (
         <RuleSheet rule={editing} categories={categories} onClose={() => setEditing(null)}
@@ -370,7 +366,7 @@ function RulesCard({ rules, categories }) {
             await after(res, 'removed');
           } : null} />
       )}
-    </section>
+    </>
   );
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { usePlaidLink } from 'react-plaid-link';
 import { api, fmt } from '../api.js';
-import { useApi, Header, ErrorNote, Empty, Sheet } from '../components.jsx';
+import { useApi, Header, ErrorNote, Empty, Sheet, Section } from '../components.jsx';
 import { DebtTermsSheet } from './Debt.jsx';
 
 const isDebt = (a) => a.type === 'credit' || a.type === 'loan';
@@ -27,10 +27,9 @@ function PlaidLauncher({ token, kind, receivedRedirectUri, onLinked, onExit }) {
   return null;
 }
 
-export default function Accounts() {
+export default function Accounts({ navigate }) {
   const items = useApi(() => api('/items'), []);
   const accounts = useApi(() => api('/accounts'), []);
-  const holdings = useApi(() => api('/holdings'), []);
   const manual = useApi(() => api('/manual-accounts'), []);
   const [editManual, setEditManual] = useState(null);
   const [editTerms, setEditTerms] = useState(null);
@@ -39,7 +38,7 @@ export default function Accounts() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const reloadAll = () => Promise.all([items.reload(), accounts.reload(), holdings.reload(), manual.reload()]);
+  const reloadAll = () => Promise.all([items.reload(), accounts.reload(), manual.reload()]);
 
   // Returning from an OAuth bank sign-in.
   useEffect(() => {
@@ -88,10 +87,12 @@ export default function Accounts() {
     catch (err) { setError(err); }
   };
 
-  const total = (accounts.data ?? []).reduce((sum, a) => {
+  const net = (list) => list.reduce((sum, a) => {
     if (a.balance_current == null) return sum;
-    return sum + (a.type === 'credit' || a.type === 'loan' ? -a.balance_current : a.balance_current);
+    return sum + (isDebt(a) ? -a.balance_current : a.balance_current);
   }, 0);
+  const total = net(accounts.data ?? []);
+  const manualSum = net(manual.data?.accounts ?? []);
 
   return (
     <>
@@ -112,12 +113,10 @@ export default function Accounts() {
 
       {items.data?.map((item) => {
         const accts = (accounts.data ?? []).filter((a) => a.item_id === item.item_id);
+        const sum = net(accts);
         return (
-          <section key={item.item_id} className="card">
-            <div className="row-head">
-              <h2>{item.institution_name || 'Institution'}</h2>
-              <button className="link danger" onClick={() => unlink(item)}>Unlink</button>
-            </div>
+          <Section key={item.item_id} id={`accounts.${item.item_id}`} title={item.institution_name || 'Institution'}
+            summary={accts.length ? <span className={sum < 0 ? 'neg' : undefined}>{fmt(sum)}</span> : null}>
             {item.last_error && (
               <p className="note error">
                 {item.last_error.startsWith('ITEM_LOGIN_REQUIRED') ? 'This bank needs you to sign in again. Unlink and link it again.' : item.last_error}
@@ -145,31 +144,24 @@ export default function Accounts() {
                 );
               })}
             </ul>
-            {item.kind === 'investments' && (
-              <ul className="list tight holdings">
-                {(holdings.data ?? []).filter((h) => accts.some((a) => a.account_id === h.account_id)).map((h) => (
-                  <li key={`${h.account_id}-${h.security_id}`} className="acct">
-                    <div>
-                      <span>{h.ticker || h.name}</span>
-                      <span className="muted small">{h.security_type === "cash" ? "Uninvested cash" : `${h.quantity} shares`}{h.cost_basis ? ` · cost ${fmt(h.cost_basis)}` : ''}</span>
-                    </div>
-                    <strong>{fmt(h.institution_value)}</strong>
-                  </li>
-                ))}
-              </ul>
+            {item.kind === 'investments' && navigate && (
+              <button className="link invest-link" onClick={() => navigate('insights', { view: 'invest' })}>
+                See holdings in Invest <span className="link-arrow" aria-hidden="true">›</span>
+              </button>
             )}
-            <p className="muted small">
-              {item.last_synced_at ? `Last synced ${new Date(item.last_synced_at.replace(' ', 'T') + 'Z').toLocaleString()}` : 'Not synced yet'}
-            </p>
-          </section>
+            <div className="row-head fold-foot">
+              <p className="muted small">
+                {item.last_synced_at ? `Last synced ${new Date(item.last_synced_at.replace(' ', 'T') + 'Z').toLocaleString()}` : 'Not synced yet'}
+              </p>
+              <button className="link danger" onClick={() => unlink(item)}>Unlink</button>
+            </div>
+          </Section>
         );
       })}
 
-      <section className="card">
-        <div className="row-head">
-          <h2>Added by you</h2>
-          <button className="link" onClick={() => setEditManual({})}>Add</button>
-        </div>
+      <Section id="accounts.manual" title="Added by you"
+        summary={manual.data?.accounts.length ? <span className={manualSum < 0 ? 'neg' : undefined}>{fmt(manualSum)}</span> : null}
+        action={<button className="link" onClick={() => setEditManual({})}>Add</button>}>
         {manual.data?.accounts.length === 0 && (
           <p className="muted small">Cash, a car or home, crypto, a personal loan: anything you can't link. You enter the balance and update it when it changes.</p>
         )}
@@ -193,7 +185,7 @@ export default function Accounts() {
             );
           })}
         </ul>
-      </section>
+      </Section>
 
       <section className="actions">
         <button className="primary" onClick={() => startLink('bank')} disabled={busy}>Link a bank or card</button>
