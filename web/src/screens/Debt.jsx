@@ -56,6 +56,18 @@ export function HomeEquity({ data, reload, navigate }) {
         {h.estimated_at && <div><dt>Estimated</dt><dd>{dayLabel(h.estimated_at)}</dd></div>}
         {h.next_estimate && <div><dt>Next estimate</dt><dd>{dayLabel(h.next_estimate)}</dd></div>}
       </dl>
+      {h.rentcast_facts && h.source === 'rentcast' && (
+        <p className="muted small">
+          Based on {[
+            h.rentcast_facts.bedrooms != null && `${h.rentcast_facts.bedrooms} bd`,
+            h.rentcast_facts.bathrooms != null && `${h.rentcast_facts.bathrooms} ba`,
+            h.rentcast_facts.square_footage != null && `${h.rentcast_facts.square_footage.toLocaleString()} sq ft`,
+            h.rentcast_facts.year_built && `built ${h.rentcast_facts.year_built}`,
+            h.rentcast_facts.last_sale_price && `last sold ${fmt0(h.rentcast_facts.last_sale_price)}${h.rentcast_facts.last_sale_date ? ` in ${h.rentcast_facts.last_sale_date.slice(0, 4)}` : ''}`,
+          ].filter(Boolean).join(' · ')}{h.comparables ? `, compared with ${h.comparables} nearby homes` : ''}.
+          {' '}If that's off, add your home's details under Accounts.
+        </p>
+      )}
       {h.last_error && <p className="note error">The last estimate failed: {h.last_error}</p>}
       <ErrorNote error={error} />
       {h.auto_update && data.auto_available ? (

@@ -44,7 +44,7 @@ async function start({ apiKey = 'rc-key', rentcast = fakeRentcast(), today = TOD
 test('RentCast request sends the address, property type and key, and rounds the estimate', async () => {
   const rc = fakeRentcast();
   const est = await fetchRentcastValue({ apiKey: 'k', address: ADDRESS, propertyType: 'Condo', fetchImpl: rc.fetchImpl });
-  assert.deepEqual(est, { value: 512346, low: 470000, high: 555000 });
+  assert.deepEqual(est, { value: 512346, low: 470000, high: 555000, facts: null, comparables: null });
   assert.equal(rc.calls[0].url.origin + rc.calls[0].url.pathname, 'https://api.rentcast.io/v1/avm/value');
   assert.equal(rc.calls[0].url.searchParams.get('address'), ADDRESS);
   assert.equal(rc.calls[0].url.searchParams.get('propertyType'), 'Condo');
@@ -204,4 +204,48 @@ test('the refresh button stops at the cap, and the limit setting is clamped', as
   assert.equal(monthlyLimit('0'), 0);
   assert.equal(monthlyLimit('500'), 50);
   assert.equal(monthlyLimit('abc'), 2);
+});
+
+test('beds, baths and square footage go with each lookup, and RentCast\'s own record is shown', async () => {
+  const rc = fakeRentcast(() => ({ status: 200, body: {
+    price: 610000, priceRangeLow: 560000, priceRangeHigh: 660000,
+    subjectProperty: { bedrooms: 3, bathrooms: 2, squareFootage: 1650, yearBuilt: 1998, lotSize: 6500,
+      propertyType: 'Single Family', lastSalePrice: 380000, lastSaleDate: '2019-05-02T00:00:00.000Z' },
+    comparables: [{}, {}, {}, {}, {}],
+  } }));
+  const { server, call } = await start({ rentcast: rc });
+  try {
+    const home = (await call('POST', '/api/manual-accounts', {
+      name: 'House', kind: 'property', balance: 0, address: ADDRESS, auto_update: true,
+      bedrooms: '4', bathrooms: '2.5', square_footage: '2400',
+    })).body;
+    const q = rc.calls[0].url.searchParams;
+    assert.equal(q.get('bedrooms'), '4');
+    assert.equal(q.get('bathrooms'), '2.5');
+    assert.equal(q.get('squareFootage'), '2400');
+    assert.equal(home.square_footage, 2400);
+
+    const [h] = (await call('GET', '/api/homes')).body.homes;
+    assert.deepEqual(h.details, { bedrooms: 4, bathrooms: 2.5, square_footage: 2400 });
+    assert.equal(h.rentcast_facts.square_footage, 1650);
+    assert.equal(h.rentcast_facts.last_sale_date, '2019-05-02');
+    assert.equal(h.comparables, 5);
+
+    // Renaming doesn't spend a lookup; changing a detail does (within the cap).
+    await call('PUT', `/api/manual-accounts/${home.account_id}`, { name: 'Our house' });
+    assert.equal(rc.calls.length, 1);
+    await call('PUT', `/api/manual-accounts/${home.account_id}`, { square_footage: 2500 });
+    assert.equal(rc.calls.length, 2);
+    assert.equal(rc.calls[1].url.searchParams.get('squareFootage'), '2500');
+    await call('PUT', `/api/manual-accounts/${home.account_id}`, { bedrooms: 5 });
+    assert.equal(rc.calls.length, 2, 'the monthly cap still holds');
+
+    assert.equal((await call('PUT', `/api/manual-accounts/${home.account_id}`, { square_footage: -5 })).status, 400);
+  } finally { server.close(); }
+});
+
+test('older databases get the new home detail columns', () => {
+  const db = openDatabase(':memory:');
+  const cols = db.prepare('PRAGMA table_info(home_values)').all().map((c) => c.name);
+  for (const c of ['bedrooms', 'bathrooms', 'square_footage', 'rentcast_facts', 'comparables']) assert.ok(cols.includes(c), c);
 });

@@ -59,6 +59,8 @@ web/      React app (Vite), installable to the home screen
     The server never makes more than 2 RentCast requests a calendar month (failed ones count too), so
     you stay inside the free plan. `RENTCAST_MONTHLY_LIMIT` changes it (at most 50). Once the month's
     lookups are used up, the home keeps its last value until the 1st; account syncing isn't affected.
+    If the estimate looks off, add the home's bedrooms, bathrooms and square feet: they're sent with each
+    lookup in place of RentCast's public records, and the Debt tab shows what RentCast based its estimate on.
   - *Ask*: questions in plain English ("how much did I spend at Amazon this year?"). Claude looks up
     the answer in your data with read-only tools. Needs `ANTHROPIC_API_KEY` in `server/.env`
     (from console.anthropic.com); without it the tab says how to turn it on. Your question and the

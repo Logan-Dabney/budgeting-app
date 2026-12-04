@@ -253,6 +253,13 @@ const ADDED_COLUMNS = {
     next_payment_due: 'TEXT',        // cards and loans, from Plaid Liabilities
     terms_source: 'TEXT',            // 'plaid' when the rate and payment come from the lender
   },
+  home_values: {
+    bedrooms: 'REAL',                // your home's details, sent with each value estimate
+    bathrooms: 'REAL',
+    square_footage: 'REAL',
+    rentcast_facts: 'TEXT',          // JSON: the beds, baths, size etc. RentCast used last time
+    comparables: 'INTEGER',          // how many nearby sales it compared against
+  },
 };
 
 function migrate(db) {

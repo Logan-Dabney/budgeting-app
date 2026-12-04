@@ -51,9 +51,15 @@ export class HomeValueError extends Error {
 }
 
 // One value estimate from RentCast. Returns { value, low, high }.
-export async function fetchRentcastValue({ apiKey, address, propertyType, fetchImpl = fetch }) {
+// Beds, baths and square footage are optional. When given, RentCast uses
+// them instead of its own public records, which can be out of date (an
+// addition or finished basement it doesn't know about).
+export async function fetchRentcastValue({ apiKey, address, propertyType, bedrooms, bathrooms, squareFootage, fetchImpl = fetch }) {
   const params = new URLSearchParams({ address });
   if (propertyType) params.set('propertyType', propertyType);
+  if (bedrooms != null) params.set('bedrooms', String(bedrooms));
+  if (bathrooms != null) params.set('bathrooms', String(bathrooms));
+  if (squareFootage != null) params.set('squareFootage', String(squareFootage));
   let res;
   try {
     res = await fetchImpl(`${RENTCAST_VALUE_URL}?${params}`, {
@@ -79,7 +85,21 @@ export async function fetchRentcastValue({ apiKey, address, propertyType, fetchI
     value: round0(body.price),
     low: Number.isFinite(body.priceRangeLow) ? round0(body.priceRangeLow) : null,
     high: Number.isFinite(body.priceRangeHigh) ? round0(body.priceRangeHigh) : null,
+    // What RentCast used for the home, to spot records that are off.
+    facts: subjectFacts(body.subjectProperty),
+    comparables: Array.isArray(body.comparables) ? body.comparables.length : null,
   };
+}
+
+function subjectFacts(p) {
+  if (!p || typeof p !== 'object') return null;
+  const pick = (v) => (Number.isFinite(v) ? v : null);
+  const facts = {
+    bedrooms: pick(p.bedrooms), bathrooms: pick(p.bathrooms), square_footage: pick(p.squareFootage),
+    lot_size: pick(p.lotSize), year_built: pick(p.yearBuilt), property_type: typeof p.propertyType === 'string' ? p.propertyType : null,
+    last_sale_price: pick(p.lastSalePrice), last_sale_date: typeof p.lastSaleDate === 'string' ? p.lastSaleDate.slice(0, 10) : null,
+  };
+  return Object.values(facts).some((v) => v != null) ? facts : null;
 }
 
 export function getHomeDetails(db, accountId) {
@@ -88,20 +108,28 @@ export function getHomeDetails(db, accountId) {
 
 // Save the address and options for a home. A new or changed address clears
 // the last estimate so the next refresh happens right away.
-export function saveHomeDetails(db, accountId, { address, propertyType, autoUpdate, mortgageAccountId }) {
+const DETAIL_KEYS = ['bedrooms', 'bathrooms', 'square_footage'];
+
+export function saveHomeDetails(db, accountId, { address, propertyType, autoUpdate, mortgageAccountId, details = {} }) {
   const existing = getHomeDetails(db, accountId);
   const next = {
+    ...Object.fromEntries(DETAIL_KEYS.map((k) => [k, details[k] !== undefined ? details[k] : existing?.[k] ?? null])),
     address: address !== undefined ? address : existing?.address ?? null,
     property_type: propertyType !== undefined ? propertyType : existing?.property_type ?? null,
     auto_update: autoUpdate !== undefined ? (autoUpdate ? 1 : 0) : existing?.auto_update ?? 0,
     mortgage_account_id: mortgageAccountId !== undefined ? mortgageAccountId : existing?.mortgage_account_id ?? null,
   };
-  const moved = !existing || existing.address !== next.address || existing.property_type !== next.property_type;
-  db.prepare(`INSERT INTO home_values (account_id, address, property_type, auto_update, mortgage_account_id)
-      VALUES (?, ?, ?, ?, ?)
+  // New details mean a new estimate is due (it still counts toward the monthly cap).
+  const moved = !existing || existing.address !== next.address || existing.property_type !== next.property_type
+    || DETAIL_KEYS.some((k) => existing[k] !== next[k]);
+  db.prepare(`INSERT INTO home_values (account_id, address, property_type, auto_update, mortgage_account_id,
+      bedrooms, bathrooms, square_footage)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(account_id) DO UPDATE SET address = excluded.address, property_type = excluded.property_type,
-      auto_update = excluded.auto_update, mortgage_account_id = excluded.mortgage_account_id`)
-    .run(accountId, next.address, next.property_type, next.auto_update, next.mortgage_account_id);
+      auto_update = excluded.auto_update, mortgage_account_id = excluded.mortgage_account_id,
+      bedrooms = excluded.bedrooms, bathrooms = excluded.bathrooms, square_footage = excluded.square_footage`)
+    .run(accountId, next.address, next.property_type, next.auto_update, next.mortgage_account_id,
+      next.bedrooms, next.bathrooms, next.square_footage);
   if (moved) {
     db.prepare(`UPDATE home_values SET estimate_low = NULL, estimate_high = NULL, estimated_at = NULL,
       last_attempt_at = NULL, last_error = NULL WHERE account_id = ?`).run(accountId);
@@ -135,12 +163,16 @@ export async function refreshHomeValues(db, { apiKey, today, accountId, force = 
       continue;
     }
     try {
-      const est = await fetchRentcastValue({ apiKey, address: home.address, propertyType: home.property_type, fetchImpl });
+      const est = await fetchRentcastValue({
+        apiKey, address: home.address, propertyType: home.property_type, fetchImpl,
+        bedrooms: home.bedrooms, bathrooms: home.bathrooms, squareFootage: home.square_footage,
+      });
       db.prepare(`UPDATE accounts SET balance_current = ?, updated_at = datetime('now') WHERE account_id = ?`)
         .run(est.value, home.account_id);
       db.prepare(`UPDATE home_values SET estimate_low = ?, estimate_high = ?, estimated_at = ?, last_attempt_at = ?,
-        last_error = NULL WHERE account_id = ?`).run(est.low, est.high, today, today, home.account_id);
-      results.push({ account_id: home.account_id, name: home.name, ...est });
+        last_error = NULL, rentcast_facts = ?, comparables = ? WHERE account_id = ?`)
+        .run(est.low, est.high, today, today, est.facts ? JSON.stringify(est.facts) : null, est.comparables, home.account_id);
+      results.push({ account_id: home.account_id, name: home.name, value: est.value, low: est.low, high: est.high });
     } catch (err) {
       db.prepare('UPDATE home_values SET last_attempt_at = ?, last_error = ? WHERE account_id = ?')
         .run(today, err.message, home.account_id);
@@ -155,7 +187,8 @@ export async function refreshHomeValues(db, { apiKey, today, accountId, force = 
 // your mortgages count against it.
 export function homeSummary(db, { autoAvailable = false, today, limit } = {}) {
   const homes = db.prepare(`SELECT a.account_id, a.name, a.balance_current, a.updated_at, h.address, h.property_type,
-      h.auto_update, h.mortgage_account_id, h.estimate_low, h.estimate_high, h.estimated_at, h.last_error
+      h.auto_update, h.mortgage_account_id, h.bedrooms, h.bathrooms, h.square_footage, h.rentcast_facts, h.comparables,
+      h.estimate_low, h.estimate_high, h.estimated_at, h.last_error
     FROM accounts a LEFT JOIN home_values h USING (account_id) WHERE ${isProperty} ORDER BY a.name`).all();
   const mortgages = db.prepare(`SELECT account_id, name, balance_current FROM accounts
     WHERE type = 'loan' AND subtype = 'mortgage'`).all();
@@ -171,6 +204,9 @@ export function homeSummary(db, { autoAvailable = false, today, limit } = {}) {
       value: round0(value),
       address: h.address ?? null,
       property_type: h.property_type ?? null,
+      details: { bedrooms: h.bedrooms ?? null, bathrooms: h.bathrooms ?? null, square_footage: h.square_footage ?? null },
+      rentcast_facts: h.rentcast_facts ? JSON.parse(h.rentcast_facts) : null,
+      comparables: h.comparables ?? null,
       source: auto && autoAvailable && h.estimated_at ? 'rentcast' : 'manual',
       auto_update: auto,
       range: h.estimate_low != null && h.estimate_high != null ? { low: h.estimate_low, high: h.estimate_high } : null,
