@@ -14,6 +14,7 @@ import { debtPlan } from './debt.js';
 import { spendingTrends } from './trends.js';
 import { friendlyAskError } from './ask.js';
 import { recordNetWorth } from './networth.js';
+import { createPasskeys } from './passkeys.js';
 import {
   monthSummary, suggestAllocations, applyAllocations, undoAllocations,
   getSettings, saveSettings, monthBounds,
@@ -59,10 +60,16 @@ export function createApp({ db, plaid, config, notifier = null, pushPublicKey = 
 
   app.get('/api/health', (req, res) => res.json({ ok: true, plaidEnv: config.plaidEnv }));
 
-  // Single-user app: every other route needs the passcode as a bearer token.
+  // Face ID unlock: these routes trade a Face ID signature for a session token.
+  const passkeys = createPasskeys({ db, config, now: () => now().getTime() });
+  passkeys.publicRoutes(app);
+
+  // Single-user app: every other route needs the passcode, or a session token
+  // from a Face ID unlock, as a bearer token.
   app.use('/api', (req, res, next) => {
     const header = req.get('authorization') || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    if (passkeys.checkSession(token)) return next();
     if (!token || !sameSecret(token, config.appPasscode)) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
@@ -469,6 +476,8 @@ export function createApp({ db, plaid, config, notifier = null, pushPublicKey = 
     await notifier?.send(created);
     res.json({ created: created.length });
   }));
+
+  passkeys.privateRoutes(app);
 
   app.get('/api/push/key', (req, res) => res.json({ publicKey: pushPublicKey }));
 

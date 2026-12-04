@@ -85,6 +85,26 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Face ID / Touch ID keys (WebAuthn passkeys) that can unlock the app.
+CREATE TABLE IF NOT EXISTS passkeys (
+  id TEXT PRIMARY KEY,            -- credential ID, base64url
+  public_key TEXT NOT NULL,       -- COSE public key, base64url
+  counter INTEGER NOT NULL DEFAULT 0,
+  transports TEXT,                -- JSON array
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_used_at TEXT
+);
+
+-- Short-lived sessions handed out after a Face ID unlock. Only a hash of the
+-- token is stored. Times are milliseconds since 1970.
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  passkey_id TEXT REFERENCES passkeys(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS items (
   item_id TEXT PRIMARY KEY,
   access_token_enc TEXT NOT NULL,
