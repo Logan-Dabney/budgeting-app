@@ -1,0 +1,59 @@
+# Plaid: get keys and link your accounts
+
+The app reads your accounts through [Plaid](https://plaid.com), the service most US
+banks and apps use for read-only account access. You sign in to each bank inside Plaid's
+own window; your bank password never reaches this app.
+
+## 1. Start in sandbox
+
+1. Create a free account at https://dashboard.plaid.com/signup.
+2. Under **Developers > Keys**, copy your **client ID** and **sandbox secret** into your
+   `.env` as `PLAID_CLIENT_ID` and `PLAID_SECRET`, with `PLAID_ENV=sandbox`.
+3. Restart (`docker compose up -d`) and tap **Link a bank** on the Accounts screen. Pick
+   any bank and sign in with username `user_good`, password `pass_good`. Fake accounts and
+   transactions appear after a few seconds.
+
+Sandbox is free and unlimited. Use it to check everything works before linking real
+accounts.
+
+## 2. Move to production
+
+1. In the Plaid dashboard, request production access. Plaid's free tier for personal
+   use limits how many banks ("Items") you can link, and on some plans removing a bank
+   doesn't give the slot back. Check the dashboard for the current terms before you
+   link, so you don't use up slots testing.
+2. Set `PLAID_ENV=production` and `PLAID_SECRET` to the production secret, then restart.
+3. If you linked sandbox banks, remove them in Accounts first; they won't sync against
+   production.
+
+### Banks that sign in on their own site (OAuth)
+
+Chase, Capital One, Wells Fargo and others send you to their own site to sign in. For
+those, set `PLAID_REDIRECT_URI` to the address you open the app at, for example
+`https://budget.your-tailnet.ts.net/`, and add the same address in the Plaid dashboard
+under **Developers > API > Allowed redirect URIs**. It must be HTTPS (see
+[phone.md](phone.md)).
+
+## What gets linked
+
+From the Accounts screen:
+
+- **Link a bank**: checking, savings and cards (transactions and balances). Pulls up to 2
+  years of history the first time.
+- **Link a brokerage**: Robinhood, Fidelity, Vanguard and others (holdings, balances and
+  investment activity).
+- **Link a mortgage or loan lender**: balance, rate, payment, escrow and payoff date
+  through Plaid Liabilities. Production may need Liabilities turned on in the dashboard.
+
+New transactions sync every 6 hours (`AUTO_SYNC_HOURS`), or tap **Sync**. Anything Plaid
+can't reach (cash, a car, a lender Plaid doesn't support) can be added by hand under
+**Add** on the Accounts screen.
+
+The app only asks Plaid for read-only products. It can't move money.
+
+## Keep your connections
+
+Plaid access tokens are stored encrypted with `ENCRYPTION_KEY`. Keep that key in your
+password manager. If it's lost, see
+[troubleshooting](troubleshooting.md#linked-banks-say-cant-read-this-connection)
+before linking banks again.

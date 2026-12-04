@@ -1,0 +1,83 @@
+# Contributing
+
+Thanks for helping. Bug reports, ideas and pull requests are all welcome.
+
+- **Bugs and ideas**: open an [issue](https://github.com/Logan-Dabney/budgeting-app/issues/new/choose).
+  Leave out real balances, account numbers and anything else personal, including in logs
+  and screenshots. The demo data is good for screenshots.
+- **Security problems**: report them privately, as described in [SECURITY.md](SECURITY.md).
+- **Bigger changes**: open an issue first to talk it through, so your work fits.
+
+## Run it locally
+
+Needs Node.js 22.13 or later (`node --version`).
+
+```sh
+git clone https://github.com/Logan-Dabney/budgeting-app
+cd budgeting-app
+cd server && npm install && cd ../web && npm install && cd ..
+```
+
+Then, in two terminals:
+
+```sh
+cd server && DEMO_MODE=true npm run dev   # API on http://localhost:8787, made-up data
+cd web && npm run dev                     # app on http://localhost:5173, calls the API through a proxy
+```
+
+Open http://localhost:5173 and use the passcode `demo-passcode`. On Windows PowerShell,
+set the variable with `$env:DEMO_MODE="true"; npm run dev`.
+
+To work against Plaid's sandbox instead, copy `server/.env.example` to `server/.env`, run
+`npm run gen-key` for `ENCRYPTION_KEY` and `APP_PASSCODE`, and add your sandbox keys (see
+[docs/plaid.md](docs/plaid.md)). `npm run sandbox-link` links a fake bank without the UI.
+
+To try the production build the way Docker runs it: `cd web && npm run build`, then
+`cd server && npm start` and open http://localhost:8787.
+
+## Project layout
+
+```
+server/src/      Express app (app.js), Plaid sync, budget and insight logic, one module per feature
+server/test/     node:test tests, no network or keys needed
+server/scripts/  demo data, backups, key generation, token recovery
+web/src/         React app: screens/ for each tab, shared components in components.jsx
+docs/            setup guides and reference
+```
+
+The server uses Node's built-in SQLite (`node:sqlite`). Schema changes go in
+`server/src/db.js` and must work on an existing database: add columns and tables, don't
+drop or rename them.
+
+## Before you open a pull request
+
+```sh
+cd server && npm test      # all tests must pass
+cd web && npm run build    # the app must build
+```
+
+- Add or update tests in `server/test/` for server changes.
+- Keep the app working on a phone: check new screens at iPhone size, in light and dark.
+- Update the docs if you change setup or a setting, and add a line under **Unreleased** in
+  [CHANGELOG.md](CHANGELOG.md).
+- Never commit `.env`, a database, backups or real financial data.
+
+CI runs the server tests on Node 22 and 24, builds the web app, and builds and starts the
+Docker image on every pull request.
+
+## Releases
+
+Maintainers release by:
+
+1. Moving the **Unreleased** notes in `CHANGELOG.md` under a new version heading, following
+   [semantic versioning](https://semver.org): a patch (1.0.1) for fixes, a minor (1.1.0)
+   for new features, a major (2.0.0) when updating needs a step from the user.
+2. Setting that version in `server/package.json` and `web/package.json`
+   (`npm version 1.1.0 --no-git-tag-version` in each folder).
+3. Merging that to `main`, then tagging it: `git tag v1.1.0 && git push origin v1.1.0`.
+
+The tag starts the release workflow, which checks the version matches, publishes the
+Docker image to `ghcr.io/logan-dabney/budgeting-app` (tags `1.1.0`, `1.1`, `1` and
+`latest`), and creates the GitHub release from the changelog.
+
+By contributing you agree your contribution is licensed under the [MIT License](LICENSE).

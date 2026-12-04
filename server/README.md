@@ -6,6 +6,9 @@ to the web app. Plaid's secret keys and access tokens stay here, never on the ph
 
 ## Run it
 
+Most people run the server with Docker: see [docs/install.md](../docs/install.md). For
+development, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
 Needs Node.js 22.13 or newer (it uses the built-in `node:sqlite`).
 
 ```sh
@@ -15,6 +18,11 @@ cp .env.example .env      # then fill in your Plaid keys and a passcode
 npm run gen-key           # paste the output into ENCRYPTION_KEY
 npm start
 ```
+
+### Try it with made-up data
+
+`DEMO_MODE=true npm start` needs no `.env` at all: it fills an empty database with six
+months of made-up data. The passcode is `demo-passcode`.
 
 ### Try it with Plaid's fake banks
 
@@ -32,7 +40,7 @@ Every route except `/api/health` needs `Authorization: Bearer <APP_PASSCODE>`.
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/api/health` | Liveness check |
+| GET | `/api/health` | Liveness check, plus `version` and `demo` (no passcode needed) |
 | POST | `/api/link/token` | `{ kind: "bank" \| "investments" }` → link token for Plaid Link |
 | POST | `/api/link/exchange` | `{ public_token, kind, institution }` → saves the account and syncs it |
 | POST | `/api/sync` | Pulls new data for every linked account |

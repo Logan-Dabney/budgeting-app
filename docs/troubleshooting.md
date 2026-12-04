@@ -1,0 +1,67 @@
+# Troubleshooting
+
+## The app doesn't open
+
+1. `docker compose ps`: is it `Up`? After a minute it should say `(healthy)`.
+2. `docker compose logs budget`: the last lines say why it stopped. The most common
+   reasons are a missing setting (`Missing required environment variable ...`), an
+   `APP_PASSCODE` under 12 characters, or an `ENCRYPTION_KEY` that isn't 32 bytes of base64.
+3. On the server, http://localhost:8787 should open. If it does but your phone can't
+   reach it, check that Tailscale is connected on the phone and run `tailscale serve status`
+   on the server. See [phone.md](phone.md).
+4. Something else on port 8787? `docker compose logs` shows "address already in use".
+   Stop the other program, or change the left-hand port in `compose.yaml`
+   (`127.0.0.1:8788:8787`) and point `tailscale serve` at it.
+
+## "That passcode didn't work" and then everything is refused
+
+After 5 wrong passcodes the server refuses every request for a minute, then longer, up
+to an hour. Wait, or restart it with `docker compose restart budget`.
+
+## A bank shows an error or stops syncing
+
+Banks sometimes ask you to sign in again. Open Accounts: a connection that needs
+attention says so. Tap **Sync** to retry. `docker compose logs budget` shows Plaid's
+error code, which you can look up in [Plaid's docs](https://plaid.com/docs/errors/).
+
+## Linked banks say "Can't read this connection"
+
+The `ENCRYPTION_KEY` changed or was lost, so the saved Plaid connections can't be
+decrypted. The app keeps running, and your transactions, budgets, rules and goals are
+safe; those banks are skipped when syncing. **Don't rush to re-link**: on Plaid's free
+plans every link uses one of a limited number of connections. Instead:
+
+1. Look for the old key (password manager, old `.env` copies, editor history, file
+   history) and put it back. Run `docker compose up -d`.
+2. Or ask Plaid support for your access tokens and save them under the new key:
+   ```sh
+   docker compose run --rm --no-deps budget node scripts/restore-tokens.js access-production-... access-production-...
+   docker compose restart budget
+   ```
+3. Only as a last resort, remove the connection in Accounts and link the bank again. This
+   pulls in up to 2 years of history; categories picked by hand on single transactions
+   are lost. Remove first, so accounts don't show up twice.
+
+## Backups say "Off" or keep failing
+
+Settings > Backups says what's missing. Usually `BACKUP_PASSPHRASE` isn't set, or the
+backups land in the wrong folder because `BACKUP_HOST_DIR` is in `server/.env` instead
+of the `.env` next to `compose.yaml`. After moving it, run
+`docker compose up -d --force-recreate`. See [backups.md](backups.md).
+
+## Notifications don't arrive on iPhone
+
+They need iOS 16.4 or later, the app opened from its Home Screen icon (not a Safari
+tab), and notifications turned on in the app's Settings and in iOS Settings for the app.
+
+## Face ID stopped working
+
+Face ID keys are tied to the address you opened the app at. If that changed (a new
+Tailscale name, a different port), unlock with the passcode and turn Face ID on again in
+Settings.
+
+## Still stuck?
+
+Open an [issue](https://github.com/Logan-Dabney/budgeting-app/issues/new/choose) with the
+version from the bottom of Settings and the relevant lines of `docker compose logs budget`.
+Remove anything personal from the logs first.

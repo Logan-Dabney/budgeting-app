@@ -1,0 +1,21 @@
+name: Feature idea
+description: Suggest something the app should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem or goal, in your own words. "I want to see..." works well.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: How you picture it working. Rough is fine.
+  - type: textarea
+    id: else
+    attributes:
+      label: Anything else?
+      description: Workarounds you use now, other apps that do it well, screenshots.
