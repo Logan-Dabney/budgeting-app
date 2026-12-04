@@ -123,7 +123,8 @@ BitLocker for that drive. Run these in PowerShell on the server.
    prints a good one), add your
    Plaid client ID and secret, and save. `HOST`, `PORT` and `DATABASE_PATH` in this
    file are ignored inside the container; `compose.yaml` sets them.
-4. Build and start it:
+4. Build and start it. **If the app already runs on this computer without Docker**,
+   do [Switching from the old setup](#switching-from-the-old-setup) first.
    ```powershell
    docker compose up -d --build
    ```
@@ -183,12 +184,49 @@ database was made with:
 
 ```powershell
 docker compose stop
-docker compose run --rm --no-deps -v "${PWD}\server\data:/restore" budget sh -c "rm -f /data/budget.db-wal /data/budget.db-shm && cp /restore/budget.db /data/budget.db"
+docker compose run --rm --no-deps -v "${PWD}\server\data:/restore" budget sh -c "rm -f /data/budget.db-wal /data/budget.db-shm && cp /restore/budget.db /data/ && if [ -f /restore/budget.db-wal ]; then cp /restore/budget.db-wal /data/; fi"
 docker compose start
 ```
 
-If you were running it before as a scheduled task, stop that first so both don't
-use port 8787: `Disable-ScheduledTask "Budget server"; Stop-ScheduledTask "Budget server"`.
+### Switching from the old setup
+
+If you ran the app before with `npm start` or `node src\index.js` (by hand, as a
+scheduled task, or with pm2), stop it for good before starting the container.
+Both use port 8787, and both writing the same database would corrupt it. Your
+accounts, transactions and settings come with you. Run these in PowerShell
+**as administrator** from `C:\repos\budgeting-app`.
+
+1. Stop the old server. Close any PowerShell or terminal window running it
+   (or press Ctrl+C in it). Then turn off the ways it could start again; each
+   line is harmless if you never set that up:
+   ```powershell
+   Get-ScheduledTask | Where-Object TaskName -like "*Budget*" | ForEach-Object { Stop-ScheduledTask $_.TaskName; Disable-ScheduledTask $_.TaskName }
+   ```
+   If you used pm2, run `pm2 list`, then `pm2 delete <name>` and `pm2 save` for the
+   budget app. Also remove any shortcut to it from your Startup folder (`Win+R`,
+   type `shell:startup`, Enter).
+2. Check nothing is left on port 8787. No output means it's free; otherwise this
+   stops whatever is still there:
+   ```powershell
+   Get-NetTCPConnection -LocalPort 8787 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Get-Process -Id $_.OwningProcess } | Stop-Process -Force -PassThru
+   ```
+3. Make a safety copy of the old data, then get the new code. `git stash` sets
+   aside local changes to built files so the pull goes through:
+   ```powershell
+   Copy-Item server\data "server\data-before-docker-$(Get-Date -Format yyyy-MM-dd)" -Recurse
+   git stash; git pull
+   ```
+4. Keep your existing `server\.env`. It must have the same `ENCRYPTION_KEY`, or
+   your linked accounts can't be read. `APP_PASSCODE` now needs at least 12 characters.
+5. Create the container without starting it, move the old database in, then start it:
+   ```powershell
+   docker compose up --no-start --build
+   docker compose run --rm --no-deps -v "${PWD}\server\data:/restore" budget sh -c "rm -f /data/budget.db-wal /data/budget.db-shm && cp /restore/budget.db /data/ && if [ -f /restore/budget.db-wal ]; then cp /restore/budget.db-wal /data/; fi"
+   docker compose up -d
+   ```
+6. Open the app on your phone. Your accounts and transactions should all be there.
+   `tailscale serve` already points at port 8787, so the address doesn't change.
+   Once you're happy, you can delete `server\data-before-docker-...`, but keep a backup somewhere.
 
 **`docker compose down -v` deletes the database volume.** Leave off `-v` unless you
 mean it and have a backup.

@@ -44,6 +44,18 @@ function fakePlaid() {
       holdings: [{ account_id: 'inv1', security_id: 's1', quantity: 10, institution_price: 500, institution_value: 5000, cost_basis: 4000 }],
       securities: [{ security_id: 's1', ticker_symbol: 'VTI', name: 'Total Market ETF', type: 'etf' }],
     } }),
+    investmentsTransactionsGet: async ({ options }) => {
+      calls.invTxns = (calls.invTxns ?? 0) + 1;
+      const all = [
+        { investment_transaction_id: 'it1', account_id: 'inv1', security_id: 's1', date: '2026-11-01', name: 'Buy VTI',
+          type: 'buy', subtype: 'buy', quantity: 2, price: 480, amount: 960 },
+        { investment_transaction_id: 'it2', account_id: 'inv1', security_id: 's1', date: '2026-11-20', name: 'VTI dividend',
+          type: 'cash', subtype: 'dividend', quantity: 0, price: 0, amount: -12.34 },
+      ];
+      // One per page, to exercise paging.
+      return { data: { investment_transactions: all.slice(options.offset, options.offset + 1),
+        total_investment_transactions: all.length, securities: [] } };
+    },
     itemRemove: async () => ({ data: {} }),
   };
 }
@@ -125,10 +137,34 @@ test('investment accounts store holdings', async (t) => {
   assert.equal(token.status, 200);
   assert.deepEqual(plaid.calls.link.products, ['investments']);
   const linked = await call('POST', '/api/link/exchange', { public_token: 'p', kind: 'investments', institution: { name: 'Robinhood' } });
-  assert.deepEqual(linked.body.sync, { holdings: 1 });
+  assert.deepEqual(linked.body.sync, { holdings: 1, activity: 2 });
+  assert.equal(plaid.calls.invTxns, 2);
   const holdings = (await call('GET', '/api/holdings')).body;
   assert.equal(holdings[0].ticker, 'VTI');
   assert.equal(holdings[0].institution_value, 5000);
+
+  const inv = (await call('GET', '/api/investments')).body;
+  assert.equal(inv.total, 5000);
+  assert.equal(inv.gain, 1000);
+  assert.equal(inv.gain_pct, 25);
+  assert.deepEqual(inv.allocation.map((a) => [a.id, a.pct]), [['etfs', 100]]);
+  assert.equal(inv.holdings[0].avg_cost, 400);
+  assert.equal(inv.activity.length, 2);
+  assert.equal(inv.activity[0].ticker, 'VTI');
+});
+
+test('investment activity failing does not fail the holdings sync', async (t) => {
+  const plaid = fakePlaid();
+  plaid.investmentsTransactionsGet = async () => {
+    throw Object.assign(new Error('x'), { response: { data: { error_code: 'PRODUCT_NOT_READY', error_message: 'not ready' } } });
+  };
+  const { server, call } = await start(plaid);
+  t.after(() => server.close());
+  const linked = await call('POST', '/api/link/exchange', { public_token: 'p', kind: 'investments', institution: { name: 'Robinhood' } });
+  assert.equal(linked.body.sync.holdings, 1);
+  assert.match(linked.body.sync.activity_error, /PRODUCT_NOT_READY/);
+  const items = (await call('GET', '/api/items')).body;
+  assert.equal(items[0].last_error, null);
 });
 
 test('a Plaid error is recorded on the item instead of crashing sync', async (t) => {
