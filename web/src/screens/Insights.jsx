@@ -6,10 +6,12 @@ import { GoalSheet } from '../goals.jsx';
 import Trends from './Trends.jsx';
 import Debt from './Debt.jsx';
 import Ask from './Ask.jsx';
+import Investments from './Investments.jsx';
 
 const VIEWS = [
   { id: 'overview', label: 'Overview' },
   { id: 'trends', label: 'Trends' },
+  { id: 'invest', label: 'Invest' },
   { id: 'debt', label: 'Debt' },
   { id: 'ask', label: 'Ask' },
 ];
@@ -37,10 +39,11 @@ export default function Insights({ params, navigate }) {
           <ForecastCard />
           <BillsCard />
           <GoalsCard />
-          <NetWorthCard />
+          <NetWorthCard navigate={navigate} />
         </>
       )}
       {view === 'trends' && <Trends navigate={navigate} />}
+      {view === 'invest' && <Investments navigate={navigate} />}
       {view === 'debt' && <Debt navigate={navigate} />}
       {view === 'ask' && <Ask />}
     </>
@@ -210,7 +213,7 @@ function GoalsCard() {
 
 const RANGES = [{ id: 90, label: '3M' }, { id: 180, label: '6M' }, { id: 365, label: '1Y' }, { id: 3650, label: 'All' }];
 
-function NetWorthCard() {
+function NetWorthCard({ navigate }) {
   const [days, setDays] = useState(180);
   const { data, error } = useApi(() => api(`/net-worth?days=${days}`), [days]);
   if (error || !data) return null;
@@ -236,7 +239,11 @@ function NetWorthCard() {
       )}
       <ul className="list tight">
         <li className="acct"><span>Cash</span><strong>{fmt0(c.cash)}</strong></li>
-        <li className="acct"><span>Investments</span><strong>{fmt0(c.investments)}</strong></li>
+        <li>
+          <button className="acct as-button" onClick={() => navigate('insights', { view: 'invest' })}>
+            <span>Investments <span className="link-arrow" aria-hidden="true">›</span></span><strong>{fmt0(c.investments)}</strong>
+          </button>
+        </li>
         {c.other_assets !== 0 && <li className="acct"><span>Other</span><strong>{fmt0(c.other_assets)}</strong></li>}
         <li className="acct"><span>Cards and loans</span><strong className="neg">−{fmt0(c.liabilities)}</strong></li>
       </ul>

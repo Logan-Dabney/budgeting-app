@@ -395,6 +395,46 @@ button.secondary.danger { background: var(--neg-soft); }
 .ask-form button { min-height: 48px; width: auto; }
 code { font-size: 13px; background: var(--surface-2); padding: 1px 6px; border-radius: 6px; }
 
+/* ---- Investments ---- */
+.invest-hero { margin-bottom: 14px; }
+.invest-empty { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 22px; }
+.invest-empty-icon { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; background: var(--accent-soft); }
+.invest-empty .primary { margin-top: 8px; }
+.center { text-align: center; }
+.link-arrow { color: var(--accent); font-weight: 900; margin-left: 2px; }
+h3.sub { font-size: 14px; color: var(--muted); margin: 18px 0 2px; }
+
+.alloc { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; margin-top: 6px; }
+.donut { width: 124px; height: 124px; position: relative; }
+.donut svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.donut circle { fill: none; stroke-width: 14; stroke-linecap: butt; transition: stroke-dasharray 0.9s cubic-bezier(.2,.9,.3,1.05), stroke-dashoffset 0.9s cubic-bezier(.2,.9,.3,1.05); }
+.donut .track { stroke: var(--surface-2); }
+.donut .ring-label b { font-size: 26px; }
+.legend > li { display: grid; grid-template-columns: 12px 1fr auto auto; gap: 8px; align-items: center; padding: 7px 0; }
+.legend > li + li { border-top: 0; }
+.legend .dot { width: 12px; height: 12px; border-radius: 50%; }
+.legend .legend-label { font-weight: 700; }
+.legend strong { font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; }
+@media (max-width: 360px) { .alloc { grid-template-columns: 1fr; justify-items: center; } .legend { width: 100%; } }
+
+.holding { display: flex; align-items: center; gap: 12px; }
+.ticker {
+  flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--tint) 18%, var(--surface)); color: var(--tint);
+  font-size: 12px; font-weight: 900; letter-spacing: -0.02em;
+}
+.ticker .tiny { font-size: 10px; }
+.holding-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.holding-text > span:first-child { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weight { display: block; height: 5px; border-radius: 999px; background: var(--surface-2); margin-top: 6px; overflow: hidden; }
+.weight > span { display: block; height: 100%; border-radius: 999px; }
+.holding-amt { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+.holding-amt strong { font-variant-numeric: tabular-nums; }
+.gain { font-size: 12px; font-weight: 800; border-radius: 999px; padding: 2px 9px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gain.pos { background: var(--pos-soft); }
+.gain.neg { background: var(--neg-soft); }
+.activity-row strong { font-variant-numeric: tabular-nums; }
+
 /* ---- Budget screen: the ring ---- */
 .budget-hero { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; }
 .budget-hero .hero-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; position: relative; z-index: 1; }

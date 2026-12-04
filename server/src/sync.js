@@ -119,7 +119,55 @@ async function syncInvestmentItem(db, plaid, item, accessToken) {
     db.prepare("UPDATE items SET last_synced_at = datetime('now'), last_error = NULL WHERE item_id = ?")
       .run(item.item_id);
   });
-  return { holdings: data.holdings.length };
+  const activity = await syncInvestmentTransactions(db, plaid, item, accessToken, securities);
+  return { holdings: data.holdings.length, ...activity };
+}
+
+// Buys, sells, dividends and deposits. Two years back the first time, then the
+// last 30 days on each sync (Plaid can revise recent entries). Holdings are the
+// important part, so a failure here is noted but doesn't fail the sync.
+async function syncInvestmentTransactions(db, plaid, item, accessToken, securities) {
+  const hasAny = db.prepare(`SELECT 1 FROM investment_transactions t JOIN accounts a USING (account_id)
+    WHERE a.item_id = ? LIMIT 1`).get(item.item_id);
+  const end = new Date().toISOString().slice(0, 10);
+  const start = new Date(Date.now() - (hasAny ? 30 : 730) * 86400000).toISOString().slice(0, 10);
+  try {
+    const txns = [];
+    const known = new Map(securities);
+    let total = Infinity;
+    while (txns.length < total) {
+      const { data } = await plaid.investmentsTransactionsGet({
+        access_token: accessToken, start_date: start, end_date: end,
+        options: { count: 500, offset: txns.length },
+      });
+      for (const s of data.securities ?? []) known.set(s.security_id, s);
+      txns.push(...data.investment_transactions);
+      total = data.total_investment_transactions ?? txns.length;
+      if (!data.investment_transactions.length) break;
+    }
+    const accountIds = new Set(db.prepare('SELECT account_id FROM accounts WHERE item_id = ?').all(item.item_id).map((a) => a.account_id));
+    transaction(db, () => {
+      const stmt = db.prepare(`
+        INSERT INTO investment_transactions (investment_transaction_id, account_id, security_id, ticker, date, name,
+          type, subtype, quantity, price, amount, fees, iso_currency_code, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(investment_transaction_id) DO UPDATE SET
+          account_id = excluded.account_id, security_id = excluded.security_id, ticker = excluded.ticker,
+          date = excluded.date, name = excluded.name, type = excluded.type, subtype = excluded.subtype,
+          quantity = excluded.quantity, price = excluded.price, amount = excluded.amount, fees = excluded.fees,
+          iso_currency_code = excluded.iso_currency_code, updated_at = excluded.updated_at`);
+      for (const t of txns) {
+        if (!accountIds.has(t.account_id)) continue;
+        const s = known.get(t.security_id) || {};
+        stmt.run(t.investment_transaction_id, t.account_id, t.security_id ?? null, s.ticker_symbol ?? null,
+          t.date, t.name, t.type ?? null, t.subtype ?? null, t.quantity ?? null, t.price ?? null,
+          t.amount, t.fees ?? null, t.iso_currency_code ?? null);
+      }
+    });
+    return { activity: txns.length };
+  } catch (err) {
+    return { activity_error: describePlaidError(err) };
+  }
 }
 
 export async function syncItem(db, plaid, encryptionKey, item) {
