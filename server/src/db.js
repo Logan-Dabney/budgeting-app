@@ -226,6 +226,14 @@ CREATE TABLE IF NOT EXISTS home_values (
   last_error TEXT
 );
 
+-- Your own tax tags for transactions (see taxes.js). 'none' = not tax-related,
+-- even if the app guessed it was. No row = the app's guess.
+CREATE TABLE IF NOT EXISTS tax_tags (
+  transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,
+  tag TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- RentCast requests made each month ('YYYY-MM'), for the hard monthly cap.
 CREATE TABLE IF NOT EXISTS rentcast_usage (
   month TEXT PRIMARY KEY,

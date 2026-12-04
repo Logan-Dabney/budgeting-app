@@ -30,6 +30,7 @@ import { netWorthHistory } from './networth.js';
 import { investmentSummary, investmentHistory } from './investments.js';
 import { weeklyDigest, checkAlerts } from './alerts.js';
 import { afterSync } from './jobs.js';
+import { taxSummary, saveTaxSettings, setTaxTag, effectiveTaxTag, taxCsv } from './taxes.js';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { monthlyReport } from './report.js';
@@ -281,12 +282,17 @@ export function createApp({
       params.push(`%${req.query.q}%`, `%${req.query.q}%`);
     }
     const sql = `
-      SELECT t.*, a.name AS account_name, c.name AS category, c.kind AS category_kind
+      SELECT t.*, a.name AS account_name, a.type AS account_type, c.name AS category, c.kind AS category_kind,
+        x.tag AS tax_tag
       FROM transactions t JOIN accounts a USING (account_id)
       LEFT JOIN categories c ON c.id = t.category_id
+      LEFT JOIN tax_tags x ON x.transaction_id = t.transaction_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
       ORDER BY t.date DESC, t.transaction_id LIMIT ?`;
-    res.json(db.prepare(sql).all(...params, limit));
+    res.json(db.prepare(sql).all(...params, limit).map((t) => {
+      const { tag, source } = effectiveTaxTag(t);
+      return { ...t, tax_tag: tag, tax_tag_source: source, tax_tag_set: t.tax_tag ?? null };
+    }));
   });
 
   app.get('/api/holdings', (req, res) => {
@@ -571,6 +577,34 @@ export function createApp({
   app.post('/api/push/test', wrap(async (req, res) => {
     const result = await notifier?.send([{ kind: 'test', title: 'Notifications are on', body: "You'll hear from Budget here.", url: '#/insights' }]);
     res.json(result ?? { sent: 0 });
+  }));
+
+  // ---- Tax helper -------------------------------------------------------------
+
+  const taxYear = (req) => {
+    const y = Number(req.query.year || req.params.year || today().slice(0, 4));
+    if (!Number.isInteger(y) || y < 2000 || y > 2100) throw Object.assign(new Error('Pick a year'), { status: 400 });
+    return y;
+  };
+  app.get('/api/taxes', wrap(async (req, res) => res.json(taxSummary(db, taxYear(req), today()))));
+  app.put('/api/taxes/:year', wrap(async (req, res) => {
+    const year = taxYear(req);
+    saveTaxSettings(db, year, req.body || {});
+    res.json(taxSummary(db, year, today()));
+  }));
+  app.get('/api/taxes/:year/export.csv', wrap(async (req, res) => {
+    const year = taxYear(req);
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', `attachment; filename="taxes-${year}.csv"`);
+    res.send(taxCsv(taxSummary(db, year, today())));
+  }));
+  // tag: a tax tag id, 'none' (not tax-related), or null (let the app decide).
+  app.put('/api/transactions/:id/tax', wrap(async (req, res) => {
+    if (!db.prepare('SELECT 1 FROM transactions WHERE transaction_id = ?').get(req.params.id)) {
+      return res.status(404).json({ error: 'Not found' });
+    }
+    setTaxTag(db, req.params.id, req.body?.tag ?? null);
+    res.json({ ok: true });
   }));
 
   app.get('/api/settings', (req, res) => res.json(getSettings(db)));

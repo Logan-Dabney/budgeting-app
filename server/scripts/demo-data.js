@@ -158,6 +158,24 @@ transaction(db, () => {
     add(day(ym(offset + 1), 9), 'AMAZON PRIME', 'Amazon Prime', 139, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES');
   }
   // Something out of the ordinary in the last few days, to show alerts and the digest.
+  // Things the tax helper picks up: donations, doctor visits, tax payments.
+  const taxDay = (offset, d) => (day(ym(offset), d) <= today ? day(ym(offset), d) : null);
+  for (const [offset, d, name, merchant, amount, primary, detailed] of [
+    [-5, 12, 'DENVER RESCUE MISSION DONATION', 'Denver Rescue Mission', 150, 'GOVERNMENT_AND_NON_PROFIT', 'GOVERNMENT_AND_NON_PROFIT_DONATIONS'],
+    [-1, 20, 'COLORADO PUBLIC RADIO', 'Colorado Public Radio', 60, 'GOVERNMENT_AND_NON_PROFIT', 'GOVERNMENT_AND_NON_PROFIT_DONATIONS'],
+    [-4, 8, 'KAISER PERMANENTE', 'Kaiser Permanente', 185, 'MEDICAL', 'MEDICAL_PRIMARY_CARE'],
+    [-2, 17, 'CHERRY CREEK DENTAL', 'Cherry Creek Dental', 240, 'MEDICAL', 'MEDICAL_DENTAL_CARE'],
+    [-3, 15, 'IRS USATAXPYMT', 'IRS', 800, 'GOVERNMENT_AND_NON_PROFIT', 'GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT'],
+    [-3, 15, 'CO DEPT OF REVENUE', 'Colorado Department of Revenue', 210, 'GOVERNMENT_AND_NON_PROFIT', 'GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT'],
+    [0, 1, 'INTEREST PAID', null, -6.12, 'INCOME', 'INCOME_INTEREST_EARNED'],
+  ]) {
+    const date = taxDay(offset, d);
+    if (date) add(date, name, merchant, amount, primary, detailed);
+  }
+  // Sold some Rivian at a loss, and NVIDIA bought long ago at a gain.
+  itxn.run('demo-buy-rivn', 'demo-rivn', 'RIVN', addDays(today, -500), 'Buy RIVN', 'buy', 'buy', 40, 18, 720);
+  itxn.run('demo-sell-rivn', 'demo-rivn', 'RIVN', addDays(today, -40), 'Sell RIVN', 'sell', 'sell', -10, 13.5, -135);
+  itxn.run('demo-sell-nvda', 'demo-nvda', 'NVDA', addDays(today, -70), 'Sell NVDA', 'sell', 'sell', -2, 178, -356);
   add(addDays(today, -1), 'BEST BUY 0042', 'Best Buy', 329.99, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_ELECTRONICS', 'demo-credit');
 
   const budgets = { Housing: 1650, Utilities: 220, Groceries: 400, 'Dining Out': 120, Transportation: 505,

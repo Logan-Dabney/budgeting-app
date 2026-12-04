@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, fmt, fmt0, dayLabel } from '../api.js';
 import { useApi, Header, ErrorNote, Bar, LineChart } from '../components.jsx';
 import { AlertsBell } from '../alerts.jsx';
@@ -8,6 +8,7 @@ import Debt from './Debt.jsx';
 import Ask from './Ask.jsx';
 import Investments from './Investments.jsx';
 import BillCalendar from './BillCalendar.jsx';
+import Taxes from './Taxes.jsx';
 
 const VIEWS = [
   { id: 'overview', label: 'Overview' },
@@ -15,6 +16,7 @@ const VIEWS = [
   { id: 'trends', label: 'Trends' },
   { id: 'invest', label: 'Invest' },
   { id: 'debt', label: 'Debt' },
+  { id: 'taxes', label: 'Taxes' },
   { id: 'ask', label: 'Ask' },
 ];
 
@@ -26,10 +28,15 @@ const inDays = (n) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`)
 
 export default function Insights({ params, navigate }) {
   const view = VIEWS.some((v) => v.id === params?.get('view')) ? params.get('view') : 'overview';
+  // The views scroll sideways on a phone; keep the open one in sight.
+  const tabs = useRef(null);
+  useEffect(() => {
+    tabs.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+  }, [view]);
   return (
     <>
       <Header title="Insights"><AlertsBell /></Header>
-      <div className="segmented wide views" role="tablist" aria-label="Insights">
+      <div className="segmented wide views" role="tablist" aria-label="Insights" ref={tabs}>
         {VIEWS.map((v) => (
           <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''}
             onClick={() => navigate('insights', v.id === 'overview' ? undefined : { view: v.id })}>{v.label}</button>
@@ -48,6 +55,7 @@ export default function Insights({ params, navigate }) {
       {view === 'trends' && <Trends navigate={navigate} />}
       {view === 'invest' && <Investments navigate={navigate} />}
       {view === 'debt' && <Debt navigate={navigate} />}
+      {view === 'taxes' && <Taxes />}
       {view === 'ask' && <Ask />}
     </>
   );

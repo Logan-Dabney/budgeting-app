@@ -321,6 +321,10 @@ button.secondary.danger { background: var(--neg-soft); }
 .segmented.wide button { flex: 1; padding: 9px 4px; font-size: 14px; }
 .segmented.views { margin: 4px 0 14px; background: var(--surface); box-shadow: var(--shadow); padding: 4px; }
 .segmented.views button.on { background: var(--accent); color: var(--accent-text); box-shadow: none; }
+/* Room for more views than fit across a phone: scroll sideways. */
+.segmented.views { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.segmented.views::-webkit-scrollbar { display: none; }
+.segmented.views button { flex: 1 0 auto; padding: 9px 11px; }
 
 /* ---- Alerts ---- */
 .bell { position: relative; background: var(--surface); box-shadow: var(--shadow); }
@@ -560,3 +564,24 @@ h3.sub { font-size: 14px; color: var(--muted); margin: 18px 0 2px; }
 .report-notes .as-link { font-weight: 600; }
 .card > .as-link.small { color: var(--accent); font-weight: 800; margin-top: 8px; display: inline-block; }
 .report-link { display: block; width: 100%; margin: 0 0 14px; }
+/* ---- Tax helper ---- */
+.tax-years { margin: 0 0 12px; }
+.tax-tag-form { margin-top: 18px; padding-top: 10px; border-top: 2px dashed var(--line); }
+.tax-years .chip { white-space: nowrap; }
+.tax-hero { background: radial-gradient(120% 140% at 100% 0%, #3dd6a5 0%, transparent 55%), linear-gradient(140deg, #7b5cff 0%, var(--accent) 60%, #5137d8 100%); }
+.tax-status {
+  width: 100%; margin: 2px 0 10px; border: 0; background: var(--surface-2); color: var(--text);
+  border-radius: 999px; padding: 10px 14px; font: inherit; font-weight: 700;
+}
+.compare { margin: 4px 0 12px; }
+.compare-row { display: flex; justify-content: space-between; margin-top: 10px; font-weight: 700; }
+.compare-row strong { font-variant-numeric: tabular-nums; }
+.compare .bar { margin-top: 6px; }
+.bar-fill.std { background: var(--pop); }
+.small-lead { font-size: 15px; }
+.tax-item > div:first-child { flex: 1; }
+.tax-item-end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.tag-select {
+  border: 0; background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 4px 10px;
+  font: inherit; font-size: 12px; font-weight: 800; max-width: 150px; min-height: 0;
+}
