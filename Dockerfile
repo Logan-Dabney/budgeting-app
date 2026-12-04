@@ -15,5 +15,7 @@ COPY server/ ./
 COPY --from=web /app/web/dist /app/web/dist
 # The SQLite database lives on a mounted volume so it survives redeploys.
 ENV DATABASE_PATH=/data/budget.db
+# Inside a container the server must listen on all interfaces to be reachable.
+ENV HOST=0.0.0.0
 EXPOSE 8787
 CMD ["node", "src/index.js"]

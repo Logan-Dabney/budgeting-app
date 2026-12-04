@@ -1,5 +1,5 @@
 import express from 'express';
-import { timingSafeEqual, createHash } from 'node:crypto';
+import { createPasscodeGuard, securityHeaders, isPushEndpoint } from './security.js';
 import { encrypt, decrypt } from './crypto.js';
 import { syncAll, syncItem } from './sync.js';
 import { describePlaidError } from './plaid.js';
@@ -34,18 +34,16 @@ const LINK_PRODUCTS = {
   investments: { products: ['investments'] },
 };
 
-function sameSecret(a, b) {
-  const ha = createHash('sha256').update(a).digest();
-  const hb = createHash('sha256').update(b).digest();
-  return timingSafeEqual(ha, hb);
-}
-
-export function createApp({ db, plaid, config, notifier = null, pushPublicKey = null, ask = null, now = () => new Date() }) {
+export function createApp({
+  db, plaid, config, notifier = null, pushPublicKey = null, ask = null, now = () => new Date(), guardOptions = {},
+}) {
   const timezone = config.timezone || 'America/Denver';
   const today = () => localToday(timezone, now());
   const runAfterSync = () => afterSync({ db, config: { ...config, timezone }, notifier, now });
   const app = express();
-  app.use(express.json());
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
+  app.use(express.json({ limit: '100kb' }));
 
   if (config.corsOrigin) {
     app.use((req, res, next) => {
@@ -60,14 +58,8 @@ export function createApp({ db, plaid, config, notifier = null, pushPublicKey = 
   app.get('/api/health', (req, res) => res.json({ ok: true, plaidEnv: config.plaidEnv }));
 
   // Single-user app: every other route needs the passcode as a bearer token.
-  app.use('/api', (req, res, next) => {
-    const header = req.get('authorization') || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-    if (!token || !sameSecret(token, config.appPasscode)) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-    next();
-  });
+  // Repeated wrong passcodes lock the API for a while (see security.js).
+  app.use('/api', createPasscodeGuard(config.appPasscode, guardOptions));
 
   const wrap = (fn) => async (req, res) => {
     try {
@@ -477,8 +469,16 @@ export function createApp({ db, plaid, config, notifier = null, pushPublicKey = 
     if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
       return res.status(400).json({ error: 'A push subscription is required' });
     }
+    if (!isPushEndpoint(sub.endpoint)) {
+      return res.status(400).json({ error: 'That is not a known push service' });
+    }
+    const clean = {
+      endpoint: String(sub.endpoint),
+      expirationTime: sub.expirationTime ?? null,
+      keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
+    };
     db.prepare(`INSERT INTO push_subscriptions (endpoint, subscription) VALUES (?, ?)
-      ON CONFLICT(endpoint) DO UPDATE SET subscription = excluded.subscription`).run(sub.endpoint, JSON.stringify(sub));
+      ON CONFLICT(endpoint) DO UPDATE SET subscription = excluded.subscription`).run(clean.endpoint, JSON.stringify(clean));
     res.json({ subscribed: true });
   });
 

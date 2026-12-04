@@ -101,6 +101,19 @@ Then on your iPhone open the app's address in Safari, tap Share, then
 Keep `ENCRYPTION_KEY` safe: without it the saved Plaid connections can't be read
 and you'd have to link your accounts again.
 
+## Security
+
+- The server listens on `127.0.0.1` only (set `HOST` to change that). Reach it from your phone through
+  `tailscale serve`, which adds HTTPS and keeps it inside your tailnet. Don't use Tailscale Funnel,
+  which would put it on the public internet.
+- `APP_PASSCODE` must be at least 12 characters. After 5 wrong passcodes the server refuses every
+  request for a minute, doubling with each further miss up to an hour. Restarting the server clears it.
+- Plaid access tokens are encrypted with `ENCRYPTION_KEY`. Transactions and balances in the SQLite
+  database are not, so turn on BitLocker (or similar) for the drive that holds `server/data`, and
+  keep backups of the database apart from `server/.env`.
+- The app only asks Plaid for read-only products (transactions and investments). It can't move money.
+- If you lose your phone, change `APP_PASSCODE` and restart the server; the phone's saved passcode stops working.
+
 ## Development
 
 ```sh
