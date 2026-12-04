@@ -79,13 +79,115 @@ Remove the demo data later with `npm run demo -- --clear`.
    (free for a limited number of accounts for personal use; check the dashboard
    for current terms), then set `PLAID_ENV=production` and the production secret.
 3. Banks that sign you in on their own site (Chase, Capital One and others) need
-   `PLAID_REDIRECT_URI` set to your app's address, e.g. `https://your-app.fly.dev/`,
+   `PLAID_REDIRECT_URI` set to your app's address, e.g. `https://nas.your-tailnet.ts.net/`,
    and the same address added in the Plaid dashboard under Allowed redirect URIs.
+
+## Run it in Docker on your Windows server
+
+`compose.yaml` runs the server and the app as one container. The database lives
+in a Docker volume called `budget-data`, so it survives rebuilds and updates.
+Secrets stay in `server\.env` on the server; they are never baked into the image.
+The volume is stored inside Docker Desktop's disk image, normally on `C:`, so turn on
+BitLocker for that drive. Run these in PowerShell on the server.
+
+1. Install Docker Desktop (it sets up WSL 2 and asks for a restart), Git and Tailscale:
+   ```powershell
+   winget install Docker.DockerDesktop Git.Git Tailscale.Tailscale
+   ```
+   Open Docker Desktop once, then in **Settings > General** turn on
+   **Start Docker Desktop when you sign in to your computer**. Sign in to Tailscale
+   from its tray icon.
+2. Get the code:
+   ```powershell
+   git clone https://github.com/Logan-Dabney/budgeting-app C:\repos\budgeting-app
+   cd C:\repos\budgeting-app
+   ```
+3. Create `server\.env` (skip if you already have one). Docker makes the key, so
+   Node isn't needed on the server:
+   ```powershell
+   Copy-Item server\.env.example server\.env
+   docker run --rm node:22-slim node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   notepad server\.env
+   ```
+   Paste the printed key after `ENCRYPTION_KEY=`, set a long `APP_PASSCODE` (at least 12 characters; running that command again
+   prints a good one), add your
+   Plaid client ID and secret, and save. `HOST`, `PORT` and `DATABASE_PATH` in this
+   file are ignored inside the container; `compose.yaml` sets them.
+4. Build and start it:
+   ```powershell
+   docker compose up -d --build
+   ```
+   `docker compose ps` should show it `Up` and, after a minute, `(healthy)`.
+   It restarts by itself if it crashes and whenever Docker Desktop starts.
+5. Check it. This should print `200`:
+   ```powershell
+   (Invoke-WebRequest http://localhost:8787 -UseBasicParsing).StatusCode
+   ```
+6. Give it an HTTPS address for your phone. The container only listens on this
+   computer (`127.0.0.1:8787`); Tailscale forwards to it:
+   ```powershell
+   tailscale serve --bg 8787
+   tailscale serve status    # shows the address, e.g. https://nas.your-tailnet.ts.net
+   ```
+   If it asks you to enable HTTPS certificates, follow the link and run it again.
+   If something else on the server already uses port 443 (for example Nginx Proxy
+   Manager) and that page opens instead, serve the app on its own port and add
+   `:8443` to the address:
+   ```powershell
+   tailscale serve reset; tailscale serve --bg --https=8443 8787
+   ```
+   Install Tailscale on your iPhone with the same account, open that address in
+   Safari, and add it to your Home Screen (see below).
+
+**If it isn't working:** `docker compose ps` shows whether it's running, and
+`docker compose logs budget` shows why it stopped, for example a missing `.env` value.
+
+**After a reboot:** Docker Desktop starts when you sign in to Windows, and the
+container starts with it. If nobody signs in, it won't start. To have the server
+come back on its own after a power cut or Windows update, set Windows to sign in
+automatically (for example with Microsoft's free
+[Autologon](https://learn.microsoft.com/sysinternals/downloads/autologon) tool)
+and lock the screen.
+
+**Everyday commands** (from `C:\repos\budgeting-app`):
+
+```powershell
+docker compose logs -f budget                 # see what it's doing (Ctrl+C to stop watching)
+docker compose up -d                          # after changing server\.env (picks up the change)
+git pull; docker compose up -d --build        # update to a new version
+docker compose exec budget npm run demo       # try it with made-up data
+docker compose down                           # stop it (the data stays in the volume)
+```
+
+**Back up the database.** This is safe while it's running and writes a file to
+`C:\repos\budgeting-app\backups`. Keep backups away from `server\.env`, and copy
+them somewhere off the server:
+
+```powershell
+docker compose run --rm --no-deps -v "${PWD}\backups:/backups" budget node scripts/backup.js /backups/budget-$(Get-Date -Format yyyy-MM-dd).db
+```
+
+**Restore a backup, or move in a database from running without Docker**
+(for example `server\data\budget.db`). Use the same `ENCRYPTION_KEY` that
+database was made with:
+
+```powershell
+docker compose stop
+docker compose run --rm --no-deps -v "${PWD}\server\data:/restore" budget sh -c "rm -f /data/budget.db-wal /data/budget.db-shm && cp /restore/budget.db /data/budget.db"
+docker compose start
+```
+
+If you were running it before as a scheduled task, stop that first so both don't
+use port 8787: `Disable-ScheduledTask "Budget server"; Stop-ScheduledTask "Budget server"`.
+
+**`docker compose down -v` deletes the database volume.** Leave off `-v` unless you
+mean it and have a backup.
 
 ## Put it on your phone
 
-The server has to be reachable from your phone over HTTPS. The included
-`Dockerfile` and `fly.toml` deploy it to Fly.io (a few dollars a month for one
+The server has to be reachable from your phone over HTTPS. On your own server,
+use Docker and Tailscale as above. Or the included `Dockerfile` and `fly.toml`
+deploy it to Fly.io (a few dollars a month for one
 small machine plus a 1 GB volume; check fly.io pricing):
 
 ```sh
@@ -95,11 +197,30 @@ fly secrets set PLAID_CLIENT_ID=... PLAID_SECRET=... APP_PASSCODE=... ENCRYPTION
 fly deploy
 ```
 
-Then on your iPhone open the app's address in Safari, tap Share, then
-**Add to Home Screen**. It opens full screen with its own icon.
+### Add it to your Home Screen
+
+On your iPhone open the app's address in Safari, enter your passcode, tap Share,
+then **Add to Home Screen**. It opens full screen with its own icon. Turn on
+notifications from the app's Settings. Tailscale must be connected on the phone
+whenever you use the app.
 
 Keep `ENCRYPTION_KEY` safe: without it the saved Plaid connections can't be read
 and you'd have to link your accounts again.
+
+## Security
+
+- The server listens on `127.0.0.1` only (set `HOST` to change that). In Docker it listens inside the
+  container, and `compose.yaml` publishes it on the host's `127.0.0.1` only. Reach it from your phone through
+  `tailscale serve`, which adds HTTPS and keeps it inside your tailnet. Don't use Tailscale Funnel,
+  which would put it on the public internet.
+- `APP_PASSCODE` must be at least 12 characters. After 5 wrong passcodes the server refuses every
+  request for a minute, doubling with each further miss up to an hour. Restarting the server clears it.
+- Plaid access tokens are encrypted with `ENCRYPTION_KEY`. Transactions and balances in the SQLite
+  database are not, so turn on BitLocker (or similar) for the drive that holds `server/data`
+  (or Docker Desktop's disk image, normally on `C:`), and
+  keep backups of the database apart from `server/.env`.
+- The app only asks Plaid for read-only products (transactions and investments). It can't move money.
+- If you lose your phone, change `APP_PASSCODE` and restart the server; the phone's saved passcode stops working.
 
 ## Development
 

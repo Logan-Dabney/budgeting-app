@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { MIN_PASSCODE_LENGTH } from './security.js';
 
 function required(name) {
   const value = process.env[name];
@@ -15,13 +16,20 @@ export function loadConfig() {
   if (encryptionKey.length !== 32) {
     throw new Error('ENCRYPTION_KEY must be 32 bytes, base64 encoded. Generate one with: npm run gen-key');
   }
+  const appPasscode = required('APP_PASSCODE');
+  if (appPasscode.length < MIN_PASSCODE_LENGTH) {
+    throw new Error(`APP_PASSCODE must be at least ${MIN_PASSCODE_LENGTH} characters. A long random one is best: npm run gen-key makes one.`);
+  }
   return {
+    // Only this computer can reach the server unless HOST says otherwise.
+    // tailscale serve forwards from the tailnet to 127.0.0.1, so this is enough.
+    host: process.env.HOST || '127.0.0.1',
     port: Number(process.env.PORT || 8787),
     plaidClientId: required('PLAID_CLIENT_ID'),
     plaidSecret: required('PLAID_SECRET'),
     plaidEnv,
     plaidRedirectUri: process.env.PLAID_REDIRECT_URI || undefined,
-    appPasscode: required('APP_PASSCODE'),
+    appPasscode,
     encryptionKey,
     databasePath: process.env.DATABASE_PATH || './data/budget.db',
     autoSyncHours: Number(process.env.AUTO_SYNC_HOURS || 6),
@@ -36,6 +44,6 @@ export function loadConfig() {
     // "Ask your budget" is off unless this is set.
     anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
     anthropicModel: process.env.ANTHROPIC_MODEL || '',
-    vapidSubject:process.env.VAPID_SUBJECT || 'mailto:budget-app@example.com',
+    vapidSubject: process.env.VAPID_SUBJECT || 'mailto:budget-app@example.com',
   };
 }

@@ -147,7 +147,11 @@ test('Face ID: a challenge works once, and a made-up token does nothing', async 
   assert.notEqual(replay.status, 200);
   assert.equal(replay.body.token, undefined);
 
-  assert.equal((await call('GET', '/api/accounts', null, { token: 's_not-a-real-session' })).status, 401);
+  // Ended sessions don't count as wrong passcodes, so they can't trigger the lockout.
+  for (let i = 0; i < 8; i++) {
+    assert.equal((await call('GET', '/api/accounts', null, { token: 's_not-a-real-session' })).status, 401);
+  }
+  assert.equal((await call('GET', '/api/accounts')).status, 200);
 });
 
 test('Face ID: refuses a key that was never set up, another site, and no Face ID check', async (t) => {

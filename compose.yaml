@@ -1,0 +1,31 @@
+# Run with: docker compose up -d --build
+# Secrets come from server/.env, which is never committed or copied into the image.
+services:
+  budget:
+    build: .
+    image: budgeting-app:latest
+    container_name: budgeting-app
+    restart: unless-stopped
+    env_file:
+      - path: server/.env
+        required: true
+    environment:
+      # These win over server/.env so the container always uses its own paths.
+      HOST: 0.0.0.0
+      PORT: "8787"
+      DATABASE_PATH: /data/budget.db
+    ports:
+      # Only this computer can reach it. tailscale serve (on the host) adds HTTPS
+      # for your phone. Change to "8787:8787" only if something else adds HTTPS.
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - budget-data:/data
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  budget-data:
+    name: budget-data

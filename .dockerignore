@@ -1,6 +1,14 @@
 **/node_modules
 **/dist
 **/.env
+**/.env.*
+!**/.env.example
 **/data
+**/*.db
+**/*.db-*
 .git
+.github
 *.bundle
+screenshots
+compose.yaml
+fly.toml
