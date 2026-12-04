@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, fmt } from './api.js';
 import { ErrorNote, CategoryIcon } from './components.jsx';
 import { TAX_TAG_OPTIONS } from './screens/Taxes.jsx';
+import { FundSelect } from './funds.jsx';
 
 const toCents = (s) => Math.round(Number(s || 0) * 100);
 const fromCents = (c) => (c / 100).toFixed(2);
@@ -22,7 +23,7 @@ export function SplitParts({ txn }) {
           <CategoryIcon name={s.category} small />
           <div className="txn-main">
             <span className="txn-name">{s.category || 'Uncategorized'}</span>
-            {s.note && <span className="txn-meta muted">{s.note}</span>}
+            {(s.note || s.fund) && <span className="txn-meta muted">{[s.note, s.fund && `🪣 ${s.fund}`].filter(Boolean).join(' · ')}</span>}
           </div>
           <span className={sign < 0 ? 'amount pos' : 'amount'}>{sign < 0 ? `+${fmt(-s.amount)}` : fmt(s.amount)}</span>
         </li>
@@ -35,14 +36,14 @@ export function SplitParts({ txn }) {
  * Split one charge across categories. Amounts are typed as positive numbers
  * and sent with the charge's sign (so refunds split the same way).
  */
-export function SplitEditor({ txn, categories, onCancel, onSaved }) {
+export function SplitEditor({ txn, categories, funds, onCancel, onSaved }) {
   const sign = txn.amount < 0 ? -1 : 1;
   const totalCents = Math.abs(toCents(txn.amount));
   const [parts, setParts] = useState(() => (txn.splits?.length
-    ? txn.splits.map((s) => ({ category_id: s.category_id ?? '', amount: fromCents(Math.abs(toCents(s.amount))), note: s.note ?? '', tax_tag: s.tax_tag ?? '' }))
+    ? txn.splits.map((s) => ({ category_id: s.category_id ?? '', amount: fromCents(Math.abs(toCents(s.amount))), note: s.note ?? '', tax_tag: s.tax_tag ?? '', fund_id: s.fund_id ?? '' }))
     : [
-      { category_id: txn.category_id ?? '', amount: fromCents(totalCents), note: '', tax_tag: '' },
-      { category_id: '', amount: '', note: '', tax_tag: '' },
+      { category_id: txn.category_id ?? '', amount: fromCents(totalCents), note: '', tax_tag: '', fund_id: txn.fund_id ?? '' },
+      { category_id: '', amount: '', note: '', tax_tag: '', fund_id: '' },
     ]));
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -61,7 +62,7 @@ export function SplitEditor({ txn, categories, onCancel, onSaved }) {
     }
     return next;
   });
-  const add = () => setParts((ps) => [...ps, { category_id: '', amount: left > 0 && firstTouched ? fromCents(left) : '', note: '', tax_tag: '' }]);
+  const add = () => setParts((ps) => [...ps, { category_id: '', amount: left > 0 && firstTouched ? fromCents(left) : '', note: '', tax_tag: '', fund_id: '' }]);
   const remove = (i) => setParts((ps) => {
     const next = ps.filter((_, j) => j !== i);
     if (!firstTouched && next.length) {
@@ -89,12 +90,13 @@ export function SplitEditor({ txn, categories, onCancel, onSaved }) {
       amount: (sign * toCents(p.amount)) / 100,
       note: p.note.trim() || null,
       tax_tag: p.tax_tag || null,
+      fund_id: p.fund_id ? Number(p.fund_id) : null,
     })));
   };
 
   return (
     <form className="form split-editor" onSubmit={submit}>
-      <p className="muted small">Split {fmt(Math.abs(txn.amount))} across categories. Each part counts toward its own budget.</p>
+      <p className="muted small">Split {fmt(Math.abs(txn.amount))} across categories. Each part counts toward its own budget{funds?.funds.length ? ', or comes out of a sinking fund' : ''}.</p>
       {parts.map((p, i) => (
         <fieldset key={i} className="split-part">
           <legend className="sr-only">Part {i + 1}</legend>
@@ -121,6 +123,12 @@ export function SplitEditor({ txn, categories, onCancel, onSaved }) {
               {TAX_TAG_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
             </select>
           </div>
+          {funds?.funds.length > 0 && (
+            <div className="split-row extra">
+              <FundSelect plan={funds} value={p.fund_id} onChange={(v) => update(i, { fund_id: v })}
+                label={`Sinking fund for part ${i + 1}`} noneLabel="Fund: none" className="tag-select fund-select" />
+            </div>
+          )}
           {left > 0 && firstTouched && i === parts.length - 1 && (
             <button type="button" className="link small" onClick={() => fillRest(i)}>Put the {fmt(left / 100)} left here</button>
           )}

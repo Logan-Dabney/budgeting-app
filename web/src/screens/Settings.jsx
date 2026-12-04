@@ -4,6 +4,7 @@ import { api, fmt, fmt0, dayLabel, faceIdOnThisDevice, setFaceIdOnThisDevice } f
 import { useApi, Header, ErrorNote, Sheet, Section } from '../components.jsx';
 import { faceIdSupported, setUpFaceId } from '../faceid.js';
 import { FaceIdGlyph } from './Login.jsx';
+import { FundSelect } from '../funds.jsx';
 
 const KINDS = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
 
@@ -304,6 +305,15 @@ function FaceIdCard() {
 // Rules sort new transactions automatically: "if it mentions X, it's category Y".
 function RulesCard({ rules, categories }) {
   const suggestions = useApi(() => api('/rules/suggestions'), []);
+  const funds = useApi(() => api('/funds'), []);
+  const fundName = (id) => {
+    for (const f of funds.data?.funds ?? []) {
+      if (f.id === id) return f.name;
+      const g = f.groups.find((x) => x.id === id);
+      if (g) return `${f.name} › ${g.name}`;
+    }
+    return null;
+  };
   const [editing, setEditing] = useState(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(null);
@@ -349,7 +359,7 @@ function RulesCard({ rules, categories }) {
               <button className="acct as-button" onClick={() => setEditing(r)}>
                 <div>
                   <span>“{r.pattern}”{(r.min_amount != null || r.max_amount != null) && <span className="muted"> · {amountRange(r.min_amount, r.max_amount)}</span>}</span>
-                  <span className="muted small">→ {r.category} · {r.matches} transaction{r.matches === 1 ? '' : 's'}{r.starts_on ? ` · from ${dayLabel(r.starts_on)}` : ''}</span>
+                  <span className="muted small">→ {r.category}{r.fund_id && fundName(r.fund_id) ? ` · 🪣 ${fundName(r.fund_id)}` : ''} · {r.matches} transaction{r.matches === 1 ? '' : 's'}{r.starts_on ? ` · from ${dayLabel(r.starts_on)}` : ''}</span>
                 </div>
                 <span className="muted" aria-hidden="true">›</span>
               </button>
@@ -360,7 +370,7 @@ function RulesCard({ rules, categories }) {
       </Section>
 
       {editing && categories && (
-        <RuleSheet rule={editing} categories={categories} onClose={() => setEditing(null)}
+        <RuleSheet rule={editing} categories={categories} funds={funds.data} onClose={() => setEditing(null)}
           onSave={async (body) => {
             const res = await api(editing.id ? `/rules/${editing.id}` : '/rules', { method: editing.id ? 'PUT' : 'POST', body });
             await after(res, editing.id ? 'saved' : 'added');
@@ -382,12 +392,13 @@ function amountRange(min, max) {
   return '';
 }
 
-function RuleSheet({ rule, categories, onClose, onSave, onDelete }) {
+function RuleSheet({ rule, categories, funds, onClose, onSave, onDelete }) {
   const [pattern, setPattern] = useState(rule.pattern || '');
   const [categoryId, setCategoryId] = useState(rule.category_id || categories.find((c) => c.kind === 'expense')?.id);
   const [minAmount, setMinAmount] = useState(rule.min_amount ?? '');
   const [maxAmount, setMaxAmount] = useState(rule.max_amount ?? '');
   const [applyPast, setApplyPast] = useState(!rule.starts_on);
+  const [fundId, setFundId] = useState(rule.fund_id ? String(rule.fund_id) : '');
   const [includeByHand, setIncludeByHand] = useState(false);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
@@ -414,6 +425,7 @@ function RuleSheet({ rule, categories, onClose, onSave, onDelete }) {
         e.preventDefault();
         await onSave({
           pattern, category_id: Number(categoryId), min_amount: minAmount, max_amount: maxAmount,
+          fund_id: fundId ? Number(fundId) : null,
           apply_past: applyPast, include_by_hand: applyPast && includeByHand,
         });
       })}>
@@ -431,6 +443,12 @@ function RuleSheet({ rule, categories, onClose, onSave, onDelete }) {
         <select id="rule-cat" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value)}>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
+        {funds?.funds.length > 0 && (
+          <>
+            <label htmlFor="rule-fund">And pay it from</label>
+            <FundSelect id="rule-fund" plan={funds} value={fundId} onChange={setFundId} noneLabel="No sinking fund" />
+          </>
+        )}
         <label className="check">
           <input type="checkbox" checked={applyPast} onChange={(e) => setApplyPast(e.target.checked)} />
           Re-sort past transactions too

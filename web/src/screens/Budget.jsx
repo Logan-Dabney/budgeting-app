@@ -2,14 +2,16 @@ import { useEffect, useState } from 'react';
 import { api, fmt, fmt0, thisMonth } from '../api.js';
 import { useApi, Header, MonthPicker, ErrorNote, Bar, Sheet, CategoryIcon } from '../components.jsx';
 import { AlertsBell } from '../alerts.jsx';
+import { FundsCard } from '../funds.jsx';
 
 export default function Budget({ navigate }) {
   const [month, setMonth] = useState(thisMonth());
   const { data, error, reload } = useApi(() => api(`/summary?month=${month}`), [month]);
   const [editing, setEditing] = useState(null);
 
-  const expenses = data?.categories.filter((c) => c.kind === 'expense' && (c.budget > 0 || c.spent !== 0)) ?? [];
-  const unbudgeted = data?.categories.filter((c) => c.kind === 'expense' && c.budget === 0 && c.spent === 0) ?? [];
+  const shown = (c) => c.budget > 0 || c.spent !== 0 || c.from_funds;
+  const expenses = data?.categories.filter((c) => c.kind === 'expense' && shown(c)) ?? [];
+  const unbudgeted = data?.categories.filter((c) => c.kind === 'expense' && !shown(c)) ?? [];
 
   return (
     <>
@@ -54,7 +56,10 @@ export default function Budget({ navigate }) {
                         </span>
                       </div>
                       <Bar value={c.spent} max={c.budget} over={c.remaining < 0} />
-                      <div className="cat-sub muted">{fmt(c.spent)}{c.budget > 0 ? ` of ${fmt0(c.budget)}` : ', no budget set'}</div>
+                      <div className="cat-sub muted">
+                        {fmt(c.spent)}{c.budget > 0 ? ` of ${fmt0(c.budget)}` : ', no budget set'}
+                        {c.from_funds ? ` · ${fmt0(c.from_funds)} from funds` : ''}
+                      </div>
                     </div>
                   </button>
                 </li>
@@ -71,7 +76,11 @@ export default function Budget({ navigate }) {
                 </ul>
               </details>
             )}
+            {data.from_funds > 0 && (
+              <p className="muted small">{fmt0(data.from_funds)} was paid from sinking funds, so it doesn't count against these budgets.</p>
+            )}
           </section>
+          <FundsCard />
         </>
       )}
       {editing && (

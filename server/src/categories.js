@@ -1,5 +1,6 @@
 // Turning Plaid's categories into a short list of budget categories, with the
 // user's own rules and fixes taking priority.
+import { assignFunds } from './funds.js';
 
 export const DEFAULT_CATEGORIES = [
   { name: 'Income', kind: 'income' },
@@ -105,6 +106,8 @@ export function categorizeAll(db) {
       changed++;
     }
   }
+  // Rules can also say which sinking fund pays for what they catch.
+  assignFunds(db);
   return changed;
 }
 
@@ -124,6 +127,7 @@ export function ruleFields(body, existing = {}, today = todayIso()) {
     min_amount: has('min_amount') ? num(body.min_amount) : existing.min_amount ?? null,
     max_amount: has('max_amount') ? num(body.max_amount) : existing.max_amount ?? null,
     starts_on: existing.starts_on ?? null,
+    fund_id: has('fund_id') ? (body.fund_id === '' || body.fund_id == null ? null : Number(body.fund_id)) : existing.fund_id ?? null,
   };
   if (has('apply_past')) {
     // Turning "past ones too" off starts the rule today (or keeps its old start day).
@@ -149,8 +153,8 @@ export function saveRule(db, pattern, categoryId, options = {}) {
   const f = typeof pattern === 'object' ? pattern : ruleFields({ pattern, category_id: categoryId, ...options });
   const old = sameRuleId(db, f);
   if (old) db.prepare('DELETE FROM rules WHERE id = ?').run(old);
-  const r = db.prepare('INSERT INTO rules (pattern, category_id, min_amount, max_amount, starts_on) VALUES (?, ?, ?, ?, ?)')
-    .run(f.pattern, f.category_id, f.min_amount, f.max_amount, f.starts_on);
+  const r = db.prepare('INSERT INTO rules (pattern, category_id, min_amount, max_amount, starts_on, fund_id) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(f.pattern, f.category_id, f.min_amount, f.max_amount, f.starts_on, f.fund_id ?? null);
   return Number(r.lastInsertRowid);
 }
 
@@ -159,8 +163,8 @@ export function saveRule(db, pattern, categoryId, options = {}) {
 export function updateRule(db, id, f) {
   const clash = sameRuleId(db, f, id);
   if (clash) db.prepare('DELETE FROM rules WHERE id = ?').run(clash);
-  db.prepare('UPDATE rules SET pattern = ?, category_id = ?, min_amount = ?, max_amount = ?, starts_on = ? WHERE id = ?')
-    .run(f.pattern, f.category_id, f.min_amount, f.max_amount, f.starts_on, id);
+  db.prepare('UPDATE rules SET pattern = ?, category_id = ?, min_amount = ?, max_amount = ?, starts_on = ?, fund_id = ? WHERE id = ?')
+    .run(f.pattern, f.category_id, f.min_amount, f.max_amount, f.starts_on, f.fund_id ?? null, id);
 }
 
 // "Also change ones I picked by hand": hand them back to the rules, but only

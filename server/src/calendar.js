@@ -5,6 +5,7 @@ import { addDays, addMonths, daysBetween } from './dates.js';
 import { loadRecurring, occurrencesBetween } from './recurring.js';
 import { cashAccounts, everydaySpendPerDay } from './forecast.js';
 import { getSettings } from './budget.js';
+import { fundDueDates } from './funds.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const lastDay = (month) => {
@@ -141,8 +142,19 @@ export function billCalendar(db, today, month, { recurring } = {}) {
     low = findLowBalance(shown, threshold);
   }
 
+  // Sinking fund due dates: a reminder of what's coming and how much is saved.
+  // They don't change the projected balance (the money is already set aside).
+  for (const { date, fund } of fundDueDates(db, from, to, today)) {
+    days.get(date)?.items.push({
+      key: `fund-${fund.id}`, name: fund.label, category: 'Sinking fund', type: 'fund',
+      amount: fund.target_amount, status: date < today ? 'past' : 'upcoming',
+      saved: date === fund.next_due ? fund.balance : null, emoji: fund.emoji || '🪣',
+    });
+  }
+
   const list = [...days.values()];
-  for (const d of list) d.items.sort((a, b) => (a.type === b.type ? b.amount - a.amount : a.type === 'bill' ? -1 : 1));
+  const order = { bill: 0, fund: 1, income: 2 };
+  for (const d of list) d.items.sort((a, b) => (a.type === b.type ? b.amount - a.amount : order[a.type] - order[b.type]));
   const sum = (pred) => round2(list.flatMap((d) => d.items).filter(pred).reduce((s, x) => s + x.amount, 0));
   return {
     month,
@@ -158,6 +170,7 @@ export function billCalendar(db, today, month, { recurring } = {}) {
       bills_paid: sum((x) => x.type === 'bill' && x.status !== 'upcoming' && x.status !== 'late'),
       bills_due: sum((x) => x.type === 'bill' && (x.status === 'upcoming' || x.status === 'late')),
       income: sum((x) => x.type === 'income'),
+      funds_due: sum((x) => x.type === 'fund'),
     },
     end_balance: projection && to <= maxDate ? projection.days[projection.days.length - 1].balance : null,
     low,
