@@ -234,6 +234,9 @@ function ManualSheet({ account, kinds, propertyTypes = [], autoAvailable, mortga
   // New homes start with automatic updates on when the server has a RentCast key.
   const [auto, setAuto] = useState(account.account_id ? Boolean(account.auto_update) : Boolean(autoAvailable));
   const [mortgageId, setMortgageId] = useState(account.mortgage_account_id || '');
+  const [beds, setBeds] = useState(account.bedrooms ?? '');
+  const [baths, setBaths] = useState(account.bathrooms ?? '');
+  const [sqft, setSqft] = useState(account.square_footage ?? '');
   const [error, setError] = useState(null);
   const debt = kinds.find((k) => k.id === kind)?.debt;
   const home = kind === 'property';
@@ -246,7 +249,8 @@ function ManualSheet({ account, kinds, propertyTypes = [], autoAvailable, mortga
       name, kind, balance: Number(balance) || 0, note,
       ...(debt ? { interest_rate: rate, min_payment: min } : {}),
       ...(kind === 'mortgage' ? { escrow_monthly: escrow, payment_match: match } : {}),
-      ...(home ? { address, property_type: propertyType, auto_update: auto && Boolean(address.trim()), mortgage_account_id: mortgageId } : {}),
+      ...(home ? { address, property_type: propertyType, auto_update: auto && Boolean(address.trim()), mortgage_account_id: mortgageId,
+        bedrooms: beds, bathrooms: baths, square_footage: sqft } : {}),
     };
     try {
       await api(account.account_id ? `/manual-accounts/${encodeURIComponent(account.account_id)}` : '/manual-accounts',
@@ -283,6 +287,23 @@ function ManualSheet({ account, kinds, propertyTypes = [], autoAvailable, mortga
             <select id="m-ptype" value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
               {propertyTypes.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
+            {autoAvailable && (
+              <>
+                <div className="field-row">
+                  <div>
+                    <label htmlFor="m-beds">Bedrooms</label>
+                    <input id="m-beds" inputMode="decimal" value={beds} onChange={(e) => setBeds(e.target.value.replace(/[^0-9.]/g, ''))} />
+                  </div>
+                  <div>
+                    <label htmlFor="m-baths">Bathrooms</label>
+                    <input id="m-baths" inputMode="decimal" value={baths} onChange={(e) => setBaths(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 2.5" />
+                  </div>
+                </div>
+                <label htmlFor="m-sqft">Square feet</label>
+                <input id="m-sqft" inputMode="numeric" value={sqft} onChange={(e) => setSqft(e.target.value.replace(/[^0-9]/g, ''))} placeholder="Finished living space" />
+                <p className="muted small">Optional. Public records can be out of date (a finished basement or an addition), so these make the estimate closer. Changing them gets a new estimate, which counts toward this month's lookups.</p>
+              </>
+            )}
             {autoAvailable ? (
               <label className="check">
                 <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />

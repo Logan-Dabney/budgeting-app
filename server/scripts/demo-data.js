@@ -97,6 +97,9 @@ transaction(db, () => {
   db.prepare(`INSERT INTO home_values (account_id, address, property_type, auto_update, estimate_low, estimate_high,
       estimated_at, last_attempt_at) VALUES ('demo-home', '123 Main St, Denver, CO 80202', 'Single Family', 1, 389000, 447000, ?, ?)`)
     .run(addDays(today, -12), addDays(today, -12));
+  db.prepare(`UPDATE home_values SET bedrooms = 4, bathrooms = 2.5, square_footage = 2400, comparables = 15,
+    rentcast_facts = ? WHERE account_id = 'demo-home'`).run(JSON.stringify({ bedrooms: 3, bathrooms: 2, square_footage: 1650,
+    year_built: 1998, lot_size: 6500, property_type: 'Single Family', last_sale_price: 380000, last_sale_date: '2019-05-02' }));
   acct.run('demo-invest', 'demo-brokerage', 'Individual Investing', '0042', 'investment', 'brokerage', 6420.9, null);
   const hold = db.prepare(`INSERT INTO holdings (account_id, security_id, ticker, name, security_type, quantity,
     institution_price, institution_value, cost_basis) VALUES ('demo-invest', ?, ?, ?, ?, ?, ?, ?, ?)`);

@@ -80,6 +80,13 @@ function validate(body, existing) {
     out.propertyType = body.property_type || null;
   }
   if (body.auto_update !== undefined) out.autoUpdate = Boolean(body.auto_update);
+  const limits = { bedrooms: 50, bathrooms: 50, square_footage: 100000 };
+  for (const [key, max] of Object.entries(limits)) {
+    if (body[key] === undefined) continue;
+    const v = numOrNull(body[key]);
+    if (v !== null && (!Number.isFinite(v) || v < 0 || v > max)) throw Object.assign(new Error(`${key.replace('_', ' ')} doesn't look right`), { status: 400 });
+    (out.details ??= {})[key] = v;
+  }
   if (body.mortgage_account_id !== undefined) out.mortgageAccountId = body.mortgage_account_id || null;
   if (out.autoUpdate && !(out.address ?? existing?.address)) {
     throw Object.assign(new Error('Add the address so the value can update itself'), { status: 400 });
@@ -88,7 +95,7 @@ function validate(body, existing) {
 }
 
 const SELECT_MANUAL = `SELECT a.*, m.escrow_monthly, m.payment_match, m.anchor_date AS balance_as_of,
-    h.address, h.property_type, h.auto_update, h.mortgage_account_id, h.estimated_at, h.last_error AS value_error
+    h.address, h.property_type, h.bedrooms, h.bathrooms, h.square_footage, h.auto_update, h.mortgage_account_id, h.estimated_at, h.last_error AS value_error
   FROM accounts a LEFT JOIN mortgage_details m USING (account_id) LEFT JOIN home_values h USING (account_id)`;
 
 export function listManualAccounts(db) {
@@ -120,7 +127,7 @@ function afterHomeSave(db, id, kindKey, v) {
     return;
   }
   saveHomeDetails(db, id, {
-    address: v.address, propertyType: v.propertyType, autoUpdate: v.autoUpdate, mortgageAccountId: v.mortgageAccountId,
+    address: v.address, propertyType: v.propertyType, autoUpdate: v.autoUpdate, mortgageAccountId: v.mortgageAccountId, details: v.details,
   });
 }
 
