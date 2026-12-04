@@ -3,7 +3,8 @@
 // Usage: npm run demo   (then npm start). Remove with: npm run demo -- --clear
 import { loadConfig } from '../src/config.js';
 import { openDatabase, transaction } from '../src/db.js';
-import { categorizeAll, saveRule } from '../src/categories.js';
+import { categorizeAll, saveRule, ruleFields } from '../src/categories.js';
+import { createFund, setTransactionFund } from '../src/funds.js';
 import { encrypt } from '../src/crypto.js';
 import { localToday, addDays, daysBetween } from '../src/dates.js';
 import { recordNetWorth } from '../src/networth.js';
@@ -187,6 +188,21 @@ transaction(db, () => {
     db.prepare("INSERT INTO goals (name, target_amount, saved_amount, target_date) VALUES ('Japan trip', 4000, 800, ?)").run(d);
   }
   db.prepare("UPDATE goals SET saved_amount = 2500 WHERE is_emergency_fund = 1 AND saved_amount = 0").run();
+  // Sinking funds: a car (with groups), insurance every 6 months, and Christmas.
+  if (!db.prepare('SELECT 1 FROM funds').get()) {
+    const car = createFund(db, { name: 'Car', emoji: '🚗' });
+    createFund(db, { name: 'Registration', parent_id: car, target_amount: 180, due_date: day(ym(4), 15), repeat_months: 12, starting_balance: 90 });
+    const maint = createFund(db, { name: 'Maintenance', parent_id: car, target_amount: 600, monthly_amount: 50, starting_balance: 260 });
+    createFund(db, { name: 'Insurance', emoji: '🛡️', target_amount: 1200, due_date: day(ym(5), 1), repeat_months: 6, starting_balance: 480 });
+    const xmas = createFund(db, { name: 'Christmas', emoji: '🎄', target_amount: 800, due_date: day(ym(0), 20), repeat_months: 12, starting_balance: 700 });
+    // An oil change caught by a rule, and a gift paid from Christmas by hand.
+    const transport = db.prepare("SELECT id FROM categories WHERE name = 'Transportation'").get();
+    add(addDays(today, -40), 'JIFFY LUBE #2211', 'Jiffy Lube', 89.99, 'TRANSPORTATION', 'TRANSPORTATION_AUTOMOTIVE');
+    add(addDays(today, -95), 'JIFFY LUBE #2211', 'Jiffy Lube', 84.5, 'TRANSPORTATION', 'TRANSPORTATION_AUTOMOTIVE');
+    if (transport) saveRule(db, ruleFields({ pattern: 'Jiffy Lube', category_id: transport.id, fund_id: maint }));
+    add(addDays(today, -2), 'LEGO STORE', 'LEGO', 129.99, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_OTHER_GENERAL_MERCHANDISE', 'demo-credit');
+    setTransactionFund(db, `demo-${n}`, xmas);
+  }
   // An auto-rule, and two Target runs moved to Groceries by hand (so a rule gets suggested).
   const ent = db.prepare("SELECT id FROM categories WHERE name = 'Entertainment'").get();
   if (ent) saveRule(db, 'Amazon Prime', ent.id);

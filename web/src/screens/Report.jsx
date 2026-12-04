@@ -5,7 +5,7 @@ import { useApi, Header, MonthPicker, ErrorNote, Empty, Bar, CategoryIcon } from
 const signed = (n) => `${n < 0 ? '−' : '+'}${fmt0(Math.abs(n))}`;
 const tone = (n) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
 const NOTE_ICON = { over: '!', up: '↑', down: '↓', price: '$' };
-const TYPE_LABEL = { raise_budget: 'Raise', goal: 'Goal', debt: 'Debt', invest: 'Invest', savings: 'Save' };
+const TYPE_LABEL = { raise_budget: 'Raise', goal: 'Goal', debt: 'Debt', invest: 'Invest', savings: 'Save', fund: 'Fund' };
 
 // A look back at one finished month. The 1st-of-the-month notification opens this.
 export default function Report({ params, navigate }) {

@@ -41,6 +41,10 @@ import {
   addReceipt, getReceipt, deleteReceipt, listReceipts, MAX_RECEIPT_BYTES, RECEIPT_TYPES,
 } from './receipts.js';
 import { getSplits, splitsFor, saveSplits, setSplitTaxTag } from './splits.js';
+import {
+  fundPlan, createFund, updateFund, deleteFund, addContribution, deleteContribution, fundActivity,
+  setTransactionFund, fundLabels, checkFundId,
+} from './funds.js';
 
 const LINK_PRODUCTS = {
   // Liabilities is optional: banks that hold your mortgage, card or student
@@ -321,9 +325,12 @@ export function createApp({
       ORDER BY t.date DESC, t.transaction_id LIMIT ?`;
     const rows = db.prepare(sql).all(...params, limit);
     const splits = splitsFor(db, rows.map((t) => t.transaction_id));
+    const funds = fundLabels(db);
+    const fundOf = (id) => (id ? funds.get(id)?.label ?? null : null);
     res.json(rows.map((t) => {
       const { tag, source } = effectiveTaxTag(t);
-      const parts = splits.get(t.transaction_id) ?? [];
+      const parts = (splits.get(t.transaction_id) ?? []).map((p) => ({ ...p, fund: fundOf(p.fund_id) }));
+      t.fund = fundOf(t.fund_id);
       const out = { ...t, tax_tag: tag, tax_tag_source: source, tax_tag_set: t.tax_tag ?? null, splits: parts };
       // How much of it counts toward the category you filtered by.
       if (categoryId && parts.length) {
@@ -397,6 +404,7 @@ export function createApp({
     if (!f.pattern || !f.category_id) return 'pattern and category_id are required';
     if (!db.prepare('SELECT 1 FROM categories WHERE id = ?').get(f.category_id)) return 'Unknown category';
     if (f.min_amount != null && f.max_amount != null && f.min_amount > f.max_amount) return 'The smallest amount is bigger than the largest';
+    if (f.fund_id != null && !db.prepare('SELECT 1 FROM funds WHERE id = ?').get(f.fund_id)) return 'Unknown fund';
     return null;
   };
 
@@ -482,6 +490,33 @@ export function createApp({
     const splits = saveSplits(db, req.params.id, req.body?.splits);
     res.json({ transaction_id: req.params.id, splits });
   }));
+  // Which sinking fund paid for this. fund_id: a fund or group, null = none,
+  // 'auto' = let auto-rules decide. remember: true also makes the merchant's
+  // rule (or a new one) send future ones to the same fund.
+  app.put('/api/transactions/:id/fund', wrap(async (req, res) => {
+    const txn = db.prepare('SELECT * FROM transactions WHERE transaction_id = ?').get(req.params.id);
+    if (!txn) return res.status(404).json({ error: 'Not found' });
+    const fundId = req.body?.fund_id === 'auto' ? 'auto' : checkFundId(db, req.body?.fund_id);
+    const out = setTransactionFund(db, txn.transaction_id, fundId);
+    let rule = null;
+    const pattern = rulePatternFor(txn);
+    if (req.body?.remember && fundId != null && fundId !== 'auto' && pattern) {
+      // Reuse the merchant's plain rule if there is one, so its category and start day stay.
+      const existing = db.prepare(`SELECT * FROM rules WHERE lower(pattern) = lower(?) AND min_amount IS NULL AND max_amount IS NULL`).get(pattern);
+      let id;
+      if (existing) {
+        db.prepare('UPDATE rules SET fund_id = ? WHERE id = ?').run(fundId, existing.id);
+        id = existing.id;
+      } else {
+        id = saveRule(db, ruleFields({ pattern, category_id: txn.category_id, fund_id: fundId, apply_past: req.body.apply_past !== false }, {}, today()));
+      }
+      const before = db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?').get(fundId).n;
+      categorizeAll(db);
+      rule = { id, pattern, moved: db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?').get(fundId).n - before };
+    }
+    res.json({ transaction_id: txn.transaction_id, ...out, fund: out.fund_id ? fundLabels(db).get(out.fund_id)?.label : null, rule });
+  }));
+
   app.put('/api/transactions/:id/splits/:splitId/tax', wrap(async (req, res) => {
     setSplitTaxTag(db, req.params.id, req.params.splitId, req.body?.tag ?? null);
     res.json({ ok: true });
@@ -538,7 +573,7 @@ export function createApp({
   }));
 
   app.get('/api/months/:month/suggestions', wrap(async (req, res) => {
-    res.json(suggestAllocations(db, monthParam(req)));
+    res.json(suggestAllocations(db, monthParam(req), { today: today() }));
   }));
 
   app.post('/api/months/:month/apply', wrap(async (req, res) => {
@@ -598,6 +633,37 @@ export function createApp({
     if (goal?.is_emergency_fund) return res.status(400).json({ error: 'The emergency fund cannot be deleted' });
     db.prepare('DELETE FROM goals WHERE id = ?').run(Number(req.params.id));
     res.json({ deleted: Number(req.params.id) });
+  }));
+
+  // ---- Sinking funds ------------------------------------------------------------
+
+  app.get('/api/funds', (req, res) => res.json(fundPlan(db, today())));
+
+  app.post('/api/funds', wrap(async (req, res) => {
+    const id = createFund(db, req.body || {});
+    res.status(201).json({ id, ...fundPlan(db, today()) });
+  }));
+
+  app.put('/api/funds/:id', wrap(async (req, res) => {
+    updateFund(db, req.params.id, req.body || {});
+    res.json(fundPlan(db, today()));
+  }));
+
+  app.delete('/api/funds/:id', wrap(async (req, res) => {
+    res.json({ deleted: deleteFund(db, req.params.id) });
+  }));
+
+  app.get('/api/funds/:id/activity', wrap(async (req, res) => res.json(fundActivity(db, req.params.id))));
+
+  // Put money in (amount > 0) or take it out (amount < 0) by hand.
+  app.post('/api/funds/:id/contributions', wrap(async (req, res) => {
+    const id = addContribution(db, req.params.id, req.body || {}, today());
+    res.status(201).json({ id, ...fundPlan(db, today()) });
+  }));
+
+  app.delete('/api/fund-contributions/:id', wrap(async (req, res) => {
+    deleteContribution(db, req.params.id);
+    res.json(fundPlan(db, today()));
   }));
 
   // ---- Insights ---------------------------------------------------------------
