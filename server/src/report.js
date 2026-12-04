@@ -5,6 +5,7 @@ import { monthSummary, shiftMonth, monthBounds, suggestAllocations, getSettings 
 import { spendingTrends } from './trends.js';
 import { loadRecurring } from './recurring.js';
 import { homeSummary } from './homevalue.js';
+import { wholeTransactions } from './splits.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
@@ -87,13 +88,14 @@ export function monthlyReport(db, month) {
   const { bills } = loadRecurring(db, to);
   const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
   const expenses = db.prepare(`
-    SELECT t.transaction_id, t.date, t.name, t.merchant_name, t.amount, c.name AS category
-    FROM transactions t JOIN categories c ON c.id = t.category_id
+    SELECT t.transaction_id, t.split_id, t.date, t.name, t.merchant_name, t.amount, c.name AS category
+    FROM transaction_lines t JOIN categories c ON c.id = t.category_id
     WHERE c.kind = 'expense' AND t.date BETWEEN ? AND ?`).all(from, to);
   const billsTotal = round2(expenses.filter((t) => billTxnIds.has(t.transaction_id)).reduce((s, t) => s + t.amount, 0));
 
+  const purchases = wholeTransactions(expenses);
   const byMerchant = new Map();
-  for (const t of expenses) {
+  for (const t of purchases) {
     const name = t.merchant_name || t.name;
     const m = byMerchant.get(name) ?? { name, amount: 0, count: 0 };
     m.amount += t.amount;
@@ -102,7 +104,7 @@ export function monthlyReport(db, month) {
   }
   const topMerchants = [...byMerchant.values()].sort((a, b) => b.amount - a.amount).slice(0, 5)
     .map((m) => ({ ...m, amount: round2(m.amount) }));
-  const biggest = expenses.filter((t) => !billTxnIds.has(t.transaction_id))
+  const biggest = purchases.filter((t) => !billTxnIds.has(t.transaction_id))
     .sort((a, b) => b.amount - a.amount).slice(0, 3)
     .map((t) => ({ name: t.merchant_name || t.name, amount: t.amount, date: t.date, category: t.category }));
 

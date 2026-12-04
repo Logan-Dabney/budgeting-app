@@ -69,7 +69,7 @@ export function monthSummary(db, month) {
   const categories = db.prepare(`
     SELECT c.id, c.name, c.kind, c.sort_order,
       COALESCE(mb.amount, c.monthly_budget) AS budget,
-      COALESCE((SELECT SUM(t.amount) FROM transactions t
+      COALESCE((SELECT SUM(t.amount) FROM transaction_lines t
         WHERE t.category_id = c.id AND t.date BETWEEN ? AND ?), 0) AS net
     FROM categories c
     LEFT JOIN month_budgets mb ON mb.category_id = c.id AND mb.month = ?

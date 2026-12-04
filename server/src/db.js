@@ -246,6 +246,21 @@ CREATE TABLE IF NOT EXISTS receipts (
 );
 CREATE INDEX IF NOT EXISTS idx_receipts_txn ON receipts(transaction_id);
 
+-- One transaction split across several categories (a Target run that's part
+-- groceries, part household). The amounts add up to the transaction's amount
+-- and follow its sign. A transaction with splits counts toward each split's
+-- category instead of its own; see the transaction_lines view.
+CREATE TABLE IF NOT EXISTS transaction_splits (
+  id INTEGER PRIMARY KEY,
+  transaction_id TEXT NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE,
+  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+  amount REAL NOT NULL,
+  note TEXT,
+  tax_tag TEXT,                 -- like tax_tags.tag, for this part only; NULL = the transaction's tag
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_splits_txn ON transaction_splits(transaction_id);
+
 -- RentCast requests made each month ('YYYY-MM'), for the hard monthly cap.
 -- Your mortgage payoff plan: extra payments on top of the regular one.
 CREATE TABLE IF NOT EXISTS mortgage_plans (
@@ -269,6 +284,7 @@ export function openDatabase(path) {
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
   migrate(db);
+  createViews(db);
   seedDefaults(db);
   return db;
 }
@@ -304,6 +320,28 @@ function migrate(db) {
       if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
     }
   }
+}
+
+// Spending as it should be counted by category: one row per transaction, or
+// one row per split for a split transaction (amount and category from the
+// split). Budgets, trends, reports and the tax helper read this instead of
+// transactions. Rebuilt on every start so it picks up schema changes.
+const LINE_COLUMNS = ['transaction_id', 'account_id', 'date', 'authorized_date', 'name', 'merchant_name',
+  'iso_currency_code', 'pending', 'plaid_category_primary', 'plaid_category_detailed',
+  'plaid_category_confidence', 'updated_at'];
+
+function createViews(db) {
+  const cols = LINE_COLUMNS.map((c) => `t.${c}`).join(', ');
+  db.exec(`DROP VIEW IF EXISTS transaction_lines;
+    CREATE VIEW transaction_lines AS
+      SELECT ${cols}, t.amount, t.category_id, t.category_source,
+        NULL AS split_id, NULL AS split_note, NULL AS split_tax_tag, t.amount AS total_amount
+      FROM transactions t
+      WHERE NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)
+      UNION ALL
+      SELECT ${cols}, s.amount, s.category_id, 'split',
+        s.id, s.note, s.tax_tag, t.amount
+      FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.transaction_id;`);
 }
 
 export function transaction(db, fn) {

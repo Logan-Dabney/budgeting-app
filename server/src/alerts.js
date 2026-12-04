@@ -3,6 +3,7 @@
 import { addDays, weekStart } from './dates.js';
 import { monthSummary, getSettings } from './budget.js';
 import { loadRecurring, merchantKey } from './recurring.js';
+import { wholeTransactions } from './splits.js';
 import { projectBalance, findLowBalance } from './calendar.js';
 
 const money = (n) => `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -36,7 +37,7 @@ export function checkAlerts(db, today, { recurring } = {}) {
   // Categories near or over their budget this month. Categories that only hold
   // a fixed bill so far (rent on the 1st) aren't worth an alert.
   const summary = monthSummary(db, month);
-  const monthTxns = db.prepare('SELECT transaction_id, category_id FROM transactions WHERE date BETWEEN ? AND ?')
+  const monthTxns = db.prepare('SELECT transaction_id, category_id FROM transaction_lines WHERE date BETWEEN ? AND ?')
     .all(`${month}-01`, `${month}-31`);
   const daysLeft = daysInMonth(month) - Number(today.slice(8));
   const threshold = settings.budgetAlertPercent / 100;
@@ -121,12 +122,13 @@ const shortDate = (d) => {
 
 // ---- Weekly digest -----------------------------------------------------------
 
+
 export function weeklyDigest(db, today, { recurring } = {}) {
   const from = weekStart(today);
   const to = addDays(from, 6);
   const month = today.slice(0, 7);
   const expenseRows = (a, b) => db.prepare(`
-    SELECT t.*, c.name AS category FROM transactions t JOIN categories c ON c.id = t.category_id
+    SELECT t.*, c.name AS category FROM transaction_lines t JOIN categories c ON c.id = t.category_id
     WHERE c.kind = 'expense' AND t.date BETWEEN ? AND ?`).all(a, b);
 
   // Fixed bills (rent, subscriptions) are listed separately so they don't make
@@ -137,7 +139,7 @@ export function weeklyDigest(db, today, { recurring } = {}) {
 
   const weekAll = expenseRows(from, to);
   const week = everyday(weekAll);
-  const billsPaid = weekAll.filter((t) => billTxnIds.has(t.transaction_id));
+  const billsPaid = wholeTransactions(weekAll.filter((t) => billTxnIds.has(t.transaction_id)));
   const spent = week.reduce((s, t) => s + t.amount, 0);
 
   // Typical week: the median of the (up to) 8 weeks before this one, so a
@@ -161,7 +163,7 @@ export function weeklyDigest(db, today, { recurring } = {}) {
   const summary = monthSummary(db, month);
   const dayOfMonth = Number(today.slice(8));
   const monthShare = dayOfMonth / daysInMonth(month);
-  const monthTxns = db.prepare('SELECT transaction_id, category_id FROM transactions WHERE date BETWEEN ? AND ?')
+  const monthTxns = db.prepare('SELECT transaction_id, category_id FROM transaction_lines WHERE date BETWEEN ? AND ?')
     .all(`${month}-01`, `${month}-31`);
   const onlyBills = (catId) => monthTxns.filter((t) => t.category_id === catId).every((t) => billTxnIds.has(t.transaction_id));
   const aheadOfPace = summary.categories
@@ -169,7 +171,7 @@ export function weeklyDigest(db, today, { recurring } = {}) {
     .map((c) => ({ name: c.name, spent: c.spent, budget: c.budget, percent: Math.round((c.spent / c.budget) * 100) }));
 
   // Unusual: much bigger than you normally pay that merchant, or a big first-time charge.
-  const history = everyday(expenseRows(addDays(from, -180), addDays(from, -1)));
+  const history = wholeTransactions(everyday(expenseRows(addDays(from, -180), addDays(from, -1))));
   const typicalBy = new Map();
   for (const t of history) {
     const k = merchantKey(t);
@@ -177,7 +179,7 @@ export function weeklyDigest(db, today, { recurring } = {}) {
     typicalBy.get(k).push(t.amount);
   }
   const unusual = [];
-  for (const t of week) {
+  for (const t of wholeTransactions(week)) {
     const past = typicalBy.get(merchantKey(t));
     const med = past ? [...past].sort((a, b) => a - b)[Math.floor(past.length / 2)] : null;
     if (med && t.amount > Math.max(50, med * 2)) {
