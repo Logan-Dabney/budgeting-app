@@ -19,8 +19,10 @@ export async function afterSync({ db, config, notifier, now = () => new Date() }
 export async function scheduledTick({ db, config, notifier, now = () => new Date(), fetchImpl }) {
   const parts = localParts(config.timezone, now());
   if (config.rentcastApiKey) {
-    const homes = await refreshHomeValues(db, { apiKey: config.rentcastApiKey, today: parts.date, fetchImpl });
-    for (const h of homes) console.log(h.error ? `Home value for ${h.name} failed: ${h.error}` : `Home value for ${h.name}: ${h.value}`);
+    const homes = await refreshHomeValues(db, {
+      apiKey: config.rentcastApiKey, today: parts.date, fetchImpl, limit: config.rentcastMonthlyLimit,
+    });
+    for (const h of homes.filter((x) => !x.limited)) console.log(h.error ? `Home value for ${h.name} failed: ${h.error}` : `Home value for ${h.name}: ${h.value}`);
     if (homes.some((h) => !h.error)) recordNetWorth(db, parts.date);
   }
   if (!db.prepare('SELECT 1 FROM net_worth_snapshots WHERE date = ?').get(parts.date)) recordNetWorth(db, parts.date);

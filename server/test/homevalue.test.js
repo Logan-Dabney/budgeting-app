@@ -8,7 +8,7 @@ import { createApp } from '../src/app.js';
 import { scheduledTick } from '../src/jobs.js';
 import { currentNetWorth } from '../src/networth.js';
 import { createManualAccount } from '../src/manual.js';
-import { refreshHomeValues, homeSummary, fetchRentcastValue } from '../src/homevalue.js';
+import { refreshHomeValues, homeSummary, fetchRentcastValue, rentcastUsage, monthlyLimit } from '../src/homevalue.js';
 
 const TODAY = '2026-12-15';
 const ADDRESS = '123 Main St, Denver, CO 80202';
@@ -165,4 +165,43 @@ test('equity is the home value minus its mortgage', async () => {
     two = (await call('GET', '/api/homes')).body;
     assert.equal(two.homes.find((h) => h.name === 'Cabin').equity, 150000 - 312346);
   } finally { server.close(); }
+});
+
+test('never more than the monthly cap of RentCast requests, failures included, even across restarts', async () => {
+  const db = openDatabase(':memory:');
+  const rc = fakeRentcast(() => ({ status: 404, body: {} }));
+  const config = { ...baseConfig, rentcastApiKey: 'k', rentcastMonthlyLimit: 2 };
+  createManualAccount(db, { name: 'House', kind: 'property', balance: 450000, address: ADDRESS, auto_update: true }, TODAY);
+  createManualAccount(db, { name: 'Cabin', kind: 'property', balance: 200000, address: '9 Lake Rd, Frisco, CO 80443', auto_update: true }, TODAY);
+  const tick = (date) => scheduledTick({ db, config, now: () => new Date(`${date}T12:00:00Z`), fetchImpl: rc.fetchImpl });
+
+  for (const d of ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-20', '2026-12-31']) await tick(d);
+  assert.equal(rc.calls.length, 2, 'two homes failing daily still stop at 2');
+  const forced = await refreshHomeValues(db, { apiKey: 'k', today: '2026-12-31', force: true, fetchImpl: rc.fetchImpl, limit: 2 });
+  assert.ok(forced.every((r) => r.limited));
+  assert.equal(rc.calls.length, 2);
+
+  await tick('2027-01-01');
+  assert.equal(rc.calls.length, 4, 'a new month gets a new allowance');
+  assert.deepEqual(rentcastUsage(db, '2027-01-01', 2), { month: '2027-01', used: 2, limit: 2, left: 0 });
+});
+
+test('the refresh button stops at the cap, and the limit setting is clamped', async () => {
+  const { server, call, rentcast } = await start();
+  try {
+    const home = (await call('POST', '/api/manual-accounts', { name: 'House', kind: 'property', balance: 0, address: ADDRESS, auto_update: true })).body;
+    assert.equal((await call('POST', `/api/homes/${home.account_id}/refresh`)).status, 200);
+    const third = await call('POST', `/api/homes/${home.account_id}/refresh`);
+    assert.equal(third.status, 429);
+    assert.match(third.body.error, /used up/);
+    assert.equal(rentcast.calls.length, 2);
+    const { usage } = (await call('GET', '/api/homes')).body;
+    assert.equal(usage.left, 0);
+    // Account syncing and the rest of the app are unaffected.
+    assert.equal((await call('GET', '/api/accounts')).status, 200);
+  } finally { server.close(); }
+  assert.equal(monthlyLimit(undefined), 2);
+  assert.equal(monthlyLimit('0'), 0);
+  assert.equal(monthlyLimit('500'), 50);
+  assert.equal(monthlyLimit('abc'), 2);
 });

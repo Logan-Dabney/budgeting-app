@@ -225,6 +225,12 @@ CREATE TABLE IF NOT EXISTS home_values (
   last_attempt_at TEXT,           -- day of the last try, good or not
   last_error TEXT
 );
+
+-- RentCast requests made each month ('YYYY-MM'), for the hard monthly cap.
+CREATE TABLE IF NOT EXISTS rentcast_usage (
+  month TEXT PRIMARY KEY,
+  requests INTEGER NOT NULL DEFAULT 0
+);
 `;
 
 export function openDatabase(path) {

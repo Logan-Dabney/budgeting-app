@@ -56,6 +56,9 @@ web/      React app (Vite), installable to the home screen
     estimate about once a month (1 of the free plan's 50 requests) and counts it in net worth. Zillow and
     Redfin have no public API, so RentCast is the source. Without a key, or with automatic updates off,
     you type the value in (from an appraisal, say). Only the address is sent to RentCast.
+    The server never makes more than 2 RentCast requests a calendar month (failed ones count too), so
+    you stay inside the free plan. `RENTCAST_MONTHLY_LIMIT` changes it (at most 50). Once the month's
+    lookups are used up, the home keeps its last value until the 1st; account syncing isn't affected.
   - *Ask*: questions in plain English ("how much did I spend at Amazon this year?"). Claude looks up
     the answer in your data with read-only tools. Needs `ANTHROPIC_API_KEY` in `server/.env`
     (from console.anthropic.com); without it the tab says how to turn it on. Your question and the

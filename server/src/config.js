@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { MIN_PASSCODE_LENGTH } from './security.js';
+import { monthlyLimit } from './homevalue.js';
 
 function required(name) {
   const value = process.env[name];
@@ -46,6 +47,8 @@ export function loadConfig() {
     anthropicModel: process.env.ANTHROPIC_MODEL || '',
     // Home value estimates (free plan: 50 requests a month). Off unless set.
     rentcastApiKey: process.env.RENTCAST_API_KEY || '',
+    // Hard cap on RentCast requests per month (default 2, at most 50).
+    rentcastMonthlyLimit: monthlyLimit(process.env.RENTCAST_MONTHLY_LIMIT),
     vapidSubject: process.env.VAPID_SUBJECT || 'mailto:budget-app@example.com',
   };
 }
