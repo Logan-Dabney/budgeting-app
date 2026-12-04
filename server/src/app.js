@@ -34,6 +34,9 @@ import { taxSummary, saveTaxSettings, setTaxTag, effectiveTaxTag, taxCsv } from 
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { monthlyReport } from './report.js';
+import {
+  addReceipt, getReceipt, deleteReceipt, listReceipts, MAX_RECEIPT_BYTES, RECEIPT_TYPES,
+} from './receipts.js';
 
 const LINK_PRODUCTS = {
   // Liabilities is optional: banks that hold your mortgage, card or student
@@ -283,7 +286,8 @@ export function createApp({
     }
     const sql = `
       SELECT t.*, a.name AS account_name, a.type AS account_type, c.name AS category, c.kind AS category_kind,
-        x.tag AS tax_tag
+        x.tag AS tax_tag,
+        (SELECT COUNT(*) FROM receipts r WHERE r.transaction_id = t.transaction_id) AS receipt_count
       FROM transactions t JOIN accounts a USING (account_id)
       LEFT JOIN categories c ON c.id = t.category_id
       LEFT JOIN tax_tags x ON x.transaction_id = t.transaction_id
@@ -411,6 +415,36 @@ export function createApp({
       SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
       WHERE transaction_id = ?`).get(txn.transaction_id));
   }));
+
+  // ---- Receipt photos -------------------------------------------------------
+  // The app uploads the shrunk photo as the raw request body. Photos are only
+  // ever served to a signed-in app (the guard above covers every /api route),
+  // and never cached by the browser on disk.
+
+  app.get('/api/transactions/:id/receipts', (req, res) => res.json(listReceipts(db, req.params.id)));
+
+  app.post('/api/transactions/:id/receipts',
+    express.raw({ type: RECEIPT_TYPES, limit: MAX_RECEIPT_BYTES }),
+    wrap(async (req, res) => {
+      res.status(201).json(addReceipt(db, req.params.id, Buffer.isBuffer(req.body) ? req.body : null));
+    }));
+
+  app.get('/api/receipts/:id', (req, res) => {
+    const receipt = getReceipt(db, req.params.id);
+    if (!receipt) return res.status(404).json({ error: 'Not found' });
+    res.set({
+      'Content-Type': receipt.mime,
+      'Cache-Control': 'private, no-store',
+      'Content-Disposition': 'inline',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(Buffer.from(receipt.data));
+  });
+
+  app.delete('/api/receipts/:id', (req, res) => {
+    if (!deleteReceipt(db, req.params.id)) return res.status(404).json({ error: 'Not found' });
+    res.json({ removed: Number(req.params.id) });
+  });
 
   // ---- Budgets, goals and month-end ------------------------------------------
 
@@ -611,6 +645,12 @@ export function createApp({
   app.put('/api/settings', (req, res) => res.json(saveSettings(db, req.body || {})));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+  // Body errors (e.g. a photo over the size limit) come back as JSON too.
+  // eslint-disable-next-line no-unused-vars
+  app.use('/api', (err, req, res, next) => {
+    const status = err.status || err.statusCode || 500;
+    res.status(status).json({ error: status === 413 ? 'That photo is too large' : status < 500 ? 'Bad request' : 'Something went wrong' });
+  });
 
   // ---- The web app ------------------------------------------------------------
   // In production the built React app (web/dist) is served from here too, so

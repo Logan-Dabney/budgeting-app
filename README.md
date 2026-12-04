@@ -74,6 +74,11 @@ web/      React app (Vite), installable to the home screen
     the answer in your data with read-only tools. Needs `ANTHROPIC_API_KEY` in `server/.env`
     (from console.anthropic.com); without it the tab says how to turn it on. Your question and the
     data Claude looks up are sent to Anthropic's API to answer it, and each question costs a little API usage.
+- **Receipt photos**: open a transaction in Activity and tap "Take photo" or "Choose photo". The
+  phone shrinks each photo (about 200-500 KB) before uploading it. Photos are kept in the database,
+  so they're in the Docker volume and in every backup, and the server only shows them to the
+  unlocked app. A 📎 in Activity marks transactions that have one. When a pending charge posts,
+  its photos move to the posted transaction.
 - **Alerts and notifications**: when a category passes 90% of its budget, a charge over $200 posts,
   or a bill goes up, plus a summary every Sunday at 6 PM. They appear under the bell, and as phone
   notifications once you turn them on in Settings. On iPhone this needs iOS 16.4+ and the app added
