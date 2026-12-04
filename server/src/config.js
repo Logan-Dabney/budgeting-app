@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { MIN_PASSCODE_LENGTH } from './security.js';
 import { monthlyLimit } from './homevalue.js';
+import { backupConfig } from './backup.js';
 
 function required(name) {
   const value = process.env[name];
@@ -49,6 +50,8 @@ export function loadConfig() {
     rentcastApiKey: process.env.RENTCAST_API_KEY || '',
     // Hard cap on RentCast requests per month (default 2, at most 50).
     rentcastMonthlyLimit: monthlyLimit(process.env.RENTCAST_MONTHLY_LIMIT),
+    // Nightly encrypted backups to BACKUP_DIR (off unless BACKUP_DIR and BACKUP_PASSPHRASE are set).
+    backup: backupConfig(process.env),
     vapidSubject: process.env.VAPID_SUBJECT || 'mailto:budget-app@example.com',
   };
 }

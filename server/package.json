@@ -15,6 +15,7 @@
     "sandbox-link": "node scripts/sandbox-link.js",
     "demo": "node scripts/demo-data.js",
     "backup": "node scripts/backup.js",
+    "restore-backup": "node scripts/restore-backup.js",
     "restore-tokens": "node scripts/restore-tokens.js"
   },
   "dependencies": {

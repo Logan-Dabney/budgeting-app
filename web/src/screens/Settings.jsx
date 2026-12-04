@@ -26,6 +26,8 @@ export default function Settings({ onSignOut }) {
 
       <FaceIdCard />
 
+      <BackupsCard />
+
       <Notifications settings={settings.data} onSave={(body) => run(async () => { await api('/settings', { method: 'PUT', body }); await settings.reload(); })} />
 
       <Section id="settings.categories" title="Categories" defaultOpen={false}
@@ -222,6 +224,61 @@ function Notifications({ settings, onSave }) {
 
 // SQLite's datetime('now') is UTC without a zone marker.
 const shortDate = (s) => new Date(`${s.replace(' ', 'T')}Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+// Nightly encrypted backups to a folder off the server.
+const whenText = (iso) => {
+  const d = new Date(iso);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  if (days === 0) return `today, ${time}`;
+  if (days === 1) return `yesterday, ${time}`;
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + `, ${time}`;
+};
+const sizeText = (b) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const hourText = (h) => (h === 0 ? '12 AM' : h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`);
+
+function BackupsCard() {
+  const status = useApi(() => api('/backup'), []);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState(null);
+  const s = status.data;
+
+  const now = async () => {
+    setBusy(true); setError(null); setMessage('');
+    try { await api('/backup', { method: 'POST' }); setMessage('Backed up.'); }
+    catch (err) { setError(err); }
+    finally { setBusy(false); await status.reload(); }
+  };
+
+  const summary = !s ? null : !s.enabled ? 'Off' : s.stale ? 'Stopped' : s.lastSuccess ? 'On' : 'Waiting';
+  return (
+    <Section id="settings.backups" title="Backups" defaultOpen={false} summary={summary}>
+      <ErrorNote error={status.error} />
+      {s && !s.enabled && (
+        <p className="note warn">Backups are off: {s.problem}. The README's "Automatic backups" section shows how to turn them on.</p>
+      )}
+      {s?.enabled && (
+        <div className="form">
+          {s.stale && <p className="note warn">No backup since {s.lastSuccess ? whenText(s.lastSuccess) : 'they were turned on'}.{s.lastError ? ` ${s.lastError}` : ''}</p>}
+          <p className="small">
+            {s.lastSuccess ? <>Last backup <strong>{whenText(s.lastSuccess)}</strong>{s.lastSize ? ` (${sizeText(s.lastSize)})` : ''}.</> : 'No backup yet.'}
+            {' '}{s.count} kept{s.totalSize ? `, ${sizeText(s.totalSize)} in all` : ''}.
+          </p>
+          {!s.stale && s.lastError && s.lastAttempt && s.lastAttempt !== s.lastSuccess && <p className="note warn">The last try failed: {s.lastError}</p>}
+          <p className="muted small">
+            Every night around {hourText(s.hour)}, an encrypted copy of everything (receipt photos included) goes to your backup folder.
+            It keeps one a day for {s.keepDaily} days and one a month for {s.keepMonthly} months.
+            Your passcode, ENCRYPTION_KEY and BACKUP_PASSPHRASE are not in it: keep server\.env's values in your password manager.
+          </p>
+          <button className="secondary" onClick={now} disabled={busy}>{busy ? 'Backing up…' : 'Back up now'}</button>
+        </div>
+      )}
+      {message && <p className="note" role="status">{message}</p>}
+      <ErrorNote error={error} />
+    </Section>
+  );
+}
 
 // Face ID lock: a passkey on this phone unlocks the app instead of the passcode.
 function FaceIdCard() {

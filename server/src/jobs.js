@@ -1,11 +1,12 @@
 // Work that runs after each sync and on a timer.
 import { localParts } from './dates.js';
 import { loadRecurring } from './recurring.js';
-import { checkAlerts, createDigestAlert } from './alerts.js';
+import { checkAlerts, createDigestAlert, addAlerts } from './alerts.js';
 import { recordNetWorth } from './networth.js';
 import { getSettings } from './budget.js';
 import { refreshHomeValues } from './homevalue.js';
 import { reportDue, createMonthlyReportAlert } from './report.js';
+import { backupIfDue, backupAlerts } from './backup.js';
 
 export async function afterSync({ db, config, notifier, now = () => new Date() }) {
   const { date } = localParts(config.timezone, now());
@@ -16,7 +17,7 @@ export async function afterSync({ db, config, notifier, now = () => new Date() }
 }
 
 // Runs every few minutes: daily net worth point, the Sunday digest, and the
-// monthly report on the 1st.
+// monthly report on the 1st, and the nightly backup.
 // Also checks home values; each home gets a new estimate about once a month.
 export async function scheduledTick({ db, config, notifier, now = () => new Date(), fetchImpl }) {
   const parts = localParts(config.timezone, now());
@@ -35,6 +36,12 @@ export async function scheduledTick({ db, config, notifier, now = () => new Date
   }
   const reportMonth = reportDue(db, parts);
   if (reportMonth) created.push(...createMonthlyReportAlert(db, reportMonth));
+  if (config.backup) {
+    const opts = { now: now(), timezone: config.timezone };
+    const result = backupIfDue(db, config.backup, opts);
+    if (result) console.log(result.ok ? `Backup written: ${result.file}${result.deleted.length ? ` (removed ${result.deleted.length} old)` : ''}` : `Backup failed: ${result.error}`);
+    created.push(...addAlerts(db, backupAlerts(db, config.backup, opts)));
+  }
   await notifier?.send(created);
   return created;
 }
