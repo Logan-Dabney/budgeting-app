@@ -4,6 +4,7 @@
 // planner include them without special cases.
 import { randomUUID } from 'node:crypto';
 import { setManualMortgageAnchor, setManualMortgageOptions, updateManualMortgages } from './mortgage.js';
+import { saveHomeDetails, PROPERTY_TYPES } from './homevalue.js';
 
 export const MANUAL_ITEM_ID = 'manual';
 
@@ -70,11 +71,25 @@ function validate(body, existing) {
     out.escrowMonthly = v;
   }
   if (body.payment_match !== undefined) out.paymentMatch = body.payment_match ? String(body.payment_match) : null;
+  // Homes only: the address for automatic value estimates.
+  if (body.address !== undefined) out.address = body.address ? String(body.address).trim().slice(0, 200) || null : null;
+  if (body.property_type !== undefined) {
+    if (body.property_type && !PROPERTY_TYPES.includes(body.property_type)) {
+      throw Object.assign(new Error('Unknown property type'), { status: 400 });
+    }
+    out.propertyType = body.property_type || null;
+  }
+  if (body.auto_update !== undefined) out.autoUpdate = Boolean(body.auto_update);
+  if (body.mortgage_account_id !== undefined) out.mortgageAccountId = body.mortgage_account_id || null;
+  if (out.autoUpdate && !(out.address ?? existing?.address)) {
+    throw Object.assign(new Error('Add the address so the value can update itself'), { status: 400 });
+  }
   return out;
 }
 
-const SELECT_MANUAL = `SELECT a.*, m.escrow_monthly, m.payment_match, m.anchor_date AS balance_as_of
-  FROM accounts a LEFT JOIN mortgage_details m USING (account_id)`;
+const SELECT_MANUAL = `SELECT a.*, m.escrow_monthly, m.payment_match, m.anchor_date AS balance_as_of,
+    h.address, h.property_type, h.auto_update, h.mortgage_account_id, h.estimated_at, h.last_error AS value_error
+  FROM accounts a LEFT JOIN mortgage_details m USING (account_id) LEFT JOIN home_values h USING (account_id)`;
 
 export function listManualAccounts(db) {
   return db.prepare(`${SELECT_MANUAL} WHERE a.${IS_MANUAL} ORDER BY a.name`).all()
@@ -99,6 +114,16 @@ function afterMortgageSave(db, id, kindKey, v, today, balanceChanged) {
   updateManualMortgages(db);
 }
 
+function afterHomeSave(db, id, kindKey, v) {
+  if (kindKey !== 'property') {
+    db.prepare('DELETE FROM home_values WHERE account_id = ?').run(id);
+    return;
+  }
+  saveHomeDetails(db, id, {
+    address: v.address, propertyType: v.propertyType, autoUpdate: v.autoUpdate, mortgageAccountId: v.mortgageAccountId,
+  });
+}
+
 export function createManualAccount(db, body, today = new Date().toISOString().slice(0, 10)) {
   const v = validate(body, null);
   ensureManualItem(db);
@@ -111,6 +136,7 @@ export function createManualAccount(db, body, today = new Date().toISOString().s
       kind.type === 'depository' ? v.balance : null,
       kind.debt ? v.interest_rate ?? null : null, kind.debt ? v.min_payment ?? null : null, v.note ?? null);
   afterMortgageSave(db, id, v.kind, v, today, true);
+  afterHomeSave(db, id, v.kind, v);
   return getManual(db, id);
 }
 
@@ -135,6 +161,7 @@ export function updateManualAccount(db, id, body, today = new Date().toISOString
       v.note !== undefined ? v.note : existing.note, id);
   const balanceChanged = v.balance !== undefined && Math.abs(v.balance - (existing.balance_current ?? 0)) > 0.004;
   afterMortgageSave(db, id, kindKey, v, today, balanceChanged || existing.manual_kind !== kindKey);
+  afterHomeSave(db, id, kindKey, v);
   return getManual(db, id);
 }
 

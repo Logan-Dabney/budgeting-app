@@ -92,6 +92,11 @@ transaction(db, () => {
   manual.run('demo-car-loan', 'Car loan', 'loan', 'auto loan', 11200, null, 6.9, 385);
   manual.run('demo-crypto', 'Coinbase', 'investment', 'crypto', 1250, null, null, null);
   manual.run('demo-cash', 'Cash', 'depository', 'cash', 140, 140, null, null);
+  // A home valued by a RentCast estimate last month.
+  manual.run('demo-home', 'House', 'other', 'property', 418000, null, null, null);
+  db.prepare(`INSERT INTO home_values (account_id, address, property_type, auto_update, estimate_low, estimate_high,
+      estimated_at, last_attempt_at) VALUES ('demo-home', '123 Main St, Denver, CO 80202', 'Single Family', 1, 389000, 447000, ?, ?)`)
+    .run(addDays(today, -12), addDays(today, -12));
   acct.run('demo-invest', 'demo-brokerage', 'Individual Investing', '0042', 'investment', 'brokerage', 6420.9, null);
   const hold = db.prepare(`INSERT INTO holdings (account_id, security_id, ticker, name, security_type, quantity,
     institution_price, institution_value, cost_basis) VALUES ('demo-invest', ?, ?, ?, ?, ?, ?, ?, ?)`);

@@ -50,6 +50,12 @@ web/      React app (Vite), installable to the home screen
   - *Debt*: a payoff plan for your cards and loans. Avalanche (highest interest first, least
     interest overall) or snowball (smallest balance first). Set an extra amount per month and see
     your debt-free date, total interest, the payoff order, and how it compares with paying only minimums.
+    Your home shows here too: its value, what you owe on it, and your equity.
+  - *Home value*: add your home under Accounts (Add > Home or property) with its address. With a free
+    [RentCast](https://app.rentcast.io/app/api) API key in `RENTCAST_API_KEY`, the server gets a new value
+    estimate about once a month (1 of the free plan's 50 requests) and counts it in net worth. Zillow and
+    Redfin have no public API, so RentCast is the source. Without a key, or with automatic updates off,
+    you type the value in (from an appraisal, say). Only the address is sent to RentCast.
   - *Ask*: questions in plain English ("how much did I spend at Amazon this year?"). Claude looks up
     the answer in your data with read-only tools. Needs `ANTHROPIC_API_KEY` in `server/.env`
     (from console.anthropic.com); without it the tab says how to turn it on. Your question and the
