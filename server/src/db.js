@@ -147,6 +147,30 @@ CREATE TABLE IF NOT EXISTS holdings (
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (account_id, security_id)
 );
+
+-- Extra mortgage facts. source 'plaid' = from the lender through Plaid
+-- Liabilities; 'manual' = a mortgage you added, kept current from payments.
+CREATE TABLE IF NOT EXISTS mortgage_details (
+  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
+  source TEXT NOT NULL DEFAULT 'manual',
+  rate_type TEXT,                 -- 'fixed' | 'variable'
+  loan_type TEXT,                 -- e.g. 'conventional'
+  escrow_balance REAL,
+  escrow_monthly REAL,            -- manual: part of each payment that goes to escrow
+  payment_match TEXT,             -- manual: text the payment shows up with, e.g. 'ROCKET'
+  maturity_date TEXT,
+  origination_date TEXT,
+  origination_principal REAL,
+  ytd_interest_paid REAL,
+  ytd_principal_paid REAL,
+  last_payment_amount REAL,
+  last_payment_date TEXT,
+  past_due_amount REAL,
+  has_pmi INTEGER,
+  anchor_balance REAL,            -- manual: the balance you last entered...
+  anchor_date TEXT,               -- ...and the day you entered it
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `;
 
 export function openDatabase(path) {
@@ -166,6 +190,8 @@ const ADDED_COLUMNS = {
     interest_rate: 'REAL',           // APR in percent, for cards and loans (you enter it)
     min_payment: 'REAL',             // minimum monthly payment, for cards and loans
     note: 'TEXT',                    // manual accounts: anything you want to remember
+    next_payment_due: 'TEXT',        // cards and loans, from Plaid Liabilities
+    terms_source: 'TEXT',            // 'plaid' when the rate and payment come from the lender
   },
 };
 

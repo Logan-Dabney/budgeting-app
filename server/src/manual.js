@@ -3,6 +3,7 @@
 // accounts (under one item with kind 'manual'), so net worth and the debt
 // planner include them without special cases.
 import { randomUUID } from 'node:crypto';
+import { setManualMortgageAnchor, setManualMortgageOptions, updateManualMortgages } from './mortgage.js';
 
 export const MANUAL_ITEM_ID = 'manual';
 
@@ -61,15 +62,44 @@ function validate(body, existing) {
     out[key] = v;
   }
   if (body.note !== undefined) out.note = body.note ? String(body.note).slice(0, 500) : null;
+  // Mortgages only: how much of each payment is escrow, and how the payment
+  // reads on your bank statement (to pick it out when you have two).
+  if (body.escrow_monthly !== undefined) {
+    const v = numOrNull(body.escrow_monthly);
+    if (v !== null && (!Number.isFinite(v) || v < 0)) throw Object.assign(new Error('escrow_monthly must be 0 or more'), { status: 400 });
+    out.escrowMonthly = v;
+  }
+  if (body.payment_match !== undefined) out.paymentMatch = body.payment_match ? String(body.payment_match) : null;
   return out;
 }
 
+const SELECT_MANUAL = `SELECT a.*, m.escrow_monthly, m.payment_match, m.anchor_date AS balance_as_of
+  FROM accounts a LEFT JOIN mortgage_details m USING (account_id)`;
+
 export function listManualAccounts(db) {
-  return db.prepare(`SELECT * FROM accounts WHERE ${IS_MANUAL} ORDER BY name`).all()
+  return db.prepare(`${SELECT_MANUAL} WHERE a.${IS_MANUAL} ORDER BY a.name`).all()
     .map((a) => ({ ...a, manual_kind: kindOf(a) }));
 }
 
-export function createManualAccount(db, body) {
+// A mortgage you add keeps itself current: the balance you enter today is the
+// starting point, and each mortgage payment after today brings it down.
+function afterMortgageSave(db, id, kindKey, v, today, balanceChanged) {
+  if (kindKey !== 'mortgage') {
+    db.prepare('DELETE FROM mortgage_details WHERE account_id = ?').run(id);
+    return;
+  }
+  const opts = { escrowMonthly: v.escrowMonthly, paymentMatch: v.paymentMatch };
+  const anchored = db.prepare('SELECT anchor_date FROM mortgage_details WHERE account_id = ?').get(id)?.anchor_date;
+  if (balanceChanged || !anchored) {
+    const balance = db.prepare('SELECT balance_current FROM accounts WHERE account_id = ?').get(id).balance_current;
+    setManualMortgageAnchor(db, id, balance, today, opts);
+  } else {
+    setManualMortgageOptions(db, id, opts);
+  }
+  updateManualMortgages(db);
+}
+
+export function createManualAccount(db, body, today = new Date().toISOString().slice(0, 10)) {
   const v = validate(body, null);
   ensureManualItem(db);
   const kind = MANUAL_KINDS[v.kind];
@@ -80,15 +110,16 @@ export function createManualAccount(db, body) {
     .run(id, MANUAL_ITEM_ID, v.name, kind.type, kind.subtype, v.balance,
       kind.type === 'depository' ? v.balance : null,
       kind.debt ? v.interest_rate ?? null : null, kind.debt ? v.min_payment ?? null : null, v.note ?? null);
+  afterMortgageSave(db, id, v.kind, v, today, true);
   return getManual(db, id);
 }
 
 function getManual(db, id) {
-  const a = db.prepare(`SELECT * FROM accounts WHERE account_id = ? AND ${IS_MANUAL}`).get(id);
+  const a = db.prepare(`${SELECT_MANUAL} WHERE a.account_id = ? AND a.${IS_MANUAL}`).get(id);
   return a ? { ...a, manual_kind: kindOf(a) } : null;
 }
 
-export function updateManualAccount(db, id, body) {
+export function updateManualAccount(db, id, body, today = new Date().toISOString().slice(0, 10)) {
   const existing = getManual(db, id);
   if (!existing) return null;
   const v = validate(body, existing);
@@ -102,6 +133,8 @@ export function updateManualAccount(db, id, body) {
       kind.debt ? (v.interest_rate !== undefined ? v.interest_rate : existing.interest_rate) : null,
       kind.debt ? (v.min_payment !== undefined ? v.min_payment : existing.min_payment) : null,
       v.note !== undefined ? v.note : existing.note, id);
+  const balanceChanged = v.balance !== undefined && Math.abs(v.balance - (existing.balance_current ?? 0)) > 0.004;
+  afterMortgageSave(db, id, kindKey, v, today, balanceChanged || existing.manual_kind !== kindKey);
   return getManual(db, id);
 }
 
