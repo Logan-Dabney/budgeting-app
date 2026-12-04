@@ -19,8 +19,8 @@ const ask = config.anthropicApiKey
   : null;
 const app = createApp({ db, plaid, config, notifier, pushPublicKey: push.publicKey, ask });
 
-app.listen(config.port, () => {
-  console.log(`Budget server listening on http://localhost:${config.port} (Plaid ${config.plaidEnv})`);
+app.listen(config.port, config.host, () => {
+  console.log(`Budget server listening on http://${config.host}:${config.port} (Plaid ${config.plaidEnv})`);
 });
 
 if (config.autoSyncHours > 0) {
