@@ -19,7 +19,7 @@ export function cashAccounts(db) {
 export function everydaySpendPerDay(db, today, bills) {
   const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
   const recent = db.prepare(`
-    SELECT t.transaction_id, t.amount FROM transactions t JOIN categories c ON c.id = t.category_id
+    SELECT t.transaction_id, t.amount FROM transaction_lines t JOIN categories c ON c.id = t.category_id
     WHERE c.kind = 'expense' AND t.date > ? AND t.date <= ?`).all(addDays(today, -90), today);
   const everyday = recent.filter((t) => !billTxnIds.has(t.transaction_id)).reduce((s, t) => s + t.amount, 0);
   const oldest = db.prepare('SELECT MIN(date) AS d FROM transactions').get().d;

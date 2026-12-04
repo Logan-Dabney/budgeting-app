@@ -277,12 +277,15 @@ function investmentIncome(db, year) {
 
 // ---- The year ------------------------------------------------------------------
 
+// One row per transaction, or per part of a split one: a part can have its own
+// tag (the medicine in a Target run), else it takes the transaction's.
 function taggedTransactions(db, year) {
   return db.prepare(`
-    SELECT t.transaction_id, t.date, t.name, t.merchant_name, t.amount, t.pending, t.plaid_category_primary,
-      t.plaid_category_detailed, a.name AS account_name, a.type AS account_type, a.subtype AS account_subtype, x.tag AS tax_tag
-    FROM transactions t JOIN accounts a USING (account_id) LEFT JOIN tax_tags x USING (transaction_id)
-    WHERE t.date BETWEEN ? AND ? ORDER BY t.date DESC, t.transaction_id`).all(`${year}-01-01`, `${year}-12-31`)
+    SELECT t.transaction_id, t.split_id, t.split_note, t.total_amount, t.date, t.name, t.merchant_name, t.amount, t.pending,
+      t.plaid_category_primary, t.plaid_category_detailed, a.name AS account_name, a.type AS account_type,
+      a.subtype AS account_subtype, COALESCE(t.split_tax_tag, x.tag) AS tax_tag
+    FROM transaction_lines t JOIN accounts a USING (account_id) LEFT JOIN tax_tags x USING (transaction_id)
+    WHERE t.date BETWEEN ? AND ? ORDER BY t.date DESC, t.transaction_id, t.split_id`).all(`${year}-01-01`, `${year}-12-31`)
     .map((t) => ({ ...t, ...effectiveTaxTag(t) }));
 }
 
@@ -293,6 +296,7 @@ export function taxSummary(db, year, today) {
   const item = (t) => ({
     transaction_id: t.transaction_id, date: t.date, name: t.merchant_name || t.name, description: t.name,
     account_name: t.account_name, amount: round2(t.amount), source: t.source,
+    ...(t.split_id != null ? { split_id: t.split_id, split_note: t.split_note, split_of: round2(t.total_amount) } : {}),
   });
   const tags = TAX_TAGS.map((tag) => {
     const items = txns.filter((t) => t.tag === tag.id).map(item);
@@ -400,7 +404,10 @@ export function taxCsv(summary) {
       'Your 1098 shows the property tax part');
   }
   const section = (label, items, notes = '') => {
-    for (const t of items) add(label, t.date, t.name, t.account_name, t.amount, SOURCE_LABEL[t.source] ?? '', notes);
+    for (const t of items) {
+      const split = t.split_id != null ? `Part of a $${t.split_of.toFixed(2)} split${t.split_note ? `: ${t.split_note}` : ''}` : '';
+      add(label, t.date, t.name, t.account_name, t.amount, SOURCE_LABEL[t.source] ?? '', [notes, split].filter(Boolean).join('; '));
+    }
   };
   if (d.property_tax.entered == null) section('Property tax', d.property_tax.items);
   section('State & local tax', d.state_local_tax.items);

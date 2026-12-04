@@ -3,6 +3,7 @@ import { api, fmt, dayLabel, thisMonth, monthLabel } from '../api.js';
 import { useApi, Header, MonthPicker, ErrorNote, Empty, Sheet, CategoryIcon } from '../components.jsx';
 import { TAX_TAG_OPTIONS } from './Taxes.jsx';
 import { uploadReceipt, receiptObjectUrl } from '../receipts.js';
+import { SplitEditor, SplitParts, splitLabel } from '../split.jsx';
 
 function bounds(month) {
   const [y, m] = month.split('-').map(Number);
@@ -70,26 +71,36 @@ export default function Activity({ params, navigate }) {
         <section key={date} className="day">
           <h3>{dayLabel(date)}</h3>
           <ul className="card list tight">
-            {list.map((t) => (
-              <li key={t.transaction_id}>
-                <button className="txn" onClick={() => setSelected(t)}>
-                  <CategoryIcon name={t.category} small />
-                  <div className="txn-main">
-                    <span className="txn-name">{t.merchant_name || t.name}</span>
-                    <span className="txn-meta muted">
-                      {t.category || 'Uncategorized'}
-                      {t.category_source === 'user' ? ' · set by you' : t.category_source === 'rule' ? ' · your rule' : ''}
-                      {t.pending ? ' · pending' : ''}
-                      {t.tax_tag ? ' · 🧾 tax' : ''}
-                      {t.receipt_count ? ` · 📎 ${t.receipt_count > 1 ? `${t.receipt_count} photos` : 'photo'}` : ''}
+            {list.map((t) => {
+              const split = t.splits?.length > 0;
+              // Filtered to a category: show just the part that counts there.
+              const part = split && categoryId && t.category_amount != null;
+              const amount = part ? t.category_amount : t.amount;
+              return (
+                <li key={t.transaction_id}>
+                  <button className="txn" onClick={() => setSelected(t)}>
+                    <CategoryIcon name={part ? categoryName : split ? 'Split' : t.category} small />
+                    <div className="txn-main">
+                      <span className="txn-name">{t.merchant_name || t.name}</span>
+                      <span className="txn-meta muted">
+                        {part ? `Part of a ${fmt(Math.abs(t.amount))} split`
+                          : split ? `Split · ${splitLabel(t.splits)}`
+                          : <>
+                            {t.category || 'Uncategorized'}
+                            {t.category_source === 'user' ? ' · set by you' : t.category_source === 'rule' ? ' · your rule' : ''}
+                          </>}
+                        {t.pending ? ' · pending' : ''}
+                        {t.tax_tag || t.splits?.some((s) => s.tax_tag && s.tax_tag !== 'none') ? ' · 🧾 tax' : ''}
+                        {t.receipt_count ? ` · 📎 ${t.receipt_count > 1 ? `${t.receipt_count} photos` : 'photo'}` : ''}
+                      </span>
+                    </div>
+                    <span className={amount < 0 ? 'amount pos' : 'amount'}>
+                      {amount < 0 ? `+${fmt(-amount)}` : fmt(amount)}
                     </span>
-                  </div>
-                  <span className={t.amount < 0 ? 'amount pos' : 'amount'}>
-                    {t.amount < 0 ? `+${fmt(-t.amount)}` : fmt(t.amount)}
-                  </span>
-                </button>
-              </li>
-            ))}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </section>
       ))}
@@ -114,8 +125,10 @@ export default function Activity({ params, navigate }) {
 }
 
 function Recategorize({ txn, categories, onClose, onSaved, onChanged }) {
+  const split = txn.splits?.length > 0;
+  const [splitting, setSplitting] = useState(false);
   const [categoryId, setCategoryId] = useState(txn.category_id);
-  const [remember, setRemember] = useState(true);
+  const [remember, setRemember] = useState(!split);
   const [applyPast, setApplyPast] = useState(true);
   const [others, setOthers] = useState(null);
   const [error, setError] = useState(null);
@@ -135,6 +148,14 @@ function Recategorize({ txn, categories, onClose, onSaved, onChanged }) {
     } catch (err) { setError(err); }
   };
 
+  if (splitting) {
+    return (
+      <Sheet title={split ? `Edit split · ${who}` : `Split · ${who}`} onClose={onClose}>
+        <SplitEditor txn={txn} categories={categories} onCancel={() => setSplitting(false)} onSaved={() => onSaved()} />
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet title={who} onClose={onClose}>
       <dl className="facts">
@@ -143,8 +164,15 @@ function Recategorize({ txn, categories, onClose, onSaved, onChanged }) {
         <div><dt>Account</dt><dd>{txn.account_name}</dd></div>
         {txn.name !== who && <div><dt>Description</dt><dd>{txn.name}</dd></div>}
       </dl>
+      {split && (
+        <>
+          <h3 className="sheet-sub">Split across {txn.splits.length} categories</h3>
+          <SplitParts txn={txn} />
+          <button type="button" className="secondary" onClick={() => setSplitting(true)}>Edit split</button>
+        </>
+      )}
       <form className="form" onSubmit={(e) => { e.preventDefault(); save({ category_id: Number(categoryId), remember, apply_past: applyPast }); }}>
-        <label htmlFor="txn-cat">Category</label>
+        <label htmlFor="txn-cat">{split ? 'Or put it all in one category' : 'Category'}</label>
         <select id="txn-cat" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value)}>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
@@ -159,8 +187,11 @@ function Recategorize({ txn, categories, onClose, onSaved, onChanged }) {
           </label>
         )}
         <ErrorNote error={error} />
-        <button className="primary">Save</button>
-        {txn.category_source === 'user' && (
+        <button className={split ? 'secondary' : 'primary'}>{split ? 'Use one category' : 'Save'}</button>
+        {!split && txn.amount !== 0 && (
+          <button type="button" className="secondary" onClick={() => setSplitting(true)}>✂️ Split across categories</button>
+        )}
+        {!split && txn.category_source === 'user' && (
           <button type="button" className="secondary" onClick={() => save({ category_id: null })}>Let the app choose again</button>
         )}
       </form>
@@ -213,6 +244,7 @@ function TaxTagPicker({ txn, onSaved }) {
         {txn.tax_tag_set && <option value="auto">Let the app decide</option>}
       </select>
       {auto && <p className="muted small">The app spotted this one. It's counted in Insights › Taxes.</p>}
+      {txn.splits?.length > 0 && <p className="muted small">Applies to every part that doesn't have its own tax tag (set those in Edit split).</p>}
       <ErrorNote error={error} />
     </div>
   );

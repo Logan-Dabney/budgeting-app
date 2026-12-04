@@ -46,7 +46,7 @@ const TOOLS = [
   },
   {
     name: 'search_transactions',
-    description: 'Find transactions. All filters are optional and combine. Returns matching transactions (newest first, up to the limit) plus the count and sum of all matches.',
+    description: 'Find transactions. All filters are optional and combine. Returns matching transactions (newest first, up to the limit) plus the count and sum of all matches. A transaction split across categories shows up once per part, with part_of_split_totaling set to the whole charge.',
     input_schema: {
       type: 'object',
       properties: {
@@ -116,12 +116,13 @@ function searchTransactions(db, input) {
   if (str(input.category)) { where.push('c.name = ? COLLATE NOCASE'); params.push(input.category.trim()); }
   if (Number.isFinite(input.min_amount)) { where.push('t.amount >= ?'); params.push(input.min_amount); }
   if (Number.isFinite(input.max_amount)) { where.push('t.amount <= ?'); params.push(input.max_amount); }
-  const base = `FROM transactions t JOIN accounts a USING (account_id) LEFT JOIN categories c ON c.id = t.category_id
+  const base = `FROM transaction_lines t JOIN accounts a USING (account_id) LEFT JOIN categories c ON c.id = t.category_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`;
   const agg = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(t.amount), 0) AS total ${base}`).get(...params);
   const limit = Math.min(Math.max(1, Number(input.limit) || 25), MAX_ROWS);
   const rows = db.prepare(`SELECT t.date, COALESCE(t.merchant_name, t.name) AS merchant, t.name AS description, t.amount,
-      c.name AS category, a.name AS account, t.pending
+      c.name AS category, a.name AS account, t.pending,
+      CASE WHEN t.split_id IS NULL THEN NULL ELSE t.total_amount END AS part_of_split_totaling
     ${base} ORDER BY t.date DESC, t.transaction_id LIMIT ?`).all(...params, limit);
   return { match_count: agg.n, sum_of_matches: round2(agg.total), returned: rows.length, transactions: rows };
 }
@@ -135,8 +136,8 @@ function spendingBreakdown(db, input) {
   const params = [from, to];
   let extra = '';
   if (str(input.category)) { extra = ' AND c.name = ? COLLATE NOCASE'; params.push(input.category.trim()); }
-  const rows = db.prepare(`SELECT ${key} AS name, ROUND(SUM(t.amount), 2) AS spent, COUNT(*) AS transactions
-    FROM transactions t JOIN categories c ON c.id = t.category_id
+  const rows = db.prepare(`SELECT ${key} AS name, ROUND(SUM(t.amount), 2) AS spent, COUNT(DISTINCT t.transaction_id) AS transactions
+    FROM transaction_lines t JOIN categories c ON c.id = t.category_id
     WHERE c.kind = 'expense' AND t.date BETWEEN ? AND ?${extra}
     GROUP BY 1 ORDER BY ${input.group_by === 'month' ? '1' : 'spent DESC'} LIMIT 100`).all(...params);
   return { from, to, total: round2(rows.reduce((s, r) => s + r.spent, 0)), groups: rows };

@@ -39,6 +39,7 @@ import { monthlyReport } from './report.js';
 import {
   addReceipt, getReceipt, deleteReceipt, listReceipts, MAX_RECEIPT_BYTES, RECEIPT_TYPES,
 } from './receipts.js';
+import { getSplits, splitsFor, saveSplits, setSplitTaxTag } from './splits.js';
 
 const LINK_PRODUCTS = {
   // Liabilities is optional: banks that hold your mortgage, card or student
@@ -297,7 +298,13 @@ export function createApp({
     if (from) { where.push('t.date >= ?'); params.push(from); }
     if (to) { where.push('t.date <= ?'); params.push(to); }
     if (accountId) { where.push('t.account_id = ?'); params.push(accountId); }
-    if (req.query.category_id) { where.push('t.category_id = ?'); params.push(Number(req.query.category_id)); }
+    // A split transaction is in a category if one of its parts is.
+    const categoryId = req.query.category_id ? Number(req.query.category_id) : null;
+    if (categoryId) {
+      where.push(`(t.category_id = ? AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)
+        OR EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id AND s.category_id = ?))`);
+      params.push(categoryId, categoryId);
+    }
     if (req.query.q) {
       where.push("(t.name LIKE ? OR COALESCE(t.merchant_name, '') LIKE ?)");
       params.push(`%${req.query.q}%`, `%${req.query.q}%`);
@@ -311,9 +318,18 @@ export function createApp({
       LEFT JOIN tax_tags x ON x.transaction_id = t.transaction_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
       ORDER BY t.date DESC, t.transaction_id LIMIT ?`;
-    res.json(db.prepare(sql).all(...params, limit).map((t) => {
+    const rows = db.prepare(sql).all(...params, limit);
+    const splits = splitsFor(db, rows.map((t) => t.transaction_id));
+    res.json(rows.map((t) => {
       const { tag, source } = effectiveTaxTag(t);
-      return { ...t, tax_tag: tag, tax_tag_source: source, tax_tag_set: t.tax_tag ?? null };
+      const parts = splits.get(t.transaction_id) ?? [];
+      const out = { ...t, tax_tag: tag, tax_tag_source: source, tax_tag_set: t.tax_tag ?? null, splits: parts };
+      // How much of it counts toward the category you filtered by.
+      if (categoryId && parts.length) {
+        out.category_amount = Math.round(parts.filter((s) => s.category_id === categoryId)
+          .reduce((sum, s) => sum + s.amount, 0) * 100) / 100;
+      }
+      return out;
     }));
   });
 
@@ -361,6 +377,9 @@ export function createApp({
     db.prepare('DELETE FROM categories WHERE id = ?').run(cat.id);
     // Hand-picked transactions in that category go back to automatic.
     db.prepare("UPDATE transactions SET category_source = NULL WHERE category_id IS NULL").run();
+    // Parts of split transactions in that category move to Uncategorized.
+    db.prepare(`UPDATE transaction_splits SET category_id = (SELECT id FROM categories WHERE name = 'Uncategorized')
+      WHERE category_id IS NULL`).run();
     categorizeAll(db);
     res.json({ deleted: cat.id });
   }));
@@ -432,6 +451,8 @@ export function createApp({
       }
       db.prepare("UPDATE transactions SET category_id = ?, category_source = 'user' WHERE transaction_id = ?")
         .run(Number(categoryId), txn.transaction_id);
+      // One category for the whole thing replaces a split.
+      db.prepare('DELETE FROM transaction_splits WHERE transaction_id = ?').run(txn.transaction_id);
       const pattern = rulePatternFor(txn);
       if (remember && pattern) {
         const id = saveRule(db, ruleFields({ pattern, category_id: categoryId, apply_past: applyPast !== false }, {}, today()));
@@ -448,9 +469,21 @@ export function createApp({
       ...db.prepare(`
         SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
         WHERE transaction_id = ?`).get(txn.transaction_id),
+      splits: getSplits(db, txn.transaction_id),
       rule,
       offer,
     });
+  }));
+
+  // Split one transaction across categories. splits: [{ category_id, amount,
+  // note?, tax_tag? }] adding up to the transaction's amount; [] un-splits it.
+  app.put('/api/transactions/:id/splits', wrap(async (req, res) => {
+    const splits = saveSplits(db, req.params.id, req.body?.splits);
+    res.json({ transaction_id: req.params.id, splits });
+  }));
+  app.put('/api/transactions/:id/splits/:splitId/tax', wrap(async (req, res) => {
+    setSplitTaxTag(db, req.params.id, req.params.splitId, req.body?.tag ?? null);
+    res.json({ ok: true });
   }));
 
   // ---- Receipt photos -------------------------------------------------------

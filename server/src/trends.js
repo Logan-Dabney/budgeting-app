@@ -13,7 +13,7 @@ const monthName = (month) => {
 function spendByCategory(db, from, to) {
   const rows = db.prepare(`
     SELECT c.id, c.name, COALESCE(SUM(t.amount), 0) AS amount
-    FROM transactions t JOIN categories c ON c.id = t.category_id
+    FROM transaction_lines t JOIN categories c ON c.id = t.category_id
     WHERE c.kind = 'expense' AND t.date BETWEEN ? AND ?
     GROUP BY c.id`).all(from, to);
   return new Map(rows.map((r) => [r.id, round2(r.amount)]));

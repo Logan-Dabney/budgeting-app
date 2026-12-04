@@ -231,7 +231,11 @@ function TaggedList({ items, tag, onChanged }) {
   if (!items.length) return <p className="muted">Nothing here yet. Open a transaction in Activity to tag it.</p>;
   const retag = async (t, value) => {
     try {
-      await api(`/transactions/${encodeURIComponent(t.transaction_id)}/tax`, { method: 'PUT', body: { tag: value === 'auto' ? null : value } });
+      // A part of a split transaction has its own tag.
+      const path = t.split_id != null
+        ? `/transactions/${encodeURIComponent(t.transaction_id)}/splits/${t.split_id}/tax`
+        : `/transactions/${encodeURIComponent(t.transaction_id)}/tax`;
+      await api(path, { method: 'PUT', body: { tag: value === 'auto' ? null : value } });
       onChanged();
     } catch (e) { setError(e); }
   };
@@ -240,17 +244,20 @@ function TaggedList({ items, tag, onChanged }) {
       <ErrorNote error={error} />
       <ul className="list tight">
         {items.map((t) => (
-          <li key={t.transaction_id} className="acct tax-item">
+          <li key={`${t.transaction_id}:${t.split_id ?? ''}`} className="acct tax-item">
             <div>
               <span>{t.name}</span>
-              <span className="muted small">{shortDate(t.date)} · {t.account_name}{t.source === 'you' ? ' · tagged by you' : ''}</span>
+              <span className="muted small">
+                {shortDate(t.date)} · {t.account_name}{t.source === 'you' ? ' · tagged by you' : ''}
+                {t.split_id != null && ` · part of ${fmt(t.split_of)}${t.split_note ? ` (${t.split_note})` : ''}`}
+              </span>
             </div>
             <div className="tax-item-end">
               <strong>{fmt(t.amount)}</strong>
               <select className="tag-select" value={tag} onChange={(e) => retag(t, e.target.value)} aria-label={`Tax tag for ${t.name}`}>
                 {TAX_TAG_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 <option value="none">Not tax-related</option>
-                {t.source === 'you' && <option value="auto">Let the app decide</option>}
+                {t.source === 'you' && <option value="auto">{t.split_id != null ? 'Same as the charge' : 'Let the app decide'}</option>}
               </select>
             </div>
           </li>
