@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, fmt0, thisMonth, shiftMonth, monthLabel } from '../api.js';
 import { useApi, Header, MonthPicker, ErrorNote, Empty } from '../components.jsx';
 
-const TYPE_LABEL = { raise_budget: 'Raise', goal: 'Goal', debt: 'Debt', invest: 'Invest', savings: 'Save' };
+const TYPE_LABEL = { raise_budget: 'Raise', goal: 'Goal', debt: 'Debt', invest: 'Invest', savings: 'Save', fund: 'Fund' };
 
 export default function MonthEnd({ params, navigate }) {
   // Default to last month: that's the one that has finished.
@@ -76,7 +76,7 @@ export default function MonthEnd({ params, navigate }) {
                   <li key={a.id} className="alloc-row"><span>{a.label}</span><strong>{fmt0(a.amount)}</strong></li>
                 ))}
               </ul>
-              <p className="muted small">Goals were credited and any raised budgets apply to {monthLabel(shiftMonth(month, 1))}. Remember to move the money (and make any extra debt payments) in your bank or Robinhood yourself.</p>
+              <p className="muted small">Goals and sinking funds were credited and any raised budgets apply to {monthLabel(shiftMonth(month, 1))}. Remember to move the money (and make any extra debt payments) in your bank or Robinhood yourself.</p>
             </section>
           ) : rows.length > 0 ? (
             <section className="card">
