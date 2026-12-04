@@ -14,6 +14,7 @@ import { debtPlan } from './debt.js';
 import { spendingTrends } from './trends.js';
 import { friendlyAskError } from './ask.js';
 import { recordNetWorth } from './networth.js';
+import { createPasskeys, SESSION_PREFIX } from './passkeys.js';
 import {
   monthSummary, suggestAllocations, applyAllocations, undoAllocations,
   getSettings, saveSettings, monthBounds,
@@ -57,9 +58,23 @@ export function createApp({
 
   app.get('/api/health', (req, res) => res.json({ ok: true, plaidEnv: config.plaidEnv }));
 
-  // Single-user app: every other route needs the passcode as a bearer token.
-  // Repeated wrong passcodes lock the API for a while (see security.js).
-  app.use('/api', createPasscodeGuard(config.appPasscode, guardOptions));
+  // Face ID unlock: these routes trade a Face ID signature for a session token.
+  const passkeys = createPasskeys({ db, config, now: () => now().getTime() });
+  passkeys.publicRoutes(app);
+
+  // Single-user app: every other route needs the passcode, or a session token
+  // from a Face ID unlock, as a bearer token. Repeated wrong passcodes lock the
+  // API for a while (see security.js).
+  const passcodeGuard = createPasscodeGuard(config.appPasscode, guardOptions);
+  app.use('/api', (req, res, next) => {
+    const header = req.get('authorization') || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    if (token.startsWith(SESSION_PREFIX)) {
+      // An ended Face ID session isn't a wrong passcode, so it doesn't count toward the lockout.
+      return passkeys.checkSession(token) ? next() : res.status(401).json({ error: 'Unauthorized' });
+    }
+    passcodeGuard(req, res, next);
+  });
 
   const wrap = (fn) => async (req, res) => {
     try {
@@ -461,6 +476,8 @@ export function createApp({
     await notifier?.send(created);
     res.json({ created: created.length });
   }));
+
+  passkeys.privateRoutes(app);
 
   app.get('/api/push/key', (req, res) => res.json({ publicKey: pushPublicKey }));
 
