@@ -9,12 +9,14 @@ import Ask from './Ask.jsx';
 import Investments from './Investments.jsx';
 import BillCalendar from './BillCalendar.jsx';
 import Taxes from './Taxes.jsx';
+import Retirement from './Retirement.jsx';
 
 const VIEWS = [
   { id: 'overview', label: 'Overview' },
   { id: 'bills', label: 'Bills' },
   { id: 'trends', label: 'Trends' },
   { id: 'invest', label: 'Invest' },
+  { id: 'retire', label: 'Retire' },
   { id: 'debt', label: 'Debt' },
   { id: 'taxes', label: 'Taxes' },
   { id: 'ask', label: 'Ask' },
@@ -54,6 +56,7 @@ export default function Insights({ params, navigate }) {
       {view === 'bills' && <BillCalendar params={params} />}
       {view === 'trends' && <Trends navigate={navigate} />}
       {view === 'invest' && <Investments navigate={navigate} />}
+      {view === 'retire' && <Retirement navigate={navigate} />}
       {view === 'debt' && <Debt navigate={navigate} />}
       {view === 'taxes' && <Taxes />}
       {view === 'ask' && <Ask />}
