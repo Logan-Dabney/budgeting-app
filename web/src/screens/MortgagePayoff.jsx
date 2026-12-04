@@ -1,0 +1,192 @@
+import { useEffect, useRef, useState } from 'react';
+import { api, fmt, fmt0, monthLabel, shiftMonth, thisMonth } from '../api.js';
+import { useApi, ErrorNote, LineChart } from '../components.jsx';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const short = (month) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+const duration = (months) => {
+  const y = Math.floor(months / 12), m = months % 12;
+  return [y && `${y} yr`, m && `${m} mo`].filter(Boolean).join(' ') || 'less than a month';
+};
+const digits = (v) => v.replace(/[^0-9.]/g, '');
+const asText = (n) => (n ? String(n) : '');
+
+// Form state from a saved plan, and back.
+const toForm = (p) => ({
+  extra_monthly: asText(p.extra_monthly), extra_annual: asText(p.extra_annual), annual_month: p.annual_month || 12,
+  one_time: p.one_time.map((o) => ({ month: o.month, amount: asText(o.amount) })),
+});
+const fromForm = (f) => ({
+  extra_monthly: Number(f.extra_monthly) || 0, extra_annual: Number(f.extra_annual) || 0, annual_month: Number(f.annual_month),
+  one_time: f.one_time.filter((o) => o.month && Number(o.amount) > 0).map((o) => ({ month: o.month, amount: Number(o.amount) })),
+});
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// The payoff planner for every mortgage you have, under the mortgage cards.
+export default function MortgagePayoffs({ navigate, onSaved }) {
+  const data = useApi(() => api('/mortgage-payoff'), []);
+  if (data.error) return <ErrorNote error={data.error} onRetry={data.reload} />;
+  if (!data.data?.mortgages.length) return null;
+  return data.data.mortgages.map((m) => (
+    <MortgagePayoff key={m.account_id} initial={m} navigate={navigate}
+      onSaved={() => { data.reload(); onSaved?.(); }} />
+  ));
+}
+
+function MortgagePayoff({ initial, navigate, onSaved }) {
+  const [form, setForm] = useState(() => toForm(initial.saved_plan));
+  const [shown, setShown] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState(null);
+  const [showYears, setShowYears] = useState(false);
+  const latest = useRef(0);
+
+  const plan = fromForm(form);
+  const dirty = !same(plan, initial.saved_plan);
+
+  // Try the numbers as you type, without saving them.
+  useEffect(() => {
+    if (!dirty) { setShown(initial); return undefined; }
+    const ticket = ++latest.current;
+    const timer = setTimeout(async () => {
+      try {
+        const q = new URLSearchParams({
+          account_id: initial.account_id, extra_monthly: plan.extra_monthly, extra_annual: plan.extra_annual,
+          annual_month: plan.annual_month, one_time: JSON.stringify(plan.one_time),
+        });
+        const res = await api(`/mortgage-payoff?${q}`);
+        const mine = res.mortgages.find((x) => x.account_id === initial.account_id);
+        if (ticket === latest.current && mine) { setShown(mine); setError(null); }
+      } catch (err) { if (ticket === latest.current) setError(err); }
+    }, 350);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(plan), initial]);
+
+  const set = (key) => (e) => { setSaved(false); setForm({ ...form, [key]: key === 'annual_month' ? e.target.value : digits(e.target.value) }); };
+  const setOne = (i, key, value) => {
+    setSaved(false);
+    setForm({ ...form, one_time: form.one_time.map((o, j) => (j === i ? { ...o, [key]: key === 'amount' ? digits(value) : value } : o)) });
+  };
+  const addOne = () => setForm({ ...form, one_time: [...form.one_time, { month: shiftMonth(thisMonth(), 1), amount: '' }] });
+  const removeOne = (i) => { setSaved(false); setForm({ ...form, one_time: form.one_time.filter((_, j) => j !== i) }); };
+
+  const save = async (e) => {
+    e?.preventDefault();
+    setBusy(true); setError(null);
+    try {
+      await api(`/mortgages/${encodeURIComponent(initial.account_id)}/plan`, { method: 'PUT', body: plan });
+      setSaved(true);
+      onSaved();
+    } catch (err) { setError(err); } finally { setBusy(false); }
+  };
+
+  const m = shown;
+  if (m.missing.length) {
+    return (
+      <section className="card">
+        <h2>📉 Pay off {m.name} early</h2>
+        <p className="note warn">
+          Add the {m.missing.map((x) => (x === 'rate' ? 'interest rate' : 'monthly payment')).join(' and ')} for your mortgage
+          (Accounts, tap the mortgage) to see when it's paid off and what extra payments would save.
+        </p>
+        <button className="secondary" onClick={() => navigate('accounts')}>Go to Accounts</button>
+      </section>
+    );
+  }
+
+  const base = m.baseline, now = m.with_plan, s = m.savings;
+  const idea = m.leftover_idea;
+  const points = now.schedule.map((p) => ({ y: p.balance, label: short(p.month) }));
+
+  return (
+    <section className="card">
+      <h2>📉 Pay off {m.name} early</h2>
+      <div className="stats three">
+        <div><span className="label">Paid off</span><strong>{now.payoff_month ? short(now.payoff_month) : 'Never'}</strong></div>
+        <div><span className="label">Interest left</span><strong>{now.total_interest != null ? fmt0(now.total_interest) : '—'}</strong></div>
+        <div><span className="label">You save</span><strong className={s?.interest_saved > 0 ? 'pos' : ''}>{s?.interest_saved > 0 ? fmt0(s.interest_saved) : '$0'}</strong></div>
+      </div>
+      <p className="muted small" style={{ marginTop: 10 }}>
+        On schedule, {fmt0(m.balance)} at {m.interest_rate}% is paid off in {base.payoff_month ? monthLabel(base.payoff_month) : 'never'}
+        {base.total_interest != null && <> with {fmt0(base.total_interest)} more in interest</>}.
+        {s?.months_sooner > 0 && <> {m.is_preview ? 'These' : 'Your'} extra payments finish it <strong>{duration(s.months_sooner)} sooner</strong>.</>}
+      </p>
+      {now.never && <p className="note error">This payment doesn't cover the monthly interest, so the loan never shrinks. Check the rate and payment under Accounts.</p>}
+      {m.payment_from === 'payment_no_escrow' && (
+        <p className="note warn">
+          Planning with your full {fmt(m.monthly_payment)} payment. If part of it is escrow (taxes and insurance), add that under
+          Accounts so only principal and interest count.
+        </p>
+      )}
+
+      {points.length > 1 && <LineChart points={points} format={fmt0} label="Mortgage balance" height={110} />}
+
+      <form className="form" onSubmit={save}>
+        <label htmlFor={`mp-monthly-${m.account_id}`}>Extra each month</label>
+        <div className="money-input"><span>$</span><input id={`mp-monthly-${m.account_id}`} inputMode="decimal" placeholder="0"
+          value={form.extra_monthly} onChange={set('extra_monthly')} /></div>
+
+        <label htmlFor={`mp-annual-${m.account_id}`}>Extra once a year</label>
+        <div className="payoff-annual">
+          <div className="money-input"><span>$</span><input id={`mp-annual-${m.account_id}`} inputMode="decimal" placeholder="0"
+            value={form.extra_annual} onChange={set('extra_annual')} /></div>
+          <select aria-label="Month for the yearly payment" value={form.annual_month} onChange={set('annual_month')}>
+            {MONTHS.map((name, i) => <option key={name} value={i + 1}>every {name}</option>)}
+          </select>
+        </div>
+        <p className="muted small">A tax refund or bonus works well here.</p>
+
+        <span className="label-like">One-time payments</span>
+        {form.one_time.map((o, i) => (
+          <div className="payoff-lump" key={i}>
+            <input type="month" aria-label="Month" value={o.month} min={thisMonth()} onChange={(e) => setOne(i, 'month', e.target.value)} />
+            <div className="money-input"><span>$</span><input aria-label="Amount" inputMode="decimal" placeholder="0"
+              value={o.amount} onChange={(e) => setOne(i, 'amount', e.target.value)} /></div>
+            <button type="button" className="icon-button" aria-label="Remove this payment" onClick={() => removeOne(i)}>✕</button>
+          </div>
+        ))}
+        {form.one_time.length < 12 && <button type="button" className="link" onClick={addOne}>+ Add a one-time payment</button>}
+
+        <ErrorNote error={error} />
+        <button className="primary" disabled={busy || !dirty}>{busy ? 'Saving…' : dirty ? 'Save my plan' : saved ? 'Saved' : 'Plan saved'}</button>
+        <p className="muted small">
+          {m.saved_plan.extra_monthly > 0 || m.saved_plan.extra_annual > 0 || m.saved_plan.one_time.length
+            ? 'Month end will suggest these extra payments when they come due. Ask your lender to put them toward principal.'
+            : 'Save a plan and month end will remind you to make the extra payments when they come due.'}
+        </p>
+      </form>
+
+      {idea && idea.months_sooner > 0 && (
+        <div className="note">
+          You usually have about {fmt0(idea.typical_leftover)} left over each month. Putting {idea.share_percent}% of it ({fmt0(idea.amount)})
+          toward the mortgage as well would pay it off in {monthLabel(idea.payoff_month)}, {duration(idea.months_sooner)} sooner,
+          and save {fmt0(idea.interest_saved)} more in interest.
+          <div><button type="button" className="link" onClick={() => {
+            setSaved(false);
+            setForm({ ...form, extra_monthly: String((Number(form.extra_monthly) || 0) + idea.amount) });
+          }}>Add {fmt0(idea.amount)} to my monthly extra</button></div>
+        </div>
+      )}
+
+      {now.years.length > 0 && (
+        <>
+          <button type="button" className="link" onClick={() => setShowYears(!showYears)}>
+            {showYears ? 'Hide' : 'Show'} year by year
+          </button>
+          {showYears && (
+            <table className="payoff-years">
+              <thead><tr><th>Year</th><th>Principal</th><th>Interest</th><th>Left</th></tr></thead>
+              <tbody>
+                {now.years.map((y) => (
+                  <tr key={y.year}><td>{y.year}</td><td>{fmt0(y.principal)}</td><td>{fmt0(y.interest)}</td><td>{fmt0(y.balance)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

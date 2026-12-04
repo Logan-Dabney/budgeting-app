@@ -1,6 +1,7 @@
 // Monthly budget summaries and the "where should my leftover money go" suggestions.
 import { transaction } from './db.js';
 import { listDebts, focusDebt } from './debt.js';
+import { plannedMortgageExtras } from './payoff.js';
 
 export function monthBounds(month) {
   if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('month must look like YYYY-MM');
@@ -113,7 +114,8 @@ function monthsUntil(month, date) {
  * Suggest where a month's leftover money should go. Order of priority:
  *  1. Raise next month's budget for categories you keep overspending.
  *  2. Build the emergency fund (up to emergencyFundShare of the leftover).
- *  3. Pay extra on debt at debtMinRate APR or more (up to debtShare of what's left),
+ *  3. Make the extra mortgage payments your payoff plan calls for, then pay
+ *     extra on debt at debtMinRate APR or more (up to debtShare of what's left),
  *     aimed at the debt your payoff plan (avalanche or snowball) works on first.
  *  4. Stay on pace for goals with a target date, soonest first.
  *  5. Split the rest between investing and savings.
@@ -183,8 +185,21 @@ export function suggestAllocations(db, month) {
     }
   }
 
-  // 3. Debt with a meaningful interest rate.
-  const debts = listDebts(db).filter((d) => (d.interest_rate ?? 0) >= settings.debtMinRate);
+  // 3a. Extra mortgage payments you planned on the Debt tab.
+  const planned = plannedMortgageExtras(db, month);
+  for (const p of planned) {
+    const amount = take(p.amount);
+    if (amount > 0) {
+      suggestions.push({
+        type: 'debt', target_id: p.account_id, label: `Extra payment on ${p.name}`, amount,
+        reason: `From your mortgage payoff plan (${p.parts.map((x) => `${money0(x.amount)} ${x.what}`).join(', ')}). Pay it as principal only.`,
+      });
+    }
+  }
+
+  // 3b. Debt with a meaningful interest rate (mortgages with a plan already got theirs).
+  const debts = listDebts(db).filter((d) => (d.interest_rate ?? 0) >= settings.debtMinRate
+    && !planned.some((p) => p.account_id === d.account_id));
   const focus = focusDebt(debts, settings.debtStrategy);
   if (focus && remaining > 0) {
     const amount = take(Math.min(Math.ceil(focus.balance), remaining * settings.debtShare));

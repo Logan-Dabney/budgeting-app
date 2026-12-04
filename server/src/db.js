@@ -247,6 +247,16 @@ CREATE TABLE IF NOT EXISTS receipts (
 CREATE INDEX IF NOT EXISTS idx_receipts_txn ON receipts(transaction_id);
 
 -- RentCast requests made each month ('YYYY-MM'), for the hard monthly cap.
+-- Your mortgage payoff plan: extra payments on top of the regular one.
+CREATE TABLE IF NOT EXISTS mortgage_plans (
+  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
+  extra_monthly REAL NOT NULL DEFAULT 0,
+  extra_annual REAL NOT NULL DEFAULT 0,
+  annual_month INTEGER NOT NULL DEFAULT 12,  -- 1-12, when the yearly extra goes in
+  one_time TEXT NOT NULL DEFAULT '[]',       -- JSON: [{ month: 'YYYY-MM', amount }]
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS rentcast_usage (
   month TEXT PRIMARY KEY,
   requests INTEGER NOT NULL DEFAULT 0

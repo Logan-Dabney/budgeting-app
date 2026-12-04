@@ -13,6 +13,7 @@ import {
 } from './manual.js';
 import { debtPlan } from './debt.js';
 import { mortgageSummary } from './mortgage.js';
+import { mortgagePayoff, savePlan } from './payoff.js';
 import { homeSummary, refreshHomeValues, PROPERTY_TYPES } from './homevalue.js';
 import { spendingTrends } from './trends.js';
 import { friendlyAskError } from './ask.js';
@@ -242,6 +243,22 @@ export function createApp({
   // ---- Mortgages ---------------------------------------------------------------
 
   app.get('/api/mortgages', (req, res) => res.json(mortgageSummary(db, today())));
+
+  // Payoff date and interest, with your saved extra payments. Pass account_id
+  // plus extra_monthly / extra_annual / annual_month / one_time to try other
+  // numbers without saving them.
+  app.get('/api/mortgage-payoff', wrap(async (req, res) => {
+    const { account_id: accountId, ...rest } = req.query;
+    const keys = ['extra_monthly', 'extra_annual', 'annual_month', 'one_time'];
+    const overrides = Object.fromEntries(keys.filter((k) => rest[k] !== undefined).map((k) => [k, rest[k]]));
+    res.json(mortgagePayoff(db, today(), { accountId, overrides: accountId && Object.keys(overrides).length ? overrides : null }));
+  }));
+
+  app.put('/api/mortgages/:id/plan', wrap(async (req, res) => {
+    const plan = savePlan(db, req.params.id, req.body || {});
+    if (!plan) return res.status(404).json({ error: 'Not found' });
+    res.json(plan);
+  }));
 
   // ---- Spending trends ----------------------------------------------------------
 

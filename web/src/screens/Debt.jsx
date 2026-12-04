@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, fmt, fmt0, monthLabel } from '../api.js';
 import { useApi, ErrorNote, Empty, Sheet, LineChart, Bar } from '../components.jsx';
+import MortgagePayoffs from './MortgagePayoff.jsx';
 
 const short = (month) => {
   const [y, m] = month.split('-').map(Number);
@@ -194,6 +195,7 @@ export default function Debt({ navigate }) {
       </section>
       <HomeEquity data={homes.data} reload={homes.reload} navigate={navigate} />
       <Mortgages data={mortgages.data} navigate={navigate} />
+      <MortgagePayoffs navigate={navigate} />
       </>
     );
   }
@@ -220,6 +222,7 @@ export default function Debt({ navigate }) {
 
       <HomeEquity data={homes.data} reload={homes.reload} navigate={navigate} />
       <Mortgages data={mortgages.data} navigate={navigate} />
+      <MortgagePayoffs navigate={navigate} />
 
       <section className="card">
         <h2>Your plan</h2>
