@@ -1,4 +1,5 @@
 import { transaction } from './db.js';
+import { carryReceiptsToPosted } from './receipts.js';
 import { categorizeAll } from './categories.js';
 import { decrypt } from './crypto.js';
 import { plaidErrorCode, describePlaidError } from './plaid.js';
@@ -101,6 +102,7 @@ async function syncBankItem(db, plaid, item, accessToken) {
     upsertAccounts(db, item.item_id, acctData.accounts);
     if (liab) applyLiabilities(db, liab.liabilities);
     upsertTransactions(db, [...changes.added, ...changes.modified]);
+    carryReceiptsToPosted(db, changes.added);
     const del = db.prepare('DELETE FROM transactions WHERE transaction_id = ?');
     for (const r of changes.removed) del.run(r.transaction_id);
     db.prepare("UPDATE items SET cursor = ?, last_synced_at = datetime('now'), last_error = NULL WHERE item_id = ?")

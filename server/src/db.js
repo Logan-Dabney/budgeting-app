@@ -234,6 +234,18 @@ CREATE TABLE IF NOT EXISTS tax_tags (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Receipt photos for a transaction (see receipts.js). Stored in the database
+-- so they sit in the data volume and are included in backups.
+CREATE TABLE IF NOT EXISTS receipts (
+  id INTEGER PRIMARY KEY,
+  transaction_id TEXT NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE,
+  mime TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  data BLOB NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_receipts_txn ON receipts(transaction_id);
+
 -- RentCast requests made each month ('YYYY-MM'), for the hard monthly cap.
 CREATE TABLE IF NOT EXISTS rentcast_usage (
   month TEXT PRIMARY KEY,

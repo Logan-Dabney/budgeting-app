@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmt, dayLabel, thisMonth, monthLabel } from '../api.js';
 import { useApi, Header, MonthPicker, ErrorNote, Empty, Sheet, CategoryIcon } from '../components.jsx';
 import { TAX_TAG_OPTIONS } from './Taxes.jsx';
+import { uploadReceipt, receiptObjectUrl } from '../receipts.js';
 
 function bounds(month) {
   const [y, m] = month.split('-').map(Number);
@@ -74,6 +75,7 @@ export default function Activity({ params, navigate }) {
                       {t.category_source === 'user' ? ' · set by you' : t.category_source === 'rule' ? ' · your rule' : ''}
                       {t.pending ? ' · pending' : ''}
                       {t.tax_tag ? ' · 🧾 tax' : ''}
+                      {t.receipt_count ? ` · 📎 ${t.receipt_count > 1 ? `${t.receipt_count} photos` : 'photo'}` : ''}
                     </span>
                   </div>
                   <span className={t.amount < 0 ? 'amount pos' : 'amount'}>
@@ -87,13 +89,13 @@ export default function Activity({ params, navigate }) {
       ))}
       {selected && cats.data && (
         <Recategorize txn={selected} categories={cats.data} onClose={() => setSelected(null)}
-          onSaved={() => { setSelected(null); txns.reload(); }} />
+          onSaved={() => { setSelected(null); txns.reload(); }} onChanged={txns.reload} />
       )}
     </>
   );
 }
 
-function Recategorize({ txn, categories, onClose, onSaved }) {
+function Recategorize({ txn, categories, onClose, onSaved, onChanged }) {
   const [categoryId, setCategoryId] = useState(txn.category_id);
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState(null);
@@ -129,6 +131,7 @@ function Recategorize({ txn, categories, onClose, onSaved }) {
           <button type="button" className="secondary" onClick={() => save({ category_id: null })}>Let the app choose again</button>
         )}
       </form>
+      <Receipts txn={txn} onChanged={onChanged} />
       <TaxTagPicker txn={txn} onSaved={onSaved} />
     </Sheet>
   );
@@ -155,6 +158,98 @@ function TaxTagPicker({ txn, onSaved }) {
       </select>
       {auto && <p className="muted small">The app spotted this one. It's counted in Insights › Taxes.</p>}
       <ErrorNote error={error} />
+    </div>
+  );
+}
+
+// Receipt photos: take one with the camera or pick from the library. They're
+// shrunk on the phone, kept on your server, and only shown once you're signed in.
+function Receipts({ txn, onChanged }) {
+  const [receipts, setReceipts] = useState(null);
+  const [urls, setUrls] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [viewing, setViewing] = useState(null);
+  const camera = useRef(null);
+  const library = useRef(null);
+  const path = `/transactions/${encodeURIComponent(txn.transaction_id)}/receipts`;
+
+  useEffect(() => {
+    let live = true;
+    api(path).then((list) => live && setReceipts(list)).catch((err) => live && setError(err));
+    return () => { live = false; };
+  }, [path]);
+
+  // Load each photo once; free them when the sheet closes.
+  useEffect(() => {
+    for (const r of receipts ?? []) {
+      if (urls[r.id]) continue;
+      receiptObjectUrl(r.id).then((url) => setUrls((u) => ({ ...u, [r.id]: url }))).catch(setError);
+    }
+  }, [receipts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const urlsRef = useRef(urls);
+  urlsRef.current = urls;
+  useEffect(() => () => Object.values(urlsRef.current).forEach((u) => URL.revokeObjectURL(u)), []);
+
+  const add = async (e) => {
+    const files = [...(e.target.files ?? [])];
+    e.target.value = '';
+    if (!files.length) return;
+    setBusy(true); setError(null);
+    try {
+      for (const file of files) {
+        const r = await uploadReceipt(txn.transaction_id, file);
+        setReceipts((list) => [...(list ?? []), r]);
+      }
+      onChanged?.();
+    } catch (err) { setError(err); }
+    setBusy(false);
+  };
+
+  const remove = async (r) => {
+    setError(null);
+    try {
+      await api(`/receipts/${r.id}`, { method: 'DELETE' });
+      setReceipts((list) => list.filter((x) => x.id !== r.id));
+      if (urls[r.id]) URL.revokeObjectURL(urls[r.id]);
+      setViewing(null);
+      onChanged?.();
+    } catch (err) { setError(err); }
+  };
+
+  return (
+    <div className="form receipts">
+      <label>Receipts</label>
+      {receipts?.length > 0 && (
+        <ul className="receipt-grid">
+          {receipts.map((r, i) => (
+            <li key={r.id}>
+              <button className="receipt-thumb" onClick={() => setViewing(r)} aria-label={`Open receipt photo ${i + 1}`}>
+                {urls[r.id] ? <img src={urls[r.id]} alt="" /> : <span className="muted small">Loading…</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {receipts?.length === 0 && !busy && <p className="muted small">No photos yet. Snap the receipt so you have it for returns, warranties or taxes.</p>}
+      <div className="receipt-actions">
+        <button type="button" className="secondary" disabled={busy} onClick={() => camera.current?.click()}>
+          {busy ? 'Saving…' : '📷 Take photo'}
+        </button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => library.current?.click()}>🖼️ Choose photo</button>
+      </div>
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={add} />
+      <input ref={library} type="file" accept="image/*" multiple hidden onChange={add} />
+      <ErrorNote error={error} />
+      {viewing && (
+        <div className="receipt-viewer" role="dialog" aria-modal="true" aria-label="Receipt photo" onClick={() => setViewing(null)}>
+          {urls[viewing.id] && <img src={urls[viewing.id]} alt="Receipt" onClick={(e) => e.stopPropagation()} />}
+          <div className="receipt-viewer-bar" onClick={(e) => e.stopPropagation()}>
+            <button className="secondary danger" onClick={() => remove(viewing)}>Delete photo</button>
+            <button className="primary" onClick={() => setViewing(null)}>Done</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
