@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { api, getPasscode, setPasscode, ApiError } from './api.js';
+import { useEffect, useRef, useState } from 'react';
+import { api, getPasscode, setPasscode, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from './api.js';
+import { lockNow, LOCK_AFTER_MS } from './faceid.js';
 import Login from './screens/Login.jsx';
 import Budget from './screens/Budget.jsx';
 import Insights from './screens/Insights.jsx';
@@ -24,7 +25,12 @@ function readHash() {
 
 export default function App() {
   const [authed, setAuthed] = useState(null); // null = checking
+  const [faceIdLock, setFaceIdLock] = useState(false);
+  const [lockCount, setLockCount] = useState(0);
+  const [autoFaceId, setAutoFaceId] = useState(true);
   const [route, setRoute] = useState(readHash);
+  const authedRef = useRef(authed);
+  authedRef.current = authed;
 
   useEffect(() => {
     const onHash = () => setRoute(readHash());
@@ -32,18 +38,61 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  // auto: ask for Face ID right away (opening the app), not after "Lock the app".
+  const lock = (auto = true) => {
+    setFaceIdLock(faceIdOnThisDevice());
+    setAutoFaceId(auto);
+    setLockCount((n) => n + 1);
+    setAuthed(false);
+  };
+
   useEffect(() => {
+    if (faceIdOnThisDevice()) {
+      // Face ID is on: always start at the lock screen. If the keys were
+      // removed on the server, fall back to the passcode.
+      api('/passkey/status')
+        .then(({ enabled }) => { if (!enabled) setFaceIdOnThisDevice(false); })
+        .catch(() => {})
+        .finally(() => lock());
+      return;
+    }
     if (!getPasscode()) return setAuthed(false);
     api('/items').then(() => setAuthed(true)).catch((e) => setAuthed(!(e instanceof ApiError && e.status === 401)));
+  }, []);
+
+  // Lock again when the app comes back after a while in the background, or
+  // when the server says the session has ended.
+  useEffect(() => {
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+      if (hiddenAt && faceIdOnThisDevice() && Date.now() - hiddenAt > LOCK_AFTER_MS) {
+        lockNow();
+        lock();
+      }
+      hiddenAt = 0;
+    };
+    // Only when signed in: a wrong passcode on the lock screen also gets a 401.
+    const onLocked = () => { if (authedRef.current) { setPasscode(''); lock(false); } };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('budget:locked', onLocked);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('budget:locked', onLocked);
+    };
   }, []);
 
   const navigate = (tab, params) => {
     window.location.hash = `/${tab}${params ? `?${new URLSearchParams(params)}` : ''}`;
   };
-  const signOut = () => { setPasscode(''); setAuthed(false); };
+  const signOut = async () => {
+    if (faceIdOnThisDevice()) await lockNow();
+    else setPasscode('');
+    lock(false);
+  };
 
   if (authed === null) return <div className="splash" aria-busy="true" />;
-  if (!authed) return <Login onDone={() => setAuthed(true)} />;
+  if (!authed) return <Login key={lockCount} faceId={faceIdLock} autoFaceId={autoFaceId} onDone={() => setAuthed(true)} />;
 
   const screens = {
     budget: <Budget navigate={navigate} />,

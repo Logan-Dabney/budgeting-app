@@ -6,9 +6,11 @@ import { GoalSheet } from '../goals.jsx';
 import Trends from './Trends.jsx';
 import Debt from './Debt.jsx';
 import Ask from './Ask.jsx';
+import BillCalendar from './BillCalendar.jsx';
 
 const VIEWS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'bills', label: 'Bills' },
   { id: 'trends', label: 'Trends' },
   { id: 'debt', label: 'Debt' },
   { id: 'ask', label: 'Ask' },
@@ -35,11 +37,12 @@ export default function Insights({ params, navigate }) {
         <>
           <WeekCard />
           <ForecastCard />
-          <BillsCard />
+          <BillsCard navigate={navigate} />
           <GoalsCard />
           <NetWorthCard />
         </>
       )}
+      {view === 'bills' && <BillCalendar params={params} />}
       {view === 'trends' && <Trends navigate={navigate} />}
       {view === 'debt' && <Debt navigate={navigate} />}
       {view === 'ask' && <Ask />}
@@ -121,7 +124,7 @@ function ForecastCard() {
   );
 }
 
-function BillsCard() {
+function BillsCard({ navigate }) {
   const { data, error } = useApi(() => api('/recurring'), []);
   if (error || !data) return null;
   const increases = data.bills.filter((b) => b.price_change);
@@ -154,6 +157,9 @@ function BillsCard() {
         <p className="muted small">
           Paychecks: {data.income.map((i) => `${i.name} ${fmt0(i.amount)} ${i.cadence_label.toLowerCase()}, next ${shortDate(i.next_date)}`).join('; ')}.
         </p>
+      )}
+      {data.bills.length > 0 && (
+        <button className="secondary cal-open" onClick={() => navigate('insights', { view: 'bills' })}>See them on a calendar</button>
       )}
     </section>
   );

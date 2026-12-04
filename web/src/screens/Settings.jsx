@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { pushSupport, currentSubscription, enablePush, disablePush } from '../push.js';
-import { api, fmt0 } from '../api.js';
+import { api, fmt0, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api.js';
 import { useApi, Header, ErrorNote, Sheet } from '../components.jsx';
+import { faceIdSupported, setUpFaceId } from '../faceid.js';
+import { FaceIdGlyph } from './Login.jsx';
 
 const KINDS = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
 
@@ -21,6 +23,8 @@ export default function Settings({ onSignOut }) {
     <>
       <Header title="Settings" />
       <ErrorNote error={error} />
+
+      <FaceIdCard />
 
       <Notifications settings={settings.data} onSave={(body) => run(async () => { await api('/settings', { method: 'PUT', body }); await settings.reload(); })} />
 
@@ -123,6 +127,7 @@ function Notifications({ settings, onSave }) {
   const [error, setError] = useState(null);
   const [percent, setPercent] = useState('');
   const [large, setLarge] = useState('');
+  const [lowBal, setLowBal] = useState('');
   const [hour, setHour] = useState('18');
   const [digest, setDigest] = useState(true);
 
@@ -133,6 +138,7 @@ function Notifications({ settings, onSave }) {
     if (!settings) return;
     setPercent(String(settings.budgetAlertPercent));
     setLarge(String(settings.largeChargeAmount));
+    setLowBal(String(settings.lowBalanceAmount ?? 100));
     setHour(String(settings.digestHour));
     setDigest(settings.digestEnabled);
   }, [settings]);
@@ -157,7 +163,7 @@ function Notifications({ settings, onSave }) {
         ? <p className="muted small">{support.reason}</p>
         : (
           <div className="form">
-            <p className="muted small">Get a notification when a category is close to its limit, a large charge posts, a bill goes up, and every Sunday evening with your week.</p>
+            <p className="muted small">Get a notification when a category is close to its limit, a large charge posts, a bill goes up, your checking balance looks like it will run low before payday, and every Sunday evening with your week.</p>
             <button className={on ? 'secondary' : 'primary'} onClick={toggle} disabled={busy}>
               {busy ? 'One moment…' : on ? 'Turn off on this phone' : 'Turn on notifications'}
             </button>
@@ -169,13 +175,15 @@ function Notifications({ settings, onSave }) {
       {settings && (
         <form className="form" onSubmit={(e) => {
           e.preventDefault();
-          onSave({ budgetAlertPercent: Number(percent), largeChargeAmount: Number(large), digestHour: Number(hour), digestEnabled: digest });
+          onSave({ budgetAlertPercent: Number(percent), largeChargeAmount: Number(large), lowBalanceAmount: Number(lowBal), digestHour: Number(hour), digestEnabled: digest });
           setMessage('Saved.');
         }}>
           <label htmlFor="n-percent">Warn when a category reaches (% of budget)</label>
           <input id="n-percent" inputMode="numeric" value={percent} onChange={(e) => setPercent(e.target.value)} />
           <label htmlFor="n-large">Tell me about any charge over</label>
           <div className="money-input"><span>$</span><input id="n-large" inputMode="numeric" value={large} onChange={(e) => setLarge(e.target.value)} /></div>
+          <label htmlFor="n-lowbal">Warn me if checking may drop below</label>
+          <div className="money-input"><span>$</span><input id="n-lowbal" inputMode="numeric" value={lowBal} onChange={(e) => setLowBal(e.target.value)} /></div>
           <label className="check">
             <input type="checkbox" checked={digest} onChange={(e) => setDigest(e.target.checked)} />
             Sunday summary of my week
@@ -192,6 +200,88 @@ function Notifications({ settings, onSave }) {
           )}
           <button className="secondary">Save</button>
         </form>
+      )}
+    </section>
+  );
+}
+
+// SQLite's datetime('now') is UTC without a zone marker.
+const shortDate = (s) => new Date(`${s.replace(' ', 'T')}Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+// Face ID lock: a passkey on this phone unlocks the app instead of the passcode.
+function FaceIdCard() {
+  const [supported, setSupported] = useState(null);
+  const [on, setOn] = useState(faceIdOnThisDevice);
+  const keys = useApi(() => api('/passkeys'), []);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState(null);
+
+  useEffect(() => { faceIdSupported().then(setSupported); }, []);
+
+  const turnOn = async () => {
+    setBusy(true); setError(null); setMessage('');
+    try {
+      await setUpFaceId();
+      setOn(true);
+      setMessage("Face ID is on. You'll use it whenever you open the app.");
+      await keys.reload();
+    } catch (err) {
+      if (!err.cancelled) setError(err);
+    } finally { setBusy(false); }
+  };
+  const turnOff = () => {
+    setFaceIdOnThisDevice(false);
+    setOn(false);
+    setMessage("Face ID is off on this phone. Next time you open the app, enter your passcode once and it'll be remembered.");
+  };
+  const remove = async (key) => {
+    if (!window.confirm(`Remove the Face ID key for ${key.name}? That device will need the passcode.`)) return;
+    setError(null);
+    try { await api(`/passkeys/${encodeURIComponent(key.id)}`, { method: 'DELETE' }); await keys.reload(); }
+    catch (err) { setError(err); }
+  };
+
+  return (
+    <section className="card">
+      <h2>Face ID</h2>
+      {supported === false && !on
+        ? <p className="muted small">This browser can't use Face ID. Open the app from your home screen on your iPhone to turn it on.</p>
+        : (
+          <div className="form">
+            <p className="muted small">
+              {on
+                ? 'The app asks for Face ID when you open it and after a minute away. Your passcode still works if Face ID fails.'
+                : "Unlock the app with Face ID instead of keeping your passcode on this phone. It's asked for each time you open the app."}
+            </p>
+            {on
+              ? <button className="secondary" onClick={turnOff}>Turn off on this phone</button>
+              : (
+                <button className="primary faceid-button" onClick={turnOn} disabled={busy || supported === null}>
+                  <FaceIdGlyph />{busy ? 'One moment…' : 'Turn on Face ID'}
+                </button>
+              )}
+          </div>
+        )}
+      {message && <p className="note" role="status">{message}</p>}
+      <ErrorNote error={error} />
+      {keys.data?.length > 0 && (
+        <>
+          <p className="muted small">Devices that can unlock the app</p>
+          <ul className="list tight">
+            {keys.data.map((k) => (
+              <li key={k.id}>
+                <div className="acct">
+                  <div>
+                    <span>{k.name}</span>
+                    <span className="muted small">Added {shortDate(k.created_at)}{k.last_used_at ? `, last used ${shortDate(k.last_used_at)}` : ''}</span>
+                  </div>
+                  <button className="link danger" onClick={() => remove(k)}>Remove</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );

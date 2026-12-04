@@ -1,5 +1,5 @@
 import express from 'express';
-import { timingSafeEqual, createHash } from 'node:crypto';
+import { createPasscodeGuard, securityHeaders, isPushEndpoint } from './security.js';
 import { encrypt, decrypt } from './crypto.js';
 import { syncAll, syncItem } from './sync.js';
 import { describePlaidError } from './plaid.js';
@@ -15,6 +15,7 @@ import { mortgageSummary } from './mortgage.js';
 import { spendingTrends } from './trends.js';
 import { friendlyAskError } from './ask.js';
 import { recordNetWorth } from './networth.js';
+import { createPasskeys, SESSION_PREFIX } from './passkeys.js';
 import {
   monthSummary, suggestAllocations, applyAllocations, undoAllocations,
   getSettings, saveSettings, monthBounds,
@@ -23,6 +24,7 @@ import { existsSync } from 'node:fs';
 import { localToday, addDays } from './dates.js';
 import { loadRecurring } from './recurring.js';
 import { cashForecast } from './forecast.js';
+import { billCalendar } from './calendar.js';
 import { netWorthHistory } from './networth.js';
 import { weeklyDigest, checkAlerts } from './alerts.js';
 import { afterSync } from './jobs.js';
@@ -40,18 +42,16 @@ const LINK_PRODUCTS = {
 };
 const linkKind = (k) => (Object.hasOwn(LINK_PRODUCTS, k) ? k : 'bank');
 
-function sameSecret(a, b) {
-  const ha = createHash('sha256').update(a).digest();
-  const hb = createHash('sha256').update(b).digest();
-  return timingSafeEqual(ha, hb);
-}
-
-export function createApp({ db, plaid, config, notifier = null, pushPublicKey = null, ask = null, now = () => new Date() }) {
+export function createApp({
+  db, plaid, config, notifier = null, pushPublicKey = null, ask = null, now = () => new Date(), guardOptions = {},
+}) {
   const timezone = config.timezone || 'America/Denver';
   const today = () => localToday(timezone, now());
   const runAfterSync = () => afterSync({ db, config: { ...config, timezone }, notifier, now });
   const app = express();
-  app.use(express.json());
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
+  app.use(express.json({ limit: '100kb' }));
 
   if (config.corsOrigin) {
     app.use((req, res, next) => {
@@ -65,14 +65,22 @@ export function createApp({ db, plaid, config, notifier = null, pushPublicKey = 
 
   app.get('/api/health', (req, res) => res.json({ ok: true, plaidEnv: config.plaidEnv }));
 
-  // Single-user app: every other route needs the passcode as a bearer token.
+  // Face ID unlock: these routes trade a Face ID signature for a session token.
+  const passkeys = createPasskeys({ db, config, now: () => now().getTime() });
+  passkeys.publicRoutes(app);
+
+  // Single-user app: every other route needs the passcode, or a session token
+  // from a Face ID unlock, as a bearer token. Repeated wrong passcodes lock the
+  // API for a while (see security.js).
+  const passcodeGuard = createPasscodeGuard(config.appPasscode, guardOptions);
   app.use('/api', (req, res, next) => {
     const header = req.get('authorization') || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-    if (!token || !sameSecret(token, config.appPasscode)) {
-      return res.status(401).json({ error: 'Unauthorized' });
+    if (token.startsWith(SESSION_PREFIX)) {
+      // An ended Face ID session isn't a wrong passcode, so it doesn't count toward the lockout.
+      return passkeys.checkSession(token) ? next() : res.status(401).json({ error: 'Unauthorized' });
     }
-    next();
+    passcodeGuard(req, res, next);
   });
 
   const wrap = (fn) => async (req, res) => {
@@ -451,6 +459,9 @@ export function createApp({ db, plaid, config, notifier = null, pushPublicKey = 
 
   app.get('/api/forecast', (req, res) => res.json(cashForecast(db, today())));
 
+  // Bills and paychecks on a month calendar, with the projected checking balance.
+  app.get('/api/bill-calendar', wrap(async (req, res) => res.json(billCalendar(db, today(), monthParam(req)))));
+
   app.get('/api/net-worth', (req, res) => {
     const days = Math.min(Number(req.query.days) || 180, 3650);
     res.json(netWorthHistory(db, addDays(today(), -days)));
@@ -480,6 +491,8 @@ export function createApp({ db, plaid, config, notifier = null, pushPublicKey = 
     res.json({ created: created.length });
   }));
 
+  passkeys.privateRoutes(app);
+
   app.get('/api/push/key', (req, res) => res.json({ publicKey: pushPublicKey }));
 
   app.post('/api/push/subscribe', (req, res) => {
@@ -487,8 +500,16 @@ export function createApp({ db, plaid, config, notifier = null, pushPublicKey = 
     if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
       return res.status(400).json({ error: 'A push subscription is required' });
     }
+    if (!isPushEndpoint(sub.endpoint)) {
+      return res.status(400).json({ error: 'That is not a known push service' });
+    }
+    const clean = {
+      endpoint: String(sub.endpoint),
+      expirationTime: sub.expirationTime ?? null,
+      keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
+    };
     db.prepare(`INSERT INTO push_subscriptions (endpoint, subscription) VALUES (?, ?)
-      ON CONFLICT(endpoint) DO UPDATE SET subscription = excluded.subscription`).run(sub.endpoint, JSON.stringify(sub));
+      ON CONFLICT(endpoint) DO UPDATE SET subscription = excluded.subscription`).run(clean.endpoint, JSON.stringify(clean));
     res.json({ subscribed: true });
   });
 
