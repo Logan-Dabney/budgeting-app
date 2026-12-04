@@ -5,6 +5,7 @@ import { checkAlerts, createDigestAlert } from './alerts.js';
 import { recordNetWorth } from './networth.js';
 import { getSettings } from './budget.js';
 import { refreshHomeValues } from './homevalue.js';
+import { reportDue, createMonthlyReportAlert } from './report.js';
 
 export async function afterSync({ db, config, notifier, now = () => new Date() }) {
   const { date } = localParts(config.timezone, now());
@@ -14,7 +15,8 @@ export async function afterSync({ db, config, notifier, now = () => new Date() }
   return alerts;
 }
 
-// Runs every few minutes: daily net worth point, and the Sunday digest.
+// Runs every few minutes: daily net worth point, the Sunday digest, and the
+// monthly report on the 1st.
 // Also checks home values; each home gets a new estimate about once a month.
 export async function scheduledTick({ db, config, notifier, now = () => new Date(), fetchImpl }) {
   const parts = localParts(config.timezone, now());
@@ -27,10 +29,12 @@ export async function scheduledTick({ db, config, notifier, now = () => new Date
   }
   if (!db.prepare('SELECT 1 FROM net_worth_snapshots WHERE date = ?').get(parts.date)) recordNetWorth(db, parts.date);
   const settings = getSettings(db);
+  const created = [];
   if (settings.digestEnabled && parts.weekday === 'Sun' && parts.hour >= settings.digestHour) {
-    const created = createDigestAlert(db, parts.date);
-    await notifier?.send(created);
-    return created;
+    created.push(...createDigestAlert(db, parts.date));
   }
-  return [];
+  const reportMonth = reportDue(db, parts);
+  if (reportMonth) created.push(...createMonthlyReportAlert(db, reportMonth));
+  await notifier?.send(created);
+  return created;
 }
