@@ -39,6 +39,10 @@ web/      React app (Vite), installable to the home screen
   - *This week*: what you spent (bills listed separately), compared with a typical week, plus anything unusual.
   - *Cash until payday*: your checking balance projected to the next paycheck, from upcoming bills and your usual daily spending.
   - *Bills and subscriptions*: found automatically from charges that repeat on a schedule, with the next date and a flag when a price goes up.
+  - *Bills* (calendar): every bill and paycheck on a month calendar, paid ones greyed out, with your
+    checking balance projected for each day ahead (up to 3 months out). Days where it would drop under
+    your low-balance amount ($100 by default, in Settings) are tinted red, and you get a notification
+    about two weeks ahead saying which bill causes it and how much to move into checking.
   - *Savings goals*: progress, and how much a month each needs to hit its date. Month end feeds them.
   - *Net worth*: bank, brokerage and card balances over time (one point per day).
   - *Trends*: spending by category month over month, with callouts like "92% more on Dining Out

@@ -127,6 +127,7 @@ function Notifications({ settings, onSave }) {
   const [error, setError] = useState(null);
   const [percent, setPercent] = useState('');
   const [large, setLarge] = useState('');
+  const [lowBal, setLowBal] = useState('');
   const [hour, setHour] = useState('18');
   const [digest, setDigest] = useState(true);
 
@@ -137,6 +138,7 @@ function Notifications({ settings, onSave }) {
     if (!settings) return;
     setPercent(String(settings.budgetAlertPercent));
     setLarge(String(settings.largeChargeAmount));
+    setLowBal(String(settings.lowBalanceAmount ?? 100));
     setHour(String(settings.digestHour));
     setDigest(settings.digestEnabled);
   }, [settings]);
@@ -161,7 +163,7 @@ function Notifications({ settings, onSave }) {
         ? <p className="muted small">{support.reason}</p>
         : (
           <div className="form">
-            <p className="muted small">Get a notification when a category is close to its limit, a large charge posts, a bill goes up, and every Sunday evening with your week.</p>
+            <p className="muted small">Get a notification when a category is close to its limit, a large charge posts, a bill goes up, your checking balance looks like it will run low before payday, and every Sunday evening with your week.</p>
             <button className={on ? 'secondary' : 'primary'} onClick={toggle} disabled={busy}>
               {busy ? 'One moment…' : on ? 'Turn off on this phone' : 'Turn on notifications'}
             </button>
@@ -173,13 +175,15 @@ function Notifications({ settings, onSave }) {
       {settings && (
         <form className="form" onSubmit={(e) => {
           e.preventDefault();
-          onSave({ budgetAlertPercent: Number(percent), largeChargeAmount: Number(large), digestHour: Number(hour), digestEnabled: digest });
+          onSave({ budgetAlertPercent: Number(percent), largeChargeAmount: Number(large), lowBalanceAmount: Number(lowBal), digestHour: Number(hour), digestEnabled: digest });
           setMessage('Saved.');
         }}>
           <label htmlFor="n-percent">Warn when a category reaches (% of budget)</label>
           <input id="n-percent" inputMode="numeric" value={percent} onChange={(e) => setPercent(e.target.value)} />
           <label htmlFor="n-large">Tell me about any charge over</label>
           <div className="money-input"><span>$</span><input id="n-large" inputMode="numeric" value={large} onChange={(e) => setLarge(e.target.value)} /></div>
+          <label htmlFor="n-lowbal">Warn me if checking may drop below</label>
+          <div className="money-input"><span>$</span><input id="n-lowbal" inputMode="numeric" value={lowBal} onChange={(e) => setLowBal(e.target.value)} /></div>
           <label className="check">
             <input type="checkbox" checked={digest} onChange={(e) => setDigest(e.target.checked)} />
             Sunday summary of my week

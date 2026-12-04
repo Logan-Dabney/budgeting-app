@@ -23,6 +23,7 @@ import { existsSync } from 'node:fs';
 import { localToday, addDays } from './dates.js';
 import { loadRecurring } from './recurring.js';
 import { cashForecast } from './forecast.js';
+import { billCalendar } from './calendar.js';
 import { netWorthHistory } from './networth.js';
 import { weeklyDigest, checkAlerts } from './alerts.js';
 import { afterSync } from './jobs.js';
@@ -447,6 +448,9 @@ export function createApp({
   });
 
   app.get('/api/forecast', (req, res) => res.json(cashForecast(db, today())));
+
+  // Bills and paychecks on a month calendar, with the projected checking balance.
+  app.get('/api/bill-calendar', wrap(async (req, res) => res.json(billCalendar(db, today(), monthParam(req)))));
 
   app.get('/api/net-worth', (req, res) => {
     const days = Math.min(Number(req.query.days) || 180, 3650);
