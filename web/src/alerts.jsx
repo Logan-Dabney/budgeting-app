@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Sheet } from './components.jsx';
 
-const ICON = { budget: '◔', large: '$', price: '↑', lowbalance: '!', digest: '✦', test: '•' };
+const ICON = { budget: '◔', large: '$', price: '↑', lowbalance: '!', digest: '✦', report: '★', test: '•' };
 
 function timeAgo(sqlTime) {
   const t = new Date(sqlTime.replace(' ', 'T') + 'Z');
@@ -35,7 +35,7 @@ export function AlertsBell() {
       </button>
       {open && (
         <Sheet title="Alerts" onClose={() => { setOpen(false); load(); }}>
-          {data?.alerts.length === 0 && <p className="empty">No alerts yet. You'll see budget warnings, large charges and your Sunday digest here.</p>}
+          {data?.alerts.length === 0 && <p className="empty">No alerts yet. You'll see budget warnings, large charges, your Sunday digest and your monthly report here.</p>}
           <ul className="list">
             {data?.alerts.map((a) => (
               <li key={a.id}>

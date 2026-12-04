@@ -4,9 +4,10 @@ import { useApi, Header, MonthPicker, ErrorNote, Empty } from '../components.jsx
 
 const TYPE_LABEL = { raise_budget: 'Raise', goal: 'Goal', debt: 'Debt', invest: 'Invest', savings: 'Save' };
 
-export default function MonthEnd({ navigate }) {
+export default function MonthEnd({ params, navigate }) {
   // Default to last month: that's the one that has finished.
-  const [month, setMonth] = useState(shiftMonth(thisMonth(), -1));
+  const asked = params?.get('month');
+  const [month, setMonth] = useState(/^\d{4}-\d{2}$/.test(asked || '') && asked <= thisMonth() ? asked : shiftMonth(thisMonth(), -1));
   const { data, error, reload } = useApi(() => api(`/months/${month}/suggestions`), [month]);
   const [rows, setRows] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -47,6 +48,9 @@ export default function MonthEnd({ navigate }) {
       <Header title="Month end" />
       <MonthPicker month={month} onChange={setMonth} max={thisMonth()} />
       <ErrorNote error={error} onRetry={reload} />
+      {!isCurrent && (
+        <button className="secondary report-link" onClick={() => navigate('report', { month })}>See the full {monthLabel(month)} report</button>
+      )}
       {data && (
         <>
           <section className="card hero">

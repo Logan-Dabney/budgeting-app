@@ -31,6 +31,8 @@ export const SETTING_DEFAULTS = {
   lowBalanceAmount: 100, // warn when checking is projected to drop below this
   digestEnabled: true, // weekly Sunday digest
   digestHour: 18, // hour of day (owner's time zone) the digest goes out
+  reportEnabled: true, // monthly report on the 1st
+  reportHour: 9, // hour of day on the 1st the monthly report goes out
   debtStrategy: 'avalanche', // 'avalanche' (highest rate first) or 'snowball' (smallest balance first)
   debtExtra: 0, // extra per month on top of minimums, for the payoff plan
   debtShare: 0.5, // max share of leftover (after the emergency fund) suggested for debt
