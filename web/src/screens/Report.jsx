@@ -1,0 +1,234 @@
+import { useState } from 'react';
+import { api, fmt, fmt0, thisMonth, shiftMonth, monthLabel } from '../api.js';
+import { useApi, Header, MonthPicker, ErrorNote, Empty, Bar, CategoryIcon } from '../components.jsx';
+
+const signed = (n) => `${n < 0 ? '−' : '+'}${fmt0(Math.abs(n))}`;
+const tone = (n) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
+const NOTE_ICON = { over: '!', up: '↑', down: '↓', price: '$' };
+const TYPE_LABEL = { raise_budget: 'Raise', goal: 'Goal', debt: 'Debt', invest: 'Invest', savings: 'Save' };
+
+// A look back at one finished month. The 1st-of-the-month notification opens this.
+export default function Report({ params, navigate }) {
+  const last = shiftMonth(thisMonth(), -1);
+  const asked = params?.get('month');
+  const [month, setMonth] = useState(/^\d{4}-\d{2}$/.test(asked || '') && asked <= last ? asked : last);
+  const { data: r, error, reload } = useApi(() => api(`/reports/${month}`), [month]);
+
+  const pick = (m) => { setMonth(m); navigate('report', { month: m }); };
+
+  return (
+    <>
+      <Header title="Monthly report" />
+      <MonthPicker month={month} onChange={pick} max={last} />
+      <ErrorNote error={error} onRetry={reload} />
+      {r && !r.has_data && <Empty>Nothing was recorded in {monthLabel(month)}.</Empty>}
+      {r && r.has_data && (
+        <>
+          <section className="card hero">
+            <span className="label">{r.totals.leftover >= 0 ? `Kept in ${r.label}` : `Overspent in ${r.label}`}</span>
+            <strong>{fmt0(Math.abs(r.totals.leftover))}</strong>
+            <span className="muted">
+              {fmt0(r.totals.income)} in, {fmt0(r.totals.spent)} spent
+              {r.totals.saved_pct != null && r.totals.leftover > 0 && ` · ${r.totals.saved_pct}% saved`}
+            </span>
+            <div className="hero-pills">
+              {r.net_worth && <span className="hero-pill">Net worth<b>{signed(r.net_worth.change)}</b></span>}
+              {r.previous.spent > 0 && (
+                <span className="hero-pill">Spending vs {r.previous.label.slice(0, 3)}<b>{signed(r.previous.spent_change)}</b></span>
+              )}
+            </div>
+          </section>
+
+          {r.notable.length > 0 && (
+            <section className="card">
+              <h2>What stood out</h2>
+              <ul className="list tight report-notes">
+                {r.notable.map((n, i) => (
+                  <li key={i}>
+                    <span className={`alert-icon ${n.kind === 'over' ? 'budget' : n.kind === 'price' ? 'price' : 'digest'}`} aria-hidden="true">{NOTE_ICON[n.kind] || '•'}</span>
+                    {n.category_id
+                      ? <button className="as-link" onClick={() => navigate('activity', { category_id: n.category_id, month })}>{n.text}</button>
+                      : <span>{n.text}</span>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section className="card">
+            <div className="row-head">
+              <h2>Spending</h2>
+              <span className="muted">{fmt0(r.totals.spent)}{r.totals.budgeted > 0 && ` of ${fmt0(r.totals.budgeted)}`}</span>
+            </div>
+            <div className="stats three">
+              <div><span className="label">Bills</span><strong>{fmt0(r.totals.bills)}</strong></div>
+              <div><span className="label">Everyday</span><strong>{fmt0(r.totals.everyday)}</strong></div>
+              <div><span className="label">{r.previous.label.slice(0, 3)}</span><strong>{fmt0(r.previous.spent)}</strong></div>
+            </div>
+            <ul className="list">
+              {r.categories.map((c) => (
+                <li key={c.id}>
+                  <button className="cat-row cat-head" onClick={() => navigate('activity', { category_id: c.id, month })}>
+                    <CategoryIcon name={c.name} />
+                    <div className="cat-body">
+                      <div className="cat-line">
+                        <span>{c.name}</span>
+                        <span className={c.over ? 'neg' : 'muted'}>
+                          {c.budget > 0 ? (c.over ? `${fmt0(c.spent - c.budget)} over` : `${fmt0(c.remaining)} under`) : fmt0(c.spent)}
+                        </span>
+                      </div>
+                      <Bar value={c.spent} max={c.budget} over={c.over} />
+                      <div className="cat-sub muted">
+                        {fmt(c.spent)}{c.budget > 0 ? ` of ${fmt0(c.budget)}` : ''}
+                        {c.prev_spent > 0 && ` · ${fmt0(c.prev_spent)} in ${r.previous.label.slice(0, 3)}`}
+                      </div>
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {(r.biggest.length > 0 || r.top_merchants.length > 0) && (
+            <section className="card">
+              <h2>Where it went</h2>
+              {r.top_merchants.length > 0 && (
+                <>
+                  <h3 className="sub">Top places</h3>
+                  <ul className="list tight">
+                    {r.top_merchants.map((m) => (
+                      <li key={m.name} className="acct">
+                        <div><span>{m.name}</span><span className="muted small">{m.count} {m.count === 1 ? 'charge' : 'charges'}</span></div>
+                        <strong>{fmt0(m.amount)}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {r.biggest.length > 0 && (
+                <>
+                  <h3 className="sub">Biggest purchases (not bills)</h3>
+                  <ul className="list tight">
+                    {r.biggest.map((t) => (
+                      <li key={`${t.name}-${t.date}-${t.amount}`} className="acct">
+                        <div><span>{t.name}</span><span className="muted small">{t.category} · {shortDate(t.date)}</span></div>
+                        <strong>{fmt(t.amount)}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
+          )}
+
+          {r.income.length > 0 && (
+            <section className="card">
+              <div className="row-head"><h2>Income</h2><strong className="pos">{fmt0(r.totals.income)}</strong></div>
+              <ul className="list tight">
+                {r.income.map((c) => (
+                  <li key={c.id} className="acct"><span>{c.name}</span><strong>{fmt0(c.amount)}</strong></li>
+                ))}
+              </ul>
+              {r.previous.income > 0 && Math.abs(r.totals.income - r.previous.income) >= 1 && (
+                <p className="muted small">{signed(r.totals.income - r.previous.income)} compared with {r.previous.label}.</p>
+              )}
+            </section>
+          )}
+
+          <NetWorthCard r={r} navigate={navigate} />
+
+          <LeftoverCard r={r} month={month} navigate={navigate} />
+        </>
+      )}
+    </>
+  );
+}
+
+function NetWorthCard({ r, navigate }) {
+  const nw = r.net_worth;
+  const inv = r.investments;
+  if (!nw && !inv && !r.home) return null;
+  return (
+    <section className="card">
+      <div className="row-head">
+        <h2>Net worth</h2>
+        {nw && <strong className={tone(nw.change)}>{signed(nw.change)}</strong>}
+      </div>
+      {nw ? (
+        <>
+          <p className="muted small">{fmt0(nw.start.net_worth)} on {shortDate(nw.start.date)} → {fmt0(nw.end.net_worth)} on {shortDate(nw.end.date)}</p>
+          <div className="stats three">
+            <div><span className="label">Cash</span><strong className={tone(nw.cash_change)}>{signed(nw.cash_change)}</strong></div>
+            <div><span className="label">Investments</span><strong className={tone(nw.investments_change)}>{signed(nw.investments_change)}</strong></div>
+            <div><span className="label">Debt paid</span><strong className={tone(nw.debt_paid_down)}>{signed(nw.debt_paid_down)}</strong></div>
+          </div>
+        </>
+      ) : <p className="muted small">Net worth is recorded daily, so the change shows from the first full month the app was running.</p>}
+
+      {inv && (
+        <>
+          <h3 className="sub">Investments</h3>
+          <ul className="list tight">
+            {inv.end != null && <li className="acct"><span>Value at month end</span><strong>{fmt0(inv.end)}</strong></li>}
+            {inv.deposits - inv.withdrawals !== 0 && (
+              <li className="acct"><span>You put in</span><strong>{signed(inv.deposits - inv.withdrawals)}</strong></li>
+            )}
+            {inv.dividends > 0 && <li className="acct"><span>Dividends and interest</span><strong className="pos">{fmt(inv.dividends)}</strong></li>}
+            {inv.market_change != null && (
+              <li className="acct"><span>Market gain or loss</span><strong className={tone(inv.market_change)}>{signed(inv.market_change)}</strong></li>
+            )}
+          </ul>
+          <button className="as-link small" onClick={() => navigate('insights', { view: 'invest' })}>See your holdings</button>
+        </>
+      )}
+
+      {r.home && (
+        <>
+          <h3 className="sub">Home</h3>
+          <ul className="list tight">
+            <li className="acct"><span>Home value (latest)</span><strong>{fmt0(r.home.value)}</strong></li>
+            <li className="acct"><span>Your equity</span><strong>{fmt0(r.home.equity)}</strong></li>
+          </ul>
+          <button className="as-link small" onClick={() => navigate('insights', { view: 'debt' })}>See home and mortgage</button>
+        </>
+      )}
+    </section>
+  );
+}
+
+function LeftoverCard({ r, month, navigate }) {
+  const { amount, suggestions, applied, shortfall } = r.leftover;
+  const open = () => navigate('month-end', { month });
+  return (
+    <section className="card">
+      <h2>{shortfall ? 'No leftover' : `Your ${fmt0(Math.floor(amount))} leftover`}</h2>
+      {shortfall && <p>{shortfall.message}</p>}
+      {applied.length > 0 ? (
+        <>
+          <p className="muted small">You already decided where it goes:</p>
+          <ul className="list tight">
+            {applied.map((a) => <li key={a.id} className="acct"><span>{a.label}</span><strong>{fmt0(a.amount)}</strong></li>)}
+          </ul>
+        </>
+      ) : suggestions.length > 0 && (
+        <>
+          <p className="muted small">Here's where it could go:</p>
+          <ul className="list tight">
+            {suggestions.map((s, i) => (
+              <li key={`${s.type}-${s.target_id}-${i}`} className="acct">
+                <div><span><span className="tag">{TYPE_LABEL[s.type]}</span> {s.label}</span><span className="muted small">{s.reason}</span></div>
+                <strong>{fmt0(s.amount)}</strong>
+              </li>
+            ))}
+          </ul>
+          <button className="primary" onClick={open}>Review and use this plan</button>
+        </>
+      )}
+    </section>
+  );
+}
+
+function shortDate(d) {
+  const [y, m, day] = d.split('-').map(Number);
+  return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}

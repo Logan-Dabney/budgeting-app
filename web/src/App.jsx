@@ -8,6 +8,7 @@ import Activity from './screens/Activity.jsx';
 import MonthEnd from './screens/MonthEnd.jsx';
 import Accounts from './screens/Accounts.jsx';
 import Settings from './screens/Settings.jsx';
+import Report from './screens/Report.jsx';
 
 const TABS = [
   { id: 'budget', label: 'Budget', icon: 'M4 19V9m6 10V5m6 14v-7m4 7H2' },
@@ -18,9 +19,14 @@ const TABS = [
   { id: 'settings', label: 'Settings', icon: 'M12 15a3 3 0 100-6 3 3 0 000 6zm7.4-3a7.4 7.4 0 00-.1-1.3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 00-2.2-1.3L14.4 2h-4l-.4 2.6a7.6 7.6 0 00-2.2 1.3l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 000 2.6l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 002.2 1.3l.4 2.6h4l.4-2.6a7.6 7.6 0 002.2-1.3l2.4 1 2-3.4-2-1.6c.1-.4.1-.9.1-1.3z' },
 ];
 
+// Screens you reach from a link or notification, not the tab bar, and the tab
+// that stays highlighted while they're open.
+const PAGES = { report: 'month-end' };
+
 function readHash() {
   const [tab, query] = window.location.hash.replace(/^#\/?/, '').split('?');
-  return { tab: TABS.some((t) => t.id === tab) ? tab : 'budget', params: new URLSearchParams(query || '') };
+  const known = TABS.some((t) => t.id === tab) || tab in PAGES;
+  return { tab: known ? tab : 'budget', params: new URLSearchParams(query || '') };
 }
 
 export default function App() {
@@ -98,18 +104,21 @@ export default function App() {
     budget: <Budget navigate={navigate} />,
     activity: <Activity params={route.params} navigate={navigate} />,
     insights: <Insights params={route.params} navigate={navigate} />,
-    'month-end': <MonthEnd navigate={navigate} />,
+    'month-end': <MonthEnd params={route.params} navigate={navigate} />,
+    report: <Report params={route.params} navigate={navigate} />,
     accounts: <Accounts navigate={navigate} />,
     settings: <Settings onSignOut={signOut} />,
   };
 
+  const activeTab = PAGES[route.tab] ?? route.tab;
+
   return (
     <div className="app">
-      <main className="screen" key={`${route.tab}-${route.params.get('view') || ''}`}>{screens[route.tab]}</main>
+      <main className="screen" key={`${route.tab}-${route.params.get('view') || ''}-${route.params.get('month') || ''}`}>{screens[route.tab]}</main>
       <nav className="tabbar" aria-label="Sections">
         {TABS.map((t) => (
-          <button key={t.id} className={route.tab === t.id ? 'tab active' : 'tab'} onClick={() => navigate(t.id)}
-            aria-current={route.tab === t.id ? 'page' : undefined}>
+          <button key={t.id} className={activeTab === t.id ? 'tab active' : 'tab'} onClick={() => navigate(t.id)}
+            aria-current={activeTab === t.id ? 'page' : undefined}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={t.icon} /></svg>
             <span>{t.label}</span>
           </button>

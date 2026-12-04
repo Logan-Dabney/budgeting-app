@@ -32,6 +32,7 @@ import { weeklyDigest, checkAlerts } from './alerts.js';
 import { afterSync } from './jobs.js';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
+import { monthlyReport } from './report.js';
 
 const LINK_PRODUCTS = {
   // Liabilities is optional: banks that hold your mortgage, card or student
@@ -509,6 +510,12 @@ export function createApp({
     const days = Math.min(Number(req.query.days) || 180, 3650);
     res.json(netWorthHistory(db, addDays(today(), -days)));
   });
+
+  // The look back at a finished month (sent as a notification on the 1st).
+  app.get('/api/reports/:month', wrap(async (req, res) => {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(req.params.month)) return res.status(400).json({ error: 'month must look like YYYY-MM' });
+    res.json(monthlyReport(db, req.params.month));
+  }));
 
   app.get('/api/digest', (req, res) => res.json(weeklyDigest(db, req.query.date || today())));
 

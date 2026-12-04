@@ -553,3 +553,10 @@ h3.sub { font-size: 14px; color: var(--muted); margin: 18px 0 2px; }
 .fold-foot { margin: 8px 0 0; }
 .fold-foot p { margin: 0; }
 .fold-summary .neg { color: var(--neg); }
+
+/* Monthly report */
+.report-notes li { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; }
+.report-notes .alert-icon { flex: none; width: 26px; height: 26px; font-size: 13px; }
+.report-notes .as-link { font-weight: 600; }
+.card > .as-link.small { color: var(--accent); font-weight: 800; margin-top: 8px; display: inline-block; }
+.report-link { display: block; width: 100%; margin: 0 0 14px; }

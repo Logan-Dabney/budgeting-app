@@ -127,6 +127,8 @@ function Notifications({ settings, onSave }) {
   const [lowBal, setLowBal] = useState('');
   const [hour, setHour] = useState('18');
   const [digest, setDigest] = useState(true);
+  const [report, setReport] = useState(true);
+  const [reportHour, setReportHour] = useState('9');
 
   useEffect(() => {
     if (support.supported) currentSubscription().then((s) => setOn(Boolean(s))).catch(() => {});
@@ -138,6 +140,8 @@ function Notifications({ settings, onSave }) {
     setLowBal(String(settings.lowBalanceAmount ?? 100));
     setHour(String(settings.digestHour));
     setDigest(settings.digestEnabled);
+    setReport(settings.reportEnabled ?? true);
+    setReportHour(String(settings.reportHour ?? 9));
   }, [settings]);
 
   const toggle = async () => {
@@ -160,7 +164,7 @@ function Notifications({ settings, onSave }) {
         ? <p className="muted small">{support.reason}</p>
         : (
           <div className="form">
-            <p className="muted small">Get a notification when a category is close to its limit, a large charge posts, a bill goes up, your checking balance looks like it will run low before payday, and every Sunday evening with your week.</p>
+            <p className="muted small">Get a notification when a category is close to its limit, a large charge posts, a bill goes up, your checking balance looks like it will run low before payday, every Sunday evening with your week, and on the 1st with last month's report.</p>
             <button className={on ? 'secondary' : 'primary'} onClick={toggle} disabled={busy}>
               {busy ? 'One moment…' : on ? 'Turn off on this phone' : 'Turn on notifications'}
             </button>
@@ -172,7 +176,7 @@ function Notifications({ settings, onSave }) {
       {settings && (
         <form className="form" onSubmit={(e) => {
           e.preventDefault();
-          onSave({ budgetAlertPercent: Number(percent), largeChargeAmount: Number(large), lowBalanceAmount: Number(lowBal), digestHour: Number(hour), digestEnabled: digest });
+          onSave({ budgetAlertPercent: Number(percent), largeChargeAmount: Number(large), lowBalanceAmount: Number(lowBal), digestHour: Number(hour), digestEnabled: digest, reportEnabled: report, reportHour: Number(reportHour) });
           setMessage('Saved.');
         }}>
           <label htmlFor="n-percent">Warn when a category reaches (% of budget)</label>
@@ -190,6 +194,20 @@ function Notifications({ settings, onSave }) {
               <label htmlFor="n-hour">Send it at</label>
               <select id="n-hour" value={hour} onChange={(e) => setHour(e.target.value)}>
                 {[8, 9, 10, 12, 15, 17, 18, 19, 20, 21].map((h) => (
+                  <option key={h} value={h}>{h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`}</option>
+                ))}
+              </select>
+            </>
+          )}
+          <label className="check">
+            <input type="checkbox" checked={report} onChange={(e) => setReport(e.target.checked)} />
+            Monthly report on the 1st
+          </label>
+          {report && (
+            <>
+              <label htmlFor="n-report-hour">Send it at</label>
+              <select id="n-report-hour" value={reportHour} onChange={(e) => setReportHour(e.target.value)}>
+                {[7, 8, 9, 10, 12, 15, 18].map((h) => (
                   <option key={h} value={h}>{h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`}</option>
                 ))}
               </select>
