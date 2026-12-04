@@ -36,6 +36,7 @@ import { taxSummary, saveTaxSettings, setTaxTag, effectiveTaxTag, taxCsv } from 
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { monthlyReport } from './report.js';
+import { backupStatus, backupAndRecord } from './backup.js';
 import {
   addReceipt, getReceipt, deleteReceipt, listReceipts, MAX_RECEIPT_BYTES, RECEIPT_TYPES,
 } from './receipts.js';
@@ -775,6 +776,13 @@ export function createApp({
     }
     setTaxTag(db, req.params.id, req.body?.tag ?? null);
     res.json({ ok: true });
+  }));
+
+  // Off-server backups: status, and "Back up now".
+  app.get('/api/backup', (req, res) => res.json(backupStatus(db, config.backup, { now: now() })));
+  app.post('/api/backup', wrap(async (req, res) => {
+    const result = backupAndRecord(db, config.backup || {}, { now: now(), timezone });
+    res.status(result.ok ? 200 : 400).json({ ...backupStatus(db, config.backup, { now: now() }), ok: result.ok, error: result.error });
   }));
 
   app.get('/api/settings', (req, res) => res.json(getSettings(db)));
