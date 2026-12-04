@@ -99,7 +99,7 @@ export default function App() {
     activity: <Activity params={route.params} navigate={navigate} />,
     insights: <Insights params={route.params} navigate={navigate} />,
     'month-end': <MonthEnd navigate={navigate} />,
-    accounts: <Accounts />,
+    accounts: <Accounts navigate={navigate} />,
     settings: <Settings onSignOut={signOut} />,
   };
 
