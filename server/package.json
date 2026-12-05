@@ -1,6 +1,6 @@
 {
   "name": "budgeting-app-server",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Private server that links accounts through Plaid and stores transactions.",

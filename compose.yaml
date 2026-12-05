@@ -1,5 +1,6 @@
-# Run with: docker compose up -d --build
+# Builds the image from this folder and runs it: docker compose up -d --build
 # Secrets come from server/.env, which is never committed or copied into the image.
+# To run the published image instead, see docs/install.md.
 services:
   budget:
     build: .
@@ -14,7 +15,7 @@ services:
       HOST: 0.0.0.0
       PORT: "8787"
       DATABASE_PATH: /data/budget.db
-      # Nightly encrypted backups go here (see "Automatic backups" in the README).
+      # Nightly encrypted backups go here (see docs/backups.md).
       BACKUP_DIR: /backups
     ports:
       # Only this computer can reach it. tailscale serve (on the host) adds HTTPS

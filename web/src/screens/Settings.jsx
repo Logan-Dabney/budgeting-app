@@ -8,7 +8,10 @@ import { FundSelect } from '../funds.jsx';
 
 const KINDS = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
 
-export default function Settings({ onSignOut }) {
+// Where the code and release notes live.
+const REPO_URL = 'https://github.com/Logan-Dabney/budgeting-app';
+
+export default function Settings({ onSignOut, info }) {
   const cats = useApi(() => api('/categories'), []);
   const rules = useApi(() => api('/rules'), []);
   const settings = useApi(() => api('/settings'), []);
@@ -53,6 +56,13 @@ export default function Settings({ onSignOut }) {
       <section className="actions">
         <button className="secondary" onClick={onSignOut}>Lock the app</button>
       </section>
+
+      <p className="muted small about">
+        {info?.version ? `Version ${info.version}` : 'Version unknown'}
+        {info?.demo ? ' · demo mode' : ''}
+        {' · '}
+        <a href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer">What's new</a>
+      </p>
 
       {editCat && (
         <CategorySheet category={editCat} onClose={() => setEditCat(null)}

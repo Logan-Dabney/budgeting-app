@@ -1,0 +1,104 @@
+# Features
+
+Everything the app does, screen by screen. Want to see it first? Run the
+[demo](../README.md#try-it-in-one-minute).
+
+- **Accounts**: link banks and cards (transactions and balances) and brokerages like
+  Robinhood (holdings and balances). New transactions sync every 6 hours, or tap Sync.
+  Anything you can't link (cash, a car or home, crypto, a personal loan) you can add yourself
+  under "Added by you" and update the balance when it changes. These count toward net worth,
+  and loans or cards you add go into the debt planner. Tap any card or loan to enter its
+  interest rate and minimum payment.
+- **Categories**: each transaction gets a budget category from Plaid's own
+  categories. Your rules win over Plaid ("anything from King Soopers is Groceries"),
+  and a category you pick by hand always wins. Picking one with
+  "Always put it here" creates the rule for you.
+- **Auto-rules** (Settings): see every rule and how many transactions it sorts, edit or delete
+  it, or add one by hand with a live preview of what it would catch. Rules apply to new
+  transactions as they sync and to past ones (except ones you picked by hand). When you move the
+  same merchant to the same category by hand twice, the app suggests a rule for it.
+- **Budget**: a monthly budget per category with how much is spent and left.
+- **Month end**: works out income minus spending and suggests, in order:
+  1. raising next month's budget for categories you overspent in 2 of the last 3 months,
+  2. building your emergency fund (3 months of spending by default),
+  3. the extra mortgage payments your mortgage payoff plan calls for that month, then paying extra on your debt with an interest rate of 5% or more, aimed at the debt your payoff plan targets first,
+  4. staying on pace for goals with a date,
+  5. splitting the rest between investing and savings.
+  You can edit or untick any line, then tap "Use this plan". Goals get credited and
+  raised budgets apply next month. **It never moves money.** You do that in your bank or Robinhood.
+- **Insights**:
+  - *This week*: what you spent (bills listed separately), compared with a typical week, plus anything unusual.
+  - *Cash until payday*: your checking balance projected to the next paycheck, from upcoming bills and your usual daily spending.
+  - *Bills and subscriptions*: found automatically from charges that repeat on a schedule, with the next date and a flag when a price goes up.
+  - *Bills* (calendar): every bill and paycheck on a month calendar, paid ones greyed out, with your
+    checking balance projected for each day ahead (up to 3 months out). Days where it would drop under
+    your low-balance amount ($100 by default, in Settings) are tinted red, and you get a notification
+    about two weeks ahead saying which bill causes it and how much to move into checking.
+  - *Savings goals*: progress, and how much a month each needs to hit its date. Month end feeds them.
+  - *Net worth*: bank, brokerage and card balances over time (one point per day).
+  - *Trends*: spending by category month over month, with callouts like "92% more on Dining Out
+    than in October", and this month so far vs the same point last month.
+  - *Debt*: a payoff plan for your cards and loans. Avalanche (highest interest first, least
+    interest overall) or snowball (smallest balance first). Set an extra amount per month and see
+    your debt-free date, total interest, the payoff order, and how it compares with paying only minimums.
+    Your home shows here too: its value, what you owe on it, and your equity.
+  - *Mortgage payoff planner* (Debt tab, under your mortgage): your payoff date and interest left on
+    schedule, and what extra payments change: an amount every month, one a year (pick the month), and
+    one-time lump sums. Numbers update as you type; "Save my plan" makes month end suggest each extra
+    payment when it comes due. Escrow is left out, so only principal and interest count. It also shows
+    what half your usual month-end leftover would do if it went to the mortgage too.
+  - *Home value*: add your home under Accounts (Add > Home or property) with its address. With a free
+    [RentCast](https://app.rentcast.io/app/api) API key in `RENTCAST_API_KEY`, the server gets a new value
+    estimate about once a month (1 of the free plan's 50 requests) and counts it in net worth. Zillow and
+    Redfin have no public API, so RentCast is the source. Without a key, or with automatic updates off,
+    you type the value in (from an appraisal, say). Only the address is sent to RentCast.
+    The server never makes more than 2 RentCast requests a calendar month (failed ones count too), so
+    you stay inside the free plan. `RENTCAST_MONTHLY_LIMIT` changes it (at most 50). Once the month's
+    lookups are used up, the home keeps its last value until the 1st; account syncing isn't affected.
+    If the estimate looks off, add the home's bedrooms, bathrooms and square feet: they're sent with each
+    lookup in place of RentCast's public records, and the Debt tab shows what RentCast based its estimate on.
+  - *Taxes*: a year-round tracker for tax time (not tax advice). It spots donations, medical and
+    dental bills, HSA contributions, property tax and state, local and federal tax payments in your
+    transactions (pharmacy runs and vet bills are left out). Change or add a tag from any transaction
+    in Activity. Mortgage interest comes from your lender through Plaid, or is estimated from each
+    payment for a mortgage you added; type in the number from your 1098 to replace it. From taxable
+    brokerage accounts (IRAs, 401(k)s and HSAs are left out) it adds up dividends, interest and an
+    estimate of gains on what you sold (oldest shares first, long vs short term). It compares
+    itemizing with the standard deduction for your filing status (2025 and 2026 IRS amounts), and
+    "Export CSV" makes a file for your tax preparer.
+  - *Ask*: questions in plain English ("how much did I spend at Amazon this year?"). Claude looks up
+    the answer in your data with read-only tools. Needs `ANTHROPIC_API_KEY` in `server/.env`
+    (from console.anthropic.com); without it the tab says how to turn it on. Your question and the
+    data Claude looks up are sent to Anthropic's API to answer it, and each question costs a little API usage.
+- **Receipt photos**: open a transaction in Activity and tap "Take photo" or "Choose photo". The
+  phone shrinks each photo (about 200-500 KB) before uploading it. Photos are kept in the database,
+  so they're in the Docker volume and in every backup, and the server only shows them to the
+  unlocked app. A 📎 in Activity marks transactions that have one. When a pending charge posts,
+  its photos move to the posted transaction.
+- **Alerts and notifications**: when a category passes 90% of its budget, a charge over $200 posts,
+  or a bill goes up, plus a summary every Sunday at 6 PM. They appear under the bell, and as phone
+  notifications once you turn them on in Settings. On iPhone this needs iOS 16.4+ and the app added
+  to your Home Screen.
+
+- **Sinking funds** (on the Budget screen, also in Activity and Month end): set money aside for costs that
+  don't come every month, like car registration, insurance every six months or Christmas. Group funds
+  (Car > Registration, Maintenance), give each a target and due date or a set amount a month, and pay
+  transactions from a fund by hand or with a rule. Month end suggests what to put in each, and the bill
+  calendar shows when they come due.
+- **Split transactions**: split one charge across several categories (a Target run that's half
+  groceries, half household), from the transaction in Activity.
+- **Retirement** (Insights > Retire): when you could stop working, from what you have and what you
+  save today, and how saving more or retiring later changes it.
+- **Monthly report**: on the 1st, a notification with what came in, what went out, what you kept and how
+  net worth moved, linking to a full report for the month.
+- **Face ID**: unlock with Face ID (a passkey) instead of keeping the passcode on the phone. See
+  Settings > Face ID.
+- **Backups**: nightly encrypted copies of the database to a folder of your choice. See
+  [backups.md](backups.md).
+
+## What the app never does
+
+- It never moves money. Plaid is only asked for read-only products (transactions, investments,
+  liabilities), and every suggestion is something you do yourself in your bank or brokerage.
+- It never sends your data anywhere except Plaid, plus Anthropic if you turn on *Ask* and RentCast
+  (the home's address only) if you turn on home value estimates.

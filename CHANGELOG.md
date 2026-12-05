@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to this project are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[semantic versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-04
+
+The first public release.
+
+### Added
+
+- **Demo mode**: `DEMO_MODE=true` starts the app with made-up data and no Plaid keys, so
+  anyone can try it with one `docker run`.
+- **Version in Settings**, and `version` and `demo` in `/api/health`.
+- Published Docker image at `ghcr.io/logan-dabney/budgeting-app` for `linux/amd64` and
+  `linux/arm64`.
+- CI that runs the tests, builds the app and starts the Docker image on every pull request.
+- Documentation: install, Plaid, phone, backups, configuration reference, troubleshooting,
+  security policy and contributing guide.
+- MIT license.
+
+### Changed
+
+- `web/dist` is no longer committed; Docker builds it.
+- Sync skips demo connections, and removing one doesn't call Plaid.
+
+### Features in this release
+
+Everything built before the first public release:
+
+- Linked accounts through Plaid: banks and cards, brokerages (Robinhood and others) and
+  mortgage lenders (Plaid Liabilities), plus accounts you add by hand.
+- Automatic categories with auto-rules (amount ranges, new-only rules, and a rule offered
+  after you move the same merchant twice), split transactions and receipt photos.
+- Monthly budgets, sinking funds with groups, savings goals and an emergency fund.
+- Month end suggestions for leftover money, and a monthly report sent on the 1st.
+- Insights: weekly summary, cash until payday, bills and subscriptions with price-rise
+  alerts, a bill calendar with low-balance warnings, net worth, spending trends,
+  investments, a retirement projection, a debt payoff planner (avalanche or snowball), a
+  mortgage payoff planner, home value and equity (RentCast) and a tax helper.
+- Ask your budget, answered by Claude (optional).
+- Alerts and iPhone push notifications, Face ID unlock with passkeys, and a light and
+  dark design.
+- Docker Compose setup, a hardened server (local-only by default, passcode lockout,
+  encrypted Plaid tokens) and nightly encrypted backups.
+
+[Unreleased]: https://github.com/Logan-Dabney/budgeting-app/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Logan-Dabney/budgeting-app/releases/tag/v1.0.0

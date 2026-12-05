@@ -1,0 +1,54 @@
+name: Bug report
+description: Something doesn't work the way it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Leave out anything personal**: real balances, account
+        numbers, merchant history, addresses, keys or your `.env`. Demo data is fine.
+        Security problems go through [private reporting](https://github.com/Logan-Dabney/budgeting-app/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Insights > Debt
+        2. Tap ...
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: From the bottom of Settings.
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options:
+        - Docker, published image
+        - Docker, built from source
+        - Without Docker (npm start)
+        - Other (say below)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone or browser
+      placeholder: iPhone 15, iOS 18.2, from the Home Screen
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from `docker compose logs budget`, with anything personal removed.
+      render: text

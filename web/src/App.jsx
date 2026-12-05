@@ -35,6 +35,11 @@ export default function App() {
   const [lockCount, setLockCount] = useState(0);
   const [autoFaceId, setAutoFaceId] = useState(true);
   const [route, setRoute] = useState(readHash);
+  // Version and demo mode, from the server. Doesn't need the passcode.
+  const [info, setInfo] = useState(null);
+  useEffect(() => {
+    fetch('/api/health').then((r) => (r.ok ? r.json() : null)).then(setInfo).catch(() => {});
+  }, []);
   const authedRef = useRef(authed);
   authedRef.current = authed;
 
@@ -98,7 +103,7 @@ export default function App() {
   };
 
   if (authed === null) return <div className="splash" aria-busy="true" />;
-  if (!authed) return <Login key={lockCount} faceId={faceIdLock} autoFaceId={autoFaceId} onDone={() => setAuthed(true)} />;
+  if (!authed) return <Login key={lockCount} faceId={faceIdLock} autoFaceId={autoFaceId} demoPasscode={info?.demoPasscode} onDone={() => setAuthed(true)} />;
 
   const screens = {
     budget: <Budget navigate={navigate} />,
@@ -107,13 +112,14 @@ export default function App() {
     'month-end': <MonthEnd params={route.params} navigate={navigate} />,
     report: <Report params={route.params} navigate={navigate} />,
     accounts: <Accounts navigate={navigate} />,
-    settings: <Settings onSignOut={signOut} />,
+    settings: <Settings onSignOut={signOut} info={info} />,
   };
 
   const activeTab = PAGES[route.tab] ?? route.tab;
 
   return (
     <div className="app">
+      {info?.demo && <div className="demo-banner" role="note">Demo mode: everything here is made up.</div>}
       <main className="screen" key={`${route.tab}-${route.params.get('view') || ''}-${route.params.get('month') || ''}`}>{screens[route.tab]}</main>
       <nav className="tabbar" aria-label="Sections">
         {TABS.map((t) => (
