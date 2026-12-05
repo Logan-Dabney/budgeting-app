@@ -2,7 +2,7 @@
 # One image: builds the React app, then runs the server that also serves it.
 
 # 1) Build the web app.
-FROM node:22-slim AS web
+FROM node:26-slim AS web
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -10,13 +10,13 @@ COPY web/ ./
 RUN npm run build
 
 # 2) Install the server's production dependencies.
-FROM node:22-slim AS server-deps
+FROM node:26-slim AS server-deps
 WORKDIR /app/server
 COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 # 3) The image that runs.
-FROM node:22-slim
+FROM node:26-slim
 ENV NODE_ENV=production \
     PORT=8787 \
     # Inside a container the server must listen on all interfaces to be reachable.
