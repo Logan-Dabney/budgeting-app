@@ -95,11 +95,12 @@ web/src/main.jsx, App.jsx, styles.css
 web/src/api/        talking to the server: client.ts (api(), the session token), auth.ts (signing
                  in), faceid.ts, receipts.ts, push.ts
 web/src/screens/    one file per screen
+web/src/components/ shared UI pieces, one per file (Sheet.tsx, Section.tsx, MonthPicker.tsx,
+                 LineChart.tsx, ErrorNote.tsx, ...), and the sheets that save something
+                 (FundsCard.tsx, SplitEditor.tsx, DebtTermsSheet.tsx, AlertsBell.tsx, ...)
 web/src/hooks/      React hooks, one per file (useApi.ts)
 web/src/utils/      helpers with no app imports: dates.ts, format.ts (money), storage.ts
 web/src/constants.ts  fixed values and lists
-web/src/            shared UI pieces still in components.jsx and the sheets' files (alerts.jsx,
-                 funds.jsx, goals.jsx, split.jsx), until they move to components/
 web/test/        Vitest tests, in the same folders as src/
 ```
 
@@ -118,7 +119,7 @@ new one, and don't keep a local copy of one that exists:
 | Talking to the server | | `web/src/api/client.ts` (token and `api()` only); one file per area in `web/src/api/` |
 | React hooks | | `web/src/hooks/`, one file per hook |
 | Browser storage | | `web/src/utils/storage.ts` |
-| Shared UI pieces | | `web/src/components.jsx` |
+| Shared UI pieces | | `web/src/components/`, one file per piece |
 
 A helper used by one file only can stay in that file. When a second file needs it, move it.
 A new domain with two or more helpers gets its own file, added to this table.

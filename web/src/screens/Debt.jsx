@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client.ts';
-import { ErrorNote, Empty, Sheet, LineChart, Bar } from '../components.jsx';
+import { ErrorNote } from '../components/ErrorNote.tsx';
+import { Empty } from '../components/Empty.tsx';
+import { LineChart } from '../components/LineChart.tsx';
+import { Bar } from '../components/Bar.tsx';
+import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
 import MortgagePayoffs from './MortgagePayoff.jsx';
-import { monthLabel } from '../utils/dates.ts';
+import { monthLabel, longDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
@@ -20,12 +24,6 @@ const duration = (months) => {
 const STRATEGY_TEXT = {
   avalanche: 'Highest interest rate first. Pays the least interest overall.',
   snowball: 'Smallest balance first. Knocks out whole debts sooner, which keeps you going.',
-};
-
-const dayLabel = (date) => {
-  if (!date) return null;
-  const [y, m, dd] = date.split('-').map(Number);
-  return new Date(y, m - 1, dd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
 // Your home's value next to what you owe on it. The value comes from a
@@ -84,13 +82,13 @@ export function HomeEquity({ data, reload, navigate }) {
         {h.estimated_at && (
           <div>
             <dt>Estimated</dt>
-            <dd>{dayLabel(h.estimated_at)}</dd>
+            <dd>{longDate(h.estimated_at)}</dd>
           </div>
         )}
         {h.next_estimate && (
           <div>
             <dt>Next estimate</dt>
-            <dd>{dayLabel(h.next_estimate)}</dd>
+            <dd>{longDate(h.next_estimate)}</dd>
           </div>
         )}
       </dl>
@@ -154,7 +152,7 @@ export function Mortgages({ data, navigate }) {
       <section className="card">
         <h2>🏠 Mortgage</h2>
         <p className="note">
-          We see mortgage payments ({fmt0(p.amount)} to {p.name} on {dayLabel(p.date)}) but no mortgage. Link your
+          We see mortgage payments ({fmt0(p.amount)} to {p.name} on {longDate(p.date)}) but no mortgage. Link your
           lender, or add it yourself, and its balance will keep itself up to date.
         </p>
         <button className="secondary" onClick={() => navigate('accounts')}>
@@ -198,14 +196,14 @@ export function Mortgages({ data, navigate }) {
         {m.next_payment_due && (
           <div>
             <dt>Next payment due</dt>
-            <dd>{dayLabel(m.next_payment_due)}</dd>
+            <dd>{longDate(m.next_payment_due)}</dd>
           </div>
         )}
         {m.last_payment && (
           <div>
             <dt>Last payment</dt>
             <dd>
-              {fmt(m.last_payment.amount)} · {dayLabel(m.last_payment.date)}
+              {fmt(m.last_payment.amount)} · {longDate(m.last_payment.date)}
             </dd>
           </div>
         )}
@@ -242,7 +240,7 @@ export function Mortgages({ data, navigate }) {
         {m.maturity_date && (
           <div>
             <dt>Paid off on schedule</dt>
-            <dd>{dayLabel(m.maturity_date)}</dd>
+            <dd>{longDate(m.maturity_date)}</dd>
           </div>
         )}
       </dl>
@@ -253,7 +251,7 @@ export function Mortgages({ data, navigate }) {
         <p className="muted small">
           {m.needs_rate
             ? 'Add the interest rate (Accounts, tap the mortgage) so each payment can bring the balance down.'
-            : `You set the balance on ${dayLabel(m.balance_as_of)}. ${m.payments_since ? `${m.payments_since} payment${m.payments_since === 1 ? '' : 's'} since have` : 'Each mortgage payment from your bank will have'} its principal taken off. Correct it any time from Accounts.`}
+            : `You set the balance on ${longDate(m.balance_as_of)}. ${m.payments_since ? `${m.payments_since} payment${m.payments_since === 1 ? '' : 's'} since have` : 'Each mortgage payment from your bank will have'} its principal taken off. Correct it any time from Accounts.`}
         </p>
       )}
     </section>
@@ -442,89 +440,5 @@ export default function Debt({ navigate }) {
         />
       )}
     </>
-  );
-}
-
-export function DebtTermsSheet({ debt, onClose, onSaved }) {
-  const [rate, setRate] = useState(debt.interest_rate ?? '');
-  const [min, setMin] = useState(debt.min_payment ?? '');
-  const [error, setError] = useState(null);
-  const save = async (e) => {
-    e.preventDefault();
-    try {
-      await api(`/accounts/${encodeURIComponent(debt.account_id)}/debt`, {
-        method: 'PUT',
-        body: { interest_rate: rate, min_payment: min },
-      });
-      onSaved();
-    } catch (err) {
-      setError(err);
-    }
-  };
-  const fromLender = debt.from_lender ?? debt.terms_source === 'plaid';
-  if (fromLender) {
-    return (
-      <Sheet title={debt.name} onClose={onClose}>
-        <dl className="facts">
-          <div>
-            <dt>Balance</dt>
-            <dd>{fmt(debt.balance ?? debt.balance_current)}</dd>
-          </div>
-          <div>
-            <dt>Interest rate</dt>
-            <dd>{debt.interest_rate != null ? `${debt.interest_rate}%` : '—'}</dd>
-          </div>
-          <div>
-            <dt>{debt.subtype === 'mortgage' ? 'Monthly payment' : 'Minimum payment'}</dt>
-            <dd>{debt.min_payment != null ? fmt(debt.min_payment) : '—'}</dd>
-          </div>
-          {debt.next_payment_due && (
-            <div>
-              <dt>Next due</dt>
-              <dd>{dayLabel(debt.next_payment_due)}</dd>
-            </div>
-          )}
-        </dl>
-        <p className="muted small">
-          These come straight from your lender and update every sync, so there's nothing to enter.
-        </p>
-        <button className="secondary" onClick={onClose}>
-          Done
-        </button>
-      </Sheet>
-    );
-  }
-  return (
-    <Sheet title={debt.name} onClose={onClose}>
-      <dl className="facts">
-        <div>
-          <dt>Balance</dt>
-          <dd>{fmt(debt.balance ?? debt.balance_current)}</dd>
-        </div>
-      </dl>
-      <form className="form" onSubmit={save}>
-        <label htmlFor="dt-rate">Interest rate (APR %)</label>
-        <input
-          id="dt-rate"
-          inputMode="decimal"
-          value={rate}
-          onChange={(e) => setRate(e.target.value.replace(/[^0-9.]/g, ''))}
-          placeholder="e.g. 24.99"
-        />
-        <label htmlFor="dt-min">Minimum payment</label>
-        <div className="money-input">
-          <span>$</span>
-          <input
-            id="dt-min"
-            inputMode="decimal"
-            value={min}
-            onChange={(e) => setMin(e.target.value.replace(/[^0-9.]/g, ''))}
-            placeholder="Leave empty to estimate"
-          />
-        </div>
-        <ErrorNote error={error} />
-        <button className="primary">Save</button>
-      </form>
-    </Sheet>
   );
 }

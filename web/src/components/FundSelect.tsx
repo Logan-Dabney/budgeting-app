@@ -1,0 +1,67 @@
+import type { ReactNode } from 'react';
+import type { FundPlan } from '../../../shared/types.ts';
+
+/** Every fund and group with its full label, for pickers. */
+export function fundOptions(plan: FundPlan | null | undefined) {
+  const out: { id: number; label: string; groups: { id: number; label: string }[] }[] = [];
+  for (const f of plan?.funds ?? []) {
+    out.push({
+      id: f.id,
+      label: `${f.emoji || '🪣'} ${f.name}`,
+      groups: f.groups.map((g) => ({ id: g.id, label: `${f.name} › ${g.name}` })),
+    });
+  }
+  return out;
+}
+
+/** A fund picker. value: a fund id or ''. */
+export function FundSelect({
+  plan,
+  value,
+  onChange,
+  id,
+  label = 'Paid from a sinking fund',
+  noneLabel = 'No fund',
+  className,
+  extra,
+}: {
+  plan: FundPlan | null | undefined;
+  value: number | string | null | undefined;
+  onChange: (value: string) => void;
+  id?: string;
+  label?: string;
+  noneLabel?: string;
+  className?: string;
+  extra?: ReactNode;
+}) {
+  const options = fundOptions(plan);
+  if (!options.length) return null;
+  return (
+    <select
+      id={id}
+      className={className}
+      value={value ?? ''}
+      onChange={(e) => onChange(e.target.value)}
+      aria-label={label}
+    >
+      <option value="">{noneLabel}</option>
+      {extra}
+      {options.map((f) =>
+        f.groups.length ? (
+          <optgroup key={f.id} label={f.label}>
+            <option value={f.id}>{f.label} (any)</option>
+            {f.groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.label}
+              </option>
+            ))}
+          </optgroup>
+        ) : (
+          <option key={f.id} value={f.id}>
+            {f.label}
+          </option>
+        ),
+      )}
+    </select>
+  );
+}

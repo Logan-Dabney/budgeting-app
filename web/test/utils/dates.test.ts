@@ -46,4 +46,10 @@ describe('short dates', () => {
     expect(mod.shortDateWithYear(`${thisYear}-03-01`)).toBe('Mar 1');
     expect(mod.shortDateWithYear(`${thisYear + 1}-03-01`)).toBe(`Mar 1, ${thisYear + 1}`);
   });
+
+  test('longDate always has the year, and is null without a date', () => {
+    expect(mod.longDate('2026-12-05')).toBe('Dec 5, 2026');
+    expect(mod.longDate(null)).toBeNull();
+    expect(mod.longDate('')).toBeNull();
+  });
 });

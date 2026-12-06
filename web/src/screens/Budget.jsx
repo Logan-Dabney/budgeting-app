@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client.ts';
-import { Header, MonthPicker, ErrorNote, Bar, Sheet, CategoryIcon } from '../components.jsx';
-import { AlertsBell } from '../alerts.jsx';
-import { FundsCard } from '../funds.jsx';
+import { Header } from '../components/Header.tsx';
+import { MonthPicker } from '../components/MonthPicker.tsx';
+import { ErrorNote } from '../components/ErrorNote.tsx';
+import { Bar } from '../components/Bar.tsx';
+import { Sheet } from '../components/Sheet.tsx';
+import { CategoryIcon } from '../components/CategoryIcon.tsx';
+import { AlertsBell } from '../components/AlertsBell.tsx';
+import { FundsCard } from '../components/FundsCard.tsx';
 import { thisMonth } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.ts';
-import { ErrorNote, LineChart } from '../components.jsx';
+import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LineChart } from '../components/LineChart.tsx';
 import { fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 

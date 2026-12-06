@@ -1,7 +1,32 @@
 import { useState } from 'react';
-import { Sheet } from './components.jsx';
+import { Sheet } from './Sheet.tsx';
 
-export function GoalSheet({ goal, onClose, onSave, onDelete }) {
+// What a goal is saved with.
+export interface GoalBody {
+  name: string;
+  target_amount: number | null;
+  saved_amount: number;
+  target_date: string | null;
+}
+
+export function GoalSheet({
+  goal,
+  onClose,
+  onSave,
+  onDelete,
+}: {
+  goal: {
+    id?: number;
+    name?: string;
+    target_amount?: number | null;
+    saved_amount?: number;
+    target_date?: string | null;
+    is_emergency_fund?: boolean | number;
+  };
+  onClose: () => void;
+  onSave: (body: GoalBody) => void;
+  onDelete?: () => void;
+}) {
   const [name, setName] = useState(goal.name || '');
   const [target, setTarget] = useState(goal.target_amount != null ? String(goal.target_amount) : '');
   const [saved, setSaved] = useState(String(goal.saved_amount || ''));
