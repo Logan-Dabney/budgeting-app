@@ -6,9 +6,12 @@ import { openConnection, transaction } from './connection.ts';
 import { SCHEMA, createViews } from './schema.ts';
 import { addMissingColumns, runMigrations } from './migrations.ts';
 import { seedDefaults } from '../categories.js';
+import { seedEmergencyFund } from '../goals.js';
 import { settingsData } from './data/settings.ts';
 import { transactionsData } from './data/transactions.ts';
 import { categoriesData } from './data/categories.ts';
+import { fundsData } from './data/funds.ts';
+import { goalsData } from './data/goals.ts';
 
 export { transaction } from './connection.ts';
 export { MIGRATIONS, schemaVersion, rebuildTable } from './migrations.ts';
@@ -20,6 +23,7 @@ export function openDatabase(path: string): DatabaseSync {
   runMigrations(db);
   createViews(db);
   seedDefaults(db);
+  seedEmergencyFund(db);
   return db;
 }
 
@@ -30,6 +34,8 @@ export function createData(db: DatabaseSync) {
     settings: settingsData(db),
     transactions: transactionsData(db),
     categories: categoriesData(db),
+    funds: fundsData(db),
+    goals: goalsData(db),
     /** Runs fn's writes all together or not at all (see connection.ts). */
     transaction: <T>(fn: () => T): T => transaction(db, fn),
   };

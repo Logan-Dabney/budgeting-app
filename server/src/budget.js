@@ -182,7 +182,7 @@ export function suggestAllocations(db, month, { today } = {}) {
   }
 
   // 2. Emergency fund.
-  const ef = db.prepare('SELECT * FROM goals WHERE is_emergency_fund = 1').get();
+  const ef = dataFor(db).goals.monthEnd.emergencyFund();
   if (ef) {
     const avgSpend = averageSpending(db, month, 3) || summary.spent;
     const target = ef.target_amount ?? Math.round(avgSpend * settings.emergencyFundMonths);
@@ -239,13 +239,7 @@ export function suggestAllocations(db, month, { today } = {}) {
   }
 
   // 4. Goals with a deadline: what it takes each month to get there on time.
-  const goals = db
-    .prepare(
-      `
-    SELECT * FROM goals WHERE is_emergency_fund = 0 AND target_amount > saved_amount
-    ORDER BY target_date IS NULL, target_date`,
-    )
-    .all();
+  const goals = dataFor(db).goals.monthEnd.unfinished();
   for (const g of goals) {
     const gap = g.target_amount - g.saved_amount;
     const perMonth = g.target_date ? Math.ceil(gap / monthsUntil(month, g.target_date)) : 0;
@@ -299,7 +293,7 @@ export function suggestAllocations(db, month, { today } = {}) {
     }
   }
 
-  const applied = db.prepare('SELECT * FROM allocations WHERE month = ? ORDER BY id').all(month);
+  const applied = dataFor(db).funds.monthEnd.forMonth(month);
   return { summary, settings, leftover: summary.leftover, suggestions, applied };
 }
 
@@ -328,31 +322,29 @@ export function fundSuggestions(db, month, today = new Date().toISOString().slic
 // Record what you decided. Goals get credited and raised budgets land on next month.
 export function applyAllocations(db, month, allocations) {
   monthBounds(month);
+  const { funds, goals, categories } = dataFor(db);
   const valid = ['goal', 'raise_budget', 'debt', 'invest', 'savings', 'fund'];
   for (const a of allocations) {
     if (!valid.includes(a.type)) throw badRequest(`Unknown allocation type ${a.type}`);
     if (!(Number(a.amount) > 0)) throw badRequest('Each amount must be more than 0');
-    if (a.type === 'fund' && !db.prepare('SELECT 1 FROM funds WHERE id = ?').get(Number(a.target_id))) {
+    if (a.type === 'fund' && !funds.read.exists(Number(a.target_id))) {
       throw badRequest('That sinking fund no longer exists');
     }
   }
-  if (db.prepare('SELECT COUNT(*) AS n FROM allocations WHERE month = ?').get(month).n > 0) {
+  if (funds.monthEnd.count(month) > 0) {
     throw new HttpError(409, `Leftover for ${month} was already applied`);
   }
   const next = shiftMonth(month, 1);
-  const { monthBudgets } = dataFor(db).categories;
+  const { monthBudgets } = categories;
   transaction(db, () => {
-    const rec = db.prepare('INSERT INTO allocations (month, type, target_id, label, amount) VALUES (?, ?, ?, ?, ?)');
     for (const a of allocations) {
       const amount = Number(a.amount);
-      const r = rec.run(month, a.type, a.target_id ?? null, a.label || a.type, amount);
+      const allocationId = funds.monthEnd.record(month, a.type, a.target_id ?? null, a.label || a.type, amount);
       if (a.type === 'fund') {
         // Lands on the 1st of the next month: it's that month's set-aside.
-        db.prepare(
-          'INSERT INTO fund_contributions (fund_id, date, amount, note, allocation_id) VALUES (?, ?, ?, ?, ?)',
-        ).run(Number(a.target_id), `${next}-01`, amount, `From ${month} leftover`, Number(r.lastInsertRowid));
+        funds.monthEnd.contribute(Number(a.target_id), `${next}-01`, amount, `From ${month} leftover`, allocationId);
       } else if (a.type === 'goal') {
-        db.prepare('UPDATE goals SET saved_amount = saved_amount + ? WHERE id = ?').run(amount, a.target_id);
+        goals.monthEnd.credit(amount, a.target_id);
       } else if (a.type === 'raise_budget') {
         const cat = monthBudgets.usual(a.target_id);
         const existing = monthBudgets.amount(next, a.target_id);
@@ -361,23 +353,22 @@ export function applyAllocations(db, month, allocations) {
       }
     }
   });
-  return db.prepare('SELECT * FROM allocations WHERE month = ? ORDER BY id').all(month);
+  return funds.monthEnd.forMonth(month);
 }
 
 // Undo a month's applied leftover (e.g. you changed your mind).
 export function undoAllocations(db, month) {
   const next = shiftMonth(month, 1);
+  const { funds, goals, categories } = dataFor(db);
   transaction(db, () => {
-    for (const a of db.prepare('SELECT * FROM allocations WHERE month = ?').all(month)) {
+    for (const a of funds.monthEnd.toUndo(month)) {
       if (a.type === 'goal') {
-        db.prepare('UPDATE goals SET saved_amount = saved_amount - ? WHERE id = ?').run(a.amount, a.target_id);
+        goals.monthEnd.debit(a.amount, a.target_id);
       } else if (a.type === 'raise_budget') {
-        dataFor(db).categories.monthBudgets.lower(a.amount, next, a.target_id);
+        categories.monthBudgets.lower(a.amount, next, a.target_id);
       }
     }
-    db.prepare(
-      'DELETE FROM fund_contributions WHERE allocation_id IN (SELECT id FROM allocations WHERE month = ?)',
-    ).run(month);
-    db.prepare('DELETE FROM allocations WHERE month = ?').run(month);
+    funds.monthEnd.removeContributions(month);
+    funds.monthEnd.remove(month);
   });
 }
