@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { api, authHeader } from '../api.js';
+import { api, authHeader } from '../api/client.ts';
 import { ErrorNote, Sheet, Bar } from '../components.jsx';
-import { TAX_TAG_OPTIONS } from '../constants.js';
-import { fmt, fmt0 } from '../format.js';
-import { shortDate } from '../dates.js';
-import { useApi } from '../hooks.js';
+import { TAX_TAG_OPTIONS } from '../constants.ts';
+import { fmt, fmt0 } from '../utils/format.ts';
+import { shortDate } from '../utils/dates.ts';
+import { useApi } from '../hooks/useApi.ts';
 
 // The tax helper: what in your accounts may matter at tax time, added up per
 // year. It's a tracker, not tax advice, and the screen says so.

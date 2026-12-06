@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { api } from '../api.js';
+import { api } from '../api/client.ts';
 import { ErrorNote, MonthPicker, CategoryIcon } from '../components.jsx';
-import { thisMonth, shiftMonth, dayLabel, shortDate } from '../dates.js';
-import { fmt, fmt0 } from '../format.js';
-import { useApi } from '../hooks.js';
+import { thisMonth, shiftMonth, dayLabel, shortDate } from '../utils/dates.ts';
+import { fmt, fmt0 } from '../utils/format.ts';
+import { useApi } from '../hooks/useApi.ts';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const STATUS = { paid: 'Paid', pending: 'Pending', upcoming: 'Due', late: 'Not seen yet', past: 'Was due' };

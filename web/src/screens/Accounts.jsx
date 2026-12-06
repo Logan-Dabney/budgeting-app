@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { usePlaidLink } from 'react-plaid-link';
-import { api } from '../api.js';
+import { api } from '../api/client.ts';
 import { Header, ErrorNote, Empty, Sheet, Section } from '../components.jsx';
 import { DebtTermsSheet } from './Debt.jsx';
-import { fmt } from '../format.js';
-import { useApi } from '../hooks.js';
+import { fmt } from '../utils/format.ts';
+import { useApi } from '../hooks/useApi.ts';
 
 const isDebt = (a) => a.type === 'credit' || a.type === 'loan';
 

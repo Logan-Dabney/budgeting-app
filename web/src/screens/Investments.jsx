@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api.js';
+import { api } from '../api/client.ts';
 import { ErrorNote, LineChart, Sheet } from '../components.jsx';
-import { fmt, fmt0, signedMoney } from '../format.js';
-import { shortDate } from '../dates.js';
-import { useApi } from '../hooks.js';
+import { fmt, fmt0, signedMoney } from '../utils/format.ts';
+import { shortDate } from '../utils/dates.ts';
+import { useApi } from '../hooks/useApi.ts';
 
 // One color per asset class, used by the donut, the legend and the ticker bubbles.
 const CLASS_COLORS = {

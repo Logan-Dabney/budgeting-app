@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { pushSupport, currentSubscription, enablePush, disablePush } from '../push.js';
-import { api, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api.js';
+import { pushSupport, currentSubscription, enablePush, disablePush } from '../api/push.ts';
+import { api, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api/client.ts';
 import { Header, ErrorNote, Sheet, Section } from '../components.jsx';
-import { faceIdSupported, setUpFaceId } from '../faceid.js';
+import { faceIdSupported, setUpFaceId } from '../api/faceid.ts';
 import { FaceIdGlyph } from './Login.jsx';
 import { FundSelect } from '../funds.jsx';
-import { dayLabel, shortDateFromTimestamp } from '../dates.js';
-import { fmt, fmt0 } from '../format.js';
-import { useApi } from '../hooks.js';
+import { dayLabel, shortDateFromTimestamp } from '../utils/dates.ts';
+import { fmt, fmt0 } from '../utils/format.ts';
+import { useApi } from '../hooks/useApi.ts';
 
 const KINDS = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
 

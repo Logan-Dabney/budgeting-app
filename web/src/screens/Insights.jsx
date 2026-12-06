@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../api.js';
+import { api } from '../api/client.ts';
 import { Header, ErrorNote, Bar, LineChart } from '../components.jsx';
 import { AlertsBell } from '../alerts.jsx';
 import { GoalSheet } from '../goals.jsx';
@@ -10,9 +10,9 @@ import Investments from './Investments.jsx';
 import BillCalendar from './BillCalendar.jsx';
 import Taxes from './Taxes.jsx';
 import Retirement from './Retirement.jsx';
-import { dayLabel, shortDate } from '../dates.js';
-import { fmt, fmt0 } from '../format.js';
-import { useApi } from '../hooks.js';
+import { dayLabel, shortDate } from '../utils/dates.ts';
+import { fmt, fmt0 } from '../utils/format.ts';
+import { useApi } from '../hooks/useApi.ts';
 
 const VIEWS = [
   { id: 'overview', label: 'Overview' },

@@ -1,8 +1,10 @@
-import { api } from './api.js';
+import { api } from './client.ts';
 
 export function pushSupport() {
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  const standalone =
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true;
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     return {
       supported: false,
@@ -15,7 +17,7 @@ export function pushSupport() {
   return { supported: true, permission: Notification.permission };
 }
 
-function urlBase64ToUint8Array(base64) {
+function urlBase64ToUint8Array(base64: string) {
   const padding = '='.repeat((4 - (base64.length % 4)) % 4);
   const raw = atob((base64 + padding).replace(/-/g, '+').replace(/_/g, '/'));
   return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
