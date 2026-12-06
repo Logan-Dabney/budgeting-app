@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ChangeEvent } from 'react';
+import type { Category, FundPlan } from '../../../shared/types.ts';
+import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
@@ -10,20 +13,66 @@ import { TAX_TAG_OPTIONS, MAX_TRANSACTIONS } from '../constants.ts';
 import { uploadReceipt, receiptObjectUrl } from '../api/receipts.ts';
 import { SplitEditor } from '../components/SplitEditor.tsx';
 import { SplitParts, splitLabel } from '../components/SplitParts.tsx';
+import type { SplitPart } from '../components/SplitParts.tsx';
 import { FundSelect } from '../components/FundSelect.tsx';
 import { dayLabel, thisMonth, monthLabel, monthBounds } from '../utils/dates.ts';
 import { fmt } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
-export default function Activity({ params, navigate }) {
+// A transaction, as GET /api/transactions sends it.
+interface Txn {
+  transaction_id: string;
+  date: string;
+  name: string;
+  merchant_name: string | null;
+  account_name: string;
+  amount: number;
+  pending: boolean | number;
+  category: string | null;
+  category_id: number | null;
+  category_source: string | null;
+  // Filtered to a category: the part of a split that counts there.
+  category_amount?: number | null;
+  fund: string | null;
+  fund_id: number | null;
+  fund_source: string | null;
+  tax_tag: string | null;
+  tax_tag_set: string | null;
+  tax_tag_source: string | null;
+  receipt_count: number;
+  splits?: SplitPart[];
+}
+
+// What changing a transaction's category sends back.
+interface CategorySaved {
+  category_id?: number;
+  rule?: { pattern: string; recategorized: number };
+  offer?: { pattern: string; category_id: number; others: number };
+}
+
+// What picking a fund for a transaction sends back.
+interface FundSaved {
+  fund?: string | null;
+  rule?: { pattern: string; moved: number };
+}
+
+// "Make this a rule?" after a one-off change.
+interface Offer {
+  pattern: string;
+  category_id: number;
+  others: number;
+  category: string;
+}
+
+export default function Activity({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
   const month = params.get('month') || thisMonth();
   const categoryId = params.get('category_id') || '';
   const [q, setQ] = useState('');
-  const [selected, setSelected] = useState(null);
-  const [offer, setOffer] = useState(null); // "make this a rule?" after a one-off change
+  const [selected, setSelected] = useState<Txn | null>(null);
+  const [offer, setOffer] = useState<Offer | null>(null); // "make this a rule?" after a one-off change
   const [message, setMessage] = useState('');
 
-  const setParam = (changes) => {
+  const setParam = (changes: Record<string, string>) => {
     const next = Object.fromEntries(params);
     Object.assign(next, changes);
     for (const k of Object.keys(next)) if (!next[k]) delete next[k];
@@ -34,12 +83,12 @@ export default function Activity({ params, navigate }) {
   const query = new URLSearchParams({
     from,
     to,
-    limit: MAX_TRANSACTIONS,
+    limit: String(MAX_TRANSACTIONS),
     ...(categoryId ? { category_id: categoryId } : {}),
   });
-  const txns = useApi(() => api(`/transactions?${query}`), [month, categoryId]);
-  const cats = useApi(() => api('/categories'), []);
-  const funds = useApi(() => api('/funds'), []);
+  const txns = useApi<Txn[]>(() => api(`/transactions?${query}`), [month, categoryId]);
+  const cats = useApi<Category[]>(() => api('/categories'), []);
+  const funds = useApi<FundPlan>(() => api('/funds'), []);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -48,7 +97,7 @@ export default function Activity({ params, navigate }) {
   }, [txns.data, q]);
 
   const groups = useMemo(() => {
-    const map = new Map();
+    const map = new Map<string, Txn[]>();
     for (const t of filtered) {
       if (!map.has(t.date)) map.set(t.date, []);
       map.get(t.date).push(t);
@@ -204,14 +253,30 @@ export default function Activity({ params, navigate }) {
   );
 }
 
-function Recategorize({ txn, categories, funds, onClose, onSaved, onChanged, onFundSaved }) {
+function Recategorize({
+  txn,
+  categories,
+  funds,
+  onClose,
+  onSaved,
+  onChanged,
+  onFundSaved,
+}: {
+  txn: Txn;
+  categories: Category[];
+  funds: FundPlan | null;
+  onClose: () => void;
+  onSaved: (res?: CategorySaved) => void;
+  onChanged: () => void;
+  onFundSaved: (res: FundSaved) => void;
+}) {
   const split = txn.splits?.length > 0;
   const [splitting, setSplitting] = useState(false);
-  const [categoryId, setCategoryId] = useState(txn.category_id);
+  const [categoryId, setCategoryId] = useState<number | string | null>(txn.category_id);
   const [remember, setRemember] = useState(!split);
   const [applyPast, setApplyPast] = useState(true);
-  const [others, setOthers] = useState(null);
-  const [error, setError] = useState(null);
+  const [others, setOthers] = useState<number | null>(null);
+  const [error, setError] = useState<Error | null>(null);
   const who = txn.merchant_name || txn.name;
 
   // How many other transactions a rule for this merchant would catch.
@@ -222,7 +287,7 @@ function Recategorize({ txn, categories, funds, onClose, onSaved, onChanged, onF
       .catch(() => setOthers(null));
   }, [who, txn.category_source]);
 
-  const save = async (body) => {
+  const save = async (body: { category_id: number | null; remember?: boolean; apply_past?: boolean }) => {
     try {
       onSaved(await api(`/transactions/${encodeURIComponent(txn.transaction_id)}`, { method: 'PATCH', body }));
     } catch (err) {
@@ -321,11 +386,11 @@ function Recategorize({ txn, categories, funds, onClose, onSaved, onChanged, onF
 }
 
 // Pay this from a sinking fund (it then draws the fund down instead of the budget).
-function FundPicker({ txn, plan, onDone }) {
+function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (res: FundSaved) => void }) {
   const who = txn.merchant_name || txn.name;
   const [value, setValue] = useState(txn.fund_id ? String(txn.fund_id) : '');
   const [remember, setRemember] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
   const changed = value !== (txn.fund_id ? String(txn.fund_id) : '');
   if (txn.splits?.length > 0) {
     return (
@@ -335,7 +400,7 @@ function FundPicker({ txn, plan, onDone }) {
       </div>
     );
   }
-  const save = async (fundId) => {
+  const save = async (fundId: number | null | 'auto') => {
     setError(null);
     try {
       onDone(
@@ -375,9 +440,9 @@ function FundPicker({ txn, plan, onDone }) {
 }
 
 // After a one-off change: "N other Kroger transactions are elsewhere. Make a rule?"
-function RuleOffer({ offer, onDone }) {
-  const [error, setError] = useState(null);
-  const make = async (applyPast) => {
+function RuleOffer({ offer, onDone }: { offer: Offer; onDone: (text: string) => void }) {
+  const [error, setError] = useState<Error | null>(null);
+  const make = async (applyPast: boolean) => {
     try {
       const res = await api('/rules', {
         method: 'POST',
@@ -414,11 +479,11 @@ function RuleOffer({ offer, onDone }) {
 }
 
 // For the tax helper: mark a transaction as tax-related (or not).
-function TaxTagPicker({ txn, onSaved }) {
-  const [error, setError] = useState(null);
+function TaxTagPicker({ txn, onSaved }: { txn: Txn; onSaved: () => void }) {
+  const [error, setError] = useState<Error | null>(null);
   const auto = txn.tax_tag_source === 'auto';
   const value = txn.tax_tag_set ?? (auto ? txn.tax_tag : 'none');
-  const save = async (tag) => {
+  const save = async (tag: string | null) => {
     try {
       await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/tax`, { method: 'PUT', body: { tag } });
       onSaved();
@@ -451,14 +516,14 @@ function TaxTagPicker({ txn, onSaved }) {
 
 // Receipt photos: take one with the camera or pick from the library. They're
 // shrunk on the phone, kept on your server, and only shown once you're signed in.
-function Receipts({ txn, onChanged }) {
-  const [receipts, setReceipts] = useState(null);
-  const [urls, setUrls] = useState({});
+function Receipts({ txn, onChanged }: { txn: Txn; onChanged?: () => void }) {
+  const [receipts, setReceipts] = useState<{ id: number }[] | null>(null);
+  const [urls, setUrls] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const [viewing, setViewing] = useState(null);
-  const camera = useRef(null);
-  const library = useRef(null);
+  const [error, setError] = useState<Error | null>(null);
+  const [viewing, setViewing] = useState<{ id: number } | null>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const library = useRef<HTMLInputElement>(null);
   const path = `/transactions/${encodeURIComponent(txn.transaction_id)}/receipts`;
 
   useEffect(() => {
@@ -484,7 +549,7 @@ function Receipts({ txn, onChanged }) {
   urlsRef.current = urls;
   useEffect(() => () => Object.values(urlsRef.current).forEach((u) => URL.revokeObjectURL(u)), []);
 
-  const add = async (e) => {
+  const add = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])];
     e.target.value = '';
     if (!files.length) return;
@@ -502,7 +567,7 @@ function Receipts({ txn, onChanged }) {
     setBusy(false);
   };
 
-  const remove = async (r) => {
+  const remove = async (r: { id: number }) => {
     setError(null);
     try {
       await api(`/receipts/${r.id}`, { method: 'DELETE' });

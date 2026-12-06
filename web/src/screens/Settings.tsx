@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { Category, CategoryKind, FundPlan, Health, ServerInfo } from '../../../shared/types.ts';
 import { pushSupport, currentSubscription, enablePush, disablePush } from '../api/push.ts';
 import { api, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
@@ -12,19 +13,53 @@ import { dayLabel, shortDateFromTimestamp } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
-const KINDS = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
+const KINDS: Record<CategoryKind, string> = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
 
 // Where the code and release notes live.
 const REPO_URL = 'https://github.com/Logan-Dabney/budgeting-app';
 
-export default function Settings({ onSignOut, info }) {
-  const cats = useApi(() => api('/categories'), []);
-  const rules = useApi(() => api('/rules'), []);
-  const settings = useApi(() => api('/settings'), []);
-  const [editCat, setEditCat] = useState(null);
-  const [error, setError] = useState(null);
+// GET /api/settings: the parts these cards change.
+interface AppSettings {
+  emergencyFundMonths: number;
+  investShare: number;
+  debtMinRate: number;
+  debtShare: number;
+  budgetAlertPercent: number;
+  largeChargeAmount: number;
+  lowBalanceAmount: number | null;
+  digestHour: number;
+  digestEnabled: boolean;
+  reportEnabled: boolean | null;
+  reportHour: number | null;
+}
 
-  const run = async (fn) => {
+// An auto-rule, as GET /api/rules sends it.
+interface Rule {
+  id: number;
+  pattern: string;
+  category_id: number;
+  category: string;
+  min_amount: number | null;
+  max_amount: number | null;
+  fund_id: number | null;
+  starts_on: string | null;
+  matches: number;
+}
+
+export default function Settings({
+  onSignOut,
+  info,
+}: {
+  onSignOut: () => void;
+  info: Partial<Health & ServerInfo> | null;
+}) {
+  const cats = useApi<Category[]>(() => api('/categories'), []);
+  const rules = useApi<Rule[]>(() => api('/rules'), []);
+  const settings = useApi<AppSettings>(() => api('/settings'), []);
+  const [editCat, setEditCat] = useState<Partial<Category> | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+
+  const run = async (fn: () => Promise<void>) => {
     setError(null);
     try {
       await fn();
@@ -141,7 +176,17 @@ export default function Settings({ onSignOut, info }) {
   );
 }
 
-function CategorySheet({ category, onClose, onSave, onDelete }) {
+function CategorySheet({
+  category,
+  onClose,
+  onSave,
+  onDelete,
+}: {
+  category: Partial<Category>;
+  onClose: () => void;
+  onSave: (body: { name: string; kind: CategoryKind; monthly_budget: number }) => void;
+  onDelete: (() => void) | null;
+}) {
   const [name, setName] = useState(category.name || '');
   const [kind, setKind] = useState(category.kind || 'expense');
   const [budget, setBudget] = useState(String(category.monthly_budget || ''));
@@ -157,7 +202,7 @@ function CategorySheet({ category, onClose, onSave, onDelete }) {
         <label htmlFor="cat-name">Name</label>
         <input id="cat-name" value={name} onChange={(e) => setName(e.target.value)} required />
         <label htmlFor="cat-kind">Counts as</label>
-        <select id="cat-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+        <select id="cat-kind" value={kind} onChange={(e) => setKind(e.target.value as CategoryKind)}>
           {Object.entries(KINDS).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
@@ -184,7 +229,7 @@ function CategorySheet({ category, onClose, onSave, onDelete }) {
   );
 }
 
-function Preferences({ value, onSave }) {
+function Preferences({ value, onSave }: { value: AppSettings; onSave: (body: Partial<AppSettings>) => void }) {
   const [months, setMonths] = useState(String(value.emergencyFundMonths));
   const [invest, setInvest] = useState(String(Math.round(value.investShare * 100)));
   const [debtRate, setDebtRate] = useState(String(value.debtMinRate));
@@ -223,12 +268,18 @@ function Preferences({ value, onSave }) {
   );
 }
 
-function Notifications({ settings, onSave }) {
+function Notifications({
+  settings,
+  onSave,
+}: {
+  settings: AppSettings | null;
+  onSave: (body: Partial<AppSettings>) => void;
+}) {
   const support = pushSupport();
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
   const [percent, setPercent] = useState('');
   const [large, setLarge] = useState('');
   const [lowBal, setLowBal] = useState('');
@@ -386,7 +437,7 @@ function Notifications({ settings, onSave }) {
 // SQLite's datetime('now') is UTC without a zone marker.
 
 // Nightly encrypted backups to a folder off the server.
-const whenText = (iso) => {
+const whenText = (iso: string) => {
   const d = new Date(iso);
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -394,15 +445,15 @@ const whenText = (iso) => {
   if (days === 1) return `yesterday, ${time}`;
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + `, ${time}`;
 };
-const sizeText = (b) =>
+const sizeText = (b: number) =>
   b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
-const hourText = (h) => (h === 0 ? '12 AM' : h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`);
+const hourText = (h: number) => (h === 0 ? '12 AM' : h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`);
 
 function BackupsCard() {
   const status = useApi(() => api('/backup'), []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
   const s = status.data;
 
   const now = async () => {
@@ -474,12 +525,12 @@ function BackupsCard() {
 
 // Face ID lock: a passkey on this phone unlocks the app instead of the passcode.
 function FaceIdCard() {
-  const [supported, setSupported] = useState(null);
+  const [supported, setSupported] = useState<boolean | null>(null);
   const [on, setOn] = useState(faceIdOnThisDevice);
   const keys = useApi(() => api('/passkeys'), []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
   const [passcode, setPasscode] = useState('');
 
   useEffect(() => {
@@ -510,7 +561,7 @@ function FaceIdCard() {
       "Face ID is off on this phone. Next time you open the app, enter your passcode once and it'll be remembered.",
     );
   };
-  const remove = async (key) => {
+  const remove = async (key: { id: string; name: string }) => {
     if (!window.confirm(`Remove the Face ID key for ${key.name}? That device will need the passcode.`)) return;
     setError(null);
     try {
@@ -594,10 +645,16 @@ function FaceIdCard() {
 }
 
 // Rules sort new transactions automatically: "if it mentions X, it's category Y".
-function RulesCard({ rules, categories }) {
+function RulesCard({
+  rules,
+  categories,
+}: {
+  rules: { data: Rule[] | null; error: Error | null; reload: () => Promise<void> };
+  categories: Category[] | null;
+}) {
   const suggestions = useApi(() => api('/rules/suggestions'), []);
-  const funds = useApi(() => api('/funds'), []);
-  const fundName = (id) => {
+  const funds = useApi<FundPlan>(() => api('/funds'), []);
+  const fundName = (id: number) => {
     for (const f of funds.data?.funds ?? []) {
       if (f.id === id) return f.name;
       const g = f.groups.find((x) => x.id === id);
@@ -605,11 +662,11 @@ function RulesCard({ rules, categories }) {
     }
     return null;
   };
-  const [editing, setEditing] = useState(null);
+  const [editing, setEditing] = useState<Partial<Rule> | null>(null);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
 
-  const after = async (res, verb) => {
+  const after = async (res: { recategorized?: number } | undefined, verb: string) => {
     setEditing(null);
     setMessage(
       `Rule ${verb}.${res?.recategorized ? ` ${res.recategorized} transaction${res.recategorized === 1 ? '' : 's'} re-sorted.` : ''}`,
@@ -617,7 +674,7 @@ function RulesCard({ rules, categories }) {
     setError(null);
     await Promise.all([rules.reload(), suggestions.reload()]);
   };
-  const add = async (pattern, categoryId) => {
+  const add = async (pattern: string, categoryId: number) => {
     setError(null);
     try {
       await after(await api('/rules', { method: 'POST', body: { pattern, category_id: categoryId } }), 'added');
@@ -729,23 +786,55 @@ function RulesCard({ rules, categories }) {
 }
 
 // "$50–$200", "over $100", "under $20" or nothing.
-function amountRange(min, max) {
+function amountRange(min: number | null, max: number | null) {
   if (min != null && max != null) return `${fmt(min)}–${fmt(max)}`;
   if (min != null) return `${fmt(min)} or more`;
   if (max != null) return `${fmt(max)} or less`;
   return '';
 }
 
-function RuleSheet({ rule, categories, funds, onClose, onSave, onDelete }) {
+// What a rule is saved with.
+interface RuleBody {
+  pattern: string;
+  category_id: number;
+  min_amount: number | string;
+  max_amount: number | string;
+  fund_id: number | null;
+  apply_past: boolean;
+  include_by_hand: boolean;
+}
+
+function RuleSheet({
+  rule,
+  categories,
+  funds,
+  onClose,
+  onSave,
+  onDelete,
+}: {
+  rule: Partial<Rule>;
+  categories: Category[];
+  funds: FundPlan | null;
+  onClose: () => void;
+  onSave: (body: RuleBody) => Promise<void>;
+  onDelete: (() => Promise<void>) | null;
+}) {
   const [pattern, setPattern] = useState(rule.pattern || '');
-  const [categoryId, setCategoryId] = useState(rule.category_id || categories.find((c) => c.kind === 'expense')?.id);
+  const [categoryId, setCategoryId] = useState<number | string>(
+    rule.category_id || categories.find((c) => c.kind === 'expense')?.id,
+  );
   const [minAmount, setMinAmount] = useState(rule.min_amount ?? '');
   const [maxAmount, setMaxAmount] = useState(rule.max_amount ?? '');
   const [applyPast, setApplyPast] = useState(!rule.starts_on);
   const [fundId, setFundId] = useState(rule.fund_id ? String(rule.fund_id) : '');
   const [includeByHand, setIncludeByHand] = useState(false);
-  const [preview, setPreview] = useState(null);
-  const [error, setError] = useState(null);
+  const [preview, setPreview] = useState<{
+    matches: number;
+    by_hand: number;
+    past: number;
+    examples: string[];
+  } | null>(null);
+  const [error, setError] = useState<Error | null>(null);
 
   // Show what the rule would catch as you type.
   useEffect(() => {
@@ -756,8 +845,8 @@ function RuleSheet({ rule, categories, funds, onClose, onSave, onDelete }) {
     }
     const t = setTimeout(() => {
       const q = new URLSearchParams({ pattern: text, apply_past: String(applyPast) });
-      if (minAmount !== '') q.set('min_amount', minAmount);
-      if (maxAmount !== '') q.set('max_amount', maxAmount);
+      if (minAmount !== '') q.set('min_amount', String(minAmount));
+      if (maxAmount !== '') q.set('max_amount', String(maxAmount));
       api(`/rules/preview?${q}`)
         .then(setPreview)
         .catch(() => setPreview(null));
@@ -766,8 +855,8 @@ function RuleSheet({ rule, categories, funds, onClose, onSave, onDelete }) {
   }, [pattern, minAmount, maxAmount, applyPast]);
 
   const guard =
-    (fn) =>
-    async (...args) => {
+    <A extends unknown[]>(fn: (...args: A) => Promise<void>) =>
+    async (...args: A) => {
       setError(null);
       try {
         await fn(...args);
@@ -775,7 +864,7 @@ function RuleSheet({ rule, categories, funds, onClose, onSave, onDelete }) {
         setError(err);
       }
     };
-  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   return (
     <Sheet title={rule.id ? 'Edit rule' : 'New rule'} onClose={onClose}>

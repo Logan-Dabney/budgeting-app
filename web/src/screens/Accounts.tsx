@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
+import type { ComponentProps, FormEvent } from 'react';
 import { usePlaidLink } from 'react-plaid-link';
+import type { PlaidInstitution, PlaidLinkError } from 'react-plaid-link';
+import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
@@ -10,13 +13,32 @@ import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
 import { fmt } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
-const isDebt = (a) => a.type === 'credit' || a.type === 'loan';
+const isDebt = (a: { type: string }) => a.type === 'credit' || a.type === 'loan';
 
 const LINK_KEY = 'budget.pendingLink';
 
 // Opens Plaid Link as soon as it's ready. Also handles coming back from a
 // bank's own sign-in page (OAuth banks like Chase).
-function PlaidLauncher({ token, kind, receivedRedirectUri, onLinked, onExit }) {
+// What Plaid Link hands back, for POST /api/link/exchange.
+interface LinkedBody {
+  public_token: string;
+  kind: string;
+  institution: PlaidInstitution | null;
+}
+
+function PlaidLauncher({
+  token,
+  kind,
+  receivedRedirectUri,
+  onLinked,
+  onExit,
+}: {
+  token: string;
+  kind: string;
+  receivedRedirectUri?: string;
+  onLinked: (body: LinkedBody) => Promise<void>;
+  onExit: (err: PlaidLinkError | null) => void;
+}) {
   const { open, ready } = usePlaidLink({
     token,
     receivedRedirectUri,
@@ -43,15 +65,38 @@ function PlaidLauncher({ token, kind, receivedRedirectUri, onLinked, onExit }) {
   return null;
 }
 
-export default function Accounts({ navigate }) {
+// A manual account, or the parts of a linked one the sheets show.
+interface Account {
+  account_id?: string;
+  name?: string;
+  type?: string;
+  subtype?: string | null;
+  manual_kind?: string;
+  balance_current?: number | null;
+  interest_rate?: number | null;
+  min_payment?: number | null;
+  note?: string | null;
+  escrow_monthly?: number | null;
+  payment_match?: string | null;
+  address?: string | null;
+  property_type?: string | null;
+  auto_update?: boolean | number;
+  mortgage_account_id?: string | null;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  square_footage?: number | null;
+  value_error?: string | null;
+}
+
+export default function Accounts({ navigate }: { navigate: Navigate }) {
   const items = useApi(() => api('/items'), []);
   const accounts = useApi(() => api('/accounts'), []);
   const manual = useApi(() => api('/manual-accounts'), []);
-  const [editManual, setEditManual] = useState(null);
-  const [editTerms, setEditTerms] = useState(null);
-  const [link, setLink] = useState(null);
+  const [editManual, setEditManual] = useState<Account | null>(null);
+  const [editTerms, setEditTerms] = useState<ComponentProps<typeof DebtTermsSheet>['debt'] | null>(null);
+  const [link, setLink] = useState<{ token: string; kind: string; receivedRedirectUri?: string } | null>(null);
   const [status, setStatus] = useState('');
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
 
   const reloadAll = () => Promise.all([items.reload(), accounts.reload(), manual.reload()]);
@@ -67,7 +112,7 @@ export default function Accounts({ navigate }) {
     }
   }, []);
 
-  const startLink = async (kind) => {
+  const startLink = async (kind: string) => {
     setError(null);
     setBusy(true);
     try {
@@ -85,7 +130,7 @@ export default function Accounts({ navigate }) {
     }
   };
 
-  const onLinked = async (body) => {
+  const onLinked = async (body: LinkedBody) => {
     setLink(null);
     setStatus(
       body.kind === 'liabilities'
@@ -109,7 +154,7 @@ export default function Accounts({ navigate }) {
     setStatus('Syncing…');
     try {
       const res = await api('/sync', { method: 'POST' });
-      const failed = Object.entries(res).filter(([, r]) => r.error);
+      const failed = Object.entries(res as Record<string, { error?: string }>).filter(([, r]) => r.error);
       setStatus(failed.length ? `Synced, with problems at ${failed.map(([n]) => n).join(', ')}.` : 'Up to date.');
       await reloadAll();
     } catch (err) {
@@ -120,7 +165,7 @@ export default function Accounts({ navigate }) {
     }
   };
 
-  const unlink = async (item) => {
+  const unlink = async (item: { item_id: string; institution_name: string | null }) => {
     if (
       !window.confirm(
         `Unlink ${item.institution_name || 'this institution'}? Its transactions will be deleted from the app.`,
@@ -135,7 +180,7 @@ export default function Accounts({ navigate }) {
     }
   };
 
-  const net = (list) =>
+  const net = (list: { type: string; balance_current: number | null }[]) =>
     list.reduce((sum, a) => {
       if (a.balance_current == null) return sum;
       return sum + (isDebt(a) ? -a.balance_current : a.balance_current);
@@ -340,7 +385,23 @@ export default function Accounts({ navigate }) {
   );
 }
 
-function ManualSheet({ account, kinds, propertyTypes = [], autoAvailable, mortgages = [], onClose, onSaved }) {
+function ManualSheet({
+  account,
+  kinds,
+  propertyTypes = [],
+  autoAvailable,
+  mortgages = [],
+  onClose,
+  onSaved,
+}: {
+  account: Account;
+  kinds: { id: string; label: string; debt: boolean }[];
+  propertyTypes?: string[];
+  autoAvailable: boolean;
+  mortgages?: { account_id: string; name: string }[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [name, setName] = useState(account.name || '');
   const [kind, setKind] = useState(account.manual_kind || 'cash');
   const [balance, setBalance] = useState(account.balance_current != null ? String(account.balance_current) : '');
@@ -357,13 +418,13 @@ function ManualSheet({ account, kinds, propertyTypes = [], autoAvailable, mortga
   const [beds, setBeds] = useState(account.bedrooms ?? '');
   const [baths, setBaths] = useState(account.bathrooms ?? '');
   const [sqft, setSqft] = useState(account.square_footage ?? '');
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
   const debt = kinds.find((k) => k.id === kind)?.debt;
   const home = kind === 'property';
   // With automatic updates, the estimate fills in the value; you don't type it.
   const autoValue = Boolean(home && auto && autoAvailable && address.trim());
 
-  const save = async (e) => {
+  const save = async (e: FormEvent) => {
     e.preventDefault();
     const body = {
       name,

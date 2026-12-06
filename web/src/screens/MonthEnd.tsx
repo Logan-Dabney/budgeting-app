@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
@@ -17,16 +18,26 @@ const TYPE_LABEL = {
   fund: 'Fund',
 };
 
-export default function MonthEnd({ params, navigate }) {
+// A suggestion for where the leftover goes, as it's being edited.
+interface Row {
+  type: string;
+  target_id: number | null;
+  label: string;
+  reason: string;
+  amount: string;
+  include: boolean;
+}
+
+export default function MonthEnd({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
   // Default to last month: that's the one that has finished.
   const asked = params?.get('month');
   const [month, setMonth] = useState(
     /^\d{4}-\d{2}$/.test(asked || '') && asked <= thisMonth() ? asked : shiftMonth(thisMonth(), -1),
   );
   const { data, error, reload } = useApi(() => api(`/months/${month}/suggestions`), [month]);
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState(null);
+  const [actionError, setActionError] = useState<Error | null>(null);
 
   useEffect(() => {
     setRows((data?.suggestions ?? []).map((s) => ({ ...s, include: true, amount: String(s.amount) })));
@@ -38,7 +49,8 @@ export default function MonthEnd({ params, navigate }) {
   const applied = data?.applied ?? [];
   const isCurrent = month >= thisMonth();
 
-  const update = (i, changes) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...changes } : r)));
+  const update = (i: number, changes: Partial<Row>) =>
+    setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...changes } : r)));
 
   const apply = async () => {
     setBusy(true);
