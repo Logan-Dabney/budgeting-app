@@ -1,4 +1,4 @@
-// The cash forecast (forecast.js): the everyday cash accounts it follows and
+// The cash forecast (domains/planning/forecast.ts): the everyday cash accounts it follows and
 // recent spending. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
 import type { AccountRow } from '../accounts.ts';

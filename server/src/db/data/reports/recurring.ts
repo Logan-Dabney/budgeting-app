@@ -1,4 +1,4 @@
-// Recurring bills and paychecks (recurring.js): the transactions they're
+// Recurring bills and paychecks (domains/planning/recurring.ts): the transactions they're
 // spotted in. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
 import type { CategoryKind } from '../categories.ts';

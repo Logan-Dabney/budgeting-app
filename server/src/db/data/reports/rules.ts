@@ -1,4 +1,4 @@
-// Auto-rules (categories.js): the transactions rules are counted, previewed
+// Auto-rules (domains/transactions/categorize.ts): the transactions rules are counted, previewed
 // and suggested from. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
 import type { CategorySource } from '../transactions.ts';

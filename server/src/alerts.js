@@ -1,11 +1,11 @@
 // Alerts (category near its limit, large charges, price increases), the
 // weekly digest, and sending them as push notifications to the phone.
 import { addDays, weekStart, daysInMonth, shortDate } from './utils/dates.ts';
-import { monthSummary } from './budget.js';
-import { getSettings } from './settings.ts';
-import { loadRecurring, merchantKey } from './recurring.js';
-import { wholeTransactions } from './splits.js';
-import { projectBalance, findLowBalance } from './calendar.js';
+import { monthSummary } from './domains/budget/budget.ts';
+import { getSettings } from './domains/budget/settings.ts';
+import { loadRecurring, merchantKey } from './domains/planning/recurring.ts';
+import { wholeTransactions } from './domains/transactions/splits.ts';
+import { projectBalance, findLowBalance } from './domains/planning/calendar.ts';
 import { round2 } from './utils/money.ts';
 import { dataFor } from './db/index.ts';
 

@@ -1,4 +1,4 @@
-// The investments screen (investments.js investmentSummary): investment
+// The investments screen (domains/accounts/investments.ts investmentSummary): investment
 // accounts and their holdings, money in and out, and recent activity.
 // Read-only.
 import type { DatabaseSync } from 'node:sqlite';

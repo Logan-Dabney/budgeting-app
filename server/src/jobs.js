@@ -1,9 +1,9 @@
 // Work that runs after each sync and on a timer.
 import { localParts } from './utils/dates.ts';
-import { loadRecurring } from './recurring.js';
+import { loadRecurring } from './domains/planning/recurring.ts';
 import { checkAlerts, createDigestAlert, addAlerts } from './alerts.js';
 import { recordNetWorth } from './networth.js';
-import { getSettings } from './settings.ts';
+import { getSettings } from './domains/budget/settings.ts';
 import { refreshHomeValues } from './homevalue.js';
 import { reportDue, createMonthlyReportAlert } from './report.js';
 import { backupIfDue, backupAlerts } from './backup.js';

@@ -1,4 +1,4 @@
-// The bill calendar (calendar.js): what was actually paid or received on
+// The bill calendar (domains/planning/calendar.ts): what was actually paid or received on
 // each day. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
 import { rows } from '../../rows.ts';

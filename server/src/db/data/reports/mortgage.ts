@@ -1,4 +1,4 @@
-// Spotting mortgage payments (mortgage.js findMortgagePayments): money
+// Spotting mortgage payments (domains/accounts/mortgage.ts findMortgagePayments): money
 // leaving your own accounts. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
 import { rows } from '../../rows.ts';

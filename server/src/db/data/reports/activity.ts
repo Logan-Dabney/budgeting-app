@@ -1,4 +1,4 @@
-// The Activity list (transactions.js listTransactions): transactions with
+// The Activity list (domains/transactions/transactions.ts listTransactions): transactions with
 // their account, category, tax tag and receipt count, filtered on each call.
 // The SQL is built per call from the filters given. Read-only.
 import type { DatabaseSync } from 'node:sqlite';

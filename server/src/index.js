@@ -2,7 +2,7 @@ import { loadConfig } from './config/config.ts';
 import { openDatabase, dataFor } from './db/index.ts';
 import { createPlaidClient, describePlaidError } from './plaid.js';
 import { createApp } from './app.js';
-import { syncAll } from './sync.js';
+import { syncAll } from './domains/accounts/sync.ts';
 import { setupWebPush } from './push.js';
 import { createNotifier } from './alerts.js';
 import { afterSync, scheduledTick } from './jobs.js';

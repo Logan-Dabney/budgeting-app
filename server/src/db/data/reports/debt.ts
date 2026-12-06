@@ -1,4 +1,4 @@
-// The debt planner (debt.js listDebts): cards and loans with a balance, with
+// The debt planner (domains/planning/debt.ts listDebts): cards and loans with a balance, with
 // their connection and mortgage details. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
 import type { ItemKind } from '../accounts.ts';

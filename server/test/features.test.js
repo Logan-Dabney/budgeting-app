@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../src/db/index.ts';
 import { createApp } from '../src/app.js';
-import { categorizeAll } from '../src/categories.js';
-import { simulate, debtPlan } from '../src/debt.js';
+import { categorizeAll } from '../src/domains/transactions/categorize.ts';
+import { simulate, debtPlan } from '../src/domains/planning/debt.ts';
 import { spendingTrends } from '../src/trends.js';
-import { suggestAllocations } from '../src/budget.js';
-import { saveSettings } from '../src/settings.ts';
+import { suggestAllocations } from '../src/domains/budget/budget.ts';
+import { saveSettings } from '../src/domains/budget/settings.ts';
 import { createAsk } from '../src/ask.js';
 import { currentNetWorth } from '../src/networth.js';
 

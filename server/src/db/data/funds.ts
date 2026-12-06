@@ -58,7 +58,7 @@ export interface AllocationRow {
   applied_at: string;
 }
 
-/** Fund lookups (funds.js, month end, the rule editor). */
+/** Fund lookups (domains/funds/funds.ts, month end, the rule editor). */
 export interface FundLookups {
   exists(id: number): boolean;
   /** The id back, if there is such a fund. */
@@ -73,7 +73,7 @@ export interface FundLookups {
   names(): { id: number; parent_id: number | null; name: string; emoji: string | null }[];
 }
 
-/** Adding, changing and deleting funds (funds.js). */
+/** Adding, changing and deleting funds (domains/funds/funds.ts). */
 export interface FundEditStore {
   /** Returns the new fund's id. */
   insert(f: FundFields): number;
@@ -82,7 +82,7 @@ export interface FundEditStore {
   removeAll(ids: number[]): void;
 }
 
-/** Money put in or taken out by hand (funds.js). */
+/** Money put in or taken out by hand (domains/funds/funds.ts). */
 export interface ContributionsStore {
   /** Returns the new contribution's id. */
   insert(fundId: number, date: string, amount: number, note: string | null): number;
@@ -97,7 +97,7 @@ export interface ContributionsStore {
   ): Pick<ContributionRow, 'id' | 'fund_id' | 'date' | 'amount' | 'note' | 'allocation_id'>[];
 }
 
-/** Applying and undoing a month's leftover (budget.js). */
+/** Applying and undoing a month's leftover (domains/budget/budget.ts). */
 export interface MonthEndStore {
   /** In the order they were applied. */
   forMonth(month: string): AllocationRow[];
@@ -113,7 +113,7 @@ export interface MonthEndStore {
   remove(month: string): void;
 }
 
-/** What month ends have put toward each goal (goals.js). */
+/** What month ends have put toward each goal (domains/funds/goals.ts). */
 export interface GoalAllocationsStore {
   total(goalId: number): number;
 }

@@ -1,8 +1,8 @@
 // Six months of made-up accounts and transactions, so the app can be tried
 // before any real account is linked. Used by `npm run demo` and by DEMO_MODE.
 import { transaction, dataFor } from './db/index.ts';
-import { categorizeAll, saveRule, ruleFields } from './categories.js';
-import { createFund, setTransactionFund } from './funds.js';
+import { categorizeAll, saveRule, ruleFields } from './domains/transactions/categorize.ts';
+import { createFund, setTransactionFund } from './domains/funds/funds.ts';
 import { encrypt } from './utils/crypto.ts';
 import { localToday, addDays, daysBetween } from './utils/dates.ts';
 import { recordNetWorth } from './networth.js';

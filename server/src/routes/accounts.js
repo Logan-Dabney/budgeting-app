@@ -1,6 +1,6 @@
 import express from 'express';
 import { encrypt } from '../utils/crypto.ts';
-import { syncAll, syncItem, readAccessToken } from '../sync.js';
+import { syncAll, syncItem, readAccessToken } from '../domains/accounts/sync.ts';
 import {
   listManualAccounts,
   createManualAccount,
@@ -8,14 +8,14 @@ import {
   deleteManualAccount,
   updateDebtTerms,
   MANUAL_KINDS,
-} from '../manual.js';
-import { debtPlan } from '../debt.js';
-import { mortgageSummary } from '../mortgage.js';
-import { mortgagePayoff, savePlan } from '../payoff.js';
+} from '../domains/accounts/manual.ts';
+import { debtPlan } from '../domains/planning/debt.ts';
+import { mortgageSummary } from '../domains/accounts/mortgage.ts';
+import { mortgagePayoff, savePlan } from '../domains/planning/payoff.ts';
 import { homeSummary, refreshHomeValues, PROPERTY_TYPES } from '../homevalue.js';
 import { recordNetWorth } from '../networth.js';
 import { addDays } from '../utils/dates.ts';
-import { investmentSummary, investmentHistory } from '../investments.js';
+import { investmentSummary, investmentHistory } from '../domains/accounts/investments.ts';
 import { dataFor } from '../db/index.ts';
 
 const LINK_PRODUCTS = {

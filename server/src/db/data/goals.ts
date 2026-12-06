@@ -19,14 +19,14 @@ export interface GoalRow {
   created_at: string;
 }
 
-/** Lookups (goals.js). */
+/** Lookups (domains/funds/goals.ts). */
 export interface GoalLookups {
   byId(id: number): GoalRow | undefined;
   /** The emergency fund first, then by target date (none last). */
   all(): GoalRow[];
 }
 
-/** Adding, changing and deleting goals (goals.js). */
+/** Adding, changing and deleting goals (domains/funds/goals.ts). */
 export interface GoalEditStore {
   /** Returns the new goal's id. */
   insert(name: string, targetAmount: number | null, targetDate: string | null, savedAmount: number): number;
@@ -34,7 +34,7 @@ export interface GoalEditStore {
   remove(id: number): void;
 }
 
-/** Month end (budget.js): what goals need, and crediting what you put toward them. */
+/** Month end (domains/budget/budget.ts): what goals need, and crediting what you put toward them. */
 export interface GoalsMonthEndStore {
   emergencyFund(): GoalRow | undefined;
   /** Other goals not reached yet, by target date (none last). */
