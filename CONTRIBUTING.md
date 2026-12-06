@@ -93,7 +93,7 @@ side until then. New files are `.ts` (`.tsx` for React components).
 
 | File | What it holds |
 | --- | --- |
-| `connection.ts` | Opening SQLite and `transaction()` |
+| `connection.ts` | Opening SQLite, `transaction()` and `snapshot()` (backups) |
 | `schema.ts` | `SCHEMA` (tables and indexes) and the `transaction_lines` view |
 | `migrations.ts` | `ADDED_COLUMNS`, `MIGRATIONS`, `rebuildTable` |
 | `index.ts` | `openDatabase()`: import the database from here |
@@ -131,7 +131,8 @@ that report; once a second module needs it, it moves to its area's `read` part. 
 (the offline scripts in `server/scripts/` open the database themselves). `createData(db)` builds every area and the reports. Code that still receives
 the raw database reaches its part through `dataFor(db).<area>.<part>` (or
 `dataFor(db).reports.<feature>`) until it is handed the part directly. Don't add SQL outside
-`src/db/`.
+`src/db/`: ESLint refuses `db.prepare()` and `db.exec()` anywhere else in `server/src` (tests and
+`server/scripts/` are allowed). Backups copy the database with `snapshot()` from `connection.ts`.
 
 - A new table or index: add it to `SCHEMA` in `schema.ts` with `IF NOT EXISTS`.
 - A new column on an existing table: add it to `ADDED_COLUMNS` in `migrations.ts` only, not to

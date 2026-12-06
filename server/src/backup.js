@@ -25,7 +25,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { localParts, daysBetween } from './dates.js';
-import { dataFor } from './db/index.ts';
+import { dataFor, snapshot } from './db/index.ts';
 
 const MAGIC = Buffer.from('BUDGETBK');
 const VERSION = 1;
@@ -165,7 +165,7 @@ export function runBackup(db, cfg, { now = new Date(), timezone = 'America/Denve
   let encrypted;
   try {
     const plainPath = join(tmp, 'budget.db');
-    db.prepare('VACUUM INTO ?').run(plainPath);
+    snapshot(db, plainPath);
     encrypted = encryptBackup(readFileSync(plainPath), cfg.passphrase);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
