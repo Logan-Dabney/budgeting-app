@@ -49,11 +49,11 @@ const PRIMARY_MAP = {
   RENT_AND_UTILITIES: 'Utilities',
 };
 
+// Runs inside openDatabase, after the tables are made (never while modules load).
 export function seedDefaults(db) {
-  const count = db.prepare('SELECT COUNT(*) AS n FROM categories').get().n;
-  if (count === 0) {
-    const ins = db.prepare('INSERT INTO categories (name, kind, sort_order) VALUES (?, ?, ?)');
-    DEFAULT_CATEGORIES.forEach((c, i) => ins.run(c.name, c.kind, i));
+  const { seed } = dataFor(db).categories;
+  if (seed.count() === 0) {
+    DEFAULT_CATEGORIES.forEach((c, i) => seed.insert(c.name, c.kind, i));
   }
   const goals = db.prepare('SELECT COUNT(*) AS n FROM goals WHERE is_emergency_fund = 1').get().n;
   if (goals === 0) {
@@ -91,14 +91,10 @@ export function categorizeAll(db) {
 }
 
 function categorizeAllNow(db) {
-  const byName = new Map(
-    db
-      .prepare('SELECT id, name FROM categories')
-      .all()
-      .map((c) => [c.name, c.id]),
-  );
+  const { read, rules: ruleStore } = dataFor(db).categories;
+  const byName = new Map(read.names().map((c) => [c.name, c.id]));
   const fallback = byName.get('Uncategorized') ?? null;
-  const rules = db.prepare('SELECT * FROM rules ORDER BY id DESC').all();
+  const rules = ruleStore.newestFirst();
   const { categorize } = dataFor(db).transactions;
   const txns = categorize.notPicked();
   let changed = 0;
@@ -158,36 +154,26 @@ function todayIso() {
 
 // The same words with the same amount range count as the same rule.
 function sameRuleId(db, f, exceptId = 0) {
-  return db
-    .prepare(
-      `SELECT id FROM rules WHERE lower(pattern) = lower(?) AND id != ?
-    AND min_amount IS ? AND max_amount IS ?`,
-    )
-    .get(f.pattern, exceptId, f.min_amount, f.max_amount)?.id;
+  return dataFor(db).categories.rules.sameAs(f.pattern, exceptId, f.min_amount, f.max_amount);
 }
 
 // Add a rule, or point an existing rule with the same text at the new category.
 // Either way it becomes the newest rule, so it wins over older ones.
 export function saveRule(db, pattern, categoryId, options = {}) {
   const f = typeof pattern === 'object' ? pattern : ruleFields({ pattern, category_id: categoryId, ...options });
+  const { rules } = dataFor(db).categories;
   const old = sameRuleId(db, f);
-  if (old) db.prepare('DELETE FROM rules WHERE id = ?').run(old);
-  const r = db
-    .prepare(
-      'INSERT INTO rules (pattern, category_id, min_amount, max_amount, starts_on, fund_id) VALUES (?, ?, ?, ?, ?, ?)',
-    )
-    .run(f.pattern, f.category_id, f.min_amount, f.max_amount, f.starts_on, f.fund_id ?? null);
-  return Number(r.lastInsertRowid);
+  if (old) rules.remove(old);
+  return rules.insert(f.pattern, f.category_id, f.min_amount, f.max_amount, f.starts_on, f.fund_id ?? null);
 }
 
 // Update a rule in place (keeping its place in line), dropping any other rule
 // it now duplicates.
 export function updateRule(db, id, f) {
+  const { rules } = dataFor(db).categories;
   const clash = sameRuleId(db, f, id);
-  if (clash) db.prepare('DELETE FROM rules WHERE id = ?').run(clash);
-  db.prepare(
-    'UPDATE rules SET pattern = ?, category_id = ?, min_amount = ?, max_amount = ?, starts_on = ?, fund_id = ? WHERE id = ?',
-  ).run(f.pattern, f.category_id, f.min_amount, f.max_amount, f.starts_on, f.fund_id ?? null, id);
+  if (clash) rules.remove(clash);
+  rules.update(f.pattern, f.category_id, f.min_amount, f.max_amount, f.starts_on, f.fund_id ?? null, id);
 }
 
 // "Also change ones I picked by hand": hand them back to the rules, but only
@@ -202,12 +188,7 @@ export function releaseHandPicked(db, rule) {
 // Every rule with how many transactions it currently sorts (the newest
 // matching rule wins, and categories you picked by hand don't count).
 export function rulesWithCounts(db) {
-  const rules = db
-    .prepare(
-      `SELECT r.*, c.name AS category FROM rules r JOIN categories c ON c.id = r.category_id
-    ORDER BY r.id DESC`,
-    )
-    .all();
+  const rules = dataFor(db).categories.rules.withCategoryNewestFirst();
   const counts = new Map(rules.map((r) => [r.id, 0]));
   const txns = db
     .prepare(
@@ -253,7 +234,7 @@ export function previewRule(db, query = {}, today = undefined) {
 // Merchants you've moved to the same category by hand at least twice without
 // a rule: good candidates for one.
 export function ruleSuggestions(db) {
-  const rules = db.prepare('SELECT * FROM rules ORDER BY id DESC').all();
+  const rules = dataFor(db).categories.rules.newestFirst();
   const picks = db
     .prepare(
       `SELECT t.date, t.amount, t.name, t.merchant_name, t.category_id, c.name AS category
@@ -276,7 +257,7 @@ export function ruleSuggestions(db) {
 
 // ---- Categories themselves ----------------------------------------------------
 
-const getCategory = (db, id) => db.prepare('SELECT * FROM categories WHERE id = ?').get(Number(id));
+const getCategory = (db, id) => dataFor(db).categories.read.byId(Number(id));
 
 function checkCategory({ name, kind }) {
   if (typeof name !== 'string' || !name.trim()) throw badRequest('name is required');
@@ -284,16 +265,15 @@ function checkCategory({ name, kind }) {
 }
 
 export function listCategories(db) {
-  return db.prepare('SELECT * FROM categories ORDER BY sort_order, name').all();
+  return dataFor(db).categories.read.all();
 }
 
 export function createCategory(db, { name, kind = 'expense', monthly_budget: budget = 0 } = {}) {
   checkCategory({ name, kind });
-  const max = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM categories').get().m;
-  const r = db
-    .prepare('INSERT INTO categories (name, kind, monthly_budget, sort_order) VALUES (?, ?, ?, ?)')
-    .run(name.trim(), kind, Number(budget) || 0, max + 1);
-  return getCategory(db, r.lastInsertRowid);
+  const { edit } = dataFor(db).categories;
+  const max = edit.maxSortOrder();
+  const id = edit.insert(name.trim(), kind, Number(budget) || 0, max + 1);
+  return getCategory(db, id);
 }
 
 // Only name, kind, monthly_budget and sort_order can change.
@@ -305,7 +285,7 @@ export function updateCategory(db, id, body = {}) {
     if (body[key] !== undefined) next[key] = body[key];
   }
   checkCategory(next);
-  db.prepare('UPDATE categories SET name = ?, kind = ?, monthly_budget = ?, sort_order = ? WHERE id = ?').run(
+  dataFor(db).categories.edit.update(
     next.name.trim(),
     next.kind,
     Number(next.monthly_budget) || 0,
@@ -322,7 +302,7 @@ export function deleteCategory(db, id) {
   if (!cat) throw notFound();
   if (cat.name === 'Uncategorized') throw badRequest('Uncategorized cannot be deleted');
   transaction(db, () => {
-    db.prepare('DELETE FROM categories WHERE id = ?').run(cat.id);
+    dataFor(db).categories.edit.remove(cat.id);
     dataFor(db).transactions.categorize.releaseUncategorized();
     dataFor(db).transactions.categorize.splitsToUncategorized();
     categorizeAll(db);
