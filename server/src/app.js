@@ -2,11 +2,11 @@ import express from 'express';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
-import { VERSION } from './version.js';
+import { VERSION } from './config/version.ts';
 import { securityHeaders } from './security.js';
-import { localToday, monthBounds } from './dates.js';
+import { localToday, monthBounds } from './utils/dates.ts';
 import { afterSync } from './jobs.js';
-import { apiErrorHandler } from './errors.js';
+import { apiErrorHandler } from './api/middleware/errors.ts';
 import { authRoutes } from './routes/auth.ts';
 import accountsRoutes from './routes/accounts.js';
 import planningRoutes from './routes/planning.js';
@@ -116,7 +116,7 @@ export function createApp({
   app.use('/api', settingsRoutes(ctx));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
-  // Every error from an /api route ends up here (see errors.js).
+  // Every error from an /api route ends up here (see api/middleware/errors.ts).
   app.use('/api', apiErrorHandler);
 
   // ---- The web app ------------------------------------------------------------

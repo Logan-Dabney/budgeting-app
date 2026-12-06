@@ -3,9 +3,9 @@ import { transaction, dataFor } from './db/index.ts';
 import { getSettings } from './settings.ts';
 import { listDebts, focusDebt } from './debt.js';
 import { fundPlan, flatFunds, fundSpendingByCategory } from './funds.js';
-import { HttpError, badRequest } from './errors.js';
-import { monthBounds, shiftMonth, monthNumber } from './dates.js';
-import { round2 } from './money.js';
+import { HttpError, badRequest } from './utils/http-errors.ts';
+import { monthBounds, shiftMonth, monthNumber } from './utils/dates.ts';
+import { round2 } from './utils/money.ts';
 
 const money0 = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
 const niceDate = (d) =>

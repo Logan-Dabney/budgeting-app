@@ -9,9 +9,9 @@
 import { mortgageSummary } from './mortgage.js';
 import { monthSummary } from './budget.js';
 import { getSettings } from './settings.ts';
-import { badRequest } from './errors.js';
-import { shiftMonth, monthsBetween, monthNumber } from './dates.js';
-import { round2 } from './money.js';
+import { badRequest } from './utils/http-errors.ts';
+import { shiftMonth, monthsBetween, monthNumber } from './utils/dates.ts';
+import { round2 } from './utils/money.ts';
 import { dataFor } from './db/index.ts';
 
 const MAX_MONTHS = 720;

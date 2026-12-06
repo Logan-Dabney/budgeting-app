@@ -1,8 +1,8 @@
 // Turning Plaid's categories into a short list of budget categories, with the
 // user's own rules and fixes taking priority.
 import { transaction, dataFor } from './db/index.ts';
-import { badRequest, notFound } from './errors.js';
-import { CATEGORY_KINDS } from './constants.js';
+import { badRequest, notFound } from './utils/http-errors.ts';
+import { CATEGORY_KINDS } from './config/constants.ts';
 
 // Plaid "detailed" categories checked first, then "primary" ones.
 const DETAILED_MAP = {

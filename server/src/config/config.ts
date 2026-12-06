@@ -7,7 +7,7 @@ import {
   MAX_AUTO_SYNC_HOURS,
   MIN_PASSCODE_LENGTH,
   DEFAULT_ASK_LIMITS,
-} from './constants.js';
+} from './constants.ts';
 
 // DEMO_MODE=true starts the app with made-up data and no Plaid keys, so people
 // can try it in one command. These stand in for the settings it doesn't need.
@@ -30,7 +30,7 @@ function required(env, name) {
   return value;
 }
 
-// Hours between automatic syncs (limits in constants.js).
+// Hours between automatic syncs (limits in constants.ts).
 export function autoSyncHours(value) {
   if (value == null || String(value).trim() === '') return DEFAULT_AUTO_SYNC_HOURS;
   const hours = Number(value);

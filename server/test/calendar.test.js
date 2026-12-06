@@ -5,7 +5,7 @@ import { categorizeAll } from '../src/categories.js';
 import { billCalendar, projectBalance, findLowBalance } from '../src/calendar.js';
 import { checkAlerts } from '../src/alerts.js';
 import { saveSettings } from '../src/settings.ts';
-import { addDays, addMonths } from '../src/dates.js';
+import { addDays, addMonths } from '../src/utils/dates.ts';
 
 const TODAY = '2026-12-09';
 

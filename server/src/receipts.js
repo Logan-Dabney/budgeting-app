@@ -2,7 +2,7 @@
 // JPEG before uploading (see web/src/receipts.js); the server checks it really
 // is an image and keeps it in the database, so it lives in the same Docker
 // volume as everything else and `npm run backup` copies it too.
-import { HttpError } from './errors.js';
+import { HttpError } from './utils/http-errors.ts';
 import { dataFor } from './db/index.ts';
 
 export const MAX_RECEIPT_BYTES = 3 * 1024 * 1024; // a shrunk photo is ~200-500 KB

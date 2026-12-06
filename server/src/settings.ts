@@ -1,7 +1,7 @@
-// Budget settings from the Settings screen, with their defaults (constants.js).
+// Budget settings from the Settings screen, with their defaults (config/constants.ts).
 // Kept apart from budget.js so the planners that read them (debt, mortgage
 // payoff, calendar, alerts) don't import the month-end code that uses them.
-import { SETTING_DEFAULTS, SETTING_CHOICES } from './constants.js';
+import { SETTING_DEFAULTS, SETTING_CHOICES } from './config/constants.ts';
 import { dataFor } from './db/index.ts';
 import type { DatabaseSync } from 'node:sqlite';
 

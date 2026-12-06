@@ -1,5 +1,5 @@
 import express from 'express';
-import { encrypt } from '../crypto.js';
+import { encrypt } from '../utils/crypto.ts';
 import { syncAll, syncItem, readAccessToken } from '../sync.js';
 import {
   listManualAccounts,
@@ -14,7 +14,7 @@ import { mortgageSummary } from '../mortgage.js';
 import { mortgagePayoff, savePlan } from '../payoff.js';
 import { homeSummary, refreshHomeValues, PROPERTY_TYPES } from '../homevalue.js';
 import { recordNetWorth } from '../networth.js';
-import { addDays } from '../dates.js';
+import { addDays } from '../utils/dates.ts';
 import { investmentSummary, investmentHistory } from '../investments.js';
 import { dataFor } from '../db/index.ts';
 

@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inspect } from 'node:util';
 import { wrapPlaidClient, PlaidError, plaidErrorCode, describePlaidError } from '../src/plaid.js';
-import { apiErrorHandler, HttpError, GENERIC_MESSAGE } from '../src/errors.js';
+import { HttpError, GENERIC_MESSAGE } from '../src/utils/http-errors.ts';
+import { apiErrorHandler } from '../src/api/middleware/errors.ts';
 
 const SECRET = 'plaid-secret-do-not-log';
 // Shaped like the axios error Plaid's SDK throws: it carries the request headers.

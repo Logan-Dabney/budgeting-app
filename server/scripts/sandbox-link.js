@@ -1,7 +1,7 @@
 // Links a fake Plaid sandbox bank (and a fake brokerage) without the web UI,
 // so the server can be tried end to end before the app exists.
 // Usage: npm run sandbox-link   (server must be running, PLAID_ENV=sandbox)
-import { loadConfig } from '../src/config.js';
+import { loadConfig } from '../src/config/config.ts';
 import { createPlaidClient, describePlaidError } from '../src/plaid.js';
 
 const config = loadConfig();

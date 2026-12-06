@@ -7,7 +7,7 @@ import { cashForecast } from '../src/forecast.js';
 import { checkAlerts, weeklyDigest, createNotifier } from '../src/alerts.js';
 import { recordNetWorth, netWorthHistory } from '../src/networth.js';
 import { scheduledTick } from '../src/jobs.js';
-import { addDays, addMonths, localParts, weekStart } from '../src/dates.js';
+import { addDays, addMonths, localParts, weekStart } from '../src/utils/dates.ts';
 
 const TODAY = '2026-12-09'; // a Wednesday
 

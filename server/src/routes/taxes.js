@@ -1,6 +1,6 @@
 import express from 'express';
 import { taxSummary, saveTaxSettings, setTaxTag, taxCsv } from '../taxes.js';
-import { badRequest } from '../errors.js';
+import { badRequest } from '../utils/http-errors.ts';
 import { dataFor } from '../db/index.ts';
 
 // The tax helper.

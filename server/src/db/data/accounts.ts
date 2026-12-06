@@ -17,7 +17,7 @@ export type ItemKind = 'bank' | 'investments' | 'liabilities' | 'manual';
 /** An items row: one connection to a bank through Plaid (or the manual item). */
 export interface ItemRow {
   item_id: string;
-  /** The Plaid access token, encrypted (crypto.js). '' for manual and demo items with no token. */
+  /** The Plaid access token, encrypted (utils/crypto.ts). '' for manual and demo items with no token. */
   access_token_enc: string;
   institution_id: string | null;
   institution_name: string | null;

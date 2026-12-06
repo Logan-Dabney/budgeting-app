@@ -1,12 +1,12 @@
 // Bill calendar: every bill and paycheck in a month on its day, what's
 // already been paid, and the projected checking balance for the days ahead,
 // so a low point shows up before it happens.
-import { addDays, addMonths, daysBetween, lastDayOfMonth } from './dates.js';
+import { addDays, addMonths, daysBetween, lastDayOfMonth } from './utils/dates.ts';
 import { loadRecurring, occurrencesBetween } from './recurring.js';
 import { cashAccounts, everydaySpendPerDay } from './forecast.js';
 import { getSettings } from './settings.ts';
 import { fundDueDates } from './funds.js';
-import { round2 } from './money.js';
+import { round2 } from './utils/money.ts';
 import { dataFor } from './db/index.ts';
 
 // How far ahead the calendar projects balances.

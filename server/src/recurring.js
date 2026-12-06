@@ -1,7 +1,7 @@
 // Finds bills, subscriptions and paychecks by looking for charges from the
 // same merchant that repeat on a regular schedule.
-import { addDays, addMonths, daysBetween } from './dates.js';
-import { round2 } from './money.js';
+import { addDays, addMonths, daysBetween } from './utils/dates.ts';
+import { round2 } from './utils/money.ts';
 import { dataFor } from './db/index.ts';
 
 const CADENCES = [

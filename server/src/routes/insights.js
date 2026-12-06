@@ -1,12 +1,12 @@
 import express from 'express';
-import { addDays, isDate } from '../dates.js';
+import { addDays, isDate } from '../utils/dates.ts';
 import { loadRecurring } from '../recurring.js';
 import { cashForecast } from '../forecast.js';
 import { billCalendar } from '../calendar.js';
 import { netWorthHistory } from '../networth.js';
 import { weeklyDigest } from '../alerts.js';
 import { monthlyReport } from '../report.js';
-import { round2 } from '../money.js';
+import { round2 } from '../utils/money.ts';
 
 // Bills, the cash forecast, bill calendar, net worth, monthly report and weekly digest.
 export default function insightsRoutes({ db, today, monthParam }) {
