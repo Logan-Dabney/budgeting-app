@@ -2,6 +2,7 @@
 // user's own rules and fixes taking priority.
 import { transaction } from './db.js';
 import { assignFunds } from './funds.js';
+import { badRequest, notFound } from './errors.js';
 
 export const DEFAULT_CATEGORIES = [
   { name: 'Income', kind: 'income' },
@@ -237,4 +238,57 @@ export function ruleSuggestions(db) {
     groups.set(key, g);
   }
   return [...groups.values()].filter((g) => g.count >= 2).sort((a, b) => b.count - a.count);
+}
+
+// ---- Categories themselves ----------------------------------------------------
+
+export const CATEGORY_KINDS = ['expense', 'income', 'transfer'];
+
+const getCategory = (db, id) => db.prepare('SELECT * FROM categories WHERE id = ?').get(Number(id));
+
+function checkCategory({ name, kind }) {
+  if (typeof name !== 'string' || !name.trim()) throw badRequest('name is required');
+  if (!CATEGORY_KINDS.includes(kind)) throw badRequest(`kind must be one of ${CATEGORY_KINDS.join(', ')}`);
+}
+
+export function listCategories(db) {
+  return db.prepare('SELECT * FROM categories ORDER BY sort_order, name').all();
+}
+
+export function createCategory(db, { name, kind = 'expense', monthly_budget: budget = 0 } = {}) {
+  checkCategory({ name, kind });
+  const max = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM categories').get().m;
+  const r = db.prepare('INSERT INTO categories (name, kind, monthly_budget, sort_order) VALUES (?, ?, ?, ?)')
+    .run(name.trim(), kind, Number(budget) || 0, max + 1);
+  return getCategory(db, r.lastInsertRowid);
+}
+
+// Only name, kind, monthly_budget and sort_order can change.
+export function updateCategory(db, id, body = {}) {
+  const cat = getCategory(db, id);
+  if (!cat) throw notFound();
+  const next = { ...cat };
+  for (const key of ['name', 'kind', 'monthly_budget', 'sort_order']) {
+    if (body[key] !== undefined) next[key] = body[key];
+  }
+  checkCategory(next);
+  db.prepare('UPDATE categories SET name = ?, kind = ?, monthly_budget = ?, sort_order = ? WHERE id = ?')
+    .run(next.name.trim(), next.kind, Number(next.monthly_budget) || 0, Number(next.sort_order) || 0, cat.id);
+  return getCategory(db, cat.id);
+}
+
+// Its transactions go back to automatic sorting, and split parts in it move
+// to Uncategorized. All or nothing.
+export function deleteCategory(db, id) {
+  const cat = getCategory(db, id);
+  if (!cat) throw notFound();
+  if (cat.name === 'Uncategorized') throw badRequest('Uncategorized cannot be deleted');
+  transaction(db, () => {
+    db.prepare('DELETE FROM categories WHERE id = ?').run(cat.id);
+    db.prepare('UPDATE transactions SET category_source = NULL WHERE category_id IS NULL').run();
+    db.prepare(`UPDATE transaction_splits SET category_id = (SELECT id FROM categories WHERE name = 'Uncategorized')
+      WHERE category_id IS NULL`).run();
+    categorizeAll(db);
+  });
+  return cat.id;
 }

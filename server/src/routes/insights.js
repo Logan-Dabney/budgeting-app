@@ -1,0 +1,47 @@
+import express from 'express';
+import { addDays, isDate } from '../dates.js';
+import { loadRecurring } from '../recurring.js';
+import { cashForecast } from '../forecast.js';
+import { billCalendar } from '../calendar.js';
+import { netWorthHistory } from '../networth.js';
+import { weeklyDigest } from '../alerts.js';
+import { monthlyReport } from '../report.js';
+
+// Bills, the cash forecast, bill calendar, net worth, monthly report and weekly digest.
+export default function insightsRoutes({ db, today, monthParam }) {
+  const router = express.Router();
+
+  router.get('/recurring', (req, res) => {
+    const { bills, income } = loadRecurring(db, today());
+    const strip = ({ transaction_ids, ...rest }) => rest;
+    res.json({
+      bills: bills.map(strip),
+      income: income.map(strip),
+      monthly_total: Math.round(bills.reduce((s, b) => s + b.monthly_cost, 0) * 100) / 100,
+    });
+  });
+
+  router.get('/forecast', (req, res) => res.json(cashForecast(db, today())));
+
+  // Bills and paychecks on a month calendar, with the projected checking balance.
+  router.get('/bill-calendar', async (req, res) => res.json(billCalendar(db, today(), monthParam(req))));
+
+  router.get('/net-worth', (req, res) => {
+    const days = Math.min(Number(req.query.days) || 180, 3650);
+    res.json(netWorthHistory(db, addDays(today(), -days)));
+  });
+
+  // The look back at a finished month (sent as a notification on the 1st).
+  router.get('/reports/:month', async (req, res) => {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(req.params.month)) return res.status(400).json({ error: 'month must look like YYYY-MM' });
+    res.json(monthlyReport(db, req.params.month));
+  });
+
+  router.get('/digest', (req, res) => {
+    const { date } = req.query;
+    if (date !== undefined && !isDate(date)) return res.status(400).json({ error: 'date must look like YYYY-MM-DD' });
+    res.json(weeklyDigest(db, date || today()));
+  });
+
+  return router;
+}

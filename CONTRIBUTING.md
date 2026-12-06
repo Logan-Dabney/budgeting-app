@@ -38,7 +38,8 @@ To try the production build the way Docker runs it: `cd web && npm run build`, t
 ## Project layout
 
 ```
-server/src/      Express app (app.js), Plaid sync, budget and insight logic, one module per feature
+server/src/      Express app (app.js: auth, error handling, mounting), one module per feature
+server/src/routes/  one express.Router per area; routes stay thin and call the feature modules
 server/test/     node:test tests, no network or keys needed
 server/scripts/  demo data, backups, key generation, token recovery
 web/src/         React app: screens/ for each tab, shared components in components.jsx
@@ -46,8 +47,10 @@ docs/            setup guides and reference
 ```
 
 The server uses Node's built-in SQLite (`node:sqlite`). Schema changes go in
-`server/src/db.js` and must work on an existing database: add columns and tables, don't
-drop or rename them.
+`server/src/db.js` and must work on an existing database (see below).
+
+Errors: throw `badRequest`, `notFound` or `new HttpError(status, message)` from
+`server/src/errors.js`; the message is shown in the app. Anything else becomes a generic 500.
 
 ## Changing the database
 
