@@ -6,7 +6,7 @@ export default defineConfig({
   // npm test: Vitest, in a browser-like jsdom page.
   test: {
     environment: 'jsdom',
-    include: ['test/**/*.test.{js,jsx}'],
+    include: ['test/**/*.test.{js,jsx,ts,tsx}'],
   },
   server: {
     // During development, API calls go to the local server.

@@ -8,5 +8,8 @@ Read CONTRIBUTING.md before changing code. In particular:
   an existing one. Never copy one into a screen, route or module. When a second file needs a
   file-local helper, move it to the utility file.
 - Errors on the server: `badRequest`, `notFound` or `HttpError` from `server/src/errors.js`.
+- TypeScript: new files are `.ts`/`.tsx`, erasable syntax only (no `enum`), imports name the
+  file with its extension, types both apps use go in `shared/types.ts` (types only, `import type`).
+  See "TypeScript" in CONTRIBUTING.md.
 - Schema changes: `SCHEMA`, `ADDED_COLUMNS` or a new entry at the end of `MIGRATIONS` in `server/src/db.js`.
-- Before pushing: `npm test`, `npm run lint` and `npm run format:check` in `server/` and `web/`.
+- Before pushing: `npm test`, `npm run lint` (includes the type check) and `npm run format:check` in `server/` and `web/`.
