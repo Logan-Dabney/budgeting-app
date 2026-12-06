@@ -2,7 +2,7 @@
 // so the server can be tried end to end before the app exists.
 // Usage: npm run sandbox-link   (server must be running, PLAID_ENV=sandbox)
 import { loadConfig } from '../src/config.js';
-import { createPlaidClient } from '../src/plaid.js';
+import { createPlaidClient, describePlaidError } from '../src/plaid.js';
 
 const config = loadConfig();
 if (config.plaidEnv !== 'sandbox') throw new Error('sandbox-link only works with PLAID_ENV=sandbox');
@@ -20,14 +20,22 @@ const institutions = [
 ];
 
 for (const inst of institutions) {
-  const { data } = await plaid.sandboxPublicTokenCreate({
-    institution_id: inst.institution_id,
-    initial_products: inst.products,
-    // user_transactions_dynamic gives realistic, recurring sandbox spending.
-    ...(inst.kind === 'bank'
-      ? { options: { override_username: 'user_transactions_dynamic', override_password: 'any' } }
-      : {}),
-  });
+  let data;
+  try {
+    // Print only Plaid's message: the raw error holds the API secret header.
+    ({ data } = await plaid.sandboxPublicTokenCreate({
+      institution_id: inst.institution_id,
+      initial_products: inst.products,
+      // user_transactions_dynamic gives realistic, recurring sandbox spending.
+      ...(inst.kind === 'bank'
+        ? { options: { override_username: 'user_transactions_dynamic', override_password: 'any' } }
+        : {}),
+    }));
+  } catch (err) {
+    console.error(inst.name, describePlaidError(err));
+    process.exitCode = 1;
+    continue;
+  }
   const res = await fetch(`${base}/api/link/exchange`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Passcode ${config.appPasscode}` },
