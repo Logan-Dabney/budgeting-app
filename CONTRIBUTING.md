@@ -51,7 +51,8 @@ server/src/api/middleware/  what runs around the routes: auth.ts (the Authorizat
 server/src/domains/ the logic, one folder per area (accounts/, transactions/, budget/, funds/,
                  planning/, insights/, home/, taxes/, alerts/, ask/, auth/, backup/, demo/);
                  plain values in and out, no Express objects
-server/src/clients/ the outside services' libraries, wrapped (plaid.ts, webpush.ts); each
+server/src/clients/ the outside services' libraries, wrapped (plaid.ts, webpush.ts, rentcast.ts,
+                 anthropic.ts); each
                  fills a narrow interface from types/clients.ts and is built in index.ts
 server/src/types/   server-only types, such as the clients' interfaces (types only)
 server/src/db/      all SQL (see "Changing the database")
@@ -64,6 +65,28 @@ web/src/         React app: screens/ for each tab, shared code in domain files (
 shared/          TypeScript types the server and the web app both use (types only)
 docs/            setup guides and reference
 ```
+
+### Which folder may import which
+
+ESLint checks these (`npm run lint`), one block per folder in `server/eslint.config.js`. Importing
+only types (`import type`) is always allowed, so any folder may name a type from `types/`,
+`db/` (`Data`, row types) or `shared/types.ts`.
+
+| Folder | May import | Never |
+| --- | --- | --- |
+| `api/` | domains, utils, config, types, `api/middleware/`; the database parts it is handed | clients, jobs, another route file, the database code |
+| `domains/<area>` | other areas, clients, utils, config, types; the database parts it is handed | api, jobs, Express, the database code |
+| `clients/` | utils, config, types, the outside service's own library | api, domains, db, jobs |
+| `jobs/` | domains, utils, config, types; the database parts it is handed | api, clients, the database code |
+| `db/` | utils, config, types | api, domains, clients, jobs |
+| `config/` | utils | everything else in the app |
+| `utils/`, `types/` | nothing else in the app | |
+
+Only `clients/` imports an outside service's library (Plaid, web-push, the Anthropic SDK).
+`index.ts` and `app.ts` are where everything is built and handed in, so they may import
+anything. No file in `server/src` may import a file that imports it back, directly or through
+others (`import-x/no-cycle`; type-only imports don't count). When a rule gets in the way, move
+the code to the folder it belongs in rather than turning the rule off.
 
 ### Where shared code lives
 

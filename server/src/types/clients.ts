@@ -12,8 +12,10 @@ import type {
 import type { PushSubscription } from 'web-push';
 
 // ---- Plaid -------------------------------------------------------------------
-// Every failed call rejects with a PlaidError (clients/plaid.ts): Plaid's error
-// code and message, never the request (which holds the PLAID-SECRET header).
+// A call Plaid answers with an error rejects with a PlaidError (clients/plaid.ts):
+// Plaid's code and message, never the request. A call that never reached Plaid
+// (network, timeout) rejects with the raw error, whose request config still holds
+// the PLAID-SECRET header: log only its message, never the error object.
 
 /** What Plaid Link asks for: the products a connection needs and may have. */
 export interface LinkTokenOptions {
