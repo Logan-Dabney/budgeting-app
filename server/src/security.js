@@ -1,23 +1,12 @@
 // Small security pieces kept apart from the routes: passcode checks with a
-// lockout, and response headers.
+// lockout (plain values in and out; routes/auth.ts answers the request), and
+// response headers.
 import { timingSafeEqual, createHash } from 'node:crypto';
 
 function sameSecret(a, b) {
   const ha = createHash('sha256').update(a).digest();
   const hb = createHash('sha256').update(b).digest();
   return timingSafeEqual(ha, hb);
-}
-
-/**
- * What the caller sent in the Authorization header, as { scheme, value }.
- * The app sends `Session <token>`; scripts may send `Passcode <passcode>`.
- * `Bearer <either>` is what app versions before 1.1 sent; it still works for now.
- */
-export function readCredentials(req) {
-  const header = req.get('authorization') || '';
-  const space = header.indexOf(' ');
-  if (space < 1) return { scheme: '', value: '' };
-  return { scheme: header.slice(0, space).toLowerCase(), value: header.slice(space + 1) };
 }
 
 /**
@@ -30,7 +19,7 @@ export function readCredentials(req) {
  * comes from 127.0.0.1, so a per-address count would be the same thing.
  * Restarting the server clears it.
  */
-export function createPasscodeGuard(
+export function createPasscodeLock(
   passcode,
   {
     freeTries = 5,
@@ -45,17 +34,15 @@ export function createPasscodeGuard(
   let lastFailure = 0;
   let lockedUntil = 0;
 
-  // `candidate` is what the caller sent as the passcode. Calls next() when it's
-  // right; otherwise answers 401 (counted) or 429 (locked).
-  return function passcodeGuard(candidate, res, next) {
+  // `candidate` is what the caller sent as the passcode. Returns { ok: true }
+  // when it's right; otherwise { ok: false }, counted as a wrong guess, or,
+  // while locked, { ok: false, retryAfter } in seconds, not counted.
+  return function check(candidate) {
     const t = now();
-    if (t < lockedUntil) {
-      res.set('Retry-After', String(Math.ceil((lockedUntil - t) / 1000)));
-      return res.status(429).json({ error: 'Too many wrong passcodes. Try again later.' });
-    }
+    if (t < lockedUntil) return { ok: false, retryAfter: Math.ceil((lockedUntil - t) / 1000) };
     if (candidate && sameSecret(candidate, passcode)) {
       failures = 0;
-      return next();
+      return { ok: true };
     }
     if (t - lastFailure > forgetAfterMs) failures = 0;
     failures++;
@@ -66,7 +53,7 @@ export function createPasscodeGuard(
       // Never log the passcode that was tried.
       log(`Wrong passcode ${failures} times in a row; refusing all requests for ${Math.round(wait / 1000)}s.`);
     }
-    return res.status(401).json({ error: 'Unauthorized' });
+    return { ok: false };
   };
 }
 

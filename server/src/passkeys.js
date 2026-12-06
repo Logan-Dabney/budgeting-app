@@ -1,10 +1,13 @@
-// Face ID (and Touch ID) unlock with passkeys (WebAuthn).
+// Face ID (and Touch ID) unlock with passkeys (WebAuthn), and sign-in sessions.
 //
 // The phone keeps a passkey for this server in iCloud Keychain. Unlocking the
 // app asks Face ID to sign a one-time challenge; when the signature checks
 // out, the server hands back a short-lived session token. The app keeps that
 // token in memory only, so closing the app or leaving it for a while means
 // Face ID again. The passcode still works as a fallback.
+//
+// Plain values in and out: the routes (routes/auth.ts) read the request and
+// pass the Origin header, the signed response or the token.
 import { randomBytes, createHash, createHmac } from 'node:crypto';
 import {
   generateRegistrationOptions,
@@ -13,7 +16,6 @@ import {
   verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
 import { HttpError } from './errors.js';
-import { readCredentials } from './security.js';
 import { dataFor } from './db/index.ts';
 
 export const SESSION_PREFIX = 's_';
@@ -40,12 +42,13 @@ const passcodeMark = (config) =>
 /**
  * Where the request came from, as WebAuthn needs it: the page's origin and the
  * "relying party ID" (its host name). APP_ORIGIN pins it; otherwise it comes
- * from the browser's Origin header. Trusting that header is safe here because
- * the passkey itself is bound to the host name by the browser: a page on any
- * other site can't get Face ID to sign for this one.
+ * from the browser's Origin header (`requestOrigin`, undefined when not sent).
+ * Trusting that header is safe here because the passkey itself is bound to
+ * the host name by the browser: a page on any other site can't get Face ID to
+ * sign for this one.
  */
-export function relyingParty(req, configuredOrigin) {
-  const origin = configuredOrigin || req.get('origin');
+export function relyingParty(requestOrigin, configuredOrigin) {
+  const origin = configuredOrigin || requestOrigin;
   if (!origin) throw new HttpError(400, 'Face ID needs the Origin header');
   let url;
   try {
@@ -53,7 +56,7 @@ export function relyingParty(req, configuredOrigin) {
   } catch {
     throw new HttpError(400, 'Bad origin');
   }
-  if (configuredOrigin && req.get('origin') && req.get('origin') !== configuredOrigin) {
+  if (configuredOrigin && requestOrigin && requestOrigin !== configuredOrigin) {
     throw new HttpError(403, 'Wrong origin');
   }
   const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
@@ -127,136 +130,123 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
 
   // A failed check from the WebAuthn library becomes a plain 400 for the app;
   // the error handler (errors.js) sends it.
-  const wrap = (fn) => async (req, res) => {
+  async function faceIdCheck(fn) {
     try {
-      await fn(req, res);
+      return await fn();
     } catch (err) {
       if (err instanceof HttpError) throw err;
       console.error('Face ID error:', err.message);
       throw new HttpError(400, "Face ID couldn't be checked. Try again.");
     }
-  };
-
-  // Routes anyone may call: they only ever hand out a session for a valid signature.
-  function publicRoutes(app) {
-    app.get('/api/passkey/status', (req, res) => {
-      res.json({ enabled: passkeys.count() > 0 });
-    });
-
-    app.post(
-      '/api/passkey/login/options',
-      wrap(async (req, res) => {
-        const { rpID } = relyingParty(req, config.appOrigin);
-        const keys = listKeys();
-        if (!keys.length) throw new HttpError(404, 'Face ID is not set up');
-        const options = await generateAuthenticationOptions({
-          rpID,
-          userVerification: 'required',
-          allowCredentials: keys.map((k) => ({
-            id: k.id,
-            transports: k.transports ? JSON.parse(k.transports) : undefined,
-          })),
-        });
-        remember(options.challenge, 'login');
-        res.json(options);
-      }),
-    );
-
-    app.post(
-      '/api/passkey/login/verify',
-      wrap(async (req, res) => {
-        const { origin, rpID } = relyingParty(req, config.appOrigin);
-        const response = req.body?.response;
-        const key = response?.id && passkeys.byId(String(response.id));
-        if (!key) throw new HttpError(401, "This Face ID key isn't registered. Use your passcode.");
-        const { verified, authenticationInfo } = await verifyAuthenticationResponse({
-          response,
-          expectedChallenge: consume('login'),
-          expectedOrigin: origin,
-          expectedRPID: rpID,
-          requireUserVerification: true,
-          credential: {
-            id: key.id,
-            publicKey: new Uint8Array(Buffer.from(key.public_key, 'base64url')),
-            counter: key.counter,
-          },
-        });
-        if (!verified) throw new HttpError(401, "Face ID didn't check out");
-        passkeys.markUsed(authenticationInfo.newCounter, key.id);
-        res.json(createSession(key.id));
-      }),
-    );
   }
 
-  // Routes that need you to be signed in already (passcode or Face ID).
-  function privateRoutes(app) {
-    app.post(
-      '/api/passkey/register/options',
-      wrap(async (req, res) => {
-        const { rpID } = relyingParty(req, config.appOrigin);
-        const options = await generateRegistrationOptions({
-          rpName: 'Budget',
-          rpID,
-          userID: USER_ID,
-          userName: 'Budget',
-          attestationType: 'none',
-          excludeCredentials: listKeys().map((k) => ({ id: k.id })),
-          authenticatorSelection: {
-            authenticatorAttachment: 'platform',
-            residentKey: 'preferred',
-            userVerification: 'required',
-          },
-        });
-        remember(options.challenge, 'register');
-        res.json(options);
-      }),
-    );
+  // ---- Anyone may call these: they only ever hand out a session for a valid signature.
 
-    app.post(
-      '/api/passkey/register/verify',
-      wrap(async (req, res) => {
-        const { origin, rpID } = relyingParty(req, config.appOrigin);
-        const { verified, registrationInfo } = await verifyRegistrationResponse({
-          response: req.body?.response,
-          expectedChallenge: consume('register'),
-          expectedOrigin: origin,
-          expectedRPID: rpID,
-          requireUserVerification: true,
-        });
-        if (!verified) throw new HttpError(400, "Face ID couldn't be set up");
-        const { credential } = registrationInfo;
-        const name = String(req.body?.name || 'This device').slice(0, 60);
-        passkeys.insert(
-          credential.id,
-          Buffer.from(credential.publicKey).toString('base64url'),
-          credential.counter,
-          credential.transports ? JSON.stringify(credential.transports) : null,
-          name,
-        );
-        res.json({ id: credential.id, name });
-      }),
-    );
+  const status = () => ({ enabled: passkeys.count() > 0 });
 
-    app.get('/api/passkeys', (req, res) => {
-      res.json(passkeys.list());
-    });
-
-    app.delete('/api/passkeys/:id', (req, res) => {
-      const changes = passkeys.remove(req.params.id);
-      if (!changes) return res.status(404).json({ error: 'Not found' });
-      // Sessions opened with that key end too (sessions.passkey_id cascades).
-      res.json({ removed: req.params.id });
-    });
-
-    // "Lock the app" or "Sign out": ends this session right away. The
-    // /api/passkey/logout path is what app versions before 1.1 call.
-    for (const path of ['/api/logout', '/api/passkey/logout']) {
-      app.post(path, (req, res) => {
-        endSession(readCredentials(req).value);
-        res.json({ locked: true });
+  /** A challenge for Face ID to sign, for the keys that are set up. */
+  const loginOptions = (requestOrigin) =>
+    faceIdCheck(async () => {
+      const { rpID } = relyingParty(requestOrigin, config.appOrigin);
+      const keys = listKeys();
+      if (!keys.length) throw new HttpError(404, 'Face ID is not set up');
+      const options = await generateAuthenticationOptions({
+        rpID,
+        userVerification: 'required',
+        allowCredentials: keys.map((k) => ({
+          id: k.id,
+          transports: k.transports ? JSON.parse(k.transports) : undefined,
+        })),
       });
-    }
-  }
+      remember(options.challenge, 'login');
+      return options;
+    });
 
-  return { publicRoutes, privateRoutes, createSession, checkSession, endSession };
+  /** Checks Face ID's signed `response`; a new session when it checks out. */
+  const loginVerify = (requestOrigin, response) =>
+    faceIdCheck(async () => {
+      const { origin, rpID } = relyingParty(requestOrigin, config.appOrigin);
+      const key = response?.id && passkeys.byId(String(response.id));
+      if (!key) throw new HttpError(401, "This Face ID key isn't registered. Use your passcode.");
+      const { verified, authenticationInfo } = await verifyAuthenticationResponse({
+        response,
+        expectedChallenge: consume('login'),
+        expectedOrigin: origin,
+        expectedRPID: rpID,
+        requireUserVerification: true,
+        credential: {
+          id: key.id,
+          publicKey: new Uint8Array(Buffer.from(key.public_key, 'base64url')),
+          counter: key.counter,
+        },
+      });
+      if (!verified) throw new HttpError(401, "Face ID didn't check out");
+      passkeys.markUsed(authenticationInfo.newCounter, key.id);
+      return createSession(key.id);
+    });
+
+  // ---- Only for callers already signed in (the routes check that first).
+
+  /** Options for adding a Face ID key on this device. */
+  const registerOptions = (requestOrigin) =>
+    faceIdCheck(async () => {
+      const { rpID } = relyingParty(requestOrigin, config.appOrigin);
+      const options = await generateRegistrationOptions({
+        rpName: 'Budget',
+        rpID,
+        userID: USER_ID,
+        userName: 'Budget',
+        attestationType: 'none',
+        excludeCredentials: listKeys().map((k) => ({ id: k.id })),
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          residentKey: 'preferred',
+          userVerification: 'required',
+        },
+      });
+      remember(options.challenge, 'register');
+      return options;
+    });
+
+  /** Checks the new key's signed `response` and saves it under `name`. */
+  const registerVerify = (requestOrigin, response, name) =>
+    faceIdCheck(async () => {
+      const { origin, rpID } = relyingParty(requestOrigin, config.appOrigin);
+      const { verified, registrationInfo } = await verifyRegistrationResponse({
+        response,
+        expectedChallenge: consume('register'),
+        expectedOrigin: origin,
+        expectedRPID: rpID,
+        requireUserVerification: true,
+      });
+      if (!verified) throw new HttpError(400, "Face ID couldn't be set up");
+      const { credential } = registrationInfo;
+      const keyName = String(name || 'This device').slice(0, 60);
+      passkeys.insert(
+        credential.id,
+        Buffer.from(credential.publicKey).toString('base64url'),
+        credential.counter,
+        credential.transports ? JSON.stringify(credential.transports) : null,
+        keyName,
+      );
+      return { id: credential.id, name: keyName };
+    });
+
+  const list = () => passkeys.list();
+
+  /** Removes a Face ID key; false when there was none. Sessions opened with it end too (sessions.passkey_id cascades). */
+  const remove = (id) => Boolean(passkeys.remove(id));
+
+  return {
+    createSession,
+    checkSession,
+    endSession,
+    status,
+    loginOptions,
+    loginVerify,
+    registerOptions,
+    registerVerify,
+    list,
+    remove,
+  };
 }

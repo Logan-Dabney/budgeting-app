@@ -1,0 +1,121 @@
+// The sign-in rules called with plain values, without Express: the passcode
+// lockout, sessions, the Face ID origin check and the Face ID steps.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { openDatabase } from '../src/db/index.ts';
+import { createPasscodeLock } from '../src/security.js';
+import { createPasskeys, relyingParty, SESSION_IDLE_MS, LASTING_IDLE_MS } from '../src/passkeys.js';
+import { HttpError } from '../src/errors.js';
+import { readCredentials } from '../src/routes/auth.ts';
+
+const ORIGIN = 'https://budget.example.ts.net';
+const config = { appPasscode: 'correct-horse-battery', encryptionKey: randomBytes(32), appOrigin: '' };
+
+const httpError = (status: number, message?: string) => (err: unknown) => {
+  assert.ok(err instanceof HttpError, `expected an HttpError, got ${err}`);
+  assert.equal(err.status, status);
+  if (message) assert.equal(err.message, message);
+  return true;
+};
+
+test('passcode lock: plain answers, counting misses, and a lock that says when to retry', () => {
+  let clock = 1_000_000;
+  const logs: string[] = [];
+  const check = createPasscodeLock('right', {
+    freeTries: 2,
+    baseLockMs: 5000,
+    now: () => clock,
+    log: (m) => logs.push(m),
+  });
+  assert.deepEqual(check('right'), { ok: true });
+  assert.deepEqual(check('wrong'), { ok: false });
+  assert.deepEqual(check(''), { ok: false }, 'an empty passcode counts as a miss here; the routes refuse it first');
+  assert.deepEqual(check('right'), { ok: false, retryAfter: 5 }, 'locked, even for the right passcode');
+  clock += 2500;
+  assert.deepEqual(check('wrong'), { ok: false, retryAfter: 3 }, 'tries while locked are not counted');
+  clock += 2500;
+  assert.deepEqual(check('right'), { ok: true });
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /Wrong passcode 2 times in a row; refusing all requests for 5s/);
+});
+
+test('readCredentials: the scheme in lower case and the rest as the value', () => {
+  const req = (value?: string) => ({ get: (name: string) => (name === 'authorization' ? value : undefined) });
+  assert.deepEqual(readCredentials(req('Session s_abc')), { scheme: 'session', value: 's_abc' });
+  assert.deepEqual(readCredentials(req('PASSCODE two words')), { scheme: 'passcode', value: 'two words' });
+  assert.deepEqual(readCredentials(req('Bearer')), { scheme: '', value: '' });
+  assert.deepEqual(readCredentials(req(' leading')), { scheme: '', value: '' });
+  assert.deepEqual(readCredentials(req()), { scheme: '', value: '' });
+});
+
+test('relyingParty: from the Origin header or APP_ORIGIN, https only away from localhost', () => {
+  assert.deepEqual(relyingParty(ORIGIN, ''), { origin: ORIGIN, rpID: 'budget.example.ts.net' });
+  assert.deepEqual(relyingParty('http://localhost:5173', ''), { origin: 'http://localhost:5173', rpID: 'localhost' });
+  assert.deepEqual(relyingParty(undefined, ORIGIN), { origin: ORIGIN, rpID: 'budget.example.ts.net' });
+  assert.deepEqual(relyingParty(ORIGIN, ORIGIN), { origin: ORIGIN, rpID: 'budget.example.ts.net' });
+  assert.throws(() => relyingParty(undefined, ''), httpError(400, 'Face ID needs the Origin header'));
+  assert.throws(() => relyingParty('not a url', ''), httpError(400, 'Bad origin'));
+  assert.throws(
+    () => relyingParty('http://budget.example.ts.net', ''),
+    httpError(400, 'Face ID only works over https'),
+  );
+  assert.throws(() => relyingParty('https://evil.example', ORIGIN), httpError(403, 'Wrong origin'));
+});
+
+test('sessions: made, checked and ended with plain tokens, on the clock given', () => {
+  let clock = 1_000_000;
+  const db = openDatabase(':memory:');
+  const passkeys = createPasskeys({ db, config, now: () => clock });
+  const short = passkeys.createSession(null, { passcode: true });
+  assert.equal(short.expiresInSeconds, SESSION_IDLE_MS / 1000);
+  const lasting = passkeys.createSession(null, { passcode: true, lasting: true });
+  assert.equal(lasting.expiresInSeconds, LASTING_IDLE_MS / 1000);
+  assert.equal(passkeys.checkSession(short.token), true);
+  assert.equal(passkeys.checkSession(''), false);
+  assert.equal(passkeys.checkSession('correct-horse-battery'), false);
+
+  clock += SESSION_IDLE_MS + 1;
+  assert.equal(passkeys.checkSession(short.token), false, 'idle too long');
+  assert.equal(passkeys.checkSession(lasting.token), true);
+  passkeys.endSession(lasting.token);
+  assert.equal(passkeys.checkSession(lasting.token), false, 'ended');
+
+  const before = passkeys.createSession(null, { passcode: true });
+  const changed = createPasskeys({ db, config: { ...config, appPasscode: 'another-passcode' }, now: () => clock });
+  assert.equal(changed.checkSession(before.token), false, 'a new APP_PASSCODE ends passcode sessions');
+});
+
+test('Face ID steps: plain origin and response in, options or an HttpError out', async () => {
+  const db = openDatabase(':memory:');
+  const passkeys = createPasskeys({ db, config, now: () => 1_000_000 });
+  assert.deepEqual(passkeys.status(), { enabled: false });
+  assert.deepEqual(passkeys.list(), []);
+  assert.equal(passkeys.remove('nope'), false);
+
+  await assert.rejects(passkeys.loginOptions(ORIGIN), httpError(404, 'Face ID is not set up'));
+  await assert.rejects(passkeys.loginOptions(undefined), httpError(400, 'Face ID needs the Origin header'));
+  await assert.rejects(
+    passkeys.loginVerify(ORIGIN, { id: 'nope' }),
+    httpError(401, "This Face ID key isn't registered. Use your passcode."),
+  );
+
+  const options = await passkeys.registerOptions(ORIGIN);
+  assert.equal(options.rp.id, 'budget.example.ts.net');
+  assert.equal(typeof options.challenge, 'string');
+
+  // A response the WebAuthn library can't read becomes a plain 400, and the reason is logged.
+  const logged: unknown[][] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => void logged.push(args);
+  try {
+    await assert.rejects(
+      passkeys.registerVerify(ORIGIN, { id: 'x' }, 'Phone'),
+      httpError(400, "Face ID couldn't be checked. Try again."),
+    );
+  } finally {
+    console.error = original;
+  }
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0][0], 'Face ID error:');
+});
