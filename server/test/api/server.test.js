@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase } from '../src/db/index.ts';
-import { createApp } from '../src/app.js';
-import { encrypt, decrypt } from '../src/utils/crypto.ts';
-import { wrapPlaidClient } from '../src/clients/plaid.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { createApp } from '../../src/app.ts';
+import { encrypt, decrypt } from '../../src/utils/crypto.ts';
+import { wrapPlaidClient } from '../../src/clients/plaid.ts';
 
 const config = {
   appPasscode: 'test-pass',

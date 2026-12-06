@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase } from '../src/db/index.ts';
-import { createApp } from '../src/app.js';
+import { openDatabase } from '../../src/db/index.ts';
+import { createApp } from '../../src/app.ts';
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;

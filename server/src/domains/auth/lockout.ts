@@ -1,4 +1,4 @@
-// Passcode checks with a lockout: plain values in and out; routes/auth.ts
+// Passcode checks with a lockout: plain values in and out; api/middleware/auth.ts
 // answers the request. (The response headers are in api/middleware/headers.ts.)
 import { timingSafeEqual, createHash } from 'node:crypto';
 

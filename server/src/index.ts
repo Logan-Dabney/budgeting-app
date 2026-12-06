@@ -1,7 +1,7 @@
 import { loadConfig } from './config/config.ts';
 import { openDatabase, dataFor } from './db/index.ts';
 import { createPlaidClient, describePlaidError } from './clients/plaid.ts';
-import { createApp } from './app.js';
+import { createApp } from './app.ts';
 import { syncAll } from './domains/accounts/sync.ts';
 import { setupWebPush } from './domains/alerts/push.ts';
 import { createNotifier } from './domains/alerts/alerts.ts';

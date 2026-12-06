@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
-import { createApp } from '../../src/app.js';
+import { createApp } from '../../src/app.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { simulate, debtPlan } from '../../src/domains/planning/debt.ts';
 import { spendingTrends } from '../../src/domains/insights/trends.ts';

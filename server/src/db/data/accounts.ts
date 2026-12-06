@@ -7,7 +7,7 @@
 //
 // Plaid access tokens: this file stores and returns items.access_token_enc
 // as it is given. Encrypting and decrypting stay with the callers
-// (routes/accounts.js, domains/accounts/sync.ts, domains/demo/demo.ts), which hold the key.
+// (api/accounts.ts, domains/accounts/sync.ts, domains/demo/demo.ts), which hold the key.
 import type { DatabaseSync } from 'node:sqlite';
 import { row, rows } from '../rows.ts';
 
@@ -200,7 +200,7 @@ export interface ManualAccountFields {
   note: string | null;
 }
 
-/** Lookups (domains/accounts/sync.ts, routes/accounts.js, domains/accounts/manual.ts, domains/accounts/mortgage.ts, domains/insights/networth.ts). */
+/** Lookups (domains/accounts/sync.ts, api/accounts.ts, domains/accounts/manual.ts, domains/accounts/mortgage.ts, domains/insights/networth.ts). */
 export interface AccountLookups {
   /** The whole row, encrypted access token included. */
   item(itemId: string): ItemRow | undefined;
@@ -215,7 +215,7 @@ export interface AccountLookups {
   holdings(): (HoldingRow & { account_name: string })[];
 }
 
-/** Linking and removing a bank (routes/accounts.js). */
+/** Linking and removing a bank (api/accounts.ts). */
 export interface LinkStore {
   /** Relinking the same item replaces its token only. accessTokenEnc is already encrypted. */
   save(
@@ -298,7 +298,7 @@ export interface EstimatedBalanceStore {
   setBalance(balance: number, accountId: string): void;
 }
 
-/** Demo mode (domains/demo/demo.ts, index.js). */
+/** Demo mode (domains/demo/demo.ts, index.ts). */
 export interface DemoAccountsStore {
   /** Removes the demo connections and everything under them. */
   clear(): void;
