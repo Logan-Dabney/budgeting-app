@@ -62,7 +62,7 @@ server/test/     node:test tests, no network or keys needed, in the same folders
                  (test/api/, test/domains/, test/db/, test/clients/)
 server/scripts/  demo data, backups, key generation, token recovery
 web/src/         React app (see "The web app's layout" below)
-shared/          TypeScript types the server and the web app both use (types only)
+shared/types/    TypeScript types the server and the web app both use, one file per area (types only)
 docs/            setup guides and reference
 ```
 
@@ -70,7 +70,7 @@ docs/            setup guides and reference
 
 ESLint checks these (`npm run lint`), one block per folder in `server/eslint.config.js`. Importing
 only types (`import type`) is always allowed, so any folder may name a type from `types/`,
-`db/` (`Data`, row types) or `shared/types.ts`.
+`db/` (`Data`, row types) or `shared/types/`.
 
 | Folder | May import | Never |
 | --- | --- | --- |
@@ -83,8 +83,8 @@ only types (`import type`) is always allowed, so any folder may name a type from
 | `utils/`, `types/` | nothing else in the app | |
 
 Only `clients/` imports an outside service's library (Plaid, web-push, the Anthropic SDK).
-`index.ts` and `app.ts` are where everything is built and handed in, so they may import
-anything. No file in `server/src` may import a file that imports it back, directly or through
+`index.ts` and `app.ts` (and `wiring.ts`, once it exists; see "Stores, services and names") are
+where everything is built and handed in, so they may import anything. No file in `server/src` may import a file that imports it back, directly or through
 others (`import-x/no-cycle`; type-only imports don't count). When a rule gets in the way, move
 the code to the folder it belongs in rather than turning the rule off.
 
@@ -156,14 +156,157 @@ side until then. New files are `.ts` (`.tsx` for React components).
   can be erased: no `enum`, no namespaces, no constructor parameter properties. Use a union like
   `'expense' | 'income'` or an `as const` object instead.
 - Import a file by its real name, extension included: `import { round2 } from './money.ts'`.
-- Import types with `import type`. Types used by both apps go in `shared/types.ts`, and nothing
+- Import types with `import type`. Types used by both apps go in `shared/types/`, one file per area
+  (`categories.ts`, `funds.ts`, `server.ts`), and nothing
   in `shared/` may hold a value, so neither app needs that folder when it runs.
 - `npm run typecheck` (also part of `npm run lint`) checks types with `tsconfig.json`. Types are
   never checked at run time, so request bodies keep their checks.
 
+## Stores, services and names
+
+This is the design the server is moving to, one pull request at a time (stages A to C of the
+follow-up plan to the review of PRs 71 to 101). New code follows it now. Code that hasn't moved
+yet still works the old way, described in "Changing the database" below, and each PR that moves
+an area updates that section.
+
+### The layers
+
+| Layer | Folder | What it is | Built by |
+| --- | --- | --- | --- |
+| Stores | `server/src/db/stores/` | One class per table: every read and write of that table, and nothing else | `buildStores(db)` |
+| Reports | `server/src/db/reports/` | One read-only class per feature for queries that join tables | `buildStores(db)` |
+| Clients | `server/src/clients/<service>/` | The wrapper around one outside service's library (Plaid, web push, RentCast, Claude) | `index.ts` |
+| Services | `server/src/domains/<area>/` | Classes that hold the rules: they check, decide and write through stores and clients | `buildServices(...)` |
+| Routes | `server/src/api/` | Read and check the request, call one service method or one read-only store method, send the result | `app.ts` |
+
+The stores, reports and services are built once, when the server starts. `server/src/wiring.ts`
+holds `buildStores(db)` and `buildServices(stores, clients, config)`; `index.ts` calls them with
+the real database and clients, and the tests call them with a test database and fakes (through
+one helper, `server/test/wiring.ts`). Nothing else builds a store or a service. Each class gets only
+the stores, clients and services it uses, through its constructor, and never the database or a
+bag of everything.
+
+### File and type names
+
+Files are lower case with dashes, named after what they hold. Types and classes are PascalCase.
+A contract that code implements and depends on (a store, report, service or client) is an
+`interface` whose name starts with `I`. A plain data shape (a row, an option bag, a result) is a
+`type` with no prefix: `type HomeEstimate = { value: number; ... }`.
+
+| What | File | Name |
+| --- | --- | --- |
+| A store | `db/stores/alert-store.ts` | `class AlertStore implements IAlertStore` |
+| Its interfaces | `db/interfaces/alert-store.ts` | `IReadonlyAlertStore` (reads) and `IAlertStore extends IReadonlyAlertStore` (adds writes), together |
+| Its row types | `db/types/alert.ts` | `type AlertRow = { ... }`: plain shapes of what its queries return, columns as SQLite names them. Not classes, no methods |
+| A report | `db/reports/tax-report.ts` | `class TaxReport implements IReadonlyTaxReport` |
+| A report's interface | `db/interfaces/tax-report.ts` | `IReadonlyTaxReport` (reports never write, so there is no write interface) |
+| Transactions | `db/interfaces/transaction-runner.ts` | `ITransactionRunner { runInTransaction<T>(fn: () => T): T }` |
+| A service | `domains/alerts/alert-service.ts` | `class AlertService implements IAlertService` |
+| Its interfaces | `domains/alerts/interfaces/alert-service.ts` | `IReadonlyAlertService` and `IAlertService extends IReadonlyAlertService` |
+| A client | `clients/plaid/plaid-client.ts` | `createPlaidClient(config): IPlaidClient` (clients stay builder functions: each wraps a library and has no stores to inject) |
+| Its interface and types | `clients/plaid/interfaces/plaid-client.ts` | `IPlaidClient`, and the Plaid-only types it uses |
+
+- Store and service names are singular and name the table or subject: `TransactionStore`,
+  `CategoryStore`, `SettingStore`, `AccountService`. A table that is always written together with
+  another (a transaction's splits) may share its store; say so in the store's first comment.
+- A store or service that only reads, or only writes, has one interface, not a pair.
+- Read-only interfaces start with `IReadonly`. There is no `IWrite...`: the write interface is
+  the full one.
+- Fixed sets of values are a string union with a constant list beside it in
+  `config/constants.ts`: `export const ACCOUNT_TYPES = ['depository', 'credit', ...] as const;`
+  and `type AccountType = (typeof ACCOUNT_TYPES)[number];`. Never `enum` (see "TypeScript").
+- Types the web app also uses go in `shared/types/<area>.ts`, one file per area, the same way
+  `db/types/` has one file per table.
+
+### Methods
+
+- **Verb first, then what it is about**: `getMonthBudgetAmount`, `getUnreadAlertCount`,
+  `getBudgetSettings`, `markAllAlertsRead`, `deleteAllAlerts`. Never a bare noun (`amount`,
+  `latest`, `all`). This covers stores, reports, services and anything a module exports.
+- The verbs: reads are `get` (one row or a list), `count` and `has`; writes are `insert`,
+  `update`, `upsert`, `delete`, `set` (a single value) and a plain verb for a named action
+  (`markAllAlertsRead`, `recordNetWorth`).
+- **One method with an argument, not near-copies**: `getCategoryByName('Groceries')`, not
+  `groceries()`; `getAccountsOfType('depository')`, not one query per type.
+- **Sort order**: if callers need more than one order, it is an argument
+  (`getRules({ order: 'newest' })`). If they all use the same one, the order goes in the name
+  (`getRulesNewestFirst`).
+- **No forwards**: a service method exists only when it checks or decides something. A plain
+  list or get goes straight from the route to a read-only store (`IReadonlyReceiptStore`), with no
+  service method in between.
+
+### Writing a store
+
+```ts
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import type { IAlertStore } from '../interfaces/alert-store.ts';
+import type { AlertRow } from '../types/alert.ts';
+import { rows } from '../rows.ts';
+
+/** The alerts table. */
+export class AlertStore implements IAlertStore {
+  #unread: StatementSync;
+  #insert: StatementSync;
+
+  constructor(db: DatabaseSync) {
+    // Statements are prepared here, once, never in a field initializer.
+    this.#unread = db.prepare('SELECT * FROM alerts WHERE read = 0 ORDER BY created_at DESC');
+    this.#insert = db.prepare('INSERT OR IGNORE INTO alerts (key, kind, title, body) VALUES (:key, :kind, :title, :body)');
+  }
+
+  getUnreadAlerts(): AlertRow[] {
+    return rows<AlertRow>(this.#unread.all());
+  }
+
+  insertAlert(alert: { key: string; kind: string; title: string; body: string }): void {
+    this.#insert.run({ key: alert.key, kind: alert.kind, title: alert.title, body: alert.body });
+  }
+}
+```
+
+- A store holds every statement for its table and no statement for another table's rows. A
+  write whose SQL also reads a second table (an `INSERT ... SELECT`) lives in the store of the
+  table it writes.
+- A read of one table goes in that table's store, even when only one feature uses it. A query that
+  joins tables goes in a report, named for the feature (`TaxReport`). Reports never write.
+- Fields are private (`#name`). No constructor parameter properties (`constructor(private db)`):
+  Node can't run them.
+- Never take a method off a store or service into a variable (`const get = store.getAlerts`): it
+  loses `this`. Call it on the object.
+
+### SQL values
+
+- A statement with two or more values uses named values: `:categoryId` in the SQL and
+  `{ categoryId }` in the call. A statement with one value may keep `?`. Both are bound by
+  SQLite, never read as SQL; names stop two values swapping places.
+- One prefix only, `:`, and the object's keys are exactly the names in the SQL, with no `:` in
+  the key.
+- Every value must be in the object. Node throws on a name the SQL doesn't have, and on
+  `undefined`, but a key that is simply left out binds `NULL` without a word. So every write
+  that moves to named values gets a test that reads back what it stored.
+
+### Transactions
+
+- There is one database connection per process. `buildStores(db)` builds every store and the
+  `ITransactionRunner` over it.
+- A service that writes to more than one store gets the `ITransactionRunner` and wraps those
+  writes in `runInTransaction(() => { ... })`.
+- The function passed in is synchronous. A write after an `await` would run outside the
+  transaction. Calls to outside services (Plaid, RentCast) happen before the transaction starts.
+
+### Demo mode
+
+Demo mode is a seeding step (`domains/demo/`) plus the offline Plaid client: it never calls
+Plaid, even when real Plaid keys are set. It writes with the ordinary store methods. Demo ids,
+names and amounts live only in `domains/demo/` (and `server/scripts/demo-data.js`), never in a
+store, report, client or another domain. A connection is synced, and removed at Plaid, only when
+it has a stored token, and demo connections have none.
+
 ## Changing the database
 
-`server/src/db/` holds the database code:
+`server/src/db/` holds the database code. The `data/` files below are being replaced, one area
+per pull request, by the stores and reports in "Stores, services and names"; until an area has
+moved, this is how it works:
 
 | File | What it holds |
 | --- | --- |

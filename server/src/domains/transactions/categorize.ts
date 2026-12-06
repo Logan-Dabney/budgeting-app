@@ -2,7 +2,7 @@
 // user's own rules and fixes taking priority.
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { CATEGORY_KINDS } from '../../config/constants.ts';
-import type { CategoryKind } from '../../../../shared/types.ts';
+import type { CategoryKind } from '../../../../shared/types/categories.ts';
 import type { RuleRow } from '../../db/data/categories.ts';
 import type { Data } from '../../db/index.ts';
 

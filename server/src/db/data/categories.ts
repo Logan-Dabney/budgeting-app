@@ -4,7 +4,7 @@
 // at month end), the defaults made on first start, and demo data. Statements
 // run inside whatever transaction() the caller has open, as before.
 import type { DatabaseSync } from 'node:sqlite';
-import type { CategoryKind } from '../../../../shared/types.ts';
+import type { CategoryKind } from '../../../../shared/types/categories.ts';
 import { row, rows } from '../rows.ts';
 
 export type { CategoryKind };

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
-import type { Category, FundPlan } from '../../../shared/types.ts';
+import type { Category } from '../../../shared/types/categories.ts';
+import type { FundPlan } from '../../../shared/types/funds.ts';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
