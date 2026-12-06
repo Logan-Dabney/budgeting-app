@@ -79,6 +79,12 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
     return Boolean(entry && entry.kind === kind && entry.expires >= now());
   };
 
+  // Sessions signed in with an earlier passcode end for good, so going back to
+  // that passcode later doesn't bring them back.
+  const endOldPasscodeSessions = () =>
+    db.prepare('DELETE FROM sessions WHERE passcode_mark IS NOT NULL AND passcode_mark <> ?').run(passcodeMark(config));
+  endOldPasscodeSessions();
+
   const listKeys = () => db.prepare('SELECT * FROM passkeys ORDER BY created_at').all();
 
   /**
@@ -97,6 +103,7 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
       `DELETE FROM sessions WHERE (lasting = 0 AND (last_used_at < ? OR created_at < ?))
       OR last_used_at < ? OR created_at < ?`,
     ).run(t - SESSION_IDLE_MS, t - SESSION_MAX_MS, t - LASTING_IDLE_MS, t - LASTING_MAX_MS);
+    endOldPasscodeSessions();
     const idle = lasting ? LASTING_IDLE_MS : SESSION_IDLE_MS;
     return { token, expiresInSeconds: Math.round(idle / 1000) };
   }

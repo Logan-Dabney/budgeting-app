@@ -74,6 +74,8 @@ export function createApp({
   passkeys.publicRoutes(app);
   app.post('/api/login', (req, res) => {
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+    // Not a guess (a passcode is never empty), so it doesn't count toward the lockout.
+    if (!passcode) return res.status(400).json({ error: 'passcode is required' });
     passcodeGuard(passcode, res, () =>
       res.json(passkeys.createSession(null, { passcode: true, lasting: req.body?.remember === true })),
     );

@@ -98,6 +98,23 @@ test('changing the passcode signs out every passcode session', async (t) => {
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 0);
 });
 
+test('going back to an earlier passcode does not bring its sessions back', async (t) => {
+  const db = openDatabase(':memory:');
+  const key = randomBytes(32);
+  const a = await start(t, { db, key });
+  const token = (await a.login('right-passcode-1', true)).body.token;
+  await start(t, { db, key, passcode: 'a-new-passcode-2' });
+  const again = await start(t, { db, key });
+  assert.equal(await again.items(`Session ${token}`), 401);
+});
+
+test('an empty sign-in is refused without counting toward the lockout', async (t) => {
+  const { login, send, items } = await start(t);
+  for (let i = 0; i < 10; i++) assert.equal((await login('')).status, 400);
+  for (let i = 0; i < 10; i++) assert.equal((await send('/login', { body: {} })).status, 400);
+  assert.equal(await items('Passcode right-passcode-1'), 200);
+});
+
 test('signing out ends the session', async (t) => {
   const { login, items, send } = await start(t);
   const auth = `Session ${(await login('right-passcode-1', true)).body.token}`;

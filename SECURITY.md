@@ -22,7 +22,8 @@ Only the latest release gets security fixes.
   `/api/login`, and gets a session token back; every other call carries only that token
   (`Authorization: Session <token>`). The phone keeps the session, never the passcode, and it
   ends after 30 days without use. Changing `APP_PASSCODE` ends every passcode session. After
-  5 wrong passcodes the server refuses every request for a minute, doubling up to an hour.
+  5 wrong passcodes the server refuses sign-in and passcode requests for a minute, doubling up
+  to an hour; devices already signed in keep working.
 - **Face ID** uses passkeys (WebAuthn). Its sessions live in memory only and end after 30
   minutes without use.
 - **Local by default.** The server listens on `127.0.0.1`. In Docker it's published on the

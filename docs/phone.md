@@ -50,4 +50,4 @@ Android works the same way in Chrome (**Add to Home screen**).
 ## If you lose your phone
 
 Change `APP_PASSCODE` in `.env` and run `docker compose up -d`. That signs out every device
-signed in with the passcode, the lost phone included. In Settings > Face ID, remove the lost device.
+signed in with the passcode, the lost phone included. In Settings > Face ID, remove the lost device and any key you don't recognise.
