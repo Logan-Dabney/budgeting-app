@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../src/db/index.ts';
 import { createApp } from '../src/app.js';
 import { encrypt, decrypt } from '../src/crypto.js';
+import { wrapPlaidClient } from '../src/plaid.js';
 
 const config = {
   appPasscode: 'test-pass',
@@ -121,7 +122,8 @@ function fakePlaid() {
 
 async function start(plaid) {
   const db = openDatabase(':memory:');
-  const app = createApp({ db, plaid, config });
+  // Wrapped like the real client, so Plaid failures arrive as PlaidError.
+  const app = createApp({ db, plaid: wrapPlaidClient(plaid), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -242,6 +244,21 @@ test('investment activity failing does not fail the holdings sync', async (t) =>
   assert.match(linked.body.sync.activity_error, /PRODUCT_NOT_READY/);
   const items = (await call('GET', '/api/items')).body;
   assert.equal(items[0].last_error, null);
+});
+
+test("a failed Plaid call answers 502 with Plaid's message", async (t) => {
+  const plaid = fakePlaid();
+  plaid.linkTokenCreate = async () => {
+    throw Object.assign(new Error('Request failed with status code 400'), {
+      config: { headers: { 'PLAID-SECRET': 'not-for-the-app' } },
+      response: { data: { error_code: 'INVALID_FIELD', error_message: 'bad field' } },
+    });
+  };
+  const { server, call } = await start(plaid);
+  t.after(() => server.close());
+  const res = await call('POST', '/api/link/token', {});
+  assert.equal(res.status, 502);
+  assert.deepEqual(res.body, { error: 'INVALID_FIELD: bad field' });
 });
 
 test('a Plaid error is recorded on the item instead of crashing sync', async (t) => {
