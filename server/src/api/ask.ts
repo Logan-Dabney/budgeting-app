@@ -3,7 +3,7 @@ import { friendlyAskError } from '../domains/ask/ask.ts';
 import { createAskLimiter } from '../domains/ask/limits.ts';
 
 // "Ask your budget": questions answered by Claude (see domains/ask/ask.ts), with a cap on how many.
-export default function askRoutes({ db, config, ask, now, today }) {
+export default function askRoutes({ data, config, ask, now, today }) {
   const router = express.Router();
 
   const askLimiter = createAskLimiter(config.askLimits, () => now().getTime());
@@ -25,7 +25,7 @@ export default function askRoutes({ db, config, ask, now, today }) {
     }
     const history = Array.isArray(req.body?.history) ? req.body.history : [];
     try {
-      res.json(await ask(db, today(), question, history));
+      res.json(await ask(data, today(), question, history));
     } catch (err) {
       const friendly = friendlyAskError(err);
       // Log the kind of failure only, never request contents (they hold your financial data).

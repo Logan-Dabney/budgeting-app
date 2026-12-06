@@ -1,4 +1,3 @@
-import { transaction, dataFor } from '../../db/index.ts';
 import { localToday, addDays } from '../../utils/dates.ts';
 import { carryReceiptsToPosted } from '../transactions/receipts.ts';
 import { categorizeAll } from '../transactions/categorize.ts';
@@ -9,6 +8,7 @@ import { plaidErrorCode, describePlaidError } from '../../clients/plaid.ts';
 import { applyLiabilities, updateManualMortgages, NO_LIABILITIES_ERRORS } from './mortgage.ts';
 import type { Security } from 'plaid/legacy';
 import type { PlaidSync } from '../../types/clients.ts';
+import type { Data } from '../../db/index.ts';
 
 // Mortgage, card and student loan details, for banks that have them. Most
 // checking-only banks don't, and that's not an error. For a bank, a
@@ -22,8 +22,8 @@ async function fetchLiabilities(plaid: PlaidSync, accessToken, { required = fals
   }
 }
 
-function upsertAccounts(db, itemId, accounts) {
-  const { sync } = dataFor(db).accounts;
+function upsertAccounts(data: Data, itemId, accounts) {
+  const { sync } = data.accounts;
   for (const a of accounts) {
     sync.upsert(
       {
@@ -44,8 +44,8 @@ function upsertAccounts(db, itemId, accounts) {
 }
 
 // Plaid's columns only: a category or fund the user picked is never overwritten by a sync.
-function upsertTransactions(db, txns) {
-  const { sync } = dataFor(db).transactions;
+function upsertTransactions(data: Data, txns) {
+  const { sync } = data.transactions;
   for (const t of txns) {
     const pfc = t.personal_finance_category || {};
     sync.upsert({
@@ -77,13 +77,13 @@ async function fetchTransactionChanges(plaid: PlaidSync, accessToken, cursor) {
     try {
       let hasMore = true;
       while (hasMore) {
-        const data = await plaid.transactions(accessToken, { cursor: next, count: 500 });
-        added.push(...data.added);
-        modified.push(...data.modified);
-        removed.push(...data.removed);
-        if (data.accounts?.length) accounts = data.accounts;
-        hasMore = data.has_more;
-        next = data.next_cursor;
+        const page = await plaid.transactions(accessToken, { cursor: next, count: 500 });
+        added.push(...page.added);
+        modified.push(...page.modified);
+        removed.push(...page.removed);
+        if (page.accounts?.length) accounts = page.accounts;
+        hasMore = page.has_more;
+        next = page.next_cursor;
       }
       return { added, modified, removed, accounts, nextCursor: next };
     } catch (err) {
@@ -94,23 +94,23 @@ async function fetchTransactionChanges(plaid: PlaidSync, accessToken, cursor) {
   throw new Error('Transactions kept changing during sync; try again shortly.');
 }
 
-async function syncBankItem(db, plaid: PlaidSync, item, accessToken) {
+async function syncBankItem(data: Data, plaid: PlaidSync, item, accessToken) {
   const changes = await fetchTransactionChanges(plaid, accessToken, item.cursor);
   // /transactions/sync only returns accounts on some responses; fetch them
   // explicitly so balances are always fresh.
   const accounts = await plaid.balances(accessToken);
   const liab = await fetchLiabilities(plaid, accessToken);
-  transaction(db, () => {
-    upsertAccounts(db, item.item_id, accounts);
-    if (liab) applyLiabilities(db, liab.liabilities);
-    upsertTransactions(db, [...changes.added, ...changes.modified]);
-    carryReceiptsToPosted(db, changes.added);
-    carryOverSplits(db, changes.added);
-    carryFundsToPosted(db, changes.added);
-    for (const r of changes.removed) dataFor(db).transactions.sync.remove(r.transaction_id);
-    dataFor(db).accounts.sync.saveCursor(changes.nextCursor, item.item_id);
-    categorizeAll(db);
-    updateManualMortgages(db);
+  data.transaction(() => {
+    upsertAccounts(data, item.item_id, accounts);
+    if (liab) applyLiabilities(data, liab.liabilities);
+    upsertTransactions(data, [...changes.added, ...changes.modified]);
+    carryReceiptsToPosted(data, changes.added);
+    carryOverSplits(data, changes.added);
+    carryFundsToPosted(data, changes.added);
+    for (const r of changes.removed) data.transactions.sync.remove(r.transaction_id);
+    data.accounts.sync.saveCursor(changes.nextCursor, item.item_id);
+    categorizeAll(data);
+    updateManualMortgages(data);
   });
   return {
     added: changes.added.length,
@@ -122,27 +122,27 @@ async function syncBankItem(db, plaid: PlaidSync, item, accessToken) {
 
 // Mortgage lenders and loan servicers that only offer balances and loan
 // details (no spending to categorize).
-async function syncLiabilitiesItem(db, plaid: PlaidSync, item, accessToken) {
+async function syncLiabilitiesItem(data: Data, plaid: PlaidSync, item, accessToken) {
   const liab = await fetchLiabilities(plaid, accessToken, { required: true });
   const accounts = liab?.accounts ?? (await plaid.balances(accessToken));
   let counts = null;
-  transaction(db, () => {
-    upsertAccounts(db, item.item_id, accounts);
-    if (liab) counts = applyLiabilities(db, liab.liabilities);
-    dataFor(db).accounts.sync.markSynced(item.item_id);
+  data.transaction(() => {
+    upsertAccounts(data, item.item_id, accounts);
+    if (liab) counts = applyLiabilities(data, liab.liabilities);
+    data.accounts.sync.markSynced(item.item_id);
   });
   return { accounts: accounts.length, liabilities: counts };
 }
 
-async function syncInvestmentItem(db, plaid: PlaidSync, item, accessToken, timezone) {
-  const data = await plaid.holdings(accessToken);
-  const securities = new Map<string, Security>(data.securities.map((s) => [s.security_id, s]));
-  const { investments, sync } = dataFor(db).accounts;
-  transaction(db, () => {
-    upsertAccounts(db, item.item_id, data.accounts);
-    const accountIds = data.accounts.map((a) => a.account_id);
+async function syncInvestmentItem(data: Data, plaid: PlaidSync, item, accessToken, timezone) {
+  const inv = await plaid.holdings(accessToken);
+  const securities = new Map<string, Security>(inv.securities.map((s) => [s.security_id, s]));
+  const { investments, sync } = data.accounts;
+  data.transaction(() => {
+    upsertAccounts(data, item.item_id, inv.accounts);
+    const accountIds = inv.accounts.map((a) => a.account_id);
     for (const id of accountIds) investments.clearHoldings(id);
-    for (const h of data.holdings) {
+    for (const h of inv.holdings) {
       const s: Partial<Security> = securities.get(h.security_id) || {};
       investments.insertHolding({
         account_id: h.account_id,
@@ -159,15 +159,15 @@ async function syncInvestmentItem(db, plaid: PlaidSync, item, accessToken, timez
     }
     sync.markSynced(item.item_id);
   });
-  const activity = await syncInvestmentTransactions(db, plaid, item, accessToken, securities, timezone);
-  return { holdings: data.holdings.length, ...activity };
+  const activity = await syncInvestmentTransactions(data, plaid, item, accessToken, securities, timezone);
+  return { holdings: inv.holdings.length, ...activity };
 }
 
 // Buys, sells, dividends and deposits. Two years back the first time, then the
 // last 30 days on each sync (Plaid can revise recent entries). Holdings are the
 // important part, so a failure here is noted but doesn't fail the sync.
-async function syncInvestmentTransactions(db, plaid: PlaidSync, item, accessToken, securities, timezone) {
-  const { investments } = dataFor(db).accounts;
+async function syncInvestmentTransactions(data: Data, plaid: PlaidSync, item, accessToken, securities, timezone) {
+  const { investments } = data.accounts;
   const hasAny = investments.hasActivity(item.item_id);
   // "Today" in the owner's time zone, like the rest of the server.
   const end = localToday(timezone);
@@ -177,19 +177,19 @@ async function syncInvestmentTransactions(db, plaid: PlaidSync, item, accessToke
     const known = new Map<string, Security>(securities);
     let total = Infinity;
     while (txns.length < total) {
-      const data = await plaid.investmentTransactions(accessToken, {
+      const page = await plaid.investmentTransactions(accessToken, {
         start,
         end,
         count: 500,
         offset: txns.length,
       });
-      for (const s of data.securities ?? []) known.set(s.security_id, s);
-      txns.push(...data.investment_transactions);
-      total = data.total_investment_transactions ?? txns.length;
-      if (!data.investment_transactions.length) break;
+      for (const s of page.securities ?? []) known.set(s.security_id, s);
+      txns.push(...page.investment_transactions);
+      total = page.total_investment_transactions ?? txns.length;
+      if (!page.investment_transactions.length) break;
     }
     const accountIds = new Set(investments.accountIds(item.item_id).map((a) => a.account_id));
-    transaction(db, () => {
+    data.transaction(() => {
       for (const t of txns) {
         if (!accountIds.has(t.account_id)) continue;
         const s: Partial<Security> = known.get(t.security_id) || {};
@@ -236,20 +236,26 @@ const DEFAULT_TIMEZONE = 'America/Denver';
 // running one instead of calling Plaid again.
 const inFlight = new WeakMap();
 
-export function syncItem(db, plaid: PlaidSync, encryptionKey, item, options = {}) {
-  let running = inFlight.get(db);
-  if (!running) inFlight.set(db, (running = new Map()));
+export function syncItem(data: Data, plaid: PlaidSync, encryptionKey, item, options = {}) {
+  let running = inFlight.get(data);
+  if (!running) inFlight.set(data, (running = new Map()));
   const existing = running.get(item.item_id);
   if (existing) return existing;
-  const promise = syncItemNow(db, plaid, encryptionKey, item, options).finally(() => running.delete(item.item_id));
+  const promise = syncItemNow(data, plaid, encryptionKey, item, options).finally(() => running.delete(item.item_id));
   running.set(item.item_id, promise);
   return promise;
 }
 
-async function syncItemNow(db, plaid: PlaidSync, encryptionKey, staleItem, { timezone = DEFAULT_TIMEZONE } = {}) {
+async function syncItemNow(
+  data: Data,
+  plaid: PlaidSync,
+  encryptionKey,
+  staleItem,
+  { timezone = DEFAULT_TIMEZONE } = {},
+) {
   // Read the row again: another sync may have moved the cursor on, or the connection may have been
   // removed, since the caller read it.
-  const { read, sync } = dataFor(db).accounts;
+  const { read, sync } = data.accounts;
   const item = read.item(staleItem.item_id);
   if (!item) return { removed: true };
   const accessToken = readAccessToken(item, encryptionKey);
@@ -259,9 +265,9 @@ async function syncItemNow(db, plaid: PlaidSync, encryptionKey, staleItem, { tim
     return { error: UNREADABLE_TOKEN };
   }
   try {
-    if (item.kind === 'investments') return await syncInvestmentItem(db, plaid, item, accessToken, timezone);
-    if (item.kind === 'liabilities') return await syncLiabilitiesItem(db, plaid, item, accessToken);
-    return await syncBankItem(db, plaid, item, accessToken);
+    if (item.kind === 'investments') return await syncInvestmentItem(data, plaid, item, accessToken, timezone);
+    if (item.kind === 'liabilities') return await syncLiabilitiesItem(data, plaid, item, accessToken);
+    return await syncBankItem(data, plaid, item, accessToken);
   } catch (err) {
     const message = describePlaidError(err);
     sync.setError(message, item.item_id);
@@ -269,12 +275,12 @@ async function syncItemNow(db, plaid: PlaidSync, encryptionKey, staleItem, { tim
   }
 }
 
-export async function syncAll(db, plaid: PlaidSync, encryptionKey, options = {}) {
+export async function syncAll(data: Data, plaid: PlaidSync, encryptionKey, options = {}) {
   // Manual accounts have nothing to sync, and demo data isn't real Plaid connections.
-  const items = dataFor(db).accounts.sync.syncable();
+  const items = data.accounts.sync.syncable();
   const results = {};
   for (const item of items) {
-    results[item.institution_name || item.item_id] = await syncItem(db, plaid, encryptionKey, item, options);
+    results[item.institution_name || item.item_id] = await syncItem(data, plaid, encryptionKey, item, options);
   }
   return results;
 }

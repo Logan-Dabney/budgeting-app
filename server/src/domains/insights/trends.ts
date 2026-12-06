@@ -2,7 +2,7 @@
 // like "30% more on Dining Out than in October".
 import { monthBounds, shiftMonth } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 const monthName = (month) => {
@@ -11,8 +11,8 @@ const monthName = (month) => {
 };
 
 // Spending per expense category between two dates (inclusive).
-function spendByCategory(db, from, to) {
-  const rows = dataFor(db).reports.trends.spendByCategory(from, to);
+function spendByCategory(data: Data, from, to) {
+  const rows = data.reports.trends.spendByCategory(from, to);
   return new Map(rows.map((r) => [r.id, round2(r.amount)]));
 }
 
@@ -32,35 +32,36 @@ function phrase(c) {
   return `${Math.abs(c.pct)}% ${word} on ${c.name} (${money0(c.now)} vs ${money0(c.before)})`;
 }
 
-export function spendingTrends(db, today, { months = 6 } = {}) {
+export function spendingTrends(data: Data, today, { months = 6 } = {}) {
   const current = today.slice(0, 7);
   const day = Number(today.slice(8, 10));
   const list = Array.from({ length: months }, (_, i) => shiftMonth(current, i - months + 1));
-  const categories = dataFor(db).categories.read.expenseNames();
+  const categories = data.categories.read.expenseNames();
 
   const perMonth = list.map((m) => {
     const { from, to } = monthBounds(m);
-    return spendByCategory(db, from, to);
+    return spendByCategory(data, from, to);
   });
 
   const lastMonth = shiftMonth(current, -1);
   const prevMonth = shiftMonth(current, -2);
   const li = list.indexOf(lastMonth);
-  const lastMap = li >= 0 ? perMonth[li] : spendByCategory(db, monthBounds(lastMonth).from, monthBounds(lastMonth).to);
+  const lastMap =
+    li >= 0 ? perMonth[li] : spendByCategory(data, monthBounds(lastMonth).from, monthBounds(lastMonth).to);
   const prevMap =
-    li >= 1 ? perMonth[li - 1] : spendByCategory(db, monthBounds(prevMonth).from, monthBounds(prevMonth).to);
+    li >= 1 ? perMonth[li - 1] : spendByCategory(data, monthBounds(prevMonth).from, monthBounds(prevMonth).to);
   // The three complete months before last month, for a "usual" level.
   const avgMaps = [2, 3, 4].map((k) => {
     const { from, to } = monthBounds(shiftMonth(current, -k));
-    return spendByCategory(db, from, to);
+    return spendByCategory(data, from, to);
   });
 
   // This month so far vs the same days of last month.
   const lastBounds = monthBounds(lastMonth);
   const lastDays = Number(lastBounds.to.slice(8));
   const sameDay = `${lastMonth}-${String(Math.min(day, lastDays)).padStart(2, '0')}`;
-  const soFar = spendByCategory(db, `${current}-01`, today);
-  const lastSoFar = spendByCategory(db, lastBounds.from, sameDay);
+  const soFar = spendByCategory(data, `${current}-01`, today);
+  const lastSoFar = spendByCategory(data, lastBounds.from, sameDay);
 
   const rows = categories
     .map((c) => {

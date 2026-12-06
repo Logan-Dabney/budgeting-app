@@ -4,12 +4,12 @@ import { addDays, daysBetween } from '../../utils/dates.ts';
 import { loadRecurring, occurrencesBetween } from './recurring.ts';
 import type { Recurring } from './recurring.ts';
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 // The checking accounts the forecast follows (or everyday cash accounts when
 // none is labelled checking) and their combined spendable balance.
-export function cashAccounts(db) {
-  const depository = dataFor(db).reports.forecast.depositoryAccounts();
+export function cashAccounts(data: Data) {
+  const depository = data.reports.forecast.depositoryAccounts();
   let cash = depository.filter((a) => a.subtype === 'checking');
   if (cash.length === 0) cash = depository.filter((a) => a.subtype !== 'savings' && a.subtype !== 'cd');
   const balance = cash.reduce((s, a) => s + (a.balance_available ?? a.balance_current ?? 0), 0);
@@ -17,18 +17,18 @@ export function cashAccounts(db) {
 }
 
 // Usual everyday spending per day: the last 90 days of spending that isn't a known bill.
-export function everydaySpendPerDay(db, today, bills) {
+export function everydaySpendPerDay(data: Data, today, bills) {
   const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
-  const recent = dataFor(db).reports.forecast.expenseLinesAfter(addDays(today, -90), today);
+  const recent = data.reports.forecast.expenseLinesAfter(addDays(today, -90), today);
   const everyday = recent.filter((t) => !billTxnIds.has(t.transaction_id)).reduce((s, t) => s + t.amount, 0);
-  const oldest = dataFor(db).transactions.read.firstDate();
+  const oldest = data.transactions.read.firstDate();
   const spanDays = Math.min(90, Math.max(1, oldest ? daysBetween(oldest, today) : 90));
   return Math.max(0, everyday / spanDays);
 }
 
-export function cashForecast(db, today, { recurring }: { recurring?: Recurring } = {}) {
-  const { accounts: cash, balance: startBalance } = cashAccounts(db);
-  const { bills, income } = recurring ?? loadRecurring(db, today);
+export function cashForecast(data: Data, today, { recurring }: { recurring?: Recurring } = {}) {
+  const { accounts: cash, balance: startBalance } = cashAccounts(data);
+  const { bills, income } = recurring ?? loadRecurring(data, today);
 
   // The next paycheck on or after today.
   let payday = null;
@@ -38,7 +38,7 @@ export function cashForecast(db, today, { recurring }: { recurring?: Recurring }
   }
   const endDate = payday?.date ?? addDays(today, 14);
 
-  const dailySpend = everydaySpendPerDay(db, today, bills);
+  const dailySpend = everydaySpendPerDay(data, today, bills);
 
   const events = [];
   for (const bill of bills) {

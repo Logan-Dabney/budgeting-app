@@ -1,12 +1,11 @@
 import express from 'express';
 import { isPushEndpoint } from '../domains/alerts/push.ts';
 import { checkAlerts } from '../domains/alerts/alerts.ts';
-import { dataFor } from '../db/index.ts';
 
 // Alerts and web push.
-export default function alertsRoutes({ db, notifier, pushPublicKey, today }) {
+export default function alertsRoutes({ data, notifier, pushPublicKey, today }) {
   const router = express.Router();
-  const { inbox, push } = dataFor(db).alerts;
+  const { inbox, push } = data.alerts;
 
   router.get('/alerts', (req, res) => {
     const limit = Math.min(Number(req.query.limit) || 50, 200);
@@ -24,7 +23,7 @@ export default function alertsRoutes({ db, notifier, pushPublicKey, today }) {
 
   // Re-check alerts now (they also run after every sync).
   router.post('/alerts/check', async (req, res) => {
-    const created = checkAlerts(db, today());
+    const created = checkAlerts(data, today());
     await notifier?.send(created);
     res.json({ created: created.length });
   });

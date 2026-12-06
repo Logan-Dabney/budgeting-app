@@ -12,7 +12,7 @@ import { getSettings } from '../budget/settings.ts';
 import { badRequest } from '../../utils/http-errors.ts';
 import { shiftMonth, monthsBetween, monthNumber } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 const MAX_MONTHS = 720;
 const MAX_ONE_TIME = 12;
@@ -101,8 +101,8 @@ export function amortize({
 
 const EMPTY_PLAN = { extra_monthly: 0, extra_annual: 0, annual_month: 12, one_time: [] };
 
-export function getPlan(db, accountId) {
-  const row = dataFor(db).accounts.mortgage.plan(accountId);
+export function getPlan(data: Data, accountId) {
+  const row = data.accounts.mortgage.plan(accountId);
   if (!row) return { ...EMPTY_PLAN };
   return {
     extra_monthly: row.extra_monthly,
@@ -162,11 +162,11 @@ export function cleanPlan(input: PlanInput = {}, base = EMPTY_PLAN) {
   return plan;
 }
 
-export function savePlan(db, accountId, input) {
-  const { mortgage } = dataFor(db).accounts;
+export function savePlan(data: Data, accountId, input) {
+  const { mortgage } = data.accounts;
   const exists = mortgage.isMortgage(accountId);
   if (!exists) return null;
-  const plan = cleanPlan(input, getPlan(db, accountId));
+  const plan = cleanPlan(input, getPlan(data, accountId));
   mortgage.savePlan(accountId, plan.extra_monthly, plan.extra_annual, plan.annual_month, JSON.stringify(plan.one_time));
   return plan;
 }
@@ -187,10 +187,10 @@ function paymentFor(m) {
 }
 
 // Average leftover over the last 3 finished months that had any activity.
-function typicalLeftover(db, month) {
+function typicalLeftover(data: Data, month) {
   const values = [];
   for (let i = 1; i <= 3; i++) {
-    const s = monthSummary(db, shiftMonth(month, -i));
+    const s = monthSummary(data, shiftMonth(month, -i));
     if (s.income > 0 || s.spent > 0) values.push(s.leftover);
   }
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
@@ -232,9 +232,9 @@ type PayoffPlan = {
   };
 };
 
-function planFor(db, m, startMonth, overrides, settings, leftover) {
+function planFor(data: Data, m, startMonth, overrides, settings, leftover) {
   const pay = paymentFor(m);
-  const saved = getPlan(db, m.account_id);
+  const saved = getPlan(data, m.account_id);
   const plan = overrides ? cleanPlan(overrides, saved) : saved;
   const missing = [];
   if (m.interest_rate == null) missing.push('rate');
@@ -290,18 +290,18 @@ function planFor(db, m, startMonth, overrides, settings, leftover) {
 }
 
 export function mortgagePayoff(
-  db,
+  data: Data,
   today,
   { accountId, overrides }: { accountId?: string; overrides?: PlanInput | null } = {},
 ) {
   const startMonth = today.slice(0, 7);
-  const settings = getSettings(db);
-  const leftover = typicalLeftover(db, startMonth);
-  const mortgages = mortgageSummary(db, today).mortgages.filter((m) => m.balance > 0);
+  const settings = getSettings(data);
+  const leftover = typicalLeftover(data, startMonth);
+  const mortgages = mortgageSummary(data, today).mortgages.filter((m) => m.balance > 0);
   return {
     start_month: startMonth,
     mortgages: mortgages.map((m) =>
-      planFor(db, m, startMonth, m.account_id === accountId ? overrides : null, settings, leftover),
+      planFor(data, m, startMonth, m.account_id === accountId ? overrides : null, settings, leftover),
     ),
   };
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase } from '../../src/db/index.ts';
+import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { listTransactions } from '../../src/domains/transactions/transactions.ts';
 
 test('the Activity list never returns more than asked, even for a negative limit', () => {
@@ -17,7 +17,7 @@ test('the Activity list never returns more than asked, even for a negative limit
     );
   }
   // SQLite reads LIMIT -1 as no limit at all.
-  assert.equal(listTransactions(db, { limit: -1 }).length, 1);
-  assert.equal(listTransactions(db, { limit: 2 }).length, 2);
-  assert.equal(listTransactions(db, {}).length, 3);
+  assert.equal(listTransactions(dataFor(db), { limit: -1 }).length, 1);
+  assert.equal(listTransactions(dataFor(db), { limit: 2 }).length, 2);
+  assert.equal(listTransactions(dataFor(db), {}).length, 3);
 });

@@ -8,7 +8,7 @@
 import { findMortgagePayments, assignPayments, rollForward } from '../accounts/mortgage.ts';
 import { HttpError } from '../../utils/http-errors.ts';
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 const sum = (rows, f = (r) => r.amount) => round2(rows.reduce((s, r) => s + (f(r) ?? 0), 0));
 
@@ -123,30 +123,30 @@ export function effectiveTaxTag(t) {
 }
 
 /** Tag a transaction yourself. tag: a TAX_TAGS id, 'none', or null to let the app decide again. */
-export function setTaxTag(db, transactionId, tag) {
+export function setTaxTag(data: Data, transactionId, tag) {
   if (tag === null || tag === undefined || tag === '') {
-    dataFor(db).transactions.taxTags.clear(transactionId);
+    data.transactions.taxTags.clear(transactionId);
     return;
   }
   if (tag !== 'none' && !isTaxTag(tag)) throw new HttpError(400, 'Unknown tax tag');
-  dataFor(db).transactions.taxTags.set(transactionId, tag);
+  data.transactions.taxTags.set(transactionId, tag);
 }
 
 // ---- Settings you enter: filing status, and numbers from your forms -----------
 
-const readSetting = (db, key, fallback) => {
-  const saved = dataFor(db).settings.tax.get(key);
+const readSetting = (data: Data, key, fallback) => {
+  const saved = data.settings.tax.get(key);
   try {
     return saved ? JSON.parse(saved) : fallback;
   } catch {
     return fallback;
   }
 };
-const writeSetting = (db, key, value) => dataFor(db).settings.tax.put(key, JSON.stringify(value));
+const writeSetting = (data: Data, key, value) => data.settings.tax.put(key, JSON.stringify(value));
 
-export function taxSettings(db, year) {
-  const status = readSetting(db, 'tax_filing_status', 'single');
-  const entered = readSetting(db, `tax_entered_${year}`, {});
+export function taxSettings(data: Data, year) {
+  const status = readSetting(data, 'tax_filing_status', 'single');
+  const entered = readSetting(data, `tax_entered_${year}`, {});
   return {
     filing_status: FILING_STATUSES.includes(status) ? status : 'single',
     mortgage_interest: entered.mortgage_interest ?? null,
@@ -165,12 +165,12 @@ type TaxSettingsBody = {
  * Save what you entered. A number from your 1098 or tax bill replaces the
  * app's estimate for that year; null goes back to the estimate.
  */
-export function saveTaxSettings(db, year, body: TaxSettingsBody = {}) {
+export function saveTaxSettings(data: Data, year, body: TaxSettingsBody = {}) {
   if (body.filing_status !== undefined) {
     if (!FILING_STATUSES.includes(body.filing_status)) throw new HttpError(400, 'Unknown filing status');
-    writeSetting(db, 'tax_filing_status', body.filing_status);
+    writeSetting(data, 'tax_filing_status', body.filing_status);
   }
-  const entered = readSetting(db, `tax_entered_${year}`, {});
+  const entered = readSetting(data, `tax_entered_${year}`, {});
   for (const key of ['mortgage_interest', 'property_tax']) {
     if (body[key] === undefined) continue;
     if (body[key] === null || body[key] === '') {
@@ -182,8 +182,8 @@ export function saveTaxSettings(db, year, body: TaxSettingsBody = {}) {
       throw new HttpError(400, `That ${key.replace('_', ' ')} doesn't look right`);
     entered[key] = round2(n);
   }
-  writeSetting(db, `tax_entered_${year}`, entered);
-  return taxSettings(db, year);
+  writeSetting(data, `tax_entered_${year}`, entered);
+  return taxSettings(data, year);
 }
 
 // ---- Mortgage interest -------------------------------------------------------
@@ -193,12 +193,12 @@ export function saveTaxSettings(db, year, body: TaxSettingsBody = {}) {
  * themselves (for the current year). For a mortgage you added, it's worked
  * out from each payment: the month's interest on the balance at the time.
  */
-export function mortgageInterest(db, year, today) {
-  const rows = dataFor(db).reports.taxes.mortgages();
+export function mortgageInterest(data: Data, year, today) {
+  const rows = data.reports.taxes.mortgages();
   if (!rows.length) return [];
   const from = `${year}-01-01`,
     to = `${year}-12-31`;
-  const byAccount = assignPayments(rows, findMortgagePayments(db));
+  const byAccount = assignPayments(rows, findMortgagePayments(data));
   return rows.map((m) => {
     const payments = byAccount.get(m.account_id) ?? [];
     const inYear = payments.filter((p) => p.date >= from && p.date <= to);
@@ -315,10 +315,10 @@ export function realizedGains(txns, holdings, year) {
   return sales;
 }
 
-function investmentIncome(db, year) {
+function investmentIncome(data: Data, year) {
   const from = `${year}-01-01`,
     to = `${year}-12-31`;
-  const reads = dataFor(db).reports.taxes;
+  const reads = data.reports.taxes;
   const accounts = reads.investmentAccounts();
   const taxable = new Set(accounts.filter((a) => !isTaxAdvantaged(a.subtype)).map((a) => a.account_id));
   const sheltered = accounts.filter((a) => isTaxAdvantaged(a.subtype)).map((a) => a.name);
@@ -369,16 +369,14 @@ function investmentIncome(db, year) {
 
 // One row per transaction, or per part of a split one: a part can have its own
 // tag (the medicine in a Target run), else it takes the transaction's.
-function taggedTransactions(db, year) {
-  return dataFor(db)
-    .reports.taxes.taggedLines(`${year}-01-01`, `${year}-12-31`)
-    .map((t) => ({ ...t, ...effectiveTaxTag(t) }));
+function taggedTransactions(data: Data, year) {
+  return data.reports.taxes.taggedLines(`${year}-01-01`, `${year}-12-31`).map((t) => ({ ...t, ...effectiveTaxTag(t) }));
 }
 
-export function taxSummary(db, year, today) {
+export function taxSummary(data: Data, year, today) {
   const y = Number(year);
-  const settings = taxSettings(db, y);
-  const txns = taggedTransactions(db, y);
+  const settings = taxSettings(data, y);
+  const txns = taggedTransactions(data, y);
   const item = (t) => ({
     transaction_id: t.transaction_id,
     date: t.date,
@@ -406,7 +404,7 @@ export function taxSummary(db, year, today) {
   byTag.hsa.total = sum(byTag.hsa.items);
   byTag.hsa.count = byTag.hsa.items.length;
 
-  const mortgages = mortgageInterest(db, y, today);
+  const mortgages = mortgageInterest(data, y, today);
   const estimatedInterest = mortgages.some((m) => m.amount != null) ? sum(mortgages) : null;
   const mortgageTotal = settings.mortgage_interest ?? estimatedInterest;
   const escrowPaid = mortgages.some((m) => m.escrow_paid != null) ? sum(mortgages, (m) => m.escrow_paid) : null;
@@ -422,7 +420,7 @@ export function taxSummary(db, year, today) {
   const itemized = round2((mortgageTotal ?? 0) + salt + byTag.charity.total);
   const standard = std.values[status];
 
-  const invest = investmentIncome(db, y);
+  const invest = investmentIncome(data, y);
   const bankInterestItems = txns
     .filter(
       (t) =>

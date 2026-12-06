@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase } from '../../src/db/index.ts';
+import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { monthlyReport, createMonthlyReportAlert } from '../../src/domains/insights/report.ts';
 import { scheduledTick } from '../../src/jobs/scheduler.ts';
@@ -39,7 +39,7 @@ function setup() {
   add('2026-10-12', 'Chipotle', 100, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_RESTAURANT');
   add('2026-11-12', 'Chipotle', 400, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_RESTAURANT');
   add('2026-11-20', 'Apple Store', 900, 'GENERAL_MERCHANDISE');
-  categorizeAll(db);
+  categorizeAll(dataFor(db));
 
   // Net worth at the end of October and November.
   const snap =
@@ -58,7 +58,7 @@ function setup() {
 
 test('monthly report sums up a finished month', () => {
   const db = setup();
-  const r = monthlyReport(db, '2026-11');
+  const r = monthlyReport(dataFor(db), '2026-11');
   assert.equal(r.label, 'November');
   assert.equal(r.totals.income, 5000);
   assert.equal(r.totals.spent, 1500 + 17.99 + 200 + 400 + 900);
@@ -107,12 +107,12 @@ test('monthly report goes out once, on the 1st after the report hour', async () 
   };
   const config = { timezone: 'America/Denver' };
   // Dec 1, 7 AM Denver: too early. (Dec 1 2026 is a Tuesday, so no digest either.)
-  await scheduledTick({ db, config, notifier, now: () => new Date('2026-12-01T14:00:00Z') });
+  await scheduledTick({ data: dataFor(db), config, notifier, now: () => new Date('2026-12-01T14:00:00Z') });
   assert.equal(sent.length, 0);
   // 9:30 AM: sent, and only once.
-  await scheduledTick({ db, config, notifier, now: () => new Date('2026-12-01T16:30:00Z') });
-  await scheduledTick({ db, config, notifier, now: () => new Date('2026-12-01T17:30:00Z') });
-  await scheduledTick({ db, config, notifier, now: () => new Date('2026-12-02T17:30:00Z') });
+  await scheduledTick({ data: dataFor(db), config, notifier, now: () => new Date('2026-12-01T16:30:00Z') });
+  await scheduledTick({ data: dataFor(db), config, notifier, now: () => new Date('2026-12-01T17:30:00Z') });
+  await scheduledTick({ data: dataFor(db), config, notifier, now: () => new Date('2026-12-02T17:30:00Z') });
   assert.equal(sent.length, 1);
   assert.equal(sent[0].kind, 'report');
   assert.equal(sent[0].title, 'Your November report');
@@ -130,18 +130,18 @@ test('monthly report is late if the server was off on the 1st, and can be turned
     },
   };
   const config = { timezone: 'America/Denver' };
-  saveSettings(db, { reportEnabled: false });
-  await scheduledTick({ db, config, notifier, now: () => new Date('2026-12-01T18:00:00Z') });
+  saveSettings(dataFor(db), { reportEnabled: false });
+  await scheduledTick({ data: dataFor(db), config, notifier, now: () => new Date('2026-12-01T18:00:00Z') });
   assert.equal(sent.length, 0);
-  saveSettings(db, { reportEnabled: true });
+  saveSettings(dataFor(db), { reportEnabled: true });
   // Dec 2, early morning: the 1st was missed, so it goes now.
-  await scheduledTick({ db, config, notifier, now: () => new Date('2026-12-02T08:00:00Z') });
+  await scheduledTick({ data: dataFor(db), config, notifier, now: () => new Date('2026-12-02T08:00:00Z') });
   assert.equal(sent.length, 1);
   // Dec 4: too late for November.
   const db2 = setup();
   const sent2 = [];
   await scheduledTick({
-    db: db2,
+    data: dataFor(db2),
     config,
     notifier: { send: async (a) => sent2.push(...a) },
     now: () => new Date('2026-12-04T18:00:00Z'),
@@ -151,5 +151,5 @@ test('monthly report is late if the server was off on the 1st, and can be turned
 
 test('no report for a month with nothing in it', () => {
   const db = openDatabase(':memory:');
-  assert.deepEqual(createMonthlyReportAlert(db, '2026-11'), []);
+  assert.deepEqual(createMonthlyReportAlert(dataFor(db), '2026-11'), []);
 });

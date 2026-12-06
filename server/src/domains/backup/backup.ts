@@ -25,7 +25,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { localParts, daysBetween } from '../../utils/dates.ts';
-import { dataFor, snapshot } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 const MAGIC = Buffer.from('BUDGETBK');
 const VERSION = 1;
@@ -83,13 +83,13 @@ export function setupProblem(cfg) {
   return null;
 }
 
-export function readStatus(db) {
-  const saved = dataFor(db).settings.backupStatus.get();
+export function readStatus(data: Data) {
+  const saved = data.settings.backupStatus.get();
   return saved ? JSON.parse(saved) : {};
 }
 
-function writeStatus(db, status) {
-  dataFor(db).settings.backupStatus.put(JSON.stringify(status));
+function writeStatus(data: Data, status) {
+  data.settings.backupStatus.put(JSON.stringify(status));
 }
 
 export function listBackups(dir) {
@@ -129,7 +129,7 @@ export function pickExpired(files, { keepDaily, keepMonthly }) {
 }
 
 // Make one backup now. Returns { file, size, deleted }.
-export function runBackup(db, cfg, { now = new Date(), timezone = 'America/Denver' } = {}) {
+export function runBackup(data: Data, cfg, { now = new Date(), timezone = 'America/Denver' } = {}) {
   const problem = setupProblem(cfg);
   if (problem) throw new Error(problem);
   try {
@@ -150,7 +150,7 @@ export function runBackup(db, cfg, { now = new Date(), timezone = 'America/Denve
   let encrypted;
   try {
     const plainPath = join(tmp, 'budget.db');
-    snapshot(db, plainPath);
+    data.snapshot(plainPath);
     encrypted = encryptBackup(readFileSync(plainPath), cfg.passphrase);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
@@ -179,12 +179,16 @@ export function runBackup(db, cfg, { now = new Date(), timezone = 'America/Denve
 }
 
 // Runs a backup and records how it went, for the app's status and alerts.
-export function backupAndRecord(db, cfg, { now = new Date(), timezone }: { now?: Date; timezone?: string } = {}) {
-  const prev = readStatus(db);
+export function backupAndRecord(
+  data: Data,
+  cfg,
+  { now = new Date(), timezone }: { now?: Date; timezone?: string } = {},
+) {
+  const prev = readStatus(data);
   const at = now.toISOString();
   try {
-    const result = runBackup(db, cfg, { now, timezone });
-    writeStatus(db, {
+    const result = runBackup(data, cfg, { now, timezone });
+    writeStatus(data, {
       ...prev,
       lastAttempt: at,
       lastSuccess: at,
@@ -194,27 +198,27 @@ export function backupAndRecord(db, cfg, { now = new Date(), timezone }: { now?:
     });
     return { ok: true as const, ...result };
   } catch (err) {
-    writeStatus(db, { ...prev, lastAttempt: at, lastError: err.message });
+    writeStatus(data, { ...prev, lastAttempt: at, lastError: err.message });
     return { ok: false as const, error: err.message };
   }
 }
 
 // Called from the scheduled tick: one backup a night, at or after BACKUP_HOUR,
 // with a retry each hour if it failed.
-export function backupIfDue(db, cfg, { now = new Date(), timezone = 'America/Denver' } = {}) {
+export function backupIfDue(data: Data, cfg, { now = new Date(), timezone = 'America/Denver' } = {}) {
   if (setupProblem(cfg)) return null;
   const { date, hour } = localParts(timezone, now);
   if (hour < cfg.hour) return null;
-  const status = readStatus(db);
+  const status = readStatus(data);
   if (status.lastSuccess && localParts(timezone, new Date(status.lastSuccess)).date === date) return null;
   if (status.lastAttempt && now.getTime() - new Date(status.lastAttempt).getTime() < RETRY_MINUTES * 60 * 1000)
     return null;
-  return backupAndRecord(db, cfg, { now, timezone });
+  return backupAndRecord(data, cfg, { now, timezone });
 }
 
 // What Settings shows.
-export function backupStatus(db, cfg, { now = new Date() } = {}) {
-  const status = readStatus(db);
+export function backupStatus(data: Data, cfg, { now = new Date() } = {}) {
+  const status = readStatus(data);
   const problem = setupProblem(cfg);
   const files = cfg?.dir && !problem ? listBackups(cfg.dir) : [];
   const hoursSince = status.lastSuccess ? (now.getTime() - new Date(status.lastSuccess).getTime()) / 3600000 : null;
@@ -237,8 +241,8 @@ export function backupStatus(db, cfg, { now = new Date() } = {}) {
 
 // An alert when backups are set up but haven't worked for a while. One per
 // stretch without a backup (keyed by the last good one).
-export function backupAlerts(db, cfg, { now = new Date(), timezone = 'America/Denver' } = {}) {
-  const s = backupStatus(db, cfg, { now });
+export function backupAlerts(data: Data, cfg, { now = new Date(), timezone = 'America/Denver' } = {}) {
+  const s = backupStatus(data, cfg, { now });
   if (!s.stale) return [];
   const since = s.lastSuccess ? localParts(timezone, new Date(s.lastSuccess)).date : null;
   const days = since ? daysBetween(since, localParts(timezone, now).date) : null;

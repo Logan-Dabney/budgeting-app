@@ -1,10 +1,10 @@
 // Net worth = bank and brokerage balances, plus things you own like your home,
 // minus credit cards and loans.
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
-export function currentNetWorth(db) {
-  const accounts = dataFor(db).accounts.read.balances();
+export function currentNetWorth(data: Data) {
+  const accounts = data.accounts.read.balances();
   let cash = 0,
     investments = 0,
     other = 0,
@@ -32,10 +32,10 @@ export function currentNetWorth(db) {
   };
 }
 
-export function recordNetWorth(db, date) {
-  if (dataFor(db).accounts.read.count() === 0) return null;
-  const { home_value: _h, home_equity: _e, ...nw } = currentNetWorth(db);
-  dataFor(db).history.netWorth.record({
+export function recordNetWorth(data: Data, date) {
+  if (data.accounts.read.count() === 0) return null;
+  const { home_value: _h, home_equity: _e, ...nw } = currentNetWorth(data);
+  data.history.netWorth.record({
     date,
     cash: nw.cash,
     investments: nw.investments,
@@ -46,9 +46,9 @@ export function recordNetWorth(db, date) {
   return { date, ...nw };
 }
 
-export function netWorthHistory(db, fromDate) {
-  const points = dataFor(db).history.netWorth.since(fromDate);
-  const current = currentNetWorth(db);
+export function netWorthHistory(data: Data, fromDate) {
+  const points = data.history.netWorth.since(fromDate);
+  const current = currentNetWorth(data);
   const first = points[0];
   return {
     current,

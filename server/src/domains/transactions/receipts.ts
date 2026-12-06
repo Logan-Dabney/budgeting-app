@@ -3,7 +3,7 @@
 // is an image and keeps it in the database, so it lives in the same Docker
 // volume as everything else and `npm run backup` copies it too.
 import { HttpError } from '../../utils/http-errors.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 export const MAX_RECEIPT_BYTES = 3 * 1024 * 1024; // a shrunk photo is ~200-500 KB
 export const MAX_RECEIPTS_PER_TRANSACTION = 10;
@@ -18,13 +18,13 @@ export function sniffImageType(buf) {
   return null;
 }
 
-export function listReceipts(db, transactionId) {
-  return dataFor(db).transactions.receipts.list(transactionId);
+export function listReceipts(data: Data, transactionId) {
+  return data.transactions.receipts.list(transactionId);
 }
 
-export function addReceipt(db, transactionId, buf) {
+export function addReceipt(data: Data, transactionId, buf) {
   const fail = (status, message) => new HttpError(status, message);
-  const { read, receipts } = dataFor(db).transactions;
+  const { read, receipts } = data.transactions;
   if (!read.exists(transactionId)) {
     throw fail(404, 'Transaction not found');
   }
@@ -40,19 +40,19 @@ export function addReceipt(db, transactionId, buf) {
   return receipts.info(id);
 }
 
-export function getReceipt(db, id) {
-  return dataFor(db).transactions.receipts.photo(Number(id));
+export function getReceipt(data: Data, id) {
+  return data.transactions.receipts.photo(Number(id));
 }
 
-export function deleteReceipt(db, id) {
-  return dataFor(db).transactions.receipts.remove(Number(id));
+export function deleteReceipt(data: Data, id) {
+  return data.transactions.receipts.remove(Number(id));
 }
 
 // Plaid replaces a pending transaction with a new, posted one (new id, with
 // pending_transaction_id pointing back). Move its photos across before the
 // pending one is deleted, so they aren't lost.
-export function carryReceiptsToPosted(db, plaidTransactions) {
-  const { receipts } = dataFor(db).transactions;
+export function carryReceiptsToPosted(data: Data, plaidTransactions) {
+  const { receipts } = data.transactions;
   for (const t of plaidTransactions) {
     if (t.pending_transaction_id && t.pending_transaction_id !== t.transaction_id) {
       receipts.move(t.transaction_id, t.pending_transaction_id);

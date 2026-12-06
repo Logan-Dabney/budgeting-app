@@ -2,7 +2,7 @@
 // same merchant that repeat on a regular schedule.
 import { addDays, addMonths, daysBetween } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 const CADENCES = [
   { id: 'weekly', label: 'Weekly', min: 6, max: 8, days: 7 },
@@ -179,8 +179,8 @@ export function occurrencesBetween(item, from, to) {
   return out;
 }
 
-export function loadRecurring(db, today) {
-  const txns = dataFor(db).reports.recurring.transactionsSince(addDays(today, -760));
+export function loadRecurring(data: Data, today) {
+  const txns = data.reports.recurring.transactionsSince(addDays(today, -760));
   return detectRecurring(txns, today);
 }
 

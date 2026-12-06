@@ -9,11 +9,11 @@ import { monthlyReport } from '../domains/insights/report.ts';
 import { round2 } from '../utils/money.ts';
 
 // Bills, the cash forecast, bill calendar, net worth, monthly report and weekly digest.
-export default function insightsRoutes({ db, today, monthParam }) {
+export default function insightsRoutes({ data, today, monthParam }) {
   const router = express.Router();
 
   router.get('/recurring', (req, res) => {
-    const { bills, income } = loadRecurring(db, today());
+    const { bills, income } = loadRecurring(data, today());
     const strip = ({ transaction_ids, ...rest }) => rest;
     res.json({
       bills: bills.map(strip),
@@ -22,27 +22,27 @@ export default function insightsRoutes({ db, today, monthParam }) {
     });
   });
 
-  router.get('/forecast', (req, res) => res.json(cashForecast(db, today())));
+  router.get('/forecast', (req, res) => res.json(cashForecast(data, today())));
 
   // Bills and paychecks on a month calendar, with the projected checking balance.
-  router.get('/bill-calendar', async (req, res) => res.json(billCalendar(db, today(), monthParam(req))));
+  router.get('/bill-calendar', async (req, res) => res.json(billCalendar(data, today(), monthParam(req))));
 
   router.get('/net-worth', (req, res) => {
     const days = Math.min(Number(req.query.days) || 180, 3650);
-    res.json(netWorthHistory(db, addDays(today(), -days)));
+    res.json(netWorthHistory(data, addDays(today(), -days)));
   });
 
   // The look back at a finished month (sent as a notification on the 1st).
   router.get('/reports/:month', async (req, res) => {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(req.params.month))
       return res.status(400).json({ error: 'month must look like YYYY-MM' });
-    res.json(monthlyReport(db, req.params.month));
+    res.json(monthlyReport(data, req.params.month));
   });
 
   router.get('/digest', (req, res) => {
     const { date } = req.query;
     if (date !== undefined && !isDate(date)) return res.status(400).json({ error: 'date must look like YYYY-MM-DD' });
-    res.json(weeklyDigest(db, date || today()));
+    res.json(weeklyDigest(data, date || today()));
   });
 
   return router;

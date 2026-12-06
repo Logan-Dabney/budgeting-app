@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase, transaction } from '../../src/db/index.ts';
+import { openDatabase, transaction, dataFor } from '../../src/db/index.ts';
 import { syncItem, syncAll } from '../../src/domains/accounts/sync.ts';
 import { encrypt } from '../../src/utils/crypto.ts';
 import { plaidClient } from '../../src/clients/plaid.ts';
@@ -67,14 +67,14 @@ test('two syncs of the same connection share one Plaid run', async () => {
     },
     accountsGet: async () => ({ data: { accounts: [] } }),
   };
-  const a = syncItem(db, plaidClient(plaid).sync, key, item);
-  const b = syncAll(db, plaidClient(plaid).sync, key);
+  const a = syncItem(dataFor(db), plaidClient(plaid).sync, key, item);
+  const b = syncAll(dataFor(db), plaidClient(plaid).sync, key);
   release();
   const [first, all] = await Promise.all([a, b]);
   assert.equal(calls, 1);
   assert.deepEqual(all.i1, first);
   // Once finished, a new sync runs again.
-  await syncItem(db, plaidClient(plaid).sync, key, item);
+  await syncItem(dataFor(db), plaidClient(plaid).sync, key, item);
   assert.equal(calls, 2);
 });
 
@@ -91,11 +91,11 @@ test('a sync reads the connection afresh: newest cursor, and nothing for a remov
     },
     accountsGet: async () => ({ data: { accounts: [] } }),
   };
-  await syncItem(db, plaidClient(plaid).sync, key, stale);
-  await syncItem(db, plaidClient(plaid).sync, key, stale);
+  await syncItem(dataFor(db), plaidClient(plaid).sync, key, stale);
+  await syncItem(dataFor(db), plaidClient(plaid).sync, key, stale);
   assert.deepEqual(cursors, [null, 'c1']);
   db.prepare("DELETE FROM items WHERE item_id = 'i1'").run();
-  assert.deepEqual(await syncItem(db, plaidClient(plaid).sync, key, stale), { removed: true });
+  assert.deepEqual(await syncItem(dataFor(db), plaidClient(plaid).sync, key, stale), { removed: true });
   assert.equal(cursors.length, 2);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM items').get().n, 0);
 });

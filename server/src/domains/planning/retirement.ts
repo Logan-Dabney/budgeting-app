@@ -17,7 +17,7 @@ import { monthSummary } from '../budget/budget.ts';
 import { badRequest } from '../../utils/http-errors.ts';
 import { shiftMonth } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 const round0 = (n) => Math.round(n);
 const MAX_AGE = 110;
@@ -76,8 +76,8 @@ export function cleanPlan(input = {}, base = PLAN_DEFAULTS) {
   return plan;
 }
 
-export function getPlan(db) {
-  const saved = dataFor(db).settings.retirementPlan.get();
+export function getPlan(data: Data) {
+  const saved = data.settings.retirementPlan.get();
   if (!saved) return { ...PLAN_DEFAULTS };
   try {
     return { ...PLAN_DEFAULTS, ...JSON.parse(saved) };
@@ -86,19 +86,19 @@ export function getPlan(db) {
   }
 }
 
-export function savePlan(db, input) {
-  const plan = cleanPlan(input, getPlan(db));
-  dataFor(db).settings.retirementPlan.put(JSON.stringify(plan));
+export function savePlan(data: Data, input) {
+  const plan = cleanPlan(input, getPlan(data));
+  data.settings.retirementPlan.put(JSON.stringify(plan));
   return plan;
 }
 
 // ---- What you have and what you save, from your accounts -------------------
 
 /** Average income, spending and leftover over the last 6 finished months with activity. */
-export function savingsHistory(db, month) {
+export function savingsHistory(data: Data, month) {
   const months = [];
   for (let i = 1; i <= 6; i++) {
-    const s = monthSummary(db, shiftMonth(month, -i));
+    const s = monthSummary(data, shiftMonth(month, -i));
     if (s.income > 0 || s.spent > 0) months.push(s);
   }
   if (!months.length) return { months: 0, income: 0, spending: 0, savings: 0, savings_rate: null };
@@ -114,9 +114,9 @@ export function savingsHistory(db, month) {
   };
 }
 
-export function retirementActuals(db, today) {
-  const nw = currentNetWorth(db);
-  const history = savingsHistory(db, today.slice(0, 7));
+export function retirementActuals(data: Data, today) {
+  const nw = currentNetWorth(data);
+  const history = savingsHistory(data, today.slice(0, 7));
   // Keep three months of spending as an emergency fund; the rest could be invested.
   const spareCash = Math.max(0, nw.cash - history.spending * 3);
   return {
@@ -265,10 +265,10 @@ export function project(inputs) {
  * The retirement view: your actual numbers, your saved plan (or `overrides`
  * to try numbers without saving), and the projection.
  */
-export function retirementSummary(db, today, overrides = null) {
-  const saved = getPlan(db);
+export function retirementSummary(data: Data, today, overrides = null) {
+  const saved = getPlan(data);
   const plan = overrides ? cleanPlan(overrides, saved) : saved;
-  const actuals = retirementActuals(db, today);
+  const actuals = retirementActuals(data, today);
   const thisYear = Number(today.slice(0, 4));
   const birthYear = plan.birth_year ?? thisYear - 30;
   const age = Math.max(16, thisYear - birthYear);

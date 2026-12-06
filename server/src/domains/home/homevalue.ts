@@ -9,27 +9,27 @@
 // Zillow's Zestimate API and Redfin have no public API any more, and
 // scraping them breaks their terms, so RentCast is the source here.
 import { addDays } from '../../utils/dates.ts';
-import { dataFor } from '../../db/index.ts';
 import { DEFAULT_RENTCAST_MONTHLY_LIMIT } from '../../config/constants.ts';
 import { monthlyLimit } from '../../config/limits.ts';
 import type { HomeDetailFields } from '../../db/data/home.ts';
 import type { RentCastClient } from '../../types/clients.ts';
+import type { Data } from '../../db/index.ts';
 
 export const REFRESH_DAYS = 30;
 // RentCast requests this month against a hard cap that counts every try
 // (good or failed), kept in the database so a restart doesn't reset it. The
 // cap's limits are in config/constants.ts; monthlyLimit (config/limits.ts) reads the setting.
 
-export function rentcastUsage(db, today, limit = DEFAULT_RENTCAST_MONTHLY_LIMIT) {
+export function rentcastUsage(data: Data, today, limit = DEFAULT_RENTCAST_MONTHLY_LIMIT) {
   const month = today.slice(0, 7);
-  const used = dataFor(db).home.rentcast.used(month);
+  const used = data.home.rentcast.used(month);
   return { month, used, limit: monthlyLimit(limit), left: Math.max(0, monthlyLimit(limit) - used) };
 }
 
 // Takes one request from this month's allowance, or returns false when none
 // are left. Runs before the request is sent, so nothing can slip past it.
-function takeRequest(db, today, limit) {
-  return dataFor(db).home.rentcast.take(today.slice(0, 7), monthlyLimit(limit));
+function takeRequest(data: Data, today, limit) {
+  return data.home.rentcast.take(today.slice(0, 7), monthlyLimit(limit));
 }
 
 // RentCast's property types. 'Single Family' is the default when you don't pick one.
@@ -37,16 +37,20 @@ export const PROPERTY_TYPES = ['Single Family', 'Condo', 'Townhouse', 'Manufactu
 
 const round0 = (n) => Math.round(n);
 
-export function getHomeDetails(db, accountId) {
-  return dataFor(db).home.details.get(accountId) ?? null;
+export function getHomeDetails(data: Data, accountId) {
+  return data.home.details.get(accountId) ?? null;
 }
 
 // Save the address and options for a home. A new or changed address clears
 // the last estimate so the next refresh happens right away.
 const DETAIL_KEYS = ['bedrooms', 'bathrooms', 'square_footage'];
 
-export function saveHomeDetails(db, accountId, { address, propertyType, autoUpdate, mortgageAccountId, details = {} }) {
-  const existing = getHomeDetails(db, accountId);
+export function saveHomeDetails(
+  data: Data,
+  accountId,
+  { address, propertyType, autoUpdate, mortgageAccountId, details = {} },
+) {
+  const existing = getHomeDetails(data, accountId);
   const next = {
     ...(Object.fromEntries(
       DETAIL_KEYS.map((k) => [k, details[k] !== undefined ? details[k] : (existing?.[k] ?? null)]),
@@ -62,19 +66,19 @@ export function saveHomeDetails(db, accountId, { address, propertyType, autoUpda
     existing.address !== next.address ||
     existing.property_type !== next.property_type ||
     DETAIL_KEYS.some((k) => existing[k] !== next[k]);
-  const store = dataFor(db).home.details;
+  const store = data.home.details;
   store.save(accountId, next);
   if (moved) {
     store.clearEstimate(accountId);
   }
-  return getHomeDetails(db, accountId);
+  return getHomeDetails(data, accountId);
 }
 
 // Homes due for a new estimate: automatic updates on, an address, no estimate
 // in the last 30 days, and not already tried today (so a bad address or an
 // outage costs one try a day, and failed requests aren't billed anyway).
-function dueHomes(db, today, { accountId, force }) {
-  const rows = dataFor(db).home.refresh.candidates();
+function dueHomes(data: Data, today, { accountId, force }) {
+  const rows = data.home.refresh.candidates();
   return rows.filter((h) => {
     if (accountId) return h.account_id === accountId;
     if (force) return true;
@@ -86,7 +90,7 @@ function dueHomes(db, today, { accountId, force }) {
 // Ask RentCast for every home that's due, within the monthly cap. Returns what
 // happened to each. Without a RentCast client (no API key) nothing is asked.
 export async function refreshHomeValues(
-  db,
+  data: Data,
   {
     rentcast,
     today,
@@ -103,11 +107,11 @@ export async function refreshHomeValues(
 ) {
   if (!rentcast) return [];
   const results = [];
-  const { refresh } = dataFor(db).home;
-  const { estimates } = dataFor(db).accounts;
-  for (const home of dueHomes(db, today, { accountId, force })) {
-    if (!takeRequest(db, today, limit)) {
-      const { limit: max } = rentcastUsage(db, today, limit);
+  const { refresh } = data.home;
+  const { estimates } = data.accounts;
+  for (const home of dueHomes(data, today, { accountId, force })) {
+    if (!takeRequest(data, today, limit)) {
+      const { limit: max } = rentcastUsage(data, today, limit);
       results.push({
         account_id: home.account_id,
         name: home.name,
@@ -147,10 +151,10 @@ export async function refreshHomeValues(
 // A home counts the mortgage you tied to it; with one home and no tie, all of
 // your mortgages count against it.
 export function homeSummary(
-  db,
+  data: Data,
   { autoAvailable = false, today, limit }: { autoAvailable?: boolean; today?: string; limit?: number } = {},
 ) {
-  const reads = dataFor(db).reports.home;
+  const reads = data.reports.home;
   const homes = reads.homes();
   const mortgages = reads.mortgages();
   const out = homes.map((h) => {
@@ -191,7 +195,7 @@ export function homeSummary(
   return {
     homes: out,
     auto_available: autoAvailable,
-    usage: today ? rentcastUsage(db, today, limit) : null,
+    usage: today ? rentcastUsage(data, today, limit) : null,
     total_value: round0(out.reduce((s, h) => s + h.value, 0)),
     total_equity: round0(out.reduce((s, h) => s + h.equity, 0)),
   };

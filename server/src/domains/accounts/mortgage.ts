@@ -12,9 +12,9 @@
 // credit cards and student loans, so those don't need typing in either.
 import { daysBetween } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
 import type { PaymentCandidate } from '../../db/data/reports/mortgage.ts';
 import type { LiabilitiesObject } from 'plaid/legacy';
+import type { Data } from '../../db/index.ts';
 
 // Plaid errors meaning "this bank has no liabilities data for this link".
 // They're normal (most checking-only banks), so they never fail a sync.
@@ -59,8 +59,8 @@ export function monthsUntil(today, date) {
  * in for the same field, since they're the real ones and change over time
  * (escrow adjustments, variable rates). Fields Plaid leaves empty are kept.
  */
-export function applyLiabilities(db, liabilities: Partial<LiabilitiesObject> = {}) {
-  const { read, sync } = dataFor(db).accounts;
+export function applyLiabilities(data: Data, liabilities: Partial<LiabilitiesObject> = {}) {
+  const { read, sync } = data.accounts;
   for (const c of liabilities.credit ?? []) {
     const apr = (c.aprs ?? []).find((a) => a.apr_type === 'purchase_apr') ?? c.aprs?.[0];
     sync.setTerms(
@@ -114,9 +114,9 @@ export function applyLiabilities(db, liabilities: Partial<LiabilitiesObject> = {
 // ---- Spotting mortgage payments in your transactions -------------------------
 
 /** Mortgage payments leaving your own accounts (not the loan account itself), oldest first. */
-export function findMortgagePayments(db, { since = '0000-00-00' } = {}) {
-  return dataFor(db)
-    .reports.mortgage.paymentCandidates(since)
+export function findMortgagePayments(data: Data, { since = '0000-00-00' } = {}) {
+  return data.reports.mortgage
+    .paymentCandidates(since)
     .filter(
       (t) =>
         t.plaid_category_detailed === 'LOAN_PAYMENTS_MORTGAGE_PAYMENT' ||
@@ -148,8 +148,8 @@ export function assignPayments(mortgages, payments) {
   return out;
 }
 
-function mortgageRows(db) {
-  return dataFor(db).accounts.mortgage.all();
+function mortgageRows(data: Data) {
+  return data.accounts.mortgage.all();
 }
 
 // ---- Added by you: keep the balance moving with each payment -----------------
@@ -159,18 +159,18 @@ type MortgageOptions = { escrowMonthly?: number | null; paymentMatch?: string | 
 
 /** Remember the balance you entered and the day, as the starting point for estimates. */
 export function setManualMortgageAnchor(
-  db,
+  data: Data,
   accountId,
   balance,
   date,
   { escrowMonthly, paymentMatch }: MortgageOptions = {},
 ) {
-  dataFor(db).accounts.mortgage.setAnchor(accountId, balance, date);
-  setManualMortgageOptions(db, accountId, { escrowMonthly, paymentMatch });
+  data.accounts.mortgage.setAnchor(accountId, balance, date);
+  setManualMortgageOptions(data, accountId, { escrowMonthly, paymentMatch });
 }
 
-export function setManualMortgageOptions(db, accountId, { escrowMonthly, paymentMatch }: MortgageOptions = {}) {
-  const { mortgage } = dataFor(db).accounts;
+export function setManualMortgageOptions(data: Data, accountId, { escrowMonthly, paymentMatch }: MortgageOptions = {}) {
+  const { mortgage } = data.accounts;
   mortgage.ensureDetails(accountId);
   if (escrowMonthly !== undefined) {
     mortgage.setEscrow(escrowMonthly, accountId);
@@ -207,13 +207,13 @@ export function rollForward(balance, rate, escrow, payments) {
  * the payments since. Deterministic, so running it after every sync never
  * counts a payment twice.
  */
-export function updateManualMortgages(db) {
-  const mortgages = mortgageRows(db).filter((m) => m.item_kind === 'manual' && m.anchor_date);
+export function updateManualMortgages(data: Data) {
+  const mortgages = mortgageRows(data).filter((m) => m.item_kind === 'manual' && m.anchor_date);
   if (mortgages.length === 0) return [];
-  const all = mortgageRows(db).filter((m) => m.item_kind === 'manual');
+  const all = mortgageRows(data).filter((m) => m.item_kind === 'manual');
   const earliest = mortgages.reduce((d, m) => (m.anchor_date < d ? m.anchor_date : d), '9999-12-31');
-  const byAccount = assignPayments(all, findMortgagePayments(db, { since: earliest }));
-  const { estimates } = dataFor(db).accounts;
+  const byAccount = assignPayments(all, findMortgagePayments(data, { since: earliest }));
+  const { estimates } = data.accounts;
   const changed = [];
   for (const m of mortgages) {
     const payments = byAccount.get(m.account_id).filter((p) => p.date > m.anchor_date);
@@ -228,9 +228,9 @@ export function updateManualMortgages(db) {
 
 // ---- What the app shows ------------------------------------------------------
 
-export function mortgageSummary(db, today) {
-  const rows = mortgageRows(db);
-  const payments = findMortgagePayments(db);
+export function mortgageSummary(data: Data, today) {
+  const rows = mortgageRows(data);
+  const payments = findMortgagePayments(data);
   const byAccount = assignPayments(rows, payments);
   const mortgages = rows.map((m) => {
     const manual = m.item_kind === 'manual';

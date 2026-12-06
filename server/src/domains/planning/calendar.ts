@@ -8,7 +8,7 @@ import { cashAccounts, everydaySpendPerDay } from './forecast.ts';
 import { getSettings } from '../budget/settings.ts';
 import { fundDueDates } from '../funds/funds.ts';
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 // How far ahead the calendar projects balances.
 export const MAX_MONTHS_AHEAD = 3;
@@ -18,10 +18,10 @@ export const MAX_MONTHS_AHEAD = 3;
  * bill and paycheck on its expected date, plus usual everyday spending.
  * Bills that are late (expected but not seen yet) are counted today.
  */
-export function projectBalance(db, today, to, { recurring }: { recurring?: Recurring } = {}) {
-  const { bills, income } = recurring ?? loadRecurring(db, today);
-  const { accounts, balance: startBalance } = cashAccounts(db);
-  const dailySpend = everydaySpendPerDay(db, today, bills);
+export function projectBalance(data: Data, today, to, { recurring }: { recurring?: Recurring } = {}) {
+  const { bills, income } = recurring ?? loadRecurring(data, today);
+  const { accounts, balance: startBalance } = cashAccounts(data);
+  const dailySpend = everydaySpendPerDay(data, today, bills);
 
   const events = [];
   for (const b of bills) {
@@ -82,10 +82,10 @@ export function findLowBalance(projection, threshold) {
 }
 
 /** Everything the calendar screen shows for one month ('YYYY-MM'). */
-export function billCalendar(db, today, month, { recurring }: { recurring?: Recurring } = {}) {
-  const settings = getSettings(db);
+export function billCalendar(data: Data, today, month, { recurring }: { recurring?: Recurring } = {}) {
+  const settings = getSettings(data);
   const threshold = settings.lowBalanceAmount;
-  const rec = recurring ?? loadRecurring(db, today);
+  const rec = recurring ?? loadRecurring(data, today);
   const from = `${month}-01`;
   const to = lastDayOfMonth(month);
   const maxDate = lastDayOfMonth(addMonths(`${today.slice(0, 7)}-01`, MAX_MONTHS_AHEAD).slice(0, 7));
@@ -98,7 +98,7 @@ export function billCalendar(db, today, month, { recurring }: { recurring?: Recu
   for (const b of rec.bills) for (const id of b.transaction_ids) known.set(id, { item: b, type: 'bill' });
   for (const inc of rec.income) for (const id of inc.transaction_ids) known.set(id, { item: inc, type: 'income' });
   if (from <= today) {
-    const rows = dataFor(db).reports.calendar.transactionsBetween(from, to < today ? to : today);
+    const rows = data.reports.calendar.transactionsBetween(from, to < today ? to : today);
     for (const t of rows) {
       const k = known.get(t.transaction_id);
       if (!k) continue;
@@ -136,7 +136,7 @@ export function billCalendar(db, today, month, { recurring }: { recurring?: Recu
   let projection = null;
   let low = null;
   if (to >= today && from <= maxDate) {
-    projection = projectBalance(db, today, to > maxDate ? maxDate : to, { recurring: rec });
+    projection = projectBalance(data, today, to > maxDate ? maxDate : to, { recurring: rec });
     for (const p of projection.days) {
       const day = days.get(p.date);
       if (day) Object.assign(day, { balance: p.balance, low: p.low, below: p.low < threshold });
@@ -147,7 +147,7 @@ export function billCalendar(db, today, month, { recurring }: { recurring?: Recu
 
   // Sinking fund due dates: a reminder of what's coming and how much is saved.
   // They don't change the projected balance (the money is already set aside).
-  for (const { date, fund } of fundDueDates(db, from, to, today)) {
+  for (const { date, fund } of fundDueDates(data, from, to, today)) {
     days.get(date)?.items.push({
       key: `fund-${fund.id}`,
       name: fund.label,
@@ -175,7 +175,7 @@ export function billCalendar(db, today, month, { recurring }: { recurring?: Recu
     month,
     today,
     threshold,
-    accounts: projection?.accounts ?? cashAccounts(db).accounts.map((a) => a.name),
+    accounts: projection?.accounts ?? cashAccounts(data).accounts.map((a) => a.name),
     start_balance: projection?.start_balance ?? null,
     daily_spend: projection?.daily_spend ?? null,
     projected: Boolean(projection),

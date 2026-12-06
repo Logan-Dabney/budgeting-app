@@ -1,6 +1,5 @@
 import express from 'express';
 import { categorizeAll, rulePatternFor, saveRule, ruleFields } from '../domains/transactions/categorize.ts';
-import { transaction, dataFor } from '../db/index.ts';
 import { listTransactions } from '../domains/transactions/transactions.ts';
 import {
   addReceipt,
@@ -14,12 +13,12 @@ import { getSplits, saveSplits, setSplitTaxTag } from '../domains/transactions/s
 import { setTransactionFund, fundLabels, checkFundId } from '../domains/funds/funds.ts';
 
 // Transactions: the list, changing a category or fund, splits and receipt photos.
-export default function transactionsRoutes({ db, today }) {
+export default function transactionsRoutes({ data, today }) {
   const router = express.Router();
-  const { read, categorize, funds, splits } = dataFor(db).transactions;
-  const categories = dataFor(db).categories;
+  const { read, categorize, funds, splits } = data.transactions;
+  const categories = data.categories;
 
-  router.get('/transactions', (req, res) => res.json(listTransactions(db, req.query)));
+  router.get('/transactions', (req, res) => res.json(listTransactions(data, req.query)));
 
   // Change one transaction's category. With remember: true, also create a
   // rule so future transactions from the same merchant land there too
@@ -36,11 +35,11 @@ export default function transactionsRoutes({ db, today }) {
       return res.status(400).json({ error: 'Unknown category' });
     }
     // The category, splits, rule and re-sort are saved together or not at all.
-    transaction(db, () => {
+    data.transaction(() => {
       if (categoryId === null) {
         // Back to automatic.
         categorize.release(txn.transaction_id);
-        categorizeAll(db);
+        categorizeAll(data);
       } else {
         categorize.pick(Number(categoryId), txn.transaction_id);
         // One category for the whole thing replaces a split.
@@ -48,10 +47,10 @@ export default function transactionsRoutes({ db, today }) {
         const pattern = rulePatternFor(txn);
         if (remember && pattern) {
           const id = saveRule(
-            db,
+            data,
             ruleFields({ pattern, category_id: categoryId, apply_past: applyPast !== false }, {}, today()),
           );
-          rule = { id, pattern, recategorized: categorizeAll(db) };
+          rule = { id, pattern, recategorized: categorizeAll(data) };
         } else if (pattern) {
           const others = categorize.countOthers(txn.transaction_id, Number(categoryId), pattern);
           offer = { pattern, category_id: Number(categoryId), others };
@@ -60,7 +59,7 @@ export default function transactionsRoutes({ db, today }) {
     });
     res.json({
       ...read.withCategory(txn.transaction_id),
-      splits: getSplits(db, txn.transaction_id),
+      splits: getSplits(data, txn.transaction_id),
       rule,
       offer,
     });
@@ -69,7 +68,7 @@ export default function transactionsRoutes({ db, today }) {
   // Split one transaction across categories. splits: [{ category_id, amount,
   // note?, tax_tag? }] adding up to the transaction's amount; [] un-splits it.
   router.put('/transactions/:id/splits', async (req, res) => {
-    const splits = saveSplits(db, req.params.id, req.body?.splits);
+    const splits = saveSplits(data, req.params.id, req.body?.splits);
     res.json({ transaction_id: req.params.id, splits });
   });
   // Which sinking fund paid for this. fund_id: a fund or group, null = none,
@@ -78,11 +77,11 @@ export default function transactionsRoutes({ db, today }) {
   router.put('/transactions/:id/fund', async (req, res) => {
     const txn = read.byId(req.params.id);
     if (!txn) return res.status(404).json({ error: 'Not found' });
-    const fundId = req.body?.fund_id === 'auto' ? 'auto' : checkFundId(db, req.body?.fund_id);
+    const fundId = req.body?.fund_id === 'auto' ? 'auto' : checkFundId(data, req.body?.fund_id);
     let rule = null;
     const pattern = rulePatternFor(txn);
-    const out = transaction(db, () => {
-      const saved = setTransactionFund(db, txn.transaction_id, fundId);
+    const out = data.transaction(() => {
+      const saved = setTransactionFund(data, txn.transaction_id, fundId);
       if (req.body?.remember && fundId != null && fundId !== 'auto' && pattern) {
         // Reuse the merchant's plain rule if there is one, so its category and start day stay.
         const existing = categories.rules.plainFor(pattern);
@@ -92,7 +91,7 @@ export default function transactionsRoutes({ db, today }) {
           id = existing.id;
         } else {
           id = saveRule(
-            db,
+            data,
             ruleFields(
               { pattern, category_id: txn.category_id, fund_id: fundId, apply_past: req.body.apply_past !== false },
               {},
@@ -101,7 +100,7 @@ export default function transactionsRoutes({ db, today }) {
           );
         }
         const before = funds.countIn(fundId);
-        categorizeAll(db);
+        categorizeAll(data);
         rule = {
           id,
           pattern,
@@ -113,13 +112,13 @@ export default function transactionsRoutes({ db, today }) {
     res.json({
       transaction_id: txn.transaction_id,
       ...out,
-      fund: out.fund_id ? fundLabels(db).get(out.fund_id)?.label : null,
+      fund: out.fund_id ? fundLabels(data).get(out.fund_id)?.label : null,
       rule,
     });
   });
 
   router.put('/transactions/:id/splits/:splitId/tax', async (req, res) => {
-    setSplitTaxTag(db, req.params.id, req.params.splitId, req.body?.tag ?? null);
+    setSplitTaxTag(data, req.params.id, req.params.splitId, req.body?.tag ?? null);
     res.json({ ok: true });
   });
 
@@ -128,18 +127,18 @@ export default function transactionsRoutes({ db, today }) {
   // ever served to a signed-in app (the guard above covers every /api route),
   // and never cached by the browser on disk.
 
-  router.get('/transactions/:id/receipts', (req, res) => res.json(listReceipts(db, req.params.id)));
+  router.get('/transactions/:id/receipts', (req, res) => res.json(listReceipts(data, req.params.id)));
 
   router.post(
     '/transactions/:id/receipts',
     express.raw({ type: RECEIPT_TYPES, limit: MAX_RECEIPT_BYTES }),
     async (req, res) => {
-      res.status(201).json(addReceipt(db, req.params.id, Buffer.isBuffer(req.body) ? req.body : null));
+      res.status(201).json(addReceipt(data, req.params.id, Buffer.isBuffer(req.body) ? req.body : null));
     },
   );
 
   router.get('/receipts/:id', (req, res) => {
-    const receipt = getReceipt(db, req.params.id);
+    const receipt = getReceipt(data, req.params.id);
     if (!receipt) return res.status(404).json({ error: 'Not found' });
     res.set({
       'Content-Type': receipt.mime,
@@ -151,7 +150,7 @@ export default function transactionsRoutes({ db, today }) {
   });
 
   router.delete('/receipts/:id', (req, res) => {
-    if (!deleteReceipt(db, req.params.id)) return res.status(404).json({ error: 'Not found' });
+    if (!deleteReceipt(data, req.params.id)) return res.status(404).json({ error: 'Not found' });
     res.json({ removed: Number(req.params.id) });
   });
 

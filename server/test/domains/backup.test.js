@@ -5,7 +5,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openDatabase } from '../../src/db/index.ts';
+import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { scheduledTick } from '../../src/jobs/scheduler.ts';
 import {
@@ -89,14 +89,14 @@ test('runBackup writes an encrypted, restorable file and prunes old ones', () =>
     writeFileSync(join(dir, 'budget-2020-01-01-0300.db.gz.enc'), 'old');
     writeFileSync(join(dir, 'my-notes.txt'), 'keep me');
     const cfg = { dir, passphrase: PASS, hour: 3, keepDaily: 1, keepMonthly: 0 };
-    const r = runBackup(db, cfg, { now: new Date('2026-12-04T10:00:00Z'), timezone: tz });
+    const r = runBackup(dataFor(db), cfg, { now: new Date('2026-12-04T10:00:00Z'), timezone: tz });
     assert.equal(r.file, 'budget-2026-12-04-0300.db.gz.enc');
     assert.deepEqual(r.deleted, ['budget-2020-01-01-0300.db.gz.enc']);
     assert.deepEqual(readdirSync(dir).sort(), ['budget-2026-12-04-0300.db.gz.enc', 'my-notes.txt']);
     const raw = readFileSync(join(dir, r.file));
     assert.ok(!raw.includes(Buffer.from('Costco')));
     // Same minute again: gets its own name.
-    const r2 = runBackup(db, cfg, { now: new Date('2026-12-04T10:00:30Z'), timezone: tz });
+    const r2 = runBackup(dataFor(db), cfg, { now: new Date('2026-12-04T10:00:30Z'), timezone: tz });
     assert.equal(r2.file, 'budget-2026-12-04-0301.db.gz.enc');
 
     const out = join(dir, 'restored.db');
@@ -115,22 +115,22 @@ test('nightly schedule: once a day after the hour, hourly retry, alert when stal
     const db = seededDb();
     const cfg = { dir, passphrase: PASS, hour: 3, keepDaily: 14, keepMonthly: 12 };
     const at = (iso) => ({ now: new Date(iso), timezone: tz });
-    assert.equal(backupIfDue(db, cfg, at('2026-12-04T09:50:00Z')), null); // 2:50 AM Denver
-    assert.equal(backupIfDue(db, cfg, at('2026-12-04T10:05:00Z')).ok, true); // 3:05 AM
-    assert.equal(backupIfDue(db, cfg, at('2026-12-04T20:00:00Z')), null); // already done today
-    assert.equal(backupAlerts(db, cfg, at('2026-12-05T12:00:00Z')).length, 0);
+    assert.equal(backupIfDue(dataFor(db), cfg, at('2026-12-04T09:50:00Z')), null); // 2:50 AM Denver
+    assert.equal(backupIfDue(dataFor(db), cfg, at('2026-12-04T10:05:00Z')).ok, true); // 3:05 AM
+    assert.equal(backupIfDue(dataFor(db), cfg, at('2026-12-04T20:00:00Z')), null); // already done today
+    assert.equal(backupAlerts(dataFor(db), cfg, at('2026-12-05T12:00:00Z')).length, 0);
 
     // The folder goes away (drive unplugged): fails, retries no more than hourly, then alerts.
     rmSync(dir, { recursive: true, force: true });
-    const fail = backupIfDue(db, cfg, at('2026-12-05T10:05:00Z'));
+    const fail = backupIfDue(dataFor(db), cfg, at('2026-12-05T10:05:00Z'));
     assert.equal(fail.ok, false);
     assert.match(fail.error, /Can't write to the backup folder/);
-    assert.equal(backupIfDue(db, cfg, at('2026-12-05T10:30:00Z')), null);
-    assert.equal(backupIfDue(db, cfg, at('2026-12-05T11:06:00Z')).ok, false);
-    const s = backupStatus(db, cfg, { now: new Date('2026-12-05T23:00:00Z') });
+    assert.equal(backupIfDue(dataFor(db), cfg, at('2026-12-05T10:30:00Z')), null);
+    assert.equal(backupIfDue(dataFor(db), cfg, at('2026-12-05T11:06:00Z')).ok, false);
+    const s = backupStatus(dataFor(db), cfg, { now: new Date('2026-12-05T23:00:00Z') });
     assert.equal(s.stale, true);
     assert.equal(s.lastSuccess, '2026-12-04T10:05:00.000Z');
-    const [alert] = backupAlerts(db, cfg, at('2026-12-05T23:00:00Z'));
+    const [alert] = backupAlerts(dataFor(db), cfg, at('2026-12-05T23:00:00Z'));
     assert.equal(alert.key, 'backup-stale-2026-12-04');
     assert.match(alert.body, /No backup in 1 day\..*Can't write/);
   } finally {
@@ -143,12 +143,12 @@ test('scheduled tick runs the backup and raises one alert when it stops', async 
   try {
     const db = seededDb();
     const config = { timezone: tz, backup: { dir, passphrase: PASS, hour: 3, keepDaily: 14, keepMonthly: 12 } };
-    await scheduledTick({ db, config, now: () => new Date('2026-12-04T10:05:00Z') });
+    await scheduledTick({ data: dataFor(db), config, now: () => new Date('2026-12-04T10:05:00Z') });
     assert.equal(readdirSync(dir).length, 1);
     rmSync(dir, { recursive: true, force: true });
-    const a = await scheduledTick({ db, config, now: () => new Date('2026-12-06T10:05:00Z') });
+    const a = await scheduledTick({ data: dataFor(db), config, now: () => new Date('2026-12-06T10:05:00Z') });
     assert.equal(a.filter((x) => x.kind === 'backup').length, 1);
-    const b = await scheduledTick({ db, config, now: () => new Date('2026-12-06T11:15:00Z') });
+    const b = await scheduledTick({ data: dataFor(db), config, now: () => new Date('2026-12-06T11:15:00Z') });
     assert.equal(b.filter((x) => x.kind === 'backup').length, 0); // not again
   } finally {
     rmSync(dir, { recursive: true, force: true });

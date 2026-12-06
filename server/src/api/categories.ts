@@ -13,32 +13,31 @@ import {
   updateCategory,
   deleteCategory,
 } from '../domains/transactions/categorize.ts';
-import { transaction, dataFor } from '../db/index.ts';
 
 // Categories and auto-rules.
-export default function categoriesRoutes({ db, today }) {
+export default function categoriesRoutes({ data, today }) {
   const router = express.Router();
-  const { read, rules } = dataFor(db).categories;
+  const { read, rules } = data.categories;
 
-  router.get('/categories', (req, res) => res.json(listCategories(db)));
-  router.post('/categories', (req, res) => res.status(201).json(createCategory(db, req.body || {})));
-  router.put('/categories/:id', (req, res) => res.json(updateCategory(db, req.params.id, req.body || {})));
-  router.delete('/categories/:id', (req, res) => res.json({ deleted: deleteCategory(db, req.params.id) }));
+  router.get('/categories', (req, res) => res.json(listCategories(data)));
+  router.post('/categories', (req, res) => res.status(201).json(createCategory(data, req.body || {})));
+  router.put('/categories/:id', (req, res) => res.json(updateCategory(data, req.params.id, req.body || {})));
+  router.delete('/categories/:id', (req, res) => res.json({ deleted: deleteCategory(data, req.params.id) }));
 
   // Rules, newest first, with how many transactions each one sorts.
-  router.get('/rules', (req, res) => res.json(rulesWithCounts(db)));
+  router.get('/rules', (req, res) => res.json(rulesWithCounts(data)));
 
   // Merchants you keep moving by hand: offered as rules.
-  router.get('/rules/suggestions', (req, res) => res.json(ruleSuggestions(db)));
+  router.get('/rules/suggestions', (req, res) => res.json(ruleSuggestions(data)));
 
-  router.get('/rules/preview', (req, res) => res.json(previewRule(db, req.query, today())));
+  router.get('/rules/preview', (req, res) => res.json(previewRule(data, req.query, today())));
 
   const checkRule = (f) => {
     if (!f.pattern || !f.category_id) return 'pattern and category_id are required';
     if (!read.exists(f.category_id)) return 'Unknown category';
     if (f.min_amount != null && f.max_amount != null && f.min_amount > f.max_amount)
       return 'The smallest amount is bigger than the largest';
-    if (f.fund_id != null && !dataFor(db).funds.read.exists(f.fund_id)) return 'Unknown fund';
+    if (f.fund_id != null && !data.funds.read.exists(f.fund_id)) return 'Unknown fund';
     return null;
   };
 
@@ -46,15 +45,15 @@ export default function categoriesRoutes({ db, today }) {
   // that this rule catches.
   const afterRuleSaved = (id, body) => {
     const rule = rules.byId(id);
-    const released = body?.include_by_hand ? releaseHandPicked(db, rule) : 0;
-    return { id, recategorized: categorizeAll(db), released };
+    const released = body?.include_by_hand ? releaseHandPicked(data, rule) : 0;
+    return { id, recategorized: categorizeAll(data), released };
   };
 
   router.post('/rules', async (req, res) => {
     const f = ruleFields(req.body, {}, today());
     const problem = checkRule(f);
     if (problem) return res.status(400).json({ error: problem });
-    res.status(201).json(transaction(db, () => afterRuleSaved(saveRule(db, f), req.body)));
+    res.status(201).json(data.transaction(() => afterRuleSaved(saveRule(data, f), req.body)));
   });
 
   router.put('/rules/:id', async (req, res) => {
@@ -64,8 +63,8 @@ export default function categoriesRoutes({ db, today }) {
     const problem = checkRule(f);
     if (problem) return res.status(400).json({ error: problem });
     res.json(
-      transaction(db, () => {
-        updateRule(db, rule.id, f);
+      data.transaction(() => {
+        updateRule(data, rule.id, f);
         return afterRuleSaved(rule.id, req.body);
       }),
     );
@@ -73,9 +72,9 @@ export default function categoriesRoutes({ db, today }) {
 
   router.delete('/rules/:id', async (req, res) => {
     res.json(
-      transaction(db, () => {
+      data.transaction(() => {
         rules.remove(Number(req.params.id));
-        return { recategorized: categorizeAll(db) };
+        return { recategorized: categorizeAll(data) };
       }),
     );
   });

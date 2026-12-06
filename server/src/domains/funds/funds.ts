@@ -9,11 +9,11 @@
 // own target, due date and balance; the fund shows them added up. Groups are
 // one level deep.
 import { addMonths, isDate, monthOf, monthsBetween } from '../../utils/dates.ts';
-import { transaction, dataFor } from '../../db/index.ts';
 import { assignFunds } from '../transactions/categorize.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { round2 } from '../../utils/money.ts';
 import type { FundRow } from '../../db/data/funds.ts';
+import type { Data } from '../../db/index.ts';
 
 export const REPEAT_CHOICES = [0, 1, 3, 6, 12, 24];
 
@@ -30,8 +30,8 @@ export function nextDueDate(fund, asOf) {
 }
 
 /** "Car › Registration" for every fund and group, by id. */
-export function fundLabels(db) {
-  const rows = dataFor(db).funds.read.names();
+export function fundLabels(data: Data) {
+  const rows = data.funds.read.names();
   const byId = new Map(rows.map((f) => [f.id, f]));
   const out = new Map();
   for (const f of rows) {
@@ -45,17 +45,17 @@ export function fundLabels(db) {
 }
 
 /** Throws unless `id` is a fund (or group). Returns the id as a number, or null for none. */
-export function checkFundId(db, id) {
+export function checkFundId(data: Data, id) {
   if (id === null || id === undefined || id === '') return null;
   const n = Number(id);
-  if (!dataFor(db).funds.read.exists(n)) throw badRequest('Unknown fund');
+  if (!data.funds.read.exists(n)) throw badRequest('Unknown fund');
   return n;
 }
 
-function cleanFund(db, body, existing: Partial<FundRow> = {}) {
+function cleanFund(data: Data, body, existing: Partial<FundRow> = {}) {
   const has = (k) => body && Object.prototype.hasOwnProperty.call(body, k);
   const pick = (k) => (has(k) ? body[k] : existing[k]);
-  const { read } = dataFor(db).funds;
+  const { read } = data.funds;
   const money = (v, what) => {
     if (v === '' || v == null) return null;
     const n = Number(v);
@@ -94,42 +94,42 @@ function cleanFund(db, body, existing: Partial<FundRow> = {}) {
   };
 }
 
-export function createFund(db, body) {
-  const f = cleanFund(db, body);
-  return dataFor(db).funds.edit.insert(f);
+export function createFund(data: Data, body) {
+  const f = cleanFund(data, body);
+  return data.funds.edit.insert(f);
 }
 
-export function updateFund(db, id, body) {
-  const { read, edit } = dataFor(db).funds;
+export function updateFund(data: Data, id, body) {
+  const { read, edit } = data.funds;
   const existing = read.byId(Number(id));
   if (!existing) throw notFound();
-  const f = cleanFund(db, body, existing);
+  const f = cleanFund(data, body, existing);
   edit.update(f, existing.id);
   return existing.id;
 }
 
 /** Delete a fund and its groups. Transactions that drew from them go back to no fund (rules may pick them up again). */
-export function deleteFund(db, id) {
-  const { read, edit } = dataFor(db).funds;
+export function deleteFund(data: Data, id) {
+  const { read, edit } = data.funds;
   const fund = read.find(Number(id));
   if (!fund) throw notFound();
   const ids = [fund.id, ...read.groupIds(fund.id).map((g) => g.id)];
-  transaction(db, () => {
-    dataFor(db).transactions.funds.releaseFrom(ids);
+  data.transaction(() => {
+    data.transactions.funds.releaseFrom(ids);
     // fund_id on transactions, splits and rules is cleared by the foreign key.
     edit.removeAll(ids);
-    assignFunds(db);
+    assignFunds(data);
   });
   return ids;
 }
 
 /** Put money in (positive) or take it out (negative) by hand. */
-export function addContribution(db, fundId, { amount, note, date }, today) {
-  checkFundId(db, fundId);
+export function addContribution(data: Data, fundId, { amount, note, date }, today) {
+  checkFundId(data, fundId);
   const n = round2(Number(amount));
   if (!Number.isFinite(n) || n === 0) throw badRequest('Enter an amount');
   if (date && !isDate(date)) throw badRequest('Date must look like YYYY-MM-DD');
-  return dataFor(db).funds.contributions.insert(
+  return data.funds.contributions.insert(
     Number(fundId),
     date || today,
     n,
@@ -137,8 +137,8 @@ export function addContribution(db, fundId, { amount, note, date }, today) {
   );
 }
 
-export function deleteContribution(db, id) {
-  const { contributions } = dataFor(db).funds;
+export function deleteContribution(data: Data, id) {
+  const { contributions } = data.funds;
   const c = contributions.byId(Number(id));
   if (!c) throw notFound();
   if (c.allocation_id) throw badRequest('This came from a month-end plan. Undo that month in Month end instead.');
@@ -151,22 +151,22 @@ export function deleteContribution(db, id) {
  * Choose a transaction's fund by hand. fundId null = "not from a fund" (rules
  * leave it alone); 'auto' = let the rules decide again.
  */
-export function setTransactionFund(db, transactionId, fundId) {
-  const { read, funds } = dataFor(db).transactions;
+export function setTransactionFund(data: Data, transactionId, fundId) {
+  const { read, funds } = data.transactions;
   const txn = read.find(transactionId);
   if (!txn) throw notFound();
   if (fundId === 'auto') {
     funds.backToRules(transactionId);
-    assignFunds(db);
+    assignFunds(data);
   } else {
-    funds.pick(checkFundId(db, fundId), transactionId);
+    funds.pick(checkFundId(data, fundId), transactionId);
   }
   return funds.fundOf(transactionId);
 }
 
 /** A pending charge posts under a new id: keep the fund you picked for it. */
-export function carryFundsToPosted(db, added = []) {
-  const { funds } = dataFor(db).transactions;
+export function carryFundsToPosted(data: Data, added = []) {
+  const { funds } = data.transactions;
   for (const t of added) {
     if (!t.pending_transaction_id || t.pending_transaction_id === t.transaction_id) continue;
     const old = funds.pickedByHand(t.pending_transaction_id);
@@ -186,17 +186,13 @@ export function carryFundsToPosted(db, added = []) {
  *   it's due, so it's ready by the month before. A repeating fund rolls to its
  *   next due date once one passes.
  */
-export function fundPlan(db, today) {
+export function fundPlan(data: Data, today) {
   const month = monthOf(today);
   const monthStart = `${month}-01`;
-  const { read, contributions } = dataFor(db).funds;
+  const { read, contributions } = data.funds;
   const rows = read.all();
   const put = new Map(contributions.totals(monthStart).map((r) => [r.fund_id, r]));
-  const spent = new Map(
-    dataFor(db)
-      .reports.funds.spent(monthStart)
-      .map((r) => [r.fund_id, r]),
-  );
+  const spent = new Map(data.reports.funds.spent(monthStart).map((r) => [r.fund_id, r]));
 
   const plan = (f) => {
     const contributed = put.get(f.id)?.total ?? 0;
@@ -302,12 +298,12 @@ export function flatFunds(plan) {
 }
 
 /** What went in and out of a fund (and its groups), newest first. */
-export function fundActivity(db, id, limit = 100) {
-  const { read, contributions: contributionStore } = dataFor(db).funds;
+export function fundActivity(data: Data, id, limit = 100) {
+  const { read, contributions: contributionStore } = data.funds;
   const fund = read.find(Number(id));
   if (!fund) throw notFound();
   const fundIds = [fund.id, ...read.groupIds(fund.id).map((g) => g.id)];
-  const labels = fundLabels(db);
+  const labels = fundLabels(data);
   const contributions = contributionStore.forFunds(fundIds, limit).map((c) => ({
     kind: c.allocation_id ? 'month_end' : 'manual',
     id: c.id,
@@ -317,36 +313,30 @@ export function fundActivity(db, id, limit = 100) {
     amount: c.amount,
     note: c.note,
   }));
-  const spending = dataFor(db)
-    .reports.funds.spending(fundIds, limit)
-    .map((t) => ({
-      kind: 'spending',
-      transaction_id: t.transaction_id,
-      split: t.split_id != null,
-      fund_id: t.fund_id,
-      fund: labels.get(t.fund_id)?.label,
-      date: t.date,
-      amount: -t.amount,
-      name: t.name,
-      note: t.split_note,
-      category: t.category,
-      pending: Boolean(t.pending),
-    }));
+  const spending = data.reports.funds.spending(fundIds, limit).map((t) => ({
+    kind: 'spending',
+    transaction_id: t.transaction_id,
+    split: t.split_id != null,
+    fund_id: t.fund_id,
+    fund: labels.get(t.fund_id)?.label,
+    date: t.date,
+    amount: -t.amount,
+    name: t.name,
+    note: t.split_note,
+    category: t.category,
+    pending: Boolean(t.pending),
+  }));
   return [...contributions, ...spending].sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
 }
 
 /** Spending assigned to funds, per category, in a date range (it doesn't count against the budget). */
-export function fundSpendingByCategory(db, from, to) {
-  return new Map(
-    dataFor(db)
-      .reports.funds.spendingByCategory(from, to)
-      .map((r) => [r.category_id, r.amount]),
-  );
+export function fundSpendingByCategory(data: Data, from, to) {
+  return new Map(data.reports.funds.spendingByCategory(from, to).map((r) => [r.category_id, r.amount]));
 }
 
 /** Fund due dates between two days, for the bill calendar. */
-export function fundDueDates(db, from, to, today) {
-  const plan = flatFunds(fundPlan(db, today));
+export function fundDueDates(data: Data, from, to, today) {
+  const plan = flatFunds(fundPlan(data, today));
   const out = [];
   for (const f of plan) {
     if (!f.due_date || !(f.target_amount > 0)) continue;

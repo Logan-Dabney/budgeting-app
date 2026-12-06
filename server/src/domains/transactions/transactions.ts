@@ -5,8 +5,8 @@ import { splitsFor } from './splits.ts';
 import { fundLabels } from '../funds/funds.ts';
 import { effectiveTaxTag } from '../taxes/taxes.ts';
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
 import type { ActivityRow } from '../../db/data/reports/activity.ts';
+import type { Data } from '../../db/index.ts';
 
 export const MAX_TRANSACTIONS = 2000;
 
@@ -29,21 +29,18 @@ type ActivityItem = ActivityRow & {
   category_amount?: number;
 };
 
-export function listTransactions(db, query: ActivityQuery = {}) {
+export function listTransactions(data: Data, query: ActivityQuery = {}) {
   const { from, to, account_id: accountId } = query;
   // At least 1: SQLite reads LIMIT -1 as no limit at all.
   const limit = Math.max(1, Math.min(Number(query.limit) || 200, MAX_TRANSACTIONS));
   // A split transaction is in a category if one of its parts is.
   const categoryId = query.category_id ? Number(query.category_id) : null;
-  const rows: ActivityItem[] = dataFor(db).reports.activity.list(
-    { from, to, accountId, categoryId, q: query.q },
-    limit,
-  );
+  const rows: ActivityItem[] = data.reports.activity.list({ from, to, accountId, categoryId, q: query.q }, limit);
   const splits = splitsFor(
-    db,
+    data,
     rows.map((t) => t.transaction_id),
   );
-  const funds = fundLabels(db);
+  const funds = fundLabels(data);
   const fundOf = (id) => (id ? (funds.get(id)?.label ?? null) : null);
   return rows.map((t) => {
     const { tag, source } = effectiveTaxTag(t);

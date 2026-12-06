@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase } from '../../src/db/index.ts';
+import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { carryReceiptsToPosted, sniffImageType, MAX_RECEIPT_BYTES } from '../../src/domains/transactions/receipts.ts';
 import { fakePlaid } from '../fakes.ts';
@@ -102,7 +102,7 @@ test('photos follow a pending transaction to its posted one, and go when the tra
   db.prepare(
     "INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES ('t1-posted', 'acc1', '2026-12-02', 'Costco', 84.12)",
   ).run();
-  carryReceiptsToPosted(db, [{ transaction_id: 't1-posted', pending_transaction_id: 't1' }]);
+  carryReceiptsToPosted(dataFor(db), [{ transaction_id: 't1-posted', pending_transaction_id: 't1' }]);
   db.prepare("DELETE FROM transactions WHERE transaction_id = 't1'").run();
   assert.deepEqual(
     db
