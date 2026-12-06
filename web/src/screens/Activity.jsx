@@ -68,7 +68,8 @@ export default function Activity({ params, navigate }) {
       )}
       {txns.data?.length >= MAX_TRANSACTIONS && (
         <p className="note" role="status">
-          Showing the newest {MAX_TRANSACTIONS.toLocaleString()} transactions for {monthLabel(month)}. Pick a category to see older ones.
+          Showing the newest {MAX_TRANSACTIONS.toLocaleString()} transactions for {monthLabel(month)}.
+          {categoryId ? '' : ' Pick a category to see older ones.'}
         </p>
       )}
       {txns.data && filtered.length === 0 && (
