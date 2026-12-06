@@ -1,6 +1,6 @@
 // Six months of made-up accounts and transactions, so the app can be tried
 // before any real account is linked. Used by `npm run demo` and by DEMO_MODE.
-import { transaction } from './db/index.ts';
+import { transaction, dataFor } from './db/index.ts';
 import { categorizeAll, saveRule, ruleFields } from './categories.js';
 import { createFund, setTransactionFund } from './funds.js';
 import { encrypt } from './crypto.js';
@@ -165,10 +165,9 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
       }
     }
 
-    const txn = db.prepare(`INSERT INTO transactions (transaction_id, account_id, date, name, merchant_name, amount,
-      iso_currency_code, plaid_category_primary, plaid_category_detailed) VALUES (?, ?, ?, ?, ?, ?, 'USD', ?, ?)`);
+    const { demo } = dataFor(db).transactions;
     const add = (date, name, merchant, amount, primary, detailed, account = 'demo-checking') =>
-      txn.run(`demo-${++n}`, account, date, name, merchant, amount, primary, detailed);
+      demo.insert(`demo-${++n}`, account, date, name, merchant, amount, primary, detailed);
 
     for (let offset = -6; offset <= 0; offset++) {
       const month = ym(offset);
@@ -337,10 +336,7 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
     categorizeAll(db);
     const groceries = db.prepare("SELECT id FROM categories WHERE name = 'Groceries'").get();
     if (groceries) {
-      db.prepare(
-        `UPDATE transactions SET category_id = ?, category_source = 'user' WHERE transaction_id IN
-        (SELECT transaction_id FROM transactions WHERE merchant_name = 'Target' ORDER BY date DESC LIMIT 2)`,
-      ).run(groceries.id);
+      demo.pickLatestTarget(groceries.id);
     }
 
     // Six months of net worth history, trending up with some wobble.

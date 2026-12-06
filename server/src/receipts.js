@@ -3,6 +3,7 @@
 // is an image and keeps it in the database, so it lives in the same Docker
 // volume as everything else and `npm run backup` copies it too.
 import { HttpError } from './errors.js';
+import { dataFor } from './db/index.ts';
 
 export const MAX_RECEIPT_BYTES = 3 * 1024 * 1024; // a shrunk photo is ~200-500 KB
 export const MAX_RECEIPTS_PER_TRANSACTION = 10;
@@ -18,53 +19,43 @@ export function sniffImageType(buf) {
 }
 
 export function listReceipts(db, transactionId) {
-  return db
-    .prepare(
-      `
-    SELECT id, transaction_id, mime, bytes, created_at FROM receipts
-    WHERE transaction_id = ? ORDER BY id`,
-    )
-    .all(transactionId);
+  return dataFor(db).transactions.receipts.list(transactionId);
 }
 
 export function addReceipt(db, transactionId, buf) {
   const fail = (status, message) => new HttpError(status, message);
-  if (!db.prepare('SELECT 1 FROM transactions WHERE transaction_id = ?').get(transactionId)) {
+  const { read, receipts } = dataFor(db).transactions;
+  if (!read.exists(transactionId)) {
     throw fail(404, 'Transaction not found');
   }
   if (!Buffer.isBuffer(buf) || buf.length === 0) throw fail(400, 'No photo was sent');
   if (buf.length > MAX_RECEIPT_BYTES) throw fail(413, 'That photo is too large');
   const mime = sniffImageType(buf);
   if (!mime) throw fail(415, 'That file is not a JPEG, PNG or WebP photo');
-  const { n } = db.prepare('SELECT COUNT(*) AS n FROM receipts WHERE transaction_id = ?').get(transactionId);
+  const n = receipts.count(transactionId);
   if (n >= MAX_RECEIPTS_PER_TRANSACTION) {
     throw fail(400, `A transaction can have up to ${MAX_RECEIPTS_PER_TRANSACTION} photos`);
   }
-  const { id } = db
-    .prepare(
-      `
-    INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES (?, ?, ?, ?) RETURNING id`,
-    )
-    .get(transactionId, mime, buf.length, buf);
-  return db.prepare('SELECT id, transaction_id, mime, bytes, created_at FROM receipts WHERE id = ?').get(id);
+  const id = receipts.insert(transactionId, mime, buf.length, buf);
+  return receipts.info(id);
 }
 
 export function getReceipt(db, id) {
-  return db.prepare('SELECT id, mime, data FROM receipts WHERE id = ?').get(Number(id));
+  return dataFor(db).transactions.receipts.photo(Number(id));
 }
 
 export function deleteReceipt(db, id) {
-  return db.prepare('DELETE FROM receipts WHERE id = ?').run(Number(id)).changes > 0;
+  return dataFor(db).transactions.receipts.remove(Number(id));
 }
 
 // Plaid replaces a pending transaction with a new, posted one (new id, with
 // pending_transaction_id pointing back). Move its photos across before the
 // pending one is deleted, so they aren't lost.
 export function carryReceiptsToPosted(db, plaidTransactions) {
-  const move = db.prepare('UPDATE receipts SET transaction_id = ? WHERE transaction_id = ?');
+  const { receipts } = dataFor(db).transactions;
   for (const t of plaidTransactions) {
     if (t.pending_transaction_id && t.pending_transaction_id !== t.transaction_id) {
-      move.run(t.transaction_id, t.pending_transaction_id);
+      receipts.move(t.transaction_id, t.pending_transaction_id);
     }
   }
 }

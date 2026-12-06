@@ -1,6 +1,6 @@
 import express from 'express';
 import { categorizeAll, rulePatternFor, saveRule, ruleFields } from '../categories.js';
-import { transaction } from '../db/index.ts';
+import { transaction, dataFor } from '../db/index.ts';
 import { listTransactions } from '../transactions.js';
 import { addReceipt, getReceipt, deleteReceipt, listReceipts, MAX_RECEIPT_BYTES, RECEIPT_TYPES } from '../receipts.js';
 import { getSplits, saveSplits, setSplitTaxTag } from '../splits.js';
@@ -9,6 +9,7 @@ import { setTransactionFund, fundLabels, checkFundId } from '../funds.js';
 // Transactions: the list, changing a category or fund, splits and receipt photos.
 export default function transactionsRoutes({ db, today }) {
   const router = express.Router();
+  const { read, categorize, funds, splits } = dataFor(db).transactions;
 
   router.get('/transactions', (req, res) => res.json(listTransactions(db, req.query)));
 
@@ -18,7 +19,7 @@ export default function transactionsRoutes({ db, today }) {
   // says how many other transactions from the merchant sit elsewhere, so the
   // app can offer a rule.
   router.patch('/transactions/:id', async (req, res) => {
-    const txn = db.prepare('SELECT * FROM transactions WHERE transaction_id = ?').get(req.params.id);
+    const txn = read.byId(req.params.id);
     if (!txn) return res.status(404).json({ error: 'Not found' });
     const { category_id: categoryId, remember, apply_past: applyPast } = req.body || {};
     let rule = null;
@@ -30,15 +31,12 @@ export default function transactionsRoutes({ db, today }) {
     transaction(db, () => {
       if (categoryId === null) {
         // Back to automatic.
-        db.prepare('UPDATE transactions SET category_source = NULL WHERE transaction_id = ?').run(txn.transaction_id);
+        categorize.release(txn.transaction_id);
         categorizeAll(db);
       } else {
-        db.prepare("UPDATE transactions SET category_id = ?, category_source = 'user' WHERE transaction_id = ?").run(
-          Number(categoryId),
-          txn.transaction_id,
-        );
+        categorize.pick(Number(categoryId), txn.transaction_id);
         // One category for the whole thing replaces a split.
-        db.prepare('DELETE FROM transaction_splits WHERE transaction_id = ?').run(txn.transaction_id);
+        splits.clear(txn.transaction_id);
         const pattern = rulePatternFor(txn);
         if (remember && pattern) {
           const id = saveRule(
@@ -47,25 +45,13 @@ export default function transactionsRoutes({ db, today }) {
           );
           rule = { id, pattern, recategorized: categorizeAll(db) };
         } else if (pattern) {
-          const others = db
-            .prepare(
-              `SELECT COUNT(*) AS n FROM transactions
-            WHERE transaction_id != ? AND category_source IS NOT 'user' AND (category_id IS NOT ?)
-              AND instr(lower(COALESCE(merchant_name, '') || ' ' || name), lower(?)) > 0`,
-            )
-            .get(txn.transaction_id, Number(categoryId), pattern).n;
+          const others = categorize.countOthers(txn.transaction_id, Number(categoryId), pattern);
           offer = { pattern, category_id: Number(categoryId), others };
         }
       }
     });
     res.json({
-      ...db
-        .prepare(
-          `
-        SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-        WHERE transaction_id = ?`,
-        )
-        .get(txn.transaction_id),
+      ...read.withCategory(txn.transaction_id),
       splits: getSplits(db, txn.transaction_id),
       rule,
       offer,
@@ -82,7 +68,7 @@ export default function transactionsRoutes({ db, today }) {
   // 'auto' = let auto-rules decide. remember: true also makes the merchant's
   // rule (or a new one) send future ones to the same fund.
   router.put('/transactions/:id/fund', async (req, res) => {
-    const txn = db.prepare('SELECT * FROM transactions WHERE transaction_id = ?').get(req.params.id);
+    const txn = read.byId(req.params.id);
     if (!txn) return res.status(404).json({ error: 'Not found' });
     const fundId = req.body?.fund_id === 'auto' ? 'auto' : checkFundId(db, req.body?.fund_id);
     let rule = null;
@@ -108,12 +94,12 @@ export default function transactionsRoutes({ db, today }) {
             ),
           );
         }
-        const before = db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?').get(fundId).n;
+        const before = funds.countIn(fundId);
         categorizeAll(db);
         rule = {
           id,
           pattern,
-          moved: db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?').get(fundId).n - before,
+          moved: funds.countIn(fundId) - before,
         };
       }
       return saved;

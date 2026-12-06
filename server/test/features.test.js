@@ -392,6 +392,12 @@ test('rules: amount ranges, forward-only rules, hand-picked overrides and the of
     assert.equal(catOf('t8').category_id, cats.Transportation);
     rule = (await call('GET', '/api/rules')).body.find((x) => x.pattern === 'Shell');
     assert.equal(rule.starts_on, TODAY);
+
+    // Picking no category hands it back to the rules.
+    await call('PATCH', '/api/transactions/t3', { category_id: cats.Health });
+    assert.equal(catOf('t3').category_source, 'user');
+    await call('PATCH', '/api/transactions/t3', { category_id: null });
+    assert.deepEqual({ ...catOf('t3') }, { category_id: cats.Groceries, category_source: 'rule' });
   } finally {
     server.close();
   }
