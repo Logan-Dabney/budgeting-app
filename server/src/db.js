@@ -394,12 +394,12 @@ function runMigrations(db) {
     db.exec('PRAGMA foreign_keys = OFF'); // has no effect inside a transaction
     try {
       transaction(db, () => {
+        // Links that were already broken aren't this update's doing, so only new ones stop it.
+        const before = new Set(brokenLinks(db));
         MIGRATIONS[version](db);
-        const broken = db.prepare('PRAGMA foreign_key_check').all();
+        const broken = brokenLinks(db).filter((link) => !before.has(link));
         if (broken.length) {
-          throw new Error(
-            `Database update ${version + 1} would break ${broken.length} links, first in ${broken[0].table}`,
-          );
+          throw new Error(`Database update ${version + 1} would break ${broken.length} links, first in ${broken[0]}`);
         }
         db.exec(`PRAGMA user_version = ${version + 1}`);
       });
@@ -407,6 +407,13 @@ function runMigrations(db) {
       db.exec('PRAGMA foreign_keys = ON');
     }
   }
+}
+
+function brokenLinks(db) {
+  return db
+    .prepare('PRAGMA foreign_key_check')
+    .all()
+    .map((r) => `${r.table} row ${r.rowid} -> ${r.parent}`);
 }
 
 // SQLite's way to change a table's definition: make the new table, copy the

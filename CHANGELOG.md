@@ -18,11 +18,13 @@ All notable changes to this project are listed here. The format follows
 - Flipping months quickly no longer shows another month's data (#38).
 - Activity says so when a month has more transactions than it can show, instead of silently cutting them off (#41).
 - The app uses the server's `TIMEZONE` to decide which month it is (#42).
+- A sync waiting behind another uses the connection's newest cursor, and skips a connection removed meanwhile.
+- A bad month in `/summary`, `/months/:month/suggestions`, `/bill-calendar` or `/budgets/:month/:id` returns 400 instead of a 500.
+- A fund due date or contribution date that isn't a real day (like `2026-02-30`) is refused with a 400.
 
 ### Added
 - Limits on how many Ask questions can be sent: `ASK_LIMIT_PER_HOUR` (default 20) and `ASK_LIMIT_PER_DAY` (default 100). Over the limit, Ask answers 429 (#51).
 - docs/configuration.md lists exactly what Ask sends to Anthropic (#52).
-
 - Versioned database updates (`MIGRATIONS` in db.js, tracked with `PRAGMA user_version`), for changes adding a column can't make (#55).
 
 ### Changed

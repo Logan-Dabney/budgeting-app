@@ -3,6 +3,7 @@
 import { transaction } from './db.js';
 import { assignFunds } from './funds.js';
 import { badRequest, notFound } from './errors.js';
+import { CATEGORY_KINDS } from './constants.js';
 
 export const DEFAULT_CATEGORIES = [
   { name: 'Income', kind: 'income' },
@@ -287,8 +288,6 @@ export function ruleSuggestions(db) {
 }
 
 // ---- Categories themselves ----------------------------------------------------
-
-export const CATEGORY_KINDS = ['expense', 'income', 'transfer'];
 
 const getCategory = (db, id) => db.prepare('SELECT * FROM categories WHERE id = ?').get(Number(id));
 

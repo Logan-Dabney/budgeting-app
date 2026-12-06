@@ -41,6 +41,9 @@ test('a 1.0.0 database is updated in place, keeping its data', (t) => {
     VALUES ('t1', 'a', '2026-11-01', 'Oil change', 80, 1), ('t2', 'a', '2026-11-02', 'Old', 5, 99)`);
   db.exec("INSERT INTO transaction_splits (transaction_id, amount, fund_id) VALUES ('t1', 80, 1)");
   db.exec("INSERT INTO tax_tags (transaction_id, tag) VALUES ('t1', 'medical')");
+  db.exec("INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES ('t1', 'image/jpeg', 1, x'00')");
+  // A link that was already broken before the update must not stop it.
+  db.exec("INSERT INTO tax_tags (transaction_id, tag) VALUES ('gone', 'medical')");
   assert.equal(fundRef(db, 'transactions'), undefined);
   db.close();
 
@@ -63,7 +66,18 @@ test('a 1.0.0 database is updated in place, keeping its data', (t) => {
     .map((r) => r.name);
   assert.ok(indexes.includes('idx_transactions_date'));
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transaction_lines').get().n, 2);
-  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  // Rows pointing at transactions survive the rebuild (no cascade while it ran).
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tax_tags WHERE transaction_id = 't1'").get().n, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM receipts').get().n, 1);
+  // Only the link that was broken beforehand is still broken.
+  assert.deepEqual(
+    db
+      .prepare('PRAGMA foreign_key_check')
+      .all()
+      .map((r) => r.table),
+    ['tax_tags'],
+  );
+  db.exec("DELETE FROM tax_tags WHERE transaction_id = 'gone'");
 
   // Deleting the fund clears it everywhere through the foreign key.
   deleteFund(db, 1);
@@ -72,6 +86,7 @@ test('a 1.0.0 database is updated in place, keeping its data', (t) => {
   // And deleting a transaction still removes its tax tag.
   db.exec("DELETE FROM transactions WHERE transaction_id = 't1'");
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tax_tags').get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM receipts').get().n, 0);
   db.close();
 
   // Opening again runs nothing new.
