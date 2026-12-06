@@ -7,6 +7,7 @@ All notable changes to this project are listed here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- The Activity list's `limit` can no longer be negative, which SQLite read as no limit at all. Ask's spending breakdown refuses a grouping named like a built-in (`constructor`) instead of failing.
 - A large `AUTO_SYNC_HOURS` (597 or more) made the server sync with Plaid nonstop. It's now capped at 168 hours (#36).
 - A passcode starting with `s_` could never unlock the app. Any passcode now works (#35).
 - Unexpected server errors no longer send internal error text to the app (#45).

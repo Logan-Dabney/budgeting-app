@@ -399,6 +399,9 @@ test('ask: search with filters, breakdowns, accounts and goals', () => {
     { name: 'Target', spent: 30, transactions: 1 },
   ]);
   assert.equal(reports.ask.breakdown('week', '2026-10-01', '2026-11-30', null), undefined);
+  for (const name of ['constructor', '__proto__', 'toString']) {
+    assert.equal(reports.ask.breakdown(name, '2026-10-01', '2026-11-30', null), undefined, name);
+  }
 
   const accounts = reports.ask.accounts();
   assert.deepEqual(
