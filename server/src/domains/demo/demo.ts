@@ -236,7 +236,7 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
     const targetRuns: { id: string; date: string }[] = [];
     const add = (date, name, merchant, amount, primary, detailed, account = 'demo-checking') => {
       const id = `demo-${++n}`;
-      data.transactions.sync.upsert({
+      data.transactions.upsertSyncedTransaction({
         transaction_id: id,
         account_id: account,
         date,
@@ -424,7 +424,7 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
     const groceries = category('Groceries');
     if (groceries) {
       const latest = [...targetRuns].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 2);
-      for (const run of latest) data.transactions.categorize.pick(groceries.id, run.id);
+      for (const run of latest) data.transactions.setTransactionCategory(run.id, groceries.id, 'user');
     }
 
     // Six months of net worth history, trending up with some wobble.

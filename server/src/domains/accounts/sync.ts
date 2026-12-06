@@ -45,10 +45,9 @@ function upsertAccounts(data: Data, itemId, accounts) {
 
 // Plaid's columns only: a category or fund the user picked is never overwritten by a sync.
 function upsertTransactions(data: Data, txns) {
-  const { sync } = data.transactions;
   for (const t of txns) {
     const pfc = t.personal_finance_category || {};
-    sync.upsert({
+    data.transactions.upsertSyncedTransaction({
       transaction_id: t.transaction_id,
       account_id: t.account_id,
       date: t.date,
@@ -107,7 +106,7 @@ async function syncBankItem(data: Data, plaid: IPlaidSync, item, accessToken) {
     carryReceiptsToPosted(data, changes.added);
     carryOverSplits(data, changes.added);
     carryFundsToPosted(data, changes.added);
-    for (const r of changes.removed) data.transactions.sync.remove(r.transaction_id);
+    for (const r of changes.removed) data.transactions.deleteTransaction(r.transaction_id);
     data.accounts.sync.saveCursor(changes.nextCursor, item.item_id);
     categorizeAll(data);
     updateManualMortgages(data);

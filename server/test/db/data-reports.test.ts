@@ -425,10 +425,10 @@ test('ask: search with filters, breakdowns, accounts and goals', () => {
 
 test('areas: the oldest transaction date and the expense category names', () => {
   const { data, txn, food, fun } = setup();
-  assert.equal(data.transactions.read.firstDate(), null);
+  assert.equal(data.transactions.getFirstTransactionDate(), null);
   txn('a', '2026-11-03', 30, food);
   txn('b', '2025-02-01', 30, food);
-  assert.equal(data.transactions.read.firstDate(), '2025-02-01');
+  assert.equal(data.transactions.getFirstTransactionDate(), '2025-02-01');
   const names = data.categories.getCategoryNamesInDisplayOrder('expense');
   assert.ok(names.some((c) => c.id === food && c.name === 'T Food'));
   assert.ok(!names.some((c) => c.name === 'T Pay' || c.name === 'T Move'), 'expense categories only');
@@ -547,13 +547,13 @@ test('home: homes with their details, and mortgages', () => {
 });
 
 test('calendar: whole transactions between two days', () => {
-  const { reports, txn, split, food } = setup();
+  const { data, txn, split, food } = setup();
   txn('a', '2026-11-01', 10, food);
   txn('b', '2026-11-30', -20, food, 'x', { pending: 1 });
   txn('c', '2026-12-01', 30, food);
   split('a', food, 10, 'whole');
   assert.deepEqual(
-    plain(reports.calendar.transactionsBetween('2026-11-01', '2026-11-30')).sort((x, y) =>
+    plain(data.transactions.getTransactionsBetween('2026-11-01', '2026-11-30')).sort((x, y) =>
       x.date.localeCompare(y.date),
     ),
     [
@@ -648,22 +648,25 @@ test('investments: accounts, holdings, money in and out, recent activity', () =>
 });
 
 test('rules: transactions not picked by hand, all of them, and the hand-picked ones', () => {
-  const { reports, run, txn, food } = setup();
+  const { data, reports, run, txn, food } = setup();
   txn('a', '2026-11-01', 10, food, 'TARGET', { merchant_name: 'Target' });
   txn('b', '2026-11-02', 20, food, 'Costco');
   txn('c', '2026-11-03', 30, null, 'Unsorted');
   run("UPDATE transactions SET category_source = 'user' WHERE transaction_id = 'a'");
   run("UPDATE transactions SET category_source = 'rule' WHERE transaction_id = 'b'");
   assert.deepEqual(
-    plain(reports.rules.notPicked()).sort((x, y) => x.amount - y.amount),
+    data.transactions
+      .getTransactionsNotCategorizedByHand()
+      .map((t) => ({ date: t.date, amount: t.amount, name: t.name, merchant_name: t.merchant_name }))
+      .sort((x, y) => x.amount - y.amount),
     [
       { date: '2026-11-02', amount: 20, name: 'Costco', merchant_name: null },
       { date: '2026-11-03', amount: 30, name: 'Unsorted', merchant_name: null },
     ],
   );
   assert.deepEqual(
-    reports.rules
-      .all()
+    data.transactions
+      .getAllTransactions()
       .map((t) => [t.transaction_id, t.category_source])
       .sort(),
     [

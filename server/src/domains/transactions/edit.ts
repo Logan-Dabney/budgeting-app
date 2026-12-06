@@ -12,8 +12,7 @@ import type { Data } from '../../db/index.ts';
 // reply says how many other transactions from the merchant sit elsewhere, so
 // the app can offer a rule.
 export function changeCategory(data: Data, transactionId, body, today) {
-  const { read, categorize, splits } = data.transactions;
-  const txn = read.byId(transactionId);
+  const txn = data.transactions.getTransactionById(transactionId);
   if (!txn) throw notFound();
   const { category_id: categoryId, remember, apply_past: applyPast } = body || {};
   let rule = null;
@@ -25,12 +24,12 @@ export function changeCategory(data: Data, transactionId, body, today) {
   data.transaction(() => {
     if (categoryId === null) {
       // Back to automatic.
-      categorize.release(txn.transaction_id);
+      data.transactions.releaseCategoryPick(txn.transaction_id);
       categorizeAll(data);
     } else {
-      categorize.pick(Number(categoryId), txn.transaction_id);
+      data.transactions.setTransactionCategory(txn.transaction_id, Number(categoryId), 'user');
       // One category for the whole thing replaces a split.
-      splits.clear(txn.transaction_id);
+      data.transactionSplits.deleteSplitsOfTransaction(txn.transaction_id);
       const pattern = rulePatternFor(txn);
       if (remember && pattern) {
         const id = saveRule(
@@ -39,13 +38,17 @@ export function changeCategory(data: Data, transactionId, body, today) {
         );
         rule = { id, pattern, recategorized: categorizeAll(data) };
       } else if (pattern) {
-        const others = categorize.countOthers(txn.transaction_id, Number(categoryId), pattern);
+        const others = data.transactions.countOtherMatchingTransactions(
+          txn.transaction_id,
+          Number(categoryId),
+          pattern,
+        );
         offer = { pattern, category_id: Number(categoryId), others };
       }
     }
   });
   return {
-    ...read.withCategory(txn.transaction_id),
+    ...data.reports.transactions.getTransactionWithCategory(txn.transaction_id),
     splits: getSplits(data, txn.transaction_id),
     rule,
     offer,
@@ -56,8 +59,7 @@ export function changeCategory(data: Data, transactionId, body, today) {
 // 'auto' = let auto-rules decide. remember: true also makes the merchant's
 // rule (or a new one) send future ones to the same fund.
 export function changeFund(data: Data, transactionId, body, today) {
-  const { read, funds } = data.transactions;
-  const txn = read.byId(transactionId);
+  const txn = data.transactions.getTransactionById(transactionId);
   if (!txn) throw notFound();
   const fundId = body?.fund_id === 'auto' ? 'auto' : checkFundId(data, body?.fund_id);
   let rule = null;
@@ -81,12 +83,12 @@ export function changeFund(data: Data, transactionId, body, today) {
           ),
         );
       }
-      const before = funds.countIn(fundId);
+      const before = data.transactions.countTransactionsInFund(fundId);
       categorizeAll(data);
       rule = {
         id,
         pattern,
-        moved: funds.countIn(fundId) - before,
+        moved: data.transactions.countTransactionsInFund(fundId) - before,
       };
     }
     return saved;

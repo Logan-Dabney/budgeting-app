@@ -317,13 +317,12 @@ moved, this is how it works:
 | `schema.ts` | The `transaction_lines` view |
 | `index.ts` | `openDatabase()`: import the database from here |
 | `rows.ts` | `row()` and `rows()`, which name the shape a query returns |
-| `stores/`, `interfaces/`, `types/` | The new design (see "Stores, services and names"): one store class per table, its interfaces and its row types. So far: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`), sign-in sessions (`SessionStore`), categories (`CategoryStore`), auto-rules (`RuleStore`), month budgets (`MonthBudgetStore`), sinking funds (`FundStore`), fund contributions (`FundContributionStore`), month-end allocations (`AllocationStore`) and goals (`GoalStore`) |
-| `data/<area>.ts` | All SQL for one area (transactions, accounts, home), returned as narrow parts |
-| `data/reports/<feature>.ts` | Read-only queries for one feature that reads across tables (budget, report, trends, forecast, alerts, taxes, ask, funds, recurring, mortgage, home, calendar, debt, investments, rules, activity) |
+| `stores/`, `interfaces/`, `types/` | The new design (see "Stores, services and names"): one store class per table, its interfaces and its row types. So far: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`), sign-in sessions (`SessionStore`), categories (`CategoryStore`), auto-rules (`RuleStore`), month budgets (`MonthBudgetStore`), sinking funds (`FundStore`), fund contributions (`FundContributionStore`), month-end allocations (`AllocationStore`), goals (`GoalStore`), transactions (`TransactionStore`), split parts (`TransactionSplitStore`), receipt photos (`ReceiptStore`) and your tax tags (`TaxTagStore`) |
+| `data/<area>.ts` | All SQL for one area (accounts, home), returned as narrow parts |
+| `data/reports/<feature>.ts` | Read-only queries for one feature that reads across tables (budget, report, trends, forecast, alerts, taxes, ask, funds, recurring, mortgage, home, debt, investments, rules, activity, transactions) |
 
 SQL for an area lives in its `data/` file, which prepares its statements once and returns small
-named parts, one per kind of caller (for transactions, which also covers splits, receipts and tax tags:
-`read`, `sync`, `categorize`, `funds`, `splits`, `receipts`, `taxTags`; for accounts, which also covers connections, holdings, investment activity,
+named parts, one per kind of caller (for accounts, which also covers connections, holdings, investment activity,
 mortgage details and payoff plans: `read`, `link`, `sync`, `investments`, `manual`, `mortgage`,
 `estimates`; for home, which covers home values and the RentCast request count:
 `details`, `rentcast`, `refresh`). Every write
@@ -337,8 +336,8 @@ from filters on each call (Ask's search, the Activity list) is built inside that
 the caller. The reports: budget (the month summary), report (the monthly report), trends,
 forecast, alerts (the transaction scans behind alerts and the weekly digest), taxes, ask, funds
 (fund spending), recurring (bills and paychecks), mortgage (spotting payments), home (the home
-summary), calendar, debt, investments, rules (rule counts, previews and suggestions) and
-activity (the transaction list). A read of one table used by only one report can stay in
+summary), debt, investments, rules (the rules list and rule suggestions), activity (the
+transaction list) and transactions (one transaction with its category, and split parts). A read of one table used by only one report can stay in
 that report; once a second module needs it, it moves to its area's `read` part. In
 `server/src`, there is no SQL outside `src/db/` (the offline scripts in `server/scripts/` open the
 database themselves). `createData(db)` builds every area and the reports, plus `transaction()`

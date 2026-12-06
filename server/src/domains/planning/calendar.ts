@@ -98,7 +98,7 @@ export function billCalendar(data: Data, today, month, { recurring }: { recurrin
   for (const b of rec.bills) for (const id of b.transaction_ids) known.set(id, { item: b, type: 'bill' });
   for (const inc of rec.income) for (const id of inc.transaction_ids) known.set(id, { item: inc, type: 'income' });
   if (from <= today) {
-    const rows = data.reports.calendar.transactionsBetween(from, to < today ? to : today);
+    const rows = data.transactions.getTransactionsBetween(from, to < today ? to : today);
     for (const t of rows) {
       const k = known.get(t.transaction_id);
       if (!k) continue;

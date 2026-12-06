@@ -67,8 +67,7 @@ function categorizeAllNow(data: Data) {
   const byName = new Map(data.categories.getCategoryNamesInDisplayOrder().map((c) => [c.name, c.id]));
   const fallback = byName.get('Uncategorized') ?? null;
   const rules = data.rules.getRulesNewestFirst();
-  const { categorize } = data.transactions;
-  const txns = categorize.notPicked();
+  const txns = data.transactions.getTransactionsNotCategorizedByHand();
   let changed = 0;
   for (const t of txns) {
     const rule = matchRule(rules, t);
@@ -81,7 +80,7 @@ function categorizeAllNow(data: Data) {
       source = 'plaid';
     }
     if (categoryId !== t.category_id || source !== t.category_source) {
-      categorize.set(categoryId, source, t.transaction_id);
+      data.transactions.setTransactionCategory(t.transaction_id, categoryId, source);
       changed++;
     }
   }
@@ -97,15 +96,14 @@ function categorizeAllNow(data: Data) {
  */
 export function assignFunds(data: Data) {
   const rules = data.rules.getRulesNewestFirst({ onlyWithFund: true });
-  const { funds } = data.transactions;
-  const txns = funds.notPicked();
+  const txns = data.transactions.getTransactionsWithoutHandPickedFund();
   let changed = 0;
   for (const t of txns) {
     const rule = rules.length ? matchRule(rules, t) : null;
     const fundId = rule?.fund_id ?? null;
     const source = rule ? 'rule' : null;
     if (fundId !== t.fund_id || source !== t.fund_source) {
-      funds.set(fundId, source, t.transaction_id);
+      data.transactions.setTransactionFund(t.transaction_id, fundId, source);
       changed++;
     }
   }
@@ -171,9 +169,8 @@ export function updateRule(data: Data, id, f) {
 // "Also change ones I picked by hand": hand them back to the rules, but only
 // the ones this rule catches.
 export function releaseHandPicked(data: Data, rule) {
-  const { categorize } = data.transactions;
-  const picked = categorize.pickedByHand().filter((t) => ruleMatches(rule, t));
-  for (const t of picked) categorize.release(t.transaction_id);
+  const picked = data.transactions.getTransactionsCategorizedByHand().filter((t) => ruleMatches(rule, t));
+  for (const t of picked) data.transactions.releaseCategoryPick(t.transaction_id);
   return picked.length;
 }
 
@@ -182,7 +179,7 @@ export function releaseHandPicked(data: Data, rule) {
 export function rulesWithCounts(data: Data) {
   const rules = data.reports.rules.getRulesWithCategoryNewestFirst();
   const counts = new Map(rules.map((r) => [r.id, 0]));
-  const txns = data.reports.rules.notPicked();
+  const txns = data.transactions.getTransactionsNotCategorizedByHand();
   for (const t of txns) {
     const rule = matchRule(rules, t);
     if (rule) counts.set(rule.id, counts.get(rule.id) + 1);
@@ -209,7 +206,7 @@ export function previewRule(
     today,
   );
   if (!f.pattern) return { matches: 0, by_hand: 0, examples: [] };
-  const all = data.reports.rules.all().filter((t) => ruleMatches({ ...f, starts_on: null }, t));
+  const all = data.transactions.getAllTransactions().filter((t) => ruleMatches({ ...f, starts_on: null }, t));
   const hits = f.starts_on ? all.filter((t) => t.date >= f.starts_on) : all;
   return {
     matches: hits.length,
@@ -297,8 +294,8 @@ export function deleteCategory(data: Data, id) {
   if (cat.name === 'Uncategorized') throw badRequest('Uncategorized cannot be deleted');
   data.transaction(() => {
     data.categories.deleteCategory(cat.id);
-    data.transactions.categorize.releaseUncategorized();
-    data.transactions.categorize.splitsToUncategorized();
+    data.transactions.releaseCategoryPicksWithoutCategory();
+    data.transactionSplits.moveSplitsWithoutCategoryToUncategorized();
     categorizeAll(data);
   });
   return cat.id;

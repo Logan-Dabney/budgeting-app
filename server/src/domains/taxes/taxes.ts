@@ -125,11 +125,11 @@ export function effectiveTaxTag(t) {
 /** Tag a transaction yourself. tag: a TAX_TAGS id, 'none', or null to let the app decide again. */
 export function setTaxTag(data: Data, transactionId, tag) {
   if (tag === null || tag === undefined || tag === '') {
-    data.transactions.taxTags.clear(transactionId);
+    data.taxTags.deleteTaxTag(transactionId);
     return;
   }
   if (tag !== 'none' && !isTaxTag(tag)) throw new HttpError(400, 'Unknown tax tag');
-  data.transactions.taxTags.set(transactionId, tag);
+  data.taxTags.upsertTaxTag(transactionId, tag);
 }
 
 // ---- Settings you enter: filing status, and numbers from your forms -----------
@@ -614,6 +614,6 @@ export function taxCsv(summary) {
 
 // Tags one transaction from the app; a transaction that doesn't exist is a 404.
 export function tagTransaction(data: Data, transactionId, tag) {
-  if (!data.transactions.read.exists(transactionId)) throw notFound();
+  if (!data.transactions.hasTransaction(transactionId)) throw notFound();
   setTaxTag(data, transactionId, tag);
 }
