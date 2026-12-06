@@ -7,7 +7,7 @@ import { openDatabase } from '../src/db/index.ts';
 import { createApp } from '../src/app.js';
 import { scheduledTick } from '../src/jobs.js';
 import { currentNetWorth } from '../src/networth.js';
-import { createManualAccount } from '../src/manual.js';
+import { createManualAccount } from '../src/domains/accounts/manual.ts';
 import { refreshHomeValues, homeSummary, fetchRentcastValue, rentcastUsage } from '../src/homevalue.js';
 import { monthlyLimit } from '../src/config/limits.ts';
 

@@ -1,12 +1,12 @@
 // The monthly report: one look back at a finished month. Spending against the
 // budget, income, how net worth and investments moved, what changed from the
 // month before, and where the leftover could go (from month end).
-import { monthSummary, suggestAllocations } from './budget.js';
-import { getSettings } from './settings.ts';
+import { monthSummary, suggestAllocations } from './domains/budget/budget.ts';
+import { getSettings } from './domains/budget/settings.ts';
 import { spendingTrends } from './trends.js';
-import { loadRecurring } from './recurring.js';
+import { loadRecurring } from './domains/planning/recurring.ts';
 import { homeSummary } from './homevalue.js';
-import { wholeTransactions } from './splits.js';
+import { wholeTransactions } from './domains/transactions/splits.ts';
 import { shiftMonth, monthBounds } from './utils/dates.ts';
 import { round2 } from './utils/money.ts';
 import { dataFor } from './db/index.ts';

@@ -12,7 +12,7 @@ import {
   createCategory,
   updateCategory,
   deleteCategory,
-} from '../categories.js';
+} from '../domains/transactions/categorize.ts';
 import { transaction, dataFor } from '../db/index.ts';
 
 // Categories and auto-rules.

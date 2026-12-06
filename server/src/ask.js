@@ -2,12 +2,12 @@
 // things up in your data through read-only tools. Needs ANTHROPIC_API_KEY;
 // without it the feature is turned off and the app says how to turn it on.
 import Anthropic from '@anthropic-ai/sdk';
-import { monthSummary } from './budget.js';
+import { monthSummary } from './domains/budget/budget.ts';
 import { currentNetWorth } from './networth.js';
-import { loadRecurring } from './recurring.js';
-import { cashForecast } from './forecast.js';
+import { loadRecurring } from './domains/planning/recurring.ts';
+import { cashForecast } from './domains/planning/forecast.ts';
 import { spendingTrends } from './trends.js';
-import { debtPlan } from './debt.js';
+import { debtPlan } from './domains/planning/debt.ts';
 import { monthBounds } from './utils/dates.ts';
 import { round2 } from './utils/money.ts';
 import { dataFor } from './db/index.ts';

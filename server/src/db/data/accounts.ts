@@ -7,7 +7,7 @@
 //
 // Plaid access tokens: this file stores and returns items.access_token_enc
 // as it is given. Encrypting and decrypting stay with the callers
-// (routes/accounts.js, sync.js, demo.js), which hold the key.
+// (routes/accounts.js, domains/accounts/sync.ts, demo.js), which hold the key.
 import type { DatabaseSync } from 'node:sqlite';
 import { row, rows } from '../rows.ts';
 
@@ -118,7 +118,7 @@ export type ManualAccountRow = AccountRow & {
   value_error: string | null;
 };
 
-/** A mortgage account with its connection and details (mortgage.js). */
+/** A mortgage account with its connection and details (domains/accounts/mortgage.ts). */
 export type MortgageRow = AccountRow &
   Omit<MortgageDetailsRow, 'account_id' | 'updated_at'> & {
     item_kind: ItemKind;
@@ -126,7 +126,7 @@ export type MortgageRow = AccountRow &
     details_updated_at: string | null;
   };
 
-/** What Plaid sends for an account, as sync.js saves it. */
+/** What Plaid sends for an account, as domains/accounts/sync.ts saves it. */
 export interface SyncedAccount {
   account_id: string;
   name: string;
@@ -140,7 +140,7 @@ export interface SyncedAccount {
   iso_currency_code: string | null;
 }
 
-/** A lender's mortgage facts from Plaid Liabilities (mortgage.js applyLiabilities). */
+/** A lender's mortgage facts from Plaid Liabilities (domains/accounts/mortgage.ts applyLiabilities). */
 export interface PlaidMortgageDetails {
   account_id: string;
   rate_type: string | null;
@@ -200,7 +200,7 @@ export interface ManualAccountFields {
   note: string | null;
 }
 
-/** Lookups (sync.js, routes/accounts.js, manual.js, mortgage.js, networth.js). */
+/** Lookups (domains/accounts/sync.ts, routes/accounts.js, domains/accounts/manual.ts, domains/accounts/mortgage.ts, networth.js). */
 export interface AccountLookups {
   /** The whole row, encrypted access token included. */
   item(itemId: string): ItemRow | undefined;
@@ -231,7 +231,7 @@ export interface LinkStore {
   remove(itemId: string): void;
 }
 
-/** Plaid sync of balances, connection status and liabilities (sync.js, mortgage.js applyLiabilities). */
+/** Plaid sync of balances, connection status and liabilities (domains/accounts/sync.ts, domains/accounts/mortgage.ts applyLiabilities). */
 export interface PlaidAccountSyncStore {
   /** Connections to sync: not the manual item, not demo ones. */
   syncable(): ItemRow[];
@@ -248,7 +248,7 @@ export interface PlaidAccountSyncStore {
   saveMortgageDetails(d: PlaidMortgageDetails): void;
 }
 
-/** Brokerage sync (sync.js). */
+/** Brokerage sync (domains/accounts/sync.ts). */
 export interface InvestmentSyncStore {
   clearHoldings(accountId: string): void;
   insertHolding(h: SyncedHolding): void;
@@ -258,7 +258,7 @@ export interface InvestmentSyncStore {
   upsertActivity(t: SyncedActivity): void;
 }
 
-/** Accounts you enter yourself, and rates you type in for any card or loan (manual.js). */
+/** Accounts you enter yourself, and rates you type in for any card or loan (domains/accounts/manual.ts). */
 export interface ManualAccountsStore {
   /** Makes the one item manual accounts live under, if it isn't there. */
   ensureItem(itemId: string): void;
@@ -276,7 +276,7 @@ export interface ManualAccountsStore {
   balance(accountId: string): { balance_current: number | null } | undefined;
 }
 
-/** Mortgages and your payoff plan (mortgage.js, payoff.js). */
+/** Mortgages and your payoff plan (domains/accounts/mortgage.ts, domains/planning/payoff.ts). */
 export interface MortgageStore {
   /** Every mortgage with its connection and details, by name. */
   all(): MortgageRow[];
@@ -289,7 +289,7 @@ export interface MortgageStore {
   plan(accountId: string): MortgagePlanRow | undefined;
   /** oneTime is the JSON list. */
   savePlan(accountId: string, extraMonthly: number, extraAnnual: number, annualMonth: number, oneTime: string): void;
-  /** Plans on mortgages with a balance left, with the account's name and balance (month end, budget.js). */
+  /** Plans on mortgages with a balance left, with the account's name and balance (month end, domains/budget/budget.ts). */
   activePlans(): (MortgagePlanRow & { name: string; balance_current: number | null })[];
 }
 

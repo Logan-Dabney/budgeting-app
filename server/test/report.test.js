@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../src/db/index.ts';
-import { categorizeAll } from '../src/categories.js';
+import { categorizeAll } from '../src/domains/transactions/categorize.ts';
 import { monthlyReport, createMonthlyReportAlert } from '../src/report.js';
 import { scheduledTick } from '../src/jobs.js';
-import { saveSettings } from '../src/settings.ts';
+import { saveSettings } from '../src/domains/budget/settings.ts';
 
 function setup() {
   const db = openDatabase(':memory:');

@@ -25,7 +25,7 @@ export function localParts(timeZone, now = new Date()) {
   };
 }
 
-export const localToday = (timeZone, now) => localParts(timeZone, now).date;
+export const localToday = (timeZone, now?) => localParts(timeZone, now).date;
 
 const toUTC = (date) => {
   const [y, m, d] = date.split('-').map(Number);
@@ -37,7 +37,7 @@ export const addDays = (date, n) => fromUTC(toUTC(date) + n * 86400000);
 export const daysBetween = (a, b) => Math.round((toUTC(b) - toUTC(a)) / 86400000);
 
 // Same day of month, `n` months later, clamped to the month's last day.
-export function addMonths(date, n, dayOfMonth) {
+export function addMonths(date, n, dayOfMonth?) {
   const [y, m, d] = date.split('-').map(Number);
   const target = new Date(Date.UTC(y, m - 1 + n, 1));
   const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();

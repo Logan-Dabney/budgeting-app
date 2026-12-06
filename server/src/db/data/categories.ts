@@ -44,7 +44,7 @@ export interface CategoryLookups {
   expenseNames(): { id: number; name: string }[];
 }
 
-/** Adding, changing and deleting categories (categories.js). */
+/** Adding, changing and deleting categories (domains/transactions/categorize.ts). */
 export interface CategoryEditStore {
   /** The highest sort_order in use, 0 when there are none. */
   maxSortOrder(): number;
@@ -55,7 +55,7 @@ export interface CategoryEditStore {
   remove(id: number): void;
 }
 
-/** Auto-rules: the sorter, the rule editor and "remember this" (categories.js, funds.js, routes). */
+/** Auto-rules: the sorter, the rule editor and "remember this" (domains/transactions/categorize.ts, domains/funds/funds.ts, routes). */
 export interface RulesStore {
   /** Every rule, newest first (the newest matching rule wins). */
   newestFirst(): RuleRow[];

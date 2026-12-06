@@ -1,10 +1,17 @@
 import express from 'express';
-import { categorizeAll, rulePatternFor, saveRule, ruleFields } from '../categories.js';
+import { categorizeAll, rulePatternFor, saveRule, ruleFields } from '../domains/transactions/categorize.ts';
 import { transaction, dataFor } from '../db/index.ts';
-import { listTransactions } from '../transactions.js';
-import { addReceipt, getReceipt, deleteReceipt, listReceipts, MAX_RECEIPT_BYTES, RECEIPT_TYPES } from '../receipts.js';
-import { getSplits, saveSplits, setSplitTaxTag } from '../splits.js';
-import { setTransactionFund, fundLabels, checkFundId } from '../funds.js';
+import { listTransactions } from '../domains/transactions/transactions.ts';
+import {
+  addReceipt,
+  getReceipt,
+  deleteReceipt,
+  listReceipts,
+  MAX_RECEIPT_BYTES,
+  RECEIPT_TYPES,
+} from '../domains/transactions/receipts.ts';
+import { getSplits, saveSplits, setSplitTaxTag } from '../domains/transactions/splits.ts';
+import { setTransactionFund, fundLabels, checkFundId } from '../domains/funds/funds.ts';
 
 // Transactions: the list, changing a category or fund, splits and receipt photos.
 export default function transactionsRoutes({ db, today }) {

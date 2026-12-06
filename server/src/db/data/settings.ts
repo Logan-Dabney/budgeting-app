@@ -8,7 +8,7 @@ import { SETTING_DEFAULTS } from '../../config/constants.ts';
 export type BudgetSettingKey = keyof typeof SETTING_DEFAULTS;
 export type TaxSettingKey = 'tax_filing_status' | `tax_entered_${number}`;
 
-/** Budget settings from the Settings screen (settings.ts). */
+/** Budget settings from the Settings screen (domains/budget/settings.ts). */
 export interface BudgetSettingsStore {
   /** Every saved budget setting. */
   all(): { key: string; value: string }[];
