@@ -25,7 +25,6 @@ export class TransactionStore implements ITransactionStore {
   #countOthers: StatementSync;
   #withoutHandPickedFund: StatementSync;
   #fundOf: StatementSync;
-  #handPickedFund: StatementSync;
   #countInFund: StatementSync;
   #upsertSynced: StatementSync;
   #delete: StatementSync;
@@ -59,9 +58,6 @@ export class TransactionStore implements ITransactionStore {
       SELECT transaction_id, date, amount, name, merchant_name, fund_id, fund_source
       FROM transactions WHERE fund_source IS NULL OR fund_source = 'rule'`);
     this.#fundOf = db.prepare('SELECT fund_id, fund_source FROM transactions WHERE transaction_id = ?');
-    this.#handPickedFund = db.prepare(
-      "SELECT fund_id, fund_source FROM transactions WHERE transaction_id = ? AND fund_source = 'user'",
-    );
     this.#countInFund = db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?');
 
     // Keep our own category, fund and their sources when Plaid updates a
@@ -122,11 +118,11 @@ export class TransactionStore implements ITransactionStore {
     return rows<TransactionRow>(this.#all.all());
   }
 
-  getTransactionsNotCategorizedByHand(): CategorizeCandidate[] {
+  getTransactionsWithoutHandPickedCategory(): CategorizeCandidate[] {
     return rows<CategorizeCandidate>(this.#notCategorizedByHand.all());
   }
 
-  getTransactionsCategorizedByHand(): HandPicked[] {
+  getTransactionsWithHandPickedCategory(): HandPicked[] {
     return rows<HandPicked>(this.#categorizedByHand.all());
   }
 
@@ -140,10 +136,6 @@ export class TransactionStore implements ITransactionStore {
 
   getTransactionFund(transactionId: string): TransactionFund | undefined {
     return row<TransactionFund>(this.#fundOf.get(transactionId));
-  }
-
-  getHandPickedTransactionFund(transactionId: string): TransactionFund | undefined {
-    return row<TransactionFund>(this.#handPickedFund.get(transactionId));
   }
 
   countTransactionsInFund(fundId: number | null): number {
@@ -183,7 +175,7 @@ export class TransactionStore implements ITransactionStore {
     this.#releaseWithoutCategory.run();
   }
 
-  releaseFundPicksFrom(fundIds: number[]): void {
+  clearFundSourcesForFunds(fundIds: number[]): void {
     this.#releaseFundsFrom.run(JSON.stringify(fundIds));
   }
 

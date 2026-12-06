@@ -67,7 +67,7 @@ function categorizeAllNow(data: Data) {
   const byName = new Map(data.categories.getCategoryNamesInDisplayOrder().map((c) => [c.name, c.id]));
   const fallback = byName.get('Uncategorized') ?? null;
   const rules = data.rules.getRulesNewestFirst();
-  const txns = data.transactions.getTransactionsNotCategorizedByHand();
+  const txns = data.transactions.getTransactionsWithoutHandPickedCategory();
   let changed = 0;
   for (const t of txns) {
     const rule = matchRule(rules, t);
@@ -169,7 +169,7 @@ export function updateRule(data: Data, id, f) {
 // "Also change ones I picked by hand": hand them back to the rules, but only
 // the ones this rule catches.
 export function releaseHandPicked(data: Data, rule) {
-  const picked = data.transactions.getTransactionsCategorizedByHand().filter((t) => ruleMatches(rule, t));
+  const picked = data.transactions.getTransactionsWithHandPickedCategory().filter((t) => ruleMatches(rule, t));
   for (const t of picked) data.transactions.releaseCategoryPick(t.transaction_id);
   return picked.length;
 }
@@ -179,7 +179,7 @@ export function releaseHandPicked(data: Data, rule) {
 export function rulesWithCounts(data: Data) {
   const rules = data.reports.rules.getRulesWithCategoryNewestFirst();
   const counts = new Map(rules.map((r) => [r.id, 0]));
-  const txns = data.transactions.getTransactionsNotCategorizedByHand();
+  const txns = data.transactions.getTransactionsWithoutHandPickedCategory();
   for (const t of txns) {
     const rule = matchRule(rules, t);
     if (rule) counts.set(rule.id, counts.get(rule.id) + 1);

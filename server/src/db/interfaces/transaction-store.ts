@@ -25,16 +25,14 @@ export interface IReadonlyTransactionStore {
   /** Every transaction (the rule preview). */
   getAllTransactions(): TransactionRow[];
   /** Every transaction whose category you didn't pick by hand. */
-  getTransactionsNotCategorizedByHand(): CategorizeCandidate[];
+  getTransactionsWithoutHandPickedCategory(): CategorizeCandidate[];
   /** Every transaction whose category you picked by hand. */
-  getTransactionsCategorizedByHand(): HandPicked[];
+  getTransactionsWithHandPickedCategory(): HandPicked[];
   /** Other transactions the words match that sit in another category and weren't picked by hand. */
   countOtherMatchingTransactions(transactionId: string, categoryId: number, pattern: string): number;
   /** Every transaction whose fund you didn't pick by hand. */
   getTransactionsWithoutHandPickedFund(): FundCandidate[];
   getTransactionFund(transactionId: string): TransactionFund | undefined;
-  /** The fund you picked by hand, if you did. */
-  getHandPickedTransactionFund(transactionId: string): TransactionFund | undefined;
   /** Transactions whose fund is this one (null: no fund). */
   countTransactionsInFund(fundId: number | null): number;
 }
@@ -49,8 +47,8 @@ export interface ITransactionStore extends IReadonlyTransactionStore {
   releaseCategoryPick(transactionId: string): void;
   /** Hands back every transaction left without a category (its category was deleted). */
   releaseCategoryPicksWithoutCategory(): void;
-  /** Transactions from these funds go back to no source (before the funds are deleted). */
-  releaseFundPicksFrom(fundIds: number[]): void;
+  /** Every transaction in these funds, picked by hand or by a rule, goes back to no source (before the funds are deleted). */
+  clearFundSourcesForFunds(fundIds: number[]): void;
   /** source 'user' is your own pick; null fund and source let the rules choose again. */
   setTransactionFund(transactionId: string, fundId: number | null, source: FundSource | null): void;
   /** Sets the fund unless you picked one by hand. */

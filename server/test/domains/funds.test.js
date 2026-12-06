@@ -26,6 +26,7 @@ import {
   setTransactionFund,
   addContribution,
   fundActivity,
+  carryFundsToPosted,
 } from '../../src/domains/funds/funds.ts';
 import { fakePlaid } from '../fakes.ts';
 import { PlaidError } from '../../src/clients/plaid/plaid-client.ts';
@@ -327,4 +328,30 @@ test('API: funds, contributions, assigning a transaction and remembering it', as
 
   assert.equal((await call('DELETE', `/api/funds/${car}`)).status, 200);
   assert.equal((await call('GET', '/api/funds')).body.funds.length, 0);
+});
+
+test("carrying a fund to a posted charge: only a hand pick carries, and never over the posted one's own pick", () => {
+  const { db } = setup();
+  const data = dataFor(db);
+  const car = createFund(data, { name: 'Car' });
+  const trip = createFund(data, { name: 'Trip' });
+  const add = (id) =>
+    db
+      .prepare(
+        "INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES (?, 'a', '2026-12-01', 'X', 10)",
+      )
+      .run(id);
+  for (const id of ['p1', 'posted1', 'p2', 'posted2']) add(id);
+  setTransactionFund(data, 'p1', car);
+  setTransactionFund(data, 'posted1', trip);
+  data.transactions.setTransactionFund('p2', car, 'rule');
+  carryFundsToPosted(data, [
+    { transaction_id: 'posted1', pending_transaction_id: 'p1' },
+    { transaction_id: 'posted2', pending_transaction_id: 'p2' },
+  ]);
+  const fund = (id) => ({
+    ...db.prepare('SELECT fund_id, fund_source FROM transactions WHERE transaction_id = ?').get(id),
+  });
+  assert.deepEqual(fund('posted1'), { fund_id: trip, fund_source: 'user' }, 'the posted charge keeps its own pick');
+  assert.deepEqual(fund('posted2'), { fund_id: null, fund_source: null }, "a rule's choice does not carry");
 });

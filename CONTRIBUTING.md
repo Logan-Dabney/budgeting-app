@@ -72,15 +72,15 @@ ESLint checks these (`npm run lint`), one block per folder in `server/eslint.con
 only types (`import type`) is always allowed, so any folder may name a type from a client's `interfaces/`,
 `db/` (`Data`, row types) or `shared/types/`.
 
-| Folder | May import | Never |
-| --- | --- | --- |
-| `api/` | domains, utils, config, `api/middleware/`; the database parts it is handed | clients, jobs, another route file, the database code |
-| `domains/<area>` | other areas, clients, utils, config; the database parts it is handed | api, jobs, Express, the database code |
-| `clients/` | utils, config, the outside service's own library | api, domains, db, jobs |
-| `jobs/` | domains, utils, config; the database parts it is handed | api, clients, the database code |
-| `db/` | utils, config | api, domains, clients, jobs |
-| `config/` | utils | everything else in the app |
-| `utils/` | nothing else in the app | |
+| Folder           | May import                                                                 | Never                                                |
+| ---------------- | -------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `api/`           | domains, utils, config, `api/middleware/`; the database parts it is handed | clients, jobs, another route file, the database code |
+| `domains/<area>` | other areas, clients, utils, config; the database parts it is handed       | api, jobs, Express, the database code                |
+| `clients/`       | utils, config, the outside service's own library                           | api, domains, db, jobs                               |
+| `jobs/`          | domains, utils, config; the database parts it is handed                    | api, clients, the database code                      |
+| `db/`            | utils, config                                                              | api, domains, clients, jobs                          |
+| `config/`        | utils                                                                      | everything else in the app                           |
+| `utils/`         | nothing else in the app                                                    |                                                      |
 
 Only `clients/` imports an outside service's library (Plaid, web-push, the Anthropic SDK).
 `index.ts` and `app.ts` (and `wiring.ts`, once it exists; see "Stores, services and names") are
@@ -109,14 +109,14 @@ web/test/        Vitest tests, in the same folders as src/
 ESLint checks which web folder may import which (`npm run lint` in `web/`, one block per folder in
 `web/eslint.config.js`). As on the server, importing only types (`import type`) is always allowed.
 
-| Folder | May import | Never |
-| --- | --- | --- |
-| `screens/` | components, hooks, api, utils, `constants.ts`, other screens (Insights shows its views) | `App.tsx` |
-| `components/` | other components, hooks, utils, `constants.ts` | screens, `App.tsx`, api (except the sheets that save something: `AlertsBell`, `DebtTermsSheet`, `FundsCard`, `SplitEditor`) |
-| `hooks/` | api, utils, `constants.ts` | screens, components, `App.tsx` |
-| `api/` | utils, `constants.ts` | screens, components, hooks, `App.tsx` |
-| `utils/` | other files in `utils/` | everything else in the app |
-| `constants.ts` | nothing in the app | |
+| Folder         | May import                                                                              | Never                                                                                                                       |
+| -------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `screens/`     | components, hooks, api, utils, `constants.ts`, other screens (Insights shows its views) | `App.tsx`                                                                                                                   |
+| `components/`  | other components, hooks, utils, `constants.ts`                                          | screens, `App.tsx`, api (except the sheets that save something: `AlertsBell`, `DebtTermsSheet`, `FundsCard`, `SplitEditor`) |
+| `hooks/`       | api, utils, `constants.ts`                                                              | screens, components, `App.tsx`                                                                                              |
+| `api/`         | utils, `constants.ts`                                                                   | screens, components, hooks, `App.tsx`                                                                                       |
+| `utils/`       | other files in `utils/`                                                                 | everything else in the app                                                                                                  |
+| `constants.ts` | nothing in the app                                                                      |                                                                                                                             |
 
 `main.tsx` and `App.tsx` put the app together, so they may import anything. A new component that
 saves something goes in `SAVING_COMPONENTS` in `web/eslint.config.js`.
@@ -127,16 +127,16 @@ A helper that more than one file uses goes in the utility file for its domain, n
 screen, route or feature module that happens to need it first. Check these before writing a
 new one, and don't keep a local copy of one that exists:
 
-| Domain | Server | Web app |
-| --- | --- | --- |
-| Dates, months, time zones | `server/src/utils/dates.ts` | `web/src/utils/dates.ts` |
-| Money (rounding, formatting) | `server/src/utils/money.ts` | `web/src/utils/format.ts` |
-| Fixed values and lists | `server/src/config/constants.ts` | `web/src/constants.ts` |
-| Errors | `server/src/utils/http-errors.ts` | |
-| Talking to the server | | `web/src/api/client.ts` (token and `api()` only); one file per area in `web/src/api/` |
-| React hooks | | `web/src/hooks/`, one file per hook |
-| Browser storage | | `web/src/utils/storage.ts` |
-| Shared UI pieces | | `web/src/components/`, one file per piece |
+| Domain                       | Server                            | Web app                                                                               |
+| ---------------------------- | --------------------------------- | ------------------------------------------------------------------------------------- |
+| Dates, months, time zones    | `server/src/utils/dates.ts`       | `web/src/utils/dates.ts`                                                              |
+| Money (rounding, formatting) | `server/src/utils/money.ts`       | `web/src/utils/format.ts`                                                             |
+| Fixed values and lists       | `server/src/config/constants.ts`  | `web/src/constants.ts`                                                                |
+| Errors                       | `server/src/utils/http-errors.ts` |                                                                                       |
+| Talking to the server        |                                   | `web/src/api/client.ts` (token and `api()` only); one file per area in `web/src/api/` |
+| React hooks                  |                                   | `web/src/hooks/`, one file per hook                                                   |
+| Browser storage              |                                   | `web/src/utils/storage.ts`                                                            |
+| Shared UI pieces             |                                   | `web/src/components/`, one file per piece                                             |
 
 A helper used by one file only can stay in that file. When a second file needs it, move it.
 A new domain with two or more helpers gets its own file, added to this table.
@@ -171,13 +171,13 @@ an area updates that section.
 
 ### The layers
 
-| Layer | Folder | What it is | Built by |
-| --- | --- | --- | --- |
-| Stores | `server/src/db/stores/` | One class per table: every read and write of that table, and nothing else | `buildStores(db)` |
-| Reports | `server/src/db/reports/` | One read-only class per feature for queries that join tables | `buildStores(db)` |
-| Clients | `server/src/clients/<service>/` | The wrapper around one outside service's library (Plaid, web push, RentCast, Claude) | `index.ts` |
-| Services | `server/src/domains/<area>/` | Classes that hold the rules: they check, decide and write through stores and clients | `buildServices(...)` |
-| Routes | `server/src/api/` | Read and check the request, call one service method or one read-only store method, send the result | `app.ts` |
+| Layer    | Folder                          | What it is                                                                                         | Built by             |
+| -------- | ------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------- |
+| Stores   | `server/src/db/stores/`         | One class per table: every read and write of that table, and nothing else                          | `buildStores(db)`    |
+| Reports  | `server/src/db/reports/`        | One read-only class per feature for queries that join tables                                       | `buildStores(db)`    |
+| Clients  | `server/src/clients/<service>/` | The wrapper around one outside service's library (Plaid, web push, RentCast, Claude)               | `index.ts`           |
+| Services | `server/src/domains/<area>/`    | Classes that hold the rules: they check, decide and write through stores and clients               | `buildServices(...)` |
+| Routes   | `server/src/api/`               | Read and check the request, call one service method or one read-only store method, send the result | `app.ts`             |
 
 The stores, reports and services are built once, when the server starts. `server/src/wiring.ts`
 holds `buildStores(db)` and `buildServices(stores, clients, config)`; `index.ts` calls them with
@@ -193,18 +193,18 @@ A contract that code implements and depends on (a store, report, service or clie
 `interface` whose name starts with `I`. A plain data shape (a row, an option bag, a result) is a
 `type` with no prefix: `type HomeEstimate = { value: number; ... }`.
 
-| What | File | Name |
-| --- | --- | --- |
-| A store | `db/stores/alert-store.ts` | `class AlertStore implements IAlertStore` |
-| Its interfaces | `db/interfaces/alert-store.ts` | `IReadonlyAlertStore` (reads) and `IAlertStore extends IReadonlyAlertStore` (adds writes), together |
-| Its row types | `db/types/alert.ts` | `type AlertRow = { ... }`: plain shapes of what its queries return, columns as SQLite names them. Not classes, no methods |
-| A report | `db/reports/tax-report.ts` | `class TaxReport implements IReadonlyTaxReport` |
-| A report's interface | `db/interfaces/tax-report.ts` | `IReadonlyTaxReport` (reports never write, so there is no write interface) |
-| Transactions | `db/interfaces/transaction-runner.ts` | `ITransactionRunner { runInTransaction<T>(fn: () => T): T }` |
-| A service | `domains/alerts/alert-service.ts` | `class AlertService implements IAlertService` |
-| Its interfaces | `domains/alerts/interfaces/alert-service.ts` | `IReadonlyAlertService` and `IAlertService extends IReadonlyAlertService` |
-| A client | `clients/plaid/plaid-client.ts` | `createPlaidClient(config): IPlaidClient` (clients stay builder functions: each wraps a library and has no stores to inject) |
-| Its interface and types | `clients/plaid/interfaces/plaid-client.ts` | `IPlaidClient`, and the Plaid-only types it uses |
+| What                    | File                                         | Name                                                                                                                         |
+| ----------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| A store                 | `db/stores/alert-store.ts`                   | `class AlertStore implements IAlertStore`                                                                                    |
+| Its interfaces          | `db/interfaces/alert-store.ts`               | `IReadonlyAlertStore` (reads) and `IAlertStore extends IReadonlyAlertStore` (adds writes), together                          |
+| Its row types           | `db/types/alert.ts`                          | `type AlertRow = { ... }`: plain shapes of what its queries return, columns as SQLite names them. Not classes, no methods    |
+| A report                | `db/reports/tax-report.ts`                   | `class TaxReport implements IReadonlyTaxReport`                                                                              |
+| A report's interface    | `db/interfaces/tax-report.ts`                | `IReadonlyTaxReport` (reports never write, so there is no write interface)                                                   |
+| Transactions            | `db/interfaces/transaction-runner.ts`        | `ITransactionRunner { runInTransaction<T>(fn: () => T): T }`                                                                 |
+| A service               | `domains/alerts/alert-service.ts`            | `class AlertService implements IAlertService`                                                                                |
+| Its interfaces          | `domains/alerts/interfaces/alert-service.ts` | `IReadonlyAlertService` and `IAlertService extends IReadonlyAlertService`                                                    |
+| A client                | `clients/plaid/plaid-client.ts`              | `createPlaidClient(config): IPlaidClient` (clients stay builder functions: each wraps a library and has no stores to inject) |
+| Its interface and types | `clients/plaid/interfaces/plaid-client.ts`   | `IPlaidClient`, and the Plaid-only types it uses                                                                             |
 
 - Store and service names are singular and name the table or subject: `TransactionStore`,
   `CategoryStore`, `SettingStore`, `AccountService`. A table that is always written together with
@@ -251,7 +251,9 @@ export class AlertStore implements IAlertStore {
   constructor(db: DatabaseSync) {
     // Statements are prepared here, once, never in a field initializer.
     this.#unread = db.prepare('SELECT * FROM alerts WHERE read = 0 ORDER BY created_at DESC');
-    this.#insert = db.prepare('INSERT OR IGNORE INTO alerts (key, kind, title, body) VALUES (:key, :kind, :title, :body)');
+    this.#insert = db.prepare(
+      'INSERT OR IGNORE INTO alerts (key, kind, title, body) VALUES (:key, :kind, :title, :body)',
+    );
   }
 
   getUnreadAlerts(): AlertRow[] {
@@ -308,18 +310,18 @@ it has a stored token, and demo connections have none.
 per pull request, by the stores and reports in "Stores, services and names"; until an area has
 moved, this is how it works:
 
-| File | What it holds |
-| --- | --- |
-| `connection.ts` | Opening SQLite, `transaction()`, `changeSchema()` and `snapshot()` (backups) |
-| `migrations/` | The schema as numbered SQL files: `0001_baseline.sql`, then one file per change |
-| `migrate.ts` | Runs the files in `migrations/` that haven't run yet, and records them in `schema_migrations` |
-| `legacy.ts` | Frozen: how databases made before the SQL files were upgraded. Never changed |
-| `schema.ts` | The `transaction_lines` view |
-| `index.ts` | `openDatabase()`: import the database from here |
-| `rows.ts` | `row()` and `rows()`, which name the shape a query returns |
+| File                               | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connection.ts`                    | Opening SQLite, `transaction()`, `changeSchema()` and `snapshot()` (backups)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `migrations/`                      | The schema as numbered SQL files: `0001_baseline.sql`, then one file per change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `migrate.ts`                       | Runs the files in `migrations/` that haven't run yet, and records them in `schema_migrations`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `legacy.ts`                        | Frozen: how databases made before the SQL files were upgraded. Never changed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `schema.ts`                        | The `transaction_lines` view                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `index.ts`                         | `openDatabase()`: import the database from here                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `rows.ts`                          | `row()` and `rows()`, which name the shape a query returns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `stores/`, `interfaces/`, `types/` | The new design (see "Stores, services and names"): one store class per table, its interfaces and its row types. So far: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`), sign-in sessions (`SessionStore`), categories (`CategoryStore`), auto-rules (`RuleStore`), month budgets (`MonthBudgetStore`), sinking funds (`FundStore`), fund contributions (`FundContributionStore`), month-end allocations (`AllocationStore`), goals (`GoalStore`), transactions (`TransactionStore`), split parts (`TransactionSplitStore`), receipt photos (`ReceiptStore`) and your tax tags (`TaxTagStore`) |
-| `data/<area>.ts` | All SQL for one area (accounts, home), returned as narrow parts |
-| `data/reports/<feature>.ts` | Read-only queries for one feature that reads across tables (budget, report, trends, forecast, alerts, taxes, ask, funds, recurring, mortgage, home, debt, investments, rules, activity, transactions) |
+| `data/<area>.ts`                   | All SQL for one area (accounts, home), returned as narrow parts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `data/reports/<feature>.ts`        | Read-only queries for one feature that reads across tables (budget, report, trends, forecast, alerts, taxes, ask, funds, recurring, mortgage, home, debt, investments, rules, activity, transactions)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 SQL for an area lives in its `data/` file, which prepares its statements once and returns small
 named parts, one per kind of caller (for accounts, which also covers connections, holdings, investment activity,
@@ -337,8 +339,8 @@ the caller. The reports: budget (the month summary), report (the monthly report)
 forecast, alerts (the transaction scans behind alerts and the weekly digest), taxes, ask, funds
 (fund spending), recurring (bills and paychecks), mortgage (spotting payments), home (the home
 summary), debt, investments, rules (the rules list and rule suggestions), activity (the
-transaction list) and transactions (one transaction with its category, and split parts). A read of one table used by only one report can stay in
-that report; once a second module needs it, it moves to its area's `read` part. In
+transaction list) and transactions (one transaction with its category, and split parts). A read of one table goes in that
+table's store (or, for an area that hasn't moved yet, its `read` part), never in a report. In
 `server/src`, there is no SQL outside `src/db/` (the offline scripts in `server/scripts/` open the
 database themselves). `createData(db)` builds every area and the reports, plus `transaction()`
 and `snapshot()`; its type is `Data`. Domain functions, routes and jobs take these parts (a
@@ -384,6 +386,7 @@ makes the `transaction_lines` view again and adds the default rows.
   ```
 
   Foreign keys are off while it runs, so dropping the old table deletes nothing that points at it.
+
 - A database made before the SQL files (no `schema_migrations` table) is first upgraded the old
   way by `legacy.ts`, then checked against what `0001_baseline.sql` makes (tables, columns, keys,
   indexes and triggers; comments, spacing and column order don't count), and only then is 0001

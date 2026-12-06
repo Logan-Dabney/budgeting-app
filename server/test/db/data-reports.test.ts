@@ -546,7 +546,9 @@ test('home: homes with their details, and mortgages', () => {
   ]);
 });
 
-test('calendar: whole transactions between two days', () => {
+// The bill calendar's and the rules' one-table reads are TransactionStore methods; they are
+// tested here because this file's set-up makes the transactions and splits they need.
+test('transaction store (bill calendar): whole transactions between two days', () => {
   const { data, txn, split, food } = setup();
   txn('a', '2026-11-01', 10, food);
   txn('b', '2026-11-30', -20, food, 'x', { pending: 1 });
@@ -647,7 +649,7 @@ test('investments: accounts, holdings, money in and out, recent activity', () =>
   assert.equal(reports.investments.recentActivity().length, 25);
 });
 
-test('rules: transactions not picked by hand, all of them, and the hand-picked ones', () => {
+test('transaction store and rules report: transactions not picked by hand, all of them, and the hand-picked ones', () => {
   const { data, reports, run, txn, food } = setup();
   txn('a', '2026-11-01', 10, food, 'TARGET', { merchant_name: 'Target' });
   txn('b', '2026-11-02', 20, food, 'Costco');
@@ -656,7 +658,7 @@ test('rules: transactions not picked by hand, all of them, and the hand-picked o
   run("UPDATE transactions SET category_source = 'rule' WHERE transaction_id = 'b'");
   assert.deepEqual(
     data.transactions
-      .getTransactionsNotCategorizedByHand()
+      .getTransactionsWithoutHandPickedCategory()
       .map((t) => ({ date: t.date, amount: t.amount, name: t.name, merchant_name: t.merchant_name }))
       .sort((x, y) => x.amount - y.amount),
     [

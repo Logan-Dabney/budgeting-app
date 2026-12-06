@@ -113,7 +113,7 @@ export function deleteFund(data: Data, id) {
   if (!fund) throw notFound();
   const ids = [fund.id, ...data.funds.getFundGroupIds(fund.id)];
   data.transaction(() => {
-    data.transactions.releaseFundPicksFrom(ids);
+    data.transactions.clearFundSourcesForFunds(ids);
     // fund_id on transactions, splits and rules is cleared by the foreign key.
     data.funds.deleteFunds(ids);
     assignFunds(data);
@@ -166,8 +166,9 @@ export function setTransactionFund(data: Data, transactionId, fundId) {
 export function carryFundsToPosted(data: Data, added = []) {
   for (const t of added) {
     if (!t.pending_transaction_id || t.pending_transaction_id === t.transaction_id) continue;
-    const old = data.transactions.getHandPickedTransactionFund(t.pending_transaction_id);
-    if (old) data.transactions.setTransactionFundUnlessPickedByHand(t.transaction_id, old.fund_id, old.fund_source);
+    const old = data.transactions.getTransactionFund(t.pending_transaction_id);
+    if (old?.fund_source === 'user')
+      data.transactions.setTransactionFundUnlessPickedByHand(t.transaction_id, old.fund_id, old.fund_source);
   }
 }
 

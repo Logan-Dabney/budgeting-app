@@ -68,7 +68,7 @@ test('categorize sets, releases and counts without touching hand picks it is not
   const groceries = categoryId('Groceries');
 
   assert.deepEqual(
-    transactions.getTransactionsNotCategorizedByHand().map((t) => t.transaction_id),
+    transactions.getTransactionsWithoutHandPickedCategory().map((t) => t.transaction_id),
     ['t1', 't2'],
   );
   transactions.setTransactionCategory('t1', groceries, 'plaid');
@@ -77,11 +77,11 @@ test('categorize sets, releases and counts without touching hand picks it is not
 
   transactions.setTransactionCategory('t2', categoryId('Shopping'), 'user');
   assert.deepEqual(
-    transactions.getTransactionsNotCategorizedByHand().map((t) => t.transaction_id),
+    transactions.getTransactionsWithoutHandPickedCategory().map((t) => t.transaction_id),
     ['t1'],
   );
   assert.deepEqual(
-    transactions.getTransactionsCategorizedByHand().map((t) => t.transaction_id),
+    transactions.getTransactionsWithHandPickedCategory().map((t) => t.transaction_id),
     ['t2'],
   );
   // t1 matches "costco", sits elsewhere and wasn't picked by hand.
@@ -132,12 +132,12 @@ test('fund assignment: rules, hand picks, carrying to a posted charge, and count
 
   transactions.setTransactionFund('t1', fund, 'rule');
   assert.deepEqual({ ...transactions.getTransactionFund('t1') }, { fund_id: fund, fund_source: 'rule' });
-  assert.equal(transactions.getHandPickedTransactionFund('t1'), undefined);
+  assert.notEqual(transactions.getTransactionFund('t1').fund_source, 'user');
   assert.equal(transactions.countTransactionsInFund(fund), 1);
   assert.equal(transactions.countTransactionsInFund(null), 1);
 
   transactions.setTransactionFund('t1', fund, 'user');
-  assert.deepEqual({ ...transactions.getHandPickedTransactionFund('t1') }, { fund_id: fund, fund_source: 'user' });
+  assert.deepEqual({ ...transactions.getTransactionFund('t1') }, { fund_id: fund, fund_source: 'user' });
   assert.deepEqual(
     transactions.getTransactionsWithoutHandPickedFund().map((t) => t.transaction_id),
     ['t2'],
@@ -153,7 +153,7 @@ test('fund assignment: rules, hand picks, carrying to a posted charge, and count
   assert.equal(row('t2').fund_id, null);
   assert.equal(row('t2').fund_source, null);
 
-  transactions.releaseFundPicksFrom([fund]);
+  transactions.clearFundSourcesForFunds([fund]);
   assert.equal(row('t1').fund_source, null);
   assert.equal(row('t1').fund_id, fund);
   assert.equal(transactions.hasTransaction('t1'), true);
@@ -304,4 +304,13 @@ test('named writes store every column: a synced transaction, a split part, a rec
   const id = receipts.insertReceipt({ transaction_id: 'full', mime: 'image/png', bytes: 4, data: photo });
   const info = receipts.getReceiptById(id);
   assert.deepEqual([info.transaction_id, info.mime, info.bytes], ['full', 'image/png', 4]);
+});
+
+test('a sync keeps a fund you picked by hand', () => {
+  const { db, transactions, row } = setup();
+  const fund = Number(db.prepare("INSERT INTO funds (name) VALUES ('Car')").run().lastInsertRowid);
+  transactions.upsertSyncedTransaction(plaid());
+  transactions.setTransactionFund('t1', fund, 'user');
+  transactions.upsertSyncedTransaction(plaid({ amount: 90.5, pending: 0 }));
+  assert.deepEqual([row('t1').fund_id, row('t1').fund_source, row('t1').amount], [fund, 'user', 90.5]);
 });
