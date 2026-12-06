@@ -220,3 +220,26 @@ test('month budgets: each month and category is its own row', () => {
   assert.equal(monthBudgets.getMonthBudgetAmount('2026-12', dining), 50);
   assert.equal(monthBudgets.getMonthBudgetAmount('2026-12', groceries), 450, 'only that category');
 });
+
+test('setRuleFund and updateCategory write to the right row and column', () => {
+  const { db, categories, rules, categoryId, rule } = setup();
+  const insertFund = (name: string) =>
+    Number(db.prepare('INSERT INTO funds (name) VALUES (?)').run(name).lastInsertRowid);
+  insertFund('Spare 1');
+  insertFund('Spare 2');
+  const fund = insertFund('Car');
+  const fields = { category_id: categoryId('Groceries'), min_amount: null, max_amount: null, starts_on: null };
+  const a = rules.insertRule({ ...fields, pattern: 'A', fund_id: null });
+  const b = rules.insertRule({ ...fields, pattern: 'B', fund_id: null });
+  assert.notEqual(fund, b);
+  rules.setRuleFund(b, fund);
+  assert.equal(rule(b).fund_id, fund);
+  assert.equal(rule(a).fund_id, null, 'only that rule');
+
+  const id = categoryId('Travel');
+  categories.updateCategory({ id, name: 'Trips', kind: 'transfer', monthly_budget: 10, sort_order: 3 });
+  assert.deepEqual(
+    { ...categories.getCategoryById(id) },
+    { id, name: 'Trips', kind: 'transfer', monthly_budget: 10, sort_order: 3 },
+  );
+});
