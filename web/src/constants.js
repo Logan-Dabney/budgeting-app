@@ -1,4 +1,4 @@
-// Lists more than one screen uses.
+// Fixed values the app uses, kept in one place.
 
 // Tax tags you can put on a transaction (see the Taxes screen).
 export const TAX_TAG_OPTIONS = [
@@ -9,3 +9,6 @@ export const TAX_TAG_OPTIONS = [
   { id: 'hsa', label: 'HSA contribution' },
   { id: 'federal_tax', label: 'Federal tax payment' },
 ];
+
+// The most transactions the server sends for one request (its limit too).
+export const MAX_TRANSACTIONS = 2000;
