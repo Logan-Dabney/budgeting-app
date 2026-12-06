@@ -38,25 +38,59 @@ To try the production build the way Docker runs it: `cd web && npm run build`, t
 ## Project layout
 
 ```
-server/src/      Express app (app.js), Plaid sync, budget and insight logic, one module per feature
+server/src/      Express app (app.js: auth, error handling, mounting), one module per feature
+server/src/routes/  one express.Router per area; routes stay thin and call the feature modules
 server/test/     node:test tests, no network or keys needed
 server/scripts/  demo data, backups, key generation, token recovery
-web/src/         React app: screens/ for each tab, shared components in components.jsx
+web/src/         React app: screens/ for each tab, shared code in domain files (see below)
 docs/            setup guides and reference
 ```
 
+### Where shared code lives
+
+A helper that more than one file uses goes in the utility file for its domain, never in a
+screen, route or feature module that happens to need it first. Check these before writing a
+new one, and don't keep a local copy of one that exists:
+
+| Domain | Server | Web app |
+| --- | --- | --- |
+| Dates, months, time zones | `server/src/dates.js` | `web/src/dates.js` |
+| Money (rounding, formatting) | `server/src/money.js` | `web/src/format.js` |
+| Fixed values and lists | `server/src/constants.js` | `web/src/constants.js` |
+| Errors | `server/src/errors.js` | |
+| Talking to the server | | `web/src/api.js` (token and `api()` only) |
+| React hooks | | `web/src/hooks.js` |
+| Browser storage | | `web/src/storage.js` |
+| Shared UI pieces | | `web/src/components.jsx` |
+
+A helper used by one file only can stay in that file. When a second file needs it, move it.
+A new domain with two or more helpers gets its own file, added to this table.
+
 The server uses Node's built-in SQLite (`node:sqlite`). Schema changes go in
-`server/src/db.js` and must work on an existing database: add columns and tables, don't
-drop or rename them.
+`server/src/db.js` and must work on an existing database (see below).
+
+Errors: throw `badRequest`, `notFound` or `new HttpError(status, message)` from
+`server/src/errors.js`; the message is shown in the app. Anything else becomes a generic 500.
+
+## Changing the database
+
+- A new table or index: add it to `SCHEMA` in `server/src/db.js` with `IF NOT EXISTS`.
+- A new column on an existing table: add it to `ADDED_COLUMNS`.
+- Anything else (a constraint, a rename, a backfill, changing a column): add a function to the end of
+  `MIGRATIONS`. It runs once per database, in a transaction, and `PRAGMA user_version` records it.
+  `rebuildTable` changes a table's definition the way SQLite needs. Never edit or reorder a migration
+  that has shipped.
 
 ## Before you open a pull request
 
 ```sh
-cd server && npm test      # all tests must pass
-cd web && npm run build    # the app must build
+cd server && npm test && npm run lint && npm run format:check
+cd web && npm test && npm run lint && npm run format:check && npm run build
 ```
 
-- Add or update tests in `server/test/` for server changes.
+`npm run format` in either folder fixes formatting (Prettier, settings in `.prettierrc.json`).
+
+- Add or update tests in `server/test/` for server changes, and in `web/test/` (Vitest) for app logic.
 - Keep the app working on a phone: check new screens at iPhone size, in light and dark.
 - Update the docs if you change setup or a setting, and add a line under **Unreleased** in
   [CHANGELOG.md](CHANGELOG.md).

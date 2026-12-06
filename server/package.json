@@ -16,7 +16,10 @@
     "demo": "node scripts/demo-data.js",
     "backup": "node scripts/backup.js",
     "restore-backup": "node scripts/restore-backup.js",
-    "restore-tokens": "node scripts/restore-tokens.js"
+    "restore-tokens": "node scripts/restore-tokens.js",
+    "format": "prettier --write 'src/**/*.js' 'test/**/*.js' 'scripts/**/*.js' eslint.config.js",
+    "format:check": "prettier --check 'src/**/*.js' 'test/**/*.js' 'scripts/**/*.js' eslint.config.js",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
@@ -25,5 +28,12 @@
     "express": "^5.3.0",
     "plaid": "^52.0.0",
     "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2"
   }
 }

@@ -18,14 +18,24 @@ All notable changes to this project are listed here. The format follows
 - Flipping months quickly no longer shows another month's data (#38).
 - Activity says so when a month has more transactions than it can show, instead of silently cutting them off (#41).
 - The app uses the server's `TIMEZONE` to decide which month it is (#42).
+- A sync waiting behind another uses the connection's newest cursor, and skips a connection removed meanwhile.
+- A bad month in `/summary`, `/months/:month/suggestions`, `/bill-calendar` or `/budgets/:month/:id` returns 400 instead of a 500.
+- A fund due date or contribution date that isn't a real day (like `2026-02-30`) is refused with a 400.
 
 ### Added
 - Limits on how many Ask questions can be sent: `ASK_LIMIT_PER_HOUR` (default 20) and `ASK_LIMIT_PER_DAY` (default 100). Over the limit, Ask answers 429 (#51).
 - docs/configuration.md lists exactly what Ask sends to Anthropic (#52).
+- Versioned database updates (`MIGRATIONS` in db.js, tracked with `PRAGMA user_version`), for changes adding a column can't make (#55).
 
 ### Changed
+- `fund_id` on transactions, splits and rules is now a foreign key to funds, so deleting a fund clears it everywhere. Existing databases are updated on the first start; back up first if you haven't turned on backups (#56).
 - `/api/health` no longer shows the version or Plaid environment without a login. They moved to `/api/info`, behind the passcode (#62).
 - CI tests the server on Node 26, the version the Docker image runs (#44).
+- Tests for the web app (Vitest): the API helper, passcode storage, `useApi` and the month helpers, run in CI (#50).
+- Shared helpers moved to one utility file per domain (dates, money, constants, hooks, storage) on server and web, with the rule written down in CONTRIBUTING.md and CLAUDE.md.
+- Prettier and ESLint (with the React hooks rules for the app) for server and web, checked in CI (#48, #49).
+- The server's routes are split into one `express.Router` per area in `server/src/routes/`, with their SQL moved into feature modules (`goals.js`, `transactions.js`, `categories.js`) (#54).
+- The server signals errors one way: an `HttpError` (server/src/errors.js) handled by one error middleware. `wrap` is gone, since Express 5 passes errors from async routes on its own (#53).
 
 ## [1.0.0] - 2026-12-04
 

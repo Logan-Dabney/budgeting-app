@@ -10,19 +10,39 @@ test('transactions nest: an inner failure rolls back only its own part', () => {
   db.exec('CREATE TABLE t (v INTEGER)');
   transaction(db, () => {
     db.prepare('INSERT INTO t VALUES (1)').run();
-    assert.throws(() => transaction(db, () => {
-      db.prepare('INSERT INTO t VALUES (2)').run();
-      throw new Error('inner');
-    }), /inner/);
+    assert.throws(
+      () =>
+        transaction(db, () => {
+          db.prepare('INSERT INTO t VALUES (2)').run();
+          throw new Error('inner');
+        }),
+      /inner/,
+    );
     transaction(db, () => db.prepare('INSERT INTO t VALUES (3)').run());
   });
-  assert.deepEqual(db.prepare('SELECT v FROM t ORDER BY v').all().map((r) => r.v), [1, 3]);
+  assert.deepEqual(
+    db
+      .prepare('SELECT v FROM t ORDER BY v')
+      .all()
+      .map((r) => r.v),
+    [1, 3],
+  );
   // An outer failure undoes everything, inner parts included.
-  assert.throws(() => transaction(db, () => {
-    transaction(db, () => db.prepare('INSERT INTO t VALUES (4)').run());
-    throw new Error('outer');
-  }), /outer/);
-  assert.deepEqual(db.prepare('SELECT v FROM t ORDER BY v').all().map((r) => r.v), [1, 3]);
+  assert.throws(
+    () =>
+      transaction(db, () => {
+        transaction(db, () => db.prepare('INSERT INTO t VALUES (4)').run());
+        throw new Error('outer');
+      }),
+    /outer/,
+  );
+  assert.deepEqual(
+    db
+      .prepare('SELECT v FROM t ORDER BY v')
+      .all()
+      .map((r) => r.v),
+    [1, 3],
+  );
   // And it's usable again afterwards.
   transaction(db, () => db.prepare('INSERT INTO t VALUES (5)').run());
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM t').get().n, 3);
@@ -35,7 +55,9 @@ test('two syncs of the same connection share one Plaid run', async () => {
   const item = db.prepare("SELECT * FROM items WHERE item_id = 'i1'").get();
   let calls = 0;
   let release;
-  const gate = new Promise((resolve) => { release = resolve; });
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
   const plaid = {
     transactionsSync: async () => {
       calls++;

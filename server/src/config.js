@@ -56,7 +56,9 @@ export function loadConfig(env = process.env) {
   }
   const appPasscode = required(env, 'APP_PASSCODE');
   if (appPasscode.length < MIN_PASSCODE_LENGTH) {
-    throw new Error(`APP_PASSCODE must be at least ${MIN_PASSCODE_LENGTH} characters. A long random one is best: npm run gen-key makes one.`);
+    throw new Error(
+      `APP_PASSCODE must be at least ${MIN_PASSCODE_LENGTH} characters. A long random one is best: npm run gen-key makes one.`,
+    );
   }
   // Tokens starting with this are Face ID sessions, so such a passcode could never unlock the app.
   if (appPasscode.startsWith(SESSION_PREFIX)) {

@@ -9,8 +9,14 @@ import { isDate } from '../src/dates.js';
 const PASS = 'test-passcode-123';
 
 async function start(t, { db = openDatabase(':memory:') } = {}) {
-  const app = createApp({ db, plaid: {}, config: { appPasscode: PASS, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' } });
-  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const app = createApp({
+    db,
+    plaid: {},
+    config: { appPasscode: PASS, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' },
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}/api`;
   return async (method, path, body) => {
@@ -24,8 +30,10 @@ async function start(t, { db = openDatabase(':memory:') } = {}) {
 }
 
 const baseEnv = {
-  PLAID_CLIENT_ID: 'id', PLAID_SECRET: 'secret',
-  ENCRYPTION_KEY: randomBytes(32).toString('base64'), APP_PASSCODE: 'a-long-passcode',
+  PLAID_CLIENT_ID: 'id',
+  PLAID_SECRET: 'secret',
+  ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+  APP_PASSCODE: 'a-long-passcode',
 };
 
 test('a passcode that looks like a Face ID session token is refused at startup', () => {
@@ -81,9 +89,24 @@ test('unexpected server errors stay in the log, not the response', async (t) => 
   const original = console.error;
   const logged = [];
   console.error = (...args) => logged.push(args.join(' '));
-  t.after(() => { console.error = original; });
+  t.after(() => {
+    console.error = original;
+  });
   const res = await call('POST', '/categories', { name: 'x' });
   assert.equal(res.status, 500);
   assert.equal(res.body.error, 'Something went wrong. The server log has details.');
   assert.ok(logged.some((line) => /categories/.test(line)));
+});
+
+test('errors meant for the app keep their status and message', async (t) => {
+  const call = await start(t);
+  const missing = await call('DELETE', '/funds/999');
+  assert.equal(missing.status, 404);
+  assert.equal(missing.body.error, 'Not found');
+  const badMonth = await call('GET', '/summary?month=nope');
+  assert.equal(badMonth.status, 400);
+  assert.equal(badMonth.body.error, 'month must look like YYYY-MM');
+  const badYear = await call('GET', '/taxes?year=1900');
+  assert.equal(badYear.status, 400);
+  assert.equal(badYear.body.error, 'Pick a year');
 });

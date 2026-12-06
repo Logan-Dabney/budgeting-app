@@ -1,6 +1,9 @@
 import { useState } from 'react';
-import { api, fmt0, monthLabel } from '../api.js';
-import { useApi, ErrorNote, Empty } from '../components.jsx';
+import { api } from '../api.js';
+import { ErrorNote, Empty } from '../components.jsx';
+import { monthLabel } from '../dates.js';
+import { fmt0 } from '../format.js';
+import { useApi } from '../hooks.js';
 
 const short = (month) => {
   const [y, m] = month.split('-').map(Number);
@@ -14,7 +17,10 @@ function Bars({ values, labels, height = 44 }) {
     <div className="mini-bars" style={{ height }} aria-hidden="true">
       {values.map((v, i) => (
         <div key={i} className="mini-bar-col" title={`${labels[i]}: ${fmt0(v)}`}>
-          <div className={i === values.length - 1 ? 'mini-bar partial' : 'mini-bar'} style={{ height: `${Math.max(2, (v / max) * 100)}%` }} />
+          <div
+            className={i === values.length - 1 ? 'mini-bar partial' : 'mini-bar'}
+            style={{ height: `${Math.max(2, (v / max) * 100)}%` }}
+          />
         </div>
       ))}
     </div>
@@ -37,8 +43,12 @@ export default function Trends({ navigate }) {
           <ul className="callouts">
             {t.callouts.map((c, i) => (
               <li key={i} className={c.direction === 'up' ? 'up' : 'down'}>
-                <span className="arrow" aria-hidden="true">{c.direction === 'up' ? '▲' : '▼'}</span>
-                <button className="as-link" onClick={() => navigate('activity', { category_id: c.category_id })}>{c.text}</button>
+                <span className="arrow" aria-hidden="true">
+                  {c.direction === 'up' ? '▲' : '▼'}
+                </span>
+                <button className="as-link" onClick={() => navigate('activity', { category_id: c.category_id })}>
+                  {c.text}
+                </button>
               </li>
             ))}
           </ul>
@@ -50,20 +60,33 @@ export default function Trends({ navigate }) {
           <h2>Total spending</h2>
           <div className="segmented" role="group" aria-label="Months shown">
             {[6, 12].map((m) => (
-              <button key={m} className={months === m ? 'on' : ''} onClick={() => setMonths(m)} aria-pressed={months === m}>{m}M</button>
+              <button
+                key={m}
+                className={months === m ? 'on' : ''}
+                onClick={() => setMonths(m)}
+                aria-pressed={months === m}
+              >
+                {m}M
+              </button>
             ))}
           </div>
         </div>
         {hasData ? (
           <>
             <Bars values={t.totals} labels={labels} height={90} />
-            <div className="mini-axis muted small">{labels.map((l, i) => <span key={i}>{l}</span>)}</div>
+            <div className="mini-axis muted small">
+              {labels.map((l, i) => (
+                <span key={i}>{l}</span>
+              ))}
+            </div>
             <p className="muted small">
-              {monthLabel(t.last_month)}: {fmt0(t.totals[t.months.indexOf(t.last_month)] ?? 0)}.
-              {' '}This month so far: {fmt0(t.so_far.total)}, vs {fmt0(t.so_far.last_total)} by this point last month.
+              {monthLabel(t.last_month)}: {fmt0(t.totals[t.months.indexOf(t.last_month)] ?? 0)}. This month so far:{' '}
+              {fmt0(t.so_far.total)}, vs {fmt0(t.so_far.last_total)} by this point last month.
             </p>
           </>
-        ) : <Empty>Trends show up once you have a month or two of transactions.</Empty>}
+        ) : (
+          <Empty>Trends show up once you have a month or two of transactions.</Empty>
+        )}
       </section>
 
       {hasData && (
@@ -79,7 +102,11 @@ export default function Trends({ navigate }) {
                     <span>
                       {fmt0(c.last_month)}
                       {c.change_pct !== null && c.change_pct !== 0 && (
-                        <span className={c.change_pct > 0 ? 'neg small' : 'pos small'}> {c.change_pct > 0 ? '+' : ''}{c.change_pct}%</span>
+                        <span className={c.change_pct > 0 ? 'neg small' : 'pos small'}>
+                          {' '}
+                          {c.change_pct > 0 ? '+' : ''}
+                          {c.change_pct}%
+                        </span>
                       )}
                     </span>
                   </div>

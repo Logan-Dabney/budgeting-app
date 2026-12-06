@@ -44,9 +44,19 @@ test('demo mode: health says so, linking is off, and Sync leaves demo data alone
   const config = loadConfig({ DEMO_MODE: 'true' });
   seedDemo(db, config);
   const plaidCalls = [];
-  const plaid = new Proxy({}, { get: (_, name) => async () => { plaidCalls.push(name); throw new Error('no Plaid in demo'); } });
+  const plaid = new Proxy(
+    {},
+    {
+      get: (_, name) => async () => {
+        plaidCalls.push(name);
+        throw new Error('no Plaid in demo');
+      },
+    },
+  );
   const app = createApp({ db, plaid, config });
-  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (method, path, auth = true) => {
@@ -70,14 +80,23 @@ test('demo mode: health says so, linking is off, and Sync leaves demo data alone
 test('health says little without a login; the version is behind the passcode', async (t) => {
   const db = openDatabase(':memory:');
   const passcode = 'x'.repeat(12);
-  const app = createApp({ db, plaid: {}, config: { appPasscode: passcode, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' } });
-  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const app = createApp({
+    db,
+    plaid: {},
+    config: { appPasscode: passcode, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' },
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}/api`;
   const body = await (await fetch(`${base}/health`)).json();
   assert.deepEqual(body, { ok: true, demo: false });
   assert.equal((await fetch(`${base}/info`)).status, 401);
   const info = await (await fetch(`${base}/info`, { headers: { Authorization: `Bearer ${passcode}` } })).json();
-  assert.deepEqual({ ...info, today: undefined }, { version: VERSION, plaidEnv: 'sandbox', demo: false, timezone: 'America/Denver', today: undefined });
+  assert.deepEqual(
+    { ...info, today: undefined },
+    { version: VERSION, plaidEnv: 'sandbox', demo: false, timezone: 'America/Denver', today: undefined },
+  );
   assert.match(info.today, /^\d{4}-\d{2}-\d{2}$/);
 });

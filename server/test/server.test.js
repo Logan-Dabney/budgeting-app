@@ -12,9 +12,19 @@ const config = {
 };
 
 const txn = (id, amount, extra = {}) => ({
-  transaction_id: id, account_id: 'acc1', date: '2026-11-15', name: `Txn ${id}`,
-  merchant_name: null, amount, pending: false, iso_currency_code: 'USD',
-  personal_finance_category: { primary: 'FOOD_AND_DRINK', detailed: 'FOOD_AND_DRINK_GROCERIES', confidence_level: 'HIGH' },
+  transaction_id: id,
+  account_id: 'acc1',
+  date: '2026-11-15',
+  name: `Txn ${id}`,
+  merchant_name: null,
+  amount,
+  pending: false,
+  iso_currency_code: 'USD',
+  personal_finance_category: {
+    primary: 'FOOD_AND_DRINK',
+    detailed: 'FOOD_AND_DRINK_GROCERIES',
+    confidence_level: 'HIGH',
+  },
   ...extra,
 });
 
@@ -27,7 +37,10 @@ function fakePlaid() {
   const calls = { sync: [] };
   return {
     calls,
-    linkTokenCreate: async (req) => { calls.link = req; return { data: { link_token: 'link-123', expiration: 'x' } }; },
+    linkTokenCreate: async (req) => {
+      calls.link = req;
+      return { data: { link_token: 'link-123', expiration: 'x' } };
+    },
     itemPublicTokenExchange: async () => ({ data: { item_id: 'item1', access_token: 'access-secret' } }),
     transactionsSync: async ({ access_token, cursor }) => {
       assert.equal(access_token, 'access-secret');
@@ -35,26 +48,72 @@ function fakePlaid() {
       const index = { null: 0, c1: 1, c2: 2 }[cursor ?? null];
       return { data: { ...pages[index], accounts: [] } };
     },
-    accountsGet: async () => ({ data: { accounts: [{
-      account_id: 'acc1', name: 'Checking', mask: '0000', type: 'depository', subtype: 'checking',
-      balances: { current: 1200, available: 1100, iso_currency_code: 'USD' },
-    }] } }),
-    investmentsHoldingsGet: async () => ({ data: {
-      accounts: [{ account_id: 'inv1', name: 'Brokerage', type: 'investment', balances: { current: 5000 } }],
-      holdings: [{ account_id: 'inv1', security_id: 's1', quantity: 10, institution_price: 500, institution_value: 5000, cost_basis: 4000 }],
-      securities: [{ security_id: 's1', ticker_symbol: 'VTI', name: 'Total Market ETF', type: 'etf' }],
-    } }),
+    accountsGet: async () => ({
+      data: {
+        accounts: [
+          {
+            account_id: 'acc1',
+            name: 'Checking',
+            mask: '0000',
+            type: 'depository',
+            subtype: 'checking',
+            balances: { current: 1200, available: 1100, iso_currency_code: 'USD' },
+          },
+        ],
+      },
+    }),
+    investmentsHoldingsGet: async () => ({
+      data: {
+        accounts: [{ account_id: 'inv1', name: 'Brokerage', type: 'investment', balances: { current: 5000 } }],
+        holdings: [
+          {
+            account_id: 'inv1',
+            security_id: 's1',
+            quantity: 10,
+            institution_price: 500,
+            institution_value: 5000,
+            cost_basis: 4000,
+          },
+        ],
+        securities: [{ security_id: 's1', ticker_symbol: 'VTI', name: 'Total Market ETF', type: 'etf' }],
+      },
+    }),
     investmentsTransactionsGet: async ({ options }) => {
       calls.invTxns = (calls.invTxns ?? 0) + 1;
       const all = [
-        { investment_transaction_id: 'it1', account_id: 'inv1', security_id: 's1', date: '2026-11-01', name: 'Buy VTI',
-          type: 'buy', subtype: 'buy', quantity: 2, price: 480, amount: 960 },
-        { investment_transaction_id: 'it2', account_id: 'inv1', security_id: 's1', date: '2026-11-20', name: 'VTI dividend',
-          type: 'cash', subtype: 'dividend', quantity: 0, price: 0, amount: -12.34 },
+        {
+          investment_transaction_id: 'it1',
+          account_id: 'inv1',
+          security_id: 's1',
+          date: '2026-11-01',
+          name: 'Buy VTI',
+          type: 'buy',
+          subtype: 'buy',
+          quantity: 2,
+          price: 480,
+          amount: 960,
+        },
+        {
+          investment_transaction_id: 'it2',
+          account_id: 'inv1',
+          security_id: 's1',
+          date: '2026-11-20',
+          name: 'VTI dividend',
+          type: 'cash',
+          subtype: 'dividend',
+          quantity: 0,
+          price: 0,
+          amount: -12.34,
+        },
       ];
       // One per page, to exercise paging.
-      return { data: { investment_transactions: all.slice(options.offset, options.offset + 1),
-        total_investment_transactions: all.length, securities: [] } };
+      return {
+        data: {
+          investment_transactions: all.slice(options.offset, options.offset + 1),
+          total_investment_transactions: all.length,
+          securities: [],
+        },
+      };
     },
     itemRemove: async () => ({ data: {} }),
   };
@@ -63,7 +122,9 @@ function fakePlaid() {
 async function start(plaid) {
   const db = openDatabase(':memory:');
   const app = createApp({ db, plaid, config });
-  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (method, path, body, auth = true) => {
     const res = await fetch(base + path, {
@@ -100,7 +161,8 @@ test('link, sync pages, then apply modified and removed transactions', async (t)
   assert.deepEqual(plaid.calls.link.products, ['transactions']);
 
   const linked = await call('POST', '/api/link/exchange', {
-    public_token: 'public-x', institution: { institution_id: 'ins_1', name: 'Test Bank' },
+    public_token: 'public-x',
+    institution: { institution_id: 'ins_1', name: 'Test Bank' },
   });
   assert.equal(linked.status, 200);
   assert.deepEqual(linked.body.sync, { added: 3, modified: 0, removed: 0 });
@@ -111,7 +173,9 @@ test('link, sync pages, then apply modified and removed transactions', async (t)
   assert.equal(stored.cursor, 'c2');
 
   // A user-chosen category survives Plaid updating the transaction.
-  db.prepare("UPDATE transactions SET category_id = (SELECT id FROM categories WHERE name = 'Travel'), category_source = 'user' WHERE transaction_id = 't1'").run();
+  db.prepare(
+    "UPDATE transactions SET category_id = (SELECT id FROM categories WHERE name = 'Travel'), category_source = 'user' WHERE transaction_id = 't1'",
+  ).run();
 
   const sync = await call('POST', '/api/sync');
   assert.deepEqual(sync.body['Test Bank'], { added: 0, modified: 1, removed: 1 });
@@ -136,7 +200,11 @@ test('investment accounts store holdings', async (t) => {
   const token = await call('POST', '/api/link/token', { kind: 'investments' });
   assert.equal(token.status, 200);
   assert.deepEqual(plaid.calls.link.products, ['investments']);
-  const linked = await call('POST', '/api/link/exchange', { public_token: 'p', kind: 'investments', institution: { name: 'Robinhood' } });
+  const linked = await call('POST', '/api/link/exchange', {
+    public_token: 'p',
+    kind: 'investments',
+    institution: { name: 'Robinhood' },
+  });
   assert.deepEqual(linked.body.sync, { holdings: 1, activity: 2 });
   assert.equal(plaid.calls.invTxns, 2);
   const holdings = (await call('GET', '/api/holdings')).body;
@@ -147,7 +215,10 @@ test('investment accounts store holdings', async (t) => {
   assert.equal(inv.total, 5000);
   assert.equal(inv.gain, 1000);
   assert.equal(inv.gain_pct, 25);
-  assert.deepEqual(inv.allocation.map((a) => [a.id, a.pct]), [['etfs', 100]]);
+  assert.deepEqual(
+    inv.allocation.map((a) => [a.id, a.pct]),
+    [['etfs', 100]],
+  );
   assert.equal(inv.holdings[0].avg_cost, 400);
   assert.equal(inv.activity.length, 2);
   assert.equal(inv.activity[0].ticker, 'VTI');
@@ -156,11 +227,17 @@ test('investment accounts store holdings', async (t) => {
 test('investment activity failing does not fail the holdings sync', async (t) => {
   const plaid = fakePlaid();
   plaid.investmentsTransactionsGet = async () => {
-    throw Object.assign(new Error('x'), { response: { data: { error_code: 'PRODUCT_NOT_READY', error_message: 'not ready' } } });
+    throw Object.assign(new Error('x'), {
+      response: { data: { error_code: 'PRODUCT_NOT_READY', error_message: 'not ready' } },
+    });
   };
   const { server, call } = await start(plaid);
   t.after(() => server.close());
-  const linked = await call('POST', '/api/link/exchange', { public_token: 'p', kind: 'investments', institution: { name: 'Robinhood' } });
+  const linked = await call('POST', '/api/link/exchange', {
+    public_token: 'p',
+    kind: 'investments',
+    institution: { name: 'Robinhood' },
+  });
   assert.equal(linked.body.sync.holdings, 1);
   assert.match(linked.body.sync.activity_error, /PRODUCT_NOT_READY/);
   const items = (await call('GET', '/api/items')).body;
@@ -207,10 +284,14 @@ test('a connection saved under a different ENCRYPTION_KEY is flagged, skipped an
   t.after(() => server.close());
   await call('POST', '/api/link/exchange', { public_token: 'p', institution: { name: 'Bank' } });
   // Pretend this item was saved with a key that is now lost.
-  db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('old', ?, 'Old Bank', 'bank')")
-    .run(encrypt('old-token', randomBytes(32)));
+  db.prepare(
+    "INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('old', ?, 'Old Bank', 'bank')",
+  ).run(encrypt('old-token', randomBytes(32)));
   const removed = [];
-  plaid.itemRemove = async ({ access_token }) => { removed.push(access_token); return { data: {} }; };
+  plaid.itemRemove = async ({ access_token }) => {
+    removed.push(access_token);
+    return { data: {} };
+  };
 
   const synced = await call('POST', '/api/sync');
   assert.equal(synced.status, 200);

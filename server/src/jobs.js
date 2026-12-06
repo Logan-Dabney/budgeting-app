@@ -23,9 +23,13 @@ export async function scheduledTick({ db, config, notifier, now = () => new Date
   const parts = localParts(config.timezone, now());
   if (config.rentcastApiKey) {
     const homes = await refreshHomeValues(db, {
-      apiKey: config.rentcastApiKey, today: parts.date, fetchImpl, limit: config.rentcastMonthlyLimit,
+      apiKey: config.rentcastApiKey,
+      today: parts.date,
+      fetchImpl,
+      limit: config.rentcastMonthlyLimit,
     });
-    for (const h of homes.filter((x) => !x.limited)) console.log(h.error ? `Home value for ${h.name} failed: ${h.error}` : `Home value for ${h.name}: ${h.value}`);
+    for (const h of homes.filter((x) => !x.limited))
+      console.log(h.error ? `Home value for ${h.name} failed: ${h.error}` : `Home value for ${h.name}: ${h.value}`);
     if (homes.some((h) => !h.error)) recordNetWorth(db, parts.date);
   }
   if (!db.prepare('SELECT 1 FROM net_worth_snapshots WHERE date = ?').get(parts.date)) recordNetWorth(db, parts.date);
@@ -39,7 +43,12 @@ export async function scheduledTick({ db, config, notifier, now = () => new Date
   if (config.backup) {
     const opts = { now: now(), timezone: config.timezone };
     const result = backupIfDue(db, config.backup, opts);
-    if (result) console.log(result.ok ? `Backup written: ${result.file}${result.deleted.length ? ` (removed ${result.deleted.length} old)` : ''}` : `Backup failed: ${result.error}`);
+    if (result)
+      console.log(
+        result.ok
+          ? `Backup written: ${result.file}${result.deleted.length ? ` (removed ${result.deleted.length} old)` : ''}`
+          : `Backup failed: ${result.error}`,
+      );
     created.push(...addAlerts(db, backupAlerts(db, config.backup, opts)));
   }
   await notifier?.send(created);

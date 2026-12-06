@@ -16,8 +16,13 @@ function timeAgo(sqlTime) {
 export function AlertsBell() {
   const [data, setData] = useState(null);
   const [open, setOpen] = useState(false);
-  const load = () => api('/alerts').then(setData).catch(() => {});
-  useEffect(() => { load(); }, []);
+  const load = () =>
+    api('/alerts')
+      .then(setData)
+      .catch(() => {});
+  useEffect(() => {
+    load();
+  }, []);
 
   const show = async () => {
     setOpen(true);
@@ -29,18 +34,40 @@ export function AlertsBell() {
 
   return (
     <>
-      <button className="icon-btn bell" onClick={show} aria-label={`Alerts${data?.unread ? `, ${data.unread} new` : ''}`}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1112 0v5l1.5 2h-15zM10 20a2 2 0 004 0" /></svg>
+      <button
+        className="icon-btn bell"
+        onClick={show}
+        aria-label={`Alerts${data?.unread ? `, ${data.unread} new` : ''}`}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 16V11a6 6 0 1112 0v5l1.5 2h-15zM10 20a2 2 0 004 0" />
+        </svg>
         {data?.unread > 0 && <span className="badge">{data.unread > 9 ? '9+' : data.unread}</span>}
       </button>
       {open && (
-        <Sheet title="Alerts" onClose={() => { setOpen(false); load(); }}>
-          {data?.alerts.length === 0 && <p className="empty">No alerts yet. You'll see budget warnings, large charges, your Sunday digest and your monthly report here.</p>}
+        <Sheet
+          title="Alerts"
+          onClose={() => {
+            setOpen(false);
+            load();
+          }}
+        >
+          {data?.alerts.length === 0 && (
+            <p className="empty">
+              No alerts yet. You'll see budget warnings, large charges, your Sunday digest and your monthly report here.
+            </p>
+          )}
           <ul className="list">
             {data?.alerts.map((a) => (
               <li key={a.id}>
-                <a className={a.read ? 'alert-row' : 'alert-row unread'} href={a.url || '#/budget'} onClick={() => setOpen(false)}>
-                  <span className={`alert-icon ${a.kind}`} aria-hidden="true">{ICON[a.kind] || '•'}</span>
+                <a
+                  className={a.read ? 'alert-row' : 'alert-row unread'}
+                  href={a.url || '#/budget'}
+                  onClick={() => setOpen(false)}
+                >
+                  <span className={`alert-icon ${a.kind}`} aria-hidden="true">
+                    {ICON[a.kind] || '•'}
+                  </span>
                   <span className="alert-text">
                     <strong>{a.title}</strong>
                     <span className="muted small">{a.body}</span>

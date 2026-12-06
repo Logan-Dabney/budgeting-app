@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import { api, fmt, fmt0, thisMonth } from '../api.js';
-import { useApi, Header, MonthPicker, ErrorNote, Bar, Sheet, CategoryIcon } from '../components.jsx';
+import { api } from '../api.js';
+import { Header, MonthPicker, ErrorNote, Bar, Sheet, CategoryIcon } from '../components.jsx';
 import { AlertsBell } from '../alerts.jsx';
 import { FundsCard } from '../funds.jsx';
+import { thisMonth } from '../dates.js';
+import { fmt, fmt0 } from '../format.js';
+import { useApi } from '../hooks.js';
 
 export default function Budget({ navigate }) {
   const [month, setMonth] = useState(thisMonth());
@@ -15,7 +18,9 @@ export default function Budget({ navigate }) {
 
   return (
     <>
-      <Header title="Budget"><AlertsBell /></Header>
+      <Header title="Budget">
+        <AlertsBell />
+      </Header>
       <MonthPicker month={month} onChange={setMonth} />
       <ErrorNote error={error} onRetry={reload} />
       {data && (
@@ -25,21 +30,30 @@ export default function Budget({ navigate }) {
               <div className="hero-text">
                 <span className="label">{data.leftover < 0 ? 'Over by' : 'Left over'}</span>
                 <strong>{fmt0(Math.abs(data.leftover))}</strong>
-                <span className="muted small">{fmt0(data.income)} in, {fmt0(data.spent)} spent</span>
+                <span className="muted small">
+                  {fmt0(data.income)} in, {fmt0(data.spent)} spent
+                </span>
               </div>
               <Ring spent={data.spent} budget={data.budgeted} />
             </div>
             {data.budgeted > 0 && (
               <div className="hero-pills">
-                <span className="hero-pill">Budgeted<b>{fmt0(data.budgeted)}</b></span>
-                <span className="hero-pill">{data.spent > data.budgeted ? 'Over budget' : 'Budget left'}<b>{fmt0(Math.abs(data.budgeted - data.spent))}</b></span>
+                <span className="hero-pill">
+                  Budgeted<b>{fmt0(data.budgeted)}</b>
+                </span>
+                <span className="hero-pill">
+                  {data.spent > data.budgeted ? 'Over budget' : 'Budget left'}
+                  <b>{fmt0(Math.abs(data.budgeted - data.spent))}</b>
+                </span>
               </div>
             )}
           </section>
           <section className="card">
             <div className="row-head">
               <h2>Spending by category</h2>
-              <span className="muted">{fmt0(data.spent)} of {fmt0(data.budgeted)}</span>
+              <span className="muted">
+                {fmt0(data.spent)} of {fmt0(data.budgeted)}
+              </span>
             </div>
             <ul className="list">
               {expenses.map((c) => (
@@ -51,13 +65,16 @@ export default function Budget({ navigate }) {
                         <span>{c.name}</span>
                         <span className={c.remaining < 0 ? 'neg' : 'muted'}>
                           {c.budget > 0
-                            ? c.remaining < 0 ? `${fmt0(-c.remaining)} over` : `${fmt0(c.remaining)} left`
+                            ? c.remaining < 0
+                              ? `${fmt0(-c.remaining)} over`
+                              : `${fmt0(c.remaining)} left`
                             : `${fmt0(c.spent)} spent`}
                         </span>
                       </div>
                       <Bar value={c.spent} max={c.budget} over={c.remaining < 0} />
                       <div className="cat-sub muted">
-                        {fmt(c.spent)}{c.budget > 0 ? ` of ${fmt0(c.budget)}` : ', no budget set'}
+                        {fmt(c.spent)}
+                        {c.budget > 0 ? ` of ${fmt0(c.budget)}` : ', no budget set'}
                         {c.from_funds ? ` · ${fmt0(c.from_funds)} from funds` : ''}
                       </div>
                     </div>
@@ -72,21 +89,36 @@ export default function Budget({ navigate }) {
               <details className="more">
                 <summary>{unbudgeted.length} categories with no budget or spending</summary>
                 <ul className="chips">
-                  {unbudgeted.map((c) => <li key={c.id}><button className="chip" onClick={() => setEditing(c)}>{c.name}</button></li>)}
+                  {unbudgeted.map((c) => (
+                    <li key={c.id}>
+                      <button className="chip" onClick={() => setEditing(c)}>
+                        {c.name}
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               </details>
             )}
             {data.from_funds > 0 && (
-              <p className="muted small">{fmt0(data.from_funds)} was paid from sinking funds, so it doesn't count against these budgets.</p>
+              <p className="muted small">
+                {fmt0(data.from_funds)} was paid from sinking funds, so it doesn't count against these budgets.
+              </p>
             )}
           </section>
           <FundsCard />
         </>
       )}
       {editing && (
-        <EditBudget month={month} category={editing} onClose={() => setEditing(null)}
-          onSaved={() => { setEditing(null); reload(); }}
-          onShow={() => navigate('activity', { category_id: editing.id, month })} />
+        <EditBudget
+          month={month}
+          category={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            reload();
+          }}
+          onShow={() => navigate('activity', { category_id: editing.id, month })}
+        />
       )}
     </>
   );
@@ -100,16 +132,32 @@ function Ring({ spent, budget }) {
   const shown = Math.min(1, pct);
   const [drawn, setDrawn] = useState(0);
   // Fill the ring once it's on screen, so it sweeps around.
-  useEffect(() => { const id = requestAnimationFrame(() => setDrawn(shown)); return () => cancelAnimationFrame(id); }, [shown]);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setDrawn(shown));
+    return () => cancelAnimationFrame(id);
+  }, [shown]);
   return (
-    <div className="ring" role="img" aria-label={budget > 0 ? `${Math.round(pct * 100)}% of budget spent` : 'No budget set'}>
+    <div
+      className="ring"
+      role="img"
+      aria-label={budget > 0 ? `${Math.round(pct * 100)}% of budget spent` : 'No budget set'}
+    >
       <svg viewBox="0 0 112 112">
         <circle className="track" cx="56" cy="56" r={r} />
-        <circle className={pct > 1 ? 'fill over' : 'fill'} cx="56" cy="56" r={r}
-          strokeDasharray={c} strokeDashoffset={c * (1 - drawn)} />
+        <circle
+          className={pct > 1 ? 'fill over' : 'fill'}
+          cx="56"
+          cy="56"
+          r={r}
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - drawn)}
+        />
       </svg>
       <div className="ring-label" aria-hidden="true">
-        <div><b>{budget > 0 ? `${Math.round(pct * 100)}%` : '–'}</b><span>{budget > 0 ? 'spent' : 'no budget'}</span></div>
+        <div>
+          <b>{budget > 0 ? `${Math.round(pct * 100)}%` : '–'}</b>
+          <span>{budget > 0 ? 'spent' : 'no budget'}</span>
+        </div>
       </div>
     </div>
   );
@@ -127,7 +175,9 @@ function EditBudget({ month, category, onClose, onSaved, onShow }) {
       if (everyMonth) await api(`/categories/${category.id}`, { method: 'PUT', body: { monthly_budget: value } });
       await api(`/budgets/${month}/${category.id}`, { method: 'PUT', body: { amount: value } });
       onSaved();
-    } catch (err) { setError(err); }
+    } catch (err) {
+      setError(err);
+    }
   };
 
   return (
@@ -136,7 +186,13 @@ function EditBudget({ month, category, onClose, onSaved, onShow }) {
         <label htmlFor="budget-amount">Monthly budget</label>
         <div className="money-input">
           <span>$</span>
-          <input id="budget-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
+          <input
+            id="budget-amount"
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            autoFocus
+          />
         </div>
         <label className="check">
           <input type="checkbox" checked={everyMonth} onChange={(e) => setEveryMonth(e.target.checked)} />
@@ -144,7 +200,9 @@ function EditBudget({ month, category, onClose, onSaved, onShow }) {
         </label>
         <ErrorNote error={error} />
         <button className="primary">Save</button>
-        <button type="button" className="secondary" onClick={onShow}>See {category.name} transactions</button>
+        <button type="button" className="secondary" onClick={onShow}>
+          See {category.name} transactions
+        </button>
       </form>
     </Sheet>
   );

@@ -10,7 +10,18 @@
 // purpose: keep it in a password manager.
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, accessSync, constants } from 'node:fs';
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+  accessSync,
+  constants,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { localParts, daysBetween } from './dates.js';
@@ -82,7 +93,8 @@ function clampInt(value, min, max, fallback) {
 export function setupProblem(cfg) {
   if (!cfg?.dir) return 'BACKUP_DIR is not set';
   if (!cfg.passphrase) return 'BACKUP_PASSPHRASE is not set in server/.env';
-  if (cfg.passphrase.length < MIN_PASSPHRASE_LENGTH) return `BACKUP_PASSPHRASE must be at least ${MIN_PASSPHRASE_LENGTH} characters`;
+  if (cfg.passphrase.length < MIN_PASSPHRASE_LENGTH)
+    return `BACKUP_PASSPHRASE must be at least ${MIN_PASSPHRASE_LENGTH} characters`;
   return null;
 }
 
@@ -92,13 +104,18 @@ export function readStatus(db) {
 }
 
 function writeStatus(db, status) {
-  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-    .run(STATUS_KEY, JSON.stringify(status));
+  db.prepare(
+    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+  ).run(STATUS_KEY, JSON.stringify(status));
 }
 
 export function listBackups(dir) {
   let names;
-  try { names = readdirSync(dir); } catch { return []; }
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return [];
+  }
   return names
     .map((name) => ({ name, m: FILE_RE.exec(name) }))
     .filter((f) => f.m)
@@ -115,9 +132,15 @@ export function pickExpired(files, { keepDaily, keepMonthly }) {
   const days = new Set();
   const months = new Set();
   for (const f of sorted) {
-    if (!days.has(f.date) && days.size < keepDaily) { days.add(f.date); keep.add(f.name); }
+    if (!days.has(f.date) && days.size < keepDaily) {
+      days.add(f.date);
+      keep.add(f.name);
+    }
     const month = f.date.slice(0, 7);
-    if (!months.has(month) && months.size < keepMonthly) { months.add(month); keep.add(f.name); }
+    if (!months.has(month) && months.size < keepMonthly) {
+      months.add(month);
+      keep.add(f.name);
+    }
   }
   return sorted.filter((f) => !keep.has(f.name));
 }
@@ -162,7 +185,12 @@ export function runBackup(db, cfg, { now = new Date(), timezone = 'America/Denve
   const deleted = [];
   for (const f of pickExpired(listBackups(cfg.dir), cfg)) {
     if (f.name === name) continue;
-    try { unlinkSync(join(cfg.dir, f.name)); deleted.push(f.name); } catch { /* try again next time */ }
+    try {
+      unlinkSync(join(cfg.dir, f.name));
+      deleted.push(f.name);
+    } catch {
+      /* try again next time */
+    }
   }
   return { file: name, size: encrypted.length, deleted };
 }
@@ -173,7 +201,14 @@ export function backupAndRecord(db, cfg, { now = new Date(), timezone } = {}) {
   const at = now.toISOString();
   try {
     const result = runBackup(db, cfg, { now, timezone });
-    writeStatus(db, { ...prev, lastAttempt: at, lastSuccess: at, lastFile: result.file, lastSize: result.size, lastError: null });
+    writeStatus(db, {
+      ...prev,
+      lastAttempt: at,
+      lastSuccess: at,
+      lastFile: result.file,
+      lastSize: result.size,
+      lastError: null,
+    });
     return { ok: true, ...result };
   } catch (err) {
     writeStatus(db, { ...prev, lastAttempt: at, lastError: err.message });
@@ -223,11 +258,13 @@ export function backupAlerts(db, cfg, { now = new Date(), timezone = 'America/De
   if (!s.stale) return [];
   const since = s.lastSuccess ? localParts(timezone, new Date(s.lastSuccess)).date : null;
   const days = since ? daysBetween(since, localParts(timezone, now).date) : null;
-  return [{
-    key: `backup-stale-${since ?? 'never'}`,
-    kind: 'backup',
-    title: since ? 'Backups have stopped' : "Backups aren't working",
-    body: `${since ? `No backup in ${days} day${days === 1 ? '' : 's'}.` : 'No backup has worked yet.'}${s.lastError ? ` ${s.lastError}` : ''} Check Settings > Backups.`,
-    url: '#/settings',
-  }];
+  return [
+    {
+      key: `backup-stale-${since ?? 'never'}`,
+      kind: 'backup',
+      title: since ? 'Backups have stopped' : "Backups aren't working",
+      body: `${since ? `No backup in ${days} day${days === 1 ? '' : 's'}.` : 'No backup has worked yet.'}${s.lastError ? ` ${s.lastError}` : ''} Check Settings > Backups.`,
+      url: '#/settings',
+    },
+  ];
 }

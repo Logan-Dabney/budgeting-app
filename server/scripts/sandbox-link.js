@@ -11,7 +11,12 @@ const base = process.env.SERVER_URL || `http://localhost:${config.port}`;
 
 const institutions = [
   { institution_id: 'ins_109508', name: 'First Platypus Bank', kind: 'bank', products: ['transactions'] },
-  { institution_id: 'ins_115616', name: 'Sandbox Brokerage (Vanguard)', kind: 'investments', products: ['investments'] },
+  {
+    institution_id: 'ins_115616',
+    name: 'Sandbox Brokerage (Vanguard)',
+    kind: 'investments',
+    products: ['investments'],
+  },
 ];
 
 for (const inst of institutions) {
@@ -19,7 +24,9 @@ for (const inst of institutions) {
     institution_id: inst.institution_id,
     initial_products: inst.products,
     // user_transactions_dynamic gives realistic, recurring sandbox spending.
-    ...(inst.kind === 'bank' ? { options: { override_username: 'user_transactions_dynamic', override_password: 'any' } } : {}),
+    ...(inst.kind === 'bank'
+      ? { options: { override_username: 'user_transactions_dynamic', override_password: 'any' } }
+      : {}),
   });
   const res = await fetch(`${base}/api/link/exchange`, {
     method: 'POST',

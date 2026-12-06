@@ -1,37 +1,56 @@
 import { useState } from 'react';
-import { api, fmt, fmt0, thisMonth, shiftMonth, dayLabel } from '../api.js';
-import { useApi, ErrorNote, MonthPicker, CategoryIcon } from '../components.jsx';
+import { api } from '../api.js';
+import { ErrorNote, MonthPicker, CategoryIcon } from '../components.jsx';
+import { thisMonth, shiftMonth, dayLabel, shortDate } from '../dates.js';
+import { fmt, fmt0 } from '../format.js';
+import { useApi } from '../hooks.js';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const STATUS = { paid: 'Paid', pending: 'Pending', upcoming: 'Due', late: 'Not seen yet', past: 'Was due' };
 const isDue = (x) => x.type !== 'fund' && (x.status === 'upcoming' || x.status === 'late');
 
 // "$1.5k" / "$400" so amounts fit in a calendar cell.
-const compact = (n) => (n >= 9950 ? `$${Math.round(n / 1000)}k` : n >= 1000 ? `$${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : `$${Math.round(n)}`);
-const shortDate = (d) => {
-  const [y, m, day] = d.split('-').map(Number);
-  return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-};
+const compact = (n) =>
+  n >= 9950
+    ? `$${Math.round(n / 1000)}k`
+    : n >= 1000
+      ? `$${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`
+      : `$${Math.round(n)}`;
 
 export default function BillCalendar({ params }) {
   const maxMonth = shiftMonth(thisMonth(), 3);
   const initial = params?.get('month');
-  const [month, setMonth] = useState(/^\d{4}-\d{2}$/.test(initial || '') && initial <= maxMonth ? initial : thisMonth());
+  const [month, setMonth] = useState(
+    /^\d{4}-\d{2}$/.test(initial || '') && initial <= maxMonth ? initial : thisMonth(),
+  );
   const { data: cal, error, reload } = useApi(() => api(`/bill-calendar?month=${month}`), [month]);
   const [picked, setPicked] = useState(null);
 
-  const changeMonth = (m) => { setMonth(m); setPicked(null); };
+  const changeMonth = (m) => {
+    setMonth(m);
+    setPicked(null);
+  };
 
-  if (error) return <><MonthPicker month={month} onChange={changeMonth} max={maxMonth} /><ErrorNote error={error} onRetry={reload} /></>;
+  if (error)
+    return (
+      <>
+        <MonthPicker month={month} onChange={changeMonth} max={maxMonth} />
+        <ErrorNote error={error} onRetry={reload} />
+      </>
+    );
   if (!cal || cal.month !== month) return <MonthPicker month={month} onChange={changeMonth} max={maxMonth} />;
 
   const inMonth = cal.today.slice(0, 7) === month;
-  const selected = cal.days.find((d) => d.date === picked)
-    ?? cal.days.find((d) => d.date === cal.today)
-    ?? cal.days.find((d) => d.items.length) ?? cal.days[0];
+  const selected =
+    cal.days.find((d) => d.date === picked) ??
+    cal.days.find((d) => d.date === cal.today) ??
+    cal.days.find((d) => d.items.length) ??
+    cal.days[0];
   const lead = new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1).getDay();
   const upcoming = cal.days.filter((d) => d.date >= cal.today && d.items.some(isDue));
-  const lowest = cal.days.filter((d) => d.low !== undefined).reduce((m, d) => (m === null || d.low < m.low ? d : m), null);
+  const lowest = cal.days
+    .filter((d) => d.low !== undefined)
+    .reduce((m, d) => (m === null || d.low < m.low ? d : m), null);
   const nothing = cal.days.every((d) => d.items.length === 0);
 
   return (
@@ -42,30 +61,71 @@ export default function BillCalendar({ params }) {
 
       <section className="card">
         <div className="stats three cal-stats">
-          <div><span className="label">Bills</span><strong>{fmt0(cal.totals.bills)}</strong></div>
-          {cal.projected
-            ? <div><span className="label">Still due</span><strong>{fmt0(cal.totals.bills_due)}</strong></div>
-            : <div><span className="label">Paid</span><strong>{fmt0(cal.totals.bills_paid)}</strong></div>}
-          {lowest
-            ? <div><span className="label">Lowest</span><strong className={lowest.below ? 'neg' : ''}>{fmt0(lowest.low)}</strong></div>
-            : <div><span className="label">Income</span><strong>{fmt0(cal.totals.income)}</strong></div>}
+          <div>
+            <span className="label">Bills</span>
+            <strong>{fmt0(cal.totals.bills)}</strong>
+          </div>
+          {cal.projected ? (
+            <div>
+              <span className="label">Still due</span>
+              <strong>{fmt0(cal.totals.bills_due)}</strong>
+            </div>
+          ) : (
+            <div>
+              <span className="label">Paid</span>
+              <strong>{fmt0(cal.totals.bills_paid)}</strong>
+            </div>
+          )}
+          {lowest ? (
+            <div>
+              <span className="label">Lowest</span>
+              <strong className={lowest.below ? 'neg' : ''}>{fmt0(lowest.low)}</strong>
+            </div>
+          ) : (
+            <div>
+              <span className="label">Income</span>
+              <strong>{fmt0(cal.totals.income)}</strong>
+            </div>
+          )}
         </div>
 
         <div className="cal" role="grid" aria-label="Bill calendar">
           <div className="cal-row cal-head" role="row">
-            {WEEKDAYS.map((w, i) => <span key={i} role="columnheader">{w}</span>)}
+            {WEEKDAYS.map((w, i) => (
+              <span key={i} role="columnheader">
+                {w}
+              </span>
+            ))}
           </div>
           <div className="cal-grid">
-            {Array.from({ length: lead }, (_, i) => <span key={`e${i}`} className="cal-cell empty" aria-hidden="true" />)}
-            {cal.days.map((d) => <DayCell key={d.date} day={d} today={cal.today} selected={d.date === selected.date} onPick={setPicked} />)}
+            {Array.from({ length: lead }, (_, i) => (
+              <span key={`e${i}`} className="cal-cell empty" aria-hidden="true" />
+            ))}
+            {cal.days.map((d) => (
+              <DayCell key={d.date} day={d} today={cal.today} selected={d.date === selected.date} onPick={setPicked} />
+            ))}
           </div>
         </div>
         <p className="cal-legend muted small">
-          <span><i className="dot bill" /> bill due</span>
-          <span><i className="dot paid" /> paid</span>
-          <span><i className="dot income" /> payday</span>
-          {cal.totals.funds_due > 0 && <span><i className="dot fund" /> fund due</span>}
-          {cal.projected && <span><i className="dot low" /> under {fmt0(cal.threshold)}</span>}
+          <span>
+            <i className="dot bill" /> bill due
+          </span>
+          <span>
+            <i className="dot paid" /> paid
+          </span>
+          <span>
+            <i className="dot income" /> payday
+          </span>
+          {cal.totals.funds_due > 0 && (
+            <span>
+              <i className="dot fund" /> fund due
+            </span>
+          )}
+          {cal.projected && (
+            <span>
+              <i className="dot low" /> under {fmt0(cal.threshold)}
+            </span>
+          )}
         </p>
       </section>
 
@@ -81,16 +141,23 @@ export default function BillCalendar({ params }) {
             {upcoming.map((d) => (
               <li key={d.date}>
                 <button className={d.below ? 'agenda-day low' : 'agenda-day'} onClick={() => setPicked(d.date)}>
-                  <span className="agenda-date"><strong>{Number(d.date.slice(8))}</strong><span>{dayLabel(d.date).slice(0, 3)}</span></span>
+                  <span className="agenda-date">
+                    <strong>{Number(d.date.slice(8))}</strong>
+                    <span>{dayLabel(d.date).slice(0, 3)}</span>
+                  </span>
                   <span className="agenda-items">
                     {d.items.filter(isDue).map((x) => (
                       <span key={x.key} className={x.type === 'income' ? 'agenda-item pos' : 'agenda-item'}>
                         <span>{x.name}</span>
-                        <span className="muted">{x.type === 'income' ? `+${fmt0(x.amount)}` : `${x.variable ? '~' : ''}${fmt0(x.amount)}`}</span>
+                        <span className="muted">
+                          {x.type === 'income' ? `+${fmt0(x.amount)}` : `${x.variable ? '~' : ''}${fmt0(x.amount)}`}
+                        </span>
                       </span>
                     ))}
                   </span>
-                  <strong className={d.balance < cal.threshold ? 'neg' : ''}>{d.balance !== undefined ? fmt0(d.balance) : ''}</strong>
+                  <strong className={d.balance < cal.threshold ? 'neg' : ''}>
+                    {d.balance !== undefined ? fmt0(d.balance) : ''}
+                  </strong>
                 </button>
               </li>
             ))}
@@ -99,12 +166,14 @@ export default function BillCalendar({ params }) {
       )}
 
       {nothing && (
-        <p className="muted small center">No bills found for this month yet. Bills show up here once they've repeated a few times.</p>
+        <p className="muted small center">
+          No bills found for this month yet. Bills show up here once they've repeated a few times.
+        </p>
       )}
       {cal.projected && cal.daily_spend > 0 && (
         <p className="muted small center">
-          Projected from {cal.accounts.join(' + ') || 'checking'} ({fmt0(cal.start_balance)} today), your bills and paychecks,
-          and about {fmt0(cal.daily_spend)} a day of everyday spending.
+          Projected from {cal.accounts.join(' + ') || 'checking'} ({fmt0(cal.start_balance)} today), your bills and
+          paychecks, and about {fmt0(cal.daily_spend)} a day of everyday spending.
         </p>
       )}
     </>
@@ -127,7 +196,9 @@ function DayCell({ day, today, selected, onPick }) {
     dayLabel(day.date),
     ...day.items.map((x) => `${x.name} ${fmt(x.amount)} ${STATUS[x.status].toLowerCase()}`),
     day.below ? 'balance low' : '',
-  ].filter(Boolean).join(', ');
+  ]
+    .filter(Boolean)
+    .join(', ');
   return (
     <button className={cls.join(' ')} onClick={() => onPick(day.date)} aria-label={label} aria-pressed={selected}>
       <span className="cal-num">{Number(day.date.slice(8))}</span>
@@ -152,17 +223,23 @@ function DayDetail({ day, today, threshold }) {
           <span className={day.below ? 'pill neg' : 'pill'}>Checking {fmt0(day.balance)}</span>
         )}
       </div>
-      {day.items.length === 0
-        ? <p className="muted small">{past ? 'No bills or paychecks this day.' : 'Nothing due this day.'}</p>
-        : (
-          <ul className="list">
-            {day.items.map((x) => (x.type === 'fund' ? (
+      {day.items.length === 0 ? (
+        <p className="muted small">{past ? 'No bills or paychecks this day.' : 'Nothing due this day.'}</p>
+      ) : (
+        <ul className="list">
+          {day.items.map((x) =>
+            x.type === 'fund' ? (
               <li key={`${x.key}-${x.status}`} className="txn">
-                <span className="cat-icon sm fund-icon" aria-hidden="true">{x.emoji}</span>
+                <span className="cat-icon sm fund-icon" aria-hidden="true">
+                  {x.emoji}
+                </span>
                 <div className="txn-main">
                   <span className="txn-name">{x.name}</span>
                   <span className="txn-meta muted">
-                    Sinking fund{x.saved != null ? ` · ${fmt0(x.saved)} saved${x.saved >= x.amount ? ' ✓' : `, ${fmt0(x.amount - x.saved)} to go`}` : ''}
+                    Sinking fund
+                    {x.saved != null
+                      ? ` · ${fmt0(x.saved)} saved${x.saved >= x.amount ? ' ✓' : `, ${fmt0(x.amount - x.saved)} to go`}`
+                      : ''}
                   </span>
                 </div>
                 <div className="cal-item-end">
@@ -175,18 +252,35 @@ function DayDetail({ day, today, threshold }) {
                 <CategoryIcon name={x.category} small />
                 <div className="txn-main">
                   <span className="txn-name">{x.name}</span>
-                  <span className="txn-meta muted">{x.cadence_label}{x.variable ? ', amount varies' : ''}</span>
+                  <span className="txn-meta muted">
+                    {x.cadence_label}
+                    {x.variable ? ', amount varies' : ''}
+                  </span>
                 </div>
                 <div className="cal-item-end">
-                  <span className={x.type === 'income' ? 'amount pos' : 'amount'}>{x.type === 'income' ? '+' : ''}{x.variable && x.status === 'upcoming' ? '~' : ''}{fmt(x.amount)}</span>
-                  <span className={`status ${x.status}`}>{x.type === 'income' && x.status === 'paid' ? 'Received' : x.type === 'income' && x.status === 'upcoming' ? 'Expected' : STATUS[x.status]}</span>
+                  <span className={x.type === 'income' ? 'amount pos' : 'amount'}>
+                    {x.type === 'income' ? '+' : ''}
+                    {x.variable && x.status === 'upcoming' ? '~' : ''}
+                    {fmt(x.amount)}
+                  </span>
+                  <span className={`status ${x.status}`}>
+                    {x.type === 'income' && x.status === 'paid'
+                      ? 'Received'
+                      : x.type === 'income' && x.status === 'upcoming'
+                        ? 'Expected'
+                        : STATUS[x.status]}
+                  </span>
                 </div>
               </li>
-            )))}
-          </ul>
-        )}
+            ),
+          )}
+        </ul>
+      )}
       {day.below && (
-        <p className="note warn">Checking is projected to be under {fmt0(threshold)} {day.low < day.balance ? 'before the paycheck lands' : 'by the end of'} this day.</p>
+        <p className="note warn">
+          Checking is projected to be under {fmt0(threshold)}{' '}
+          {day.low < day.balance ? 'before the paycheck lands' : 'by the end of'} this day.
+        </p>
       )}
     </section>
   );

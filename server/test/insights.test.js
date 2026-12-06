@@ -14,15 +14,20 @@ const TODAY = '2026-12-09'; // a Wednesday
 function setup() {
   const db = openDatabase(':memory:');
   db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name) VALUES ('i', 'x', 'Bank')").run();
-  db.prepare(`INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, balance_available)
+  db.prepare(
+    `INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, balance_available)
     VALUES ('chk', 'i', 'Checking', 'depository', 'checking', 2000, 2000),
            ('sav', 'i', 'Savings', 'depository', 'savings', 5000, 5000),
            ('cc', 'i', 'Card', 'credit', 'credit card', 300, NULL),
-           ('inv', 'i', 'Brokerage', 'investment', 'brokerage', 4000, NULL)`).run();
+           ('inv', 'i', 'Brokerage', 'investment', 'brokerage', 4000, NULL)`,
+  ).run();
   let n = 0;
   const add = (date, merchant, amount, primary, detailed = null) =>
-    db.prepare(`INSERT INTO transactions (transaction_id, account_id, date, name, merchant_name, amount,
-      plaid_category_primary, plaid_category_detailed) VALUES (?, 'chk', ?, ?, ?, ?, ?, ?)`)
+    db
+      .prepare(
+        `INSERT INTO transactions (transaction_id, account_id, date, name, merchant_name, amount,
+      plaid_category_primary, plaid_category_detailed) VALUES (?, 'chk', ?, ?, ?, ?, ?, ?)`,
+      )
       .run(`t${++n}`, date, merchant.toUpperCase(), merchant, amount, primary, detailed);
   return { db, add };
 }
@@ -81,7 +86,13 @@ test('finds subscriptions, bills and paychecks but not grocery runs', () => {
 
 test('a subscription that stopped is no longer listed', () => {
   const txns = ['2026-01-05', '2026-02-05', '2026-03-05', '2026-04-05'].map((date, i) => ({
-    transaction_id: `x${i}`, date, merchant_name: 'Hulu', name: 'HULU', amount: 7.99, category: 'Entertainment', category_kind: 'expense',
+    transaction_id: `x${i}`,
+    date,
+    merchant_name: 'Hulu',
+    name: 'HULU',
+    amount: 7.99,
+    category: 'Entertainment',
+    category_kind: 'expense',
   }));
   assert.equal(detectRecurring(txns, '2026-05-01').bills.length, 1);
   assert.equal(detectRecurring(txns, '2026-07-20').bills.length, 0);
@@ -115,8 +126,14 @@ test('alerts: near budget, large charge, no repeats, rent ignored', () => {
 
   const first = checkAlerts(ctx.db, TODAY);
   const kinds = first.map((a) => `${a.kind}:${a.title}`);
-  assert.ok(kinds.some((k) => k.startsWith('budget:Groceries is at')), kinds.join('\n'));
-  assert.ok(kinds.some((k) => k === 'large:Large charge: $450.00'), kinds.join('\n'));
+  assert.ok(
+    kinds.some((k) => k.startsWith('budget:Groceries is at')),
+    kinds.join('\n'),
+  );
+  assert.ok(
+    kinds.some((k) => k === 'large:Large charge: $450.00'),
+    kinds.join('\n'),
+  );
   assert.ok(!kinds.some((k) => k.includes('Housing')), 'rent alone should not alert');
   assert.ok(!kinds.some((k) => k.includes('$1,500')), 'rent is not a surprise large charge');
 
@@ -125,7 +142,10 @@ test('alerts: near budget, large charge, no repeats, rent ignored', () => {
   ctx.add('2026-12-09', 'Trader Joes', 60, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
   categorizeAll(ctx.db);
   const second = checkAlerts(ctx.db, TODAY);
-  assert.deepEqual(second.map((a) => a.title), ['Groceries is over budget']);
+  assert.deepEqual(
+    second.map((a) => a.title),
+    ['Groceries is over budget'],
+  );
 });
 
 test('weekly digest compares with a typical week and flags unusual charges', () => {
@@ -148,7 +168,12 @@ test('Sunday digest is sent once, only on Sunday evening', async () => {
   const ctx = setup();
   seed(ctx);
   const sent = [];
-  const notifier = { send: async (alerts) => { sent.push(...alerts); return { sent: alerts.length }; } };
+  const notifier = {
+    send: async (alerts) => {
+      sent.push(...alerts);
+      return { sent: alerts.length };
+    },
+  };
   const config = { timezone: 'America/Denver' };
   // Saturday evening, then Sunday morning: nothing.
   await scheduledTick({ db: ctx.db, config, notifier, now: () => new Date('2026-12-13T02:00:00Z') });
@@ -184,11 +209,17 @@ test('push: sends to every phone and forgets ones that unsubscribed', async () =
   const delivered = [];
   const webpush = {
     sendNotification: async (sub, payload) => {
-      if (sub.endpoint.endsWith('b')) { const e = new Error('gone'); e.statusCode = 410; throw e; }
+      if (sub.endpoint.endsWith('b')) {
+        const e = new Error('gone');
+        e.statusCode = 410;
+        throw e;
+      }
       delivered.push(JSON.parse(payload));
     },
   };
-  const result = await createNotifier(ctx.db, webpush).send([{ kind: 'large', title: 'Large charge', body: 'x', url: '#/activity' }]);
+  const result = await createNotifier(ctx.db, webpush).send([
+    { kind: 'large', title: 'Large charge', body: 'x', url: '#/activity' },
+  ]);
   assert.equal(result.sent, 1);
   assert.equal(delivered[0].title, 'Large charge');
   assert.equal(ctx.db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions').get().n, 1);

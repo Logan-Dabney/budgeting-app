@@ -1,19 +1,28 @@
 import { useEffect, useState } from 'react';
-import { api, fmt, fmt0 } from '../api.js';
-import { useApi, ErrorNote, LineChart, Sheet } from '../components.jsx';
+import { api } from '../api.js';
+import { ErrorNote, LineChart, Sheet } from '../components.jsx';
+import { fmt, fmt0, signedMoney } from '../format.js';
+import { shortDate } from '../dates.js';
+import { useApi } from '../hooks.js';
 
 // One color per asset class, used by the donut, the legend and the ticker bubbles.
 const CLASS_COLORS = {
-  stocks: '#6c4df6', etfs: '#ff7ab6', funds: '#3d9bff', bonds: '#f2b630',
-  crypto: '#ff8a3d', options: '#14b8a6', cash: '#b3acd9', other: '#8d86b5',
+  stocks: '#6c4df6',
+  etfs: '#ff7ab6',
+  funds: '#3d9bff',
+  bonds: '#f2b630',
+  crypto: '#ff8a3d',
+  options: '#14b8a6',
+  cash: '#b3acd9',
+  other: '#8d86b5',
 };
-const RANGES = [{ id: 90, label: '3M' }, { id: 180, label: '6M' }, { id: 365, label: '1Y' }, { id: 3650, label: 'All' }];
+const RANGES = [
+  { id: 90, label: '3M' },
+  { id: 180, label: '6M' },
+  { id: 365, label: '1Y' },
+  { id: 3650, label: 'All' },
+];
 
-const shortDate = (d) => {
-  const [y, m, day] = d.split('-').map(Number);
-  return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-};
-const signed = (n, f = fmt) => `${n >= 0 ? '+' : '−'}${f(Math.abs(n))}`;
 const signedPct = (n) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(1)}%`;
 const shares = (q) => (q == null ? '' : Number(q.toFixed(q < 1 ? 6 : 4)).toString());
 
@@ -26,10 +35,16 @@ export default function Investments({ navigate }) {
   if (data.accounts.length === 0) {
     return (
       <section className="card invest-empty">
-        <span className="invest-empty-icon" aria-hidden="true">📈</span>
+        <span className="invest-empty-icon" aria-hidden="true">
+          📈
+        </span>
         <h2>No investments yet</h2>
-        <p className="muted">Link Robinhood (or any brokerage) to see your holdings, gains, allocation and dividends here.</p>
-        <button className="primary" onClick={() => navigate('accounts')}>Link a brokerage</button>
+        <p className="muted">
+          Link Robinhood (or any brokerage) to see your holdings, gains, allocation and dividends here.
+        </p>
+        <button className="primary" onClick={() => navigate('accounts')}>
+          Link a brokerage
+        </button>
       </section>
     );
   }
@@ -41,14 +56,24 @@ export default function Investments({ navigate }) {
         <strong>{fmt(data.total)}</strong>
         <div className="hero-pills">
           {data.has_cost_basis && (
-            <span className="hero-pill">{data.gain >= 0 ? '▲' : '▼'} {signed(data.gain, fmt0)}<b>{signedPct(data.gain_pct)}</b></span>
+            <span className="hero-pill">
+              {data.gain >= 0 ? '▲' : '▼'} {signedMoney(data.gain, fmt0)}
+              <b>{signedPct(data.gain_pct)}</b>
+            </span>
           )}
-          {data.income.dividends_ytd > 0 && <span className="hero-pill">Dividends this year<b>{fmt(data.income.dividends_ytd)}</b></span>}
+          {data.income.dividends_ytd > 0 && (
+            <span className="hero-pill">
+              Dividends this year<b>{fmt(data.income.dividends_ytd)}</b>
+            </span>
+          )}
         </div>
       </section>
 
       <HistoryCard />
-      <AllocationCard allocation={data.allocation} count={data.holdings.filter((h) => h.asset_class !== 'cash').length} />
+      <AllocationCard
+        allocation={data.allocation}
+        count={data.holdings.filter((h) => h.asset_class !== 'cash').length}
+      />
       <HoldingsCard holdings={data.holdings} total={data.total} onSelect={setSelected} />
       <IncomeCard income={data.income} activity={data.activity} />
       {data.accounts.length > 1 && <AccountsCard accounts={data.accounts} />}
@@ -74,16 +99,26 @@ function HistoryCard() {
         <h2>Over time</h2>
         <div className="segmented" role="group" aria-label="Time range">
           {RANGES.map((r) => (
-            <button key={r.id} className={days === r.id ? 'on' : ''} onClick={() => setDays(r.id)} aria-pressed={days === r.id}>{r.label}</button>
+            <button
+              key={r.id}
+              className={days === r.id ? 'on' : ''}
+              onClick={() => setDays(r.id)}
+              aria-pressed={days === r.id}
+            >
+              {r.label}
+            </button>
           ))}
         </div>
       </div>
-      {points.length > 1
-        ? <LineChart points={points} format={fmt0} label="Investments over time" />
-        : <p className="muted small">The chart fills in day by day after your brokerage syncs.</p>}
+      {points.length > 1 ? (
+        <LineChart points={points} format={fmt0} label="Investments over time" />
+      ) : (
+        <p className="muted small">The chart fills in day by day after your brokerage syncs.</p>
+      )}
       {data.since && (
         <p className={data.change >= 0 ? 'pos small' : 'neg small'}>
-          {signed(data.change, fmt0)} since {shortDate(data.since)} <span className="muted">(includes money you added)</span>
+          {signedMoney(data.change, fmt0)} since {shortDate(data.since)}{' '}
+          <span className="muted">(includes money you added)</span>
         </p>
       )}
     </section>
@@ -92,9 +127,14 @@ function HistoryCard() {
 
 // A donut, one arc per asset class, that sweeps in like the budget ring.
 function Donut({ allocation, children }) {
-  const r = 46, c = 2 * Math.PI * r, gap = allocation.length > 1 ? 3 : 0;
+  const r = 46,
+    c = 2 * Math.PI * r,
+    gap = allocation.length > 1 ? 3 : 0;
   const [drawn, setDrawn] = useState(0);
-  useEffect(() => { const id = requestAnimationFrame(() => setDrawn(1)); return () => cancelAnimationFrame(id); }, []);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setDrawn(1));
+    return () => cancelAnimationFrame(id);
+  }, []);
   let offset = 0;
   return (
     <div className="donut" role="img" aria-label={allocation.map((a) => `${a.label} ${Math.round(a.pct)}%`).join(', ')}>
@@ -103,14 +143,23 @@ function Donut({ allocation, children }) {
         {allocation.map((a) => {
           const len = Math.max(0, (Math.max(a.pct, 0) / 100) * c - gap);
           const arc = (
-            <circle key={a.id} cx="56" cy="56" r={r} stroke={CLASS_COLORS[a.id]}
-              strokeDasharray={`${len * drawn} ${c}`} strokeDashoffset={-offset * drawn} />
+            <circle
+              key={a.id}
+              cx="56"
+              cy="56"
+              r={r}
+              stroke={CLASS_COLORS[a.id]}
+              strokeDasharray={`${len * drawn} ${c}`}
+              strokeDashoffset={-offset * drawn}
+            />
           );
           offset += (Math.max(a.pct, 0) / 100) * c;
           return arc;
         })}
       </svg>
-      <div className="ring-label" aria-hidden="true">{children}</div>
+      <div className="ring-label" aria-hidden="true">
+        {children}
+      </div>
     </div>
   );
 }
@@ -121,7 +170,12 @@ function AllocationCard({ allocation, count }) {
     <section className="card">
       <h2>What you own</h2>
       <div className="alloc">
-        <Donut allocation={allocation}><div><b>{count}</b><span>{count === 1 ? 'holding' : 'holdings'}</span></div></Donut>
+        <Donut allocation={allocation}>
+          <div>
+            <b>{count}</b>
+            <span>{count === 1 ? 'holding' : 'holdings'}</span>
+          </div>
+        </Donut>
         <ul className="list legend">
           {allocation.map((a) => (
             <li key={a.id}>
@@ -138,7 +192,10 @@ function AllocationCard({ allocation, count }) {
 }
 
 function TickerBubble({ holding }) {
-  const text = holding.asset_class === 'cash' ? '$' : (holding.ticker || holding.name || '?').replace(/[^A-Za-z0-9]/g, '').slice(0, 4);
+  const text =
+    holding.asset_class === 'cash'
+      ? '$'
+      : (holding.ticker || holding.name || '?').replace(/[^A-Za-z0-9]/g, '').slice(0, 4);
   return (
     <span className="ticker" style={{ '--tint': CLASS_COLORS[holding.asset_class] }} aria-hidden="true">
       <span className={text.length > 3 ? 'tiny' : ''}>{text}</span>
@@ -149,15 +206,27 @@ function TickerBubble({ holding }) {
 function HoldingsCard({ holdings, onSelect }) {
   const [sort, setSort] = useState('value');
   if (!holdings.length) return null;
-  const sorted = sort === 'value' ? holdings
-    : [...holdings].sort((a, b) => (b.gain_pct ?? -Infinity) - (a.gain_pct ?? -Infinity));
+  const sorted =
+    sort === 'value' ? holdings : [...holdings].sort((a, b) => (b.gain_pct ?? -Infinity) - (a.gain_pct ?? -Infinity));
   return (
     <section className="card">
       <div className="row-head">
         <h2>Holdings</h2>
         <div className="segmented" role="group" aria-label="Sort holdings">
-          <button className={sort === 'value' ? 'on' : ''} onClick={() => setSort('value')} aria-pressed={sort === 'value'}>Value</button>
-          <button className={sort === 'gain' ? 'on' : ''} onClick={() => setSort('gain')} aria-pressed={sort === 'gain'}>Gain</button>
+          <button
+            className={sort === 'value' ? 'on' : ''}
+            onClick={() => setSort('value')}
+            aria-pressed={sort === 'value'}
+          >
+            Value
+          </button>
+          <button
+            className={sort === 'gain' ? 'on' : ''}
+            onClick={() => setSort('gain')}
+            aria-pressed={sort === 'gain'}
+          >
+            Gain
+          </button>
         </div>
       </div>
       <ul className="list">
@@ -166,11 +235,18 @@ function HoldingsCard({ holdings, onSelect }) {
             <button className="holding as-button" onClick={() => onSelect(h)}>
               <TickerBubble holding={h} />
               <div className="holding-text">
-                <span>{h.asset_class === 'cash' ? 'Uninvested cash' : (h.ticker || h.name)}</span>
+                <span>{h.asset_class === 'cash' ? 'Uninvested cash' : h.ticker || h.name}</span>
                 <span className="muted small">
                   {h.asset_class === 'cash' ? h.account_name : `${shares(h.quantity)} sh · ${fmt(h.price)}`}
                 </span>
-                <span className="weight" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.max(h.weight_pct, 0))}%`, background: CLASS_COLORS[h.asset_class] }} /></span>
+                <span className="weight" aria-hidden="true">
+                  <span
+                    style={{
+                      width: `${Math.min(100, Math.max(h.weight_pct, 0))}%`,
+                      background: CLASS_COLORS[h.asset_class],
+                    }}
+                  />
+                </span>
               </div>
               <div className="holding-amt">
                 <strong>{fmt(h.value)}</strong>
@@ -189,34 +265,81 @@ function HoldingsCard({ holdings, onSelect }) {
 function HoldingSheet({ holding: h, onClose }) {
   const cash = h.asset_class === 'cash';
   return (
-    <Sheet title={cash ? 'Uninvested cash' : (h.ticker || h.name)} onClose={onClose}>
+    <Sheet title={cash ? 'Uninvested cash' : h.ticker || h.name} onClose={onClose}>
       {!cash && h.ticker && h.name && <p className="muted">{h.name}</p>}
       <dl className="facts">
-        <div><dt>Value</dt><dd>{fmt(h.value)}</dd></div>
-        {!cash && <div><dt>Shares</dt><dd>{shares(h.quantity)}</dd></div>}
-        {!cash && <div><dt>Price</dt><dd>{fmt(h.price)}</dd></div>}
-        {h.avg_cost != null && <div><dt>Average cost</dt><dd>{fmt(h.avg_cost)}</dd></div>}
-        {h.cost_basis != null && !cash && <div><dt>You paid</dt><dd>{fmt(h.cost_basis)}</dd></div>}
-        {h.gain != null && (
-          <div><dt>Gain</dt><dd className={h.gain >= 0 ? 'pos' : 'neg'}>{signed(h.gain)} ({signedPct(h.gain_pct)})</dd></div>
+        <div>
+          <dt>Value</dt>
+          <dd>{fmt(h.value)}</dd>
+        </div>
+        {!cash && (
+          <div>
+            <dt>Shares</dt>
+            <dd>{shares(h.quantity)}</dd>
+          </div>
         )}
-        <div><dt>Share of portfolio</dt><dd>{h.weight_pct.toFixed(1)}%</dd></div>
-        <div><dt>Account</dt><dd>{h.account_name}</dd></div>
+        {!cash && (
+          <div>
+            <dt>Price</dt>
+            <dd>{fmt(h.price)}</dd>
+          </div>
+        )}
+        {h.avg_cost != null && (
+          <div>
+            <dt>Average cost</dt>
+            <dd>{fmt(h.avg_cost)}</dd>
+          </div>
+        )}
+        {h.cost_basis != null && !cash && (
+          <div>
+            <dt>You paid</dt>
+            <dd>{fmt(h.cost_basis)}</dd>
+          </div>
+        )}
+        {h.gain != null && (
+          <div>
+            <dt>Gain</dt>
+            <dd className={h.gain >= 0 ? 'pos' : 'neg'}>
+              {signedMoney(h.gain)} ({signedPct(h.gain_pct)})
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt>Share of portfolio</dt>
+          <dd>{h.weight_pct.toFixed(1)}%</dd>
+        </div>
+        <div>
+          <dt>Account</dt>
+          <dd>{h.account_name}</dd>
+        </div>
       </dl>
-      {!cash && h.gain == null && <p className="muted small">Your brokerage didn’t share what you paid for this one, so there’s no gain to show.</p>}
+      {!cash && h.gain == null && (
+        <p className="muted small">
+          Your brokerage didn’t share what you paid for this one, so there’s no gain to show.
+        </p>
+      )}
     </Sheet>
   );
 }
 
 const ACTIVITY_LABEL = {
-  dividend: 'Dividend', 'qualified dividend': 'Dividend', 'non-qualified dividend': 'Dividend', interest: 'Interest',
-  deposit: 'Deposit', contribution: 'Deposit', withdrawal: 'Withdrawal', distribution: 'Withdrawal',
-  buy: 'Bought', sell: 'Sold', fee: 'Fee',
+  dividend: 'Dividend',
+  'qualified dividend': 'Dividend',
+  'non-qualified dividend': 'Dividend',
+  interest: 'Interest',
+  deposit: 'Deposit',
+  contribution: 'Deposit',
+  withdrawal: 'Withdrawal',
+  distribution: 'Withdrawal',
+  buy: 'Bought',
+  sell: 'Sold',
+  fee: 'Fee',
 };
 
 function activityText(t) {
   const label = ACTIVITY_LABEL[t.subtype] ?? ACTIVITY_LABEL[t.type] ?? t.name;
-  if ((t.type === 'buy' || t.type === 'sell') && t.ticker) return `${label} ${shares(Math.abs(t.quantity))} ${t.ticker}`;
+  if ((t.type === 'buy' || t.type === 'sell') && t.ticker)
+    return `${label} ${shares(Math.abs(t.quantity))} ${t.ticker}`;
   if (label === 'Dividend' && t.ticker) return `${t.ticker} dividend`;
   return label;
 }
@@ -230,9 +353,18 @@ function IncomeCard({ income, activity }) {
       <h2>Dividends and deposits</h2>
       <p className="muted small">Dividends this year and over the last 12 months, and what you put in.</p>
       <div className="stats three">
-        <div><span className="label">This year</span><strong className="pos">{fmt0(income.dividends_ytd)}</strong></div>
-        <div><span className="label">Last 12 mo</span><strong className="pos">{fmt0(income.dividends_12m)}</strong></div>
-        <div><span className="label">You added</span><strong>{fmt0(income.deposits_12m - income.withdrawals_12m)}</strong></div>
+        <div>
+          <span className="label">This year</span>
+          <strong className="pos">{fmt0(income.dividends_ytd)}</strong>
+        </div>
+        <div>
+          <span className="label">Last 12 mo</span>
+          <strong className="pos">{fmt0(income.dividends_12m)}</strong>
+        </div>
+        <div>
+          <span className="label">You added</span>
+          <strong>{fmt0(income.deposits_12m - income.withdrawals_12m)}</strong>
+        </div>
       </div>
       {activity.length > 0 && (
         <>
@@ -245,15 +377,19 @@ function IncomeCard({ income, activity }) {
                 <li key={t.id} className="acct activity-row">
                   <div>
                     <span>{activityText(t)}</span>
-                    <span className="muted small">{shortDate(t.date)} · {t.account_name}</span>
+                    <span className="muted small">
+                      {shortDate(t.date)} · {t.account_name}
+                    </span>
                   </div>
-                  <strong className={isIncome && cashIn > 0 ? 'amount pos' : ''}>{signed(cashIn)}</strong>
+                  <strong className={isIncome && cashIn > 0 ? 'amount pos' : ''}>{signedMoney(cashIn)}</strong>
                 </li>
               );
             })}
           </ul>
           {activity.length > 6 && (
-            <button className="link" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${activity.length}`}</button>
+            <button className="link" onClick={() => setAll(!all)}>
+              {all ? 'Show less' : `Show all ${activity.length}`}
+            </button>
           )}
         </>
       )}
@@ -274,7 +410,9 @@ function AccountsCard({ accounts }) {
             </div>
             <div className="holding-amt">
               <strong>{fmt(a.value)}</strong>
-              {a.gain != null && <span className={a.gain >= 0 ? 'gain pos' : 'gain neg'}>{signed(a.gain, fmt0)}</span>}
+              {a.gain != null && (
+                <span className={a.gain >= 0 ? 'gain pos' : 'gain neg'}>{signedMoney(a.gain, fmt0)}</span>
+              )}
             </div>
           </li>
         ))}

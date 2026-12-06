@@ -8,7 +8,11 @@ const QUALITY = 0.72;
 async function decode(file) {
   // Safari decodes iPhone HEIC photos too, and applies the photo's rotation.
   if ('createImageBitmap' in window) {
-    try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { /* fall back */ }
+    try {
+      return await createImageBitmap(file, { imageOrientation: 'from-image' });
+    } catch {
+      /* fall back */
+    }
   }
   const url = URL.createObjectURL(file);
   try {
@@ -24,8 +28,13 @@ async function decode(file) {
 // Shrink a photo from the camera or library to a JPEG before it's uploaded.
 export async function shrinkPhoto(file) {
   let image;
-  try { image = await decode(file); } catch { throw new Error("Couldn't open that photo. Try another one."); }
-  const w = image.width, h = image.height;
+  try {
+    image = await decode(file);
+  } catch {
+    throw new Error("Couldn't open that photo. Try another one.");
+  }
+  const w = image.width,
+    h = image.height;
   const scale = Math.min(1, MAX_SIDE / Math.max(w, h));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * scale);
@@ -56,7 +65,9 @@ async function request(path, init = {}) {
 export async function uploadReceipt(transactionId, file) {
   const blob = await shrinkPhoto(file);
   const res = await request(`/transactions/${encodeURIComponent(transactionId)}/receipts`, {
-    method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob,
+    method: 'POST',
+    headers: { 'Content-Type': 'image/jpeg' },
+    body: blob,
   });
   return res.json();
 }

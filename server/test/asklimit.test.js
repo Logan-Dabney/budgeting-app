@@ -30,26 +30,47 @@ test('Ask limits come from the environment', () => {
   assert.equal(askLimit('5', 20, 'X'), 5);
   assert.throws(() => askLimit('-1', 20, 'X'), /X must be/);
   assert.throws(() => askLimit('lots', 20, 'X'), /X must be/);
-  const env = { PLAID_CLIENT_ID: 'a', PLAID_SECRET: 'b', ENCRYPTION_KEY: randomBytes(32).toString('base64'), APP_PASSCODE: 'a-long-passcode' };
+  const env = {
+    PLAID_CLIENT_ID: 'a',
+    PLAID_SECRET: 'b',
+    ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+    APP_PASSCODE: 'a-long-passcode',
+  };
   assert.deepEqual(loadConfig(env).askLimits, { perHour: 20, perDay: 100 });
-  assert.deepEqual(loadConfig({ ...env, ASK_LIMIT_PER_HOUR: '3', ASK_LIMIT_PER_DAY: '0' }).askLimits, { perHour: 3, perDay: 0 });
+  assert.deepEqual(loadConfig({ ...env, ASK_LIMIT_PER_HOUR: '3', ASK_LIMIT_PER_DAY: '0' }).askLimits, {
+    perHour: 3,
+    perDay: 0,
+  });
 });
 
 test('POST /api/ask returns 429 once the limit is reached', async (t) => {
   const passcode = 'test-passcode-123';
   let asked = 0;
-  const ask = async () => { asked++; return { answer: 'ok', tools_used: [] }; };
+  const ask = async () => {
+    asked++;
+    return { answer: 'ok', tools_used: [] };
+  };
   const app = createApp({
-    db: openDatabase(':memory:'), plaid: {}, ask,
-    config: { appPasscode: passcode, encryptionKey: randomBytes(32), plaidEnv: 'sandbox', askLimits: { perHour: 2, perDay: 10 } },
+    db: openDatabase(':memory:'),
+    plaid: {},
+    ask,
+    config: {
+      appPasscode: passcode,
+      encryptionKey: randomBytes(32),
+      plaidEnv: 'sandbox',
+      askLimits: { perHour: 2, perDay: 10 },
+    },
   });
-  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
   t.after(() => server.close());
-  const post = () => fetch(`http://127.0.0.1:${server.address().port}/api/ask`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${passcode}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question: 'How much on food?' }),
-  });
+  const post = () =>
+    fetch(`http://127.0.0.1:${server.address().port}/api/ask`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${passcode}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'How much on food?' }),
+    });
   assert.equal((await post()).status, 200);
   assert.equal((await post()).status, 200);
   const third = await post();
