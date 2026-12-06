@@ -148,7 +148,8 @@ export function homeData(db: DatabaseSync) {
     rentcast: {
       used: usedIn,
       take(month, limit) {
-        if (Math.max(0, limit - usedIn(month)) <= 0) return false;
+        // Written so a limit that isn't a number refuses instead of allowing every request.
+        if (!(usedIn(month) < limit)) return false;
         count.run(month);
         return true;
       },
