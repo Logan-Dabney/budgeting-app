@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../src/db/index.ts';
 import { createApp } from '../src/app.js';
-import { encrypt } from '../src/crypto.js';
+import { encrypt } from '../src/utils/crypto.ts';
 import { syncItem } from '../src/sync.js';
 import { debtPlan } from '../src/debt.js';
 import { currentNetWorth } from '../src/networth.js';

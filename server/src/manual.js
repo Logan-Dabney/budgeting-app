@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { setManualMortgageAnchor, setManualMortgageOptions, updateManualMortgages } from './mortgage.js';
 import { saveHomeDetails, PROPERTY_TYPES } from './homevalue.js';
-import { HttpError } from './errors.js';
+import { HttpError } from './utils/http-errors.ts';
 import { dataFor } from './db/index.ts';
 
 export const MANUAL_ITEM_ID = 'manual';

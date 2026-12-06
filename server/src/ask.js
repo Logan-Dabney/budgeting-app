@@ -8,8 +8,8 @@ import { loadRecurring } from './recurring.js';
 import { cashForecast } from './forecast.js';
 import { spendingTrends } from './trends.js';
 import { debtPlan } from './debt.js';
-import { monthBounds } from './dates.js';
-import { round2 } from './money.js';
+import { monthBounds } from './utils/dates.ts';
+import { round2 } from './utils/money.ts';
 import { dataFor } from './db/index.ts';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';

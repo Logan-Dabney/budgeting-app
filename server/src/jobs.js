@@ -1,5 +1,5 @@
 // Work that runs after each sync and on a timer.
-import { localParts } from './dates.js';
+import { localParts } from './utils/dates.ts';
 import { loadRecurring } from './recurring.js';
 import { checkAlerts, createDigestAlert, addAlerts } from './alerts.js';
 import { recordNetWorth } from './networth.js';

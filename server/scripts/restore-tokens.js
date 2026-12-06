@@ -3,10 +3,10 @@
 // Each token is checked with Plaid, which says which saved connection it belongs to.
 // Usage: node scripts/restore-tokens.js access-production-xxxx [access-production-yyyy ...]
 // In Docker:  docker compose run --rm --no-deps budget node scripts/restore-tokens.js access-...
-import { loadConfig } from '../src/config.js';
+import { loadConfig } from '../src/config/config.ts';
 import { openDatabase } from '../src/db/index.ts';
 import { createPlaidClient, describePlaidError } from '../src/plaid.js';
-import { encrypt } from '../src/crypto.js';
+import { encrypt } from '../src/utils/crypto.ts';
 
 const tokens = process.argv.slice(2);
 if (!tokens.length) {

@@ -1,6 +1,6 @@
 // A cap on how many Ask questions can be sent, since each one can make up to
 // nine paid model calls. Counted in memory, so a restart starts afresh.
-import { DEFAULT_ASK_LIMITS } from './constants.js';
+import { DEFAULT_ASK_LIMITS } from './config/constants.ts';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;

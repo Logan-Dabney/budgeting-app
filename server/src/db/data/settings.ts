@@ -3,7 +3,7 @@
 // setting that belongs to another (the budget part can't touch the VAPID
 // keys, say). Values go in and come out as JSON text; the owner parses them.
 import type { DatabaseSync } from 'node:sqlite';
-import { SETTING_DEFAULTS } from '../../constants.js';
+import { SETTING_DEFAULTS } from '../../config/constants.ts';
 
 export type BudgetSettingKey = keyof typeof SETTING_DEFAULTS;
 export type TaxSettingKey = 'tax_filing_status' | `tax_entered_${number}`;

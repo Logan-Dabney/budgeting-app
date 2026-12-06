@@ -18,7 +18,7 @@ import {
   backupAlerts,
   setupProblem,
 } from '../src/backup.js';
-import { backupConfig } from '../src/limits.ts';
+import { backupConfig } from '../src/config/limits.ts';
 
 const PASS = 'correct horse battery';
 const tz = 'America/Denver';

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase, transaction } from '../src/db/index.ts';
 import { syncItem, syncAll } from '../src/sync.js';
-import { encrypt } from '../src/crypto.js';
+import { encrypt } from '../src/utils/crypto.ts';
 
 test('transactions nest: an inner failure rolls back only its own part', () => {
   const db = openDatabase(':memory:');

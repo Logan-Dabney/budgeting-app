@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../src/db/index.ts';
 import { createApp } from '../src/app.js';
-import { encrypt, decrypt } from '../src/crypto.js';
+import { encrypt, decrypt } from '../src/utils/crypto.ts';
 import { wrapPlaidClient } from '../src/plaid.js';
 
 const config = {

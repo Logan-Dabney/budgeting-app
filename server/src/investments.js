@@ -1,8 +1,8 @@
 // The investment view: what you hold across brokerages (Robinhood etc.),
 // what it cost, how it's split up, and dividends and deposits over time.
-import { addDays } from './dates.js';
+import { addDays } from './utils/dates.ts';
 import { netWorthHistory } from './networth.js';
-import { round2 } from './money.js';
+import { round2 } from './utils/money.ts';
 import { dataFor } from './db/index.ts';
 
 const pct = (part, whole) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
