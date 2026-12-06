@@ -13,8 +13,8 @@ import { dataFor } from '../../db/index.ts';
 import { DEFAULT_RENTCAST_MONTHLY_LIMIT } from '../../config/constants.ts';
 import { monthlyLimit } from '../../config/limits.ts';
 import type { HomeDetailFields } from '../../db/data/home.ts';
+import type { RentCastClient } from '../../types/clients.ts';
 
-export const RENTCAST_VALUE_URL = 'https://api.rentcast.io/v1/avm/value';
 export const REFRESH_DAYS = 30;
 // RentCast requests this month against a hard cap that counts every try
 // (good or failed), kept in the database so a restart doesn't reset it. The
@@ -36,81 +36,6 @@ function takeRequest(db, today, limit) {
 export const PROPERTY_TYPES = ['Single Family', 'Condo', 'Townhouse', 'Manufactured', 'Multi-Family'];
 
 const round0 = (n) => Math.round(n);
-
-export class HomeValueError extends Error {
-  status: number;
-
-  constructor(message, status) {
-    super(message);
-    this.status = status;
-  }
-}
-
-// One value estimate from RentCast. Returns { value, low, high }.
-// Beds, baths and square footage are optional. When given, RentCast uses
-// them instead of its own public records, which can be out of date (an
-// addition or finished basement it doesn't know about).
-export async function fetchRentcastValue({
-  apiKey,
-  address,
-  propertyType,
-  bedrooms,
-  bathrooms,
-  squareFootage,
-  fetchImpl = fetch,
-}) {
-  const params = new URLSearchParams({ address });
-  if (propertyType) params.set('propertyType', propertyType);
-  if (bedrooms != null) params.set('bedrooms', String(bedrooms));
-  if (bathrooms != null) params.set('bathrooms', String(bathrooms));
-  if (squareFootage != null) params.set('squareFootage', String(squareFootage));
-  let res;
-  try {
-    res = await fetchImpl(`${RENTCAST_VALUE_URL}?${params}`, {
-      headers: { 'X-Api-Key': apiKey, Accept: 'application/json' },
-      signal: AbortSignal.timeout(20_000),
-    });
-  } catch (err) {
-    throw new HomeValueError(`Couldn't reach RentCast: ${err.message}`, 502);
-  }
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const why = {
-      400: "RentCast couldn't find that address. Check the street, city, state and ZIP.",
-      401: 'RentCast rejected the API key. Check RENTCAST_API_KEY in the server .env.',
-      403: 'RentCast says the API key has no active plan. Pick the free Developer plan in your RentCast dashboard.',
-      404: 'RentCast has no estimate for that address (not enough nearby sales).',
-      429: 'RentCast is rate limiting. It will try again tomorrow.',
-    }[res.status];
-    throw new HomeValueError(why || body.message || `RentCast error ${res.status}`, res.status);
-  }
-  if (!Number.isFinite(body.price) || body.price <= 0)
-    throw new HomeValueError('RentCast returned no value for that address', 404);
-  return {
-    value: round0(body.price),
-    low: Number.isFinite(body.priceRangeLow) ? round0(body.priceRangeLow) : null,
-    high: Number.isFinite(body.priceRangeHigh) ? round0(body.priceRangeHigh) : null,
-    // What RentCast used for the home, to spot records that are off.
-    facts: subjectFacts(body.subjectProperty),
-    comparables: Array.isArray(body.comparables) ? body.comparables.length : null,
-  };
-}
-
-function subjectFacts(p) {
-  if (!p || typeof p !== 'object') return null;
-  const pick = (v) => (Number.isFinite(v) ? v : null);
-  const facts = {
-    bedrooms: pick(p.bedrooms),
-    bathrooms: pick(p.bathrooms),
-    square_footage: pick(p.squareFootage),
-    lot_size: pick(p.lotSize),
-    year_built: pick(p.yearBuilt),
-    property_type: typeof p.propertyType === 'string' ? p.propertyType : null,
-    last_sale_price: pick(p.lastSalePrice),
-    last_sale_date: typeof p.lastSaleDate === 'string' ? p.lastSaleDate.slice(0, 10) : null,
-  };
-  return Object.values(facts).some((v) => v != null) ? facts : null;
-}
 
 export function getHomeDetails(db, accountId) {
   return dataFor(db).home.details.get(accountId) ?? null;
@@ -158,26 +83,25 @@ function dueHomes(db, today, { accountId, force }) {
   });
 }
 
-// Ask RentCast for every home that's due, within the monthly cap. Returns what happened to each.
+// Ask RentCast for every home that's due, within the monthly cap. Returns what
+// happened to each. Without a RentCast client (no API key) nothing is asked.
 export async function refreshHomeValues(
   db,
   {
-    apiKey,
+    rentcast,
     today,
     accountId,
     force = false,
-    fetchImpl,
     limit,
   }: {
-    apiKey?: string;
+    rentcast?: RentCastClient | null;
     today?: string;
     accountId?: string;
     force?: boolean;
-    fetchImpl?: typeof fetch;
     limit?: number;
   } = {},
 ) {
-  if (!apiKey) return [];
+  if (!rentcast) return [];
   const results = [];
   const { refresh } = dataFor(db).home;
   const { estimates } = dataFor(db).accounts;
@@ -194,11 +118,8 @@ export async function refreshHomeValues(
       continue;
     }
     try {
-      const est = await fetchRentcastValue({
-        apiKey,
-        address: home.address,
+      const est = await rentcast.estimateValue(home.address, {
         propertyType: home.property_type,
-        fetchImpl,
         bedrooms: home.bedrooms,
         bathrooms: home.bathrooms,
         squareFootage: home.square_footage,

@@ -23,13 +23,13 @@ import settingsRoutes from './api/settings.ts';
 export function createApp({
   db,
   plaid,
+  rentcast = null,
   config,
   notifier = null,
   pushPublicKey = null,
   ask = null,
   now = () => new Date(),
   guardOptions = {},
-  fetchImpl = undefined,
 }) {
   const timezone = config.timezone || 'America/Denver';
   const today = () => localToday(timezone, now());
@@ -92,12 +92,12 @@ export function createApp({
   const ctx = {
     db,
     plaid,
+    rentcast,
     config,
     notifier,
     pushPublicKey,
     ask,
     now,
-    fetchImpl,
     timezone,
     today,
     runAfterSync,
