@@ -35,17 +35,19 @@ export function currentNetWorth(db) {
 export function recordNetWorth(db, date) {
   if (dataFor(db).accounts.read.count() === 0) return null;
   const { home_value: _h, home_equity: _e, ...nw } = currentNetWorth(db);
-  db.prepare(
-    `INSERT INTO net_worth_snapshots (date, cash, investments, other_assets, liabilities, net_worth)
-    VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT(date) DO UPDATE SET cash = excluded.cash, investments = excluded.investments,
-      other_assets = excluded.other_assets, liabilities = excluded.liabilities, net_worth = excluded.net_worth`,
-  ).run(date, nw.cash, nw.investments, nw.other_assets, nw.liabilities, nw.net_worth);
+  dataFor(db).history.netWorth.record({
+    date,
+    cash: nw.cash,
+    investments: nw.investments,
+    other_assets: nw.other_assets,
+    liabilities: nw.liabilities,
+    net_worth: nw.net_worth,
+  });
   return { date, ...nw };
 }
 
 export function netWorthHistory(db, fromDate) {
-  const points = db.prepare('SELECT * FROM net_worth_snapshots WHERE date >= ? ORDER BY date').all(fromDate);
+  const points = dataFor(db).history.netWorth.since(fromDate);
   const current = currentNetWorth(db);
   const first = points[0];
   return {

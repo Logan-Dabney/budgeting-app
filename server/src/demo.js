@@ -12,9 +12,10 @@ import { round2 } from './money.js';
 export const DEMO_PREFIX = 'demo-';
 
 export function clearDemo(db) {
-  dataFor(db).accounts.demo.clear();
-  db.prepare('DELETE FROM net_worth_snapshots').run();
-  db.prepare('DELETE FROM alerts').run();
+  const { accounts, history, alerts } = dataFor(db);
+  accounts.demo.clear();
+  history.demo.clear();
+  alerts.demo.clear();
 }
 
 export function hasDemoData(db) {
@@ -317,9 +318,7 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
     // Six months of net worth history, trending up with some wobble.
     const end = recordNetWorth(db, today);
     const days = 182;
-    const ins =
-      db.prepare(`INSERT OR REPLACE INTO net_worth_snapshots (date, cash, investments, other_assets, liabilities, net_worth)
-      VALUES (?, ?, ?, 0, ?, ?)`);
+    const ins = dataFor(db).history.demo.insert;
     for (let i = days; i >= 1; i--) {
       const date = addDays(today, -i);
       const f = i / days;
@@ -327,7 +326,7 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
       const cash = round2(end.cash - 3100 * f + Math.sin(i / 15) * 900);
       const investments = round2(end.investments - 1500 * f + wobble);
       const liabilities = round2(350 + Math.abs(Math.sin(i / 11)) * 500);
-      ins.run(date, cash, investments, liabilities, round2(cash + investments - liabilities));
+      ins(date, cash, investments, liabilities, round2(cash + investments - liabilities));
     }
     if (daysBetween(addDays(today, -days), today) !== days) throw new Error('date math');
   });
