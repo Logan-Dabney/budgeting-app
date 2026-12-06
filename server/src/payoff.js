@@ -10,6 +10,7 @@ import { getSettings, monthSummary } from './budget.js';
 import { badRequest } from './errors.js';
 import { shiftMonth, monthsBetween } from './dates.js';
 import { round2 } from './money.js';
+import { dataFor } from './db/index.ts';
 
 const MAX_MONTHS = 720;
 const MAX_ONE_TIME = 12;
@@ -101,7 +102,7 @@ export function amortize({
 const EMPTY_PLAN = { extra_monthly: 0, extra_annual: 0, annual_month: 12, one_time: [] };
 
 export function getPlan(db, accountId) {
-  const row = db.prepare('SELECT * FROM mortgage_plans WHERE account_id = ?').get(accountId);
+  const row = dataFor(db).accounts.mortgage.plan(accountId);
   if (!row) return { ...EMPTY_PLAN };
   return {
     extra_monthly: row.extra_monthly,
@@ -154,17 +155,11 @@ export function cleanPlan(input = {}, base = EMPTY_PLAN) {
 }
 
 export function savePlan(db, accountId, input) {
-  const exists = db
-    .prepare("SELECT 1 FROM accounts WHERE account_id = ? AND type = 'loan' AND subtype = 'mortgage'")
-    .get(accountId);
+  const { mortgage } = dataFor(db).accounts;
+  const exists = mortgage.isMortgage(accountId);
   if (!exists) return null;
   const plan = cleanPlan(input, getPlan(db, accountId));
-  db.prepare(
-    `INSERT INTO mortgage_plans (account_id, extra_monthly, extra_annual, annual_month, one_time, updated_at)
-    VALUES (?, ?, ?, ?, ?, datetime('now'))
-    ON CONFLICT(account_id) DO UPDATE SET extra_monthly = excluded.extra_monthly, extra_annual = excluded.extra_annual,
-      annual_month = excluded.annual_month, one_time = excluded.one_time, updated_at = excluded.updated_at`,
-  ).run(accountId, plan.extra_monthly, plan.extra_annual, plan.annual_month, JSON.stringify(plan.one_time));
+  mortgage.savePlan(accountId, plan.extra_monthly, plan.extra_annual, plan.annual_month, JSON.stringify(plan.one_time));
   return plan;
 }
 
@@ -277,13 +272,7 @@ export function mortgagePayoff(db, today, { accountId, overrides } = {}) {
  */
 export function plannedMortgageExtras(db, month) {
   const next = shiftMonth(month, 1);
-  const rows = db
-    .prepare(
-      `
-    SELECT p.*, a.name, a.balance_current FROM mortgage_plans p JOIN accounts a USING (account_id)
-    WHERE a.type = 'loan' AND a.subtype = 'mortgage' AND COALESCE(a.balance_current, 0) > 0`,
-    )
-    .all();
+  const rows = dataFor(db).accounts.mortgage.activePlans();
   return rows
     .map((r) => {
       const parts = [];

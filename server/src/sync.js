@@ -22,29 +22,22 @@ async function fetchLiabilities(plaid, accessToken, { required = false } = {}) {
 }
 
 function upsertAccounts(db, itemId, accounts) {
-  const stmt = db.prepare(`
-    INSERT INTO accounts (account_id, item_id, name, official_name, mask, type, subtype,
-      balance_current, balance_available, balance_limit, iso_currency_code, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-    ON CONFLICT(account_id) DO UPDATE SET
-      name = excluded.name, official_name = excluded.official_name, mask = excluded.mask,
-      type = excluded.type, subtype = excluded.subtype,
-      balance_current = excluded.balance_current, balance_available = excluded.balance_available,
-      balance_limit = excluded.balance_limit, iso_currency_code = excluded.iso_currency_code,
-      updated_at = excluded.updated_at`);
+  const { sync } = dataFor(db).accounts;
   for (const a of accounts) {
-    stmt.run(
-      a.account_id,
+    sync.upsert(
+      {
+        account_id: a.account_id,
+        name: a.name,
+        official_name: a.official_name ?? null,
+        mask: a.mask ?? null,
+        type: a.type ?? null,
+        subtype: a.subtype ?? null,
+        balance_current: a.balances?.current ?? null,
+        balance_available: a.balances?.available ?? null,
+        balance_limit: a.balances?.limit ?? null,
+        iso_currency_code: a.balances?.iso_currency_code ?? null,
+      },
       itemId,
-      a.name,
-      a.official_name ?? null,
-      a.mask ?? null,
-      a.type ?? null,
-      a.subtype ?? null,
-      a.balances?.current ?? null,
-      a.balances?.available ?? null,
-      a.balances?.limit ?? null,
-      a.balances?.iso_currency_code ?? null,
     );
   }
 }
@@ -114,9 +107,7 @@ async function syncBankItem(db, plaid, item, accessToken) {
     carryOverSplits(db, changes.added);
     carryFundsToPosted(db, changes.added);
     for (const r of changes.removed) dataFor(db).transactions.sync.remove(r.transaction_id);
-    db.prepare(
-      "UPDATE items SET cursor = ?, last_synced_at = datetime('now'), last_error = NULL WHERE item_id = ?",
-    ).run(changes.nextCursor, item.item_id);
+    dataFor(db).accounts.sync.saveCursor(changes.nextCursor, item.item_id);
     categorizeAll(db);
     updateManualMortgages(db);
   });
@@ -137,9 +128,7 @@ async function syncLiabilitiesItem(db, plaid, item, accessToken) {
   transaction(db, () => {
     upsertAccounts(db, item.item_id, accounts);
     if (liab) counts = applyLiabilities(db, liab.liabilities);
-    db.prepare("UPDATE items SET last_synced_at = datetime('now'), last_error = NULL WHERE item_id = ?").run(
-      item.item_id,
-    );
+    dataFor(db).accounts.sync.markSynced(item.item_id);
   });
   return { accounts: accounts.length, liabilities: counts };
 }
@@ -147,33 +136,27 @@ async function syncLiabilitiesItem(db, plaid, item, accessToken) {
 async function syncInvestmentItem(db, plaid, item, accessToken, timezone) {
   const { data } = await plaid.investmentsHoldingsGet({ access_token: accessToken });
   const securities = new Map(data.securities.map((s) => [s.security_id, s]));
+  const { investments, sync } = dataFor(db).accounts;
   transaction(db, () => {
     upsertAccounts(db, item.item_id, data.accounts);
     const accountIds = data.accounts.map((a) => a.account_id);
-    const clear = db.prepare('DELETE FROM holdings WHERE account_id = ?');
-    for (const id of accountIds) clear.run(id);
-    const ins = db.prepare(`
-      INSERT INTO holdings (account_id, security_id, ticker, name, security_type, quantity,
-        institution_price, institution_value, cost_basis, iso_currency_code)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const id of accountIds) investments.clearHoldings(id);
     for (const h of data.holdings) {
       const s = securities.get(h.security_id) || {};
-      ins.run(
-        h.account_id,
-        h.security_id,
-        s.ticker_symbol ?? null,
-        s.name ?? null,
-        s.type ?? null,
-        h.quantity,
-        h.institution_price,
-        h.institution_value,
-        h.cost_basis ?? null,
-        h.iso_currency_code ?? null,
-      );
+      investments.insertHolding({
+        account_id: h.account_id,
+        security_id: h.security_id,
+        ticker: s.ticker_symbol ?? null,
+        name: s.name ?? null,
+        security_type: s.type ?? null,
+        quantity: h.quantity,
+        institution_price: h.institution_price,
+        institution_value: h.institution_value,
+        cost_basis: h.cost_basis ?? null,
+        iso_currency_code: h.iso_currency_code ?? null,
+      });
     }
-    db.prepare("UPDATE items SET last_synced_at = datetime('now'), last_error = NULL WHERE item_id = ?").run(
-      item.item_id,
-    );
+    sync.markSynced(item.item_id);
   });
   const activity = await syncInvestmentTransactions(db, plaid, item, accessToken, securities, timezone);
   return { holdings: data.holdings.length, ...activity };
@@ -183,12 +166,8 @@ async function syncInvestmentItem(db, plaid, item, accessToken, timezone) {
 // last 30 days on each sync (Plaid can revise recent entries). Holdings are the
 // important part, so a failure here is noted but doesn't fail the sync.
 async function syncInvestmentTransactions(db, plaid, item, accessToken, securities, timezone) {
-  const hasAny = db
-    .prepare(
-      `SELECT 1 FROM investment_transactions t JOIN accounts a USING (account_id)
-    WHERE a.item_id = ? LIMIT 1`,
-    )
-    .get(item.item_id);
+  const { investments } = dataFor(db).accounts;
+  const hasAny = investments.hasActivity(item.item_id);
   // "Today" in the owner's time zone, like the rest of the server.
   const end = localToday(timezone);
   const start = addDays(end, -(hasAny ? 30 : 730));
@@ -208,40 +187,26 @@ async function syncInvestmentTransactions(db, plaid, item, accessToken, securiti
       total = data.total_investment_transactions ?? txns.length;
       if (!data.investment_transactions.length) break;
     }
-    const accountIds = new Set(
-      db
-        .prepare('SELECT account_id FROM accounts WHERE item_id = ?')
-        .all(item.item_id)
-        .map((a) => a.account_id),
-    );
+    const accountIds = new Set(investments.accountIds(item.item_id).map((a) => a.account_id));
     transaction(db, () => {
-      const stmt = db.prepare(`
-        INSERT INTO investment_transactions (investment_transaction_id, account_id, security_id, ticker, date, name,
-          type, subtype, quantity, price, amount, fees, iso_currency_code, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-        ON CONFLICT(investment_transaction_id) DO UPDATE SET
-          account_id = excluded.account_id, security_id = excluded.security_id, ticker = excluded.ticker,
-          date = excluded.date, name = excluded.name, type = excluded.type, subtype = excluded.subtype,
-          quantity = excluded.quantity, price = excluded.price, amount = excluded.amount, fees = excluded.fees,
-          iso_currency_code = excluded.iso_currency_code, updated_at = excluded.updated_at`);
       for (const t of txns) {
         if (!accountIds.has(t.account_id)) continue;
         const s = known.get(t.security_id) || {};
-        stmt.run(
-          t.investment_transaction_id,
-          t.account_id,
-          t.security_id ?? null,
-          s.ticker_symbol ?? null,
-          t.date,
-          t.name,
-          t.type ?? null,
-          t.subtype ?? null,
-          t.quantity ?? null,
-          t.price ?? null,
-          t.amount,
-          t.fees ?? null,
-          t.iso_currency_code ?? null,
-        );
+        investments.upsertActivity({
+          investment_transaction_id: t.investment_transaction_id,
+          account_id: t.account_id,
+          security_id: t.security_id ?? null,
+          ticker: s.ticker_symbol ?? null,
+          date: t.date,
+          name: t.name,
+          type: t.type ?? null,
+          subtype: t.subtype ?? null,
+          quantity: t.quantity ?? null,
+          price: t.price ?? null,
+          amount: t.amount,
+          fees: t.fees ?? null,
+          iso_currency_code: t.iso_currency_code ?? null,
+        });
       }
     });
     return { activity: txns.length };
@@ -283,12 +248,13 @@ export function syncItem(db, plaid, encryptionKey, item, options = {}) {
 async function syncItemNow(db, plaid, encryptionKey, staleItem, { timezone = DEFAULT_TIMEZONE } = {}) {
   // Read the row again: another sync may have moved the cursor on, or the connection may have been
   // removed, since the caller read it.
-  const item = db.prepare('SELECT * FROM items WHERE item_id = ?').get(staleItem.item_id);
+  const { read, sync } = dataFor(db).accounts;
+  const item = read.item(staleItem.item_id);
   if (!item) return { removed: true };
   const accessToken = readAccessToken(item, encryptionKey);
   if (!accessToken) {
     // Record it on this connection and carry on with the others.
-    db.prepare('UPDATE items SET last_error = ? WHERE item_id = ?').run(UNREADABLE_TOKEN, item.item_id);
+    sync.setError(UNREADABLE_TOKEN, item.item_id);
     return { error: UNREADABLE_TOKEN };
   }
   try {
@@ -297,14 +263,14 @@ async function syncItemNow(db, plaid, encryptionKey, staleItem, { timezone = DEF
     return await syncBankItem(db, plaid, item, accessToken);
   } catch (err) {
     const message = describePlaidError(err);
-    db.prepare('UPDATE items SET last_error = ? WHERE item_id = ?').run(message, item.item_id);
+    sync.setError(message, item.item_id);
     return { error: message };
   }
 }
 
 export async function syncAll(db, plaid, encryptionKey, options = {}) {
   // Manual accounts have nothing to sync, and demo data isn't real Plaid connections.
-  const items = db.prepare("SELECT * FROM items WHERE kind != 'manual' AND item_id NOT LIKE 'demo-%'").all();
+  const items = dataFor(db).accounts.sync.syncable();
   const results = {};
   for (const item of items) {
     results[item.institution_name || item.item_id] = await syncItem(db, plaid, encryptionKey, item, options);
