@@ -129,7 +129,7 @@ async function start(plaid) {
   const call = async (method, path, body, auth = true) => {
     const res = await fetch(base + path, {
       method,
-      headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: 'Bearer test-pass' } : {}) },
+      headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: 'Passcode test-pass' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
     return { status: res.status, body: await res.json() };

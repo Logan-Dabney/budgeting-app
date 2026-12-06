@@ -1,4 +1,4 @@
-import { getPasscode, ApiError } from './api.js';
+import { getToken, authHeader, ApiError } from './api.js';
 
 // Longest side and JPEG quality for stored receipts: still easy to read the
 // small print, and usually 200-500 KB instead of a 3-5 MB camera photo.
@@ -52,9 +52,9 @@ export async function shrinkPhoto(file) {
 async function request(path, init = {}) {
   const res = await fetch(`/api${path}`, {
     ...init,
-    headers: { ...(init.headers || {}), Authorization: `Bearer ${getPasscode()}` },
+    headers: { ...(init.headers || {}), ...authHeader() },
   });
-  if (res.status === 401 && getPasscode()) window.dispatchEvent(new Event('budget:locked'));
+  if (res.status === 401 && getToken()) window.dispatchEvent(new Event('budget:locked'));
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new ApiError(res.status, data.error || `Request failed (${res.status})`);

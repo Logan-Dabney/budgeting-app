@@ -111,7 +111,7 @@ async function start({ extraConfig = {} } = {}) {
       headers: {
         'Content-Type': 'application/json',
         ...(origin ? { Origin: origin } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(token ? { Authorization: `${token.startsWith('s_') ? 'Session' : 'Passcode'} ${token}` } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
     });

@@ -68,7 +68,7 @@ test('POST /api/ask returns 429 once the limit is reached', async (t) => {
   const post = () =>
     fetch(`http://127.0.0.1:${server.address().port}/api/ask`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${passcode}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Passcode ${passcode}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ question: 'How much on food?' }),
     });
   assert.equal((await post()).status, 200);

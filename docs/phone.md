@@ -43,11 +43,11 @@ address, so keep it the same once you've turned Face ID on.
 Then, from the app's **Settings**:
 
 - **Notifications**: needs iOS 16.4 or later and the app opened from the Home Screen icon.
-- **Face ID**: unlock with Face ID instead of keeping the passcode on the phone.
+- **Face ID**: unlock with Face ID instead of staying signed in on the phone.
 
 Android works the same way in Chrome (**Add to Home screen**).
 
 ## If you lose your phone
 
-Change `APP_PASSCODE` in `.env` and run `docker compose up -d`. The saved passcode on the
-lost phone stops working. In Settings > Face ID, remove the lost device.
+Change `APP_PASSCODE` in `.env` and run `docker compose up -d`. That signs out every device
+signed in with the passcode, the lost phone included. In Settings > Face ID, remove the lost device.

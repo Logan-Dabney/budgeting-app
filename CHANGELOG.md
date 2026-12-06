@@ -8,7 +8,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 - A large `AUTO_SYNC_HOURS` (597 or more) made the server sync with Plaid nonstop. It's now capped at 168 hours (#36).
-- A passcode starting with `s_` could never unlock the app. Such passcodes now work; only one with the exact shape of a Face ID session token is refused at startup (#35).
+- A passcode starting with `s_` could never unlock the app. Any passcode now works (#35).
 - Unexpected server errors no longer send internal error text to the app (#45).
 - A bad category `kind` returns 400 instead of a 500, and editing a category only changes its own fields (#39).
 - `/api/digest?date=` checks the date (#40).
@@ -28,6 +28,7 @@ All notable changes to this project are listed here. The format follows
 - Versioned database updates (`MIGRATIONS` in db.js, tracked with `PRAGMA user_version`), for changes adding a column can't make (#55).
 
 ### Changed
+- **Signing in with the passcode now gives a session.** The app sends the passcode once, to `POST /api/login`, and from then on sends only a session token (`Authorization: Session <token>`). The phone keeps the session for 30 days without use instead of keeping the passcode, and changing `APP_PASSCODE` signs out every device. An app that kept the passcode trades it for a session on its first start after updating. Scripts can send `Authorization: Passcode <passcode>`. The old `Bearer` header still works for now and will be removed in a later release. Requests with no `Authorization` header no longer count toward the wrong-passcode lockout.
 - `fund_id` on transactions, splits and rules is now a foreign key to funds, so deleting a fund clears it everywhere. Existing databases are updated on the first start; back up first if you haven't turned on backups (#56).
 - `/api/health` no longer shows the version or Plaid environment without a login. They moved to `/api/info`, behind the passcode (#62).
 - CI tests the server on Node 26, the version the Docker image runs (#44).

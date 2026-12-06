@@ -18,10 +18,13 @@ Only the latest release gets security fixes.
   (transactions, investments, liabilities). It can't move money.
 - **Encrypted bank connections.** Plaid access tokens are encrypted (AES-256-GCM) with
   `ENCRYPTION_KEY`, which lives only in your `.env`, never in the image or the database.
-- **Passcode with lockout.** Every API call needs `APP_PASSCODE` (at least 12 characters)
-  or a Face ID session. After 5 wrong passcodes the server refuses every request for a
-  minute, doubling up to an hour.
-- **Face ID** uses passkeys (WebAuthn). With it on, the passcode isn't stored on the phone.
+- **Passcode with lockout.** The app sends `APP_PASSCODE` (at least 12 characters) once, to
+  `/api/login`, and gets a session token back; every other call carries only that token
+  (`Authorization: Session <token>`). The phone keeps the session, never the passcode, and it
+  ends after 30 days without use. Changing `APP_PASSCODE` ends every passcode session. After
+  5 wrong passcodes the server refuses every request for a minute, doubling up to an hour.
+- **Face ID** uses passkeys (WebAuthn). Its sessions live in memory only and end after 30
+  minutes without use.
 - **Local by default.** The server listens on `127.0.0.1`. In Docker it's published on the
   host's `127.0.0.1` only, and Tailscale adds HTTPS inside your private network.
 - **Encrypted backups.** Nightly backups are encrypted with `BACKUP_PASSPHRASE`

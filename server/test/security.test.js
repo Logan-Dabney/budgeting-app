@@ -17,7 +17,7 @@ async function start(guardOptions = {}) {
   const call = async (method, path, { body, pass = config.appPasscode } = {}) => {
     const res = await fetch(base + path, {
       method,
-      headers: { 'Content-Type': 'application/json', ...(pass ? { Authorization: `Bearer ${pass}` } : {}) },
+      headers: { 'Content-Type': 'application/json', ...(pass ? { Authorization: `Passcode ${pass}` } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
     return { status: res.status, headers: res.headers, body: await res.json().catch(() => null) };
@@ -36,7 +36,6 @@ test('wrong passcodes lock the API, even for the right passcode, then it unlocks
   });
   const run = (pass) => {
     let status = 200;
-    const req = { get: () => (pass ? `Bearer ${pass}` : '') };
     const res = {
       set() {
         return this;
@@ -49,7 +48,7 @@ test('wrong passcodes lock the API, even for the right passcode, then it unlocks
         return this;
       },
     };
-    guard(req, res, () => {});
+    guard(pass || '', res, () => {});
     return status;
   };
   assert.equal(run('right'), 200);

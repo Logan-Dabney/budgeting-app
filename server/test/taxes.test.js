@@ -294,7 +294,7 @@ test('tax routes: summary, tagging, settings and export', async () => {
   const call = (path, init = {}) =>
     fetch(`${base}${path}`, {
       ...init,
-      headers: { Authorization: 'Bearer test-pass', 'Content-Type': 'application/json', ...init.headers },
+      headers: { Authorization: 'Passcode test-pass', 'Content-Type': 'application/json', ...init.headers },
     });
   try {
     let res = await call('/taxes');

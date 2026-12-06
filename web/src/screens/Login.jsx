@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, setPasscode } from '../api.js';
+import { signIn } from '../api.js';
 import { unlockWithFaceId } from '../faceid.js';
 
 export default function Login({ onDone, faceId = false, autoFaceId = true, demoPasscode = '' }) {
@@ -13,12 +13,10 @@ export default function Login({ onDone, faceId = false, autoFaceId = true, demoP
     e.preventDefault();
     setBusy(true);
     setError('');
-    setPasscode(value);
     try {
-      await api('/items');
+      await signIn(value);
       onDone();
     } catch (err) {
-      setPasscode('');
       setError(err.status === 401 ? "That passcode didn't work." : err.message);
     } finally {
       setBusy(false);

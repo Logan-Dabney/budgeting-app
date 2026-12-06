@@ -30,7 +30,7 @@ for (const inst of institutions) {
   });
   const res = await fetch(`${base}/api/link/exchange`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.appPasscode}` },
+    headers: { 'Content-Type': 'application/json', Authorization: `Passcode ${config.appPasscode}` },
     body: JSON.stringify({
       public_token: data.public_token,
       kind: inst.kind,

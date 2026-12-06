@@ -4,7 +4,6 @@ import { monthlyLimit } from './homevalue.js';
 import { backupConfig } from './backup.js';
 import { askLimit, DEFAULT_ASK_LIMITS } from './asklimit.js';
 import { createHash } from 'node:crypto';
-import { isSessionShaped } from './passkeys.js';
 import { DEFAULT_AUTO_SYNC_HOURS, MIN_AUTO_SYNC_HOURS, MAX_AUTO_SYNC_HOURS } from './constants.js';
 
 // DEMO_MODE=true starts the app with made-up data and no Plaid keys, so people
@@ -53,11 +52,6 @@ export function loadConfig(env = process.env) {
     throw new Error('ENCRYPTION_KEY must be 32 bytes, base64 encoded. Generate one with: npm run gen-key');
   }
   const appPasscode = required(env, 'APP_PASSCODE');
-  if (isSessionShaped(appPasscode)) {
-    throw new Error(
-      'APP_PASSCODE has the exact shape of a Face ID session token. Pick another: npm run gen-key makes one.',
-    );
-  }
   if (appPasscode.length < MIN_PASSCODE_LENGTH) {
     throw new Error(
       `APP_PASSCODE must be at least ${MIN_PASSCODE_LENGTH} characters. A long random one is best: npm run gen-key makes one.`,

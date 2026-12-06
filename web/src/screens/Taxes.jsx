@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, getPasscode } from '../api.js';
+import { api, authHeader } from '../api.js';
 import { ErrorNote, Sheet, Bar } from '../components.jsx';
 import { TAX_TAG_OPTIONS } from '../constants.js';
 import { fmt, fmt0 } from '../format.js';
@@ -631,7 +631,7 @@ function ExportButton({ year }) {
     setError(null);
     try {
       const res = await fetch(`/api/taxes/${year}/export.csv`, {
-        headers: { Authorization: `Bearer ${getPasscode()}` },
+        headers: authHeader(),
       });
       if (!res.ok) throw new Error(`Couldn't make the file (${res.status})`);
       const name = `taxes-${year}.csv`;

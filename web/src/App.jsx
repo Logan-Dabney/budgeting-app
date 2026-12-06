@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, getPasscode, setPasscode, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from './api.js';
+import {
+  api,
+  getToken,
+  setToken,
+  upgradeStoredPasscode,
+  ApiError,
+  faceIdOnThisDevice,
+  setFaceIdOnThisDevice,
+} from './api.js';
 import { lockNow, LOCK_AFTER_MS } from './faceid.js';
 import Login from './screens/Login.jsx';
 import Budget from './screens/Budget.jsx';
@@ -87,10 +95,12 @@ export default function App() {
         .finally(() => lock());
       return;
     }
-    if (!getPasscode()) return setAuthed(false);
-    api('/items')
-      .then(() => setAuthed(true))
-      .catch((e) => setAuthed(!(e instanceof ApiError && e.status === 401)));
+    upgradeStoredPasscode().then(() => {
+      if (!getToken()) return setAuthed(false);
+      api('/items')
+        .then(() => setAuthed(true))
+        .catch((e) => setAuthed(!(e instanceof ApiError && e.status === 401)));
+    });
   }, []);
 
   // Lock again when the app comes back after a while in the background, or
@@ -111,7 +121,7 @@ export default function App() {
     // Only when signed in: a wrong passcode on the lock screen also gets a 401.
     const onLocked = () => {
       if (authedRef.current) {
-        setPasscode('');
+        setToken('');
         lock(false);
       }
     };
@@ -127,8 +137,7 @@ export default function App() {
     window.location.hash = `/${tab}${params ? `?${new URLSearchParams(params)}` : ''}`;
   };
   const signOut = async () => {
-    if (faceIdOnThisDevice()) await lockNow();
-    else setPasscode('');
+    await lockNow();
     lock(false);
   };
 
