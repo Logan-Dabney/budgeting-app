@@ -62,7 +62,7 @@ server/test/     node:test tests, no network or keys needed, in the same folders
                  (test/api/, test/domains/, test/db/, test/clients/)
 server/scripts/  demo data, backups, key generation, token recovery
 web/src/         React app (see "The web app's layout" below)
-shared/          TypeScript types the server and the web app both use (types only)
+shared/types/    TypeScript types the server and the web app both use, one file per area (types only)
 docs/            setup guides and reference
 ```
 
@@ -70,7 +70,7 @@ docs/            setup guides and reference
 
 ESLint checks these (`npm run lint`), one block per folder in `server/eslint.config.js`. Importing
 only types (`import type`) is always allowed, so any folder may name a type from `types/`,
-`db/` (`Data`, row types) or `shared/types.ts`.
+`db/` (`Data`, row types) or `shared/types/`.
 
 | Folder | May import | Never |
 | --- | --- | --- |
@@ -156,7 +156,8 @@ side until then. New files are `.ts` (`.tsx` for React components).
   can be erased: no `enum`, no namespaces, no constructor parameter properties. Use a union like
   `'expense' | 'income'` or an `as const` object instead.
 - Import a file by its real name, extension included: `import { round2 } from './money.ts'`.
-- Import types with `import type`. Types used by both apps go in `shared/types.ts`, and nothing
+- Import types with `import type`. Types used by both apps go in `shared/types/`, one file per area
+  (`categories.ts`, `funds.ts`, `server.ts`), and nothing
   in `shared/` may hold a value, so neither app needs that folder when it runs.
 - `npm run typecheck` (also part of `npm run lint`) checks types with `tsconfig.json`. Types are
   never checked at run time, so request bodies keep their checks.
@@ -214,9 +215,8 @@ A contract that code implements and depends on (a store, report, service or clie
 - Fixed sets of values are a string union with a constant list beside it in
   `config/constants.ts`: `export const ACCOUNT_TYPES = ['depository', 'credit', ...] as const;`
   and `type AccountType = (typeof ACCOUNT_TYPES)[number];`. Never `enum` (see "TypeScript").
-- Types the web app also uses go in `shared/types.ts` while it stays small (one file, a few
-  dozen types). When it outgrows that, it splits into one file per area, `shared/types/<area>.ts`,
-  the same way `db/types/` has one file per table.
+- Types the web app also uses go in `shared/types/<area>.ts`, one file per area, the same way
+  `db/types/` has one file per table.
 
 ### Methods
 

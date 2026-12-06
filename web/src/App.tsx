@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Health, ServerInfo } from '../../shared/types.ts';
+import type { Health, ServerInfo } from '../../shared/types/server.ts';
 import { api, getToken, setToken, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from './api/client.ts';
 import { upgradeStoredPasscode } from './api/auth.ts';
 import { lockNow, LOCK_AFTER_MS } from './api/faceid.ts';

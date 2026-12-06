@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Category, FundPlan } from '../../../shared/types.ts';
+import type { Category } from '../../../shared/types/categories.ts';
+import type { FundPlan } from '../../../shared/types/funds.ts';
 import { api } from '../api/client.ts';
 import { ErrorNote } from './ErrorNote.tsx';
 import { FundSelect } from './FundSelect.tsx';

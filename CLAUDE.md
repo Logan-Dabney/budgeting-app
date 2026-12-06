@@ -11,7 +11,7 @@ Read CONTRIBUTING.md before changing code. In particular:
   to the utility file.
 - Errors on the server: `badRequest`, `notFound` or `HttpError` from `server/src/utils/http-errors.ts`.
 - TypeScript: new files are `.ts`/`.tsx`, erasable syntax only (no `enum`), imports name the
-  file with its extension, types both apps use go in `shared/types.ts` (types only, `import type`).
+  file with its extension, types both apps use go in `shared/types/<area>.ts` (types only, `import type`).
   See "TypeScript" in CONTRIBUTING.md.
 - Server design and names: follow "Stores, services and names" in CONTRIBUTING.md. One store
   class per table in `db/stores/` with `IReadonly<X>Store` and `I<X>Store` in `db/interfaces/`;

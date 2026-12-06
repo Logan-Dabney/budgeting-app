@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { FundPlan } from '../../../shared/types.ts';
+import type { FundPlan } from '../../../shared/types/funds.ts';
 
 /** Every fund and group with its full label, for pickers. */
 export function fundOptions(plan: FundPlan | null | undefined) {

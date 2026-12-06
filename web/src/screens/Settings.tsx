@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { Category, CategoryKind, FundPlan, Health, ServerInfo } from '../../../shared/types.ts';
+import type { Category, CategoryKind } from '../../../shared/types/categories.ts';
+import type { FundPlan } from '../../../shared/types/funds.ts';
+import type { Health, ServerInfo } from '../../../shared/types/server.ts';
 import { pushSupport, currentSubscription, enablePush, disablePush } from '../api/push.ts';
 import { api, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
