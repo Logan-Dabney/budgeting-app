@@ -233,7 +233,9 @@ const DEFAULT_TIMEZONE = 'America/Denver';
 
 // Syncs already running, per database and connection. A second request for
 // the same connection (auto-sync, the Sync button, linking) waits for the
-// running one instead of calling Plaid again.
+// running one instead of calling Plaid again. Keyed by the Data object, so this
+// only works while every caller gets its Data from dataFor(db), which keeps one
+// per database: a second createData(db) would get its own map.
 const inFlight = new WeakMap();
 
 export function syncItem(data: Data, plaid: PlaidSync, encryptionKey, item, options = {}) {

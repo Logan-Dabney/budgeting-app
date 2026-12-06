@@ -175,15 +175,50 @@ test('the narrow client turns each call into the Plaid request it stands for', a
 });
 
 test('the narrow client rethrows Plaid failures as PlaidError, and the offline one always fails', async () => {
-  const plaid = plaidClient({
-    async accountsGet() {
-      throw axiosError({ error_code: 'ITEM_LOGIN_REQUIRED', error_message: 'login again' });
-    },
-  });
-  const err = await plaid.sync.balances('a').catch((e: unknown) => e);
-  assert.ok(err instanceof PlaidError);
-  assert.equal(err.code, 'ITEM_LOGIN_REQUIRED');
-  assert.ok(!inspect(err, { depth: 10 }).includes(SECRET));
+  // Every SDK method the client uses fails; every call through the client must
+  // come back as a PlaidError without the secret, whichever part it is in.
+  const methods = [
+    'linkTokenCreate',
+    'itemPublicTokenExchange',
+    'itemRemove',
+    'transactionsSync',
+    'accountsGet',
+    'liabilitiesGet',
+    'investmentsHoldingsGet',
+    'investmentsTransactionsGet',
+    'itemGet',
+    'sandboxPublicTokenCreate',
+  ];
+  const sdk = Object.fromEntries(
+    methods.map((name) => [
+      name,
+      async () => {
+        throw axiosError({ error_code: 'ITEM_LOGIN_REQUIRED', error_message: 'login again' });
+      },
+    ]),
+  );
+  const plaid = plaidClient(sdk);
+  const calls: [string, () => Promise<unknown>][] = [
+    ['link.createLinkToken', () => plaid.link.createLinkToken({ products: [] })],
+    ['link.exchangePublicToken', () => plaid.link.exchangePublicToken('p')],
+    ['link.removeItem', () => plaid.link.removeItem('a')],
+    ['sync.transactions', () => plaid.sync.transactions('a', { count: 1 })],
+    ['sync.balances', () => plaid.sync.balances('a')],
+    ['sync.liabilities', () => plaid.sync.liabilities('a')],
+    ['sync.holdings', () => plaid.sync.holdings('a')],
+    [
+      'sync.investmentTransactions',
+      () => plaid.sync.investmentTransactions('a', { start: '2026-01-01', end: '2026-02-01', count: 1, offset: 0 }),
+    ],
+    ['scripts.itemIdFor', () => plaid.scripts.itemIdFor('a')],
+    ['scripts.sandboxPublicToken', () => plaid.scripts.sandboxPublicToken('ins_1', ['transactions'])],
+  ];
+  for (const [name, call] of calls) {
+    const err = await call().catch((e: unknown) => e);
+    assert.ok(err instanceof PlaidError, name);
+    assert.equal(err.code, 'ITEM_LOGIN_REQUIRED', name);
+    assert.ok(!inspect(err, { depth: 10 }).includes(SECRET), name);
+  }
 
   const offline = offlinePlaidClient('Plaid is off');
   const off = await offline.link.createLinkToken({ products: [] }).catch((e: unknown) => e);

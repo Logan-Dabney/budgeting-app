@@ -39,7 +39,15 @@ const ask = config.anthropicApiKey
   ? createAsk({ client: createAnthropicClient({ apiKey: config.anthropicApiKey, model: config.anthropicModel }) })
   : null;
 const rentcast = config.rentcastApiKey ? createRentCastClient({ apiKey: config.rentcastApiKey }) : null;
-const app = createApp({ db, plaid, rentcast, config, notifier, pushPublicKey: push.publicKey, ask });
+const app = createApp({
+  db,
+  plaid: { link: plaid.link, sync: plaid.sync },
+  rentcast,
+  config,
+  notifier,
+  pushPublicKey: push.publicKey,
+  ask,
+});
 
 app.listen(config.port, config.host, () => {
   console.log(
