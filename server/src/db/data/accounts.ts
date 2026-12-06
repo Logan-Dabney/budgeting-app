@@ -289,7 +289,7 @@ export interface MortgageStore {
   plan(accountId: string): MortgagePlanRow | undefined;
   /** oneTime is the JSON list. */
   savePlan(accountId: string, extraMonthly: number, extraAnnual: number, annualMonth: number, oneTime: string): void;
-  /** Plans on mortgages with a balance left, with the account's name and balance. */
+  /** Plans on mortgages with a balance left, with the account's name and balance (month end, budget.js). */
   activePlans(): (MortgagePlanRow & { name: string; balance_current: number | null })[];
 }
 

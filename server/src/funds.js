@@ -10,7 +10,7 @@
 // one level deep.
 import { addMonths, isDate, monthOf, monthsBetween } from './dates.js';
 import { transaction, dataFor } from './db/index.ts';
-import { matchRule } from './categories.js';
+import { assignFunds } from './categories.js';
 import { badRequest, notFound } from './errors.js';
 import { round2 } from './money.js';
 
@@ -145,28 +145,6 @@ export function deleteContribution(db, id) {
 }
 
 // ---- Assigning spending to funds ---------------------------------------------
-
-/**
- * Let auto-rules choose the fund for every transaction you haven't set by
- * hand: the newest matching rule that names a fund wins. Split transactions
- * use each part's own fund instead.
- */
-export function assignFunds(db) {
-  const rules = dataFor(db).categories.rules.withFundNewestFirst();
-  const { funds } = dataFor(db).transactions;
-  const txns = funds.notPicked();
-  let changed = 0;
-  for (const t of txns) {
-    const rule = rules.length ? matchRule(rules, t) : null;
-    const fundId = rule?.fund_id ?? null;
-    const source = rule ? 'rule' : null;
-    if (fundId !== t.fund_id || source !== t.fund_source) {
-      funds.set(fundId, source, t.transaction_id);
-      changed++;
-    }
-  }
-  return changed;
-}
 
 /**
  * Choose a transaction's fund by hand. fundId null = "not from a fund" (rules

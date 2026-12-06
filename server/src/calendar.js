@@ -4,7 +4,7 @@
 import { addDays, addMonths, daysBetween, lastDayOfMonth } from './dates.js';
 import { loadRecurring, occurrencesBetween } from './recurring.js';
 import { cashAccounts, everydaySpendPerDay } from './forecast.js';
-import { getSettings } from './budget.js';
+import { getSettings } from './settings.ts';
 import { fundDueDates } from './funds.js';
 import { round2 } from './money.js';
 import { dataFor } from './db/index.ts';

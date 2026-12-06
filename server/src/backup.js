@@ -74,21 +74,6 @@ export function decryptBackup(data, passphrase) {
   return gunzipSync(zipped);
 }
 
-export function backupConfig(env = process.env) {
-  return {
-    dir: env.BACKUP_DIR || '',
-    passphrase: env.BACKUP_PASSPHRASE || '',
-    hour: clampInt(env.BACKUP_HOUR, 0, 23, 3),
-    keepDaily: clampInt(env.BACKUP_KEEP_DAILY, 1, 365, 14),
-    keepMonthly: clampInt(env.BACKUP_KEEP_MONTHLY, 0, 120, 12),
-  };
-}
-
-function clampInt(value, min, max, fallback) {
-  const n = Number.parseInt(value, 10);
-  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
-}
-
 // Why backups can't run, or null when they're set up.
 export function setupProblem(cfg) {
   if (!cfg?.dir) return 'BACKUP_DIR is not set';

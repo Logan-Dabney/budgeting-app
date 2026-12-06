@@ -23,7 +23,7 @@ if (config.demo) {
 }
 const plaid = createPlaidClient(config);
 const push = setupWebPush(db, config);
-const notifier = createNotifier(db, push.webpush);
+const notifier = createNotifier(db, push.sender);
 const ask = config.anthropicApiKey
   ? createAsk({
       client: new Anthropic({ apiKey: config.anthropicApiKey }),

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../src/db/index.ts';
 import { createApp } from '../src/app.js';
-import { createAskLimiter, askLimit } from '../src/asklimit.js';
+import { createAskLimiter } from '../src/asklimit.js';
+import { askLimit } from '../src/limits.ts';
 import { loadConfig } from '../src/config.js';
 
 test('the Ask limiter counts per hour and per day', () => {
