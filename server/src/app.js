@@ -27,6 +27,7 @@ import {
 import { existsSync } from 'node:fs';
 import { localToday, addDays, isDate } from './dates.js';
 import { transaction } from './db.js';
+import { createAskLimiter } from './asklimit.js';
 import { loadRecurring } from './recurring.js';
 import { cashForecast } from './forecast.js';
 import { billCalendar } from './calendar.js';
@@ -320,6 +321,7 @@ export function createApp({
 
   // ---- Ask your budget ----------------------------------------------------------
 
+  const askLimiter = createAskLimiter(config.askLimits, () => now().getTime());
   app.get('/api/ask', (req, res) => res.json({ enabled: Boolean(ask) }));
 
   app.post('/api/ask', async (req, res) => {
@@ -329,6 +331,11 @@ export function createApp({
     const question = String(req.body?.question ?? '').trim();
     if (!question) return res.status(400).json({ error: 'Type a question first' });
     if (question.length > 2000) return res.status(400).json({ error: 'That question is too long' });
+    const limited = askLimiter.take();
+    if (limited) {
+      res.set('Retry-After', String(limited.retryAfter));
+      return res.status(429).json({ error: limited.message });
+    }
     const history = Array.isArray(req.body?.history) ? req.body.history : [];
     try {
       res.json(await ask(db, today(), question, history));
