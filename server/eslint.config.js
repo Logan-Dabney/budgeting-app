@@ -2,6 +2,31 @@ import js from '@eslint/js';
 import globals from 'globals';
 import prettier from 'eslint-config-prettier';
 import tseslint from 'typescript-eslint';
+import { importX, createNodeResolver } from 'eslint-plugin-import-x';
+
+// Which folder of server/src may import which (CONTRIBUTING.md, "Project layout"). One block
+// per top-level folder; importing only types (`import type`) is always allowed. index.ts and
+// app.ts build everything and hand it in, so they have no block.
+const folder = (name) => `(^|/)${name}/`;
+const no = (what, why) => ({ regex: what, allowTypeImports: true, message: why });
+const NO = {
+  api: no(folder('api'), 'Only index.ts and app.ts use the routes.'),
+  domains: no(folder('domains'), 'Only routes, jobs and other domains call the domains.'),
+  clients: no(
+    folder('clients'),
+    'Outside services are built in index.ts and handed in; name their type from types/clients.ts.',
+  ),
+  jobs: no(folder('jobs'), 'Only index.ts and app.ts run the jobs.'),
+  db: no(folder('db'), "Take the database's parts (`data`) as a parameter; import only their types."),
+  dbAll: no(folder('db'), 'The database code is reached through its parts, handed in.'),
+  config: no(folder('config'), 'Pass settings in instead.'),
+  express: no('^express$', 'Express stays in api/, app.ts and index.ts.'),
+  sdk: no('^(plaid|web-push|@anthropic-ai/sdk)(/|$)', "Outside services' libraries are used only in clients/."),
+};
+const importRules = (files, ...patterns) => ({
+  files,
+  rules: { '@typescript-eslint/no-restricted-imports': ['error', { patterns }] },
+});
 
 export default [
   js.configs.recommended,
@@ -50,6 +75,50 @@ export default [
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_', ignoreRestSiblings: true, caughtErrors: 'none' },
       ],
     },
+  },
+  // The import rules, by folder (see the table above `export default`).
+  importRules(
+    ['src/api/*.ts'],
+    NO.clients,
+    NO.jobs,
+    NO.db,
+    NO.sdk,
+    no('^\\./(?!middleware/)', 'A route file does not import another route file; shared code goes in a domain.'),
+  ),
+  importRules(
+    ['src/api/middleware/**/*.ts'],
+    NO.clients,
+    NO.jobs,
+    NO.db,
+    NO.sdk,
+    no('^\\.\\./[^/]+$', 'Middleware does not import a route file.'),
+  ),
+  importRules(['src/domains/**/*.ts'], NO.api, NO.jobs, NO.db, NO.express, NO.sdk),
+  importRules(['src/clients/**/*.ts'], NO.api, NO.domains, NO.dbAll, NO.jobs, NO.express),
+  importRules(['src/jobs/**/*.ts'], NO.api, NO.clients, NO.db, NO.express, NO.sdk),
+  importRules(['src/db/**/*.ts'], NO.api, NO.domains, NO.clients, NO.jobs, NO.express, NO.sdk),
+  importRules(['src/config/**/*.ts'], NO.api, NO.domains, NO.clients, NO.jobs, NO.dbAll, NO.express, NO.sdk),
+  importRules(
+    ['src/utils/**/*.ts', 'src/types/**/*.ts'],
+    NO.api,
+    NO.domains,
+    NO.clients,
+    NO.jobs,
+    NO.dbAll,
+    NO.config,
+    NO.express,
+    NO.sdk,
+  ),
+  // No file in server/src may import one that imports it back (type-only imports don't count).
+  {
+    files: ['src/**/*.ts'],
+    plugins: { 'import-x': importX },
+    settings: {
+      'import-x/resolver-next': [createNodeResolver({ extensions: ['.ts', '.js'] })],
+      'import-x/extensions': ['.ts', '.js'],
+      'import-x/parsers': { '@typescript-eslint/parser': ['.ts'] },
+    },
+    rules: { 'import-x/no-cycle': 'error' },
   },
   prettier,
 ];
