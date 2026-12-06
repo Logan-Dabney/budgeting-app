@@ -125,9 +125,10 @@ the caller. The reports: budget (the month summary), report (the monthly report)
 forecast, alerts (the transaction scans behind alerts and the weekly digest), taxes, ask, funds
 (fund spending), recurring (bills and paychecks), mortgage (spotting payments), home (the home
 summary), calendar, debt, investments, rules (rule counts, previews and suggestions) and
-activity (the transaction list). A read of one table that belongs to an area goes in that
-area's `read` part instead. The only SQL left outside `src/db/` is the backup's `VACUUM INTO`
-in `backup.js`. `createData(db)` builds every area and the reports. Code that still receives
+activity (the transaction list). A read of one table used by only one report can stay in
+that report; once a second module needs it, it moves to its area's `read` part. In
+`server/src`, the only SQL left outside `src/db/` is the backup's `VACUUM INTO` in `backup.js`
+(the offline scripts in `server/scripts/` open the database themselves). `createData(db)` builds every area and the reports. Code that still receives
 the raw database reaches its part through `dataFor(db).<area>.<part>` (or
 `dataFor(db).reports.<feature>`) until it is handed the part directly. Don't add SQL outside
 `src/db/`.
