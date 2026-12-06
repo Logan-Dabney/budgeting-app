@@ -271,8 +271,8 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
       Entertainment: 30,
       'Bills & Services': 330,
     };
-    const setBudget = db.prepare('UPDATE categories SET monthly_budget = ? WHERE name = ? AND monthly_budget = 0');
-    for (const [name, amount] of Object.entries(budgets)) setBudget.run(amount, name);
+    const demoCategories = dataFor(db).categories.demo;
+    for (const [name, amount] of Object.entries(budgets)) demoCategories.setBudget(amount, name);
     if (!db.prepare("SELECT 1 FROM goals WHERE name = 'Japan trip'").get()) {
       const d = day(ym(8), 1);
       db.prepare(
@@ -315,7 +315,7 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
         starting_balance: 700,
       });
       // An oil change caught by a rule, and a gift paid from Christmas by hand.
-      const transport = db.prepare("SELECT id FROM categories WHERE name = 'Transportation'").get();
+      const transport = demoCategories.transportation();
       add(addDays(today, -40), 'JIFFY LUBE #2211', 'Jiffy Lube', 89.99, 'TRANSPORTATION', 'TRANSPORTATION_AUTOMOTIVE');
       add(addDays(today, -95), 'JIFFY LUBE #2211', 'Jiffy Lube', 84.5, 'TRANSPORTATION', 'TRANSPORTATION_AUTOMOTIVE');
       if (transport) saveRule(db, ruleFields({ pattern: 'Jiffy Lube', category_id: transport.id, fund_id: maint }));
@@ -331,10 +331,10 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
       setTransactionFund(db, `demo-${n}`, xmas);
     }
     // An auto-rule, and two Target runs moved to Groceries by hand (so a rule gets suggested).
-    const ent = db.prepare("SELECT id FROM categories WHERE name = 'Entertainment'").get();
+    const ent = demoCategories.entertainment();
     if (ent) saveRule(db, 'Amazon Prime', ent.id);
     categorizeAll(db);
-    const groceries = db.prepare("SELECT id FROM categories WHERE name = 'Groceries'").get();
+    const groceries = demoCategories.groceries();
     if (groceries) {
       demo.pickLatestTarget(groceries.id);
     }

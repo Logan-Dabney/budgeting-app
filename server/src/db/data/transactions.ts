@@ -4,6 +4,7 @@
 // sorter can't touch funds, and so on. Statements run inside whatever
 // transaction() the caller has open, as before.
 import type { DatabaseSync } from 'node:sqlite';
+import { row, rows } from '../rows.ts';
 
 export type CategorySource = 'plaid' | 'rule' | 'user';
 export type FundSource = 'rule' | 'user';
@@ -213,10 +214,6 @@ export interface DemoTransactionsStore {
   /** The two newest Target runs, moved to a category by hand. */
   pickLatestTarget(categoryId: number): void;
 }
-
-// node:sqlite types every row as a plain record; these name the shape a query returns.
-const row = <T>(found: unknown) => found as T | undefined;
-const rows = <T>(found: unknown[]) => found as T[];
 
 export function transactionsData(db: DatabaseSync) {
   const exists = db.prepare('SELECT 1 FROM transactions WHERE transaction_id = ?');

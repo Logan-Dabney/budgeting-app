@@ -45,11 +45,11 @@ export function saveSplits(db, transactionId, parts) {
   }
   if (parts.length < 2) throw badRequest('A split needs at least two parts');
   if (parts.length > 20) throw badRequest('A split can have at most 20 parts');
-  const known = db.prepare('SELECT 1 FROM categories WHERE id = ?');
+  const categories = dataFor(db).categories.read;
   const clean = parts.map((p) => {
     const amount = Number(p?.amount);
     if (!Number.isFinite(amount) || cents(amount) === 0) throw badRequest('Every part needs an amount');
-    if (!known.get(Number(p.category_id))) throw badRequest('Every part needs a category');
+    if (!categories.exists(Number(p.category_id))) throw badRequest('Every part needs a category');
     const tag = p.tax_tag ?? null;
     if (tag !== null && tag !== 'none' && !isTaxTag(tag)) throw badRequest('Unknown tax tag');
     const note = p.note == null ? null : String(p.note).trim().slice(0, 200) || null;

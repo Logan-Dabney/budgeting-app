@@ -13,11 +13,12 @@ import {
   updateCategory,
   deleteCategory,
 } from '../categories.js';
-import { transaction } from '../db/index.ts';
+import { transaction, dataFor } from '../db/index.ts';
 
 // Categories and auto-rules.
 export default function categoriesRoutes({ db, today }) {
   const router = express.Router();
+  const { read, rules } = dataFor(db).categories;
 
   router.get('/categories', (req, res) => res.json(listCategories(db)));
   router.post('/categories', (req, res) => res.status(201).json(createCategory(db, req.body || {})));
@@ -34,7 +35,7 @@ export default function categoriesRoutes({ db, today }) {
 
   const checkRule = (f) => {
     if (!f.pattern || !f.category_id) return 'pattern and category_id are required';
-    if (!db.prepare('SELECT 1 FROM categories WHERE id = ?').get(f.category_id)) return 'Unknown category';
+    if (!read.exists(f.category_id)) return 'Unknown category';
     if (f.min_amount != null && f.max_amount != null && f.min_amount > f.max_amount)
       return 'The smallest amount is bigger than the largest';
     if (f.fund_id != null && !db.prepare('SELECT 1 FROM funds WHERE id = ?').get(f.fund_id)) return 'Unknown fund';
@@ -44,7 +45,7 @@ export default function categoriesRoutes({ db, today }) {
   // include_by_hand: also re-sort past transactions you categorized yourself
   // that this rule catches.
   const afterRuleSaved = (id, body) => {
-    const rule = db.prepare('SELECT * FROM rules WHERE id = ?').get(id);
+    const rule = rules.byId(id);
     const released = body?.include_by_hand ? releaseHandPicked(db, rule) : 0;
     return { id, recategorized: categorizeAll(db), released };
   };
@@ -57,7 +58,7 @@ export default function categoriesRoutes({ db, today }) {
   });
 
   router.put('/rules/:id', async (req, res) => {
-    const rule = db.prepare('SELECT * FROM rules WHERE id = ?').get(Number(req.params.id));
+    const rule = rules.byId(Number(req.params.id));
     if (!rule) return res.status(404).json({ error: 'Not found' });
     const f = ruleFields(req.body, rule, today());
     const problem = checkRule(f);
@@ -73,7 +74,7 @@ export default function categoriesRoutes({ db, today }) {
   router.delete('/rules/:id', async (req, res) => {
     res.json(
       transaction(db, () => {
-        db.prepare('DELETE FROM rules WHERE id = ?').run(Number(req.params.id));
+        rules.remove(Number(req.params.id));
         return { recategorized: categorizeAll(db) };
       }),
     );
