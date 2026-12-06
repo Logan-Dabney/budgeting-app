@@ -19,6 +19,10 @@ All notable changes to this project are listed here. The format follows
 - Activity says so when a month has more transactions than it can show, instead of silently cutting them off (#41).
 - The app uses the server's `TIMEZONE` to decide which month it is (#42).
 
+### Added
+- Limits on how many Ask questions can be sent: `ASK_LIMIT_PER_HOUR` (default 20) and `ASK_LIMIT_PER_DAY` (default 100). Over the limit, Ask answers 429 (#51).
+- docs/configuration.md lists exactly what Ask sends to Anthropic (#52).
+
 ### Changed
 - `/api/health` no longer shows the version or Plaid environment without a login. They moved to `/api/info`, behind the passcode (#62).
 - CI tests the server on Node 26, the version the Docker image runs (#44).

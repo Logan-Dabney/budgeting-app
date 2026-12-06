@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { MIN_PASSCODE_LENGTH } from './security.js';
 import { monthlyLimit } from './homevalue.js';
 import { backupConfig } from './backup.js';
+import { askLimit, DEFAULT_ASK_LIMITS } from './asklimit.js';
 import { createHash } from 'node:crypto';
 import { SESSION_PREFIX } from './passkeys.js';
 
@@ -88,6 +89,11 @@ export function loadConfig(env = process.env) {
     // "Ask your budget" is off unless this is set.
     anthropicApiKey: env.ANTHROPIC_API_KEY || '',
     anthropicModel: env.ANTHROPIC_MODEL || '',
+    // Most Ask questions per hour and per day (0 = no limit).
+    askLimits: {
+      perHour: askLimit(env.ASK_LIMIT_PER_HOUR, DEFAULT_ASK_LIMITS.perHour, 'ASK_LIMIT_PER_HOUR'),
+      perDay: askLimit(env.ASK_LIMIT_PER_DAY, DEFAULT_ASK_LIMITS.perDay, 'ASK_LIMIT_PER_DAY'),
+    },
     // Home value estimates (free plan: 50 requests a month). Off unless set.
     rentcastApiKey: env.RENTCAST_API_KEY || '',
     // Hard cap on RentCast requests per month (default 2, at most 50).
