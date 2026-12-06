@@ -99,7 +99,7 @@ side until then. New files are `.ts` (`.tsx` for React components).
 | `index.ts` | `openDatabase()`: import the database from here |
 | `rows.ts` | `row()` and `rows()`, which name the shape a query returns |
 | `data/<area>.ts` | All SQL for one area (settings, transactions, categories, funds, goals, accounts, home, sessions, alerts, history), returned as narrow parts |
-| `data/reports/<feature>.ts` | Read-only queries for one feature that reads across tables (budget, report, trends, forecast, alerts, taxes, ask) |
+| `data/reports/<feature>.ts` | Read-only queries for one feature that reads across tables (budget, report, trends, forecast, alerts, taxes, ask, funds, recurring, mortgage, home, calendar, debt, investments, rules, activity) |
 
 SQL for an area lives in its `data/` file, which prepares its statements once and returns small
 named parts, one per kind of caller (for settings: `budget`, `vapid`, `backupStatus`,
@@ -120,15 +120,18 @@ still writes tokens itself).
 A feature that reads across tables (anything reading the `transaction_lines` view among them)
 keeps its queries in `data/reports/<feature>.ts`: read-only, prepared once, returned as one
 small part under `reports` (`dataFor(db).reports.budget.monthCategories(...)`). A query built
-from filters on each call (Ask's search) is built inside that part, never in the caller. So
-far: budget (the month summary), report (the monthly report), trends, forecast, alerts (the
-transaction scans behind alerts and the weekly digest), taxes and ask. A read of one table that
-belongs to an area goes in that area's `read` part instead. Reads still outside `src/db/`: fund
-spending, recurring bills, mortgage payments, the home summary, the bill calendar, the debt
-list, investments, the rule counts and previews, and the Activity list. `createData(db)` builds
-every area and the reports. Code that still receives the raw database reaches its part through
-`dataFor(db).<area>.<part>` until it is handed the part directly. Don't add SQL outside
-`src/db/` to an area that has moved.
+from filters on each call (Ask's search, the Activity list) is built inside that part, never in
+the caller. The reports: budget (the month summary), report (the monthly report), trends,
+forecast, alerts (the transaction scans behind alerts and the weekly digest), taxes, ask, funds
+(fund spending), recurring (bills and paychecks), mortgage (spotting payments), home (the home
+summary), calendar, debt, investments, rules (rule counts, previews and suggestions) and
+activity (the transaction list). A read of one table used by only one report can stay in
+that report; once a second module needs it, it moves to its area's `read` part. In
+`server/src`, the only SQL left outside `src/db/` is the backup's `VACUUM INTO` in `backup.js`
+(the offline scripts in `server/scripts/` open the database themselves). `createData(db)` builds every area and the reports. Code that still receives
+the raw database reaches its part through `dataFor(db).<area>.<part>` (or
+`dataFor(db).reports.<feature>`) until it is handed the part directly. Don't add SQL outside
+`src/db/`.
 
 - A new table or index: add it to `SCHEMA` in `schema.ts` with `IF NOT EXISTS`.
 - A new column on an existing table: add it to `ADDED_COLUMNS` in `migrations.ts` only, not to

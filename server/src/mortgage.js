@@ -113,16 +113,8 @@ export function applyLiabilities(db, liabilities = {}) {
 
 /** Mortgage payments leaving your own accounts (not the loan account itself), oldest first. */
 export function findMortgagePayments(db, { since = '0000-00-00' } = {}) {
-  return db
-    .prepare(
-      `
-    SELECT t.transaction_id, t.date, t.name, t.merchant_name, t.amount, t.plaid_category_detailed, a.name AS account_name
-    FROM transactions t JOIN accounts a USING (account_id)
-    WHERE t.amount > 0 AND t.pending = 0 AND t.date > ?
-      AND COALESCE(a.type, '') NOT IN ('loan')
-    ORDER BY t.date, t.transaction_id`,
-    )
-    .all(since)
+  return dataFor(db)
+    .reports.mortgage.paymentCandidates(since)
     .filter(
       (t) =>
         t.plaid_category_detailed === 'LOAN_PAYMENTS_MORTGAGE_PAYMENT' ||

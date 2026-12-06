@@ -214,13 +214,8 @@ export function fundPlan(db, today) {
   const rows = read.all();
   const put = new Map(contributions.totals(monthStart).map((r) => [r.fund_id, r]));
   const spent = new Map(
-    db
-      .prepare(
-        `SELECT fund_id, SUM(amount) AS total, COUNT(*) AS n,
-      SUM(CASE WHEN date >= ? THEN amount ELSE 0 END) AS this_month
-    FROM transaction_lines WHERE fund_id IS NOT NULL GROUP BY fund_id`,
-      )
-      .all(monthStart)
+    dataFor(db)
+      .reports.funds.spent(monthStart)
       .map((r) => [r.fund_id, r]),
   );
 
@@ -322,7 +317,6 @@ export function fundActivity(db, id, limit = 100) {
   const fund = read.find(Number(id));
   if (!fund) throw notFound();
   const fundIds = [fund.id, ...read.groupIds(fund.id).map((g) => g.id)];
-  const ids = JSON.stringify(fundIds);
   const labels = fundLabels(db);
   const contributions = contributionStore.forFunds(fundIds, limit).map((c) => ({
     kind: c.allocation_id ? 'month_end' : 'manual',
@@ -333,14 +327,8 @@ export function fundActivity(db, id, limit = 100) {
     amount: c.amount,
     note: c.note,
   }));
-  const spending = db
-    .prepare(
-      `SELECT l.transaction_id, l.split_id, l.fund_id, l.date, l.amount, l.split_note,
-      COALESCE(l.merchant_name, l.name) AS name, l.pending, c.name AS category
-    FROM transaction_lines l LEFT JOIN categories c ON c.id = l.category_id
-    WHERE l.fund_id IN (SELECT value FROM json_each(?)) ORDER BY l.date DESC LIMIT ?`,
-    )
-    .all(ids, limit)
+  const spending = dataFor(db)
+    .reports.funds.spending(fundIds, limit)
     .map((t) => ({
       kind: 'spending',
       transaction_id: t.transaction_id,
@@ -360,12 +348,8 @@ export function fundActivity(db, id, limit = 100) {
 /** Spending assigned to funds, per category, in a date range (it doesn't count against the budget). */
 export function fundSpendingByCategory(db, from, to) {
   return new Map(
-    db
-      .prepare(
-        `SELECT category_id, SUM(amount) AS amount FROM transaction_lines
-    WHERE fund_id IS NOT NULL AND date BETWEEN ? AND ? GROUP BY category_id`,
-      )
-      .all(from, to)
+    dataFor(db)
+      .reports.funds.spendingByCategory(from, to)
       .map((r) => [r.category_id, r.amount]),
   );
 }

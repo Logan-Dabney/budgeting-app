@@ -3,6 +3,7 @@
 import { addDays } from './dates.js';
 import { netWorthHistory } from './networth.js';
 import { round2 } from './money.js';
+import { dataFor } from './db/index.ts';
 
 const pct = (part, whole) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
 
@@ -20,24 +21,10 @@ export const ASSET_CLASSES = [
 const CLASS_BY_TYPE = new Map(ASSET_CLASSES.flatMap((c) => c.types.map((t) => [t, c.id])));
 const classOf = (securityType) => CLASS_BY_TYPE.get(securityType) ?? 'other';
 
-const isInvestmentAccount = "(a.type IN ('investment', 'brokerage'))";
-
 export function investmentSummary(db, today) {
-  const accounts = db
-    .prepare(
-      `
-    SELECT a.account_id, a.name, a.subtype, a.balance_current, a.updated_at, i.institution_name, i.kind
-    FROM accounts a JOIN items i USING (item_id) WHERE ${isInvestmentAccount}
-    ORDER BY a.balance_current DESC`,
-    )
-    .all();
-  const holdings = db
-    .prepare(
-      `
-    SELECT h.*, a.name AS account_name FROM holdings h JOIN accounts a USING (account_id)
-    WHERE ${isInvestmentAccount}`,
-    )
-    .all();
+  const reads = dataFor(db).reports.investments;
+  const accounts = reads.accounts();
+  const holdings = reads.holdings();
 
   const byAccount = new Map(accounts.map((a) => [a.account_id, []]));
   for (const h of holdings) byAccount.get(h.account_id)?.push(h);
@@ -117,40 +104,14 @@ export function investmentSummary(db, today) {
   const gain = round2(gainValue - costBasis);
   const yearStart = `${today.slice(0, 4)}-01-01`;
   const yearAgo = addDays(today, -365);
-  const sum = (sql, ...args) => round2(db.prepare(sql).get(...args).n ?? 0);
-  // Plaid: amount is positive when cash leaves the account, so dividends are negative.
   const income = {
-    dividends_ytd: sum(
-      `SELECT -SUM(amount) AS n FROM investment_transactions
-      WHERE subtype IN ('dividend', 'qualified dividend', 'non-qualified dividend', 'interest') AND date >= ?`,
-      yearStart,
-    ),
-    dividends_12m: sum(
-      `SELECT -SUM(amount) AS n FROM investment_transactions
-      WHERE subtype IN ('dividend', 'qualified dividend', 'non-qualified dividend', 'interest') AND date >= ?`,
-      yearAgo,
-    ),
-    deposits_12m: sum(
-      `SELECT -SUM(amount) AS n FROM investment_transactions
-      WHERE type = 'cash' AND subtype IN ('deposit', 'contribution') AND date >= ?`,
-      yearAgo,
-    ),
-    withdrawals_12m: sum(
-      `SELECT SUM(amount) AS n FROM investment_transactions
-      WHERE type = 'cash' AND subtype IN ('withdrawal', 'distribution') AND date >= ?`,
-      yearAgo,
-    ),
+    dividends_ytd: round2(reads.dividendsSince(yearStart) ?? 0),
+    dividends_12m: round2(reads.dividendsSince(yearAgo) ?? 0),
+    deposits_12m: round2(reads.depositsSince(yearAgo) ?? 0),
+    withdrawals_12m: round2(reads.withdrawalsSince(yearAgo) ?? 0),
   };
 
-  const activity = db
-    .prepare(
-      `
-    SELECT t.investment_transaction_id AS id, t.date, t.name, t.type, t.subtype, t.quantity, t.price, t.amount,
-      t.ticker, a.name AS account_name
-    FROM investment_transactions t JOIN accounts a USING (account_id)
-    ORDER BY t.date DESC, t.investment_transaction_id LIMIT 25`,
-    )
-    .all();
+  const activity = reads.recentActivity();
 
   return {
     total: round2(total),
