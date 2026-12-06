@@ -30,9 +30,9 @@ const friendly = (err) => {
   return err;
 };
 
-/** Registers a passkey for this device. You must be signed in already. */
-export async function setUpFaceId() {
-  const optionsJSON = await api('/passkey/register/options', { method: 'POST' });
+/** Registers a passkey for this device. You must be signed in, and enter the passcode again. */
+export async function setUpFaceId(passcode) {
+  const optionsJSON = await api('/passkey/register/options', { method: 'POST', body: { passcode } });
   let response;
   try {
     response = await startRegistration({ optionsJSON });

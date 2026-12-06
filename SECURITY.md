@@ -25,7 +25,8 @@ Only the latest release gets security fixes.
   5 wrong passcodes the server refuses sign-in and passcode requests for a minute, doubling up
   to an hour; devices already signed in keep working.
 - **Face ID** uses passkeys (WebAuthn). Its sessions live in memory only and end after 30
-  minutes without use.
+  minutes without use. Adding a Face ID key needs the passcode again, so a signed-in phone or a
+  stolen session can't add a key of its own.
 - **Local by default.** The server listens on `127.0.0.1`. In Docker it's published on the
   host's `127.0.0.1` only, and Tailscale adds HTTPS inside your private network.
 - **Encrypted backups.** Nightly backups are encrypted with `BACKUP_PASSPHRASE`

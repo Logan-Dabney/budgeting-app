@@ -108,6 +108,14 @@ export function createApp({
     }),
   );
 
+  // Adding a Face ID key needs the passcode again, not just a session, so a
+  // stolen phone or token can't add a key of its own. Wrong ones count.
+  app.post('/api/passkey/register/options', (req, res, next) => {
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+    if (!passcode) return res.status(400).json({ error: 'Enter your passcode to set up Face ID' });
+    passcodeGuard(passcode, res, next);
+  });
+
   // Face ID setup and removal, and signing out.
   passkeys.privateRoutes(app);
 

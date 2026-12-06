@@ -128,7 +128,7 @@ async function start({ extraConfig = {} } = {}) {
 }
 
 async function register(call, device) {
-  const options = await call('POST', '/api/passkey/register/options');
+  const options = await call('POST', '/api/passkey/register/options', { passcode: 'test-pass' });
   assert.equal(options.status, 200);
   assert.equal(options.body.rp.id, RP_ID);
   assert.equal(options.body.authenticatorSelection.userVerification, 'required');
@@ -158,6 +158,14 @@ test('Face ID: set up with the passcode, then unlock without it', async (t) => {
   const session = await unlock(call, phone);
   assert.equal(session.status, 200, JSON.stringify(session.body));
   assert.match(session.body.token, /^s_/);
+  // Adding another key needs the passcode again, even when signed in.
+  const asSession = { token: session.body.token };
+  assert.equal((await call('POST', '/api/passkey/register/options', null, asSession)).status, 400);
+  assert.equal(
+    (await call('POST', '/api/passkey/register/options', { passcode: 'wrong-pass' }, asSession)).status,
+    401,
+  );
+  assert.equal((await call('POST', '/api/passkey/register/options', { passcode: 'test-pass' }, asSession)).status, 200);
 
   // The session token opens the API like the passcode does.
   assert.equal((await call('GET', '/api/accounts', null, { token: session.body.token })).status, 200);
@@ -206,7 +214,7 @@ test('Face ID: refuses a key that was never set up, another site, and no Face ID
 
   // Signed for a different site (the browser would never do this, but the server checks too).
   const phishing = fakeAuthenticator({ origin: 'https://evil.example', rpID: 'evil.example' });
-  const regOptions = (await call('POST', '/api/passkey/register/options')).body;
+  const regOptions = (await call('POST', '/api/passkey/register/options', { passcode: 'test-pass' })).body;
   const bad = await call('POST', '/api/passkey/register/verify', { response: phishing.register(regOptions) });
   assert.equal(bad.status, 400);
 

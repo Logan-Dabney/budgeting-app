@@ -29,6 +29,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 - **Signing in with the passcode now gives a session.** The app sends the passcode once, to `POST /api/login`, and from then on sends only a session token (`Authorization: Session <token>`). The phone keeps the session for 30 days without use instead of keeping the passcode, and changing `APP_PASSCODE` signs out every device. An app that kept the passcode trades it for a session on its first start after updating. Scripts can send `Authorization: Passcode <passcode>`. The old `Bearer` header still works for now and will be removed in a later release. Requests with no `Authorization` header no longer count toward the wrong-passcode lockout.
+- Turning on Face ID asks for the passcode again, so a signed-in phone or a stolen session can't add a Face ID key of its own.
 - `fund_id` on transactions, splits and rules is now a foreign key to funds, so deleting a fund clears it everywhere. Existing databases are updated on the first start; back up first if you haven't turned on backups (#56).
 - `/api/health` no longer shows the version or Plaid environment without a login. They moved to `/api/info`, behind the passcode (#62).
 - CI tests the server on Node 26, the version the Docker image runs (#44).
