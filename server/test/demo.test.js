@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase } from '../src/db.js';
+import { openDatabase } from '../src/db/index.ts';
 import { createApp } from '../src/app.js';
 import { loadConfig, isDemoMode, DEMO_PASSCODE } from '../src/config.js';
 import { seedDemo, clearDemo, hasDemoData } from '../src/demo.js';

@@ -1,5 +1,5 @@
 import { loadConfig } from './config.js';
-import { openDatabase } from './db.js';
+import { openDatabase } from './db/index.ts';
 import { createPlaidClient, describePlaidError } from './plaid.js';
 import { createApp } from './app.js';
 import { syncAll } from './sync.js';

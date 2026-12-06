@@ -3,7 +3,7 @@
 // Usage: npm run demo   (then npm start). Remove with: npm run demo -- --clear
 // Or skip this and start the server with DEMO_MODE=true (see the README).
 import { loadConfig } from '../src/config.js';
-import { openDatabase } from '../src/db.js';
+import { openDatabase } from '../src/db/index.ts';
 import { seedDemo, clearDemo } from '../src/demo.js';
 
 const config = loadConfig();

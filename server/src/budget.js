@@ -1,5 +1,5 @@
 // Monthly budget summaries and the "where should my leftover money go" suggestions.
-import { transaction } from './db.js';
+import { transaction } from './db/index.ts';
 import { listDebts, focusDebt } from './debt.js';
 import { plannedMortgageExtras } from './payoff.js';
 import { fundPlan, flatFunds, fundSpendingByCategory } from './funds.js';

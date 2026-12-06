@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase, transaction } from '../src/db.js';
+import { openDatabase, transaction } from '../src/db/index.ts';
 import { syncItem, syncAll } from '../src/sync.js';
 import { encrypt } from '../src/crypto.js';
 

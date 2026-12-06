@@ -1,6 +1,6 @@
 import express from 'express';
 import { categorizeAll, rulePatternFor, saveRule, ruleFields } from '../categories.js';
-import { transaction } from '../db.js';
+import { transaction } from '../db/index.ts';
 import { listTransactions } from '../transactions.js';
 import { addReceipt, getReceipt, deleteReceipt, listReceipts, MAX_RECEIPT_BYTES, RECEIPT_TYPES } from '../receipts.js';
 import { getSplits, saveSplits, setSplitTaxTag } from '../splits.js';

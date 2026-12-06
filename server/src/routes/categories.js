@@ -13,7 +13,7 @@ import {
   updateCategory,
   deleteCategory,
 } from '../categories.js';
-import { transaction } from '../db.js';
+import { transaction } from '../db/index.ts';
 
 // Categories and auto-rules.
 export default function categoriesRoutes({ db, today }) {

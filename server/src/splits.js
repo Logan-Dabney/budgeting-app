@@ -1,7 +1,7 @@
 // Split transactions: one charge counted across several categories (a Target
 // run that's part groceries, part household, part a gift). The parts always
 // add up to the transaction's amount. Everything that counts spending by
-// category reads the transaction_lines view (see db.js), which turns a split
+// category reads the transaction_lines view (see db/schema.ts), which turns a split
 // transaction into one row per part.
 import { isTaxTag } from './taxes.js';
 import { checkFundId } from './funds.js';
