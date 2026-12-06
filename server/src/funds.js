@@ -181,7 +181,7 @@ export function deleteContribution(db, id) {
  * use each part's own fund instead.
  */
 export function assignFunds(db) {
-  const rules = db.prepare('SELECT * FROM rules WHERE fund_id IS NOT NULL ORDER BY id DESC').all();
+  const rules = dataFor(db).categories.rules.withFundNewestFirst();
   const { funds } = dataFor(db).transactions;
   const txns = funds.notPicked();
   let changed = 0;

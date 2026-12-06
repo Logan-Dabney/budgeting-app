@@ -10,6 +10,7 @@ import { setTransactionFund, fundLabels, checkFundId } from '../funds.js';
 export default function transactionsRoutes({ db, today }) {
   const router = express.Router();
   const { read, categorize, funds, splits } = dataFor(db).transactions;
+  const categories = dataFor(db).categories;
 
   router.get('/transactions', (req, res) => res.json(listTransactions(db, req.query)));
 
@@ -24,7 +25,7 @@ export default function transactionsRoutes({ db, today }) {
     const { category_id: categoryId, remember, apply_past: applyPast } = req.body || {};
     let rule = null;
     let offer = null;
-    if (categoryId !== null && !db.prepare('SELECT 1 FROM categories WHERE id = ?').get(Number(categoryId))) {
+    if (categoryId !== null && !categories.read.exists(Number(categoryId))) {
       return res.status(400).json({ error: 'Unknown category' });
     }
     // The category, splits, rule and re-sort are saved together or not at all.
@@ -77,12 +78,10 @@ export default function transactionsRoutes({ db, today }) {
       const saved = setTransactionFund(db, txn.transaction_id, fundId);
       if (req.body?.remember && fundId != null && fundId !== 'auto' && pattern) {
         // Reuse the merchant's plain rule if there is one, so its category and start day stay.
-        const existing = db
-          .prepare(`SELECT * FROM rules WHERE lower(pattern) = lower(?) AND min_amount IS NULL AND max_amount IS NULL`)
-          .get(pattern);
+        const existing = categories.rules.plainFor(pattern);
         let id;
         if (existing) {
-          db.prepare('UPDATE rules SET fund_id = ? WHERE id = ?').run(fundId, existing.id);
+          categories.rules.setFund(fundId, existing.id);
           id = existing.id;
         } else {
           id = saveRule(

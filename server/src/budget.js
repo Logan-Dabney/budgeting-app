@@ -340,6 +340,7 @@ export function applyAllocations(db, month, allocations) {
     throw new HttpError(409, `Leftover for ${month} was already applied`);
   }
   const next = shiftMonth(month, 1);
+  const { monthBudgets } = dataFor(db).categories;
   transaction(db, () => {
     const rec = db.prepare('INSERT INTO allocations (month, type, target_id, label, amount) VALUES (?, ?, ?, ?, ?)');
     for (const a of allocations) {
@@ -353,15 +354,10 @@ export function applyAllocations(db, month, allocations) {
       } else if (a.type === 'goal') {
         db.prepare('UPDATE goals SET saved_amount = saved_amount + ? WHERE id = ?').run(amount, a.target_id);
       } else if (a.type === 'raise_budget') {
-        const cat = db.prepare('SELECT monthly_budget FROM categories WHERE id = ?').get(a.target_id);
-        const existing = db
-          .prepare('SELECT amount FROM month_budgets WHERE month = ? AND category_id = ?')
-          .get(next, a.target_id);
+        const cat = monthBudgets.usual(a.target_id);
+        const existing = monthBudgets.amount(next, a.target_id);
         const base = existing ? existing.amount : cat.monthly_budget;
-        db.prepare(
-          `INSERT INTO month_budgets (month, category_id, amount) VALUES (?, ?, ?)
-          ON CONFLICT(month, category_id) DO UPDATE SET amount = excluded.amount`,
-        ).run(next, a.target_id, base + amount);
+        monthBudgets.set(next, a.target_id, base + amount);
       }
     }
   });
@@ -376,11 +372,7 @@ export function undoAllocations(db, month) {
       if (a.type === 'goal') {
         db.prepare('UPDATE goals SET saved_amount = saved_amount - ? WHERE id = ?').run(a.amount, a.target_id);
       } else if (a.type === 'raise_budget') {
-        db.prepare('UPDATE month_budgets SET amount = amount - ? WHERE month = ? AND category_id = ?').run(
-          a.amount,
-          next,
-          a.target_id,
-        );
+        dataFor(db).categories.monthBudgets.lower(a.amount, next, a.target_id);
       }
     }
     db.prepare(
