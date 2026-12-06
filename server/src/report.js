@@ -8,6 +8,7 @@ import { homeSummary } from './homevalue.js';
 import { wholeTransactions } from './splits.js';
 import { shiftMonth, monthBounds } from './dates.js';
 import { round2 } from './money.js';
+import { dataFor } from './db/index.ts';
 
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 const DIVIDENDS = "('dividend', 'qualified dividend', 'non-qualified dividend', 'interest')";
@@ -221,7 +222,7 @@ export function createMonthlyReportAlert(db, month) {
     extras.push(`${report.over_budget} ${report.over_budget === 1 ? 'category' : 'categories'} over budget`);
   if (report.leftover.suggestions.length && !report.leftover.applied.length)
     extras.push(`ideas for your ${money0(report.leftover.amount)} leftover inside`);
-  const ins = db.prepare('INSERT OR IGNORE INTO alerts (key, kind, title, body, data, url) VALUES (?, ?, ?, ?, ?, ?)');
+  const { raise } = dataFor(db).alerts;
   const alert = {
     key: `report:${month}`,
     kind: 'report',
@@ -229,7 +230,7 @@ export function createMonthlyReportAlert(db, month) {
     body: report.headline + (extras.length ? ` ${extras.join(', ').replace(/^./, (c) => c.toUpperCase())}.` : ''),
     url: `#/report?month=${month}`,
   };
-  const r = ins.run(
+  const r = raise.add(
     alert.key,
     alert.kind,
     alert.title,
@@ -248,6 +249,6 @@ export function reportDue(db, parts) {
   if (!settings.reportEnabled || day > 3 || (day === 1 && parts.hour < settings.reportHour)) return null;
   const month = shiftMonth(parts.date.slice(0, 7), -1);
   // Only once: don't re-create it if it was turned off and back on.
-  if (db.prepare('SELECT 1 FROM alerts WHERE key = ?').get(`report:${month}`)) return null;
+  if (dataFor(db).alerts.raise.exists(`report:${month}`)) return null;
   return month;
 }

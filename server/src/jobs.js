@@ -7,6 +7,7 @@ import { getSettings } from './budget.js';
 import { refreshHomeValues } from './homevalue.js';
 import { reportDue, createMonthlyReportAlert } from './report.js';
 import { backupIfDue, backupAlerts } from './backup.js';
+import { dataFor } from './db/index.ts';
 
 export async function afterSync({ db, config, notifier, now = () => new Date() }) {
   const { date } = localParts(config.timezone, now());
@@ -32,7 +33,7 @@ export async function scheduledTick({ db, config, notifier, now = () => new Date
       console.log(h.error ? `Home value for ${h.name} failed: ${h.error}` : `Home value for ${h.name}: ${h.value}`);
     if (homes.some((h) => !h.error)) recordNetWorth(db, parts.date);
   }
-  if (!db.prepare('SELECT 1 FROM net_worth_snapshots WHERE date = ?').get(parts.date)) recordNetWorth(db, parts.date);
+  if (!dataFor(db).history.netWorth.has(parts.date)) recordNetWorth(db, parts.date);
   const settings = getSettings(db);
   const created = [];
   if (settings.digestEnabled && parts.weekday === 'Sun' && parts.hour >= settings.digestHour) {

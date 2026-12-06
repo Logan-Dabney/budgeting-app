@@ -1,23 +1,24 @@
 import express from 'express';
 import { isPushEndpoint } from '../security.js';
 import { checkAlerts } from '../alerts.js';
+import { dataFor } from '../db/index.ts';
 
 // Alerts and web push.
 export default function alertsRoutes({ db, notifier, pushPublicKey, today }) {
   const router = express.Router();
+  const { inbox, push } = dataFor(db).alerts;
 
   router.get('/alerts', (req, res) => {
     const limit = Math.min(Number(req.query.limit) || 50, 200);
-    const rows = db
-      .prepare('SELECT * FROM alerts ORDER BY id DESC LIMIT ?')
-      .all(limit)
+    const rows = inbox
+      .latest(limit)
       .map((a) => ({ ...a, data: a.data ? JSON.parse(a.data) : null, read: Boolean(a.read) }));
-    const unread = db.prepare('SELECT COUNT(*) AS n FROM alerts WHERE read = 0').get().n;
+    const unread = inbox.unreadCount();
     res.json({ unread, alerts: rows });
   });
 
   router.post('/alerts/read', (req, res) => {
-    db.prepare('UPDATE alerts SET read = 1 WHERE read = 0').run();
+    inbox.markAllRead();
     res.json({ ok: true });
   });
 
@@ -43,15 +44,12 @@ export default function alertsRoutes({ db, notifier, pushPublicKey, today }) {
       expirationTime: sub.expirationTime ?? null,
       keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
     };
-    db.prepare(
-      `INSERT INTO push_subscriptions (endpoint, subscription) VALUES (?, ?)
-      ON CONFLICT(endpoint) DO UPDATE SET subscription = excluded.subscription`,
-    ).run(clean.endpoint, JSON.stringify(clean));
+    push.save(clean.endpoint, JSON.stringify(clean));
     res.json({ subscribed: true });
   });
 
   router.post('/push/unsubscribe', (req, res) => {
-    if (req.body?.endpoint) db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(req.body.endpoint);
+    if (req.body?.endpoint) push.remove(req.body.endpoint);
     res.json({ subscribed: false });
   });
 
