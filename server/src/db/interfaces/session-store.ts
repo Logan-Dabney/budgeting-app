@@ -1,0 +1,20 @@
+// The sessions table: sign-in sessions (domains/auth/passkeys.ts). Session
+// tokens never reach the store: callers pass the token's hash. The rules for
+// when a session ends (idle and age limits, a changed passcode) stay in
+// domains/auth/passkeys.ts, which works out the cut-off times and passes them in.
+import type { SessionRow, NewSession, SessionCutoffs } from '../types/session.ts';
+
+export interface IReadonlySessionStore {
+  getSessionByHash(tokenHash: string): SessionRow | undefined;
+}
+
+export interface ISessionStore extends IReadonlySessionStore {
+  insertSession(session: NewSession): void;
+  /** Keeps a session alive. */
+  setSessionLastUsedAt(tokenHash: string, lastUsedAt: number): void;
+  deleteSession(tokenHash: string): void;
+  /** Ends sessions past their limits (see SessionCutoffs). */
+  deleteExpiredSessions(cutoffs: SessionCutoffs): void;
+  /** Ends passcode sessions signed in with any other passcode than `mark`. Face ID sessions stay. */
+  deletePasscodeSessionsExcept(mark: string): void;
+}

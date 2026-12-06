@@ -17,8 +17,8 @@ export const DEMO_PREFIX = 'demo-';
 // history and the alerts.
 export function clearDemo(data: Data) {
   data.accounts.link.deleteLinksByIdPrefix(DEMO_PREFIX);
-  data.history.netWorth.deleteAllSnapshots();
-  data.alerts.inbox.deleteAllAlerts();
+  data.netWorthSnapshots.deleteAllNetWorthSnapshots();
+  data.alerts.deleteAllAlerts();
 }
 
 export function hasDemoData(data: Data) {
@@ -431,7 +431,14 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
     const end = recordNetWorth(data, today);
     const days = 182;
     const ins = (date, cash, investments, liabilities, netWorth) =>
-      data.history.netWorth.record({ date, cash, investments, other_assets: 0, liabilities, net_worth: netWorth });
+      data.netWorthSnapshots.upsertNetWorthSnapshot({
+        date,
+        cash,
+        investments,
+        other_assets: 0,
+        liabilities,
+        net_worth: netWorth,
+      });
     for (let i = days; i >= 1; i--) {
       const date = addDays(today, -i);
       const f = i / days;

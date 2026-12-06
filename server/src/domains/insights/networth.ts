@@ -35,7 +35,7 @@ export function currentNetWorth(data: Data) {
 export function recordNetWorth(data: Data, date) {
   if (data.accounts.read.count() === 0) return null;
   const { home_value: _h, home_equity: _e, ...nw } = currentNetWorth(data);
-  data.history.netWorth.record({
+  data.netWorthSnapshots.upsertNetWorthSnapshot({
     date,
     cash: nw.cash,
     investments: nw.investments,
@@ -47,7 +47,7 @@ export function recordNetWorth(data: Data, date) {
 }
 
 export function netWorthHistory(data: Data, fromDate) {
-  const points = data.history.netWorth.since(fromDate);
+  const points = data.netWorthSnapshots.getNetWorthSnapshotsFrom(fromDate);
   const current = currentNetWorth(data);
   const first = points[0];
   return {

@@ -317,8 +317,8 @@ moved, this is how it works:
 | `schema.ts` | The `transaction_lines` view |
 | `index.ts` | `openDatabase()`: import the database from here |
 | `rows.ts` | `row()` and `rows()`, which name the shape a query returns |
-| `stores/`, `interfaces/`, `types/` | The new design (see "Stores, services and names"): one store class per table, its interfaces and its row types. So far: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys) |
-| `data/<area>.ts` | All SQL for one area (transactions, categories, funds, goals, accounts, home, sessions, alerts, history), returned as narrow parts |
+| `stores/`, `interfaces/`, `types/` | The new design (see "Stores, services and names"): one store class per table, its interfaces and its row types. So far: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`) and sign-in sessions (`SessionStore`) |
+| `data/<area>.ts` | All SQL for one area (transactions, categories, funds, goals, accounts, home), returned as narrow parts |
 | `data/reports/<feature>.ts` | Read-only queries for one feature that reads across tables (budget, report, trends, forecast, alerts, taxes, ask, funds, recurring, mortgage, home, calendar, debt, investments, rules, activity) |
 
 SQL for an area lives in its `data/` file, which prepares its statements once and returns small
@@ -330,10 +330,8 @@ for funds, which also covers contributions and month-end allocations: `read`, `e
 `seed`; for accounts, which also covers connections, holdings, investment activity,
 mortgage details and payoff plans: `read`, `link`, `sync`, `investments`, `manual`, `mortgage`,
 `estimates`; for home, which covers home values and the RentCast request count:
-`details`, `rentcast`, `refresh`; for sessions, which also covers Face ID keys:
-`passkeys`, `sessions`; for alerts, which also covers push subscriptions: `raise`, `inbox`,
-`push`; for history, the daily net worth snapshots: `netWorth`). Every write
-(insert, update, delete) in `server/src` now goes through these areas (`scripts/restore-tokens.js`
+`details`, `rentcast`, `refresh`). Every write
+(insert, update, delete) in `server/src` now goes through these areas or the stores (`scripts/restore-tokens.js`
 still writes tokens itself).
 
 A feature that reads across tables (anything reading the `transaction_lines` view among them)
