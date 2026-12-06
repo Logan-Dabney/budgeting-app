@@ -1,11 +1,10 @@
 // Monthly budget summaries and the "where should my leftover money go" suggestions.
 import { transaction, dataFor } from './db/index.ts';
-import { SETTING_DEFAULTS, SETTING_CHOICES } from './constants.js';
+import { getSettings } from './settings.ts';
 import { listDebts, focusDebt } from './debt.js';
-import { plannedMortgageExtras } from './payoff.js';
 import { fundPlan, flatFunds, fundSpendingByCategory } from './funds.js';
 import { HttpError, badRequest } from './errors.js';
-import { monthBounds, shiftMonth } from './dates.js';
+import { monthBounds, shiftMonth, monthNumber } from './dates.js';
 import { round2 } from './money.js';
 
 const money0 = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
@@ -16,27 +15,6 @@ const niceDate = (d) =>
     year: 'numeric',
     timeZone: 'UTC',
   });
-
-export function getSettings(db) {
-  const rows = dataFor(db).settings.budget.all();
-  const s = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)]));
-  return Object.fromEntries(Object.entries(SETTING_DEFAULTS).map(([k, v]) => [k, s[k] ?? v]));
-}
-
-export function saveSettings(db, values) {
-  const stmt = dataFor(db).settings.budget;
-  for (const [key, def] of Object.entries(SETTING_DEFAULTS)) {
-    if (values[key] === undefined) continue;
-    if (typeof def === 'string') {
-      if (SETTING_CHOICES[key]?.includes(values[key])) stmt.put(key, JSON.stringify(values[key]));
-      continue;
-    }
-    const value = typeof def === 'boolean' ? Boolean(values[key]) : Number(values[key]);
-    if (typeof value === 'number' && !Number.isFinite(value)) continue;
-    stmt.put(key, JSON.stringify(value));
-  }
-  return getSettings(db);
-}
 
 // Budget, spending and what's left for every category in one month.
 // Spending paid from a sinking fund doesn't count against the budget (the
@@ -97,6 +75,34 @@ function monthsUntil(month, date) {
   const [y1, m1] = month.split('-').map(Number);
   const [y2, m2] = date.split('-').map(Number);
   return Math.max(1, (y2 - y1) * 12 + (m2 - m1));
+}
+
+/**
+ * Extra mortgage payments your saved payoff plan (payoff.js) calls for in the
+ * month after `month` (month end for November is decided in early December,
+ * and the payment goes out in December).
+ */
+export function plannedMortgageExtras(db, month) {
+  const next = shiftMonth(month, 1);
+  const rows = dataFor(db).accounts.mortgage.activePlans();
+  return rows
+    .map((r) => {
+      const parts = [];
+      if (r.extra_monthly > 0) parts.push({ amount: r.extra_monthly, what: 'extra each month' });
+      if (r.extra_annual > 0 && r.annual_month === monthNumber(next))
+        parts.push({ amount: r.extra_annual, what: 'yearly extra' });
+      for (const o of JSON.parse(r.one_time || '[]')) {
+        if (o.month === next) parts.push({ amount: o.amount, what: 'one-time payment' });
+      }
+      const amount = round2(
+        Math.min(
+          r.balance_current,
+          parts.reduce((s, p) => s + p.amount, 0),
+        ),
+      );
+      return { account_id: r.account_id, name: r.name, amount, parts };
+    })
+    .filter((x) => x.amount > 0);
 }
 
 /**

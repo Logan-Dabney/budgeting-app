@@ -4,7 +4,7 @@ import { openDatabase } from '../src/db/index.ts';
 import { categorizeAll } from '../src/categories.js';
 import { billCalendar, projectBalance, findLowBalance } from '../src/calendar.js';
 import { checkAlerts } from '../src/alerts.js';
-import { saveSettings } from '../src/budget.js';
+import { saveSettings } from '../src/settings.ts';
 import { addDays, addMonths } from '../src/dates.js';
 
 const TODAY = '2026-12-09';

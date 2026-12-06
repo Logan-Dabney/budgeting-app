@@ -5,11 +5,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import { openConnection, transaction } from './connection.ts';
 import { SCHEMA, createViews } from './schema.ts';
 import { addMissingColumns, runMigrations } from './migrations.ts';
-import { seedDefaults } from '../categories.js';
-import { seedEmergencyFund } from '../goals.js';
 import { settingsData } from './data/settings.ts';
 import { transactionsData } from './data/transactions.ts';
-import { categoriesData } from './data/categories.ts';
+import { categoriesData, DEFAULT_CATEGORIES } from './data/categories.ts';
 import { fundsData } from './data/funds.ts';
 import { goalsData } from './data/goals.ts';
 import { accountsData } from './data/accounts.ts';
@@ -43,9 +41,19 @@ export function openDatabase(path: string): DatabaseSync {
   addMissingColumns(db);
   runMigrations(db);
   createViews(db);
-  seedDefaults(db);
-  seedEmergencyFund(db);
+  seedDefaults(dataFor(db));
   return db;
+}
+
+// The rows a new database starts with: the default categories, then the
+// emergency fund goal. Each is added only when none exists yet.
+function seedDefaults({ categories, goals }: Data) {
+  if (categories.seed.count() === 0) {
+    DEFAULT_CATEGORIES.forEach((c, i) => categories.seed.insert(c.name, c.kind, i));
+  }
+  if (goals.seed.emergencyFundCount() === 0) {
+    goals.seed.insertEmergencyFund();
+  }
 }
 
 // All database work goes through these areas (one file each in data/), each

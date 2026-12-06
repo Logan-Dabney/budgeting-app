@@ -8,7 +8,8 @@ import { createApp } from '../src/app.js';
 import { scheduledTick } from '../src/jobs.js';
 import { currentNetWorth } from '../src/networth.js';
 import { createManualAccount } from '../src/manual.js';
-import { refreshHomeValues, homeSummary, fetchRentcastValue, rentcastUsage, monthlyLimit } from '../src/homevalue.js';
+import { refreshHomeValues, homeSummary, fetchRentcastValue, rentcastUsage } from '../src/homevalue.js';
+import { monthlyLimit } from '../src/limits.ts';
 
 const TODAY = '2026-12-15';
 const ADDRESS = '123 Main St, Denver, CO 80202';

@@ -3,7 +3,7 @@ import { localParts } from './dates.js';
 import { loadRecurring } from './recurring.js';
 import { checkAlerts, createDigestAlert, addAlerts } from './alerts.js';
 import { recordNetWorth } from './networth.js';
-import { getSettings } from './budget.js';
+import { getSettings } from './settings.ts';
 import { refreshHomeValues } from './homevalue.js';
 import { reportDue, createMonthlyReportAlert } from './report.js';
 import { backupIfDue, backupAlerts } from './backup.js';

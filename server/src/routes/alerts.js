@@ -1,5 +1,5 @@
 import express from 'express';
-import { isPushEndpoint } from '../security.js';
+import { isPushEndpoint } from '../push.js';
 import { checkAlerts } from '../alerts.js';
 import { dataFor } from '../db/index.ts';
 

@@ -4,7 +4,7 @@ import { openDatabase } from '../src/db/index.ts';
 import { categorizeAll } from '../src/categories.js';
 import { monthlyReport, createMonthlyReportAlert } from '../src/report.js';
 import { scheduledTick } from '../src/jobs.js';
-import { saveSettings } from '../src/budget.js';
+import { saveSettings } from '../src/settings.ts';
 
 function setup() {
   const db = openDatabase(':memory:');

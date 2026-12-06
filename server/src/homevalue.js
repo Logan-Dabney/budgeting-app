@@ -10,22 +10,16 @@
 // scraping them breaks their terms, so RentCast is the source here.
 import { addDays } from './dates.js';
 import { dataFor } from './db/index.ts';
+import { DEFAULT_RENTCAST_MONTHLY_LIMIT } from './constants.js';
+import { monthlyLimit } from './limits.ts';
 
 export const RENTCAST_VALUE_URL = 'https://api.rentcast.io/v1/avm/value';
 export const REFRESH_DAYS = 30;
-// A hard cap on RentCast requests per calendar month, counting every try
-// (good or failed), kept in the database so a restart doesn't reset it.
-// RENTCAST_MONTHLY_LIMIT can lower or raise it, never past the free plan's 50.
-export const DEFAULT_MONTHLY_LIMIT = 2;
-export const MAX_MONTHLY_LIMIT = 50;
+// RentCast requests this month against a hard cap that counts every try
+// (good or failed), kept in the database so a restart doesn't reset it. The
+// cap's limits are in constants.js; monthlyLimit (limits.ts) reads the setting.
 
-export function monthlyLimit(value) {
-  const n = Math.floor(Number(value));
-  if (value === undefined || value === null || value === '' || !Number.isFinite(n)) return DEFAULT_MONTHLY_LIMIT;
-  return Math.min(Math.max(n, 0), MAX_MONTHLY_LIMIT);
-}
-
-export function rentcastUsage(db, today, limit = DEFAULT_MONTHLY_LIMIT) {
+export function rentcastUsage(db, today, limit = DEFAULT_RENTCAST_MONTHLY_LIMIT) {
   const month = today.slice(0, 7);
   const used = dataFor(db).home.rentcast.used(month);
   return { month, used, limit: monthlyLimit(limit), left: Math.max(0, monthlyLimit(limit) - used) };

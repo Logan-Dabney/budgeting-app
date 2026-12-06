@@ -1,7 +1,8 @@
 // Alerts (category near its limit, large charges, price increases), the
 // weekly digest, and sending them as push notifications to the phone.
 import { addDays, weekStart, daysInMonth, shortDate } from './dates.js';
-import { monthSummary, getSettings } from './budget.js';
+import { monthSummary } from './budget.js';
+import { getSettings } from './settings.ts';
 import { loadRecurring, merchantKey } from './recurring.js';
 import { wholeTransactions } from './splits.js';
 import { projectBalance, findLowBalance } from './calendar.js';
@@ -243,17 +244,17 @@ export function createDigestAlert(db, today) {
 
 // ---- Push --------------------------------------------------------------------
 
-export function createNotifier(db, webpush) {
+export function createNotifier(db, sender) {
   return {
     async send(alerts) {
-      if (!alerts.length || !webpush) return { sent: 0 };
+      if (!alerts.length || !sender) return { sent: 0 };
       const { push } = dataFor(db).alerts;
       const subs = push.all();
       let sent = 0;
       for (const sub of subs) {
         for (const a of alerts) {
           try {
-            await webpush.sendNotification(
+            await sender.sendNotification(
               JSON.parse(sub.subscription),
               JSON.stringify({
                 title: a.title,

@@ -32,3 +32,16 @@ export const SETTING_DEFAULTS = {
 };
 
 export const SETTING_CHOICES = { debtStrategy: ['avalanche', 'snowball'] };
+
+// The shortest APP_PASSCODE the server starts with (config.js).
+export const MIN_PASSCODE_LENGTH = 12;
+
+// Most Ask questions per hour and per day unless ASK_LIMIT_PER_HOUR and
+// ASK_LIMIT_PER_DAY say otherwise (0 = no limit). Each question can make up to
+// nine paid model calls.
+export const DEFAULT_ASK_LIMITS = { perHour: 20, perDay: 100 };
+
+// A hard cap on RentCast requests per calendar month (homevalue.js).
+// RENTCAST_MONTHLY_LIMIT can lower or raise it, never past the free plan's 50.
+export const DEFAULT_RENTCAST_MONTHLY_LIMIT = 2;
+export const MAX_RENTCAST_MONTHLY_LIMIT = 50;
