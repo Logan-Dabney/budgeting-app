@@ -4,7 +4,7 @@
 
 // expense counts as spending, income as income, and transfer (between your own
 // accounts, card payments) is left out of both. Matches CATEGORY_KINDS in
-// server/src/constants.js and the CHECK on categories.kind.
+// server/src/config/constants.ts and the CHECK on categories.kind.
 export type CategoryKind = 'expense' | 'income' | 'transfer';
 
 // A row of GET /api/categories.

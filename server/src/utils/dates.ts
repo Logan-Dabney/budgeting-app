@@ -1,6 +1,6 @@
 // Date helpers. Dates are 'YYYY-MM-DD' strings; "today" is taken in the
 // owner's time zone so a late-evening sync doesn't land on tomorrow.
-import { badRequest } from './errors.js';
+import { badRequest } from './http-errors.ts';
 
 export function localParts(timeZone, now = new Date()) {
   const parts = Object.fromEntries(

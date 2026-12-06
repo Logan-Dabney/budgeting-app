@@ -24,7 +24,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { localParts, daysBetween } from './dates.js';
+import { localParts, daysBetween } from './utils/dates.ts';
 import { dataFor, snapshot } from './db/index.ts';
 
 const MAGIC = Buffer.from('BUDGETBK');

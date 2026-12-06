@@ -4,7 +4,7 @@
 import { splitsFor } from './splits.js';
 import { fundLabels } from './funds.js';
 import { effectiveTaxTag } from './taxes.js';
-import { round2 } from './money.js';
+import { round2 } from './utils/money.ts';
 import { dataFor } from './db/index.ts';
 
 export const MAX_TRANSACTIONS = 2000;

@@ -8,16 +8,16 @@
 //
 // Zillow's Zestimate API and Redfin have no public API any more, and
 // scraping them breaks their terms, so RentCast is the source here.
-import { addDays } from './dates.js';
+import { addDays } from './utils/dates.ts';
 import { dataFor } from './db/index.ts';
-import { DEFAULT_RENTCAST_MONTHLY_LIMIT } from './constants.js';
-import { monthlyLimit } from './limits.ts';
+import { DEFAULT_RENTCAST_MONTHLY_LIMIT } from './config/constants.ts';
+import { monthlyLimit } from './config/limits.ts';
 
 export const RENTCAST_VALUE_URL = 'https://api.rentcast.io/v1/avm/value';
 export const REFRESH_DAYS = 30;
 // RentCast requests this month against a hard cap that counts every try
 // (good or failed), kept in the database so a restart doesn't reset it. The
-// cap's limits are in constants.js; monthlyLimit (limits.ts) reads the setting.
+// cap's limits are in config/constants.ts; monthlyLimit (config/limits.ts) reads the setting.
 
 export function rentcastUsage(db, today, limit = DEFAULT_RENTCAST_MONTHLY_LIMIT) {
   const month = today.slice(0, 7);

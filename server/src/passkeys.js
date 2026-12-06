@@ -15,7 +15,7 @@ import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
-import { HttpError } from './errors.js';
+import { HttpError } from './utils/http-errors.ts';
 import { dataFor } from './db/index.ts';
 
 export const SESSION_PREFIX = 's_';
@@ -129,7 +129,7 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
   }
 
   // A failed check from the WebAuthn library becomes a plain 400 for the app;
-  // the error handler (errors.js) sends it.
+  // the error handler (api/middleware/errors.ts) sends it.
   async function faceIdCheck(fn) {
     try {
       return await fn();

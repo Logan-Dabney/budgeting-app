@@ -33,7 +33,7 @@ export const SETTING_DEFAULTS = {
 
 export const SETTING_CHOICES = { debtStrategy: ['avalanche', 'snowball'] };
 
-// The shortest APP_PASSCODE the server starts with (config.js).
+// The shortest APP_PASSCODE the server starts with (config.ts).
 export const MIN_PASSCODE_LENGTH = 12;
 
 // Most Ask questions per hour and per day unless ASK_LIMIT_PER_HOUR and

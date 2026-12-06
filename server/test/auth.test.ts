@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../src/db/index.ts';
 import { createPasscodeLock } from '../src/security.js';
 import { createPasskeys, relyingParty, SESSION_IDLE_MS, LASTING_IDLE_MS } from '../src/passkeys.js';
-import { HttpError } from '../src/errors.js';
+import { HttpError } from '../src/utils/http-errors.ts';
 import { readCredentials } from '../src/routes/auth.ts';
 
 const ORIGIN = 'https://budget.example.ts.net';

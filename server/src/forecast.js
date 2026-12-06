@@ -1,8 +1,8 @@
 // Projects the checking balance from today to the next paycheck: known bills
 // on their expected dates, plus your usual day-to-day spending.
-import { addDays, daysBetween } from './dates.js';
+import { addDays, daysBetween } from './utils/dates.ts';
 import { loadRecurring, occurrencesBetween } from './recurring.js';
-import { round2 } from './money.js';
+import { round2 } from './utils/money.ts';
 import { dataFor } from './db/index.ts';
 
 // The checking accounts the forecast follows (or everyday cash accounts when

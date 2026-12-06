@@ -1,8 +1,8 @@
-// Turning the limit settings in the environment into numbers. Only config.js
+// Turning the limit settings in the environment into numbers. Only config.ts
 // reads the environment; these parsers are kept apart from it (and from the
 // features they limit) so a feature can re-check a limit without loading the
-// environment, and config.js needs nothing but these and constants.js.
-import { DEFAULT_RENTCAST_MONTHLY_LIMIT, MAX_RENTCAST_MONTHLY_LIMIT } from './constants.js';
+// environment, and config.ts needs nothing but these and constants.ts.
+import { DEFAULT_RENTCAST_MONTHLY_LIMIT, MAX_RENTCAST_MONTHLY_LIMIT } from './constants.ts';
 
 // A whole number of Ask questions, 0 = no limit.
 export function askLimit(value: unknown, fallback: number, name: string): number {

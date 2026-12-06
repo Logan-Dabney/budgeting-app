@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../src/db/index.ts';
 import { createApp } from '../src/app.js';
-import { loadConfig, isDemoMode, DEMO_PASSCODE } from '../src/config.js';
+import { loadConfig, isDemoMode, DEMO_PASSCODE } from '../src/config/config.ts';
 import { seedDemo, clearDemo, hasDemoData } from '../src/demo.js';
-import { VERSION } from '../src/version.js';
+import { VERSION } from '../src/config/version.ts';
 
 test('DEMO_MODE fills in everything Plaid and the passcode need', () => {
   assert.equal(isDemoMode({ DEMO_MODE: 'true' }), true);

@@ -7,8 +7,8 @@ import { spendingTrends } from './trends.js';
 import { loadRecurring } from './recurring.js';
 import { homeSummary } from './homevalue.js';
 import { wholeTransactions } from './splits.js';
-import { shiftMonth, monthBounds } from './dates.js';
-import { round2 } from './money.js';
+import { shiftMonth, monthBounds } from './utils/dates.ts';
+import { round2 } from './utils/money.ts';
 import { dataFor } from './db/index.ts';
 
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;

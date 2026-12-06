@@ -10,8 +10,8 @@
 //
 // Plaid Liabilities also fills in APRs, minimums and due dates for linked
 // credit cards and student loans, so those don't need typing in either.
-import { daysBetween } from './dates.js';
-import { round2 } from './money.js';
+import { daysBetween } from './utils/dates.ts';
+import { round2 } from './utils/money.ts';
 import { dataFor } from './db/index.ts';
 
 // Plaid errors meaning "this bank has no liabilities data for this link".

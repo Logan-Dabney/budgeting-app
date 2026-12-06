@@ -38,7 +38,11 @@ To try the production build the way Docker runs it: `cd web && npm run build`, t
 ## Project layout
 
 ```
-server/src/      Express app (app.js: error handling, mounting), one module per feature
+server/src/      Express app (app.js: mounting), one module per feature
+server/src/config/  settings from the environment (config.ts), fixed values (constants.ts),
+                 the limit parsers (limits.ts) and the version (version.ts)
+server/src/utils/   helpers every area uses: dates, money, encryption, HTTP errors
+server/src/api/middleware/  what runs around the routes (errors.ts: the error handler)
 server/src/routes/  one express.Router per area; routes stay thin and call the feature modules.
                  routes/auth.ts: sign-in, Face ID and the session check; the rules behind
                  them (passkeys.js, the lockout in security.js) take plain values, not req/res
@@ -57,10 +61,10 @@ new one, and don't keep a local copy of one that exists:
 
 | Domain | Server | Web app |
 | --- | --- | --- |
-| Dates, months, time zones | `server/src/dates.js` | `web/src/dates.js` |
-| Money (rounding, formatting) | `server/src/money.js` | `web/src/format.js` |
-| Fixed values and lists | `server/src/constants.js` | `web/src/constants.js` |
-| Errors | `server/src/errors.js` | |
+| Dates, months, time zones | `server/src/utils/dates.ts` | `web/src/dates.js` |
+| Money (rounding, formatting) | `server/src/utils/money.ts` | `web/src/format.js` |
+| Fixed values and lists | `server/src/config/constants.ts` | `web/src/constants.js` |
+| Errors | `server/src/utils/http-errors.ts` | |
 | Talking to the server | | `web/src/api.js` (token and `api()` only) |
 | React hooks | | `web/src/hooks.js` |
 | Browser storage | | `web/src/storage.js` |
@@ -73,7 +77,7 @@ The server uses Node's built-in SQLite (`node:sqlite`). Database code lives in `
 (see below), and schema changes must work on an existing database.
 
 Errors: throw `badRequest`, `notFound` or `new HttpError(status, message)` from
-`server/src/errors.js`; the message is shown in the app. Anything else becomes a generic 500.
+`server/src/utils/http-errors.ts`; the message is shown in the app. Anything else becomes a generic 500.
 
 ## TypeScript
 

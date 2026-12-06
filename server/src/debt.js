@@ -5,8 +5,8 @@
 // When a debt is paid off, its minimum rolls into the extra for the next one.
 import { getSettings } from './settings.ts';
 import { principalAndInterest, monthsUntil } from './mortgage.js';
-import { shiftMonth } from './dates.js';
-import { round2 } from './money.js';
+import { shiftMonth } from './utils/dates.ts';
+import { round2 } from './utils/money.ts';
 import { dataFor } from './db/index.ts';
 
 const MAX_MONTHS = 600;

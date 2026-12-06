@@ -1,5 +1,5 @@
 import { Configuration, PlaidApi, PlaidEnvironments } from 'plaid/legacy';
-import { HttpError } from './errors.js';
+import { HttpError } from './utils/http-errors.ts';
 
 export function createPlaidClient({ plaidClientId, plaidSecret, plaidEnv }) {
   const configuration = new Configuration({

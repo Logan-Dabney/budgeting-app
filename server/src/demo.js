@@ -3,10 +3,10 @@
 import { transaction, dataFor } from './db/index.ts';
 import { categorizeAll, saveRule, ruleFields } from './categories.js';
 import { createFund, setTransactionFund } from './funds.js';
-import { encrypt } from './crypto.js';
-import { localToday, addDays, daysBetween } from './dates.js';
+import { encrypt } from './utils/crypto.ts';
+import { localToday, addDays, daysBetween } from './utils/dates.ts';
 import { recordNetWorth } from './networth.js';
-import { round2 } from './money.js';
+import { round2 } from './utils/money.ts';
 
 // Demo connections all have ids starting with "demo-". They're never synced with Plaid.
 export const DEMO_PREFIX = 'demo-';

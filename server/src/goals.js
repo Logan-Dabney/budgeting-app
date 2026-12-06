@@ -1,7 +1,7 @@
 // Savings goals: list them with what each needs per month, and add, change
 // or delete them. The emergency fund is a goal that can't be deleted.
 import { dataFor } from './db/index.ts';
-import { badRequest, notFound } from './errors.js';
+import { badRequest, notFound } from './utils/http-errors.ts';
 
 const getGoal = (db, id) => dataFor(db).goals.read.byId(Number(id));
 

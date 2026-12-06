@@ -1,4 +1,4 @@
-import { loadConfig } from './config.js';
+import { loadConfig } from './config/config.ts';
 import { openDatabase, dataFor } from './db/index.ts';
 import { createPlaidClient, describePlaidError } from './plaid.js';
 import { createApp } from './app.js';
@@ -9,7 +9,7 @@ import { afterSync, scheduledTick } from './jobs.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { createAsk, DEFAULT_MODEL } from './ask.js';
 import { seedDemo } from './demo.js';
-import { VERSION } from './version.js';
+import { VERSION } from './config/version.ts';
 
 const config = loadConfig();
 const db = openDatabase(config.databasePath);

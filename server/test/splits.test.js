@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../src/db/index.ts';
 import { createApp } from '../src/app.js';
-import { encrypt } from '../src/crypto.js';
+import { encrypt } from '../src/utils/crypto.ts';
 import { categorizeAll } from '../src/categories.js';
 import { monthSummary } from '../src/budget.js';
 import { saveSplits, rebalanceSplits } from '../src/splits.js';

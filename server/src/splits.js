@@ -5,7 +5,7 @@
 // transaction into one row per part.
 import { isTaxTag } from './taxes.js';
 import { checkFundId } from './funds.js';
-import { HttpError } from './errors.js';
+import { HttpError } from './utils/http-errors.ts';
 import { dataFor } from './db/index.ts';
 
 const cents = (n) => Math.round(Number(n) * 100);
