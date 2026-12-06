@@ -317,15 +317,13 @@ moved, this is how it works:
 | `schema.ts` | The `transaction_lines` view |
 | `index.ts` | `openDatabase()`: import the database from here |
 | `rows.ts` | `row()` and `rows()`, which name the shape a query returns |
-| `stores/`, `interfaces/`, `types/` | The new design (see "Stores, services and names"): one store class per table, its interfaces and its row types. So far: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`), sign-in sessions (`SessionStore`), categories (`CategoryStore`), auto-rules (`RuleStore`) and month budgets (`MonthBudgetStore`) |
-| `data/<area>.ts` | All SQL for one area (transactions, funds, goals, accounts, home), returned as narrow parts |
+| `stores/`, `interfaces/`, `types/` | The new design (see "Stores, services and names"): one store class per table, its interfaces and its row types. So far: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`), sign-in sessions (`SessionStore`), categories (`CategoryStore`), auto-rules (`RuleStore`), month budgets (`MonthBudgetStore`), sinking funds (`FundStore`), fund contributions (`FundContributionStore`), month-end allocations (`AllocationStore`) and goals (`GoalStore`) |
+| `data/<area>.ts` | All SQL for one area (transactions, accounts, home), returned as narrow parts |
 | `data/reports/<feature>.ts` | Read-only queries for one feature that reads across tables (budget, report, trends, forecast, alerts, taxes, ask, funds, recurring, mortgage, home, calendar, debt, investments, rules, activity) |
 
 SQL for an area lives in its `data/` file, which prepares its statements once and returns small
 named parts, one per kind of caller (for transactions, which also covers splits, receipts and tax tags:
-`read`, `sync`, `categorize`, `funds`, `splits`, `receipts`, `taxTags`; for funds, which also covers contributions and month-end allocations: `read`, `edit`,
-`contributions`, `monthEnd`, `goalAllocations`; for goals: `read`, `edit`, `monthEnd`,
-`seed`; for accounts, which also covers connections, holdings, investment activity,
+`read`, `sync`, `categorize`, `funds`, `splits`, `receipts`, `taxTags`; for accounts, which also covers connections, holdings, investment activity,
 mortgage details and payoff plans: `read`, `link`, `sync`, `investments`, `manual`, `mortgage`,
 `estimates`; for home, which covers home values and the RentCast request count:
 `details`, `rentcast`, `refresh`). Every write

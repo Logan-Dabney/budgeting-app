@@ -361,14 +361,14 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
       const c = category(name);
       if (c && c.monthly_budget === 0) data.categories.updateCategory({ ...c, monthly_budget: amount });
     }
-    if (!data.goals.read.all().some((g) => g.name === 'Japan trip')) {
-      data.goals.edit.insert('Japan trip', 4000, day(ym(8), 1), 800);
+    if (!data.goals.getGoalsInDisplayOrder().some((g) => g.name === 'Japan trip')) {
+      data.goals.insertGoal({ name: 'Japan trip', target_amount: 4000, target_date: day(ym(8), 1), saved_amount: 800 });
     }
     // Only an emergency fund with nothing in it yet.
-    const emergencyFund = data.goals.monthEnd.emergencyFund();
-    if (emergencyFund && emergencyFund.saved_amount === 0) data.goals.monthEnd.credit(2500, emergencyFund.id);
+    const emergencyFund = data.goals.getEmergencyFund();
+    if (emergencyFund && emergencyFund.saved_amount === 0) data.goals.creditGoal(emergencyFund.id, 2500);
     // Sinking funds: a car (with groups), insurance every 6 months, and Christmas.
-    if (data.funds.read.all().length === 0) {
+    if (data.funds.getFundsInDisplayOrder().length === 0) {
       const car = createFund(data, { name: 'Car', emoji: '🚗' });
       createFund(data, {
         name: 'Registration',

@@ -20,10 +20,12 @@ import { SessionStore } from './stores/session-store.ts';
 import { CategoryStore } from './stores/category-store.ts';
 import { RuleStore } from './stores/rule-store.ts';
 import { MonthBudgetStore } from './stores/month-budget-store.ts';
+import { FundStore } from './stores/fund-store.ts';
+import { FundContributionStore } from './stores/fund-contribution-store.ts';
+import { AllocationStore } from './stores/allocation-store.ts';
+import { GoalStore } from './stores/goal-store.ts';
 import { DEFAULT_CATEGORIES } from '../config/constants.ts';
 import { transactionsData } from './data/transactions.ts';
-import { fundsData } from './data/funds.ts';
-import { goalsData } from './data/goals.ts';
 import { accountsData } from './data/accounts.ts';
 import { homeData } from './data/home.ts';
 import { budgetReads } from './data/reports/budget.ts';
@@ -61,8 +63,8 @@ function seedDefaults({ categories, goals }: Data) {
       categories.insertCategory({ name: c.name, kind: c.kind, monthly_budget: 0, sort_order: i }),
     );
   }
-  if (goals.seed.emergencyFundCount() === 0) {
-    goals.seed.insertEmergencyFund();
+  if (goals.countEmergencyFunds() === 0) {
+    goals.insertEmergencyFund();
   }
 }
 
@@ -88,9 +90,11 @@ export function createData(db: DatabaseSync) {
     categories: new CategoryStore(db),
     rules: new RuleStore(db),
     monthBudgets: new MonthBudgetStore(db),
+    funds: new FundStore(db),
+    fundContributions: new FundContributionStore(db),
+    allocations: new AllocationStore(db),
+    goals: new GoalStore(db),
     transactions: transactionsData(db),
-    funds: fundsData(db),
-    goals: goalsData(db),
     accounts: accountsData(db),
     home: homeData(db),
     // Read-only queries for features that read across tables (one file each

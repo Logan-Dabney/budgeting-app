@@ -12,7 +12,7 @@ import { addMonths, isDate, monthOf, monthsBetween } from '../../utils/dates.ts'
 import { assignFunds } from '../transactions/categorize.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { round2 } from '../../utils/money.ts';
-import type { FundRow } from '../../db/data/funds.ts';
+import type { FundRow } from '../../db/types/fund.ts';
 import type { Data } from '../../db/index.ts';
 
 export const REPEAT_CHOICES = [0, 1, 3, 6, 12, 24];
@@ -31,7 +31,7 @@ export function nextDueDate(fund, asOf) {
 
 /** "Car › Registration" for every fund and group, by id. */
 export function fundLabels(data: Data) {
-  const rows = data.funds.read.names();
+  const rows = data.funds.getFundsInDisplayOrder();
   const byId = new Map(rows.map((f) => [f.id, f]));
   const out = new Map();
   for (const f of rows) {
@@ -48,14 +48,14 @@ export function fundLabels(data: Data) {
 export function checkFundId(data: Data, id) {
   if (id === null || id === undefined || id === '') return null;
   const n = Number(id);
-  if (!data.funds.read.exists(n)) throw badRequest('Unknown fund');
+  if (!data.funds.hasFund(n)) throw badRequest('Unknown fund');
   return n;
 }
 
 function cleanFund(data: Data, body, existing: Partial<FundRow> = {}) {
   const has = (k) => body && Object.prototype.hasOwnProperty.call(body, k);
   const pick = (k) => (has(k) ? body[k] : existing[k]);
-  const { read } = data.funds;
+  const funds = data.funds;
   const money = (v, what) => {
     if (v === '' || v == null) return null;
     const n = Number(v);
@@ -73,11 +73,11 @@ function cleanFund(data: Data, body, existing: Partial<FundRow> = {}) {
   let parentId = pick('parent_id') ?? null;
   if (parentId !== null && parentId !== '') {
     parentId = Number(parentId);
-    const parent = read.withParent(parentId);
+    const parent = funds.getFundById(parentId);
     if (!parent) throw badRequest('Unknown fund');
     if (parent.parent_id) throw badRequest('Groups can’t have groups of their own');
     if (existing.id && parentId === existing.id) throw badRequest('A fund can’t be its own group');
-    if (existing.id && read.hasGroups(existing.id)) {
+    if (existing.id && funds.getFundGroupIds(existing.id).length > 0) {
       throw badRequest('This fund has groups, so it can’t become a group itself');
     }
   } else parentId = null;
@@ -96,28 +96,26 @@ function cleanFund(data: Data, body, existing: Partial<FundRow> = {}) {
 
 export function createFund(data: Data, body) {
   const f = cleanFund(data, body);
-  return data.funds.edit.insert(f);
+  return data.funds.insertFund(f);
 }
 
 export function updateFund(data: Data, id, body) {
-  const { read, edit } = data.funds;
-  const existing = read.byId(Number(id));
+  const existing = data.funds.getFundById(Number(id));
   if (!existing) throw notFound();
   const f = cleanFund(data, body, existing);
-  edit.update(f, existing.id);
+  data.funds.updateFund(existing.id, f);
   return existing.id;
 }
 
 /** Delete a fund and its groups. Transactions that drew from them go back to no fund (rules may pick them up again). */
 export function deleteFund(data: Data, id) {
-  const { read, edit } = data.funds;
-  const fund = read.find(Number(id));
+  const fund = data.funds.getFundById(Number(id));
   if (!fund) throw notFound();
-  const ids = [fund.id, ...read.groupIds(fund.id).map((g) => g.id)];
+  const ids = [fund.id, ...data.funds.getFundGroupIds(fund.id)];
   data.transaction(() => {
     data.transactions.funds.releaseFrom(ids);
     // fund_id on transactions, splits and rules is cleared by the foreign key.
-    edit.removeAll(ids);
+    data.funds.deleteFunds(ids);
     assignFunds(data);
   });
   return ids;
@@ -129,20 +127,20 @@ export function addContribution(data: Data, fundId, { amount, note, date }, toda
   const n = round2(Number(amount));
   if (!Number.isFinite(n) || n === 0) throw badRequest('Enter an amount');
   if (date && !isDate(date)) throw badRequest('Date must look like YYYY-MM-DD');
-  return data.funds.contributions.insert(
-    Number(fundId),
-    date || today,
-    n,
-    note ? String(note).trim().slice(0, 120) || null : null,
-  );
+  return data.fundContributions.insertFundContribution({
+    fund_id: Number(fundId),
+    date: date || today,
+    amount: n,
+    note: note ? String(note).trim().slice(0, 120) || null : null,
+    allocation_id: null,
+  });
 }
 
 export function deleteContribution(data: Data, id) {
-  const { contributions } = data.funds;
-  const c = contributions.byId(Number(id));
+  const c = data.fundContributions.getFundContributionById(Number(id));
   if (!c) throw notFound();
   if (c.allocation_id) throw badRequest('This came from a month-end plan. Undo that month in Month end instead.');
-  contributions.remove(c.id);
+  data.fundContributions.deleteFundContribution(c.id);
 }
 
 // ---- Assigning spending to funds ---------------------------------------------
@@ -189,9 +187,8 @@ export function carryFundsToPosted(data: Data, added = []) {
 export function fundPlan(data: Data, today) {
   const month = monthOf(today);
   const monthStart = `${month}-01`;
-  const { read, contributions } = data.funds;
-  const rows = read.all();
-  const put = new Map(contributions.totals(monthStart).map((r) => [r.fund_id, r]));
+  const rows = data.funds.getFundsInDisplayOrder();
+  const put = new Map(data.fundContributions.getFundContributionTotals(monthStart).map((r) => [r.fund_id, r]));
   const spent = new Map(data.reports.funds.spent(monthStart).map((r) => [r.fund_id, r]));
 
   const plan = (f) => {
@@ -299,12 +296,11 @@ export function flatFunds(plan) {
 
 /** What went in and out of a fund (and its groups), newest first. */
 export function fundActivity(data: Data, id, limit = 100) {
-  const { read, contributions: contributionStore } = data.funds;
-  const fund = read.find(Number(id));
+  const fund = data.funds.getFundById(Number(id));
   if (!fund) throw notFound();
-  const fundIds = [fund.id, ...read.groupIds(fund.id).map((g) => g.id)];
+  const fundIds = [fund.id, ...data.funds.getFundGroupIds(fund.id)];
   const labels = fundLabels(data);
-  const contributions = contributionStore.forFunds(fundIds, limit).map((c) => ({
+  const contributions = data.fundContributions.getFundContributionsNewestFirst(fundIds, limit).map((c) => ({
     kind: c.allocation_id ? 'month_end' : 'manual',
     id: c.id,
     fund_id: c.fund_id,
