@@ -65,12 +65,12 @@ Errors: throw `badRequest`, `notFound` or `new HttpError(status, message)` from
 
 ```sh
 cd server && npm test && npm run lint && npm run format:check
-cd web && npm run lint && npm run format:check && npm run build
+cd web && npm test && npm run lint && npm run format:check && npm run build
 ```
 
 `npm run format` in either folder fixes formatting (Prettier, settings in `.prettierrc.json`).
 
-- Add or update tests in `server/test/` for server changes.
+- Add or update tests in `server/test/` for server changes, and in `web/test/` (Vitest) for app logic.
 - Keep the app working on a phone: check new screens at iPhone size, in light and dark.
 - Update the docs if you change setup or a setting, and add a line under **Unreleased** in
   [CHANGELOG.md](CHANGELOG.md).

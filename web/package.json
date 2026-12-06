@@ -7,9 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "format": "prettier --write 'src/**/*.{js,jsx,css}' index.html vite.config.js eslint.config.js public/sw.js",
-    "format:check": "prettier --check 'src/**/*.{js,jsx,css}' index.html vite.config.js eslint.config.js public/sw.js",
-    "lint": "eslint ."
+    "format": "prettier --write 'src/**/*.{js,jsx,css}' 'test/**/*.{js,jsx}' index.html vite.config.js eslint.config.js public/sw.js",
+    "format:check": "prettier --check 'src/**/*.{js,jsx,css}' 'test/**/*.{js,jsx}' index.html vite.config.js eslint.config.js public/sw.js",
+    "lint": "eslint .",
+    "test": "vitest run"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",
@@ -19,12 +20,15 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^6.3.0",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
+    "jsdom": "^31.0.1",
     "prettier": "^3.10.2",
-    "vite": "^8.4.0"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   }
 }
