@@ -2,8 +2,9 @@
 // JPEG before uploading (see web/src/receipts.js); the server checks it really
 // is an image and keeps it in the database, so it lives in the same Docker
 // volume as everything else and `npm run backup` copies it too.
+import { HttpError } from './errors.js';
 
-export const MAX_RECEIPT_BYTES = 3 * 1024 * 1024;   // a shrunk photo is ~200-500 KB
+export const MAX_RECEIPT_BYTES = 3 * 1024 * 1024; // a shrunk photo is ~200-500 KB
 export const MAX_RECEIPTS_PER_TRANSACTION = 10;
 export const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
@@ -17,13 +18,17 @@ export function sniffImageType(buf) {
 }
 
 export function listReceipts(db, transactionId) {
-  return db.prepare(`
+  return db
+    .prepare(
+      `
     SELECT id, transaction_id, mime, bytes, created_at FROM receipts
-    WHERE transaction_id = ? ORDER BY id`).all(transactionId);
+    WHERE transaction_id = ? ORDER BY id`,
+    )
+    .all(transactionId);
 }
 
 export function addReceipt(db, transactionId, buf) {
-  const fail = (status, message) => Object.assign(new Error(message), { status });
+  const fail = (status, message) => new HttpError(status, message);
   if (!db.prepare('SELECT 1 FROM transactions WHERE transaction_id = ?').get(transactionId)) {
     throw fail(404, 'Transaction not found');
   }
@@ -35,8 +40,11 @@ export function addReceipt(db, transactionId, buf) {
   if (n >= MAX_RECEIPTS_PER_TRANSACTION) {
     throw fail(400, `A transaction can have up to ${MAX_RECEIPTS_PER_TRANSACTION} photos`);
   }
-  const { id } = db.prepare(`
-    INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES (?, ?, ?, ?) RETURNING id`)
+  const { id } = db
+    .prepare(
+      `
+    INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES (?, ?, ?, ?) RETURNING id`,
+    )
     .get(transactionId, mime, buf.length, buf);
   return db.prepare('SELECT id, transaction_id, mime, bytes, created_at FROM receipts WHERE id = ?').get(id);
 }

@@ -14,13 +14,19 @@ const TODAY = '2026-12-09';
 function setup(checking = 2000) {
   const db = openDatabase(':memory:');
   db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name) VALUES ('i', 'x', 'Bank')").run();
-  db.prepare(`INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, balance_available)
+  db.prepare(
+    `INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, balance_available)
     VALUES ('chk', 'i', 'Checking', 'depository', 'checking', ?, ?),
-           ('sav', 'i', 'Savings', 'depository', 'savings', 5000, 5000)`).run(checking, checking);
+           ('sav', 'i', 'Savings', 'depository', 'savings', 5000, 5000)`,
+  ).run(checking, checking);
   let n = 0;
   const add = (date, merchant, amount, primary) =>
-    db.prepare(`INSERT INTO transactions (transaction_id, account_id, date, name, merchant_name, amount, plaid_category_primary)
-      VALUES (?, 'chk', ?, ?, ?, ?, ?)`).run(`t${++n}`, date, merchant.toUpperCase(), merchant, amount, primary);
+    db
+      .prepare(
+        `INSERT INTO transactions (transaction_id, account_id, date, name, merchant_name, amount, plaid_category_primary)
+      VALUES (?, 'chk', ?, ?, ?, ?, ?)`,
+      )
+      .run(`t${++n}`, date, merchant.toUpperCase(), merchant, amount, primary);
   for (let m = -6; m <= 0; m++) {
     const month = addMonths('2026-12-01', m).slice(0, 7);
     const on = (d) => `${month}-${String(d).padStart(2, '0')}`;
@@ -42,11 +48,25 @@ test('calendar puts paid and upcoming bills on their days', () => {
   const day = (d) => cal.days.find((x) => x.date === `2026-12-${d}`);
   assert.equal(cal.days.length, 31);
 
-  assert.deepEqual(day('01').items.map((x) => [x.name, x.type, x.status]),
-    [['Maple Court', 'bill', 'paid'], ['Acme Payroll', 'income', 'paid']]);
-  assert.deepEqual(day('05').items.map((x) => [x.name, x.status]), [['Netflix', 'paid']]);
-  assert.deepEqual(day('12').items.map((x) => [x.name, x.status, x.amount]), [['Ford Credit', 'upcoming', 400]]);
-  assert.deepEqual(day('15').items.map((x) => [x.name, x.type]), [['Acme Payroll', 'income']]);
+  assert.deepEqual(
+    day('01').items.map((x) => [x.name, x.type, x.status]),
+    [
+      ['Maple Court', 'bill', 'paid'],
+      ['Acme Payroll', 'income', 'paid'],
+    ],
+  );
+  assert.deepEqual(
+    day('05').items.map((x) => [x.name, x.status]),
+    [['Netflix', 'paid']],
+  );
+  assert.deepEqual(
+    day('12').items.map((x) => [x.name, x.status, x.amount]),
+    [['Ford Credit', 'upcoming', 400]],
+  );
+  assert.deepEqual(
+    day('15').items.map((x) => [x.name, x.type]),
+    [['Acme Payroll', 'income']],
+  );
 
   assert.equal(cal.totals.bills_paid, 1517.99);
   assert.equal(cal.totals.bills_due, 400);
@@ -85,7 +105,10 @@ test('a low balance before payday is found and explained', () => {
   assert.equal(low.starts, '2026-12-12');
   assert.equal(low.date, '2026-12-15'); // lowest just before the paycheck lands
   assert.ok(low.balance < 0, `low ${low.balance}`);
-  assert.deepEqual(low.bills.map((b) => b.name), ['Ford Credit']);
+  assert.deepEqual(
+    low.bills.map((b) => b.name),
+    ['Ford Credit'],
+  );
   assert.equal(low.payday.date, '2026-12-15');
 
   const cal = billCalendar(db, TODAY, '2026-12');
@@ -101,7 +124,11 @@ test('low balance alert is raised once per dip and respects the setting', () => 
   assert.match(first[0].title, /^Checking could go \$\d+ negative around Dec 15$/);
   assert.match(first[0].body, /Ford Credit \(\$400\.00\) is due Dec 12\. Next paycheck Dec 15\./);
   assert.equal(first[0].url, '#/insights?view=bills&month=2026-12');
-  assert.equal(checkAlerts(db, addDays(TODAY, 1)).filter((a) => a.kind === 'lowbalance').length, 0, 'not repeated the next day');
+  assert.equal(
+    checkAlerts(db, addDays(TODAY, 1)).filter((a) => a.kind === 'lowbalance').length,
+    0,
+    'not repeated the next day',
+  );
 
   const db2 = setup(2000);
   assert.equal(checkAlerts(db2, TODAY).filter((a) => a.kind === 'lowbalance').length, 0);

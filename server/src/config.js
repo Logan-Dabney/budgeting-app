@@ -2,7 +2,9 @@ import 'dotenv/config';
 import { MIN_PASSCODE_LENGTH } from './security.js';
 import { monthlyLimit } from './homevalue.js';
 import { backupConfig } from './backup.js';
+import { askLimit, DEFAULT_ASK_LIMITS } from './asklimit.js';
 import { createHash } from 'node:crypto';
+import { isSessionShaped } from './passkeys.js';
 import { DEFAULT_AUTO_SYNC_HOURS, MIN_AUTO_SYNC_HOURS, MAX_AUTO_SYNC_HOURS } from './constants.js';
 
 // DEMO_MODE=true starts the app with made-up data and no Plaid keys, so people
@@ -51,8 +53,15 @@ export function loadConfig(env = process.env) {
     throw new Error('ENCRYPTION_KEY must be 32 bytes, base64 encoded. Generate one with: npm run gen-key');
   }
   const appPasscode = required(env, 'APP_PASSCODE');
+  if (isSessionShaped(appPasscode)) {
+    throw new Error(
+      'APP_PASSCODE has the exact shape of a Face ID session token. Pick another: npm run gen-key makes one.',
+    );
+  }
   if (appPasscode.length < MIN_PASSCODE_LENGTH) {
-    throw new Error(`APP_PASSCODE must be at least ${MIN_PASSCODE_LENGTH} characters. A long random one is best: npm run gen-key makes one.`);
+    throw new Error(
+      `APP_PASSCODE must be at least ${MIN_PASSCODE_LENGTH} characters. A long random one is best: npm run gen-key makes one.`,
+    );
   }
   return {
     demo,
@@ -81,6 +90,11 @@ export function loadConfig(env = process.env) {
     // "Ask your budget" is off unless this is set.
     anthropicApiKey: env.ANTHROPIC_API_KEY || '',
     anthropicModel: env.ANTHROPIC_MODEL || '',
+    // Most Ask questions per hour and per day (0 = no limit).
+    askLimits: {
+      perHour: askLimit(env.ASK_LIMIT_PER_HOUR, DEFAULT_ASK_LIMITS.perHour, 'ASK_LIMIT_PER_HOUR'),
+      perDay: askLimit(env.ASK_LIMIT_PER_DAY, DEFAULT_ASK_LIMITS.perDay, 'ASK_LIMIT_PER_DAY'),
+    },
     // Home value estimates (free plan: 50 requests a month). Off unless set.
     rentcastApiKey: env.RENTCAST_API_KEY || '',
     // Hard cap on RentCast requests per month (default 2, at most 50).

@@ -15,22 +15,48 @@ const TODAY = '2026-12-15';
 const round2 = (n) => Math.round(n * 100) / 100;
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
 
-const plaidError = (code) => Object.assign(new Error(code), { response: { data: { error_code: code, error_message: code } } });
+const plaidError = (code) =>
+  Object.assign(new Error(code), { response: { data: { error_code: code, error_message: code } } });
 
 const MORTGAGE_ACCOUNT = {
-  account_id: 'mtg1', name: 'Home Loan', mask: '7788', type: 'loan', subtype: 'mortgage',
+  account_id: 'mtg1',
+  name: 'Home Loan',
+  mask: '7788',
+  type: 'loan',
+  subtype: 'mortgage',
   balances: { current: 312450.12, iso_currency_code: 'USD' },
 };
 const LIABILITIES = {
-  credit: [{ account_id: 'cc1', aprs: [{ apr_type: 'cash_apr', apr_percentage: 29.99 }, { apr_type: 'purchase_apr', apr_percentage: 22.49 }],
-    minimum_payment_amount: 40, next_payment_due_date: '2026-12-28' }],
-  mortgage: [{
-    account_id: 'mtg1', interest_rate: { percentage: 6.125, type: 'fixed' }, next_monthly_payment: 2450.55,
-    next_payment_due_date: '2027-01-01', escrow_balance: 3100.2, maturity_date: '2054-06-01',
-    origination_date: '2024-06-01', origination_principal_amount: 325000, ytd_interest_paid: 18000.5,
-    ytd_principal_paid: 3400.25, last_payment_amount: 2450.55, last_payment_date: '2026-12-01',
-    past_due_amount: 0, has_pmi: false, loan_type_description: 'conventional',
-  }],
+  credit: [
+    {
+      account_id: 'cc1',
+      aprs: [
+        { apr_type: 'cash_apr', apr_percentage: 29.99 },
+        { apr_type: 'purchase_apr', apr_percentage: 22.49 },
+      ],
+      minimum_payment_amount: 40,
+      next_payment_due_date: '2026-12-28',
+    },
+  ],
+  mortgage: [
+    {
+      account_id: 'mtg1',
+      interest_rate: { percentage: 6.125, type: 'fixed' },
+      next_monthly_payment: 2450.55,
+      next_payment_due_date: '2027-01-01',
+      escrow_balance: 3100.2,
+      maturity_date: '2054-06-01',
+      origination_date: '2024-06-01',
+      origination_principal_amount: 325000,
+      ytd_interest_paid: 18000.5,
+      ytd_principal_paid: 3400.25,
+      last_payment_amount: 2450.55,
+      last_payment_date: '2026-12-01',
+      past_due_amount: 0,
+      has_pmi: false,
+      loan_type_description: 'conventional',
+    },
+  ],
   student: [],
 };
 
@@ -38,30 +64,55 @@ function fakePlaid({ liabilities = () => ({ accounts: [MORTGAGE_ACCOUNT], liabil
   const calls = {};
   return {
     calls,
-    linkTokenCreate: async (req) => { calls.link = req; return { data: { link_token: 'link', expiration: 'x' } }; },
-    transactionsSync: async () => ({ data: { added: [], modified: [], removed: [], has_more: false, next_cursor: 'c' } }),
-    accountsGet: async () => ({ data: { accounts: [
-      { account_id: 'chk1', name: 'Checking', type: 'depository', subtype: 'checking', balances: { current: 5000 } },
-      { account_id: 'cc1', name: 'Card', type: 'credit', subtype: 'credit card', balances: { current: 900 } },
-    ] } }),
-    liabilitiesGet: async () => { calls.liabilities = (calls.liabilities ?? 0) + 1; return { data: liabilities() }; },
+    linkTokenCreate: async (req) => {
+      calls.link = req;
+      return { data: { link_token: 'link', expiration: 'x' } };
+    },
+    transactionsSync: async () => ({
+      data: { added: [], modified: [], removed: [], has_more: false, next_cursor: 'c' },
+    }),
+    accountsGet: async () => ({
+      data: {
+        accounts: [
+          {
+            account_id: 'chk1',
+            name: 'Checking',
+            type: 'depository',
+            subtype: 'checking',
+            balances: { current: 5000 },
+          },
+          { account_id: 'cc1', name: 'Card', type: 'credit', subtype: 'credit card', balances: { current: 900 } },
+        ],
+      },
+    }),
+    liabilitiesGet: async () => {
+      calls.liabilities = (calls.liabilities ?? 0) + 1;
+      return { data: liabilities() };
+    },
   };
 }
 
 function addItem(db, id, kind) {
-  db.prepare('INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES (?, ?, ?, ?)')
-    .run(id, encrypt('access', config.encryptionKey), id, kind);
+  db.prepare('INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES (?, ?, ?, ?)').run(
+    id,
+    encrypt('access', config.encryptionKey),
+    id,
+    kind,
+  );
   return db.prepare('SELECT * FROM items WHERE item_id = ?').get(id);
 }
 
 async function start(plaid = fakePlaid(), today = TODAY) {
   const db = openDatabase(':memory:');
   const app = createApp({ db, plaid, config, now: () => new Date(`${today}T12:00:00Z`) });
-  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (method, path, body) => {
     const res = await fetch(base + path, {
-      method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-pass' },
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-pass' },
       body: body ? JSON.stringify(body) : undefined,
     });
     return { status: res.status, body: await res.json() };
@@ -71,13 +122,17 @@ async function start(plaid = fakePlaid(), today = TODAY) {
 
 let tn = 0;
 function payment(db, date, name, amount, detailed = null, account = 'chk') {
-  db.prepare(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_detailed)
-    VALUES (?, ?, ?, ?, ?, ?)`).run(`p${++tn}`, account, date, name, amount, detailed);
+  db.prepare(
+    `INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_detailed)
+    VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(`p${++tn}`, account, date, name, amount, detailed);
 }
 function checking(db) {
   addItem(db, 'bank', 'bank');
-  db.prepare(`INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current)
-    VALUES ('chk', 'bank', 'Checking', 'depository', 'checking', 4000)`).run();
+  db.prepare(
+    `INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current)
+    VALUES ('chk', 'bank', 'Checking', 'depository', 'checking', 4000)`,
+  ).run();
 }
 
 test('link tokens ask banks for liabilities when they have them, and lenders for liabilities only', async () => {
@@ -92,7 +147,9 @@ test('link tokens ask banks for liabilities when they have them, and lenders for
     assert.equal(plaid.calls.link.transactions, undefined);
     await call('POST', '/api/link/token', { kind: 'toString' });
     assert.deepEqual(plaid.calls.link.products, ['transactions']);
-  } finally { server.close(); }
+  } finally {
+    server.close();
+  }
 });
 
 test('a linked mortgage lender syncs balance, rate, payment, due date and escrow with no typing', async () => {
@@ -135,7 +192,9 @@ test('a linked mortgage lender syncs balance, rate, payment, due date and escrow
 test('a bank sync fills card APRs from liabilities, and still syncs when the bank has none', async () => {
   const db = openDatabase(':memory:');
   const item = addItem(db, 'bank', 'bank');
-  db.prepare("INSERT INTO accounts (account_id, item_id, name, type, subtype) VALUES ('cc1', 'bank', 'Card', 'credit', 'credit card')").run();
+  db.prepare(
+    "INSERT INTO accounts (account_id, item_id, name, type, subtype) VALUES ('cc1', 'bank', 'Card', 'credit', 'credit card')",
+  ).run();
   db.prepare("UPDATE accounts SET interest_rate = 19.99 WHERE account_id = 'cc1'").run();
   const ok = await syncItem(db, fakePlaid(), config.encryptionKey, item);
   assert.equal(ok.liabilities, true);
@@ -145,12 +204,30 @@ test('a bank sync fills card APRs from liabilities, and still syncs when the ban
   assert.equal(cc.next_payment_due, '2026-12-28');
 
   for (const failure of [plaidError('PRODUCTS_NOT_SUPPORTED'), plaidError('SOMETHING_NEW'), new Error('network')]) {
-    const res = await syncItem(db, fakePlaid({ liabilities: () => { throw failure; } }), config.encryptionKey, item);
+    const res = await syncItem(
+      db,
+      fakePlaid({
+        liabilities: () => {
+          throw failure;
+        },
+      }),
+      config.encryptionKey,
+      item,
+    );
     assert.equal(res.error, undefined, `bank sync survives ${failure.message}`);
   }
   // A lender link that can't give liabilities says why.
   const lender = addItem(db, 'lender', 'liabilities');
-  const bad = await syncItem(db, fakePlaid({ liabilities: () => { throw plaidError('ITEM_LOGIN_REQUIRED'); } }), config.encryptionKey, lender);
+  const bad = await syncItem(
+    db,
+    fakePlaid({
+      liabilities: () => {
+        throw plaidError('ITEM_LOGIN_REQUIRED');
+      },
+    }),
+    config.encryptionKey,
+    lender,
+  );
   assert.match(bad.error, /ITEM_LOGIN_REQUIRED/);
 });
 
@@ -170,8 +247,13 @@ test('a mortgage you add brings its own balance down as payments show up', async
   try {
     checking(db);
     const created = await call('POST', '/api/manual-accounts', {
-      name: 'House', kind: 'mortgage', balance: 300000, interest_rate: 6, min_payment: 2198.65,
-      escrow_monthly: 400, payment_match: '',
+      name: 'House',
+      kind: 'mortgage',
+      balance: 300000,
+      interest_rate: 6,
+      min_payment: 2198.65,
+      escrow_monthly: 400,
+      payment_match: '',
     });
     assert.equal(created.status, 201);
     const id = created.body.account_id;
@@ -208,28 +290,55 @@ test('a mortgage you add brings its own balance down as payments show up', async
     const fixed = await call('PUT', `/api/manual-accounts/${id}`, { balance: 299000 });
     assert.equal(fixed.body.balance_as_of, TODAY);
     // (These test payments are dated after "today", so they still come off the new balance.)
-    assert.equal(fixed.body.balance_current, rollForward(299000, 6, 400, [{ amount: 2198.65 }, { amount: 2198.65 }]).balance);
+    assert.equal(
+      fixed.body.balance_current,
+      rollForward(299000, 6, 400, [{ amount: 2198.65 }, { amount: 2198.65 }]).balance,
+    );
 
     // Switching it to another kind of loan drops the mortgage tracking.
     await call('PUT', `/api/manual-accounts/${id}`, { kind: 'personal_loan' });
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM mortgage_details').get().n, 0);
-    assert.equal((await call('POST', '/api/manual-accounts', { name: 'x', kind: 'mortgage', balance: 1, escrow_monthly: -1 })).status, 400);
-  } finally { server.close(); }
+    assert.equal(
+      (await call('POST', '/api/manual-accounts', { name: 'x', kind: 'mortgage', balance: 1, escrow_monthly: -1 }))
+        .status,
+      400,
+    );
+  } finally {
+    server.close();
+  }
 });
 
 test('with two mortgages, "payment shows up as" decides which one a payment pays', async () => {
   const { db, server, call } = await start();
   try {
     checking(db);
-    const home = (await call('POST', '/api/manual-accounts', { name: 'Home', kind: 'mortgage', balance: 200000, interest_rate: 6, payment_match: 'rocket' })).body;
-    const cabin = (await call('POST', '/api/manual-accounts', { name: 'Cabin', kind: 'mortgage', balance: 100000, interest_rate: 6, payment_match: 'mr cooper' })).body;
+    const home = (
+      await call('POST', '/api/manual-accounts', {
+        name: 'Home',
+        kind: 'mortgage',
+        balance: 200000,
+        interest_rate: 6,
+        payment_match: 'rocket',
+      })
+    ).body;
+    const cabin = (
+      await call('POST', '/api/manual-accounts', {
+        name: 'Cabin',
+        kind: 'mortgage',
+        balance: 100000,
+        interest_rate: 6,
+        payment_match: 'mr cooper',
+      })
+    ).body;
     payment(db, '2027-01-01', 'ROCKET MORTGAGE PMT', 1500);
     payment(db, '2027-01-02', 'MR COOPER MTG', 900);
     updateManualMortgages(db);
     const bal = (id) => db.prepare('SELECT balance_current FROM accounts WHERE account_id = ?').get(id).balance_current;
     assert.equal(bal(home.account_id), rollForward(200000, 6, 0, [{ amount: 1500 }]).balance);
     assert.equal(bal(cabin.account_id), rollForward(100000, 6, 0, [{ amount: 900 }]).balance);
-  } finally { server.close(); }
+  } finally {
+    server.close();
+  }
 });
 
 test('mortgage payments with no mortgage set up are pointed out', async () => {
@@ -240,5 +349,7 @@ test('mortgage payments with no mortgage set up are pointed out', async () => {
     const s = (await call('GET', '/api/mortgages')).body;
     assert.equal(s.mortgages.length, 0);
     assert.deepEqual(s.unassigned_payments, [{ date: '2026-12-01', amount: 1900, name: 'MR COOPER MTG PMT' }]);
-  } finally { server.close(); }
+  } finally {
+    server.close();
+  }
 });

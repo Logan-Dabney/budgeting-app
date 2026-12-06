@@ -5,27 +5,35 @@
 // transaction into one row per part.
 import { isTaxTag } from './taxes.js';
 import { checkFundId } from './funds.js';
+import { HttpError } from './errors.js';
 
 const cents = (n) => Math.round(Number(n) * 100);
 const fromCents = (c) => c / 100;
-const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
+const badRequest = (message) => new HttpError(400, message);
 
 /** The parts of a transaction, in order, with their category names. Empty if it isn't split. */
 export function getSplits(db, transactionId) {
-  return db.prepare(`
+  return db
+    .prepare(
+      `
     SELECT s.id, s.category_id, c.name AS category, c.kind AS category_kind, s.amount, s.note, s.tax_tag, s.fund_id
     FROM transaction_splits s LEFT JOIN categories c ON c.id = s.category_id
-    WHERE s.transaction_id = ? ORDER BY s.sort_order, s.id`).all(transactionId);
+    WHERE s.transaction_id = ? ORDER BY s.sort_order, s.id`,
+    )
+    .all(transactionId);
 }
 
 /** Parts for many transactions at once: Map of transaction_id -> parts. */
 export function splitsFor(db, transactionIds) {
   const out = new Map();
   if (!transactionIds.length) return out;
-  const rows = db.prepare(`
+  const rows = db
+    .prepare(
+      `
     SELECT s.transaction_id, s.id, s.category_id, c.name AS category, c.kind AS category_kind, s.amount, s.note, s.tax_tag, s.fund_id
     FROM transaction_splits s LEFT JOIN categories c ON c.id = s.category_id
-    WHERE s.transaction_id IN (SELECT value FROM json_each(?)) ORDER BY s.sort_order, s.id`)
+    WHERE s.transaction_id IN (SELECT value FROM json_each(?)) ORDER BY s.sort_order, s.id`,
+    )
     .all(JSON.stringify(transactionIds));
   for (const { transaction_id: id, ...part } of rows) {
     if (!out.has(id)) out.set(id, []);
@@ -41,7 +49,7 @@ export function splitsFor(db, transactionIds) {
  */
 export function saveSplits(db, transactionId, parts) {
   const txn = db.prepare('SELECT amount FROM transactions WHERE transaction_id = ?').get(transactionId);
-  if (!txn) throw Object.assign(new Error('Not found'), { status: 404 });
+  if (!txn) throw new HttpError(404, 'Not found');
   if (!Array.isArray(parts)) throw badRequest('splits must be a list');
   if (parts.length === 0) {
     db.prepare('DELETE FROM transaction_splits WHERE transaction_id = ?').run(transactionId);
@@ -57,16 +65,25 @@ export function saveSplits(db, transactionId, parts) {
     const tag = p.tax_tag ?? null;
     if (tag !== null && tag !== 'none' && !isTaxTag(tag)) throw badRequest('Unknown tax tag');
     const note = p.note == null ? null : String(p.note).trim().slice(0, 200) || null;
-    return { category_id: Number(p.category_id), amount: cents(amount), note, tax_tag: tag, fund_id: checkFundId(db, p.fund_id) };
+    return {
+      category_id: Number(p.category_id),
+      amount: cents(amount),
+      note,
+      tax_tag: tag,
+      fund_id: checkFundId(db, p.fund_id),
+    };
   });
   const total = clean.reduce((s, p) => s + p.amount, 0);
   if (total !== cents(txn.amount)) {
     const diff = fromCents(cents(txn.amount) - total);
-    throw badRequest(`The parts add up to $${fromCents(total).toFixed(2)}, not $${Math.abs(txn.amount).toFixed(2)}`
-      + ` (${diff > 0 ? `$${diff.toFixed(2)} left` : `$${(-diff).toFixed(2)} too much`})`);
+    throw badRequest(
+      `The parts add up to $${fromCents(total).toFixed(2)}, not $${Math.abs(txn.amount).toFixed(2)}` +
+        ` (${diff > 0 ? `$${diff.toFixed(2)} left` : `$${(-diff).toFixed(2)} too much`})`,
+    );
   }
   db.prepare('DELETE FROM transaction_splits WHERE transaction_id = ?').run(transactionId);
-  const ins = db.prepare(`INSERT INTO transaction_splits (transaction_id, category_id, amount, note, tax_tag, fund_id, sort_order)
+  const ins =
+    db.prepare(`INSERT INTO transaction_splits (transaction_id, category_id, amount, note, tax_tag, fund_id, sort_order)
     VALUES (?, ?, ?, ?, ?, ?, ?)`);
   clean.forEach((p, i) => ins.run(transactionId, p.category_id, fromCents(p.amount), p.note, p.tax_tag, p.fund_id, i));
   return getSplits(db, transactionId);
@@ -74,10 +91,12 @@ export function saveSplits(db, transactionId, parts) {
 
 /** Tag one part for the tax helper: a tag id, 'none', or null to use the transaction's tag. */
 export function setSplitTaxTag(db, transactionId, splitId, tag) {
-  if (tag !== null && tag !== undefined && tag !== '' && tag !== 'none' && !isTaxTag(tag)) throw badRequest('Unknown tax tag');
-  const r = db.prepare('UPDATE transaction_splits SET tax_tag = ? WHERE id = ? AND transaction_id = ?')
+  if (tag !== null && tag !== undefined && tag !== '' && tag !== 'none' && !isTaxTag(tag))
+    throw badRequest('Unknown tax tag');
+  const r = db
+    .prepare('UPDATE transaction_splits SET tax_tag = ? WHERE id = ? AND transaction_id = ?')
     .run(tag || null, Number(splitId), transactionId);
-  if (!r.changes) throw Object.assign(new Error('Not found'), { status: 404 });
+  if (!r.changes) throw new HttpError(404, 'Not found');
 }
 
 /**
@@ -99,22 +118,33 @@ export function carryOverSplits(db, added = []) {
 
 /** Scale the parts of any split whose total no longer matches its transaction. Returns how many changed. */
 export function rebalanceSplits(db) {
-  const off = db.prepare(`
+  const off = db
+    .prepare(
+      `
     SELECT t.transaction_id, t.amount FROM transactions t JOIN transaction_splits s USING (transaction_id)
-    GROUP BY t.transaction_id HAVING ROUND(SUM(s.amount) * 100) != ROUND(t.amount * 100)`).all();
+    GROUP BY t.transaction_id HAVING ROUND(SUM(s.amount) * 100) != ROUND(t.amount * 100)`,
+    )
+    .all();
   const update = db.prepare('UPDATE transaction_splits SET amount = ? WHERE id = ?');
   const drop = db.prepare('DELETE FROM transaction_splits WHERE transaction_id = ?');
   for (const t of off) {
-    const parts = db.prepare('SELECT id, amount FROM transaction_splits WHERE transaction_id = ? ORDER BY sort_order, id')
+    const parts = db
+      .prepare('SELECT id, amount FROM transaction_splits WHERE transaction_id = ? ORDER BY sort_order, id')
       .all(t.transaction_id);
     const target = cents(t.amount);
     const old = parts.reduce((s, p) => s + cents(p.amount), 0);
-    if (target === 0 || old === 0) { drop.run(t.transaction_id); continue; }
+    if (target === 0 || old === 0) {
+      drop.run(t.transaction_id);
+      continue;
+    }
     const scaled = parts.map((p) => Math.round((cents(p.amount) * target) / old));
     // Rounding leftovers go on the biggest part.
     const biggest = scaled.reduce((bi, v, i) => (Math.abs(v) > Math.abs(scaled[bi]) ? i : bi), 0);
     scaled[biggest] += target - scaled.reduce((s, v) => s + v, 0);
-    if (scaled.some((v) => v === 0)) { drop.run(t.transaction_id); continue; }
+    if (scaled.some((v) => v === 0)) {
+      drop.run(t.transaction_id);
+      continue;
+    }
     parts.forEach((p, i) => update.run(fromCents(scaled[i]), p.id));
   }
   return off.length;

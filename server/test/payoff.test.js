@@ -15,11 +15,14 @@ const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaid
 async function start() {
   const db = openDatabase(':memory:');
   const app = createApp({ db, plaid: {}, config, now: () => new Date(`${TODAY}T12:00:00Z`) });
-  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (method, path, body) => {
     const res = await fetch(base + path, {
-      method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-pass' },
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-pass' },
       body: body ? JSON.stringify(body) : undefined,
     });
     return { status: res.status, body: await res.json() };
@@ -70,18 +73,34 @@ test('plan input is checked', () => {
   assert.throws(() => cleanPlan({ annual_month: 13 }), /1 to 12/);
   assert.throws(() => cleanPlan({ one_time: [{ month: '2027-13', amount: 5 }] }), /YYYY-MM/);
   assert.throws(() => cleanPlan({ one_time: [{ month: '2027-01', amount: 0 }] }), /more than 0/);
-  const p = cleanPlan({ extra_monthly: '150.555', one_time: JSON.stringify([{ month: '2028-03', amount: 9 }, { month: '2027-06', amount: 5 }]) });
+  const p = cleanPlan({
+    extra_monthly: '150.555',
+    one_time: JSON.stringify([
+      { month: '2028-03', amount: 9 },
+      { month: '2027-06', amount: 5 },
+    ]),
+  });
   assert.equal(p.extra_monthly, 150.56);
-  assert.deepEqual(p.one_time.map((o) => o.month), ['2027-06', '2028-03']);
+  assert.deepEqual(
+    p.one_time.map((o) => o.month),
+    ['2027-06', '2028-03'],
+  );
 });
 
 test('the Debt tab shows the payoff date, saves a plan, previews other numbers, and month end suggests it', async () => {
   const { db, server, call } = await start();
   try {
     // A mortgage entered by hand: $2,300 a month, $403.80 of it escrow.
-    const mtg = (await call('POST', '/api/manual-accounts', {
-      name: 'Home', kind: 'mortgage', balance: 300000, interest_rate: 6.5, min_payment: 2300, escrow_monthly: 403.8,
-    })).body;
+    const mtg = (
+      await call('POST', '/api/manual-accounts', {
+        name: 'Home',
+        kind: 'mortgage',
+        balance: 300000,
+        interest_rate: 6.5,
+        min_payment: 2300,
+        escrow_monthly: 403.8,
+      })
+    ).body;
 
     let res = await call('GET', '/api/mortgage-payoff');
     assert.equal(res.status, 200);
@@ -93,7 +112,11 @@ test('the Debt tab shows the payoff date, saves a plan, previews other numbers, 
     assert.equal(m.savings.months_sooner, 0);
 
     // Save $250/mo plus $3,000 every April.
-    res = await call('PUT', `/api/mortgages/${mtg.account_id}/plan`, { extra_monthly: 250, extra_annual: 3000, annual_month: 4 });
+    res = await call('PUT', `/api/mortgages/${mtg.account_id}/plan`, {
+      extra_monthly: 250,
+      extra_annual: 3000,
+      annual_month: 4,
+    });
     assert.equal(res.status, 200);
     m = (await call('GET', '/api/mortgage-payoff')).body.mortgages[0];
     assert.deepEqual(m.saved_plan, { extra_monthly: 250, extra_annual: 3000, annual_month: 4, one_time: [] });
@@ -101,7 +124,9 @@ test('the Debt tab shows the payoff date, saves a plan, previews other numbers, 
     assert.ok(m.savings.interest_saved > 100000);
 
     // Trying other numbers doesn't save them.
-    const preview = (await call('GET', `/api/mortgage-payoff?account_id=${mtg.account_id}&extra_monthly=0&extra_annual=0`)).body.mortgages[0];
+    const preview = (
+      await call('GET', `/api/mortgage-payoff?account_id=${mtg.account_id}&extra_monthly=0&extra_annual=0`)
+    ).body.mortgages[0];
     assert.equal(preview.is_preview, true);
     assert.equal(preview.with_plan.payoff_month, '2056-12');
     assert.equal((await call('GET', '/api/mortgage-payoff')).body.mortgages[0].saved_plan.extra_monthly, 250);
@@ -113,17 +138,30 @@ test('the Debt tab shows the payoff date, saves a plan, previews other numbers, 
     await call('PUT', `/api/mortgages/${mtg.account_id}/plan`, { one_time: [{ month: '2027-01', amount: 5000 }] });
 
     // November's month end (decided in December, paid in December): just the monthly extra.
-    assert.deepEqual(plannedMortgageExtras(db, '2026-11').map((x) => x.amount), [250]);
+    assert.deepEqual(
+      plannedMortgageExtras(db, '2026-11').map((x) => x.amount),
+      [250],
+    );
     // December's (paid in January): monthly plus the one-time payment.
-    assert.deepEqual(plannedMortgageExtras(db, '2026-12').map((x) => x.amount), [5250]);
+    assert.deepEqual(
+      plannedMortgageExtras(db, '2026-12').map((x) => x.amount),
+      [5250],
+    );
     // March's (paid in April): monthly plus the yearly extra.
-    assert.deepEqual(plannedMortgageExtras(db, '2027-03').map((x) => x.amount), [3250]);
+    assert.deepEqual(
+      plannedMortgageExtras(db, '2027-03').map((x) => x.amount),
+      [3250],
+    );
 
     // With $4,000 of leftover in November, month end suggests the extra payment.
     db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name) VALUES ('b', 'x', 'Bank')").run();
-    db.prepare("INSERT INTO accounts (account_id, item_id, name, type) VALUES ('chk', 'b', 'Checking', 'depository')").run();
-    db.prepare(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_primary)
-      VALUES ('pay', 'chk', '2026-11-15', 'Paycheck', -4000, 'INCOME')`).run();
+    db.prepare(
+      "INSERT INTO accounts (account_id, item_id, name, type) VALUES ('chk', 'b', 'Checking', 'depository')",
+    ).run();
+    db.prepare(
+      `INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_primary)
+      VALUES ('pay', 'chk', '2026-11-15', 'Paycheck', -4000, 'INCOME')`,
+    ).run();
     categorizeAll(db);
     const { suggestions } = suggestAllocations(db, '2026-11');
     const extra = suggestions.find((s) => s.type === 'debt' && s.target_id === mtg.account_id);
@@ -137,7 +175,9 @@ test('the Debt tab shows the payoff date, saves a plan, previews other numbers, 
     assert.equal(m.leftover_idea.typical_leftover, 4000);
     assert.equal(m.leftover_idea.amount, 2000);
     assert.ok(m.leftover_idea.months_sooner > 0);
-  } finally { server.close(); }
+  } finally {
+    server.close();
+  }
 });
 
 test('a mortgage without a rate asks for it instead of guessing', async () => {
@@ -147,5 +187,7 @@ test('a mortgage without a rate asks for it instead of guessing', async () => {
     const m = (await call('GET', '/api/mortgage-payoff')).body.mortgages[0];
     assert.deepEqual(m.missing, ['rate']);
     assert.equal(m.baseline, undefined);
-  } finally { server.close(); }
+  } finally {
+    server.close();
+  }
 });

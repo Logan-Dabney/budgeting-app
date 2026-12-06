@@ -1,23 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, fmt, dayLabel, thisMonth, monthLabel } from '../api.js';
-import { useApi, Header, MonthPicker, ErrorNote, Empty, Sheet, CategoryIcon } from '../components.jsx';
-import { TAX_TAG_OPTIONS } from '../constants.js';
+import { api } from '../api.js';
+import { Header, MonthPicker, ErrorNote, Empty, Sheet, CategoryIcon } from '../components.jsx';
+import { TAX_TAG_OPTIONS, MAX_TRANSACTIONS } from '../constants.js';
 import { uploadReceipt, receiptObjectUrl } from '../receipts.js';
 import { SplitEditor, SplitParts, splitLabel } from '../split.jsx';
 import { FundSelect } from '../funds.jsx';
-
-function bounds(month) {
-  const [y, m] = month.split('-').map(Number);
-  const last = new Date(y, m, 0).getDate();
-  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` };
-}
+import { dayLabel, thisMonth, monthLabel, monthBounds } from '../dates.js';
+import { fmt } from '../format.js';
+import { useApi } from '../hooks.js';
 
 export default function Activity({ params, navigate }) {
   const month = params.get('month') || thisMonth();
   const categoryId = params.get('category_id') || '';
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState(null);
-  const [offer, setOffer] = useState(null);   // "make this a rule?" after a one-off change
+  const [offer, setOffer] = useState(null); // "make this a rule?" after a one-off change
   const [message, setMessage] = useState('');
 
   const setParam = (changes) => {
@@ -27,8 +24,13 @@ export default function Activity({ params, navigate }) {
     navigate('activity', next);
   };
 
-  const { from, to } = bounds(month);
-  const query = new URLSearchParams({ from, to, limit: 1000, ...(categoryId ? { category_id: categoryId } : {}) });
+  const { from, to } = monthBounds(month);
+  const query = new URLSearchParams({
+    from,
+    to,
+    limit: MAX_TRANSACTIONS,
+    ...(categoryId ? { category_id: categoryId } : {}),
+  });
   const txns = useApi(() => api(`/transactions?${query}`), [month, categoryId]);
   const cats = useApi(() => api('/categories'), []);
   const funds = useApi(() => api('/funds'), []);
@@ -55,19 +57,52 @@ export default function Activity({ params, navigate }) {
       <Header title="Activity" />
       <MonthPicker month={month} onChange={(m) => setParam({ month: m })} />
       <div className="filters">
-        <input type="search" placeholder="Search merchants" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" />
-        <select value={categoryId} onChange={(e) => setParam({ category_id: e.target.value })} aria-label="Filter by category">
+        <input
+          type="search"
+          placeholder="Search merchants"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          aria-label="Search transactions"
+        />
+        <select
+          value={categoryId}
+          onChange={(e) => setParam({ category_id: e.target.value })}
+          aria-label="Filter by category"
+        >
           <option value="">All categories</option>
-          {cats.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {cats.data?.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
         </select>
       </div>
       <ErrorNote error={txns.error} onRetry={txns.reload} />
-      {message && <p className="note" role="status">{message}</p>}
+      {message && (
+        <p className="note" role="status">
+          {message}
+        </p>
+      )}
       {offer && (
-        <RuleOffer offer={offer} onDone={(text) => { setOffer(null); setMessage(text || ''); if (text) txns.reload(); }} />
+        <RuleOffer
+          offer={offer}
+          onDone={(text) => {
+            setOffer(null);
+            setMessage(text || '');
+            if (text) txns.reload();
+          }}
+        />
+      )}
+      {txns.data?.length >= MAX_TRANSACTIONS && (
+        <p className="note" role="status">
+          Showing the newest {MAX_TRANSACTIONS.toLocaleString()} transactions for {monthLabel(month)}.
+          {categoryId ? '' : ' Pick a category to see older ones.'}
+        </p>
       )}
       {txns.data && filtered.length === 0 && (
-        <Empty>No transactions{categoryName ? ` in ${categoryName}` : ''} for {monthLabel(month)}.</Empty>
+        <Empty>
+          No transactions{categoryName ? ` in ${categoryName}` : ''} for {monthLabel(month)}.
+        </Empty>
       )}
       {groups.map(([date, list]) => (
         <section key={date} className="day">
@@ -85,14 +120,28 @@ export default function Activity({ params, navigate }) {
                     <div className="txn-main">
                       <span className="txn-name">{t.merchant_name || t.name}</span>
                       <span className="txn-meta muted">
-                        {part ? `Part of a ${fmt(Math.abs(t.amount))} split`
-                          : split ? `Split · ${splitLabel(t.splits)}`
-                          : <>
+                        {part ? (
+                          `Part of a ${fmt(Math.abs(t.amount))} split`
+                        ) : split ? (
+                          `Split · ${splitLabel(t.splits)}`
+                        ) : (
+                          <>
                             {t.category || 'Uncategorized'}
-                            {t.category_source === 'user' ? ' · set by you' : t.category_source === 'rule' ? ' · your rule' : ''}
-                          </>}
+                            {t.category_source === 'user'
+                              ? ' · set by you'
+                              : t.category_source === 'rule'
+                                ? ' · your rule'
+                                : ''}
+                          </>
+                        )}
                         {t.pending ? ' · pending' : ''}
-                        {t.splits?.length ? (t.splits.some((s) => s.fund) ? ' · 🪣 fund' : '') : t.fund ? ` · 🪣 ${t.fund}` : ''}
+                        {t.splits?.length
+                          ? t.splits.some((s) => s.fund)
+                            ? ' · 🪣 fund'
+                            : ''
+                          : t.fund
+                            ? ` · 🪣 ${t.fund}`
+                            : ''}
                         {t.tax_tag || t.splits?.some((s) => s.tax_tag && s.tax_tag !== 'none') ? ' · 🧾 tax' : ''}
                         {t.receipt_count ? ` · 📎 ${t.receipt_count > 1 ? `${t.receipt_count} photos` : 'photo'}` : ''}
                       </span>
@@ -108,14 +157,22 @@ export default function Activity({ params, navigate }) {
         </section>
       ))}
       {selected && cats.data && (
-        <Recategorize txn={selected} categories={cats.data} funds={funds.data} onClose={() => setSelected(null)}
+        <Recategorize
+          txn={selected}
+          categories={cats.data}
+          funds={funds.data}
+          onClose={() => setSelected(null)}
           onFundSaved={(res) => {
             setSelected(null);
             setOffer(null);
             const n = res?.rule?.moved ?? 0;
-            setMessage(res?.rule
-              ? `Rule saved: “${res.rule.pattern}” is paid from ${res.fund}.${n > 0 ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`
-              : res?.fund ? `Paid from ${res.fund}. It no longer counts against your budget.` : 'Not paid from a fund.');
+            setMessage(
+              res?.rule
+                ? `Rule saved: “${res.rule.pattern}” is paid from ${res.fund}.${n > 0 ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`
+                : res?.fund
+                  ? `Paid from ${res.fund}. It no longer counts against your budget.`
+                  : 'Not paid from a fund.',
+            );
             txns.reload();
             funds.reload();
           }}
@@ -125,13 +182,17 @@ export default function Activity({ params, navigate }) {
             const cat = cats.data.find((c) => c.id === res?.category_id)?.name;
             if (res?.rule) {
               const n = res.rule.recategorized;
-              setMessage(`Rule made: “${res.rule.pattern}” goes to ${cat}.${n ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`);
+              setMessage(
+                `Rule made: “${res.rule.pattern}” goes to ${cat}.${n ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`,
+              );
             } else {
               setMessage('');
               if (res?.offer?.others > 0) setOffer({ ...res.offer, category: cat });
             }
             txns.reload();
-          }} onChanged={txns.reload} />
+          }}
+          onChanged={txns.reload}
+        />
       )}
     </>
   );
@@ -158,13 +219,21 @@ function Recategorize({ txn, categories, funds, onClose, onSaved, onChanged, onF
   const save = async (body) => {
     try {
       onSaved(await api(`/transactions/${encodeURIComponent(txn.transaction_id)}`, { method: 'PATCH', body }));
-    } catch (err) { setError(err); }
+    } catch (err) {
+      setError(err);
+    }
   };
 
   if (splitting) {
     return (
       <Sheet title={split ? `Edit split · ${who}` : `Split · ${who}`} onClose={onClose}>
-        <SplitEditor txn={txn} categories={categories} funds={funds} onCancel={() => setSplitting(false)} onSaved={() => onSaved()} />
+        <SplitEditor
+          txn={txn}
+          categories={categories}
+          funds={funds}
+          onCancel={() => setSplitting(false)}
+          onSaved={() => onSaved()}
+        />
       </Sheet>
     );
   }
@@ -172,22 +241,48 @@ function Recategorize({ txn, categories, funds, onClose, onSaved, onChanged, onF
   return (
     <Sheet title={who} onClose={onClose}>
       <dl className="facts">
-        <div><dt>Amount</dt><dd>{txn.amount < 0 ? `+${fmt(-txn.amount)}` : fmt(txn.amount)}</dd></div>
-        <div><dt>Date</dt><dd>{dayLabel(txn.date)}</dd></div>
-        <div><dt>Account</dt><dd>{txn.account_name}</dd></div>
-        {txn.name !== who && <div><dt>Description</dt><dd>{txn.name}</dd></div>}
+        <div>
+          <dt>Amount</dt>
+          <dd>{txn.amount < 0 ? `+${fmt(-txn.amount)}` : fmt(txn.amount)}</dd>
+        </div>
+        <div>
+          <dt>Date</dt>
+          <dd>{dayLabel(txn.date)}</dd>
+        </div>
+        <div>
+          <dt>Account</dt>
+          <dd>{txn.account_name}</dd>
+        </div>
+        {txn.name !== who && (
+          <div>
+            <dt>Description</dt>
+            <dd>{txn.name}</dd>
+          </div>
+        )}
       </dl>
       {split && (
         <>
           <h3 className="sheet-sub">Split across {txn.splits.length} categories</h3>
           <SplitParts txn={txn} />
-          <button type="button" className="secondary" onClick={() => setSplitting(true)}>Edit split</button>
+          <button type="button" className="secondary" onClick={() => setSplitting(true)}>
+            Edit split
+          </button>
         </>
       )}
-      <form className="form" onSubmit={(e) => { e.preventDefault(); save({ category_id: Number(categoryId), remember, apply_past: applyPast }); }}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save({ category_id: Number(categoryId), remember, apply_past: applyPast });
+        }}
+      >
         <label htmlFor="txn-cat">{split ? 'Or put it all in one category' : 'Category'}</label>
         <select id="txn-cat" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value)}>
-          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
         </select>
         <label className="check">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
@@ -202,10 +297,14 @@ function Recategorize({ txn, categories, funds, onClose, onSaved, onChanged, onF
         <ErrorNote error={error} />
         <button className={split ? 'secondary' : 'primary'}>{split ? 'Use one category' : 'Save'}</button>
         {!split && txn.amount !== 0 && (
-          <button type="button" className="secondary" onClick={() => setSplitting(true)}>✂️ Split across categories</button>
+          <button type="button" className="secondary" onClick={() => setSplitting(true)}>
+            ✂️ Split across categories
+          </button>
         )}
         {!split && txn.category_source === 'user' && (
-          <button type="button" className="secondary" onClick={() => save({ category_id: null })}>Let the app choose again</button>
+          <button type="button" className="secondary" onClick={() => save({ category_id: null })}>
+            Let the app choose again
+          </button>
         )}
       </form>
       {funds?.funds.length > 0 && <FundPicker txn={txn} plan={funds} onDone={onFundSaved} />}
@@ -233,10 +332,15 @@ function FundPicker({ txn, plan, onDone }) {
   const save = async (fundId) => {
     setError(null);
     try {
-      onDone(await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/fund`, {
-        method: 'PUT', body: { fund_id: fundId, remember: remember && fundId !== null && fundId !== 'auto' },
-      }));
-    } catch (err) { setError(err); }
+      onDone(
+        await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/fund`, {
+          method: 'PUT',
+          body: { fund_id: fundId, remember: remember && fundId !== null && fundId !== 'auto' },
+        }),
+      );
+    } catch (err) {
+      setError(err);
+    }
   };
   return (
     <div className="form fund-form">
@@ -250,9 +354,15 @@ function FundPicker({ txn, plan, onDone }) {
         </label>
       )}
       <ErrorNote error={error} />
-      {changed && <button type="button" className="primary" onClick={() => save(value ? Number(value) : null)}>Save fund</button>}
+      {changed && (
+        <button type="button" className="primary" onClick={() => save(value ? Number(value) : null)}>
+          Save fund
+        </button>
+      )}
       {!changed && txn.fund_source === 'user' && (
-        <button type="button" className="link" onClick={() => save('auto')}>Let my auto-rules decide</button>
+        <button type="button" className="link" onClick={() => save('auto')}>
+          Let my auto-rules decide
+        </button>
       )}
     </div>
   );
@@ -263,18 +373,34 @@ function RuleOffer({ offer, onDone }) {
   const [error, setError] = useState(null);
   const make = async (applyPast) => {
     try {
-      const res = await api('/rules', { method: 'POST', body: { pattern: offer.pattern, category_id: offer.category_id, apply_past: applyPast } });
+      const res = await api('/rules', {
+        method: 'POST',
+        body: { pattern: offer.pattern, category_id: offer.category_id, apply_past: applyPast },
+      });
       const n = res.recategorized;
-      onDone(`Rule made: “${offer.pattern}” goes to ${offer.category}.${n ? ` ${n} transaction${n === 1 ? '' : 's'} moved.` : ''}`);
-    } catch (err) { setError(err); }
+      onDone(
+        `Rule made: “${offer.pattern}” goes to ${offer.category}.${n ? ` ${n} transaction${n === 1 ? '' : 's'} moved.` : ''}`,
+      );
+    } catch (err) {
+      setError(err);
+    }
   };
   return (
     <div className="note offer" role="status">
-      <span>Put every “{offer.pattern}” in {offer.category}? {offer.others} other{offer.others === 1 ? ' is' : 's are'} somewhere else.</span>
-      <button className="primary" onClick={() => make(true)}>Make a rule and move them</button>
+      <span>
+        Put every “{offer.pattern}” in {offer.category}? {offer.others} other{offer.others === 1 ? ' is' : 's are'}{' '}
+        somewhere else.
+      </span>
+      <button className="primary" onClick={() => make(true)}>
+        Make a rule and move them
+      </button>
       <div className="row">
-        <button className="secondary" onClick={() => make(false)}>Only new ones</button>
-        <button className="secondary" onClick={() => onDone('')}>No thanks</button>
+        <button className="secondary" onClick={() => make(false)}>
+          Only new ones
+        </button>
+        <button className="secondary" onClick={() => onDone('')}>
+          No thanks
+        </button>
       </div>
       <ErrorNote error={error} />
     </div>
@@ -290,18 +416,28 @@ function TaxTagPicker({ txn, onSaved }) {
     try {
       await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/tax`, { method: 'PUT', body: { tag } });
       onSaved();
-    } catch (err) { setError(err); }
+    } catch (err) {
+      setError(err);
+    }
   };
   return (
     <div className="form tax-tag-form">
       <label htmlFor="txn-tax">Tax tag</label>
       <select id="txn-tax" value={value} onChange={(e) => save(e.target.value === 'auto' ? null : e.target.value)}>
         <option value="none">Not tax-related</option>
-        {TAX_TAG_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        {TAX_TAG_OPTIONS.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
         {txn.tax_tag_set && <option value="auto">Let the app decide</option>}
       </select>
       {auto && <p className="muted small">The app spotted this one. It's counted in Insights › Taxes.</p>}
-      {txn.splits?.length > 0 && <p className="muted small">Applies to every part that doesn't have its own tax tag (set those in Edit split).</p>}
+      {txn.splits?.length > 0 && (
+        <p className="muted small">
+          Applies to every part that doesn't have its own tax tag (set those in Edit split).
+        </p>
+      )}
       <ErrorNote error={error} />
     </div>
   );
@@ -321,15 +457,21 @@ function Receipts({ txn, onChanged }) {
 
   useEffect(() => {
     let live = true;
-    api(path).then((list) => live && setReceipts(list)).catch((err) => live && setError(err));
-    return () => { live = false; };
+    api(path)
+      .then((list) => live && setReceipts(list))
+      .catch((err) => live && setError(err));
+    return () => {
+      live = false;
+    };
   }, [path]);
 
   // Load each photo once; free them when the sheet closes.
   useEffect(() => {
     for (const r of receipts ?? []) {
       if (urls[r.id]) continue;
-      receiptObjectUrl(r.id).then((url) => setUrls((u) => ({ ...u, [r.id]: url }))).catch(setError);
+      receiptObjectUrl(r.id)
+        .then((url) => setUrls((u) => ({ ...u, [r.id]: url })))
+        .catch(setError);
     }
   }, [receipts]); // eslint-disable-line react-hooks/exhaustive-deps
   const urlsRef = useRef(urls);
@@ -340,14 +482,17 @@ function Receipts({ txn, onChanged }) {
     const files = [...(e.target.files ?? [])];
     e.target.value = '';
     if (!files.length) return;
-    setBusy(true); setError(null);
+    setBusy(true);
+    setError(null);
     try {
       for (const file of files) {
         const r = await uploadReceipt(txn.transaction_id, file);
         setReceipts((list) => [...(list ?? []), r]);
       }
       onChanged?.();
-    } catch (err) { setError(err); }
+    } catch (err) {
+      setError(err);
+    }
     setBusy(false);
   };
 
@@ -359,7 +504,9 @@ function Receipts({ txn, onChanged }) {
       if (urls[r.id]) URL.revokeObjectURL(urls[r.id]);
       setViewing(null);
       onChanged?.();
-    } catch (err) { setError(err); }
+    } catch (err) {
+      setError(err);
+    }
   };
 
   return (
@@ -369,29 +516,47 @@ function Receipts({ txn, onChanged }) {
         <ul className="receipt-grid">
           {receipts.map((r, i) => (
             <li key={r.id}>
-              <button className="receipt-thumb" onClick={() => setViewing(r)} aria-label={`Open receipt photo ${i + 1}`}>
+              <button
+                className="receipt-thumb"
+                onClick={() => setViewing(r)}
+                aria-label={`Open receipt photo ${i + 1}`}
+              >
                 {urls[r.id] ? <img src={urls[r.id]} alt="" /> : <span className="muted small">Loading…</span>}
               </button>
             </li>
           ))}
         </ul>
       )}
-      {receipts?.length === 0 && !busy && <p className="muted small">No photos yet. Snap the receipt so you have it for returns, warranties or taxes.</p>}
+      {receipts?.length === 0 && !busy && (
+        <p className="muted small">No photos yet. Snap the receipt so you have it for returns, warranties or taxes.</p>
+      )}
       <div className="receipt-actions">
         <button type="button" className="secondary" disabled={busy} onClick={() => camera.current?.click()}>
           {busy ? 'Saving…' : '📷 Take photo'}
         </button>
-        <button type="button" className="secondary" disabled={busy} onClick={() => library.current?.click()}>🖼️ Choose photo</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => library.current?.click()}>
+          🖼️ Choose photo
+        </button>
       </div>
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={add} />
       <input ref={library} type="file" accept="image/*" multiple hidden onChange={add} />
       <ErrorNote error={error} />
       {viewing && (
-        <div className="receipt-viewer" role="dialog" aria-modal="true" aria-label="Receipt photo" onClick={() => setViewing(null)}>
+        <div
+          className="receipt-viewer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Receipt photo"
+          onClick={() => setViewing(null)}
+        >
           {urls[viewing.id] && <img src={urls[viewing.id]} alt="Receipt" onClick={(e) => e.stopPropagation()} />}
           <div className="receipt-viewer-bar" onClick={(e) => e.stopPropagation()}>
-            <button className="secondary danger" onClick={() => remove(viewing)}>Delete photo</button>
-            <button className="primary" onClick={() => setViewing(null)}>Done</button>
+            <button className="secondary danger" onClick={() => remove(viewing)}>
+              Delete photo
+            </button>
+            <button className="primary" onClick={() => setViewing(null)}>
+              Done
+            </button>
           </div>
         </div>
       )}

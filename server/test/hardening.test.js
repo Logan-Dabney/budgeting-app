@@ -10,8 +10,14 @@ import { isDate } from '../src/dates.js';
 const PASS = 'test-passcode-123';
 
 async function start(t, { db = openDatabase(':memory:') } = {}) {
-  const app = createApp({ db, plaid: {}, config: { appPasscode: PASS, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' } });
-  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const app = createApp({
+    db,
+    plaid: {},
+    config: { appPasscode: PASS, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' },
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}/api`;
   return async (method, path, body) => {
@@ -25,25 +31,45 @@ async function start(t, { db = openDatabase(':memory:') } = {}) {
 }
 
 const baseEnv = {
-  PLAID_CLIENT_ID: 'id', PLAID_SECRET: 'secret',
-  ENCRYPTION_KEY: randomBytes(32).toString('base64'), APP_PASSCODE: 'a-long-passcode',
+  PLAID_CLIENT_ID: 'id',
+  PLAID_SECRET: 'secret',
+  ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+  APP_PASSCODE: 'a-long-passcode',
 };
 
-test('a passcode that starts like a Face ID session token still unlocks the app', async (t) => {
-  assert.equal(loadConfig({ ...baseEnv, APP_PASSCODE: 's_abcdefghijkl' }).appPasscode, 's_abcdefghijkl');
+test('an s_ passcode unlocks the app, and s_ guesses still count toward the lockout', async (t) => {
+  const passcode = 's_abcdefghijkl';
+  assert.equal(loadConfig({ ...baseEnv, APP_PASSCODE: passcode }).appPasscode, passcode);
   const app = createApp({
     db: openDatabase(':memory:'),
     plaid: {},
-    config: { appPasscode: 's_abcdefghijkl', encryptionKey: randomBytes(32), plaidEnv: 'sandbox' },
+    config: { appPasscode: passcode, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' },
+    guardOptions: { log: () => {} },
   });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
   t.after(() => server.close());
-  const get = (token) =>
-    fetch(`http://127.0.0.1:${server.address().port}/api/items`, { headers: { Authorization: `Bearer ${token}` } });
-  assert.equal((await get('s_abcdefghijkl')).status, 200);
-  assert.equal((await get('s_wrong-token')).status, 401);
+  const get = async (token) =>
+    (
+      await fetch(`http://127.0.0.1:${server.address().port}/api/items`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    ).status;
+  assert.equal(await get(passcode), 200);
+  // An ended Face ID session gets a 401 that doesn't count, however many times it's sent.
+  const staleSession = 's_' + randomBytes(32).toString('base64url');
+  for (let i = 0; i < 10; i++) assert.equal(await get(staleSession), 401);
+  assert.equal(await get(passcode), 200);
+  // Wrong guesses that merely start with s_ count, so they lock the API, the right passcode included.
+  for (let i = 0; i < 4; i++) assert.equal(await get(`s_wrong-${i}`), 401);
+  assert.equal(await get('s_wrong-last'), 401);
+  assert.equal(await get(passcode), 429);
+});
+
+test('a passcode with the exact shape of a session token is refused at startup', () => {
+  const sessionShaped = 's_' + randomBytes(32).toString('base64url');
+  assert.throws(() => loadConfig({ ...baseEnv, APP_PASSCODE: sessionShaped }), /exact shape of a Face ID session/);
 });
 
 test('AUTO_SYNC_HOURS is kept in a safe range', () => {
@@ -94,9 +120,24 @@ test('unexpected server errors stay in the log, not the response', async (t) => 
   const original = console.error;
   const logged = [];
   console.error = (...args) => logged.push(args.join(' '));
-  t.after(() => { console.error = original; });
+  t.after(() => {
+    console.error = original;
+  });
   const res = await call('POST', '/categories', { name: 'x' });
   assert.equal(res.status, 500);
   assert.equal(res.body.error, 'Something went wrong. The server log has details.');
   assert.ok(logged.some((line) => /categories/.test(line)));
+});
+
+test('errors meant for the app keep their status and message', async (t) => {
+  const call = await start(t);
+  const missing = await call('DELETE', '/funds/999');
+  assert.equal(missing.status, 404);
+  assert.equal(missing.body.error, 'Not found');
+  const badMonth = await call('GET', '/summary?month=nope');
+  assert.equal(badMonth.status, 400);
+  assert.equal(badMonth.body.error, 'month must look like YYYY-MM');
+  const badYear = await call('GET', '/taxes?year=1900');
+  assert.equal(badYear.status, 400);
+  assert.equal(badYear.body.error, 'Pick a year');
 });

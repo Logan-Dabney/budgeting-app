@@ -20,14 +20,17 @@ function sameSecret(a, b) {
  * comes from 127.0.0.1, so a per-address count would be the same thing.
  * Restarting the server clears it.
  */
-export function createPasscodeGuard(passcode, {
-  freeTries = 5,
-  baseLockMs = 60 * 1000,
-  maxLockMs = 60 * 60 * 1000,
-  forgetAfterMs = 60 * 60 * 1000,
-  now = () => Date.now(),
-  log = (msg) => console.warn(msg),
-} = {}) {
+export function createPasscodeGuard(
+  passcode,
+  {
+    freeTries = 5,
+    baseLockMs = 60 * 1000,
+    maxLockMs = 60 * 60 * 1000,
+    forgetAfterMs = 60 * 60 * 1000,
+    now = () => Date.now(),
+    log = (msg) => console.warn(msg),
+  } = {},
+) {
   let failures = 0;
   let lastFailure = 0;
   let lockedUntil = 0;
@@ -82,7 +85,11 @@ const PUSH_HOSTS = [
 
 export function isPushEndpoint(endpoint) {
   let url;
-  try { url = new URL(String(endpoint)); } catch { return false; }
+  try {
+    url = new URL(String(endpoint));
+  } catch {
+    return false;
+  }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
   return PUSH_HOSTS.some((re) => re.test(url.hostname));
 }

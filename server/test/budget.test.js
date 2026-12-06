@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../src/db.js';
 import { categorizeAll, plaidCategoryName } from '../src/categories.js';
-import { monthSummary, suggestAllocations, applyAllocations, undoAllocations, shiftMonth } from '../src/budget.js';
+import { monthSummary, suggestAllocations, applyAllocations, undoAllocations } from '../src/budget.js';
+import { shiftMonth } from '../src/dates.js';
 
 function setup() {
   const db = openDatabase(':memory:');
@@ -10,11 +11,15 @@ function setup() {
   db.prepare("INSERT INTO accounts (account_id, item_id, name) VALUES ('a', 'i', 'Checking')").run();
   let n = 0;
   const add = (date, name, amount, primary, detailed = null, merchant = null) =>
-    db.prepare(`INSERT INTO transactions (transaction_id, account_id, date, name, merchant_name, amount,
-      plaid_category_primary, plaid_category_detailed) VALUES (?, 'a', ?, ?, ?, ?, ?, ?)`)
+    db
+      .prepare(
+        `INSERT INTO transactions (transaction_id, account_id, date, name, merchant_name, amount,
+      plaid_category_primary, plaid_category_detailed) VALUES (?, 'a', ?, ?, ?, ?, ?, ?)`,
+      )
       .run(`t${++n}`, date, name, merchant, amount, primary, detailed);
   const cat = (name) => db.prepare('SELECT * FROM categories WHERE name = ?').get(name);
-  const setBudget = (name, amount) => db.prepare('UPDATE categories SET monthly_budget = ? WHERE name = ?').run(amount, name);
+  const setBudget = (name, amount) =>
+    db.prepare('UPDATE categories SET monthly_budget = ? WHERE name = ?').run(amount, name);
   return { db, add, cat, setBudget };
 }
 
@@ -30,10 +35,13 @@ test('rules beat Plaid, and hand-picked categories beat rules', () => {
   add('2026-11-02', 'KROGER #123', 80, 'GENERAL_MERCHANDISE', null, 'Kroger');
   add('2026-11-03', 'Kroger fuel', 40, 'TRANSPORTATION', null, 'Kroger');
   categorizeAll(db);
-  const get = (id) => db.prepare('SELECT category_id, category_source FROM transactions WHERE transaction_id = ?').get(id);
+  const get = (id) =>
+    db.prepare('SELECT category_id, category_source FROM transactions WHERE transaction_id = ?').get(id);
   assert.equal(get('t1').category_id, cat('Shopping').id);
 
-  db.prepare("UPDATE transactions SET category_id = ?, category_source = 'user' WHERE transaction_id = 't2'").run(cat('Transportation').id);
+  db.prepare("UPDATE transactions SET category_id = ?, category_source = 'user' WHERE transaction_id = 't2'").run(
+    cat('Transportation').id,
+  );
   db.prepare('INSERT INTO rules (pattern, category_id) VALUES (?, ?)').run('kroger', cat('Groceries').id);
   categorizeAll(db);
   assert.deepEqual({ ...get('t1') }, { category_id: cat('Groceries').id, category_source: 'rule' });

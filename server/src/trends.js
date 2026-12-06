@@ -1,8 +1,8 @@
 // Spending trends: month-over-month by category, with plain-language callouts
 // like "30% more on Dining Out than in October".
-import { monthBounds, shiftMonth } from './budget.js';
+import { monthBounds, shiftMonth } from './dates.js';
+import { round2 } from './money.js';
 
-const round2 = (n) => Math.round(n * 100) / 100;
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 const monthName = (month) => {
   const [y, m] = month.split('-').map(Number);
@@ -11,11 +11,15 @@ const monthName = (month) => {
 
 // Spending per expense category between two dates (inclusive).
 function spendByCategory(db, from, to) {
-  const rows = db.prepare(`
+  const rows = db
+    .prepare(
+      `
     SELECT c.id, c.name, COALESCE(SUM(t.amount), 0) AS amount
     FROM transaction_lines t JOIN categories c ON c.id = t.category_id
     WHERE c.kind = 'expense' AND t.date BETWEEN ? AND ?
-    GROUP BY c.id`).all(from, to);
+    GROUP BY c.id`,
+    )
+    .all(from, to);
   return new Map(rows.map((r) => [r.id, round2(r.amount)]));
 }
 
@@ -39,7 +43,9 @@ export function spendingTrends(db, today, { months = 6 } = {}) {
   const current = today.slice(0, 7);
   const day = Number(today.slice(8, 10));
   const list = Array.from({ length: months }, (_, i) => shiftMonth(current, i - months + 1));
-  const categories = db.prepare("SELECT id, name FROM categories WHERE kind = 'expense' ORDER BY sort_order, name").all();
+  const categories = db
+    .prepare("SELECT id, name FROM categories WHERE kind = 'expense' ORDER BY sort_order, name")
+    .all();
 
   const perMonth = list.map((m) => {
     const { from, to } = monthBounds(m);
@@ -50,7 +56,8 @@ export function spendingTrends(db, today, { months = 6 } = {}) {
   const prevMonth = shiftMonth(current, -2);
   const li = list.indexOf(lastMonth);
   const lastMap = li >= 0 ? perMonth[li] : spendByCategory(db, monthBounds(lastMonth).from, monthBounds(lastMonth).to);
-  const prevMap = li >= 1 ? perMonth[li - 1] : spendByCategory(db, monthBounds(prevMonth).from, monthBounds(prevMonth).to);
+  const prevMap =
+    li >= 1 ? perMonth[li - 1] : spendByCategory(db, monthBounds(prevMonth).from, monthBounds(prevMonth).to);
   // The three complete months before last month, for a "usual" level.
   const avgMaps = [2, 3, 4].map((k) => {
     const { from, to } = monthBounds(shiftMonth(current, -k));
@@ -64,18 +71,25 @@ export function spendingTrends(db, today, { months = 6 } = {}) {
   const soFar = spendByCategory(db, `${current}-01`, today);
   const lastSoFar = spendByCategory(db, lastBounds.from, sameDay);
 
-  const rows = categories.map((c) => {
-    const series = perMonth.map((m) => m.get(c.id) ?? 0);
-    const last = lastMap.get(c.id) ?? 0;
-    const prev = prevMap.get(c.id) ?? 0;
-    const avg = round2(avgMaps.reduce((s, m) => s + (m.get(c.id) ?? 0), 0) / avgMaps.length);
-    return {
-      id: c.id, name: c.name, series,
-      last_month: last, prev_month: prev, usual: avg,
-      change_pct: prev > 0 ? Math.round(((last - prev) / prev) * 100) : null,
-      so_far: soFar.get(c.id) ?? 0, last_so_far: lastSoFar.get(c.id) ?? 0,
-    };
-  }).filter((r) => r.series.some((v) => v !== 0) || r.last_month || r.prev_month);
+  const rows = categories
+    .map((c) => {
+      const series = perMonth.map((m) => m.get(c.id) ?? 0);
+      const last = lastMap.get(c.id) ?? 0;
+      const prev = prevMap.get(c.id) ?? 0;
+      const avg = round2(avgMaps.reduce((s, m) => s + (m.get(c.id) ?? 0), 0) / avgMaps.length);
+      return {
+        id: c.id,
+        name: c.name,
+        series,
+        last_month: last,
+        prev_month: prev,
+        usual: avg,
+        change_pct: prev > 0 ? Math.round(((last - prev) / prev) * 100) : null,
+        so_far: soFar.get(c.id) ?? 0,
+        last_so_far: lastSoFar.get(c.id) ?? 0,
+      };
+    })
+    .filter((r) => r.series.some((v) => v !== 0) || r.last_month || r.prev_month);
 
   const callouts = [];
   for (const r of rows) {
@@ -83,7 +97,12 @@ export function spendingTrends(db, today, { months = 6 } = {}) {
     if (c) {
       const x = { ...c, name: r.name, now: r.last_month, before: r.prev_month };
       callouts.push({
-        period: 'last_month', category_id: r.id, name: r.name, direction: c.direction, pct: c.pct, diff: round2(c.diff),
+        period: 'last_month',
+        category_id: r.id,
+        name: r.name,
+        direction: c.direction,
+        pct: c.pct,
+        diff: round2(c.diff),
         text: `In ${monthName(lastMonth)} you spent ${phrase(x)} than in ${monthName(prevMonth)}.`,
       });
     }
@@ -93,13 +112,20 @@ export function spendingTrends(db, today, { months = 6 } = {}) {
       if (s) {
         const x = { ...s, name: r.name, now: r.so_far, before: r.last_so_far };
         callouts.push({
-          period: 'so_far', category_id: r.id, name: r.name, direction: s.direction, pct: s.pct, diff: round2(s.diff),
+          period: 'so_far',
+          category_id: r.id,
+          name: r.name,
+          direction: s.direction,
+          pct: s.pct,
+          diff: round2(s.diff),
           text: `So far this month: ${phrase(x)} than by this point last month.`,
         });
       }
     }
   }
-  callouts.sort((a, b) => (a.period === b.period ? 0 : a.period === 'so_far' ? -1 : 1) || Math.abs(b.diff) - Math.abs(a.diff));
+  callouts.sort(
+    (a, b) => (a.period === b.period ? 0 : a.period === 'so_far' ? -1 : 1) || Math.abs(b.diff) - Math.abs(a.diff),
+  );
 
   const total = (map) => round2([...map.values()].reduce((s, v) => s + v, 0));
   return {

@@ -1,0 +1,100 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { openDatabase, transaction } from '../src/db.js';
+import { syncItem, syncAll } from '../src/sync.js';
+import { encrypt } from '../src/crypto.js';
+
+test('transactions nest: an inner failure rolls back only its own part', () => {
+  const db = openDatabase(':memory:');
+  db.exec('CREATE TABLE t (v INTEGER)');
+  transaction(db, () => {
+    db.prepare('INSERT INTO t VALUES (1)').run();
+    assert.throws(
+      () =>
+        transaction(db, () => {
+          db.prepare('INSERT INTO t VALUES (2)').run();
+          throw new Error('inner');
+        }),
+      /inner/,
+    );
+    transaction(db, () => db.prepare('INSERT INTO t VALUES (3)').run());
+  });
+  assert.deepEqual(
+    db
+      .prepare('SELECT v FROM t ORDER BY v')
+      .all()
+      .map((r) => r.v),
+    [1, 3],
+  );
+  // An outer failure undoes everything, inner parts included.
+  assert.throws(
+    () =>
+      transaction(db, () => {
+        transaction(db, () => db.prepare('INSERT INTO t VALUES (4)').run());
+        throw new Error('outer');
+      }),
+    /outer/,
+  );
+  assert.deepEqual(
+    db
+      .prepare('SELECT v FROM t ORDER BY v')
+      .all()
+      .map((r) => r.v),
+    [1, 3],
+  );
+  // And it's usable again afterwards.
+  transaction(db, () => db.prepare('INSERT INTO t VALUES (5)').run());
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM t').get().n, 3);
+});
+
+test('two syncs of the same connection share one Plaid run', async () => {
+  const db = openDatabase(':memory:');
+  const key = randomBytes(32);
+  db.prepare("INSERT INTO items (item_id, access_token_enc, kind) VALUES ('i1', ?, 'bank')").run(encrypt('tok', key));
+  const item = db.prepare("SELECT * FROM items WHERE item_id = 'i1'").get();
+  let calls = 0;
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const plaid = {
+    transactionsSync: async () => {
+      calls++;
+      await gate;
+      return { data: { added: [], modified: [], removed: [], has_more: false, next_cursor: 'c1', accounts: [] } };
+    },
+    accountsGet: async () => ({ data: { accounts: [] } }),
+  };
+  const a = syncItem(db, plaid, key, item);
+  const b = syncAll(db, plaid, key);
+  release();
+  const [first, all] = await Promise.all([a, b]);
+  assert.equal(calls, 1);
+  assert.deepEqual(all.i1, first);
+  // Once finished, a new sync runs again.
+  await syncItem(db, plaid, key, item);
+  assert.equal(calls, 2);
+});
+
+test('a sync reads the connection afresh: newest cursor, and nothing for a removed one', async () => {
+  const db = openDatabase(':memory:');
+  const key = randomBytes(32);
+  db.prepare("INSERT INTO items (item_id, access_token_enc, kind) VALUES ('i1', ?, 'bank')").run(encrypt('tok', key));
+  const stale = db.prepare("SELECT * FROM items WHERE item_id = 'i1'").get();
+  const cursors = [];
+  const plaid = {
+    transactionsSync: async ({ cursor }) => {
+      cursors.push(cursor ?? null);
+      return { data: { added: [], modified: [], removed: [], has_more: false, next_cursor: 'c1', accounts: [] } };
+    },
+    accountsGet: async () => ({ data: { accounts: [] } }),
+  };
+  await syncItem(db, plaid, key, stale);
+  await syncItem(db, plaid, key, stale);
+  assert.deepEqual(cursors, [null, 'c1']);
+  db.prepare("DELETE FROM items WHERE item_id = 'i1'").run();
+  assert.deepEqual(await syncItem(db, plaid, key, stale), { removed: true });
+  assert.equal(cursors.length, 2);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM items').get().n, 0);
+});

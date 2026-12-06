@@ -1,11 +1,22 @@
 // Date helpers. Dates are 'YYYY-MM-DD' strings; "today" is taken in the
 // owner's time zone so a late-evening sync doesn't land on tomorrow.
+import { badRequest } from './errors.js';
 
 export function localParts(timeZone, now = new Date()) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23',
-  }).formatToParts(now).map((p) => [p.type, p.value]));
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      weekday: 'short',
+      hourCycle: 'h23',
+    })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value]),
+  );
   return {
     date: `${parts.year}-${parts.month}-${parts.day}`,
     hour: Number(parts.hour),
@@ -44,4 +55,50 @@ export function weekStart(date) {
 export function isDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   return fromUTC(toUTC(value)) === value;
+}
+
+// ---- Months ('YYYY-MM') ---------------------------------------------------------
+
+// First and last day of a month. Throws a 400 for anything that isn't YYYY-MM.
+export function monthBounds(month) {
+  if (!/^\d{4}-\d{2}$/.test(month)) throw badRequest('month must look like YYYY-MM');
+  return { from: `${month}-01`, to: `${month}-${String(daysInMonth(month)).padStart(2, '0')}` };
+}
+
+export function shiftMonth(month, delta) {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+export function currentMonth(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function daysInMonth(month) {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+// The month's last day, 'YYYY-MM-DD'.
+export const lastDayOfMonth = (month) => `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
+
+// The month a date falls in.
+export const monthOf = (date) => date.slice(0, 7);
+
+// Whole months from one month to another (negative if `to` is earlier).
+export function monthsBetween(fromMonth, toMonth) {
+  const [y1, m1] = fromMonth.split('-').map(Number);
+  const [y2, m2] = toMonth.split('-').map(Number);
+  return (y2 - y1) * 12 + (m2 - m1);
+}
+
+// 'Dec 5' for a 'YYYY-MM-DD' date, the same on any server time zone.
+export function shortDate(date) {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
 }

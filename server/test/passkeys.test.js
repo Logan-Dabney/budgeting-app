@@ -40,15 +40,36 @@ function fakeAuthenticator({ origin = ORIGIN, rpID = RP_ID, userVerified = true 
   return {
     id: b64url(credId),
     register(options) {
-      const coseKey = cbor(new Map([[1, 2], [3, -7], [-1, 1],
-        [-2, Buffer.from(jwk.x, 'base64url')], [-3, Buffer.from(jwk.y, 'base64url')]]));
+      const coseKey = cbor(
+        new Map([
+          [1, 2],
+          [3, -7],
+          [-1, 1],
+          [-2, Buffer.from(jwk.x, 'base64url')],
+          [-3, Buffer.from(jwk.y, 'base64url')],
+        ]),
+      );
       const authData = Buffer.concat([
-        sha256(rpID), Buffer.from([flags(0x40)]), Buffer.alloc(4),
-        Buffer.alloc(16), Buffer.from([0, credId.length]), credId, coseKey,
+        sha256(rpID),
+        Buffer.from([flags(0x40)]),
+        Buffer.alloc(4),
+        Buffer.alloc(16),
+        Buffer.from([0, credId.length]),
+        credId,
+        coseKey,
       ]);
-      const attestationObject = cbor(new Map([['fmt', 'none'], ['attStmt', new Map()], ['authData', authData]]));
+      const attestationObject = cbor(
+        new Map([
+          ['fmt', 'none'],
+          ['attStmt', new Map()],
+          ['authData', authData],
+        ]),
+      );
       return {
-        id: b64url(credId), rawId: b64url(credId), type: 'public-key', clientExtensionResults: {},
+        id: b64url(credId),
+        rawId: b64url(credId),
+        type: 'public-key',
+        clientExtensionResults: {},
         response: {
           clientDataJSON: b64url(clientData('webauthn.create', options.challenge)),
           attestationObject: b64url(attestationObject),
@@ -58,12 +79,18 @@ function fakeAuthenticator({ origin = ORIGIN, rpID = RP_ID, userVerified = true 
     },
     login(options) {
       counter++;
-      const authData = Buffer.concat([sha256(rpID), Buffer.from([flags(0)]),
-        Buffer.from([counter >> 24, counter >> 16, counter >> 8, counter].map((n) => n & 255))]);
+      const authData = Buffer.concat([
+        sha256(rpID),
+        Buffer.from([flags(0)]),
+        Buffer.from([counter >> 24, counter >> 16, counter >> 8, counter].map((n) => n & 255)),
+      ]);
       const cd = clientData('webauthn.get', options.challenge);
       const signature = sign('sha256', Buffer.concat([authData, sha256(cd)]), privateKey);
       return {
-        id: b64url(credId), rawId: b64url(credId), type: 'public-key', clientExtensionResults: {},
+        id: b64url(credId),
+        rawId: b64url(credId),
+        type: 'public-key',
+        clientExtensionResults: {},
         response: { clientDataJSON: b64url(cd), authenticatorData: b64url(authData), signature: b64url(signature) },
       };
     },
@@ -74,7 +101,9 @@ async function start({ extraConfig = {} } = {}) {
   const db = openDatabase(':memory:');
   let clock = Date.UTC(2026, 11, 3, 18);
   const app = createApp({ db, plaid: {}, config: { ...config, ...extraConfig }, now: () => new Date(clock) });
-  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (method, path, body, { token = 'test-pass', origin = ORIGIN } = {}) => {
     const res = await fetch(base + path, {
@@ -88,7 +117,14 @@ async function start({ extraConfig = {} } = {}) {
     });
     return { status: res.status, body: await res.json() };
   };
-  return { db, server, call, advance: (ms) => { clock += ms; } };
+  return {
+    db,
+    server,
+    call,
+    advance: (ms) => {
+      clock += ms;
+    },
+  };
 }
 
 async function register(call, device) {
@@ -148,8 +184,9 @@ test('Face ID: a challenge works once, and a made-up token does nothing', async 
   assert.equal(replay.body.token, undefined);
 
   // Ended sessions don't count as wrong passcodes, so they can't trigger the lockout.
+  const ended = 's_' + randomBytes(32).toString('base64url');
   for (let i = 0; i < 8; i++) {
-    assert.equal((await call('GET', '/api/accounts', null, { token: 's_not-a-real-session' })).status, 401);
+    assert.equal((await call('GET', '/api/accounts', null, { token: ended })).status, 401);
   }
   assert.equal((await call('GET', '/api/accounts')).status, 200);
 });
@@ -162,7 +199,10 @@ test('Face ID: refuses a key that was never set up, another site, and no Face ID
 
   const stranger = fakeAuthenticator();
   const options = (await call('POST', '/api/passkey/login/options', null, { token: null })).body;
-  assert.equal((await call('POST', '/api/passkey/login/verify', { response: stranger.login(options) }, { token: null })).status, 401);
+  assert.equal(
+    (await call('POST', '/api/passkey/login/verify', { response: stranger.login(options) }, { token: null })).status,
+    401,
+  );
 
   // Signed for a different site (the browser would never do this, but the server checks too).
   const phishing = fakeAuthenticator({ origin: 'https://evil.example', rpID: 'evil.example' });
@@ -173,10 +213,17 @@ test('Face ID: refuses a key that was never set up, another site, and no Face ID
   // Registered without Face ID / passcode on the phone (user not verified).
   const noUv = fakeAuthenticator({ userVerified: false });
   const regOptions2 = (await call('POST', '/api/passkey/register/options')).body;
-  assert.equal((await call('POST', '/api/passkey/register/verify', { response: noUv.register(regOptions2) })).status, 400);
+  assert.equal(
+    (await call('POST', '/api/passkey/register/verify', { response: noUv.register(regOptions2) })).status,
+    400,
+  );
 
   // Plain http on a real host name isn't allowed.
-  assert.equal((await call('POST', '/api/passkey/login/options', null, { token: null, origin: 'http://budget.example.ts.net' })).status, 400);
+  assert.equal(
+    (await call('POST', '/api/passkey/login/options', null, { token: null, origin: 'http://budget.example.ts.net' }))
+      .status,
+    400,
+  );
 });
 
 test('Face ID: APP_ORIGIN pins the site', async (t) => {
@@ -184,7 +231,10 @@ test('Face ID: APP_ORIGIN pins the site', async (t) => {
   t.after(() => server.close());
   const phone = fakeAuthenticator();
   assert.equal((await register(call, phone)).status, 200);
-  assert.equal((await call('POST', '/api/passkey/login/options', null, { token: null, origin: 'https://other.example' })).status, 403);
+  assert.equal(
+    (await call('POST', '/api/passkey/login/options', null, { token: null, origin: 'https://other.example' })).status,
+    403,
+  );
   assert.equal((await unlock(call, phone)).status, 200);
 });
 

@@ -1,6 +1,7 @@
 // Finds bills, subscriptions and paychecks by looking for charges from the
 // same merchant that repeat on a regular schedule.
 import { addDays, addMonths, daysBetween } from './dates.js';
+import { round2 } from './money.js';
 
 const CADENCES = [
   { id: 'weekly', label: 'Weekly', min: 6, max: 8, days: 7 },
@@ -29,7 +30,6 @@ const median = (xs) => {
   const mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 };
-const round2 = (n) => Math.round(n * 100) / 100;
 
 function pickCadence(intervals, dates) {
   const m = median(intervals);
@@ -119,7 +119,11 @@ export function detectRecurring(txns, today) {
         if (run && Math.abs(run.amount - amt) < 0.01) run.count++;
         else runs.push({ amount: amt, count: 1, date: t.date });
       }
-      if (runs.length > 2 || (runs.length === 2 && runs[0].count < 2 && recent.length >= 4 && byDate.length > recent.length)) continue;
+      if (
+        runs.length > 2 ||
+        (runs.length === 2 && runs[0].count < 2 && recent.length >= 4 && byDate.length > recent.length)
+      )
+        continue;
       if (runs.length === 2 && runs[0].count === 1 && runs[1].count === 1) continue;
       if (runs.length === 2 && runs[1].amount > runs[0].amount) {
         priceChange = { from: round2(runs[0].amount), to: round2(runs[1].amount), on: runs[1].date };
@@ -172,10 +176,14 @@ export function occurrencesBetween(item, from, to) {
 }
 
 export function loadRecurring(db, today) {
-  const txns = db.prepare(`
+  const txns = db
+    .prepare(
+      `
     SELECT t.transaction_id, t.account_id, t.date, t.name, t.merchant_name, t.amount, t.pending,
       c.name AS category, c.kind AS category_kind
     FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-    WHERE t.date >= ?`).all(addDays(today, -760));
+    WHERE t.date >= ?`,
+    )
+    .all(addDays(today, -760));
   return detectRecurring(txns, today);
 }

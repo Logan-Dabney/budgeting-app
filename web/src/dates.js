@@ -1,0 +1,71 @@
+// Date and month helpers. Dates are 'YYYY-MM-DD' and months 'YYYY-MM'
+// strings, read as local calendar dates (never shifted by time zone).
+import { store } from './storage.js';
+
+// "Today" in the server's time zone (TIMEZONE), so the app and the server
+// agree on which month it is, even with the phone in another zone. The zone
+// comes from /api/info and is kept for next time; until then, the phone's.
+const TZ_KEY = 'budget.timezone';
+export function setServerTimeZone(zone) {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    store.set(TZ_KEY, zone);
+  } catch {
+    /* not a zone this browser knows */
+  }
+}
+export function localToday(now = new Date()) {
+  const timeZone = store.get(TZ_KEY) || undefined;
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+      now,
+    );
+  } catch {
+    return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  }
+}
+export function thisMonth(now) {
+  return localToday(now).slice(0, 7);
+}
+export function shiftMonth(month, delta) {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+export function monthLabel(month) {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+export function dayLabel(date) {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+// First and last day of a month.
+export function monthBounds(month) {
+  const [y, m] = month.split('-').map(Number);
+  const last = new Date(y, m, 0).getDate();
+  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` };
+}
+
+const asDate = (date) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+// 'Dec 5'
+export const shortDate = (date) => asDate(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+// 'Dec 5', or 'Dec 5, 2027' when it isn't this year.
+export function shortDateWithYear(date) {
+  const sameYear = Number(date.slice(0, 4)) === new Date().getFullYear();
+  return asDate(date).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  });
+}
+
+// 'Dec 5' for a server timestamp like '2026-12-05 03:00:00' (UTC).
+export const shortDateFromTimestamp = (timestamp) =>
+  new Date(`${timestamp.replace(' ', 'T')}Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });

@@ -13,9 +13,11 @@
 // inflation), and your monthly savings and spending keep pace with inflation.
 // This is an estimate to plan with, not financial advice.
 import { currentNetWorth } from './networth.js';
-import { monthSummary, shiftMonth } from './budget.js';
+import { monthSummary } from './budget.js';
+import { badRequest } from './errors.js';
+import { shiftMonth } from './dates.js';
+import { round2 } from './money.js';
 
-const round2 = (n) => Math.round(n * 100) / 100;
 const round0 = (n) => Math.round(n);
 const MAX_AGE = 110;
 
@@ -35,12 +37,17 @@ export const PLAN_DEFAULTS = {
 };
 
 const LIMITS = {
-  birth_year: [1920, 2015], retire_age: [30, 85], end_age: [60, 110], return_pct: [-5, 20],
-  inflation_pct: [0, 15], withdrawal_pct: [1, 10], annual_spending: [0, 10_000_000],
-  monthly_savings: [-1_000_000, 1_000_000], other_income: [0, 1_000_000], other_income_age: [50, 80],
+  birth_year: [1920, 2015],
+  retire_age: [30, 85],
+  end_age: [60, 110],
+  return_pct: [-5, 20],
+  inflation_pct: [0, 15],
+  withdrawal_pct: [1, 10],
+  annual_spending: [0, 10_000_000],
+  monthly_savings: [-1_000_000, 1_000_000],
+  other_income: [0, 1_000_000],
+  other_income_age: [50, 80],
 };
-
-const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
 
 /** Check and tidy plan input. Anything left out keeps `base`'s value. */
 export function cleanPlan(input = {}, base = PLAN_DEFAULTS) {
@@ -48,9 +55,15 @@ export function cleanPlan(input = {}, base = PLAN_DEFAULTS) {
   for (const [key, def] of Object.entries(PLAN_DEFAULTS)) {
     const v = input[key];
     if (v === undefined) continue;
-    if (typeof def === 'boolean') { plan[key] = v === true || v === 'true' || v === 1 || v === '1'; continue; }
+    if (typeof def === 'boolean') {
+      plan[key] = v === true || v === 'true' || v === 1 || v === '1';
+      continue;
+    }
     if (v === null || v === '') {
-      if (def === null) { plan[key] = null; continue; }
+      if (def === null) {
+        plan[key] = null;
+        continue;
+      }
       throw badRequest(`${key} is required`);
     }
     const n = Number(v);
@@ -65,13 +78,19 @@ export function cleanPlan(input = {}, base = PLAN_DEFAULTS) {
 export function getPlan(db) {
   const row = db.prepare("SELECT value FROM settings WHERE key = 'retirementPlan'").get();
   if (!row) return { ...PLAN_DEFAULTS };
-  try { return { ...PLAN_DEFAULTS, ...JSON.parse(row.value) }; } catch { return { ...PLAN_DEFAULTS }; }
+  try {
+    return { ...PLAN_DEFAULTS, ...JSON.parse(row.value) };
+  } catch {
+    return { ...PLAN_DEFAULTS };
+  }
 }
 
 export function savePlan(db, input) {
   const plan = cleanPlan(input, getPlan(db));
-  db.prepare(`INSERT INTO settings (key, value) VALUES ('retirementPlan', ?)
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(JSON.stringify(plan));
+  db.prepare(
+    `INSERT INTO settings (key, value) VALUES ('retirementPlan', ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+  ).run(JSON.stringify(plan));
   return plan;
 }
 
@@ -86,7 +105,8 @@ export function savingsHistory(db, month) {
   }
   if (!months.length) return { months: 0, income: 0, spending: 0, savings: 0, savings_rate: null };
   const avg = (key) => months.reduce((t, s) => t + s[key], 0) / months.length;
-  const income = avg('income'), spending = avg('spent');
+  const income = avg('income'),
+    spending = avg('spent');
   return {
     months: months.length,
     income: round2(income),
@@ -120,7 +140,18 @@ export const realReturn = (returnPct, inflationPct) => (1 + returnPct / 100) / (
  * Monthly steps; one point per birthday. Returns the points and the age the
  * money runs out (null if it lasts).
  */
-export function simulate({ age, start, monthlySavings, retireAge, endAge, realRate, spending, otherIncome = 0, otherIncomeAge = 67, homeEquity = 0 }) {
+export function simulate({
+  age,
+  start,
+  monthlySavings,
+  retireAge,
+  endAge,
+  realRate,
+  spending,
+  otherIncome = 0,
+  otherIncomeAge = 67,
+  homeEquity = 0,
+}) {
   const r = Math.pow(1 + realRate, 1 / 12) - 1;
   let bal = start;
   let depletedAge = null;
@@ -168,9 +199,18 @@ export function fiNumber({ spending, otherIncome = 0, withdrawalPct }) {
  */
 export function project(inputs) {
   const {
-    age, start, retire_age: retireAge, end_age: endAge, return_pct: ret, inflation_pct: infl,
-    withdrawal_pct: wr, annual_spending: spending, monthly_savings: monthlySavings,
-    other_income: otherIncome, other_income_age: otherIncomeAge, home_equity: homeEquity = 0,
+    age,
+    start,
+    retire_age: retireAge,
+    end_age: endAge,
+    return_pct: ret,
+    inflation_pct: infl,
+    withdrawal_pct: wr,
+    annual_spending: spending,
+    monthly_savings: monthlySavings,
+    other_income: otherIncome,
+    other_income_age: otherIncomeAge,
+    home_equity: homeEquity = 0,
   } = inputs;
   const realRate = realReturn(ret, infl);
   // Social Security counts toward the FI number only once it starts; before
@@ -180,8 +220,16 @@ export function project(inputs) {
   const fiAge = ageReaching({ age, start, monthlySavings, realRate, target, extra: homeEquity });
   const retireAt = Math.max(age, retireAge);
   const run = simulate({
-    age, start, monthlySavings, retireAge: retireAt, endAge: Math.max(endAge, retireAt + 1), realRate,
-    spending, otherIncome, otherIncomeAge, homeEquity,
+    age,
+    start,
+    monthlySavings,
+    retireAge: retireAt,
+    endAge: Math.max(endAge, retireAt + 1),
+    realRate,
+    spending,
+    otherIncome,
+    otherIncomeAge,
+    homeEquity,
   });
   const atRetirement = run.points.find((p) => p.age === retireAt)?.balance ?? start;
 
@@ -194,7 +242,8 @@ export function project(inputs) {
   const needed = months === 0 ? null : Math.max(0, (target - have) / growthOf1);
 
   // How sensitive the answer is: two points of return either way.
-  const fiAgeAt = (dr) => ageReaching({ age, start, monthlySavings, realRate: realReturn(ret + dr, infl), target, extra: homeEquity });
+  const fiAgeAt = (dr) =>
+    ageReaching({ age, start, monthlySavings, realRate: realReturn(ret + dr, infl), target, extra: homeEquity });
 
   const year = (a) => (a == null ? null : Math.floor(inputs.birth_year_assumed + a));
   return {
@@ -231,7 +280,12 @@ export function retirementSummary(db, today, overrides = null) {
   const homeEquity = plan.include_home ? Math.max(0, actuals.home_equity ?? 0) : 0;
 
   const projection = project({
-    ...plan, age, start, annual_spending: spending, monthly_savings: monthlySavings, home_equity: homeEquity,
+    ...plan,
+    age,
+    start,
+    annual_spending: spending,
+    monthly_savings: monthlySavings,
+    home_equity: homeEquity,
     birth_year_assumed: birthYear,
   });
   return {
@@ -241,7 +295,10 @@ export function retirementSummary(db, today, overrides = null) {
     is_preview: Boolean(overrides),
     needs_birth_year: plan.birth_year == null,
     used: {
-      start: round0(start), annual_spending: spending, monthly_savings: monthlySavings, home_equity: round0(homeEquity),
+      start: round0(start),
+      annual_spending: spending,
+      monthly_savings: monthlySavings,
+      home_equity: round0(homeEquity),
       spending_from: plan.annual_spending == null ? 'actual' : 'plan',
       savings_from: plan.monthly_savings == null ? 'actual' : 'plan',
     },

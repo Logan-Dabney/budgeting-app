@@ -1,18 +1,14 @@
 // Alerts (category near its limit, large charges, price increases), the
 // weekly digest, and sending them as push notifications to the phone.
-import { addDays, weekStart } from './dates.js';
+import { addDays, weekStart, daysInMonth, shortDate } from './dates.js';
 import { monthSummary, getSettings } from './budget.js';
 import { loadRecurring, merchantKey } from './recurring.js';
 import { wholeTransactions } from './splits.js';
 import { projectBalance, findLowBalance } from './calendar.js';
+import { round2 } from './money.js';
 
 const money = (n) => `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
-const round2 = (n) => Math.round(n * 100) / 100;
-const daysInMonth = (month) => {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(Date.UTC(y, m, 0)).getUTCDate();
-};
 
 // Insert alerts we haven't raised before; returns only the new ones.
 export function addAlerts(db, candidates) {
@@ -37,7 +33,8 @@ export function checkAlerts(db, today, { recurring } = {}) {
   // Categories near or over their budget this month. Categories that only hold
   // a fixed bill so far (rent on the 1st) aren't worth an alert.
   const summary = monthSummary(db, month);
-  const monthTxns = db.prepare('SELECT transaction_id, category_id FROM transaction_lines WHERE date BETWEEN ? AND ?')
+  const monthTxns = db
+    .prepare('SELECT transaction_id, category_id FROM transaction_lines WHERE date BETWEEN ? AND ?')
     .all(`${month}-01`, `${month}-31`);
   const daysLeft = daysInMonth(month) - Number(today.slice(8));
   const threshold = settings.budgetAlertPercent / 100;
@@ -57,9 +54,12 @@ export function checkAlerts(db, today, { recurring } = {}) {
   }
 
   // Large charges in the last 3 days (older ones were already seen, or came in with the first sync).
-  const large = db.prepare(`
+  const large = db
+    .prepare(
+      `
     SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-    WHERE t.amount >= ? AND t.date >= ? AND COALESCE(c.kind, 'expense') != 'transfer'`)
+    WHERE t.amount >= ? AND t.date >= ? AND COALESCE(c.kind, 'expense') != 'transfer'`,
+    )
     .all(settings.largeChargeAmount, addDays(today, -3));
   for (const t of large) {
     if (billTxnIds.has(t.transaction_id)) continue; // expected bills like rent
@@ -108,28 +108,30 @@ export function lowBalanceWarning(db, today, { recurring } = {}, settings = getS
   return {
     key: `lowbal:${low.starts}`,
     kind: 'lowbalance',
-    title: low.balance < 0 ? `Checking could go ${money0(low.balance)} negative around ${when}` : `Checking could drop to ${money0(low.balance)} around ${when}`,
+    title:
+      low.balance < 0
+        ? `Checking could go ${money0(low.balance)} negative around ${when}`
+        : `Checking could drop to ${money0(low.balance)} around ${when}`,
     body: parts.join(' '),
     data: low,
     url: `#/insights?view=bills&month=${low.date.slice(0, 7)}`,
   };
 }
 
-const shortDate = (d) => {
-  const [y, m, day] = d.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, day)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-};
-
 // ---- Weekly digest -----------------------------------------------------------
-
 
 export function weeklyDigest(db, today, { recurring } = {}) {
   const from = weekStart(today);
   const to = addDays(from, 6);
   const month = today.slice(0, 7);
-  const expenseRows = (a, b) => db.prepare(`
+  const expenseRows = (a, b) =>
+    db
+      .prepare(
+        `
     SELECT t.*, c.name AS category FROM transaction_lines t JOIN categories c ON c.id = t.category_id
-    WHERE c.kind = 'expense' AND t.date BETWEEN ? AND ?`).all(a, b);
+    WHERE c.kind = 'expense' AND t.date BETWEEN ? AND ?`,
+      )
+      .all(a, b);
 
   // Fixed bills (rent, subscriptions) are listed separately so they don't make
   // one week look expensive and the next cheap.
@@ -156,16 +158,20 @@ export function weeklyDigest(db, today, { recurring } = {}) {
 
   const byCat = new Map();
   for (const t of week) byCat.set(t.category, (byCat.get(t.category) || 0) + t.amount);
-  const topCategories = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3)
+  const topCategories = [...byCat.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
     .map(([name, amount]) => ({ name, amount: round2(amount) }));
 
   // Month so far against budget, and categories spending faster than the month is passing.
   const summary = monthSummary(db, month);
   const dayOfMonth = Number(today.slice(8));
   const monthShare = dayOfMonth / daysInMonth(month);
-  const monthTxns = db.prepare('SELECT transaction_id, category_id FROM transaction_lines WHERE date BETWEEN ? AND ?')
+  const monthTxns = db
+    .prepare('SELECT transaction_id, category_id FROM transaction_lines WHERE date BETWEEN ? AND ?')
     .all(`${month}-01`, `${month}-31`);
-  const onlyBills = (catId) => monthTxns.filter((t) => t.category_id === catId).every((t) => billTxnIds.has(t.transaction_id));
+  const onlyBills = (catId) =>
+    monthTxns.filter((t) => t.category_id === catId).every((t) => billTxnIds.has(t.transaction_id));
   const aheadOfPace = summary.categories
     .filter((c) => c.kind === 'expense' && c.budget > 0 && c.spent / c.budget > monthShare + 0.15 && !onlyBills(c.id))
     .map((c) => ({ name: c.name, spent: c.spent, budget: c.budget, percent: Math.round((c.spent / c.budget) * 100) }));
@@ -183,22 +189,30 @@ export function weeklyDigest(db, today, { recurring } = {}) {
     const past = typicalBy.get(merchantKey(t));
     const med = past ? [...past].sort((a, b) => a - b)[Math.floor(past.length / 2)] : null;
     if (med && t.amount > Math.max(50, med * 2)) {
-      unusual.push({ name: t.merchant_name || t.name, amount: t.amount, date: t.date, reason: `about ${Math.round(t.amount / med)}× your usual ${money0(med)}` });
+      unusual.push({
+        name: t.merchant_name || t.name,
+        amount: t.amount,
+        date: t.date,
+        reason: `about ${Math.round(t.amount / med)}× your usual ${money0(med)}`,
+      });
     } else if (!past && t.amount >= 100) {
       unusual.push({ name: t.merchant_name || t.name, amount: t.amount, date: t.date, reason: 'first time here' });
     }
   }
 
-  const upcoming = bills.filter((b) => b.next_date > today && b.next_date <= addDays(today, 7))
+  const upcoming = bills
+    .filter((b) => b.next_date > today && b.next_date <= addDays(today, 7))
     .map((b) => ({ name: b.name, amount: b.amount, date: b.next_date }));
-  const priceIncreases = bills.filter((b) => b.price_change && b.price_change.on >= addDays(from, -7))
+  const priceIncreases = bills
+    .filter((b) => b.price_change && b.price_change.on >= addDays(from, -7))
     .map((b) => ({ name: b.name, ...b.price_change }));
 
   const left = summary.budgeted - summary.spent;
   const diff = spent - typicalWeek;
-  const compare = typicalWeek > 0 && Math.abs(diff) >= typicalWeek * 0.1
-    ? `${money0(diff)} ${diff > 0 ? 'more' : 'less'} than a typical week`
-    : 'about a typical week';
+  const compare =
+    typicalWeek > 0 && Math.abs(diff) >= typicalWeek * 0.1
+      ? `${money0(diff)} ${diff > 0 ? 'more' : 'less'} than a typical week`
+      : 'about a typical week';
 
   return {
     week: { from, to },
@@ -207,7 +221,13 @@ export function weeklyDigest(db, today, { recurring } = {}) {
     compare,
     top_categories: topCategories,
     bills_paid: billsPaid.map((t) => ({ name: t.merchant_name || t.name, amount: t.amount, date: t.date })),
-    month: { month, spent: summary.spent, budgeted: summary.budgeted, left: round2(left), days_left: daysInMonth(month) - dayOfMonth },
+    month: {
+      month,
+      spent: summary.spent,
+      budgeted: summary.budgeted,
+      left: round2(left),
+      days_left: daysInMonth(month) - dayOfMonth,
+    },
     ahead_of_pace: aheadOfPace,
     unusual,
     upcoming_bills: upcoming,
@@ -219,16 +239,22 @@ export function weeklyDigest(db, today, { recurring } = {}) {
 export function createDigestAlert(db, today) {
   const digest = weeklyDigest(db, today);
   const extras = [];
-  if (digest.unusual.length) extras.push(`${digest.unusual.length} unusual ${digest.unusual.length === 1 ? 'charge' : 'charges'}`);
-  if (digest.upcoming_bills.length) extras.push(`${digest.upcoming_bills.length} ${digest.upcoming_bills.length === 1 ? 'bill' : 'bills'} due this week`);
-  return addAlerts(db, [{
-    key: `digest:${digest.week.from}`,
-    kind: 'digest',
-    title: 'Your week in money',
-    body: digest.headline + (extras.length ? ` ${extras.join(', ')}.` : ''),
-    data: digest,
-    url: '#/insights',
-  }]);
+  if (digest.unusual.length)
+    extras.push(`${digest.unusual.length} unusual ${digest.unusual.length === 1 ? 'charge' : 'charges'}`);
+  if (digest.upcoming_bills.length)
+    extras.push(
+      `${digest.upcoming_bills.length} ${digest.upcoming_bills.length === 1 ? 'bill' : 'bills'} due this week`,
+    );
+  return addAlerts(db, [
+    {
+      key: `digest:${digest.week.from}`,
+      kind: 'digest',
+      title: 'Your week in money',
+      body: digest.headline + (extras.length ? ` ${extras.join(', ')}.` : ''),
+      data: digest,
+      url: '#/insights',
+    },
+  ]);
 }
 
 // ---- Push --------------------------------------------------------------------
@@ -242,9 +268,16 @@ export function createNotifier(db, webpush) {
       for (const sub of subs) {
         for (const a of alerts) {
           try {
-            await webpush.sendNotification(JSON.parse(sub.subscription), JSON.stringify({
-              title: a.title, body: a.body, url: a.url || '/', tag: a.kind === 'budget' ? a.key : undefined,
-            }), { TTL: 60 * 60 * 24 });
+            await webpush.sendNotification(
+              JSON.parse(sub.subscription),
+              JSON.stringify({
+                title: a.title,
+                body: a.body,
+                url: a.url || '/',
+                tag: a.kind === 'budget' ? a.key : undefined,
+              }),
+              { TTL: 60 * 60 * 24 },
+            );
             sent++;
           } catch (err) {
             // The phone unsubscribed or the app was removed from the home screen.

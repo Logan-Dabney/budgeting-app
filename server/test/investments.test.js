@@ -5,10 +5,18 @@ import { investmentSummary, investmentHistory } from '../src/investments.js';
 
 function setup() {
   const db = openDatabase(':memory:');
-  db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('rh', 'x', 'Robinhood', 'investments')").run();
-  db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('m', '', 'Added by you', 'manual')").run();
-  db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('b', 'x', 'Bank', 'bank')").run();
-  const acct = db.prepare('INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current) VALUES (?, ?, ?, ?, ?, ?)');
+  db.prepare(
+    "INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('rh', 'x', 'Robinhood', 'investments')",
+  ).run();
+  db.prepare(
+    "INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('m', '', 'Added by you', 'manual')",
+  ).run();
+  db.prepare(
+    "INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('b', 'x', 'Bank', 'bank')",
+  ).run();
+  const acct = db.prepare(
+    'INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current) VALUES (?, ?, ?, ?, ?, ?)',
+  );
   acct.run('rh1', 'rh', 'Individual', 'investment', 'brokerage', 2100);
   acct.run('coin', 'm', 'Coinbase', 'investment', 'crypto', 500);
   acct.run('chk', 'b', 'Checking', 'depository', 'checking', 9999);
@@ -27,17 +35,32 @@ test('investment summary totals, gains and allocation', () => {
   assert.equal(s.cost_basis, 800); // only holdings that have one
   assert.equal(s.gain, 200);
   assert.equal(s.gain_pct, 25);
-  assert.deepEqual(s.allocation.map((a) => [a.id, a.value]), [['stocks', 1000], ['etfs', 1000], ['crypto', 500], ['cash', 100]]);
+  assert.deepEqual(
+    s.allocation.map((a) => [a.id, a.value]),
+    [
+      ['stocks', 1000],
+      ['etfs', 1000],
+      ['crypto', 500],
+      ['cash', 100],
+    ],
+  );
   assert.equal(Math.round(s.allocation.reduce((t, a) => t + a.pct, 0)), 100);
   const voo = s.holdings.find((h) => h.ticker === 'VOO');
   assert.equal(voo.gain, null);
   assert.equal(voo.weight_pct, 38.5);
-  assert.deepEqual(s.accounts.map((a) => [a.name, a.value, a.gain]), [['Individual', 2100, 200], ['Coinbase', 500, null]]);
+  assert.deepEqual(
+    s.accounts.map((a) => [a.name, a.value, a.gain]),
+    [
+      ['Individual', 2100, 200],
+      ['Coinbase', 500, null],
+    ],
+  );
 });
 
 test('dividends and deposits come from investment activity', () => {
   const db = setup();
-  const t = db.prepare(`INSERT INTO investment_transactions (investment_transaction_id, account_id, date, name, type, subtype, amount)
+  const t =
+    db.prepare(`INSERT INTO investment_transactions (investment_transaction_id, account_id, date, name, type, subtype, amount)
     VALUES (?, 'rh1', ?, ?, ?, ?, ?)`);
   t.run('d1', '2026-03-01', 'AAPL dividend', 'cash', 'dividend', -4);
   t.run('d2', '2025-12-20', 'AAPL dividend', 'cash', 'qualified dividend', -3); // last year, within 12 months

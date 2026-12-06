@@ -9,7 +9,15 @@ import { openDatabase } from '../src/db.js';
 import { createApp } from '../src/app.js';
 import { scheduledTick } from '../src/jobs.js';
 import {
-  encryptBackup, decryptBackup, pickExpired, runBackup, backupIfDue, backupStatus, backupAlerts, backupConfig, setupProblem,
+  encryptBackup,
+  decryptBackup,
+  pickExpired,
+  runBackup,
+  backupIfDue,
+  backupStatus,
+  backupAlerts,
+  backupConfig,
+  setupProblem,
 } from '../src/backup.js';
 
 const PASS = 'correct horse battery';
@@ -20,7 +28,9 @@ function seededDb() {
   const db = openDatabase(':memory:');
   db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name) VALUES ('item1', 'x', 'Bank')").run();
   db.prepare("INSERT INTO accounts (account_id, item_id, name) VALUES ('acc1', 'item1', 'Checking')").run();
-  db.prepare("INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES ('t1', 'acc1', '2026-12-01', 'Costco', 84.12)").run();
+  db.prepare(
+    "INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES ('t1', 'acc1', '2026-12-01', 'Costco', 84.12)",
+  ).run();
   return db;
 }
 
@@ -30,9 +40,11 @@ test('encrypt/decrypt round trip; wrong passphrase and tampering are caught', ()
   assert.ok(!enc.includes(Buffer.from('some data')));
   assert.deepEqual(decryptBackup(enc, PASS), plain);
   assert.throws(() => decryptBackup(enc, 'wrong passphrase!'), /Wrong passphrase/);
-  const bad = Buffer.from(enc); bad[bad.length - 20] ^= 1;
+  const bad = Buffer.from(enc);
+  bad[bad.length - 20] ^= 1;
   assert.throws(() => decryptBackup(bad, PASS), /Wrong passphrase|damaged/);
-  const badHeader = Buffer.from(enc); badHeader[12] ^= 1; // inside the salt
+  const badHeader = Buffer.from(enc);
+  badHeader[12] ^= 1; // inside the salt
   assert.throws(() => decryptBackup(badHeader, PASS));
   assert.throws(() => decryptBackup(Buffer.from('hello world, not a backup at all'), PASS), /Not a budget backup/);
 });
@@ -56,7 +68,10 @@ test('rotation keeps the newest per day for N days and per month for M months', 
     files.push({ name: `budget-${d}-0300.db.gz.enc`, date: d }, { name: `budget-${d}-1500.db.gz.enc`, date: d });
   }
   const expired = new Set(pickExpired(files, { keepDaily: 3, keepMonthly: 2 }).map((f) => f.name));
-  const kept = files.map((f) => f.name).filter((n) => !expired.has(n)).sort();
+  const kept = files
+    .map((f) => f.name)
+    .filter((n) => !expired.has(n))
+    .sort();
   assert.deepEqual(kept, [
     'budget-2026-11-30-1500.db.gz.enc', // newest in November
     'budget-2026-12-02-1500.db.gz.enc',
@@ -88,7 +103,9 @@ test('runBackup writes an encrypted, restorable file and prunes old ones', () =>
     const restored = new DatabaseSync(out, { readOnly: true });
     assert.equal(restored.prepare('SELECT name FROM transactions').get().name, 'Costco');
     restored.close();
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('nightly schedule: once a day after the hour, hourly retry, alert when stale', () => {
@@ -115,7 +132,9 @@ test('nightly schedule: once a day after the hour, hourly retry, alert when stal
     const [alert] = backupAlerts(db, cfg, at('2026-12-05T23:00:00Z'));
     assert.equal(alert.key, 'backup-stale-2026-12-04');
     assert.match(alert.body, /No backup in 1 day\..*Can't write/);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('scheduled tick runs the backup and raises one alert when it stops', async () => {
@@ -130,16 +149,25 @@ test('scheduled tick runs the backup and raises one alert when it stops', async 
     assert.equal(a.filter((x) => x.kind === 'backup').length, 1);
     const b = await scheduledTick({ db, config, now: () => new Date('2026-12-06T11:15:00Z') });
     assert.equal(b.filter((x) => x.kind === 'backup').length, 0); // not again
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('API: status and back up now', async () => {
   const dir = tempDir();
   const db = seededDb();
-  const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: tz,
-    backup: { dir, passphrase: PASS, hour: 3, keepDaily: 14, keepMonthly: 12 } };
+  const config = {
+    appPasscode: 'test-pass',
+    encryptionKey: randomBytes(32),
+    plaidEnv: 'sandbox',
+    timezone: tz,
+    backup: { dir, passphrase: PASS, hour: 3, keepDaily: 14, keepMonthly: 12 },
+  };
   const app = createApp({ db, plaid: {}, config });
-  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
   const base = `http://127.0.0.1:${server.address().port}/api/backup`;
   const headers = { Authorization: 'Bearer test-pass' };
   try {
@@ -156,7 +184,9 @@ test('API: status and back up now', async () => {
 
     // Not set up: says why.
     const app2 = createApp({ db: seededDb(), plaid: {}, config: { ...config, backup: backupConfig({}) } });
-    const server2 = await new Promise((resolve) => { const x = app2.listen(0, () => resolve(x)); });
+    const server2 = await new Promise((resolve) => {
+      const x = app2.listen(0, () => resolve(x));
+    });
     try {
       const url2 = `http://127.0.0.1:${server2.address().port}/api/backup`;
       const off = await (await fetch(url2, { headers })).json();
@@ -164,6 +194,11 @@ test('API: status and back up now', async () => {
       assert.match(off.problem, /BACKUP_DIR/);
       const post = await fetch(url2, { method: 'POST', headers });
       assert.equal(post.status, 400);
-    } finally { server2.close(); }
-  } finally { server.close(); rmSync(dir, { recursive: true, force: true }); }
+    } finally {
+      server2.close();
+    }
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

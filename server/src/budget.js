@@ -3,27 +3,18 @@ import { transaction } from './db.js';
 import { listDebts, focusDebt } from './debt.js';
 import { plannedMortgageExtras } from './payoff.js';
 import { fundPlan, flatFunds, fundSpendingByCategory } from './funds.js';
+import { HttpError, badRequest } from './errors.js';
+import { monthBounds, shiftMonth } from './dates.js';
+import { round2 } from './money.js';
 
-export function monthBounds(month) {
-  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('month must look like YYYY-MM');
-  const [y, m] = month.split('-').map(Number);
-  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` };
-}
-
-export function shiftMonth(month, delta) {
-  const [y, m] = month.split('-').map(Number);
-  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-}
-
-export function currentMonth(now = new Date()) {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-
-const round = (n) => Math.round(n * 100) / 100;
 const money0 = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
-const niceDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const niceDate = (d) =>
+  new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
 
 export const SETTING_DEFAULTS = {
   emergencyFundMonths: 3,
@@ -51,7 +42,9 @@ export function getSettings(db) {
 }
 
 export function saveSettings(db, values) {
-  const stmt = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+  const stmt = db.prepare(
+    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+  );
   for (const [key, def] of Object.entries(SETTING_DEFAULTS)) {
     if (values[key] === undefined) continue;
     if (typeof def === 'string') {
@@ -70,34 +63,53 @@ export function saveSettings(db, values) {
 // fund was saved up for it); it shows as from_funds instead.
 export function monthSummary(db, month) {
   const { from, to } = monthBounds(month);
-  const categories = db.prepare(`
+  const categories = db
+    .prepare(
+      `
     SELECT c.id, c.name, c.kind, c.sort_order,
       COALESCE(mb.amount, c.monthly_budget) AS budget,
       COALESCE((SELECT SUM(t.amount) FROM transaction_lines t
         WHERE t.category_id = c.id AND t.date BETWEEN ? AND ?), 0) AS net
     FROM categories c
     LEFT JOIN month_budgets mb ON mb.category_id = c.id AND mb.month = ?
-    ORDER BY c.sort_order, c.name`).all(from, to, month);
+    ORDER BY c.sort_order, c.name`,
+    )
+    .all(from, to, month);
 
   const fromFundsByCat = fundSpendingByCategory(db, from, to);
-  let income = 0, spent = 0, budgeted = 0, fromFunds = 0;
+  let income = 0,
+    spent = 0,
+    budgeted = 0,
+    fromFunds = 0;
   const rows = categories.map((c) => {
-    const funded = c.kind === 'expense' ? fromFundsByCat.get(c.id) ?? 0 : 0;
+    const funded = c.kind === 'expense' ? (fromFundsByCat.get(c.id) ?? 0) : 0;
     // Plaid amounts are positive for money out, so income comes in negative.
     const amount = c.kind === 'income' ? -c.net : c.net - funded;
     if (c.kind === 'income') income += amount;
-    if (c.kind === 'expense') { spent += amount; budgeted += c.budget; fromFunds += funded; }
+    if (c.kind === 'expense') {
+      spent += amount;
+      budgeted += c.budget;
+      fromFunds += funded;
+    }
     return {
-      id: c.id, name: c.name, kind: c.kind, budget: round(c.budget),
-      spent: round(amount), remaining: round(c.budget - amount),
-      ...(funded ? { from_funds: round(funded) } : {}),
+      id: c.id,
+      name: c.name,
+      kind: c.kind,
+      budget: round2(c.budget),
+      spent: round2(amount),
+      remaining: round2(c.budget - amount),
+      ...(funded ? { from_funds: round2(funded) } : {}),
     };
   });
   return {
-    month, from, to,
-    income: round(income), spent: round(spent), budgeted: round(budgeted),
-    from_funds: round(fromFunds),
-    leftover: round(income - spent),
+    month,
+    from,
+    to,
+    income: round2(income),
+    spent: round2(spent),
+    budgeted: round2(budgeted),
+    from_funds: round2(fromFunds),
+    leftover: round2(income - spent),
     categories: rows,
   };
 }
@@ -142,9 +154,12 @@ export function suggestAllocations(db, month, { today } = {}) {
       .sort((a, b) => a.remaining - b.remaining)
       .slice(0, 3);
     return {
-      summary, settings, leftover: summary.leftover, suggestions,
+      summary,
+      settings,
+      leftover: summary.leftover,
+      suggestions,
       shortfall: {
-        amount: round(-summary.leftover),
+        amount: round2(-summary.leftover),
         message: over.length
           ? `You spent more than you earned. The biggest overruns were ${over.map((c) => `${c.name} ($${-c.remaining})`).join(', ')}.`
           : 'You spent more than you earned this month.',
@@ -176,7 +191,10 @@ export function suggestAllocations(db, month, { today } = {}) {
       const amount = take(avg);
       if (amount > 0) {
         suggestions.push({
-          type: 'raise_budget', target_id: cat.id, label: `${cat.name} budget`, amount,
+          type: 'raise_budget',
+          target_id: cat.id,
+          label: `${cat.name} budget`,
+          amount,
           reason: `Over budget in ${overages.length} of the last 3 months, by about $${avg} on average.`,
         });
       }
@@ -193,7 +211,10 @@ export function suggestAllocations(db, month, { today } = {}) {
       const amount = take(Math.min(gap, remaining * settings.emergencyFundShare));
       if (amount > 0) {
         suggestions.push({
-          type: 'goal', target_id: ef.id, label: ef.name, amount,
+          type: 'goal',
+          target_id: ef.id,
+          label: ef.name,
+          amount,
           reason: `$${Math.round(ef.saved_amount)} of a $${target} target (${settings.emergencyFundMonths} months of spending).`,
         });
       }
@@ -206,30 +227,45 @@ export function suggestAllocations(db, month, { today } = {}) {
     const amount = take(p.amount);
     if (amount > 0) {
       suggestions.push({
-        type: 'debt', target_id: p.account_id, label: `Extra payment on ${p.name}`, amount,
+        type: 'debt',
+        target_id: p.account_id,
+        label: `Extra payment on ${p.name}`,
+        amount,
         reason: `From your mortgage payoff plan (${p.parts.map((x) => `${money0(x.amount)} ${x.what}`).join(', ')}). Pay it as principal only.`,
       });
     }
   }
 
   // 3b. Debt with a meaningful interest rate (mortgages with a plan already got theirs).
-  const debts = listDebts(db).filter((d) => (d.interest_rate ?? 0) >= settings.debtMinRate
-    && !planned.some((p) => p.account_id === d.account_id));
+  const debts = listDebts(db).filter(
+    (d) => (d.interest_rate ?? 0) >= settings.debtMinRate && !planned.some((p) => p.account_id === d.account_id),
+  );
   const focus = focusDebt(debts, settings.debtStrategy);
   if (focus && remaining > 0) {
     const amount = take(Math.min(Math.ceil(focus.balance), remaining * settings.debtShare));
     if (amount > 0) {
-      const why = settings.debtStrategy === 'snowball'
-        ? `Smallest balance (${money0(focus.balance)} owed), so it's gone soonest and its minimum frees up.`
-        : `Highest interest rate (${focus.interest_rate}% APR, ${money0(focus.balance)} owed), so each dollar saves the most interest.`;
-      suggestions.push({ type: 'debt', target_id: focus.account_id, label: `Pay down ${focus.name}`, amount, reason: why });
+      const why =
+        settings.debtStrategy === 'snowball'
+          ? `Smallest balance (${money0(focus.balance)} owed), so it's gone soonest and its minimum frees up.`
+          : `Highest interest rate (${focus.interest_rate}% APR, ${money0(focus.balance)} owed), so each dollar saves the most interest.`;
+      suggestions.push({
+        type: 'debt',
+        target_id: focus.account_id,
+        label: `Pay down ${focus.name}`,
+        amount,
+        reason: why,
+      });
     }
   }
 
   // 4. Goals with a deadline: what it takes each month to get there on time.
-  const goals = db.prepare(`
+  const goals = db
+    .prepare(
+      `
     SELECT * FROM goals WHERE is_emergency_fund = 0 AND target_amount > saved_amount
-    ORDER BY target_date IS NULL, target_date`).all();
+    ORDER BY target_date IS NULL, target_date`,
+    )
+    .all();
   for (const g of goals) {
     const gap = g.target_amount - g.saved_amount;
     const perMonth = g.target_date ? Math.ceil(gap / monthsUntil(month, g.target_date)) : 0;
@@ -237,7 +273,10 @@ export function suggestAllocations(db, month, { today } = {}) {
     const amount = take(perMonth);
     if (amount > 0) {
       suggestions.push({
-        type: 'goal', target_id: g.id, label: g.name, amount,
+        type: 'goal',
+        target_id: g.id,
+        label: g.name,
+        amount,
         reason: `$${Math.ceil(gap)} to go by ${g.target_date}, about $${perMonth} a month.`,
       });
     }
@@ -252,14 +291,31 @@ export function suggestAllocations(db, month, { today } = {}) {
     const rest = remaining - invest;
     if (invest > 0) {
       suggestions.push({
-        type: 'invest', target_id: null, label: 'Invest (e.g. Robinhood)', amount: take(invest),
+        type: 'invest',
+        target_id: null,
+        label: 'Invest (e.g. Robinhood)',
+        amount: take(invest),
         reason: `${Math.round(settings.investShare * 100)}% of what's left after the above.`,
       });
     }
     if (rest > 0) {
-      suggestions.push(openGoal
-        ? { type: 'goal', target_id: openGoal.id, label: openGoal.name, amount: take(rest), reason: 'The rest of the leftover, toward your goal.' }
-        : { type: 'savings', target_id: null, label: 'Savings', amount: take(rest), reason: 'The rest of the leftover.' });
+      suggestions.push(
+        openGoal
+          ? {
+              type: 'goal',
+              target_id: openGoal.id,
+              label: openGoal.name,
+              amount: take(rest),
+              reason: 'The rest of the leftover, toward your goal.',
+            }
+          : {
+              type: 'savings',
+              target_id: null,
+              label: 'Savings',
+              amount: take(rest),
+              reason: 'The rest of the leftover.',
+            },
+      );
     }
   }
 
@@ -273,14 +329,20 @@ export function fundSuggestions(db, month, today = new Date().toISOString().slic
   const planMonth = shiftMonth(month, 1);
   const asOf = `${planMonth}-01` > today ? `${planMonth}-01` : today;
   const plan = flatFunds(fundPlan(db, asOf));
-  return plan.filter((f) => f.still_this_month > 0).map((f) => ({
-    type: 'fund', target_id: f.id, label: `${f.emoji || '🪣'} ${f.label}`, amount: Math.ceil(f.still_this_month),
-    reason: f.monthly_amount != null
-      ? `Your set amount of ${money0(f.monthly_amount)} a month.`
-      : f.past_due
-        ? `It was due ${niceDate(f.next_due)} and still needs ${money0(f.need)}.`
-        : `${money0(f.balance)} of ${money0(f.target_amount)} saved, due ${niceDate(f.next_due)}: about ${money0(f.monthly)} a month.`,
-  }));
+  return plan
+    .filter((f) => f.still_this_month > 0)
+    .map((f) => ({
+      type: 'fund',
+      target_id: f.id,
+      label: `${f.emoji || '🪣'} ${f.label}`,
+      amount: Math.ceil(f.still_this_month),
+      reason:
+        f.monthly_amount != null
+          ? `Your set amount of ${money0(f.monthly_amount)} a month.`
+          : f.past_due
+            ? `It was due ${niceDate(f.next_due)} and still needs ${money0(f.need)}.`
+            : `${money0(f.balance)} of ${money0(f.target_amount)} saved, due ${niceDate(f.next_due)}: about ${money0(f.monthly)} a month.`,
+    }));
 }
 
 // Record what you decided. Goals get credited and raised budgets land on next month.
@@ -288,16 +350,14 @@ export function applyAllocations(db, month, allocations) {
   monthBounds(month);
   const valid = ['goal', 'raise_budget', 'debt', 'invest', 'savings', 'fund'];
   for (const a of allocations) {
-    if (!valid.includes(a.type)) throw new Error(`Unknown allocation type ${a.type}`);
-    if (!(Number(a.amount) > 0)) throw new Error('Each amount must be more than 0');
+    if (!valid.includes(a.type)) throw badRequest(`Unknown allocation type ${a.type}`);
+    if (!(Number(a.amount) > 0)) throw badRequest('Each amount must be more than 0');
     if (a.type === 'fund' && !db.prepare('SELECT 1 FROM funds WHERE id = ?').get(Number(a.target_id))) {
-      throw new Error('That sinking fund no longer exists');
+      throw badRequest('That sinking fund no longer exists');
     }
   }
   if (db.prepare('SELECT COUNT(*) AS n FROM allocations WHERE month = ?').get(month).n > 0) {
-    const err = new Error(`Leftover for ${month} was already applied`);
-    err.status = 409;
-    throw err;
+    throw new HttpError(409, `Leftover for ${month} was already applied`);
   }
   const next = shiftMonth(month, 1);
   transaction(db, () => {
@@ -307,16 +367,21 @@ export function applyAllocations(db, month, allocations) {
       const r = rec.run(month, a.type, a.target_id ?? null, a.label || a.type, amount);
       if (a.type === 'fund') {
         // Lands on the 1st of the next month: it's that month's set-aside.
-        db.prepare('INSERT INTO fund_contributions (fund_id, date, amount, note, allocation_id) VALUES (?, ?, ?, ?, ?)')
-          .run(Number(a.target_id), `${next}-01`, amount, `From ${month} leftover`, Number(r.lastInsertRowid));
+        db.prepare(
+          'INSERT INTO fund_contributions (fund_id, date, amount, note, allocation_id) VALUES (?, ?, ?, ?, ?)',
+        ).run(Number(a.target_id), `${next}-01`, amount, `From ${month} leftover`, Number(r.lastInsertRowid));
       } else if (a.type === 'goal') {
         db.prepare('UPDATE goals SET saved_amount = saved_amount + ? WHERE id = ?').run(amount, a.target_id);
       } else if (a.type === 'raise_budget') {
         const cat = db.prepare('SELECT monthly_budget FROM categories WHERE id = ?').get(a.target_id);
-        const existing = db.prepare('SELECT amount FROM month_budgets WHERE month = ? AND category_id = ?').get(next, a.target_id);
+        const existing = db
+          .prepare('SELECT amount FROM month_budgets WHERE month = ? AND category_id = ?')
+          .get(next, a.target_id);
         const base = existing ? existing.amount : cat.monthly_budget;
-        db.prepare(`INSERT INTO month_budgets (month, category_id, amount) VALUES (?, ?, ?)
-          ON CONFLICT(month, category_id) DO UPDATE SET amount = excluded.amount`).run(next, a.target_id, base + amount);
+        db.prepare(
+          `INSERT INTO month_budgets (month, category_id, amount) VALUES (?, ?, ?)
+          ON CONFLICT(month, category_id) DO UPDATE SET amount = excluded.amount`,
+        ).run(next, a.target_id, base + amount);
       }
     }
   });
@@ -331,10 +396,16 @@ export function undoAllocations(db, month) {
       if (a.type === 'goal') {
         db.prepare('UPDATE goals SET saved_amount = saved_amount - ? WHERE id = ?').run(a.amount, a.target_id);
       } else if (a.type === 'raise_budget') {
-        db.prepare('UPDATE month_budgets SET amount = amount - ? WHERE month = ? AND category_id = ?').run(a.amount, next, a.target_id);
+        db.prepare('UPDATE month_budgets SET amount = amount - ? WHERE month = ? AND category_id = ?').run(
+          a.amount,
+          next,
+          a.target_id,
+        );
       }
     }
-    db.prepare('DELETE FROM fund_contributions WHERE allocation_id IN (SELECT id FROM allocations WHERE month = ?)').run(month);
+    db.prepare(
+      'DELETE FROM fund_contributions WHERE allocation_id IN (SELECT id FROM allocations WHERE month = ?)',
+    ).run(month);
     db.prepare('DELETE FROM allocations WHERE month = ?').run(month);
   });
 }

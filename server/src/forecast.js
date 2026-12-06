@@ -2,8 +2,7 @@
 // on their expected dates, plus your usual day-to-day spending.
 import { addDays, daysBetween } from './dates.js';
 import { loadRecurring, occurrencesBetween } from './recurring.js';
-
-const round2 = (n) => Math.round(n * 100) / 100;
+import { round2 } from './money.js';
 
 // The checking accounts the forecast follows (or everyday cash accounts when
 // none is labelled checking) and their combined spendable balance.
@@ -18,9 +17,13 @@ export function cashAccounts(db) {
 // Usual everyday spending per day: the last 90 days of spending that isn't a known bill.
 export function everydaySpendPerDay(db, today, bills) {
   const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
-  const recent = db.prepare(`
+  const recent = db
+    .prepare(
+      `
     SELECT t.transaction_id, t.amount FROM transaction_lines t JOIN categories c ON c.id = t.category_id
-    WHERE c.kind = 'expense' AND t.date > ? AND t.date <= ?`).all(addDays(today, -90), today);
+    WHERE c.kind = 'expense' AND t.date > ? AND t.date <= ?`,
+    )
+    .all(addDays(today, -90), today);
   const everyday = recent.filter((t) => !billTxnIds.has(t.transaction_id)).reduce((s, t) => s + t.amount, 0);
   const oldest = db.prepare('SELECT MIN(date) AS d FROM transactions').get().d;
   const spanDays = Math.min(90, Math.max(1, oldest ? daysBetween(oldest, today) : 90));

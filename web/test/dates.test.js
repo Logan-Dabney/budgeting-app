@@ -1,0 +1,49 @@
+import { describe, test, expect, beforeEach, vi } from 'vitest';
+
+// dates.js reads the saved time zone from localStorage; start each test clean.
+let mod;
+let fmtMod;
+beforeEach(async () => {
+  localStorage.clear();
+  vi.resetModules();
+  mod = await import('../src/dates.js');
+  fmtMod = await import('../src/format.js');
+});
+
+describe('dates and months', () => {
+  test("this month follows the server's time zone", () => {
+    // 06:30 UTC on Dec 1 is still Nov 30 in Denver.
+    const now = new Date('2026-12-01T06:30:00Z');
+    mod.setServerTimeZone('America/Denver');
+    expect(mod.localToday(now)).toBe('2026-11-30');
+    expect(mod.thisMonth(now)).toBe('2026-11');
+    mod.setServerTimeZone('Asia/Tokyo');
+    expect(mod.thisMonth(now)).toBe('2026-12');
+    // An unknown zone is ignored.
+    mod.setServerTimeZone('Not/AZone');
+    expect(localStorage.getItem('budget.timezone')).toBe('Asia/Tokyo');
+  });
+
+  test('shiftMonth crosses years', () => {
+    expect(mod.shiftMonth('2026-12', 1)).toBe('2027-01');
+    expect(mod.shiftMonth('2026-01', -1)).toBe('2025-12');
+    expect(mod.shiftMonth('2026-05', -12)).toBe('2025-05');
+  });
+
+  test('labels', () => {
+    expect(mod.monthLabel('2026-02')).toBe('February 2026');
+    expect(mod.dayLabel('2026-12-05')).toBe('Sat, Dec 5');
+    expect(fmtMod.fmt(1234.5)).toBe('$1,234.50');
+    expect(fmtMod.fmt0(null)).toBe('$0');
+  });
+});
+
+describe('short dates', () => {
+  test('one way to write a short date', () => {
+    expect(mod.shortDate('2026-12-05')).toBe('Dec 5');
+    expect(mod.monthBounds('2024-02')).toEqual({ from: '2024-02-01', to: '2024-02-29' });
+    const thisYear = new Date().getFullYear();
+    expect(mod.shortDateWithYear(`${thisYear}-03-01`)).toBe('Mar 1');
+    expect(mod.shortDateWithYear(`${thisYear + 1}-03-01`)).toBe(`Mar 1, ${thisYear + 1}`);
+  });
+});
