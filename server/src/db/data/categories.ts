@@ -40,6 +40,8 @@ export interface CategoryLookups {
   all(): CategoryRow[];
   /** Every category's id and name, for sorting by name. */
   names(): { id: number; name: string }[];
+  /** Every expense category's id and name, in the order the app shows them. */
+  expenseNames(): { id: number; name: string }[];
 }
 
 /** Adding, changing and deleting categories (categories.js). */
@@ -119,6 +121,7 @@ export function categoriesData(db: DatabaseSync) {
   const byId = db.prepare('SELECT * FROM categories WHERE id = ?');
   const all = db.prepare('SELECT * FROM categories ORDER BY sort_order, name');
   const names = db.prepare('SELECT id, name FROM categories');
+  const expenseNames = db.prepare("SELECT id, name FROM categories WHERE kind = 'expense' ORDER BY sort_order, name");
 
   const maxSortOrder = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM categories');
   const insert = db.prepare('INSERT INTO categories (name, kind, monthly_budget, sort_order) VALUES (?, ?, ?, ?)');
@@ -174,6 +177,7 @@ export function categoriesData(db: DatabaseSync) {
       byId: (id) => row<CategoryRow>(byId.get(id)),
       all: () => rows<CategoryRow>(all.all()),
       names: () => rows<{ id: number; name: string }>(names.all()),
+      expenseNames: () => rows<{ id: number; name: string }>(expenseNames.all()),
     },
     edit: {
       maxSortOrder: () => maxSortOrder.get().m as number,

@@ -34,9 +34,7 @@ export function checkAlerts(db, today, { recurring } = {}) {
   // Categories near or over their budget this month. Categories that only hold
   // a fixed bill so far (rent on the 1st) aren't worth an alert.
   const summary = monthSummary(db, month);
-  const monthTxns = db
-    .prepare('SELECT transaction_id, category_id FROM transaction_lines WHERE date BETWEEN ? AND ?')
-    .all(`${month}-01`, `${month}-31`);
+  const monthTxns = dataFor(db).reports.alerts.lineCategories(`${month}-01`, `${month}-31`);
   const daysLeft = daysInMonth(month) - Number(today.slice(8));
   const threshold = settings.budgetAlertPercent / 100;
   for (const c of summary.categories) {
@@ -55,13 +53,7 @@ export function checkAlerts(db, today, { recurring } = {}) {
   }
 
   // Large charges in the last 3 days (older ones were already seen, or came in with the first sync).
-  const large = db
-    .prepare(
-      `
-    SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-    WHERE t.amount >= ? AND t.date >= ? AND COALESCE(c.kind, 'expense') != 'transfer'`,
-    )
-    .all(settings.largeChargeAmount, addDays(today, -3));
+  const large = dataFor(db).reports.alerts.largeCharges(settings.largeChargeAmount, addDays(today, -3));
   for (const t of large) {
     if (billTxnIds.has(t.transaction_id)) continue; // expected bills like rent
     candidates.push({
@@ -125,14 +117,7 @@ export function weeklyDigest(db, today, { recurring } = {}) {
   const from = weekStart(today);
   const to = addDays(from, 6);
   const month = today.slice(0, 7);
-  const expenseRows = (a, b) =>
-    db
-      .prepare(
-        `
-    SELECT t.*, c.name AS category FROM transaction_lines t JOIN categories c ON c.id = t.category_id
-    WHERE c.kind = 'expense' AND t.date BETWEEN ? AND ?`,
-      )
-      .all(a, b);
+  const expenseRows = (a, b) => dataFor(db).reports.alerts.expenseLines(a, b);
 
   // Fixed bills (rent, subscriptions) are listed separately so they don't make
   // one week look expensive and the next cheap.
@@ -147,7 +132,7 @@ export function weeklyDigest(db, today, { recurring } = {}) {
 
   // Typical week: the median of the (up to) 8 weeks before this one, so a
   // rent week doesn't make every other week look cheap.
-  const firstDate = db.prepare('SELECT MIN(date) AS d FROM transactions').get().d;
+  const firstDate = dataFor(db).transactions.read.firstDate();
   const weekTotals = [];
   for (let i = 1; i <= 8; i++) {
     const ws = addDays(from, -7 * i);
@@ -168,9 +153,7 @@ export function weeklyDigest(db, today, { recurring } = {}) {
   const summary = monthSummary(db, month);
   const dayOfMonth = Number(today.slice(8));
   const monthShare = dayOfMonth / daysInMonth(month);
-  const monthTxns = db
-    .prepare('SELECT transaction_id, category_id FROM transaction_lines WHERE date BETWEEN ? AND ?')
-    .all(`${month}-01`, `${month}-31`);
+  const monthTxns = dataFor(db).reports.alerts.lineCategories(`${month}-01`, `${month}-31`);
   const onlyBills = (catId) =>
     monthTxns.filter((t) => t.category_id === catId).every((t) => billTxnIds.has(t.transaction_id));
   const aheadOfPace = summary.categories

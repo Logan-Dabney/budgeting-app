@@ -1,0 +1,435 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openDatabase, createData } from '../src/db/index.ts';
+
+// node:sqlite rows have no prototype; copy them to compare with plain objects.
+const plain = <T extends object>(list: T[]) => list.map((r) => ({ ...r }));
+
+// A database with a few accounts, three categories of our own and a handful of
+// transactions, written with plain SQL so the reads are checked on their own.
+function setup() {
+  const db = openDatabase(':memory:');
+  const data = createData(db);
+  const run = (sql: string, ...args: (string | number | null)[]) => db.prepare(sql).run(...args);
+  const category = (name: string, kind: string, budget = 0, sortOrder = 100) =>
+    Number(
+      run(
+        'INSERT INTO categories (name, kind, monthly_budget, sort_order) VALUES (?, ?, ?, ?)',
+        name,
+        kind,
+        budget,
+        sortOrder,
+      ).lastInsertRowid,
+    );
+  run("INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('bank', '', 'Bank', 'bank')");
+  run("INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('hand', '', 'Manual', 'manual')");
+  const account = (id: string, item: string, name: string, type: string, subtype: string, balance: number | null) =>
+    run(
+      'INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current) VALUES (?, ?, ?, ?, ?, ?)',
+      id,
+      item,
+      name,
+      type,
+      subtype,
+      balance,
+    );
+  account('chk', 'bank', 'Checking', 'depository', 'checking', 1500);
+  account('sav', 'bank', 'Savings', 'depository', 'savings', 9000);
+  account('card', 'bank', 'Card', 'credit', 'credit card', 400);
+  const txn = (id: string, date: string, amount: number, categoryId: number | null, name = `Txn ${id}`, extra = {}) => {
+    const t = { account_id: 'chk', merchant_name: null, pending: 0, plaid_category_detailed: null, ...extra };
+    run(
+      `INSERT INTO transactions (transaction_id, account_id, date, name, merchant_name, amount, pending,
+        plaid_category_detailed, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      t.account_id,
+      date,
+      name,
+      t.merchant_name,
+      amount,
+      t.pending,
+      t.plaid_category_detailed,
+      categoryId,
+    );
+  };
+  const split = (
+    transactionId: string,
+    categoryId: number,
+    amount: number,
+    note: string,
+    taxTag: string | null = null,
+  ) =>
+    run(
+      'INSERT INTO transaction_splits (transaction_id, category_id, amount, note, tax_tag) VALUES (?, ?, ?, ?, ?)',
+      transactionId,
+      categoryId,
+      amount,
+      note,
+      taxTag,
+    );
+  const food = category('T Food', 'expense', 100, 1);
+  const fun = category('T Fun', 'expense', 50, 2);
+  const pay = category('T Pay', 'income', 0, 3);
+  const move = category('T Move', 'transfer', 0, 4);
+  return { db, data, reports: data.reports, run, account, txn, split, food, fun, pay, move };
+}
+
+test('budget: every category with its month budget and what moved through it', () => {
+  const { reports, run, txn, split, food, fun, pay } = setup();
+  run("INSERT INTO month_budgets (month, category_id, amount) VALUES ('2026-11', ?, 150)", food);
+  txn('a', '2026-11-03', 30, food);
+  txn('b', '2026-11-20', 50, food);
+  split('b', food, 20, 'food part');
+  split('b', fun, 30, 'fun part');
+  txn('c', '2026-11-30', -2000, pay);
+  txn('d', '2026-12-01', 99, food);
+  txn('e', '2026-10-31', 99, food);
+
+  const nov = reports.budget.monthCategories('2026-11-01', '2026-11-30', '2026-11');
+  const mine = nov.filter((c) => c.name.startsWith('T '));
+  assert.deepEqual(
+    mine.map((c) => [c.name, c.kind, c.budget, c.net]),
+    [
+      ['T Food', 'expense', 150, 50],
+      ['T Fun', 'expense', 50, 30],
+      ['T Pay', 'income', 0, -2000],
+      ['T Move', 'transfer', 0, 0],
+    ],
+  );
+  const sorted = [...nov].sort((x, y) => x.sort_order - y.sort_order || x.name.localeCompare(y.name));
+  assert.deepEqual(
+    nov.map((c) => c.id),
+    sorted.map((c) => c.id),
+    'in sort order',
+  );
+  const oct = reports.budget.monthCategories('2026-10-01', '2026-10-31', '2026-10');
+  const octFood = oct.find((c) => c.id === food);
+  assert.deepEqual([octFood.budget, octFood.net], [100, 99], 'no month budget: the usual one');
+});
+
+test('monthly report: net worth snapshots, investment money and spending lines', () => {
+  const { reports, run, account, txn, split, food, fun, pay } = setup();
+  const snap = (date: string, netWorth: number) =>
+    run(
+      'INSERT INTO net_worth_snapshots (date, cash, investments, other_assets, liabilities, net_worth) VALUES (?, 1, 2, 3, 4, ?)',
+      date,
+      netWorth,
+    );
+  assert.equal(reports.report.snapshotBefore('2026-11-01'), undefined);
+  snap('2026-10-31', 100);
+  snap('2026-11-15', 200);
+  snap('2026-11-30', 300);
+  snap('2026-12-02', 400);
+  assert.equal(reports.report.snapshotBefore('2026-11-01').net_worth, 100);
+  assert.deepEqual(
+    { ...reports.report.firstSnapshotBetween('2026-11-01', '2026-11-30') },
+    {
+      date: '2026-11-15',
+      cash: 1,
+      investments: 2,
+      other_assets: 3,
+      liabilities: 4,
+      net_worth: 200,
+    },
+  );
+  assert.equal(reports.report.snapshotOnOrBefore('2026-11-30').net_worth, 300);
+  assert.equal(reports.report.firstSnapshotBetween('2026-09-01', '2026-09-30'), undefined);
+
+  assert.equal(reports.report.hasInvestmentAccounts(), false);
+  assert.equal(reports.report.dividends('2026-11-01', '2026-11-30'), null, 'nothing yet');
+  account('ira', 'bank', 'IRA', 'investment', 'ira', 5000);
+  assert.equal(reports.report.hasInvestmentAccounts(), true);
+  const inv = (id: string, date: string, type: string, subtype: string, amount: number) =>
+    run(
+      `INSERT INTO investment_transactions (investment_transaction_id, account_id, date, name, type, subtype, amount)
+      VALUES (?, 'ira', ?, ?, ?, ?, ?)`,
+      id,
+      date,
+      id,
+      type,
+      subtype,
+      amount,
+    );
+  inv('div', '2026-11-05', 'cash', 'qualified dividend', -12);
+  inv('int', '2026-11-06', 'cash', 'interest', -3);
+  inv('dep', '2026-11-07', 'cash', 'contribution', -500);
+  inv('out', '2026-11-08', 'cash', 'distribution', 200);
+  inv('buy', '2026-11-09', 'buy', 'buy', 400);
+  inv('old', '2026-10-09', 'cash', 'dividend', -99);
+  assert.equal(reports.report.dividends('2026-11-01', '2026-11-30'), 15);
+  assert.equal(reports.report.deposits('2026-11-01', '2026-11-30'), 500);
+  assert.equal(reports.report.withdrawals('2026-11-01', '2026-11-30'), 200);
+
+  txn('a', '2026-11-03', 30, food, 'Grocer', { merchant_name: 'Grocer Inc' });
+  txn('b', '2026-11-20', 50, food);
+  split('b', food, 20, 'food part');
+  split('b', fun, 30, 'fun part');
+  txn('c', '2026-11-30', -2000, pay);
+  txn('d', '2026-12-01', 99, food);
+  const lines = reports.report.expenseLines('2026-11-01', '2026-11-30');
+  assert.deepEqual(
+    lines
+      .map((l) => [l.transaction_id, l.split_id === null, l.amount, l.category, l.merchant_name])
+      .sort((x, y) => String(x).localeCompare(String(y))),
+    [
+      ['a', true, 30, 'T Food', 'Grocer Inc'],
+      ['b', false, 20, 'T Food', null],
+      ['b', false, 30, 'T Fun', null],
+    ],
+  );
+});
+
+test('trends: spending per expense category in a range', () => {
+  const { reports, txn, split, food, fun, pay, move } = setup();
+  txn('a', '2026-11-01', 30, food);
+  txn('b', '2026-11-30', 50, food);
+  split('b', food, 20, 'x');
+  split('b', fun, 30, 'y');
+  txn('c', '2026-11-10', -900, pay);
+  txn('d', '2026-11-10', 300, move);
+  txn('e', '2026-12-01', 99, food);
+  const got = reports.trends.spendByCategory('2026-11-01', '2026-11-30');
+  assert.deepEqual(
+    got.map((r) => [r.id, r.name, r.amount]).sort((x, y) => Number(x[0]) - Number(y[0])),
+    [
+      [food, 'T Food', 50],
+      [fun, 'T Fun', 30],
+    ],
+  );
+});
+
+test('forecast: the bank accounts and recent spending lines', () => {
+  const { reports, txn, food, pay } = setup();
+  assert.deepEqual(
+    reports.forecast
+      .depositoryAccounts()
+      .map((a) => [a.account_id, a.subtype, a.balance_current])
+      .sort(),
+    [
+      ['chk', 'checking', 1500],
+      ['sav', 'savings', 9000],
+    ],
+  );
+  txn('edge', '2026-09-07', 10, food);
+  txn('in', '2026-09-08', 20, food);
+  txn('today', '2026-12-06', 30, food);
+  txn('later', '2026-12-07', 40, food);
+  txn('pay', '2026-11-01', -500, pay);
+  assert.deepEqual(
+    reports.forecast
+      .expenseLinesAfter('2026-09-07', '2026-12-06')
+      .map((t) => [t.transaction_id, t.amount])
+      .sort(),
+    [
+      ['in', 20],
+      ['today', 30],
+    ],
+    'after the first day, up to and including the last, spending only',
+  );
+});
+
+test('alerts: lines with their category, large charges and spending lines', () => {
+  const { reports, txn, split, food, fun, move } = setup();
+  txn('a', '2026-11-03', 30, food);
+  txn('b', '2026-11-20', 500, food, 'Big', { pending: 1 });
+  split('b', food, 200, 'x');
+  split('b', fun, 300, 'y');
+  txn('c', '2026-11-21', 800, null, 'Uncategorized');
+  txn('d', '2026-11-22', 900, move, 'To savings');
+  txn('e', '2026-11-01', 700, food, 'Too old');
+  assert.deepEqual(
+    reports.alerts
+      .lineCategories('2026-11-01', '2026-11-31')
+      .map((t) => [t.transaction_id, t.category_id])
+      .sort((x, y) => String(x).localeCompare(String(y))),
+    [
+      ['a', food],
+      ['b', food],
+      ['b', fun],
+      ['c', null],
+      ['d', move],
+      ['e', food],
+    ],
+  );
+  const large = reports.alerts.largeCharges(400, '2026-11-02');
+  assert.deepEqual(
+    large.map((t) => [t.transaction_id, t.amount, t.category, t.pending]).sort(),
+    [
+      ['b', 500, 'T Food', 1],
+      ['c', 800, null, 0],
+    ],
+    'whole transactions, uncategorized ones too, never transfers',
+  );
+  const lines = reports.alerts.expenseLines('2026-11-02', '2026-11-30');
+  assert.deepEqual(
+    lines.map((t) => [t.transaction_id, t.amount, t.category, t.split_note, t.total_amount, t.name]).sort(),
+    [
+      ['a', 30, 'T Food', null, 30, 'Txn a'],
+      ['b', 200, 'T Food', 'x', 500, 'Big'],
+      ['b', 300, 'T Fun', 'y', 500, 'Big'],
+    ],
+  );
+});
+
+test('taxes: mortgages, investment income, holdings and tagged lines', () => {
+  const { reports, run, account, txn, split, food } = setup();
+  account('loan', 'hand', 'House loan', 'loan', 'mortgage', 200000);
+  account('loan2', 'bank', 'A lender loan', 'loan', 'mortgage', 100000);
+  run("UPDATE accounts SET interest_rate = 6.5 WHERE account_id = 'loan'");
+  run(
+    "INSERT INTO mortgage_details (account_id, source, escrow_monthly, anchor_balance, anchor_date) VALUES ('loan', 'manual', 300, 210000, '2026-01-01')",
+  );
+  assert.deepEqual(
+    reports.taxes.mortgages().map((m) => [m.account_id, m.item_kind, m.source, m.interest_rate, m.escrow_monthly]),
+    [
+      ['loan2', 'bank', null, null, null],
+      ['loan', 'manual', 'manual', 6.5, 300],
+    ],
+    'by name, with details when there are some',
+  );
+
+  account('brk', 'bank', 'Brokerage', 'brokerage', 'brokerage', 1000);
+  account('roth', 'bank', 'Roth', 'investment', 'roth', 2000);
+  assert.deepEqual(
+    reports.taxes
+      .investmentAccounts()
+      .map((a) => [a.account_id, a.name, a.subtype])
+      .sort(),
+    [
+      ['brk', 'Brokerage', 'brokerage'],
+      ['roth', 'Roth', 'roth'],
+    ],
+  );
+  const inv = (id: string, account: string, date: string) =>
+    run(
+      `INSERT INTO investment_transactions (investment_transaction_id, account_id, date, name, type, subtype, amount)
+      VALUES (?, ?, ?, 'x', 'cash', 'dividend', -1)`,
+      id,
+      account,
+      date,
+    );
+  inv('i2', 'brk', '2026-03-01');
+  inv('i1', 'roth', '2026-03-01');
+  inv('i0', 'brk', '2026-01-01');
+  assert.deepEqual(
+    reports.taxes.investmentActivity().map((t) => [t.investment_transaction_id, t.account_name]),
+    [
+      ['i0', 'Brokerage'],
+      ['i1', 'Roth'],
+      ['i2', 'Brokerage'],
+    ],
+    'oldest first, then by id',
+  );
+  run(
+    "INSERT INTO holdings (account_id, security_id, quantity, cost_basis, institution_value) VALUES ('brk', 'voo', 3, 900, 1200)",
+  );
+  assert.deepEqual(plain(reports.taxes.holdings()), [
+    { account_id: 'brk', security_id: 'voo', quantity: 3, cost_basis: 900 },
+  ]);
+
+  txn('a', '2026-05-01', 40, food, 'Pharmacy');
+  run("INSERT INTO tax_tags (transaction_id, tag) VALUES ('a', 'medical')");
+  split('a', food, 15, 'medicine', 'medical');
+  split('a', food, 25, 'snacks', 'none');
+  txn('b', '2026-06-01', 100, food, 'Gift', { account_id: 'card' });
+  run("INSERT INTO tax_tags (transaction_id, tag) VALUES ('b', 'charity')");
+  txn('c', '2025-12-31', 10, food);
+  const lines = reports.taxes.taggedLines('2026-01-01', '2026-12-31');
+  assert.deepEqual(
+    lines.map((t) => [t.transaction_id, t.split_note, t.amount, t.total_amount, t.account_name, t.tax_tag]),
+    [
+      ['b', null, 100, 100, 'Card', 'charity'],
+      ['a', 'medicine', 15, 40, 'Checking', 'medical'],
+      ['a', 'snacks', 25, 40, 'Checking', 'none'],
+    ],
+    'newest first; a part keeps its own tag',
+  );
+});
+
+test('ask: search with filters, breakdowns, accounts and goals', () => {
+  const { reports, run, txn, split, food, fun, pay } = setup();
+  txn('a', '2026-11-03', 30, food, 'TARGET 123', { merchant_name: 'Target' });
+  txn('b', '2026-11-20', 50, food, 'Costco');
+  split('b', food, 20, 'x');
+  split('b', fun, 30, 'y');
+  txn('c', '2026-10-05', 12, fun, 'Cinema');
+  txn('d', '2026-11-30', -2000, pay, 'Payroll');
+  const none = { from: null, to: null, text: null, category: null, minAmount: null, maxAmount: null };
+
+  const all = reports.ask.search(none, 25);
+  assert.equal(all.n, 5, 'every line, split parts each');
+  assert.equal(all.total, 30 + 20 + 30 + 12 - 2000);
+  assert.deepEqual(
+    all.rows.map((r) => [r.date, r.merchant, r.amount, r.category, r.account, r.part_of_split_totaling]),
+    [
+      ['2026-11-30', 'Payroll', -2000, 'T Pay', 'Checking', null],
+      ['2026-11-20', 'Costco', 20, 'T Food', 'Checking', 50],
+      ['2026-11-20', 'Costco', 30, 'T Fun', 'Checking', 50],
+      ['2026-11-03', 'Target', 30, 'T Food', 'Checking', null],
+      ['2026-10-05', 'Cinema', 12, 'T Fun', 'Checking', null],
+    ],
+  );
+  const limited = reports.ask.search(none, 2);
+  assert.deepEqual([limited.n, limited.rows.length], [5, 2], 'the count ignores the limit');
+
+  const filtered = reports.ask.search(
+    { from: '2026-11-01', to: '2026-11-25', text: null, category: 't food', minAmount: 10, maxAmount: 25 },
+    25,
+  );
+  assert.deepEqual(
+    filtered.rows.map((r) => [r.merchant, r.amount]),
+    [['Costco', 20]],
+  );
+  const byText = reports.ask.search({ ...none, text: 'targ' }, 25);
+  assert.deepEqual(
+    byText.rows.map((r) => r.description),
+    ['TARGET 123'],
+  );
+
+  assert.deepEqual(plain(reports.ask.breakdown('category', '2026-10-01', '2026-11-30', null)), [
+    { name: 'T Food', spent: 50, transactions: 2 },
+    { name: 'T Fun', spent: 42, transactions: 2 },
+  ]);
+  assert.deepEqual(plain(reports.ask.breakdown('month', '2026-10-01', '2026-11-30', 'T FUN')), [
+    { name: '2026-10', spent: 12, transactions: 1 },
+    { name: '2026-11', spent: 30, transactions: 1 },
+  ]);
+  assert.deepEqual(plain(reports.ask.breakdown('merchant', '2026-11-01', '2026-11-30', null)), [
+    { name: 'Costco', spent: 50, transactions: 1 },
+    { name: 'Target', spent: 30, transactions: 1 },
+  ]);
+  assert.equal(reports.ask.breakdown('week', '2026-10-01', '2026-11-30', null), undefined);
+
+  const accounts = reports.ask.accounts();
+  assert.deepEqual(
+    accounts.map((a) => [a.institution, a.name, a.entered_by_hand]),
+    [
+      ['Bank', 'Card', 0],
+      ['Bank', 'Checking', 0],
+      ['Bank', 'Savings', 0],
+    ],
+  );
+  run("INSERT INTO goals (name, target_amount, saved_amount, target_date) VALUES ('Trip', 4000, 800, '2027-06-01')");
+  assert.deepEqual(
+    reports.ask.goals().map((g) => [g.name, g.target_amount, g.saved_amount, g.is_emergency_fund]),
+    [
+      ['Emergency fund', null, 0, 1],
+      ['Trip', 4000, 800, 0],
+    ],
+  );
+});
+
+test('areas: the oldest transaction date and the expense category names', () => {
+  const { data, txn, food, fun } = setup();
+  assert.equal(data.transactions.read.firstDate(), null);
+  txn('a', '2026-11-03', 30, food);
+  txn('b', '2025-02-01', 30, food);
+  assert.equal(data.transactions.read.firstDate(), '2025-02-01');
+  const names = data.categories.read.expenseNames();
+  assert.ok(names.some((c) => c.id === food && c.name === 'T Food'));
+  assert.ok(!names.some((c) => c.name === 'T Pay' || c.name === 'T Move'), 'expense categories only');
+  assert.deepEqual(
+    names.filter((c) => c.id === food || c.id === fun).map((c) => c.name),
+    ['T Food', 'T Fun'],
+  );
+});

@@ -187,15 +187,7 @@ export function saveTaxSettings(db, year, body = {}) {
  * out from each payment: the month's interest on the balance at the time.
  */
 export function mortgageInterest(db, year, today) {
-  const rows = db
-    .prepare(
-      `
-    SELECT a.account_id, a.name, a.interest_rate, a.balance_current, i.kind AS item_kind, m.source, m.ytd_interest_paid,
-      m.escrow_monthly, m.payment_match, m.anchor_balance, m.anchor_date
-    FROM accounts a JOIN items i USING (item_id) LEFT JOIN mortgage_details m USING (account_id)
-    WHERE a.type = 'loan' AND a.subtype = 'mortgage' ORDER BY a.name`,
-    )
-    .all();
+  const rows = dataFor(db).reports.taxes.mortgages();
   if (!rows.length) return [];
   const from = `${year}-01-01`,
     to = `${year}-12-31`;
@@ -319,19 +311,11 @@ export function realizedGains(txns, holdings, year) {
 function investmentIncome(db, year) {
   const from = `${year}-01-01`,
     to = `${year}-12-31`;
-  const accounts = db
-    .prepare(`SELECT account_id, name, subtype FROM accounts WHERE type IN ('investment', 'brokerage')`)
-    .all();
+  const reads = dataFor(db).reports.taxes;
+  const accounts = reads.investmentAccounts();
   const taxable = new Set(accounts.filter((a) => !isTaxAdvantaged(a.subtype)).map((a) => a.account_id));
   const sheltered = accounts.filter((a) => isTaxAdvantaged(a.subtype)).map((a) => a.name);
-  const txns = db
-    .prepare(
-      `
-    SELECT t.*, a.name AS account_name FROM investment_transactions t JOIN accounts a USING (account_id)
-    ORDER BY t.date, t.investment_transaction_id`,
-    )
-    .all()
-    .filter((t) => taxable.has(t.account_id));
+  const txns = reads.investmentActivity().filter((t) => taxable.has(t.account_id));
   const inYear = txns.filter((t) => t.date >= from && t.date <= to);
   const cashIn = (t) => -t.amount; // Plaid: negative = cash into the account
   const row = (t) => ({
@@ -353,10 +337,7 @@ function investmentIncome(db, year) {
   const distributions = inYear
     .filter((t) => GAIN_DISTRIBUTIONS.has(t.subtype))
     .map((t) => ({ ...row(t), term: t.subtype.startsWith('long') ? 'long' : 'short' }));
-  const holdings = db
-    .prepare('SELECT account_id, security_id, quantity, cost_basis FROM holdings')
-    .all()
-    .filter((h) => taxable.has(h.account_id));
+  const holdings = reads.holdings().filter((h) => taxable.has(h.account_id));
   const sales = realizedGains(txns, holdings, year);
 
   const known = sales.filter((s) => s.gain != null);
@@ -382,16 +363,8 @@ function investmentIncome(db, year) {
 // One row per transaction, or per part of a split one: a part can have its own
 // tag (the medicine in a Target run), else it takes the transaction's.
 function taggedTransactions(db, year) {
-  return db
-    .prepare(
-      `
-    SELECT t.transaction_id, t.split_id, t.split_note, t.total_amount, t.date, t.name, t.merchant_name, t.amount, t.pending,
-      t.plaid_category_primary, t.plaid_category_detailed, a.name AS account_name, a.type AS account_type,
-      a.subtype AS account_subtype, COALESCE(t.split_tax_tag, x.tag) AS tax_tag
-    FROM transaction_lines t JOIN accounts a USING (account_id) LEFT JOIN tax_tags x USING (transaction_id)
-    WHERE t.date BETWEEN ? AND ? ORDER BY t.date DESC, t.transaction_id, t.split_id`,
-    )
-    .all(`${year}-01-01`, `${year}-12-31`)
+  return dataFor(db)
+    .reports.taxes.taggedLines(`${year}-01-01`, `${year}-12-31`)
     .map((t) => ({ ...t, ...effectiveTaxTag(t) }));
 }
 
