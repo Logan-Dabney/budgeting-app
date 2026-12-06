@@ -288,7 +288,7 @@ export function suggestAllocations(data: Data, month, { today }: { today?: strin
     }
   }
 
-  const applied = data.allocations.getAllocationsForMonth(month);
+  const applied = data.allocations.getAllocationsForMonthInAppliedOrder(month);
   return { summary, settings, leftover: summary.leftover, suggestions, applied };
 }
 
@@ -359,7 +359,7 @@ export function applyAllocations(data: Data, month, allocations) {
       }
     }
   });
-  return allocationStore.getAllocationsForMonth(month);
+  return allocationStore.getAllocationsForMonthInAppliedOrder(month);
 }
 
 // Undo a month's applied leftover (e.g. you changed your mind).
@@ -367,7 +367,7 @@ export function undoAllocations(data: Data, month) {
   const next = shiftMonth(month, 1);
   const { fundContributions, allocations, goals, monthBudgets } = data;
   data.transaction(() => {
-    for (const a of allocations.getAllocationsForMonth(month)) {
+    for (const a of allocations.getAllocationsForMonthInAppliedOrder(month)) {
       if (a.type === 'goal') {
         goals.debitGoal(a.target_id, a.amount);
       } else if (a.type === 'raise_budget') {

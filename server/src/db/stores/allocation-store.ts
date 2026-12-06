@@ -24,7 +24,7 @@ export class AllocationStore implements IAllocationStore {
     this.#deleteForMonth = db.prepare('DELETE FROM allocations WHERE month = ?');
   }
 
-  getAllocationsForMonth(month: string): AllocationRow[] {
+  getAllocationsForMonthInAppliedOrder(month: string): AllocationRow[] {
     return rows<AllocationRow>(this.#forMonth.all(month));
   }
 

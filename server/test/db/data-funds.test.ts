@@ -166,7 +166,7 @@ test('month end: record, put money in a fund, credit a goal, then undo', () => {
 
   assert.equal(allocations.countAllocationsForMonth('2026-11'), 2);
   assert.deepEqual(
-    allocations.getAllocationsForMonth('2026-11').map((x) => [x.type, x.target_id, x.label, x.amount]),
+    allocations.getAllocationsForMonthInAppliedOrder('2026-11').map((x) => [x.type, x.target_id, x.label, x.amount]),
     [
       ['fund', car, 'Car', 50],
       ['goal', trip, 'Trip', 200],
@@ -254,4 +254,32 @@ test('insertFund and insertGoal store every column they are given', () => {
     { ...db.prepare('SELECT name, target_amount, target_date, saved_amount FROM goals WHERE id = ?').get(goalId) },
     goal,
   );
+});
+
+test('updateFund saves every column it is given', () => {
+  const { db, funds } = setup();
+  const car = funds.insertFund(fields());
+  const id = funds.insertFund(fields({ name: 'Old' }));
+  const fund = fields({
+    name: 'New',
+    emoji: '🧾',
+    parent_id: car,
+    target_amount: 250,
+    due_date: '2027-09-09',
+    repeat_months: 6,
+    monthly_amount: 35,
+    starting_balance: 120,
+  });
+  funds.updateFund(id, fund);
+  assert.deepEqual(
+    {
+      ...db
+        .prepare(
+          'SELECT name, emoji, parent_id, target_amount, due_date, repeat_months, monthly_amount, starting_balance FROM funds WHERE id = ?',
+        )
+        .get(id),
+    },
+    fund,
+  );
+  assert.equal(funds.getFundById(car).name, 'Car', 'only that fund');
 });

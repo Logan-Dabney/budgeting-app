@@ -51,13 +51,6 @@ export interface AskReads {
     institution: string | null;
     entered_by_hand: number;
   }[];
-  goals(): {
-    name: string;
-    target_amount: number | null;
-    saved_amount: number;
-    target_date: string | null;
-    is_emergency_fund: number;
-  }[];
 }
 
 export function askReads(db: DatabaseSync) {
@@ -66,7 +59,6 @@ export function askReads(db: DatabaseSync) {
       i.institution_name AS institution, i.kind = 'manual' AS entered_by_hand
     FROM accounts a JOIN items i USING (item_id) ORDER BY i.institution_name, a.name`,
   );
-  const goals = db.prepare('SELECT name, target_amount, saved_amount, target_date, is_emergency_fund FROM goals');
 
   return {
     search(filter, limit) {
@@ -136,6 +128,5 @@ export function askReads(db: DatabaseSync) {
       );
     },
     accounts: () => rows<ReturnType<AskReads['accounts']>[number]>(accounts.all()),
-    goals: () => rows<ReturnType<AskReads['goals']>[number]>(goals.all()),
   } satisfies AskReads;
 }

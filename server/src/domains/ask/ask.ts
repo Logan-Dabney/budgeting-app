@@ -145,7 +145,14 @@ function spendingBreakdown(data: Data, input) {
 function overview(data: Data, today) {
   const reads = data.reports.ask;
   const accounts = reads.accounts();
-  const goals = reads.goals();
+  // Only what the model needs about each goal.
+  const goals = data.goals.getGoalsInDisplayOrder().map((g) => ({
+    name: g.name,
+    target_amount: g.target_amount,
+    saved_amount: g.saved_amount,
+    target_date: g.target_date,
+    is_emergency_fund: g.is_emergency_fund,
+  }));
   const month = monthSummary(data, today.slice(0, 7));
   return { today, accounts, net_worth: currentNetWorth(data), goals, this_month: month };
 }
