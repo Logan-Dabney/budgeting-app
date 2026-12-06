@@ -3,7 +3,7 @@ import { MIN_PASSCODE_LENGTH } from './security.js';
 import { monthlyLimit } from './homevalue.js';
 import { backupConfig } from './backup.js';
 import { createHash } from 'node:crypto';
-import { SESSION_PREFIX } from './passkeys.js';
+import { DEFAULT_AUTO_SYNC_HOURS, MIN_AUTO_SYNC_HOURS, MAX_AUTO_SYNC_HOURS } from './constants.js';
 
 // DEMO_MODE=true starts the app with made-up data and no Plaid keys, so people
 // can try it in one command. These stand in for the settings it doesn't need.
@@ -26,18 +26,15 @@ function required(env, name) {
   return value;
 }
 
-// Hours between automatic syncs: 0 turns it off. Capped at a week, because
-// setInterval can't wait longer than about 24.8 days and fires nonstop if asked to.
-export const MAX_AUTO_SYNC_HOURS = 168;
+// Hours between automatic syncs (limits in constants.js).
 export function autoSyncHours(value) {
-  if (value == null || String(value).trim() === '') return 6;
+  if (value == null || String(value).trim() === '') return DEFAULT_AUTO_SYNC_HOURS;
   const hours = Number(value);
   if (!Number.isFinite(hours) || hours < 0) {
     throw new Error(`AUTO_SYNC_HOURS must be a number of hours (0 turns auto-sync off), got "${value}"`);
   }
   if (hours === 0) return 0;
-  // At least 15 minutes, so a typo like 0.001 doesn't hammer Plaid either.
-  return Math.min(Math.max(hours, 0.25), MAX_AUTO_SYNC_HOURS);
+  return Math.min(Math.max(hours, MIN_AUTO_SYNC_HOURS), MAX_AUTO_SYNC_HOURS);
 }
 
 export function loadConfig(env = process.env) {
@@ -56,10 +53,6 @@ export function loadConfig(env = process.env) {
   const appPasscode = required(env, 'APP_PASSCODE');
   if (appPasscode.length < MIN_PASSCODE_LENGTH) {
     throw new Error(`APP_PASSCODE must be at least ${MIN_PASSCODE_LENGTH} characters. A long random one is best: npm run gen-key makes one.`);
-  }
-  // Tokens starting with this are Face ID sessions, so such a passcode could never unlock the app.
-  if (appPasscode.startsWith(SESSION_PREFIX)) {
-    throw new Error(`APP_PASSCODE can't start with "${SESSION_PREFIX}". Pick another one: npm run gen-key makes one.`);
   }
   return {
     demo,

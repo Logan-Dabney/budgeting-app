@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../src/db.js';
 import { createApp } from '../src/app.js';
-import { loadConfig, autoSyncHours, MAX_AUTO_SYNC_HOURS } from '../src/config.js';
+import { loadConfig, autoSyncHours } from '../src/config.js';
+import { MAX_AUTO_SYNC_HOURS } from '../src/constants.js';
 import { isDate } from '../src/dates.js';
 
 const PASS = 'test-passcode-123';
@@ -28,9 +29,21 @@ const baseEnv = {
   ENCRYPTION_KEY: randomBytes(32).toString('base64'), APP_PASSCODE: 'a-long-passcode',
 };
 
-test('a passcode that looks like a Face ID session token is refused at startup', () => {
-  assert.throws(() => loadConfig({ ...baseEnv, APP_PASSCODE: 's_abcdefghijkl' }), /can't start with "s_"/);
-  assert.equal(loadConfig(baseEnv).appPasscode, 'a-long-passcode');
+test('a passcode that starts like a Face ID session token still unlocks the app', async (t) => {
+  assert.equal(loadConfig({ ...baseEnv, APP_PASSCODE: 's_abcdefghijkl' }).appPasscode, 's_abcdefghijkl');
+  const app = createApp({
+    db: openDatabase(':memory:'),
+    plaid: {},
+    config: { appPasscode: 's_abcdefghijkl', encryptionKey: randomBytes(32), plaidEnv: 'sandbox' },
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  t.after(() => server.close());
+  const get = (token) =>
+    fetch(`http://127.0.0.1:${server.address().port}/api/items`, { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal((await get('s_abcdefghijkl')).status, 200);
+  assert.equal((await get('s_wrong-token')).status, 401);
 });
 
 test('AUTO_SYNC_HOURS is kept in a safe range', () => {

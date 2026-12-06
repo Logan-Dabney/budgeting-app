@@ -26,6 +26,7 @@ import {
 } from './budget.js';
 import { existsSync } from 'node:fs';
 import { localToday, addDays, isDate } from './dates.js';
+import { CATEGORY_KINDS } from './constants.js';
 import { loadRecurring } from './recurring.js';
 import { cashForecast } from './forecast.js';
 import { billCalendar } from './calendar.js';
@@ -98,12 +99,15 @@ export function createApp({
   // from a Face ID unlock, as a bearer token. Repeated wrong passcodes lock the
   // API for a while (see security.js).
   const passcodeGuard = createPasscodeGuard(config.appPasscode, guardOptions);
+  const passcodeLooksLikeSession = config.appPasscode.startsWith(SESSION_PREFIX);
   app.use('/api', (req, res, next) => {
     const header = req.get('authorization') || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
     if (token.startsWith(SESSION_PREFIX)) {
-      // An ended Face ID session isn't a wrong passcode, so it doesn't count toward the lockout.
-      return passkeys.checkSession(token) ? next() : res.status(401).json({ error: 'Unauthorized' });
+      if (passkeys.checkSession(token)) return next();
+      // An ended Face ID session isn't a wrong passcode, so it doesn't count
+      // toward the lockout, unless the passcode itself looks like a session.
+      if (!passcodeLooksLikeSession) return res.status(401).json({ error: 'Unauthorized' });
     }
     passcodeGuard(req, res, next);
   });
@@ -401,7 +405,6 @@ export function createApp({
     res.json(db.prepare('SELECT * FROM categories ORDER BY sort_order, name').all());
   });
 
-  const CATEGORY_KINDS = ['expense', 'income', 'transfer'];
   const badKind = (kind) => !CATEGORY_KINDS.includes(kind);
 
   app.post('/api/categories', wrap(async (req, res) => {

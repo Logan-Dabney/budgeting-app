@@ -8,7 +8,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 - A large `AUTO_SYNC_HOURS` (597 or more) made the server sync with Plaid nonstop. It's now capped at 168 hours (#36).
-- A passcode starting with `s_` could never unlock the app; the server now refuses to start with one (#35).
+- A passcode starting with `s_` could never unlock the app. Such passcodes now work (#35).
 - Unexpected server errors no longer send internal error text to the app (#45).
 - A bad category `kind` returns 400 instead of a 500, and editing a category only changes its own fields (#39).
 - `/api/digest?date=` checks the date (#40).
