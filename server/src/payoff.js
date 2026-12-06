@@ -7,6 +7,7 @@
 // annual or one-time ones when they come due) shows up as a suggestion.
 import { mortgageSummary } from './mortgage.js';
 import { getSettings, monthSummary, shiftMonth } from './budget.js';
+import { badRequest } from './errors.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const MAX_MONTHS = 720;
@@ -88,7 +89,6 @@ export function getPlan(db, accountId) {
   };
 }
 
-const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
 
 /** Check and tidy plan input. Anything left out keeps `base`'s value. */
 export function cleanPlan(input = {}, base = EMPTY_PLAN) {

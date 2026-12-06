@@ -3,9 +3,10 @@ import { transaction } from './db.js';
 import { listDebts, focusDebt } from './debt.js';
 import { plannedMortgageExtras } from './payoff.js';
 import { fundPlan, flatFunds, fundSpendingByCategory } from './funds.js';
+import { HttpError, badRequest } from './errors.js';
 
 export function monthBounds(month) {
-  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('month must look like YYYY-MM');
+  if (!/^\d{4}-\d{2}$/.test(month)) throw badRequest('month must look like YYYY-MM');
   const [y, m] = month.split('-').map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` };
@@ -288,16 +289,14 @@ export function applyAllocations(db, month, allocations) {
   monthBounds(month);
   const valid = ['goal', 'raise_budget', 'debt', 'invest', 'savings', 'fund'];
   for (const a of allocations) {
-    if (!valid.includes(a.type)) throw new Error(`Unknown allocation type ${a.type}`);
-    if (!(Number(a.amount) > 0)) throw new Error('Each amount must be more than 0');
+    if (!valid.includes(a.type)) throw badRequest(`Unknown allocation type ${a.type}`);
+    if (!(Number(a.amount) > 0)) throw badRequest('Each amount must be more than 0');
     if (a.type === 'fund' && !db.prepare('SELECT 1 FROM funds WHERE id = ?').get(Number(a.target_id))) {
-      throw new Error('That sinking fund no longer exists');
+      throw badRequest('That sinking fund no longer exists');
     }
   }
   if (db.prepare('SELECT COUNT(*) AS n FROM allocations WHERE month = ?').get(month).n > 0) {
-    const err = new Error(`Leftover for ${month} was already applied`);
-    err.status = 409;
-    throw err;
+    throw new HttpError(409, `Leftover for ${month} was already applied`);
   }
   const next = shiftMonth(month, 1);
   transaction(db, () => {

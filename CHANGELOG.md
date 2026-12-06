@@ -29,6 +29,7 @@ All notable changes to this project are listed here. The format follows
 - `fund_id` on transactions, splits and rules is now a foreign key to funds, so deleting a fund clears it everywhere. Existing databases are updated on the first start; back up first if you haven't turned on backups (#56).
 - `/api/health` no longer shows the version or Plaid environment without a login. They moved to `/api/info`, behind the passcode (#62).
 - CI tests the server on Node 26, the version the Docker image runs (#44).
+- The server signals errors one way: an `HttpError` (server/src/errors.js) handled by one error middleware. `wrap` is gone, since Express 5 passes errors from async routes on its own (#53).
 
 ## [1.0.0] - 2026-12-04
 

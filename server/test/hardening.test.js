@@ -87,3 +87,16 @@ test('unexpected server errors stay in the log, not the response', async (t) => 
   assert.equal(res.body.error, 'Something went wrong. The server log has details.');
   assert.ok(logged.some((line) => /categories/.test(line)));
 });
+
+test('errors meant for the app keep their status and message', async (t) => {
+  const call = await start(t);
+  const missing = await call('DELETE', '/funds/999');
+  assert.equal(missing.status, 404);
+  assert.equal(missing.body.error, 'Not found');
+  const badMonth = await call('GET', '/summary?month=nope');
+  assert.equal(badMonth.status, 400);
+  assert.equal(badMonth.body.error, 'month must look like YYYY-MM');
+  const badYear = await call('GET', '/taxes?year=1900');
+  assert.equal(badYear.status, 400);
+  assert.equal(badYear.body.error, 'Pick a year');
+});

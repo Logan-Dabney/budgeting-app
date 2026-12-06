@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { setManualMortgageAnchor, setManualMortgageOptions, updateManualMortgages } from './mortgage.js';
 import { saveHomeDetails, PROPERTY_TYPES } from './homevalue.js';
+import { HttpError } from './errors.js';
 
 export const MANUAL_ITEM_ID = 'manual';
 
@@ -42,24 +43,24 @@ const numOrNull = (v) => (v === '' || v == null ? null : Number(v));
 function validate(body, existing) {
   const out = {};
   if (body.name !== undefined || !existing) {
-    if (!String(body.name ?? '').trim()) throw Object.assign(new Error('name is required'), { status: 400 });
+    if (!String(body.name ?? '').trim()) throw new HttpError(400, 'name is required');
     out.name = String(body.name).trim();
   }
   if (body.kind !== undefined || !existing) {
-    if (!MANUAL_KINDS[body.kind]) throw Object.assign(new Error('Unknown account kind'), { status: 400 });
+    if (!MANUAL_KINDS[body.kind]) throw new HttpError(400, 'Unknown account kind');
     out.kind = body.kind;
   }
   if (body.balance !== undefined || !existing) {
     const balance = Number(body.balance);
     if (!Number.isFinite(balance) || balance < 0) {
-      throw Object.assign(new Error('balance must be 0 or more (enter what you owe as a positive number)'), { status: 400 });
+      throw new HttpError(400, 'balance must be 0 or more (enter what you owe as a positive number)');
     }
     out.balance = balance;
   }
   for (const key of ['interest_rate', 'min_payment']) {
     if (body[key] === undefined) continue;
     const v = numOrNull(body[key]);
-    if (v !== null && (!Number.isFinite(v) || v < 0)) throw Object.assign(new Error(`${key} must be 0 or more`), { status: 400 });
+    if (v !== null && (!Number.isFinite(v) || v < 0)) throw new HttpError(400, `${key} must be 0 or more`);
     out[key] = v;
   }
   if (body.note !== undefined) out.note = body.note ? String(body.note).slice(0, 500) : null;
@@ -67,7 +68,7 @@ function validate(body, existing) {
   // reads on your bank statement (to pick it out when you have two).
   if (body.escrow_monthly !== undefined) {
     const v = numOrNull(body.escrow_monthly);
-    if (v !== null && (!Number.isFinite(v) || v < 0)) throw Object.assign(new Error('escrow_monthly must be 0 or more'), { status: 400 });
+    if (v !== null && (!Number.isFinite(v) || v < 0)) throw new HttpError(400, 'escrow_monthly must be 0 or more');
     out.escrowMonthly = v;
   }
   if (body.payment_match !== undefined) out.paymentMatch = body.payment_match ? String(body.payment_match) : null;
@@ -75,7 +76,7 @@ function validate(body, existing) {
   if (body.address !== undefined) out.address = body.address ? String(body.address).trim().slice(0, 200) || null : null;
   if (body.property_type !== undefined) {
     if (body.property_type && !PROPERTY_TYPES.includes(body.property_type)) {
-      throw Object.assign(new Error('Unknown property type'), { status: 400 });
+      throw new HttpError(400, 'Unknown property type');
     }
     out.propertyType = body.property_type || null;
   }
@@ -84,12 +85,12 @@ function validate(body, existing) {
   for (const [key, max] of Object.entries(limits)) {
     if (body[key] === undefined) continue;
     const v = numOrNull(body[key]);
-    if (v !== null && (!Number.isFinite(v) || v < 0 || v > max)) throw Object.assign(new Error(`${key.replace('_', ' ')} doesn't look right`), { status: 400 });
+    if (v !== null && (!Number.isFinite(v) || v < 0 || v > max)) throw new HttpError(400, `${key.replace('_', ' ')} doesn't look right`);
     (out.details ??= {})[key] = v;
   }
   if (body.mortgage_account_id !== undefined) out.mortgageAccountId = body.mortgage_account_id || null;
   if (out.autoUpdate && !(out.address ?? existing?.address)) {
-    throw Object.assign(new Error('Add the address so the value can update itself'), { status: 400 });
+    throw new HttpError(400, 'Add the address so the value can update itself');
   }
   return out;
 }
@@ -181,11 +182,11 @@ export function deleteManualAccount(db, id) {
 export function updateDebtTerms(db, id, body) {
   const account = db.prepare('SELECT * FROM accounts WHERE account_id = ?').get(id);
   if (!account) return null;
-  if (!isDebt(account)) throw Object.assign(new Error('Only cards and loans have an interest rate here'), { status: 400 });
+  if (!isDebt(account)) throw new HttpError(400, 'Only cards and loans have an interest rate here');
   const rate = body.interest_rate !== undefined ? numOrNull(body.interest_rate) : account.interest_rate;
   const min = body.min_payment !== undefined ? numOrNull(body.min_payment) : account.min_payment;
   for (const v of [rate, min]) {
-    if (v !== null && (!Number.isFinite(v) || v < 0)) throw Object.assign(new Error('Values must be 0 or more'), { status: 400 });
+    if (v !== null && (!Number.isFinite(v) || v < 0)) throw new HttpError(400, 'Values must be 0 or more');
   }
   db.prepare('UPDATE accounts SET interest_rate = ?, min_payment = ? WHERE account_id = ?').run(rate, min, id);
   return db.prepare('SELECT * FROM accounts WHERE account_id = ?').get(id);

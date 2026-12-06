@@ -5,10 +5,11 @@
 // transaction into one row per part.
 import { isTaxTag } from './taxes.js';
 import { checkFundId } from './funds.js';
+import { HttpError } from './errors.js';
 
 const cents = (n) => Math.round(Number(n) * 100);
 const fromCents = (c) => c / 100;
-const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
+const badRequest = (message) => new HttpError(400, message);
 
 /** The parts of a transaction, in order, with their category names. Empty if it isn't split. */
 export function getSplits(db, transactionId) {
@@ -41,7 +42,7 @@ export function splitsFor(db, transactionIds) {
  */
 export function saveSplits(db, transactionId, parts) {
   const txn = db.prepare('SELECT amount FROM transactions WHERE transaction_id = ?').get(transactionId);
-  if (!txn) throw Object.assign(new Error('Not found'), { status: 404 });
+  if (!txn) throw new HttpError(404, 'Not found');
   if (!Array.isArray(parts)) throw badRequest('splits must be a list');
   if (parts.length === 0) {
     db.prepare('DELETE FROM transaction_splits WHERE transaction_id = ?').run(transactionId);
@@ -77,7 +78,7 @@ export function setSplitTaxTag(db, transactionId, splitId, tag) {
   if (tag !== null && tag !== undefined && tag !== '' && tag !== 'none' && !isTaxTag(tag)) throw badRequest('Unknown tax tag');
   const r = db.prepare('UPDATE transaction_splits SET tax_tag = ? WHERE id = ? AND transaction_id = ?')
     .run(tag || null, Number(splitId), transactionId);
-  if (!r.changes) throw Object.assign(new Error('Not found'), { status: 404 });
+  if (!r.changes) throw new HttpError(404, 'Not found');
 }
 
 /**

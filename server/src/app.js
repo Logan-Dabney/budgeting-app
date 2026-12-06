@@ -3,7 +3,6 @@ import { VERSION } from './version.js';
 import { createPasscodeGuard, securityHeaders, isPushEndpoint } from './security.js';
 import { encrypt, decrypt } from './crypto.js';
 import { syncAll, syncItem, readAccessToken } from './sync.js';
-import { describePlaidError } from './plaid.js';
 import {
   categorizeAll, rulePatternFor, saveRule, rulesWithCounts, previewRule, ruleSuggestions,
   ruleFields, updateRule, releaseHandPicked,
@@ -49,6 +48,7 @@ import {
   fundPlan, createFund, updateFund, deleteFund, addContribution, deleteContribution, fundActivity,
   setTransactionFund, fundLabels, checkFundId,
 } from './funds.js';
+import { badRequest, apiErrorHandler } from './errors.js';
 
 const LINK_PRODUCTS = {
   // Liabilities is optional: banks that hold your mortgage, card or student
@@ -110,20 +110,6 @@ export function createApp({
     passcodeGuard(req, res, next);
   });
 
-  const wrap = (fn) => async (req, res) => {
-    try {
-      await fn(req, res);
-    } catch (err) {
-      // Never log the raw error: Plaid's axios errors include the API secret header.
-      console.error(describePlaidError(err));
-      const status = err.status || (err.response ? 502 : 500);
-      // Plaid's own messages and errors we raised on purpose (with a status) are
-      // meant for the app. Anything else is internal, so it stays in the log.
-      const error = err.status || err.response ? describePlaidError(err) : 'Something went wrong. The server log has details.';
-      res.status(status).json({ error });
-    }
-  };
-
   // Version and Plaid environment, for Settings. Behind the passcode.
   app.get('/api/info', (req, res) => res.json({
     version: VERSION,
@@ -140,7 +126,7 @@ export function createApp({
     : next()));
 
   // Step 1 of linking: the app asks for a link token and opens Plaid Link with it.
-  app.post('/api/link/token', wrap(async (req, res) => {
+  app.post('/api/link/token', async (req, res) => {
     const kind = linkKind(req.body?.kind);
     const { data } = await plaid.linkTokenCreate({
       user: { client_user_id: 'owner' },
@@ -152,11 +138,11 @@ export function createApp({
       ...(config.plaidRedirectUri ? { redirect_uri: config.plaidRedirectUri } : {}),
     });
     res.json({ link_token: data.link_token, expiration: data.expiration });
-  }));
+  });
 
   // Step 2 of linking: Plaid Link hands back a public token, which we swap for
   // a long-lived access token, store encrypted, and sync right away.
-  app.post('/api/link/exchange', wrap(async (req, res) => {
+  app.post('/api/link/exchange', async (req, res) => {
     const { public_token: publicToken, institution, kind: rawKind } = req.body || {};
     if (!publicToken) return res.status(400).json({ error: 'public_token is required' });
     const kind = linkKind(rawKind);
@@ -171,13 +157,13 @@ export function createApp({
     const sync = await syncItem(db, plaid, config.encryptionKey, item, { timezone });
     await runAfterSync();
     res.json({ item_id: data.item_id, sync });
-  }));
+  });
 
-  app.post('/api/sync', wrap(async (req, res) => {
+  app.post('/api/sync', async (req, res) => {
     const result = await syncAll(db, plaid, config.encryptionKey, { timezone });
     await runAfterSync();
     res.json(result);
-  }));
+  });
 
   app.get('/api/items', (req, res) => {
     res.json(db.prepare(`
@@ -185,7 +171,7 @@ export function createApp({
       WHERE kind != 'manual' ORDER BY created_at`).all());
   });
 
-  app.delete('/api/items/:itemId', wrap(async (req, res) => {
+  app.delete('/api/items/:itemId', async (req, res) => {
     const item = db.prepare('SELECT * FROM items WHERE item_id = ?').get(req.params.itemId);
     if (!item || item.kind === 'manual') return res.status(404).json({ error: 'Not found' });
     const accessToken = readAccessToken(item, config.encryptionKey);
@@ -197,7 +183,7 @@ export function createApp({
     if (atPlaid) await plaid.itemRemove({ access_token: accessToken });
     db.prepare('DELETE FROM items WHERE item_id = ?').run(item.item_id);
     res.json({ removed: item.item_id, plaid_notified: atPlaid });
-  }));
+  });
 
   app.get('/api/accounts', (req, res) => {
     res.json(db.prepare(`
@@ -228,25 +214,25 @@ export function createApp({
     return listManualAccounts(db).find((a) => a.account_id === account.account_id) ?? account;
   };
 
-  app.post('/api/manual-accounts', wrap(async (req, res) => {
+  app.post('/api/manual-accounts', async (req, res) => {
     const account = await refreshIfHome(createManualAccount(db, req.body || {}, today()));
     recordToday();
     res.status(201).json(account);
-  }));
+  });
 
-  app.put('/api/manual-accounts/:id', wrap(async (req, res) => {
+  app.put('/api/manual-accounts/:id', async (req, res) => {
     const account = await refreshIfHome(updateManualAccount(db, req.params.id, req.body || {}, today()));
     if (!account) return res.status(404).json({ error: 'Not found' });
     recordToday();
     res.json(account);
-  }));
+  });
 
   // ---- Home value and equity ----------------------------------------------------
 
   app.get('/api/homes', (req, res) => res.json(homesNow()));
 
   // Get a new estimate now instead of waiting for the monthly one. Uses one request.
-  app.post('/api/homes/:id/refresh', wrap(async (req, res) => {
+  app.post('/api/homes/:id/refresh', async (req, res) => {
     if (!config.rentcastApiKey) {
       return res.status(400).json({ error: 'Add RENTCAST_API_KEY to the server .env to update home values automatically.' });
     }
@@ -256,26 +242,26 @@ export function createApp({
     if (result.error) return res.status(result.status === 401 || result.status === 403 ? 502 : 422).json({ error: result.error });
     recordToday();
     res.json(homesNow());
-  }));
+  });
 
-  app.delete('/api/manual-accounts/:id', wrap(async (req, res) => {
+  app.delete('/api/manual-accounts/:id', async (req, res) => {
     if (!deleteManualAccount(db, req.params.id)) return res.status(404).json({ error: 'Not found' });
     recordToday();
     res.json({ deleted: req.params.id });
-  }));
+  });
 
   // ---- Debt payoff planner ------------------------------------------------------
 
-  app.get('/api/debt-plan', wrap(async (req, res) => {
+  app.get('/api/debt-plan', async (req, res) => {
     res.json(debtPlan(db, today(), { extra: req.query.extra, strategy: req.query.strategy }));
-  }));
+  });
 
   // Interest rate and minimum payment for any card or loan (linked or yours).
-  app.put('/api/accounts/:id/debt', wrap(async (req, res) => {
+  app.put('/api/accounts/:id/debt', async (req, res) => {
     const account = updateDebtTerms(db, req.params.id, req.body || {});
     if (!account) return res.status(404).json({ error: 'Not found' });
     res.json(account);
-  }));
+  });
 
   // ---- Mortgages ---------------------------------------------------------------
 
@@ -284,40 +270,40 @@ export function createApp({
   // Payoff date and interest, with your saved extra payments. Pass account_id
   // plus extra_monthly / extra_annual / annual_month / one_time to try other
   // numbers without saving them.
-  app.get('/api/mortgage-payoff', wrap(async (req, res) => {
+  app.get('/api/mortgage-payoff', async (req, res) => {
     const { account_id: accountId, ...rest } = req.query;
     const keys = ['extra_monthly', 'extra_annual', 'annual_month', 'one_time'];
     const overrides = Object.fromEntries(keys.filter((k) => rest[k] !== undefined).map((k) => [k, rest[k]]));
     res.json(mortgagePayoff(db, today(), { accountId, overrides: accountId && Object.keys(overrides).length ? overrides : null }));
-  }));
+  });
 
-  app.put('/api/mortgages/:id/plan', wrap(async (req, res) => {
+  app.put('/api/mortgages/:id/plan', async (req, res) => {
     const plan = savePlan(db, req.params.id, req.body || {});
     if (!plan) return res.status(404).json({ error: 'Not found' });
     res.json(plan);
-  }));
+  });
 
   // ---- Retirement projection ----------------------------------------------------
 
   // Your saved plan and the projection. Pass any plan field in the query to
   // try other numbers without saving them.
-  app.get('/api/retirement', wrap(async (req, res) => {
+  app.get('/api/retirement', async (req, res) => {
     const overrides = Object.fromEntries(Object.keys(RETIREMENT_DEFAULTS)
       .filter((k) => req.query[k] !== undefined).map((k) => [k, req.query[k]]));
     res.json(retirementSummary(db, today(), Object.keys(overrides).length ? overrides : null));
-  }));
+  });
 
-  app.put('/api/retirement/plan', wrap(async (req, res) => {
+  app.put('/api/retirement/plan', async (req, res) => {
     saveRetirementPlan(db, req.body || {});
     res.json(retirementSummary(db, today()));
-  }));
+  });
 
   // ---- Spending trends ----------------------------------------------------------
 
-  app.get('/api/trends', wrap(async (req, res) => {
+  app.get('/api/trends', async (req, res) => {
     const months = Math.min(Math.max(Number(req.query.months) || 6, 3), 12);
     res.json(spendingTrends(db, today(), { months }));
-  }));
+  });
 
   // ---- Ask your budget ----------------------------------------------------------
 
@@ -415,7 +401,7 @@ export function createApp({
   const CATEGORY_KINDS = ['expense', 'income', 'transfer'];
   const badKind = (kind) => !CATEGORY_KINDS.includes(kind);
 
-  app.post('/api/categories', wrap(async (req, res) => {
+  app.post('/api/categories', async (req, res) => {
     const { name, kind = 'expense', monthly_budget: budget = 0 } = req.body || {};
     if (typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'name is required' });
     if (badKind(kind)) return res.status(400).json({ error: `kind must be one of ${CATEGORY_KINDS.join(', ')}` });
@@ -423,9 +409,9 @@ export function createApp({
     const r = db.prepare('INSERT INTO categories (name, kind, monthly_budget, sort_order) VALUES (?, ?, ?, ?)')
       .run(name.trim(), kind, Number(budget) || 0, max + 1);
     res.status(201).json(db.prepare('SELECT * FROM categories WHERE id = ?').get(r.lastInsertRowid));
-  }));
+  });
 
-  app.put('/api/categories/:id', wrap(async (req, res) => {
+  app.put('/api/categories/:id', async (req, res) => {
     const cat = db.prepare('SELECT * FROM categories WHERE id = ?').get(Number(req.params.id));
     if (!cat) return res.status(404).json({ error: 'Not found' });
     // Only these fields can change; anything else in the body is ignored.
@@ -439,9 +425,9 @@ export function createApp({
     db.prepare('UPDATE categories SET name = ?, kind = ?, monthly_budget = ?, sort_order = ? WHERE id = ?')
       .run(String(next.name).trim(), next.kind, Number(next.monthly_budget) || 0, Number(next.sort_order) || 0, cat.id);
     res.json(db.prepare('SELECT * FROM categories WHERE id = ?').get(cat.id));
-  }));
+  });
 
-  app.delete('/api/categories/:id', wrap(async (req, res) => {
+  app.delete('/api/categories/:id', async (req, res) => {
     const cat = db.prepare('SELECT * FROM categories WHERE id = ?').get(Number(req.params.id));
     if (!cat) return res.status(404).json({ error: 'Not found' });
     if (cat.name === 'Uncategorized') return res.status(400).json({ error: 'Uncategorized cannot be deleted' });
@@ -456,7 +442,7 @@ export function createApp({
       categorizeAll(db);
     });
     res.json({ deleted: cat.id });
-  }));
+  });
 
   // Rules, newest first, with how many transactions each one sorts.
   app.get('/api/rules', (req, res) => res.json(rulesWithCounts(db)));
@@ -482,14 +468,14 @@ export function createApp({
     return { id, recategorized: categorizeAll(db), released };
   };
 
-  app.post('/api/rules', wrap(async (req, res) => {
+  app.post('/api/rules', async (req, res) => {
     const f = ruleFields(req.body, {}, today());
     const problem = checkRule(f);
     if (problem) return res.status(400).json({ error: problem });
     res.status(201).json(transaction(db, () => afterRuleSaved(saveRule(db, f), req.body)));
-  }));
+  });
 
-  app.put('/api/rules/:id', wrap(async (req, res) => {
+  app.put('/api/rules/:id', async (req, res) => {
     const rule = db.prepare('SELECT * FROM rules WHERE id = ?').get(Number(req.params.id));
     if (!rule) return res.status(404).json({ error: 'Not found' });
     const f = ruleFields(req.body, rule, today());
@@ -499,21 +485,21 @@ export function createApp({
       updateRule(db, rule.id, f);
       return afterRuleSaved(rule.id, req.body);
     }));
-  }));
+  });
 
-  app.delete('/api/rules/:id', wrap(async (req, res) => {
+  app.delete('/api/rules/:id', async (req, res) => {
     res.json(transaction(db, () => {
       db.prepare('DELETE FROM rules WHERE id = ?').run(Number(req.params.id));
       return { recategorized: categorizeAll(db) };
     }));
-  }));
+  });
 
   // Change one transaction's category. With remember: true, also create a
   // rule so future transactions from the same merchant land there too
   // (apply_past: false keeps past ones where they are). Without it, the reply
   // says how many other transactions from the merchant sit elsewhere, so the
   // app can offer a rule.
-  app.patch('/api/transactions/:id', wrap(async (req, res) => {
+  app.patch('/api/transactions/:id', async (req, res) => {
     const txn = db.prepare('SELECT * FROM transactions WHERE transaction_id = ?').get(req.params.id);
     if (!txn) return res.status(404).json({ error: 'Not found' });
     const { category_id: categoryId, remember, apply_past: applyPast } = req.body || {};
@@ -554,18 +540,18 @@ export function createApp({
       rule,
       offer,
     });
-  }));
+  });
 
   // Split one transaction across categories. splits: [{ category_id, amount,
   // note?, tax_tag? }] adding up to the transaction's amount; [] un-splits it.
-  app.put('/api/transactions/:id/splits', wrap(async (req, res) => {
+  app.put('/api/transactions/:id/splits', async (req, res) => {
     const splits = saveSplits(db, req.params.id, req.body?.splits);
     res.json({ transaction_id: req.params.id, splits });
-  }));
+  });
   // Which sinking fund paid for this. fund_id: a fund or group, null = none,
   // 'auto' = let auto-rules decide. remember: true also makes the merchant's
   // rule (or a new one) send future ones to the same fund.
-  app.put('/api/transactions/:id/fund', wrap(async (req, res) => {
+  app.put('/api/transactions/:id/fund', async (req, res) => {
     const txn = db.prepare('SELECT * FROM transactions WHERE transaction_id = ?').get(req.params.id);
     if (!txn) return res.status(404).json({ error: 'Not found' });
     const fundId = req.body?.fund_id === 'auto' ? 'auto' : checkFundId(db, req.body?.fund_id);
@@ -590,12 +576,12 @@ export function createApp({
       return saved;
     });
     res.json({ transaction_id: txn.transaction_id, ...out, fund: out.fund_id ? fundLabels(db).get(out.fund_id)?.label : null, rule });
-  }));
+  });
 
-  app.put('/api/transactions/:id/splits/:splitId/tax', wrap(async (req, res) => {
+  app.put('/api/transactions/:id/splits/:splitId/tax', async (req, res) => {
     setSplitTaxTag(db, req.params.id, req.params.splitId, req.body?.tag ?? null);
     res.json({ ok: true });
-  }));
+  });
 
   // ---- Receipt photos -------------------------------------------------------
   // The app uploads the shrunk photo as the raw request body. Photos are only
@@ -606,9 +592,9 @@ export function createApp({
 
   app.post('/api/transactions/:id/receipts',
     express.raw({ type: RECEIPT_TYPES, limit: MAX_RECEIPT_BYTES }),
-    wrap(async (req, res) => {
+    async (req, res) => {
       res.status(201).json(addReceipt(db, req.params.id, Buffer.isBuffer(req.body) ? req.body : null));
-    }));
+    });
 
   app.get('/api/receipts/:id', (req, res) => {
     const receipt = getReceipt(db, req.params.id);
@@ -635,9 +621,9 @@ export function createApp({
     return month;
   };
 
-  app.get('/api/summary', wrap(async (req, res) => res.json(monthSummary(db, monthParam(req)))));
+  app.get('/api/summary', async (req, res) => res.json(monthSummary(db, monthParam(req))));
 
-  app.put('/api/budgets/:month/:categoryId', wrap(async (req, res) => {
+  app.put('/api/budgets/:month/:categoryId', async (req, res) => {
     const month = monthParam(req);
     const amount = Number(req.body?.amount);
     if (!(amount >= 0)) return res.status(400).json({ error: 'amount must be 0 or more' });
@@ -645,26 +631,22 @@ export function createApp({
       ON CONFLICT(month, category_id) DO UPDATE SET amount = excluded.amount`)
       .run(month, Number(req.params.categoryId), amount);
     res.json(monthSummary(db, month));
-  }));
+  });
 
-  app.get('/api/months/:month/suggestions', wrap(async (req, res) => {
+  app.get('/api/months/:month/suggestions', async (req, res) => {
     res.json(suggestAllocations(db, monthParam(req), { today: today() }));
-  }));
+  });
 
-  app.post('/api/months/:month/apply', wrap(async (req, res) => {
+  app.post('/api/months/:month/apply', async (req, res) => {
     const allocations = req.body?.allocations;
     if (!Array.isArray(allocations)) return res.status(400).json({ error: 'allocations must be a list' });
-    try {
-      res.json({ applied: applyAllocations(db, monthParam(req), allocations) });
-    } catch (err) {
-      res.status(err.status || 400).json({ error: err.message });
-    }
-  }));
+    res.json({ applied: applyAllocations(db, monthParam(req), allocations) });
+  });
 
-  app.delete('/api/months/:month/apply', wrap(async (req, res) => {
+  app.delete('/api/months/:month/apply', async (req, res) => {
     undoAllocations(db, monthParam(req));
     res.json({ undone: true });
-  }));
+  });
 
   // Each goal with how much it needs per month to hit its date.
   app.get('/api/goals', (req, res) => {
@@ -685,15 +667,15 @@ export function createApp({
     }));
   });
 
-  app.post('/api/goals', wrap(async (req, res) => {
+  app.post('/api/goals', async (req, res) => {
     const { name, target_amount: target, target_date: date, saved_amount: saved = 0 } = req.body || {};
     if (!name?.trim()) return res.status(400).json({ error: 'name is required' });
     const r = db.prepare('INSERT INTO goals (name, target_amount, target_date, saved_amount) VALUES (?, ?, ?, ?)')
       .run(name.trim(), target ? Number(target) : null, date || null, Number(saved) || 0);
     res.status(201).json(db.prepare('SELECT * FROM goals WHERE id = ?').get(r.lastInsertRowid));
-  }));
+  });
 
-  app.put('/api/goals/:id', wrap(async (req, res) => {
+  app.put('/api/goals/:id', async (req, res) => {
     const goal = db.prepare('SELECT * FROM goals WHERE id = ?').get(Number(req.params.id));
     if (!goal) return res.status(404).json({ error: 'Not found' });
     const g = { ...goal, ...req.body };
@@ -701,45 +683,45 @@ export function createApp({
       .run(String(g.name).trim(), g.target_amount === '' || g.target_amount == null ? null : Number(g.target_amount),
         g.target_date || null, Number(g.saved_amount) || 0, goal.id);
     res.json(db.prepare('SELECT * FROM goals WHERE id = ?').get(goal.id));
-  }));
+  });
 
-  app.delete('/api/goals/:id', wrap(async (req, res) => {
+  app.delete('/api/goals/:id', async (req, res) => {
     const goal = db.prepare('SELECT * FROM goals WHERE id = ?').get(Number(req.params.id));
     if (goal?.is_emergency_fund) return res.status(400).json({ error: 'The emergency fund cannot be deleted' });
     db.prepare('DELETE FROM goals WHERE id = ?').run(Number(req.params.id));
     res.json({ deleted: Number(req.params.id) });
-  }));
+  });
 
   // ---- Sinking funds ------------------------------------------------------------
 
   app.get('/api/funds', (req, res) => res.json(fundPlan(db, today())));
 
-  app.post('/api/funds', wrap(async (req, res) => {
+  app.post('/api/funds', async (req, res) => {
     const id = createFund(db, req.body || {});
     res.status(201).json({ id, ...fundPlan(db, today()) });
-  }));
+  });
 
-  app.put('/api/funds/:id', wrap(async (req, res) => {
+  app.put('/api/funds/:id', async (req, res) => {
     updateFund(db, req.params.id, req.body || {});
     res.json(fundPlan(db, today()));
-  }));
+  });
 
-  app.delete('/api/funds/:id', wrap(async (req, res) => {
+  app.delete('/api/funds/:id', async (req, res) => {
     res.json({ deleted: deleteFund(db, req.params.id) });
-  }));
+  });
 
-  app.get('/api/funds/:id/activity', wrap(async (req, res) => res.json(fundActivity(db, req.params.id))));
+  app.get('/api/funds/:id/activity', async (req, res) => res.json(fundActivity(db, req.params.id)));
 
   // Put money in (amount > 0) or take it out (amount < 0) by hand.
-  app.post('/api/funds/:id/contributions', wrap(async (req, res) => {
+  app.post('/api/funds/:id/contributions', async (req, res) => {
     const id = addContribution(db, req.params.id, req.body || {}, today());
     res.status(201).json({ id, ...fundPlan(db, today()) });
-  }));
+  });
 
-  app.delete('/api/fund-contributions/:id', wrap(async (req, res) => {
+  app.delete('/api/fund-contributions/:id', async (req, res) => {
     deleteContribution(db, req.params.id);
     res.json(fundPlan(db, today()));
-  }));
+  });
 
   // ---- Insights ---------------------------------------------------------------
 
@@ -756,7 +738,7 @@ export function createApp({
   app.get('/api/forecast', (req, res) => res.json(cashForecast(db, today())));
 
   // Bills and paychecks on a month calendar, with the projected checking balance.
-  app.get('/api/bill-calendar', wrap(async (req, res) => res.json(billCalendar(db, today(), monthParam(req)))));
+  app.get('/api/bill-calendar', async (req, res) => res.json(billCalendar(db, today(), monthParam(req))));
 
   app.get('/api/net-worth', (req, res) => {
     const days = Math.min(Number(req.query.days) || 180, 3650);
@@ -764,10 +746,10 @@ export function createApp({
   });
 
   // The look back at a finished month (sent as a notification on the 1st).
-  app.get('/api/reports/:month', wrap(async (req, res) => {
+  app.get('/api/reports/:month', async (req, res) => {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(req.params.month)) return res.status(400).json({ error: 'month must look like YYYY-MM' });
     res.json(monthlyReport(db, req.params.month));
-  }));
+  });
 
   app.get('/api/digest', (req, res) => {
     const { date } = req.query;
@@ -791,11 +773,11 @@ export function createApp({
   });
 
   // Re-check alerts now (they also run after every sync).
-  app.post('/api/alerts/check', wrap(async (req, res) => {
+  app.post('/api/alerts/check', async (req, res) => {
     const created = checkAlerts(db, today());
     await notifier?.send(created);
     res.json({ created: created.length });
-  }));
+  });
 
   passkeys.privateRoutes(app);
 
@@ -824,56 +806,52 @@ export function createApp({
     res.json({ subscribed: false });
   });
 
-  app.post('/api/push/test', wrap(async (req, res) => {
+  app.post('/api/push/test', async (req, res) => {
     const result = await notifier?.send([{ kind: 'test', title: 'Notifications are on', body: "You'll hear from Budget here.", url: '#/insights' }]);
     res.json(result ?? { sent: 0 });
-  }));
+  });
 
   // ---- Tax helper -------------------------------------------------------------
 
   const taxYear = (req) => {
     const y = Number(req.query.year || req.params.year || today().slice(0, 4));
-    if (!Number.isInteger(y) || y < 2000 || y > 2100) throw Object.assign(new Error('Pick a year'), { status: 400 });
+    if (!Number.isInteger(y) || y < 2000 || y > 2100) throw badRequest('Pick a year');
     return y;
   };
-  app.get('/api/taxes', wrap(async (req, res) => res.json(taxSummary(db, taxYear(req), today()))));
-  app.put('/api/taxes/:year', wrap(async (req, res) => {
+  app.get('/api/taxes', async (req, res) => res.json(taxSummary(db, taxYear(req), today())));
+  app.put('/api/taxes/:year', async (req, res) => {
     const year = taxYear(req);
     saveTaxSettings(db, year, req.body || {});
     res.json(taxSummary(db, year, today()));
-  }));
-  app.get('/api/taxes/:year/export.csv', wrap(async (req, res) => {
+  });
+  app.get('/api/taxes/:year/export.csv', async (req, res) => {
     const year = taxYear(req);
     res.set('Content-Type', 'text/csv; charset=utf-8');
     res.set('Content-Disposition', `attachment; filename="taxes-${year}.csv"`);
     res.send(taxCsv(taxSummary(db, year, today())));
-  }));
+  });
   // tag: a tax tag id, 'none' (not tax-related), or null (let the app decide).
-  app.put('/api/transactions/:id/tax', wrap(async (req, res) => {
+  app.put('/api/transactions/:id/tax', async (req, res) => {
     if (!db.prepare('SELECT 1 FROM transactions WHERE transaction_id = ?').get(req.params.id)) {
       return res.status(404).json({ error: 'Not found' });
     }
     setTaxTag(db, req.params.id, req.body?.tag ?? null);
     res.json({ ok: true });
-  }));
+  });
 
   // Off-server backups: status, and "Back up now".
   app.get('/api/backup', (req, res) => res.json(backupStatus(db, config.backup, { now: now() })));
-  app.post('/api/backup', wrap(async (req, res) => {
+  app.post('/api/backup', async (req, res) => {
     const result = backupAndRecord(db, config.backup || {}, { now: now(), timezone });
     res.status(result.ok ? 200 : 400).json({ ...backupStatus(db, config.backup, { now: now() }), ok: result.ok, error: result.error });
-  }));
+  });
 
   app.get('/api/settings', (req, res) => res.json(getSettings(db)));
   app.put('/api/settings', (req, res) => res.json(saveSettings(db, req.body || {})));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
-  // Body errors (e.g. a photo over the size limit) come back as JSON too.
-  // eslint-disable-next-line no-unused-vars
-  app.use('/api', (err, req, res, next) => {
-    const status = err.status || err.statusCode || 500;
-    res.status(status).json({ error: status === 413 ? 'That photo is too large' : status < 500 ? 'Bad request' : 'Something went wrong' });
-  });
+  // Every error from an /api route ends up here (see errors.js).
+  app.use('/api', apiErrorHandler);
 
   // ---- The web app ------------------------------------------------------------
   // In production the built React app (web/dist) is served from here too, so

@@ -2,6 +2,7 @@
 // JPEG before uploading (see web/src/receipts.js); the server checks it really
 // is an image and keeps it in the database, so it lives in the same Docker
 // volume as everything else and `npm run backup` copies it too.
+import { HttpError } from './errors.js';
 
 export const MAX_RECEIPT_BYTES = 3 * 1024 * 1024;   // a shrunk photo is ~200-500 KB
 export const MAX_RECEIPTS_PER_TRANSACTION = 10;
@@ -23,7 +24,7 @@ export function listReceipts(db, transactionId) {
 }
 
 export function addReceipt(db, transactionId, buf) {
-  const fail = (status, message) => Object.assign(new Error(message), { status });
+  const fail = (status, message) => new HttpError(status, message);
   if (!db.prepare('SELECT 1 FROM transactions WHERE transaction_id = ?').get(transactionId)) {
     throw fail(404, 'Transaction not found');
   }

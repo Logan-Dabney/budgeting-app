@@ -11,10 +11,9 @@
 import { addMonths } from './dates.js';
 import { transaction } from './db.js';
 import { matchRule } from './categories.js';
+import { badRequest, notFound } from './errors.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
-const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
-const notFound = () => Object.assign(new Error('Not found'), { status: 404 });
 const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const monthOf = (date) => date.slice(0, 7);
 const monthsBetween = (fromMonth, toMonth) => {

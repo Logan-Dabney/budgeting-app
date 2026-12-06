@@ -10,6 +10,7 @@ import {
   generateRegistrationOptions, verifyRegistrationResponse,
   generateAuthenticationOptions, verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
+import { HttpError } from './errors.js';
 
 export const SESSION_PREFIX = 's_';
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
@@ -22,9 +23,6 @@ const USER_ID = new TextEncoder().encode('budget-owner');
 
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 
-class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
-}
 
 /**
  * Where the request came from, as WebAuthn needs it: the page's origin and the
@@ -97,14 +95,15 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
     if (token?.startsWith(SESSION_PREFIX)) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
   }
 
+  // A failed check from the WebAuthn library becomes a plain 400 for the app;
+  // the error handler (errors.js) sends it.
   const wrap = (fn) => async (req, res) => {
     try {
       await fn(req, res);
     } catch (err) {
-      if (!(err instanceof HttpError)) console.error('Face ID error:', err.message);
-      res.status(err instanceof HttpError ? err.status : 400).json({
-        error: err instanceof HttpError ? err.message : "Face ID couldn't be checked. Try again.",
-      });
+      if (err instanceof HttpError) throw err;
+      console.error('Face ID error:', err.message);
+      throw new HttpError(400, "Face ID couldn't be checked. Try again.");
     }
   };
 

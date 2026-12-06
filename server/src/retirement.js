@@ -14,6 +14,7 @@
 // This is an estimate to plan with, not financial advice.
 import { currentNetWorth } from './networth.js';
 import { monthSummary, shiftMonth } from './budget.js';
+import { badRequest } from './errors.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const round0 = (n) => Math.round(n);
@@ -40,7 +41,6 @@ const LIMITS = {
   monthly_savings: [-1_000_000, 1_000_000], other_income: [0, 1_000_000], other_income_age: [50, 80],
 };
 
-const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
 
 /** Check and tidy plan input. Anything left out keeps `base`'s value. */
 export function cleanPlan(input = {}, base = PLAN_DEFAULTS) {

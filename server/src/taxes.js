@@ -6,6 +6,7 @@
 // It's a tracker, not tax advice. Your lender's and brokerage's forms are the
 // real numbers, and the app says so wherever it shows an estimate.
 import { findMortgagePayments, assignPayments, rollForward } from './mortgage.js';
+import { HttpError } from './errors.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const sum = (rows, f = (r) => r.amount) => round2(rows.reduce((s, r) => s + (f(r) ?? 0), 0));
@@ -93,7 +94,7 @@ export function setTaxTag(db, transactionId, tag) {
     db.prepare('DELETE FROM tax_tags WHERE transaction_id = ?').run(transactionId);
     return;
   }
-  if (tag !== 'none' && !isTaxTag(tag)) throw Object.assign(new Error('Unknown tax tag'), { status: 400 });
+  if (tag !== 'none' && !isTaxTag(tag)) throw new HttpError(400, 'Unknown tax tag');
   db.prepare(`INSERT INTO tax_tags (transaction_id, tag) VALUES (?, ?)
     ON CONFLICT(transaction_id) DO UPDATE SET tag = excluded.tag, updated_at = datetime('now')`).run(transactionId, tag);
 }
@@ -123,7 +124,7 @@ export function taxSettings(db, year) {
  */
 export function saveTaxSettings(db, year, body = {}) {
   if (body.filing_status !== undefined) {
-    if (!FILING_STATUSES.includes(body.filing_status)) throw Object.assign(new Error('Unknown filing status'), { status: 400 });
+    if (!FILING_STATUSES.includes(body.filing_status)) throw new HttpError(400, 'Unknown filing status');
     writeSetting(db, 'tax_filing_status', body.filing_status);
   }
   const entered = readSetting(db, `tax_entered_${year}`, {});
@@ -131,7 +132,7 @@ export function saveTaxSettings(db, year, body = {}) {
     if (body[key] === undefined) continue;
     if (body[key] === null || body[key] === '') { delete entered[key]; continue; }
     const n = Number(body[key]);
-    if (!Number.isFinite(n) || n < 0 || n > 10_000_000) throw Object.assign(new Error(`That ${key.replace('_', ' ')} doesn't look right`), { status: 400 });
+    if (!Number.isFinite(n) || n < 0 || n > 10_000_000) throw new HttpError(400, `That ${key.replace('_', ' ')} doesn't look right`);
     entered[key] = round2(n);
   }
   writeSetting(db, `tax_entered_${year}`, entered);
