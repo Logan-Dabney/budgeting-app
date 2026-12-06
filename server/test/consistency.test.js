@@ -54,3 +54,25 @@ test('two syncs of the same connection share one Plaid run', async () => {
   await syncItem(db, plaid, key, item);
   assert.equal(calls, 2);
 });
+
+test('a sync reads the connection afresh: newest cursor, and nothing for a removed one', async () => {
+  const db = openDatabase(':memory:');
+  const key = randomBytes(32);
+  db.prepare("INSERT INTO items (item_id, access_token_enc, kind) VALUES ('i1', ?, 'bank')").run(encrypt('tok', key));
+  const stale = db.prepare("SELECT * FROM items WHERE item_id = 'i1'").get();
+  const cursors = [];
+  const plaid = {
+    transactionsSync: async ({ cursor }) => {
+      cursors.push(cursor ?? null);
+      return { data: { added: [], modified: [], removed: [], has_more: false, next_cursor: 'c1', accounts: [] } };
+    },
+    accountsGet: async () => ({ data: { accounts: [] } }),
+  };
+  await syncItem(db, plaid, key, stale);
+  await syncItem(db, plaid, key, stale);
+  assert.deepEqual(cursors, [null, 'c1']);
+  db.prepare("DELETE FROM items WHERE item_id = 'i1'").run();
+  assert.deepEqual(await syncItem(db, plaid, key, stale), { removed: true });
+  assert.equal(cursors.length, 2);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM items').get().n, 0);
+});
