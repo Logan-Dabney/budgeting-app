@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { pushSupport, currentSubscription, enablePush, disablePush } from '../api/push.ts';
 import { api, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api/client.ts';
-import { Header, ErrorNote, Sheet, Section } from '../components.jsx';
+import { Header } from '../components/Header.tsx';
+import { ErrorNote } from '../components/ErrorNote.tsx';
+import { Sheet } from '../components/Sheet.tsx';
+import { Section } from '../components/Section.tsx';
 import { faceIdSupported, setUpFaceId } from '../api/faceid.ts';
-import { FaceIdGlyph } from './Login.jsx';
-import { FundSelect } from '../funds.jsx';
+import { FaceIdGlyph } from '../components/FaceIdGlyph.tsx';
+import { FundSelect } from '../components/FundSelect.tsx';
 import { dayLabel, shortDateFromTimestamp } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';

@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
 import { usePlaidLink } from 'react-plaid-link';
 import { api } from '../api/client.ts';
-import { Header, ErrorNote, Empty, Sheet, Section } from '../components.jsx';
-import { DebtTermsSheet } from './Debt.jsx';
+import { Header } from '../components/Header.tsx';
+import { ErrorNote } from '../components/ErrorNote.tsx';
+import { Empty } from '../components/Empty.tsx';
+import { Sheet } from '../components/Sheet.tsx';
+import { Section } from '../components/Section.tsx';
+import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
 import { fmt } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 

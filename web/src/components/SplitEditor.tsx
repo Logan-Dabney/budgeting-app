@@ -1,48 +1,51 @@
 import { useState } from 'react';
-import { api } from './api/client.ts';
-import { ErrorNote, CategoryIcon } from './components.jsx';
-import { TAX_TAG_OPTIONS } from './constants.ts';
-import { FundSelect } from './funds.jsx';
-import { fmt } from './utils/format.ts';
+import type { FormEvent } from 'react';
+import type { Category, FundPlan } from '../../../shared/types.ts';
+import { api } from '../api/client.ts';
+import { ErrorNote } from './ErrorNote.tsx';
+import { FundSelect } from './FundSelect.tsx';
+import type { SplitPart } from './SplitParts.tsx';
+import { TAX_TAG_OPTIONS } from '../constants.ts';
+import { fmt } from '../utils/format.ts';
 
-const toCents = (s) => Math.round(Number(s || 0) * 100);
-const fromCents = (c) => (c / 100).toFixed(2);
-
-// "Groceries, Shopping +1" for a split's list row.
-export function splitLabel(splits) {
-  const names = [...new Set(splits.map((s) => s.category || 'Uncategorized'))];
-  return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
-}
-
-// The parts of a split transaction, for the transaction sheet.
-export function SplitParts({ txn }) {
-  const sign = txn.amount < 0 ? -1 : 1;
-  return (
-    <ul className="list tight split-parts">
-      {txn.splits.map((s) => (
-        <li key={s.id}>
-          <CategoryIcon name={s.category} small />
-          <div className="txn-main">
-            <span className="txn-name">{s.category || 'Uncategorized'}</span>
-            {(s.note || s.fund) && (
-              <span className="txn-meta muted">{[s.note, s.fund && `🪣 ${s.fund}`].filter(Boolean).join(' · ')}</span>
-            )}
-          </div>
-          <span className={sign < 0 ? 'amount pos' : 'amount'}>{sign < 0 ? `+${fmt(-s.amount)}` : fmt(s.amount)}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
+const toCents = (s: string | number) => Math.round(Number(s || 0) * 100);
+const fromCents = (c: number) => (c / 100).toFixed(2);
 
 /**
  * Split one charge across categories. Amounts are typed as positive numbers
  * and sent with the charge's sign (so refunds split the same way).
  */
-export function SplitEditor({ txn, categories, funds, onCancel, onSaved }) {
+// One part as it's being typed: ids are '' until picked.
+interface Part {
+  category_id: number | string;
+  amount: string;
+  note: string;
+  tax_tag: string;
+  fund_id: number | string;
+}
+
+export function SplitEditor({
+  txn,
+  categories,
+  funds,
+  onCancel,
+  onSaved,
+}: {
+  txn: {
+    transaction_id: string;
+    amount: number;
+    category_id: number | null;
+    fund_id: number | null;
+    splits?: SplitPart[];
+  };
+  categories: Category[];
+  funds: FundPlan | null;
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
   const sign = txn.amount < 0 ? -1 : 1;
   const totalCents = Math.abs(toCents(txn.amount));
-  const [parts, setParts] = useState(() =>
+  const [parts, setParts] = useState<Part[]>(() =>
     txn.splits?.length
       ? txn.splits.map((s) => ({
           category_id: s.category_id ?? '',
@@ -62,7 +65,7 @@ export function SplitEditor({ txn, categories, funds, onCancel, onSaved }) {
           { category_id: '', amount: '', note: '', tax_tag: '', fund_id: '' },
         ],
   );
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
 
   const used = parts.reduce((s, p) => s + toCents(p.amount), 0);
@@ -71,7 +74,7 @@ export function SplitEditor({ txn, categories, funds, onCancel, onSaved }) {
   const [firstTouched, setFirstTouched] = useState(Boolean(txn.splits?.length));
   const left = totalCents - used;
 
-  const update = (i, changes) =>
+  const update = (i: number, changes: Partial<Part>) =>
     setParts((ps) => {
       const next = ps.map((p, j) => (j === i ? { ...p, ...changes } : p));
       if (i !== 0 && 'amount' in changes && !firstTouched) {
@@ -85,7 +88,7 @@ export function SplitEditor({ txn, categories, funds, onCancel, onSaved }) {
       ...ps,
       { category_id: '', amount: left > 0 && firstTouched ? fromCents(left) : '', note: '', tax_tag: '', fund_id: '' },
     ]);
-  const remove = (i) =>
+  const remove = (i: number) =>
     setParts((ps) => {
       const next = ps.filter((_, j) => j !== i);
       if (!firstTouched && next.length) {
@@ -94,11 +97,19 @@ export function SplitEditor({ txn, categories, funds, onCancel, onSaved }) {
       }
       return next;
     });
-  const fillRest = (i) => update(i, { amount: fromCents(toCents(parts[i].amount) + left) });
+  const fillRest = (i: number) => update(i, { amount: fromCents(toCents(parts[i].amount) + left) });
 
   const ready = parts.length >= 2 && left === 0 && parts.every((p) => p.category_id && toCents(p.amount) > 0);
 
-  const save = async (splits) => {
+  const save = async (
+    splits: {
+      category_id: number;
+      amount: number;
+      note: string | null;
+      tax_tag: string | null;
+      fund_id: number | null;
+    }[],
+  ) => {
     setSaving(true);
     try {
       await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/splits`, { method: 'PUT', body: { splits } });
@@ -108,7 +119,7 @@ export function SplitEditor({ txn, categories, funds, onCancel, onSaved }) {
       setSaving(false);
     }
   };
-  const submit = (e) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!ready) return;
     save(

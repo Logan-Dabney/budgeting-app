@@ -67,6 +67,13 @@ export function shortDateWithYear(date: string): string {
   });
 }
 
+// 'Dec 5, 2026', or null for no date.
+export function longDate(date: string | null | undefined): string | null {
+  if (!date) return null;
+  const [y, m, dd] = date.split('-').map(Number);
+  return new Date(y, m - 1, dd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 // 'Dec 5' for a server timestamp like '2026-12-05 03:00:00' (UTC).
 export const shortDateFromTimestamp = (timestamp: string): string =>
   new Date(`${timestamp.replace(' ', 'T')}Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });

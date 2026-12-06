@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client.ts';
-import { Header, MonthPicker, ErrorNote, Empty } from '../components.jsx';
+import { Header } from '../components/Header.tsx';
+import { MonthPicker } from '../components/MonthPicker.tsx';
+import { ErrorNote } from '../components/ErrorNote.tsx';
+import { Empty } from '../components/Empty.tsx';
 import { thisMonth, shiftMonth, monthLabel } from '../utils/dates.ts';
 import { fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
