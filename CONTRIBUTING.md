@@ -52,8 +52,10 @@ server/src/domains/ the logic, one folder per area (accounts/, transactions/, bu
                  plain values in and out, no Express objects
 server/src/clients/ the outside services' libraries, wrapped (plaid.ts, webpush.ts)
 server/src/db/      all SQL (see "Changing the database")
+server/src/jobs/    scheduler.ts: what runs after each sync and on a timer
 server/src/utils/   helpers every area uses: dates, money, encryption, HTTP errors
-server/test/     node:test tests, no network or keys needed
+server/test/     node:test tests, no network or keys needed, in the same folders as src/
+                 (test/api/, test/domains/, test/db/, test/clients/)
 server/scripts/  demo data, backups, key generation, token recovery
 web/src/         React app: screens/ for each tab, shared code in domain files (see below)
 shared/          TypeScript types the server and the web app both use (types only)
@@ -154,7 +156,7 @@ the raw database reaches its part through `dataFor(db).<area>.<part>` (or
   `MIGRATIONS`. It runs once per database, in a transaction, and `PRAGMA user_version` records it.
   `rebuildTable` changes a table's definition the way SQLite needs. Never edit or reorder a migration
   that has shipped.
-- `server/test/fixtures/schema-snapshot.json` records the schema a database ends up with. A
+- `server/test/db/fixtures/schema-snapshot.json` records the schema a database ends up with. A
   schema change updates it in the same PR; any other change must leave it alone.
 
 ## Before you open a pull request

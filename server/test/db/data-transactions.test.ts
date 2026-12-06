@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, createData } from '../src/db/index.ts';
-import type { SyncedTransaction } from '../src/db/data/transactions.ts';
+import { openDatabase, createData } from '../../src/db/index.ts';
+import type { SyncedTransaction } from '../../src/db/data/transactions.ts';
 
 function setup() {
   const db = openDatabase(':memory:');

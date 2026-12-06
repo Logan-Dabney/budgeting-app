@@ -13,5 +13,5 @@ Read CONTRIBUTING.md before changing code. In particular:
   file with its extension, types both apps use go in `shared/types.ts` (types only, `import type`).
   See "TypeScript" in CONTRIBUTING.md.
 - Schema changes: `SCHEMA` (`server/src/db/schema.ts`), `ADDED_COLUMNS` or a new entry at the end of
-  `MIGRATIONS` (`server/src/db/migrations.ts`), plus `server/test/fixtures/schema-snapshot.json`.
+  `MIGRATIONS` (`server/src/db/migrations.ts`), plus `server/test/db/fixtures/schema-snapshot.json`.
 - Before pushing: `npm test`, `npm run lint` (includes the type check) and `npm run format:check` in `server/` and `web/`.

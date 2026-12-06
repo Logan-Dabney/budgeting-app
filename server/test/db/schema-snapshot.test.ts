@@ -2,7 +2,7 @@
 // against a snapshot recorded before the database code was split into src/db/.
 // A new database and an upgraded old one must both match it, so moving code
 // around can't quietly change what's on disk. When a change to the schema is
-// meant, update test/fixtures/schema-snapshot.json in the same PR.
+// meant, update test/db/fixtures/schema-snapshot.json in the same PR.
 //
 // The "old" database is today's SCHEMA with the added columns taken away, so a
 // column put in SCHEMA instead of ADDED_COLUMNS slips past it: keep new columns
@@ -13,7 +13,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { openDatabase, rebuildTable } from '../src/db/index.ts';
+import { openDatabase, rebuildTable } from '../../src/db/index.ts';
 
 const snapshot = JSON.parse(readFileSync(new URL('./fixtures/schema-snapshot.json', import.meta.url), 'utf8'));
 

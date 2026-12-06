@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, createData } from '../src/db/index.ts';
-import type { SnapshotRow } from '../src/db/data/history.ts';
+import { openDatabase, createData } from '../../src/db/index.ts';
+import type { SnapshotRow } from '../../src/db/data/history.ts';
 
 function setup() {
   const db = openDatabase(':memory:');
