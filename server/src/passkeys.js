@@ -14,6 +14,7 @@ import {
 } from '@simplewebauthn/server';
 import { HttpError } from './errors.js';
 import { readCredentials } from './security.js';
+import { dataFor } from './db/index.ts';
 
 export const SESSION_PREFIX = 's_';
 // Exactly the shape createSession makes: the prefix and 32 random bytes in base64url.
@@ -63,6 +64,7 @@ export function relyingParty(req, configuredOrigin) {
 export function createPasskeys({ db, config, now = () => Date.now() }) {
   // challenge -> { kind: 'register' | 'login', expires }
   const challenges = new Map();
+  const { passkeys, sessions } = dataFor(db).sessions;
 
   function remember(challenge, kind) {
     const t = now();
@@ -81,11 +83,10 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
 
   // Sessions signed in with an earlier passcode end for good, so going back to
   // that passcode later doesn't bring them back.
-  const endOldPasscodeSessions = () =>
-    db.prepare('DELETE FROM sessions WHERE passcode_mark IS NOT NULL AND passcode_mark <> ?').run(passcodeMark(config));
+  const endOldPasscodeSessions = () => sessions.removeOtherPasscodes(passcodeMark(config));
   endOldPasscodeSessions();
 
-  const listKeys = () => db.prepare('SELECT * FROM passkeys ORDER BY created_at').all();
+  const listKeys = () => passkeys.all();
 
   /**
    * A new session token. Face ID sessions pass the key's id. Passcode sessions
@@ -94,15 +95,9 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
   function createSession(passkeyId, { passcode = false, lasting = false } = {}) {
     const token = SESSION_PREFIX + randomBytes(32).toString('base64url');
     const t = now();
-    db.prepare(
-      `INSERT INTO sessions (token_hash, passkey_id, created_at, last_used_at, lasting, passcode_mark)
-      VALUES (?, ?, ?, ?, ?, ?)`,
-    ).run(hashToken(token), passkeyId, t, t, lasting ? 1 : 0, passcode ? passcodeMark(config) : null);
+    sessions.insert(hashToken(token), passkeyId, t, t, lasting ? 1 : 0, passcode ? passcodeMark(config) : null);
     // Tidy up old sessions while we're here.
-    db.prepare(
-      `DELETE FROM sessions WHERE (lasting = 0 AND (last_used_at < ? OR created_at < ?))
-      OR last_used_at < ? OR created_at < ?`,
-    ).run(t - SESSION_IDLE_MS, t - SESSION_MAX_MS, t - LASTING_IDLE_MS, t - LASTING_MAX_MS);
+    sessions.removeExpired(t - SESSION_IDLE_MS, t - SESSION_MAX_MS, t - LASTING_IDLE_MS, t - LASTING_MAX_MS);
     endOldPasscodeSessions();
     const idle = lasting ? LASTING_IDLE_MS : SESSION_IDLE_MS;
     return { token, expiresInSeconds: Math.round(idle / 1000) };
@@ -112,23 +107,22 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
   function checkSession(token) {
     if (!token || !token.startsWith(SESSION_PREFIX)) return false;
     const hash = hashToken(token);
-    const row = db.prepare('SELECT * FROM sessions WHERE token_hash = ?').get(hash);
+    const row = sessions.byHash(hash);
     if (!row) return false;
     const t = now();
     const [idle, max] = row.lasting ? [LASTING_IDLE_MS, LASTING_MAX_MS] : [SESSION_IDLE_MS, SESSION_MAX_MS];
     const expired = t - row.last_used_at > idle || t - row.created_at > max;
     const passcodeChanged = row.passcode_mark != null && row.passcode_mark !== passcodeMark(config);
     if (expired || passcodeChanged) {
-      db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hash);
+      sessions.remove(hash);
       return false;
     }
-    db.prepare('UPDATE sessions SET last_used_at = ? WHERE token_hash = ?').run(t, hash);
+    sessions.touch(t, hash);
     return true;
   }
 
   function endSession(token) {
-    if (token?.startsWith(SESSION_PREFIX))
-      db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+    if (token?.startsWith(SESSION_PREFIX)) sessions.remove(hashToken(token));
   }
 
   // A failed check from the WebAuthn library becomes a plain 400 for the app;
@@ -146,7 +140,7 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
   // Routes anyone may call: they only ever hand out a session for a valid signature.
   function publicRoutes(app) {
     app.get('/api/passkey/status', (req, res) => {
-      res.json({ enabled: db.prepare('SELECT COUNT(*) AS n FROM passkeys').get().n > 0 });
+      res.json({ enabled: passkeys.count() > 0 });
     });
 
     app.post(
@@ -173,7 +167,7 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
       wrap(async (req, res) => {
         const { origin, rpID } = relyingParty(req, config.appOrigin);
         const response = req.body?.response;
-        const key = response?.id && db.prepare('SELECT * FROM passkeys WHERE id = ?').get(String(response.id));
+        const key = response?.id && passkeys.byId(String(response.id));
         if (!key) throw new HttpError(401, "This Face ID key isn't registered. Use your passcode.");
         const { verified, authenticationInfo } = await verifyAuthenticationResponse({
           response,
@@ -188,10 +182,7 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
           },
         });
         if (!verified) throw new HttpError(401, "Face ID didn't check out");
-        db.prepare("UPDATE passkeys SET counter = ?, last_used_at = datetime('now') WHERE id = ?").run(
-          authenticationInfo.newCounter,
-          key.id,
-        );
+        passkeys.markUsed(authenticationInfo.newCounter, key.id);
         res.json(createSession(key.id));
       }),
     );
@@ -235,10 +226,7 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
         if (!verified) throw new HttpError(400, "Face ID couldn't be set up");
         const { credential } = registrationInfo;
         const name = String(req.body?.name || 'This device').slice(0, 60);
-        db.prepare(
-          `INSERT INTO passkeys (id, public_key, counter, transports, name) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO NOTHING`,
-        ).run(
+        passkeys.insert(
           credential.id,
           Buffer.from(credential.publicKey).toString('base64url'),
           credential.counter,
@@ -250,11 +238,11 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
     );
 
     app.get('/api/passkeys', (req, res) => {
-      res.json(db.prepare('SELECT id, name, created_at, last_used_at FROM passkeys ORDER BY created_at').all());
+      res.json(passkeys.list());
     });
 
     app.delete('/api/passkeys/:id', (req, res) => {
-      const { changes } = db.prepare('DELETE FROM passkeys WHERE id = ?').run(req.params.id);
+      const changes = passkeys.remove(req.params.id);
       if (!changes) return res.status(404).json({ error: 'Not found' });
       // Sessions opened with that key end too (sessions.passkey_id cascades).
       res.json({ removed: req.params.id });
