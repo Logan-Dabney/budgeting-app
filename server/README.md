@@ -9,7 +9,7 @@ to the web app. Plaid's secret keys and access tokens stay here, never on the ph
 Most people run the server with Docker: see [docs/install.md](../docs/install.md). For
 development, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-Needs Node.js 22.13 or newer (it uses the built-in `node:sqlite`).
+Needs Node.js 22.18 or newer (it uses the built-in `node:sqlite` and runs TypeScript files directly).
 
 ```sh
 cd server

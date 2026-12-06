@@ -10,7 +10,7 @@ Thanks for helping. Bug reports, ideas and pull requests are all welcome.
 
 ## Run it locally
 
-Needs Node.js 22.13 or later (`node --version`).
+Needs Node.js 22.18 or later (`node --version`), which runs TypeScript files directly.
 
 ```sh
 git clone https://github.com/Logan-Dabney/budgeting-app
@@ -43,6 +43,7 @@ server/src/routes/  one express.Router per area; routes stay thin and call the f
 server/test/     node:test tests, no network or keys needed
 server/scripts/  demo data, backups, key generation, token recovery
 web/src/         React app: screens/ for each tab, shared code in domain files (see below)
+shared/          TypeScript types the server and the web app both use (types only)
 docs/            setup guides and reference
 ```
 
@@ -72,6 +73,20 @@ The server uses Node's built-in SQLite (`node:sqlite`). Schema changes go in
 Errors: throw `badRequest`, `notFound` or `new HttpError(status, message)` from
 `server/src/errors.js`; the message is shown in the app. Anything else becomes a generic 500.
 
+## TypeScript
+
+The code is moving to TypeScript a piece at a time; JavaScript and TypeScript files live side by
+side until then. New files are `.ts` (`.tsx` for React components).
+
+- The server has no build step: Node strips the types and runs the file. So use only syntax that
+  can be erased: no `enum`, no namespaces, no constructor parameter properties. Use a union like
+  `'expense' | 'income'` or an `as const` object instead.
+- Import a file by its real name, extension included: `import { round2 } from './money.ts'`.
+- Import types with `import type`. Types used by both apps go in `shared/types.ts`, and nothing
+  in `shared/` may hold a value, so neither app needs that folder when it runs.
+- `npm run typecheck` (also part of `npm run lint`) checks types with `tsconfig.json`. Types are
+  never checked at run time, so request bodies keep their checks.
+
 ## Changing the database
 
 - A new table or index: add it to `SCHEMA` in `server/src/db.js` with `IF NOT EXISTS`.
@@ -96,7 +111,7 @@ cd web && npm test && npm run lint && npm run format:check && npm run build
   [CHANGELOG.md](CHANGELOG.md).
 - Never commit `.env`, a database, backups or real financial data.
 
-CI runs the server tests on Node 22 and 24, builds the web app, and builds and starts the
+CI runs the server tests on Node 22, 24 and 26, checks types, builds the web app, and builds and starts the
 Docker image on every pull request.
 
 ## Releases

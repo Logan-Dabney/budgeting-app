@@ -1,0 +1,19 @@
+{
+  // Only drives the type checker (npm run typecheck). Node ignores this file and
+  // runs .ts files by stripping their types, so only erasable syntax is allowed.
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "nodenext",
+    "lib": ["esnext"],
+    "types": ["node"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowJs": true,
+    "checkJs": false,
+    "strict": false,
+    "skipLibCheck": true
+  },
+  "include": ["src", "test", "../shared"]
+}
