@@ -2,6 +2,7 @@
 // same merchant that repeat on a regular schedule.
 import { addDays, addMonths, daysBetween } from './dates.js';
 import { round2 } from './money.js';
+import { dataFor } from './db/index.ts';
 
 const CADENCES = [
   { id: 'weekly', label: 'Weekly', min: 6, max: 8, days: 7 },
@@ -176,14 +177,6 @@ export function occurrencesBetween(item, from, to) {
 }
 
 export function loadRecurring(db, today) {
-  const txns = db
-    .prepare(
-      `
-    SELECT t.transaction_id, t.account_id, t.date, t.name, t.merchant_name, t.amount, t.pending,
-      c.name AS category, c.kind AS category_kind
-    FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-    WHERE t.date >= ?`,
-    )
-    .all(addDays(today, -760));
+  const txns = dataFor(db).reports.recurring.transactionsSince(addDays(today, -760));
   return detectRecurring(txns, today);
 }

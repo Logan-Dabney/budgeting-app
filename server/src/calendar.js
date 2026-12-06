@@ -7,6 +7,7 @@ import { cashAccounts, everydaySpendPerDay } from './forecast.js';
 import { getSettings } from './budget.js';
 import { fundDueDates } from './funds.js';
 import { round2 } from './money.js';
+import { dataFor } from './db/index.ts';
 
 // How far ahead the calendar projects balances.
 export const MAX_MONTHS_AHEAD = 3;
@@ -96,9 +97,7 @@ export function billCalendar(db, today, month, { recurring } = {}) {
   for (const b of rec.bills) for (const id of b.transaction_ids) known.set(id, { item: b, type: 'bill' });
   for (const inc of rec.income) for (const id of inc.transaction_ids) known.set(id, { item: inc, type: 'income' });
   if (from <= today) {
-    const rows = db
-      .prepare('SELECT transaction_id, date, amount, pending FROM transactions WHERE date BETWEEN ? AND ?')
-      .all(from, to < today ? to : today);
+    const rows = dataFor(db).reports.calendar.transactionsBetween(from, to < today ? to : today);
     for (const t of rows) {
       const k = known.get(t.transaction_id);
       if (!k) continue;

@@ -24,6 +24,15 @@ import { forecastReads } from './data/reports/forecast.ts';
 import { alertsReads } from './data/reports/alerts.ts';
 import { taxesReads } from './data/reports/taxes.ts';
 import { askReads } from './data/reports/ask.ts';
+import { fundsReads } from './data/reports/funds.ts';
+import { recurringReads } from './data/reports/recurring.ts';
+import { mortgageReads } from './data/reports/mortgage.ts';
+import { homeReads } from './data/reports/home.ts';
+import { calendarReads } from './data/reports/calendar.ts';
+import { debtReads } from './data/reports/debt.ts';
+import { investmentsReads } from './data/reports/investments.ts';
+import { rulesReads } from './data/reports/rules.ts';
+import { activityReads } from './data/reports/activity.ts';
 
 export { transaction } from './connection.ts';
 export { MIGRATIONS, schemaVersion, rebuildTable } from './migrations.ts';
@@ -63,6 +72,15 @@ export function createData(db: DatabaseSync) {
       alerts: alertsReads(db),
       taxes: taxesReads(db),
       ask: askReads(db),
+      funds: fundsReads(db),
+      recurring: recurringReads(db),
+      mortgage: mortgageReads(db),
+      home: homeReads(db),
+      calendar: calendarReads(db),
+      debt: debtReads(db),
+      investments: investmentsReads(db),
+      rules: rulesReads(db),
+      activity: activityReads(db),
     },
     /** Runs fn's writes all together or not at all (see connection.ts). */
     transaction: <T>(fn: () => T): T => transaction(db, fn),
