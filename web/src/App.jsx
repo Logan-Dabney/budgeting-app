@@ -1,14 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  api,
-  getToken,
-  setToken,
-  upgradeStoredPasscode,
-  ApiError,
-  faceIdOnThisDevice,
-  setFaceIdOnThisDevice,
-} from './api.js';
-import { lockNow, LOCK_AFTER_MS } from './faceid.js';
+import { api, getToken, setToken, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from './api/client.ts';
+import { upgradeStoredPasscode } from './api/auth.ts';
+import { lockNow, LOCK_AFTER_MS } from './api/faceid.ts';
 import Login from './screens/Login.jsx';
 import Budget from './screens/Budget.jsx';
 import Insights from './screens/Insights.jsx';
@@ -17,7 +10,7 @@ import MonthEnd from './screens/MonthEnd.jsx';
 import Accounts from './screens/Accounts.jsx';
 import Settings from './screens/Settings.jsx';
 import Report from './screens/Report.jsx';
-import { setServerTimeZone } from './dates.js';
+import { setServerTimeZone } from './utils/dates.ts';
 
 const TABS = [
   { id: 'budget', label: 'Budget', icon: 'M4 19V9m6 10V5m6 14v-7m4 7H2' },

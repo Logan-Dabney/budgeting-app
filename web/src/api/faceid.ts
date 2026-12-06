@@ -1,11 +1,11 @@
 // Face ID unlock in the browser: passkeys (WebAuthn) via @simplewebauthn/browser.
 import { startRegistration, startAuthentication, platformAuthenticatorIsAvailable } from '@simplewebauthn/browser';
-import { api, setToken, setFaceIdOnThisDevice } from './api.js';
+import { api, setToken, setFaceIdOnThisDevice } from './client.ts';
 
 // Leave the app for longer than this and it asks for Face ID again.
 export const LOCK_AFTER_MS = 60 * 1000;
 
-export async function faceIdSupported() {
+export async function faceIdSupported(): Promise<boolean> {
   try {
     return await platformAuthenticatorIsAvailable();
   } catch {
@@ -23,7 +23,7 @@ export const deviceName = () =>
         ? 'Mac'
         : 'This device';
 
-const friendly = (err) => {
+const friendly = (err: { name?: string } | undefined) => {
   // The person cancelled the Face ID sheet, or it timed out.
   if (err?.name === 'NotAllowedError') return Object.assign(new Error('Face ID was cancelled.'), { cancelled: true });
   if (err?.name === 'InvalidStateError') return new Error('Face ID is already set up on this device.');
@@ -31,7 +31,7 @@ const friendly = (err) => {
 };
 
 /** Registers a passkey for this device. You must be signed in, and enter the passcode again. */
-export async function setUpFaceId(passcode) {
+export async function setUpFaceId(passcode: string) {
   const optionsJSON = await api('/passkey/register/options', { method: 'POST', body: { passcode } });
   let response;
   try {

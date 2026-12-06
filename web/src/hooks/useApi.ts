@@ -1,10 +1,15 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import type { DependencyList } from 'react';
 
 // Load data from the API with loading and error state.
 // Only the latest request counts: when deps change (flipping months quickly),
 // a slower, older answer that arrives late is ignored.
-export function useApi(loader, deps) {
-  const [state, setState] = useState({ data: null, error: null, loading: true });
+export function useApi<T>(loader: () => Promise<T>, deps: DependencyList) {
+  const [state, setState] = useState<{ data: T | null; error: Error | null; loading: boolean }>({
+    data: null,
+    error: null,
+    loading: true,
+  });
   const latest = useRef(0);
   useEffect(
     () => () => {

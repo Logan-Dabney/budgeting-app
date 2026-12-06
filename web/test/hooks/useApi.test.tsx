@@ -1,10 +1,10 @@
 import { test, expect } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
-import { useApi } from '../src/hooks.js';
+import { useApi } from '../../src/hooks/useApi.ts';
 
 const deferred = () => {
-  let resolve, reject;
-  const promise = new Promise((res, rej) => {
+  let resolve: (value: string) => void, reject: (reason: unknown) => void;
+  const promise = new Promise<string>((res, rej) => {
     resolve = res;
     reject = rej;
   });

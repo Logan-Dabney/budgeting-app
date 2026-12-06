@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { shiftMonth, monthLabel } from './dates.js';
+import { shiftMonth, monthLabel } from './utils/dates.ts';
 
 export function Header({ title, children }) {
   return (

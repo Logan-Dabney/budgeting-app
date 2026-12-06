@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { api } from '../api.js';
+import { api } from '../api/client.ts';
 import { ErrorNote, Empty } from '../components.jsx';
-import { monthLabel } from '../dates.js';
-import { fmt0 } from '../format.js';
-import { useApi } from '../hooks.js';
+import { monthLabel } from '../utils/dates.ts';
+import { fmt0 } from '../utils/format.ts';
+import { useApi } from '../hooks/useApi.ts';
 
 const short = (month) => {
   const [y, m] = month.split('-').map(Number);

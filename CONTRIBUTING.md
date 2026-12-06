@@ -61,7 +61,7 @@ server/src/utils/   helpers every area uses: dates, money, encryption, HTTP erro
 server/test/     node:test tests, no network or keys needed, in the same folders as src/
                  (test/api/, test/domains/, test/db/, test/clients/)
 server/scripts/  demo data, backups, key generation, token recovery
-web/src/         React app: screens/ for each tab, shared code in domain files (see below)
+web/src/         React app (see "The web app's layout" below)
 shared/          TypeScript types the server and the web app both use (types only)
 docs/            setup guides and reference
 ```
@@ -88,6 +88,21 @@ anything. No file in `server/src` may import a file that imports it back, direct
 others (`import-x/no-cycle`; type-only imports don't count). When a rule gets in the way, move
 the code to the folder it belongs in rather than turning the rule off.
 
+### The web app's layout
+
+```
+web/src/main.jsx, App.jsx, styles.css
+web/src/api/        talking to the server: client.ts (api(), the session token), auth.ts (signing
+                 in), faceid.ts, receipts.ts, push.ts
+web/src/screens/    one file per screen
+web/src/hooks/      React hooks, one per file (useApi.ts)
+web/src/utils/      helpers with no app imports: dates.ts, format.ts (money), storage.ts
+web/src/constants.ts  fixed values and lists
+web/src/            shared UI pieces still in components.jsx and the sheets' files (alerts.jsx,
+                 funds.jsx, goals.jsx, split.jsx), until they move to components/
+web/test/        Vitest tests, in the same folders as src/
+```
+
 ### Where shared code lives
 
 A helper that more than one file uses goes in the utility file for its domain, never in a
@@ -96,13 +111,13 @@ new one, and don't keep a local copy of one that exists:
 
 | Domain | Server | Web app |
 | --- | --- | --- |
-| Dates, months, time zones | `server/src/utils/dates.ts` | `web/src/dates.js` |
-| Money (rounding, formatting) | `server/src/utils/money.ts` | `web/src/format.js` |
-| Fixed values and lists | `server/src/config/constants.ts` | `web/src/constants.js` |
+| Dates, months, time zones | `server/src/utils/dates.ts` | `web/src/utils/dates.ts` |
+| Money (rounding, formatting) | `server/src/utils/money.ts` | `web/src/utils/format.ts` |
+| Fixed values and lists | `server/src/config/constants.ts` | `web/src/constants.ts` |
 | Errors | `server/src/utils/http-errors.ts` | |
-| Talking to the server | | `web/src/api.js` (token and `api()` only) |
-| React hooks | | `web/src/hooks.js` |
-| Browser storage | | `web/src/storage.js` |
+| Talking to the server | | `web/src/api/client.ts` (token and `api()` only); one file per area in `web/src/api/` |
+| React hooks | | `web/src/hooks/`, one file per hook |
+| Browser storage | | `web/src/utils/storage.ts` |
 | Shared UI pieces | | `web/src/components.jsx` |
 
 A helper used by one file only can stay in that file. When a second file needs it, move it.

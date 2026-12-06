@@ -1,11 +1,11 @@
-import { getToken, authHeader, ApiError } from './api.js';
+import { getToken, authHeader, ApiError } from './client.ts';
 
 // Longest side and JPEG quality for stored receipts: still easy to read the
 // small print, and usually 200-500 KB instead of a 3-5 MB camera photo.
 const MAX_SIDE = 1800;
 const QUALITY = 0.72;
 
-async function decode(file) {
+async function decode(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
   // Safari decodes iPhone HEIC photos too, and applies the photo's rotation.
   if ('createImageBitmap' in window) {
     try {
@@ -26,7 +26,7 @@ async function decode(file) {
 }
 
 // Shrink a photo from the camera or library to a JPEG before it's uploaded.
-export async function shrinkPhoto(file) {
+export async function shrinkPhoto(file: Blob): Promise<Blob> {
   let image;
   try {
     image = await decode(file);
@@ -43,13 +43,13 @@ export async function shrinkPhoto(file) {
   ctx.fillStyle = '#fff'; // transparent PNGs become white, not black
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-  image.close?.();
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', QUALITY));
+  (image as ImageBitmap).close?.();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', QUALITY));
   if (!blob) throw new Error("Couldn't shrink that photo. Try another one.");
   return blob;
 }
 
-async function request(path, init = {}) {
+async function request(path: string, init: RequestInit = {}) {
   const res = await fetch(`/api${path}`, {
     ...init,
     headers: { ...(init.headers || {}), ...authHeader() },
@@ -62,7 +62,7 @@ async function request(path, init = {}) {
   return res;
 }
 
-export async function uploadReceipt(transactionId, file) {
+export async function uploadReceipt(transactionId: string, file: Blob) {
   const blob = await shrinkPhoto(file);
   const res = await request(`/transactions/${encodeURIComponent(transactionId)}/receipts`, {
     method: 'POST',
@@ -74,7 +74,7 @@ export async function uploadReceipt(transactionId, file) {
 
 // Photos need the passcode, so they're fetched and shown from memory rather
 // than with a plain <img src>. Remember to URL.revokeObjectURL when done.
-export async function receiptObjectUrl(id) {
+export async function receiptObjectUrl(id: number) {
   const res = await request(`/receipts/${id}`);
   return URL.createObjectURL(await res.blob());
 }

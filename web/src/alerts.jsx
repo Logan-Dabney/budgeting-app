@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from './api.js';
+import { api } from './api/client.ts';
 import { Sheet } from './components.jsx';
 
 const ICON = { budget: '◔', large: '$', price: '↑', lowbalance: '!', digest: '✦', report: '★', test: '•' };
