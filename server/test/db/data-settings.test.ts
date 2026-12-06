@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, createData } from '../src/db/index.ts';
+import { openDatabase, createData } from '../../src/db/index.ts';
 
 test('each settings owner reads and writes only its own keys', () => {
   const db = openDatabase(':memory:');
