@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
-import { createApp } from '../../src/app.js';
+import { createApp } from '../../src/app.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { suggestAllocations, plannedMortgageExtras } from '../../src/domains/budget/budget.ts';
 import { amortize, cleanPlan } from '../../src/domains/planning/payoff.ts';

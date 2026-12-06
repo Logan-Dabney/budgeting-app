@@ -47,7 +47,7 @@ export interface RaiseAlertsStore {
   exists(key: string): boolean;
 }
 
-/** The alert list in the app (routes/alerts.js). */
+/** The alert list in the app (api/alerts.ts). */
 export interface AlertInboxStore {
   /** Newest first. */
   latest(limit: number): AlertRow[];
@@ -55,7 +55,7 @@ export interface AlertInboxStore {
   markAllRead(): void;
 }
 
-/** Phones that get push notifications (routes/alerts.js, domains/alerts/alerts.ts createNotifier). */
+/** Phones that get push notifications (api/alerts.ts, domains/alerts/alerts.ts createNotifier). */
 export interface PushSubscriptionsStore {
   all(): PushSubscriptionRow[];
   /** A phone subscribing again replaces its subscription. */

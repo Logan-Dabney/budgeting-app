@@ -6,7 +6,7 @@
 // token in memory only, so closing the app or leaving it for a while means
 // Face ID again. The passcode still works as a fallback.
 //
-// Plain values in and out: the routes (routes/auth.ts) read the request and
+// Plain values in and out: the routes (api/auth.ts) read the request and
 // pass the Origin header, the signed response or the token.
 import { randomBytes, createHash, createHmac } from 'node:crypto';
 import {

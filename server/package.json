@@ -8,8 +8,8 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "start": "node src/index.js",
-    "dev": "node --watch src/index.js",
+    "start": "node src/index.ts",
+    "dev": "node --watch src/index.ts",
     "test": "node --test \"test/**/*.test.{js,ts}\"",
     "gen-key": "node scripts/gen-key.js",
     "sandbox-link": "node scripts/sandbox-link.js",

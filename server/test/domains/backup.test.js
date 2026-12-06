@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from '../../src/db/index.ts';
-import { createApp } from '../../src/app.js';
+import { createApp } from '../../src/app.ts';
 import { scheduledTick } from '../../src/jobs.js';
 import {
   encryptBackup,

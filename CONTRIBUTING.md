@@ -38,19 +38,21 @@ To try the production build the way Docker runs it: `cd web && npm run build`, t
 ## Project layout
 
 ```
-server/src/      Express app (app.js: mounting), one module per feature
+server/src/index.ts  starts the server and the jobs
+server/src/app.ts    builds the Express app: middleware, then the api/ routes
 server/src/config/  settings from the environment (config.ts), fixed values (constants.ts),
                  the limit parsers (limits.ts) and the version (version.ts)
-server/src/utils/   helpers every area uses: dates, money, encryption, HTTP errors
+server/src/api/     one express.Router per area; routes stay thin and call domains/.
+                 api/auth.ts: sign-in and Face ID routes
+server/src/api/middleware/  what runs around the routes: auth.ts (the Authorization header,
+                 the session check, the passcode lockout), errors.ts (the error handler),
+                 headers.ts (the security headers)
 server/src/domains/ the logic, one folder per area (accounts/, transactions/, budget/, funds/,
                  planning/, insights/, home/, taxes/, alerts/, ask/, auth/, backup/, demo/);
                  plain values in and out, no Express objects
 server/src/clients/ the outside services' libraries, wrapped (plaid.ts, webpush.ts)
-server/src/api/middleware/  what runs around the routes (errors.ts: the error handler,
-                 headers.ts: the security headers)
-server/src/routes/  one express.Router per area; routes stay thin and call the feature modules.
-                 routes/auth.ts: sign-in, Face ID and the session check; the rules behind
-                 them (domains/auth/passkeys.ts, domains/auth/lockout.ts) take plain values
+server/src/db/      all SQL (see "Changing the database")
+server/src/utils/   helpers every area uses: dates, money, encryption, HTTP errors
 server/test/     node:test tests, no network or keys needed
 server/scripts/  demo data, backups, key generation, token recovery
 web/src/         React app: screens/ for each tab, shared code in domain files (see below)

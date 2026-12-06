@@ -1,0 +1,60 @@
+// What runs in front of the signed-in /api routes: reading the Authorization
+// header, the session check, and the passcode lockout as Express sees it. The
+// rules themselves (sessions, the lockout) are in domains/auth/, which take
+// plain values; this file only reads the request and writes the answer.
+import type { Request, Response, NextFunction } from 'express';
+import type { createPasskeys } from '../../domains/auth/passkeys.ts';
+import { isSessionShaped } from '../../domains/auth/passkeys.ts';
+import { createPasscodeLock } from '../../domains/auth/lockout.ts';
+
+/**
+ * What the caller sent in the Authorization header, as { scheme, value }.
+ * The app sends `Session <token>`; scripts may send `Passcode <passcode>`.
+ * `Bearer <either>` is what app versions before 1.1 sent; it still works for now.
+ */
+export function readCredentials(req: { get(name: string): string | undefined }): { scheme: string; value: string } {
+  const header = req.get('authorization') || '';
+  const space = header.indexOf(' ');
+  if (space < 1) return { scheme: '', value: '' };
+  return { scheme: header.slice(0, space).toLowerCase(), value: header.slice(space + 1) };
+}
+
+export type PasscodeLockOptions = Parameters<typeof createPasscodeLock>[1];
+type Answer = Pick<Response, 'set' | 'status'>;
+
+/**
+ * The passcode lockout (domains/auth/lockout.ts) as Express sees it: calls next() when
+ * `candidate` is right; otherwise answers 401 (counted) or 429 (locked).
+ */
+export function createPasscodeGuard(passcode: string, options?: PasscodeLockOptions) {
+  const check = createPasscodeLock(passcode, options);
+  return function passcodeGuard(candidate: string, res: Answer, next: () => void) {
+    const result = check(candidate);
+    if (result.ok) return next();
+    if (result.retryAfter !== undefined) {
+      res.set('Retry-After', String(result.retryAfter));
+      return res.status(429).json({ error: 'Too many wrong passcodes. Try again later.' });
+    }
+    return res.status(401).json({ error: 'Unauthorized' });
+  };
+}
+
+// Every other route needs a session token (`Session <token>`), or for
+// scripts the passcode itself (`Passcode <passcode>`). The label says which
+// it is, so an ended session never counts as a wrong passcode.
+export function createRequireSignIn(
+  passkeys: Pick<ReturnType<typeof createPasskeys>, 'checkSession'>,
+  passcodeGuard: ReturnType<typeof createPasscodeGuard>,
+) {
+  return function requireSignIn(req: Request, res: Response, next: NextFunction) {
+    const { scheme, value } = readCredentials(req);
+    const session = () => (passkeys.checkSession(value) ? next() : res.status(401).json({ error: 'Unauthorized' }));
+    if (scheme === 'session') return session();
+    if (scheme === 'passcode') return passcodeGuard(value, res, next);
+    // `Bearer`: app versions before 1.1, which sent the passcode on every
+    // request. A token shaped exactly like a session is one; anything else is
+    // a passcode, and counts toward the lockout when wrong.
+    if (scheme === 'bearer') return isSessionShaped(value) ? session() : passcodeGuard(value, res, next);
+    res.status(401).json({ error: 'Unauthorized' });
+  };
+}

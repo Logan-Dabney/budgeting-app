@@ -20,6 +20,9 @@ export async function afterSync({ db, config, notifier, now = () => new Date() }
 // Runs every few minutes: daily net worth point, the Sunday digest, and the
 // monthly report on the 1st, and the nightly backup.
 // Also checks home values; each home gets a new estimate about once a month.
+/**
+ * @param {{ db: import('node:sqlite').DatabaseSync, config: object, notifier: object, now?: () => Date, fetchImpl?: typeof fetch }} context
+ */
 export async function scheduledTick({ db, config, notifier, now = () => new Date(), fetchImpl }) {
   const parts = localParts(config.timezone, now());
   if (config.rentcastApiKey) {
