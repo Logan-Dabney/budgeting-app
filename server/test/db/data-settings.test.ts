@@ -32,6 +32,12 @@ test('each settings owner reads and writes only its own keys', () => {
   // The push keys are saved once and never overwritten.
   assert.throws(() => settings.vapid.insertVapidKeys('{}'), /UNIQUE|constraint/);
   assert.equal(settings.vapid.getVapidKeys(), '{"publicKey":"p","privateKey":"secret"}');
+  // The keys existing databases already hold, pinned with plain SQL.
+  const saved = (key: string) => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value;
+  assert.equal(saved('vapid'), '{"publicKey":"p","privateKey":"secret"}');
+  assert.equal(saved('retirementPlan'), '{"retire_age":62}');
+  assert.equal(saved('investShare'), '0.25');
+  assert.equal(saved('tax_entered_2026'), '{"mortgage_interest":10}');
 });
 
 test('the settings store: named values land under the right key, any number of keys read at once', () => {
