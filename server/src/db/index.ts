@@ -34,7 +34,7 @@ import { investmentsReads } from './data/reports/investments.ts';
 import { rulesReads } from './data/reports/rules.ts';
 import { activityReads } from './data/reports/activity.ts';
 
-export { transaction } from './connection.ts';
+export { transaction, snapshot } from './connection.ts';
 export { MIGRATIONS, schemaVersion, rebuildTable } from './migrations.ts';
 
 export function openDatabase(path: string): DatabaseSync {

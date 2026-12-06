@@ -33,3 +33,9 @@ export function transaction<T>(db: DatabaseSync, fn: () => T): T {
     depth.set(db, level);
   }
 }
+
+// Writes a consistent copy of the whole database to a new file (for backups).
+// VACUUM INTO works while the app keeps using the database.
+export function snapshot(db: DatabaseSync, path: string): void {
+  db.prepare('VACUUM INTO ?').run(path);
+}
