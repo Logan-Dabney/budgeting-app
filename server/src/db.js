@@ -313,6 +313,7 @@ export function openDatabase(path) {
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
   migrate(db);
+  runMigrations(db);
   createViews(db);
   seedDefaults(db);
   return db;
@@ -357,6 +358,66 @@ function migrate(db) {
       if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
     }
   }
+}
+
+// Numbered schema changes that adding a column can't do (constraints,
+// indexes, renames, backfills). The database's PRAGMA user_version says how
+// many have run. Each runs in a transaction with foreign keys off, as SQLite
+// needs for rebuilding a table, and the rebuilt tables are checked before it
+// commits. Add new ones at the end; never change or reorder old ones.
+export const MIGRATIONS = [
+  // 1: fund_id points at funds, so deleting a fund clears it everywhere (#56).
+  (db) => {
+    for (const table of ['transactions', 'transaction_splits', 'rules']) {
+      // Anything pointing at a fund that's gone would fail the new constraint.
+      db.exec(`UPDATE ${table} SET fund_id = NULL WHERE fund_id IS NOT NULL AND fund_id NOT IN (SELECT id FROM funds)`);
+      rebuildTable(db, table, (sql) => sql.replace(/\bfund_id INTEGER\b(?! REFERENCES)/,
+        'fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL'));
+    }
+  },
+];
+
+export function schemaVersion(db) {
+  return db.prepare('PRAGMA user_version').get().user_version;
+}
+
+function runMigrations(db) {
+  const start = schemaVersion(db);
+  if (start >= MIGRATIONS.length) return;
+  for (let version = start; version < MIGRATIONS.length; version++) {
+    db.exec('PRAGMA foreign_keys = OFF'); // has no effect inside a transaction
+    try {
+      transaction(db, () => {
+        MIGRATIONS[version](db);
+        const broken = db.prepare('PRAGMA foreign_key_check').all();
+        if (broken.length) {
+          throw new Error(`Database update ${version + 1} would break ${broken.length} links, first in ${broken[0].table}`);
+        }
+        db.exec(`PRAGMA user_version = ${version + 1}`);
+      });
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON');
+    }
+  }
+}
+
+// SQLite's way to change a table's definition: make the new table, copy the
+// rows, swap it in and put its indexes back. Call it from a migration.
+export function rebuildTable(db, table, changeSql) {
+  const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+  const next = changeSql(sql);
+  if (next === sql) return;
+  const indexes = db.prepare("SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = ? AND sql IS NOT NULL")
+    .all(table).map((r) => r.sql);
+  // The view would block the rename; openDatabase makes it again (createViews).
+  db.exec('DROP VIEW IF EXISTS transaction_lines');
+  const temp = `${table}__new`;
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name).join(', ');
+  db.exec(next.replace(/^CREATE TABLE\s+("?)\w+\1/i, `CREATE TABLE ${temp}`));
+  db.exec(`INSERT INTO ${temp} (${cols}) SELECT ${cols} FROM ${table}`);
+  db.exec(`DROP TABLE ${table}`);
+  db.exec(`ALTER TABLE ${temp} RENAME TO ${table}`);
+  for (const create of indexes) db.exec(create);
 }
 
 // Spending as it should be counted by category: one row per transaction, or

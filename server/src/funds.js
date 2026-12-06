@@ -122,9 +122,8 @@ export function deleteFund(db, id) {
   const ids = [fund.id, ...db.prepare('SELECT id FROM funds WHERE parent_id = ?').all(fund.id).map((g) => g.id)];
   transaction(db, () => {
     const list = JSON.stringify(ids);
-    db.prepare('UPDATE transactions SET fund_id = NULL, fund_source = NULL WHERE fund_id IN (SELECT value FROM json_each(?))').run(list);
-    db.prepare('UPDATE transaction_splits SET fund_id = NULL WHERE fund_id IN (SELECT value FROM json_each(?))').run(list);
-    db.prepare('UPDATE rules SET fund_id = NULL WHERE fund_id IN (SELECT value FROM json_each(?))').run(list);
+    db.prepare('UPDATE transactions SET fund_source = NULL WHERE fund_id IN (SELECT value FROM json_each(?))').run(list);
+    // fund_id on transactions, splits and rules is cleared by the foreign key.
     db.prepare('DELETE FROM funds WHERE id IN (SELECT value FROM json_each(?))').run(list);
     assignFunds(db);
   });

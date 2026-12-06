@@ -23,7 +23,10 @@ All notable changes to this project are listed here. The format follows
 - Limits on how many Ask questions can be sent: `ASK_LIMIT_PER_HOUR` (default 20) and `ASK_LIMIT_PER_DAY` (default 100). Over the limit, Ask answers 429 (#51).
 - docs/configuration.md lists exactly what Ask sends to Anthropic (#52).
 
+- Versioned database updates (`MIGRATIONS` in db.js, tracked with `PRAGMA user_version`), for changes adding a column can't make (#55).
+
 ### Changed
+- `fund_id` on transactions, splits and rules is now a foreign key to funds, so deleting a fund clears it everywhere. Existing databases are updated on the first start; back up first if you haven't turned on backups (#56).
 - `/api/health` no longer shows the version or Plaid environment without a login. They moved to `/api/info`, behind the passcode (#62).
 - CI tests the server on Node 26, the version the Docker image runs (#44).
 

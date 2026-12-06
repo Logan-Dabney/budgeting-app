@@ -49,6 +49,15 @@ The server uses Node's built-in SQLite (`node:sqlite`). Schema changes go in
 `server/src/db.js` and must work on an existing database: add columns and tables, don't
 drop or rename them.
 
+## Changing the database
+
+- A new table or index: add it to `SCHEMA` in `server/src/db.js` with `IF NOT EXISTS`.
+- A new column on an existing table: add it to `ADDED_COLUMNS`.
+- Anything else (a constraint, a rename, a backfill, changing a column): add a function to the end of
+  `MIGRATIONS`. It runs once per database, in a transaction, and `PRAGMA user_version` records it.
+  `rebuildTable` changes a table's definition the way SQLite needs. Never edit or reorder a migration
+  that has shipped.
+
 ## Before you open a pull request
 
 ```sh
