@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, getPasscode, setPasscode, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from './api.js';
+import { api, getPasscode, setPasscode, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice, setServerTimeZone } from './api.js';
 import { lockNow, LOCK_AFTER_MS } from './faceid.js';
 import Login from './screens/Login.jsx';
 import Budget from './screens/Budget.jsx';
@@ -42,7 +42,11 @@ export default function App() {
     fetch('/api/health').then((r) => (r.ok ? r.json() : null)).then((h) => setInfo((i) => ({ ...i, ...h }))).catch(() => {});
   }, []);
   useEffect(() => {
-    if (authed) api('/info').then((x) => setInfo((i) => ({ ...i, ...x }))).catch(() => {});
+    if (!authed) return;
+    api('/info').then((x) => {
+      if (x.timezone) setServerTimeZone(x.timezone);
+      setInfo((i) => ({ ...i, ...x }));
+    }).catch(() => {});
   }, [authed]);
   const authedRef = useRef(authed);
   authedRef.current = authed;

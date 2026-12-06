@@ -381,14 +381,23 @@ function createViews(db) {
       FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.transaction_id;`);
 }
 
+// Runs fn's writes all together or not at all. fn must be synchronous. Calls
+// can nest: an inner one becomes a savepoint inside the outer transaction.
+const depth = new WeakMap();
 export function transaction(db, fn) {
-  db.exec('BEGIN');
+  const level = depth.get(db) ?? 0;
+  const name = `sp${level}`;
+  db.exec(level === 0 ? 'BEGIN' : `SAVEPOINT ${name}`);
+  depth.set(db, level + 1);
   try {
     const result = fn();
-    db.exec('COMMIT');
+    if (result && typeof result.then === 'function') throw new Error('transaction() needs a synchronous function');
+    db.exec(level === 0 ? 'COMMIT' : `RELEASE ${name}`);
     return result;
   } catch (err) {
-    db.exec('ROLLBACK');
+    db.exec(level === 0 ? 'ROLLBACK' : `ROLLBACK TO ${name}; RELEASE ${name}`);
     throw err;
+  } finally {
+    depth.set(db, level);
   }
 }

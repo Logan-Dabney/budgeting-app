@@ -26,6 +26,7 @@ import {
 } from './budget.js';
 import { existsSync } from 'node:fs';
 import { localToday, addDays, isDate } from './dates.js';
+import { transaction } from './db.js';
 import { loadRecurring } from './recurring.js';
 import { cashForecast } from './forecast.js';
 import { billCalendar } from './calendar.js';
@@ -127,6 +128,9 @@ export function createApp({
     version: VERSION,
     plaidEnv: config.plaidEnv,
     demo: Boolean(config.demo),
+    // The app uses these for "this month", so it agrees with the server.
+    timezone,
+    today: today(),
   }));
 
   // Demo mode has no Plaid keys, so linking is off.
@@ -434,13 +438,16 @@ export function createApp({
     const cat = db.prepare('SELECT * FROM categories WHERE id = ?').get(Number(req.params.id));
     if (!cat) return res.status(404).json({ error: 'Not found' });
     if (cat.name === 'Uncategorized') return res.status(400).json({ error: 'Uncategorized cannot be deleted' });
-    db.prepare('DELETE FROM categories WHERE id = ?').run(cat.id);
-    // Hand-picked transactions in that category go back to automatic.
-    db.prepare("UPDATE transactions SET category_source = NULL WHERE category_id IS NULL").run();
-    // Parts of split transactions in that category move to Uncategorized.
-    db.prepare(`UPDATE transaction_splits SET category_id = (SELECT id FROM categories WHERE name = 'Uncategorized')
-      WHERE category_id IS NULL`).run();
-    categorizeAll(db);
+    // All or nothing, so a failure part way doesn't leave things half moved.
+    transaction(db, () => {
+      db.prepare('DELETE FROM categories WHERE id = ?').run(cat.id);
+      // Hand-picked transactions in that category go back to automatic.
+      db.prepare("UPDATE transactions SET category_source = NULL WHERE category_id IS NULL").run();
+      // Parts of split transactions in that category move to Uncategorized.
+      db.prepare(`UPDATE transaction_splits SET category_id = (SELECT id FROM categories WHERE name = 'Uncategorized')
+        WHERE category_id IS NULL`).run();
+      categorizeAll(db);
+    });
     res.json({ deleted: cat.id });
   }));
 
@@ -472,8 +479,7 @@ export function createApp({
     const f = ruleFields(req.body, {}, today());
     const problem = checkRule(f);
     if (problem) return res.status(400).json({ error: problem });
-    const id = saveRule(db, f);
-    res.status(201).json(afterRuleSaved(id, req.body));
+    res.status(201).json(transaction(db, () => afterRuleSaved(saveRule(db, f), req.body)));
   }));
 
   app.put('/api/rules/:id', wrap(async (req, res) => {
@@ -482,13 +488,17 @@ export function createApp({
     const f = ruleFields(req.body, rule, today());
     const problem = checkRule(f);
     if (problem) return res.status(400).json({ error: problem });
-    updateRule(db, rule.id, f);
-    res.json(afterRuleSaved(rule.id, req.body));
+    res.json(transaction(db, () => {
+      updateRule(db, rule.id, f);
+      return afterRuleSaved(rule.id, req.body);
+    }));
   }));
 
   app.delete('/api/rules/:id', wrap(async (req, res) => {
-    db.prepare('DELETE FROM rules WHERE id = ?').run(Number(req.params.id));
-    res.json({ recategorized: categorizeAll(db) });
+    res.json(transaction(db, () => {
+      db.prepare('DELETE FROM rules WHERE id = ?').run(Number(req.params.id));
+      return { recategorized: categorizeAll(db) };
+    }));
   }));
 
   // Change one transaction's category. With remember: true, also create a
@@ -502,30 +512,33 @@ export function createApp({
     const { category_id: categoryId, remember, apply_past: applyPast } = req.body || {};
     let rule = null;
     let offer = null;
-    if (categoryId === null) {
-      // Back to automatic.
-      db.prepare('UPDATE transactions SET category_source = NULL WHERE transaction_id = ?').run(txn.transaction_id);
-      categorizeAll(db);
-    } else {
-      if (!db.prepare('SELECT 1 FROM categories WHERE id = ?').get(Number(categoryId))) {
-        return res.status(400).json({ error: 'Unknown category' });
-      }
-      db.prepare("UPDATE transactions SET category_id = ?, category_source = 'user' WHERE transaction_id = ?")
-        .run(Number(categoryId), txn.transaction_id);
-      // One category for the whole thing replaces a split.
-      db.prepare('DELETE FROM transaction_splits WHERE transaction_id = ?').run(txn.transaction_id);
-      const pattern = rulePatternFor(txn);
-      if (remember && pattern) {
-        const id = saveRule(db, ruleFields({ pattern, category_id: categoryId, apply_past: applyPast !== false }, {}, today()));
-        rule = { id, pattern, recategorized: categorizeAll(db) };
-      } else if (pattern) {
-        const others = db.prepare(`SELECT COUNT(*) AS n FROM transactions
-          WHERE transaction_id != ? AND category_source IS NOT 'user' AND (category_id IS NOT ?)
-            AND instr(lower(COALESCE(merchant_name, '') || ' ' || name), lower(?)) > 0`)
-          .get(txn.transaction_id, Number(categoryId), pattern).n;
-        offer = { pattern, category_id: Number(categoryId), others };
-      }
+    if (categoryId !== null && !db.prepare('SELECT 1 FROM categories WHERE id = ?').get(Number(categoryId))) {
+      return res.status(400).json({ error: 'Unknown category' });
     }
+    // The category, splits, rule and re-sort are saved together or not at all.
+    transaction(db, () => {
+      if (categoryId === null) {
+        // Back to automatic.
+        db.prepare('UPDATE transactions SET category_source = NULL WHERE transaction_id = ?').run(txn.transaction_id);
+        categorizeAll(db);
+      } else {
+        db.prepare("UPDATE transactions SET category_id = ?, category_source = 'user' WHERE transaction_id = ?")
+          .run(Number(categoryId), txn.transaction_id);
+        // One category for the whole thing replaces a split.
+        db.prepare('DELETE FROM transaction_splits WHERE transaction_id = ?').run(txn.transaction_id);
+        const pattern = rulePatternFor(txn);
+        if (remember && pattern) {
+          const id = saveRule(db, ruleFields({ pattern, category_id: categoryId, apply_past: applyPast !== false }, {}, today()));
+          rule = { id, pattern, recategorized: categorizeAll(db) };
+        } else if (pattern) {
+          const others = db.prepare(`SELECT COUNT(*) AS n FROM transactions
+            WHERE transaction_id != ? AND category_source IS NOT 'user' AND (category_id IS NOT ?)
+              AND instr(lower(COALESCE(merchant_name, '') || ' ' || name), lower(?)) > 0`)
+            .get(txn.transaction_id, Number(categoryId), pattern).n;
+          offer = { pattern, category_id: Number(categoryId), others };
+        }
+      }
+    });
     res.json({
       ...db.prepare(`
         SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
@@ -549,23 +562,26 @@ export function createApp({
     const txn = db.prepare('SELECT * FROM transactions WHERE transaction_id = ?').get(req.params.id);
     if (!txn) return res.status(404).json({ error: 'Not found' });
     const fundId = req.body?.fund_id === 'auto' ? 'auto' : checkFundId(db, req.body?.fund_id);
-    const out = setTransactionFund(db, txn.transaction_id, fundId);
     let rule = null;
     const pattern = rulePatternFor(txn);
-    if (req.body?.remember && fundId != null && fundId !== 'auto' && pattern) {
-      // Reuse the merchant's plain rule if there is one, so its category and start day stay.
-      const existing = db.prepare(`SELECT * FROM rules WHERE lower(pattern) = lower(?) AND min_amount IS NULL AND max_amount IS NULL`).get(pattern);
-      let id;
-      if (existing) {
-        db.prepare('UPDATE rules SET fund_id = ? WHERE id = ?').run(fundId, existing.id);
-        id = existing.id;
-      } else {
-        id = saveRule(db, ruleFields({ pattern, category_id: txn.category_id, fund_id: fundId, apply_past: req.body.apply_past !== false }, {}, today()));
+    const out = transaction(db, () => {
+      const saved = setTransactionFund(db, txn.transaction_id, fundId);
+      if (req.body?.remember && fundId != null && fundId !== 'auto' && pattern) {
+        // Reuse the merchant's plain rule if there is one, so its category and start day stay.
+        const existing = db.prepare(`SELECT * FROM rules WHERE lower(pattern) = lower(?) AND min_amount IS NULL AND max_amount IS NULL`).get(pattern);
+        let id;
+        if (existing) {
+          db.prepare('UPDATE rules SET fund_id = ? WHERE id = ?').run(fundId, existing.id);
+          id = existing.id;
+        } else {
+          id = saveRule(db, ruleFields({ pattern, category_id: txn.category_id, fund_id: fundId, apply_past: req.body.apply_past !== false }, {}, today()));
+        }
+        const before = db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?').get(fundId).n;
+        categorizeAll(db);
+        rule = { id, pattern, moved: db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?').get(fundId).n - before };
       }
-      const before = db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?').get(fundId).n;
-      categorizeAll(db);
-      rule = { id, pattern, moved: db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?').get(fundId).n - before };
-    }
+      return saved;
+    });
     res.json({ transaction_id: txn.transaction_id, ...out, fund: out.fund_id ? fundLabels(db).get(out.fund_id)?.label : null, rule });
   }));
 

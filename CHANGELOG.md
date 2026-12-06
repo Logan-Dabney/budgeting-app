@@ -13,6 +13,11 @@ All notable changes to this project are listed here. The format follows
 - A bad category `kind` returns 400 instead of a 500, and editing a category only changes its own fields (#39).
 - `/api/digest?date=` checks the date (#40).
 - Investment activity syncs use your `TIMEZONE` for today's date (#43).
+- Deleting a category, changing a transaction's category or fund, and saving or deleting a rule now save all their steps together or not at all (#58, #59). Re-sorting transactions runs in one database transaction, which is much faster on a long history (#46).
+- Syncs of the same connection no longer run twice at once; a second request waits for the running one (#37).
+- Flipping months quickly no longer shows another month's data (#38).
+- Activity says so when a month has more transactions than it can show, instead of silently cutting them off (#41).
+- The app uses the server's `TIMEZONE` to decide which month it is (#42).
 
 ### Changed
 - `/api/health` no longer shows the version or Plaid environment without a login. They moved to `/api/info`, behind the passcode (#62).

@@ -49,9 +49,26 @@ const money0 = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'US
 export const fmt = (n) => money.format(n ?? 0);
 export const fmt0 = (n) => money0.format(n ?? 0);
 
-export function thisMonth() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+// "Today" in the server's time zone (TIMEZONE), so the app and the server
+// agree on which month it is, even with the phone in another zone. The zone
+// comes from /api/info and is kept for next time; until then, the phone's.
+const TZ_KEY = 'budget.timezone';
+export function setServerTimeZone(zone) {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    store.set(TZ_KEY, zone);
+  } catch { /* not a zone this browser knows */ }
+}
+export function localToday(now = new Date()) {
+  const timeZone = store.get(TZ_KEY) || undefined;
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  } catch {
+    return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  }
+}
+export function thisMonth(now) {
+  return localToday(now).slice(0, 7);
 }
 export function shiftMonth(month, delta) {
   const [y, m] = month.split('-').map(Number);

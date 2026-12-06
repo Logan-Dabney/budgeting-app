@@ -1,5 +1,6 @@
 // Turning Plaid's categories into a short list of budget categories, with the
 // user's own rules and fixes taking priority.
+import { transaction } from './db.js';
 import { assignFunds } from './funds.js';
 
 export const DEFAULT_CATEGORIES = [
@@ -81,7 +82,13 @@ export function matchRule(rules, txn) {
 }
 
 // Re-categorize every transaction the user hasn't set by hand.
+// Runs as one transaction (or a savepoint inside the caller's), which keeps
+// it fast on a long history and all-or-nothing.
 export function categorizeAll(db) {
+  return transaction(db, () => categorizeAllNow(db));
+}
+
+function categorizeAllNow(db) {
   const byName = new Map(db.prepare('SELECT id, name FROM categories').all().map((c) => [c.name, c.id]));
   const fallback = byName.get('Uncategorized') ?? null;
   const rules = db.prepare('SELECT * FROM rules ORDER BY id DESC').all();
