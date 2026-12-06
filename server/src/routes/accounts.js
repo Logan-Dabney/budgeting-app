@@ -29,7 +29,7 @@ const LINK_PRODUCTS = {
 const linkKind = (k) => (Object.hasOwn(LINK_PRODUCTS, k) ? k : 'bank');
 
 // Linking and syncing with Plaid, accounts you enter yourself, homes, debts, mortgages and investments.
-export default function accountsRoutes({ db, plaid, config, now, fetchImpl, timezone, today, runAfterSync }) {
+export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone, today, runAfterSync }) {
   const router = express.Router();
 
   // Demo mode has no Plaid keys, so linking is off.

@@ -7,8 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "format": "prettier --write 'src/**/*.{js,jsx,css}' index.html vite.config.js eslint.config.js",
-    "format:check": "prettier --check 'src/**/*.{js,jsx,css}' index.html vite.config.js eslint.config.js"
+    "format": "prettier --write 'src/**/*.{js,jsx,css}' index.html vite.config.js eslint.config.js public/sw.js",
+    "format:check": "prettier --check 'src/**/*.{js,jsx,css}' index.html vite.config.js eslint.config.js public/sw.js",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",

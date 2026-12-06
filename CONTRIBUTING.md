@@ -64,9 +64,11 @@ Errors: throw `badRequest`, `notFound` or `new HttpError(status, message)` from
 ## Before you open a pull request
 
 ```sh
-cd server && npm test      # all tests must pass
-cd web && npm run build    # the app must build
+cd server && npm test && npm run lint && npm run format:check
+cd web && npm run lint && npm run format:check && npm run build
 ```
+
+`npm run format` in either folder fixes formatting (Prettier, settings in `.prettierrc.json`).
 
 - Add or update tests in `server/test/` for server changes.
 - Keep the app working on a phone: check new screens at iPhone size, in light and dark.

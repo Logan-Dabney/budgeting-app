@@ -3,7 +3,7 @@ import { taxSummary, saveTaxSettings, setTaxTag, taxCsv } from '../taxes.js';
 import { badRequest } from '../errors.js';
 
 // The tax helper.
-export default function taxesRoutes({ db, now, today }) {
+export default function taxesRoutes({ db, today }) {
   const router = express.Router();
 
   const taxYear = (req) => {

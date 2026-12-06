@@ -3,7 +3,7 @@ import { isPushEndpoint } from '../security.js';
 import { checkAlerts } from '../alerts.js';
 
 // Alerts and web push.
-export default function alertsRoutes({ db, notifier, pushPublicKey, now, today }) {
+export default function alertsRoutes({ db, notifier, pushPublicKey, today }) {
   const router = express.Router();
 
   router.get('/alerts', (req, res) => {

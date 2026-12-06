@@ -11,12 +11,9 @@ export default function askRoutes({ db, config, ask, now, today }) {
 
   router.post('/ask', async (req, res) => {
     if (!ask) {
-      return res
-        .status(503)
-        .json({
-          error:
-            'Asking questions needs an Anthropic API key. Add ANTHROPIC_API_KEY to the server .env and restart it.',
-        });
+      return res.status(503).json({
+        error: 'Asking questions needs an Anthropic API key. Add ANTHROPIC_API_KEY to the server .env and restart it.',
+      });
     }
     const question = String(req.body?.question ?? '').trim();
     if (!question) return res.status(400).json({ error: 'Type a question first' });

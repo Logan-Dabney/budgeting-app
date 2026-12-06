@@ -85,7 +85,7 @@ test('a repeating fund rolls to its next due date; a fixed monthly amount wins',
 });
 
 test('groups sit inside a fund and add up; spending draws a group down', () => {
-  const { db, cat } = setup();
+  const { db } = setup();
   const car = createFund(db, { name: 'Car', emoji: '🚗' });
   const reg = createFund(db, {
     name: 'Registration',

@@ -8,7 +8,8 @@
 
 ## Checklist
 
-- [ ] `cd server && npm test` passes
-- [ ] `cd web && npm run build` passes
+- [ ] `cd server && npm test && npm run lint` passes
+- [ ] `cd web && npm run lint && npm run build` passes
+- [ ] `npm run format:check` passes in both
 - [ ] Docs and `CHANGELOG.md` (under Unreleased) updated if needed
 - [ ] No real financial data, keys or `.env` in the diff or screenshots
