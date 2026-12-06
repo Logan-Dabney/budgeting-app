@@ -96,8 +96,8 @@ CREATE TABLE IF NOT EXISTS passkeys (
   last_used_at TEXT
 );
 
--- Short-lived sessions handed out after a Face ID unlock. Only a hash of the
--- token is stored. Times are milliseconds since 1970.
+-- Sessions handed out after a Face ID unlock or a passcode sign-in. Only a
+-- hash of the token is stored. Times are milliseconds since 1970.
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
   passkey_id TEXT REFERENCES passkeys(id) ON DELETE CASCADE,
@@ -322,6 +322,10 @@ export function openDatabase(path) {
 // Columns added after the first release. CREATE TABLE IF NOT EXISTS won't add
 // them to an existing database, so add any that are missing.
 const ADDED_COLUMNS = {
+  sessions: {
+    lasting: 'INTEGER NOT NULL DEFAULT 0', // 1: a passcode sign-in the device keeps (longer limits)
+    passcode_mark: 'TEXT', // passcode sessions: which passcode signed in (see passkeys.js)
+  },
   accounts: {
     interest_rate: 'REAL', // APR in percent, for cards and loans (you enter it)
     min_payment: 'REAL', // minimum monthly payment, for cards and loans

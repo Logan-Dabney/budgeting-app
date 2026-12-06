@@ -31,7 +31,7 @@ async function start() {
     fetch(base + path, {
       method,
       body,
-      headers: { ...(type ? { 'Content-Type': type } : {}), ...(auth ? { Authorization: 'Bearer test-pass' } : {}) },
+      headers: { ...(type ? { 'Content-Type': type } : {}), ...(auth ? { Authorization: 'Passcode test-pass' } : {}) },
     });
   return { db, server, req };
 }

@@ -5,7 +5,7 @@
 // out, the server hands back a short-lived session token. The app keeps that
 // token in memory only, so closing the app or leaving it for a while means
 // Face ID again. The passcode still works as a fallback.
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, createHash, createHmac } from 'node:crypto';
 import {
   generateRegistrationOptions,
   verifyRegistrationResponse,
@@ -13,6 +13,7 @@ import {
   verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
 import { HttpError } from './errors.js';
+import { readCredentials } from './security.js';
 
 export const SESSION_PREFIX = 's_';
 // Exactly the shape createSession makes: the prefix and 32 random bytes in base64url.
@@ -22,10 +23,18 @@ const MAX_PENDING_CHALLENGES = 20;
 // A session ends after 30 minutes without a request, or 12 hours at most.
 export const SESSION_IDLE_MS = 30 * 60 * 1000;
 export const SESSION_MAX_MS = 12 * 60 * 60 * 1000;
+// A passcode sign-in that this device remembers: 30 days without use, 180 days at most.
+export const LASTING_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
+export const LASTING_MAX_MS = 180 * 24 * 60 * 60 * 1000;
 // Single-user app: one fixed WebAuthn user handle.
 const USER_ID = new TextEncoder().encode('budget-owner');
 
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
+
+// Stored on passcode sessions, so changing APP_PASSCODE signs them all out. Keyed
+// with the encryption key, so the database alone doesn't help guess the passcode.
+const passcodeMark = (config) =>
+  createHmac('sha256', config.encryptionKey).update(`passcode:${config.appPasscode}`).digest('hex');
 
 /**
  * Where the request came from, as WebAuthn needs it: the page's origin and the
@@ -70,23 +79,33 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
     return Boolean(entry && entry.kind === kind && entry.expires >= now());
   };
 
+  // Sessions signed in with an earlier passcode end for good, so going back to
+  // that passcode later doesn't bring them back.
+  const endOldPasscodeSessions = () =>
+    db.prepare('DELETE FROM sessions WHERE passcode_mark IS NOT NULL AND passcode_mark <> ?').run(passcodeMark(config));
+  endOldPasscodeSessions();
+
   const listKeys = () => db.prepare('SELECT * FROM passkeys ORDER BY created_at').all();
 
-  function createSession(passkeyId) {
+  /**
+   * A new session token. Face ID sessions pass the key's id. Passcode sessions
+   * pass `passcode: true`, and `lasting: true` when the device keeps it.
+   */
+  function createSession(passkeyId, { passcode = false, lasting = false } = {}) {
     const token = SESSION_PREFIX + randomBytes(32).toString('base64url');
     const t = now();
-    db.prepare('INSERT INTO sessions (token_hash, passkey_id, created_at, last_used_at) VALUES (?, ?, ?, ?)').run(
-      hashToken(token),
-      passkeyId,
-      t,
-      t,
-    );
+    db.prepare(
+      `INSERT INTO sessions (token_hash, passkey_id, created_at, last_used_at, lasting, passcode_mark)
+      VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(hashToken(token), passkeyId, t, t, lasting ? 1 : 0, passcode ? passcodeMark(config) : null);
     // Tidy up old sessions while we're here.
-    db.prepare('DELETE FROM sessions WHERE last_used_at < ? OR created_at < ?').run(
-      t - SESSION_IDLE_MS,
-      t - SESSION_MAX_MS,
-    );
-    return { token, expiresInSeconds: Math.round(SESSION_IDLE_MS / 1000) };
+    db.prepare(
+      `DELETE FROM sessions WHERE (lasting = 0 AND (last_used_at < ? OR created_at < ?))
+      OR last_used_at < ? OR created_at < ?`,
+    ).run(t - SESSION_IDLE_MS, t - SESSION_MAX_MS, t - LASTING_IDLE_MS, t - LASTING_MAX_MS);
+    endOldPasscodeSessions();
+    const idle = lasting ? LASTING_IDLE_MS : SESSION_IDLE_MS;
+    return { token, expiresInSeconds: Math.round(idle / 1000) };
   }
 
   /** True when `token` is a live session token; also keeps it alive. */
@@ -96,7 +115,10 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
     const row = db.prepare('SELECT * FROM sessions WHERE token_hash = ?').get(hash);
     if (!row) return false;
     const t = now();
-    if (t - row.last_used_at > SESSION_IDLE_MS || t - row.created_at > SESSION_MAX_MS) {
+    const [idle, max] = row.lasting ? [LASTING_IDLE_MS, LASTING_MAX_MS] : [SESSION_IDLE_MS, SESSION_MAX_MS];
+    const expired = t - row.last_used_at > idle || t - row.created_at > max;
+    const passcodeChanged = row.passcode_mark != null && row.passcode_mark !== passcodeMark(config);
+    if (expired || passcodeChanged) {
       db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hash);
       return false;
     }
@@ -238,13 +260,15 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
       res.json({ removed: req.params.id });
     });
 
-    // "Lock the app": ends this Face ID session right away.
-    app.post('/api/passkey/logout', (req, res) => {
-      const header = req.get('authorization') || '';
-      endSession(header.startsWith('Bearer ') ? header.slice(7) : '');
-      res.json({ locked: true });
-    });
+    // "Lock the app" or "Sign out": ends this session right away. The
+    // /api/passkey/logout path is what app versions before 1.1 call.
+    for (const path of ['/api/logout', '/api/passkey/logout']) {
+      app.post(path, (req, res) => {
+        endSession(readCredentials(req).value);
+        res.json({ locked: true });
+      });
+    }
   }
 
-  return { publicRoutes, privateRoutes, checkSession, endSession };
+  return { publicRoutes, privateRoutes, createSession, checkSession, endSession };
 }

@@ -1,6 +1,6 @@
 // Face ID unlock in the browser: passkeys (WebAuthn) via @simplewebauthn/browser.
 import { startRegistration, startAuthentication, platformAuthenticatorIsAvailable } from '@simplewebauthn/browser';
-import { api, setPasscode, setFaceIdOnThisDevice } from './api.js';
+import { api, setToken, setFaceIdOnThisDevice } from './api.js';
 
 // Leave the app for longer than this and it asks for Face ID again.
 export const LOCK_AFTER_MS = 60 * 1000;
@@ -30,9 +30,9 @@ const friendly = (err) => {
   return err;
 };
 
-/** Registers a passkey for this device. You must be signed in already. */
-export async function setUpFaceId() {
-  const optionsJSON = await api('/passkey/register/options', { method: 'POST' });
+/** Registers a passkey for this device. You must be signed in, and enter the passcode again. */
+export async function setUpFaceId(passcode) {
+  const optionsJSON = await api('/passkey/register/options', { method: 'POST', body: { passcode } });
   let response;
   try {
     response = await startRegistration({ optionsJSON });
@@ -53,15 +53,15 @@ export async function unlockWithFaceId() {
     throw friendly(err);
   }
   const { token } = await api('/passkey/login/verify', { method: 'POST', body: { response } });
-  setPasscode(token);
+  setToken(token);
 }
 
-/** Locks the app: ends the Face ID session on the server and forgets it here. */
+/** Locks the app or signs out: ends the session on the server and forgets it here. */
 export async function lockNow() {
   try {
-    await api('/passkey/logout', { method: 'POST' });
+    await api('/logout', { method: 'POST' });
   } catch {
     /* offline: it runs out on its own */
   }
-  setPasscode('');
+  setToken('');
 }

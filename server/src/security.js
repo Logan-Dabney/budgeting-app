@@ -11,7 +11,19 @@ function sameSecret(a, b) {
 }
 
 /**
- * Express middleware that checks the passcode and slows down guessing.
+ * What the caller sent in the Authorization header, as { scheme, value }.
+ * The app sends `Session <token>`; scripts may send `Passcode <passcode>`.
+ * `Bearer <either>` is what app versions before 1.1 sent; it still works for now.
+ */
+export function readCredentials(req) {
+  const header = req.get('authorization') || '';
+  const space = header.indexOf(' ');
+  if (space < 1) return { scheme: '', value: '' };
+  return { scheme: header.slice(0, space).toLowerCase(), value: header.slice(space + 1) };
+}
+
+/**
+ * Checks a passcode and slows down guessing.
  *
  * After `freeTries` wrong passcodes, every request is refused for a while,
  * even with the right passcode, so guesses can't continue in the background.
@@ -35,15 +47,15 @@ export function createPasscodeGuard(
   let lastFailure = 0;
   let lockedUntil = 0;
 
-  return function passcodeGuard(req, res, next) {
+  // `candidate` is what the caller sent as the passcode. Calls next() when it's
+  // right; otherwise answers 401 (counted) or 429 (locked).
+  return function passcodeGuard(candidate, res, next) {
     const t = now();
     if (t < lockedUntil) {
       res.set('Retry-After', String(Math.ceil((lockedUntil - t) / 1000)));
       return res.status(429).json({ error: 'Too many wrong passcodes. Try again later.' });
     }
-    const header = req.get('authorization') || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-    if (token && sameSecret(token, passcode)) {
+    if (candidate && sameSecret(candidate, passcode)) {
       failures = 0;
       return next();
     }
@@ -53,7 +65,7 @@ export function createPasscodeGuard(
     if (failures >= freeTries) {
       const wait = Math.min(baseLockMs * 2 ** (failures - freeTries), maxLockMs);
       lockedUntil = t + wait;
-      // Never log the token itself.
+      // Never log the passcode that was tried.
       log(`Wrong passcode ${failures} times in a row; refusing all requests for ${Math.round(wait / 1000)}s.`);
     }
     return res.status(401).json({ error: 'Unauthorized' });

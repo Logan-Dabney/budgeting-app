@@ -267,7 +267,7 @@ test('API: funds, contributions, assigning a transaction and remembering it', as
   const call = async (method, path, body) => {
     const res = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-pass' },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Passcode test-pass' },
       body: body ? JSON.stringify(body) : undefined,
     });
     return { status: res.status, body: await res.json() };

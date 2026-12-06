@@ -23,7 +23,7 @@ async function start(t, { db = openDatabase(':memory:') } = {}) {
   return async (method, path, body) => {
     const res = await fetch(base + path, {
       method,
-      headers: { Authorization: `Bearer ${PASS}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { Authorization: `Passcode ${PASS}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
     return { status: res.status, body: await res.json().catch(() => ({})) };
@@ -37,39 +37,9 @@ const baseEnv = {
   APP_PASSCODE: 'a-long-passcode',
 };
 
-test('an s_ passcode unlocks the app, and s_ guesses still count toward the lockout', async (t) => {
-  const passcode = 's_abcdefghijkl';
-  assert.equal(loadConfig({ ...baseEnv, APP_PASSCODE: passcode }).appPasscode, passcode);
-  const app = createApp({
-    db: openDatabase(':memory:'),
-    plaid: {},
-    config: { appPasscode: passcode, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' },
-    guardOptions: { log: () => {} },
-  });
-  const server = await new Promise((resolve) => {
-    const s = app.listen(0, () => resolve(s));
-  });
-  t.after(() => server.close());
-  const get = async (token) =>
-    (
-      await fetch(`http://127.0.0.1:${server.address().port}/api/items`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-    ).status;
-  assert.equal(await get(passcode), 200);
-  // An ended Face ID session gets a 401 that doesn't count, however many times it's sent.
-  const staleSession = 's_' + randomBytes(32).toString('base64url');
-  for (let i = 0; i < 10; i++) assert.equal(await get(staleSession), 401);
-  assert.equal(await get(passcode), 200);
-  // Wrong guesses that merely start with s_ count, so they lock the API, the right passcode included.
-  for (let i = 0; i < 4; i++) assert.equal(await get(`s_wrong-${i}`), 401);
-  assert.equal(await get('s_wrong-last'), 401);
-  assert.equal(await get(passcode), 429);
-});
-
-test('a passcode with the exact shape of a session token is refused at startup', () => {
+test('any passcode is allowed at startup, s_ ones included', () => {
   const sessionShaped = 's_' + randomBytes(32).toString('base64url');
-  assert.throws(() => loadConfig({ ...baseEnv, APP_PASSCODE: sessionShaped }), /exact shape of a Face ID session/);
+  assert.equal(loadConfig({ ...baseEnv, APP_PASSCODE: sessionShaped }).appPasscode, sessionShaped);
 });
 
 test('AUTO_SYNC_HOURS is kept in a safe range', () => {

@@ -91,7 +91,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
   save today, and how saving more or retiring later changes it.
 - **Monthly report**: on the 1st, a notification with what came in, what went out, what you kept and how
   net worth moved, linking to a full report for the month.
-- **Face ID**: unlock with Face ID (a passkey) instead of keeping the passcode on the phone. See
+- **Face ID**: unlock with Face ID (a passkey) instead of staying signed in on the phone. See
   Settings > Face ID.
 - **Backups**: nightly encrypted copies of the database to a folder of your choice. See
   [backups.md](backups.md).

@@ -44,7 +44,7 @@ async function start({ apiKey = 'rc-key', rentcast = fakeRentcast(), today = TOD
   const call = async (method, path, body) => {
     const res = await fetch(base + path, {
       method,
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-pass' },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Passcode test-pass' },
       body: body ? JSON.stringify(body) : undefined,
     });
     return { status: res.status, body: await res.json() };

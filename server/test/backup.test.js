@@ -169,7 +169,7 @@ test('API: status and back up now', async () => {
     const s = app.listen(0, () => resolve(s));
   });
   const base = `http://127.0.0.1:${server.address().port}/api/backup`;
-  const headers = { Authorization: 'Bearer test-pass' };
+  const headers = { Authorization: 'Passcode test-pass' };
   try {
     assert.equal((await fetch(base)).status, 401);
     let s = await (await fetch(base, { headers })).json();

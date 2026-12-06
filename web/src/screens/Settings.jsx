@@ -477,6 +477,7 @@ function FaceIdCard() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(null);
+  const [passcode, setPasscode] = useState('');
 
   useEffect(() => {
     faceIdSupported().then(setSupported);
@@ -487,12 +488,14 @@ function FaceIdCard() {
     setError(null);
     setMessage('');
     try {
-      await setUpFaceId();
+      await setUpFaceId(passcode);
+      setPasscode('');
       setOn(true);
       setMessage("Face ID is on. You'll use it whenever you open the app.");
       await keys.reload();
     } catch (err) {
-      if (!err.cancelled) setError(err);
+      if (err.status === 401) setError(new Error("That passcode didn't work."));
+      else if (!err.cancelled) setError(err);
     } finally {
       setBusy(false);
     }
@@ -526,17 +529,31 @@ function FaceIdCard() {
           <p className="muted small">
             {on
               ? 'The app asks for Face ID when you open it and after a minute away. Your passcode still works if Face ID fails.'
-              : "Unlock the app with Face ID instead of keeping your passcode on this phone. It's asked for each time you open the app."}
+              : "Unlock the app with Face ID instead of staying signed in on this phone. It's asked for each time you open the app. Enter your passcode to turn it on."}
           </p>
           {on ? (
             <button className="secondary" onClick={turnOff}>
               Turn off on this phone
             </button>
           ) : (
-            <button className="primary faceid-button" onClick={turnOn} disabled={busy || supported === null}>
-              <FaceIdGlyph />
-              {busy ? 'One moment…' : 'Turn on Face ID'}
-            </button>
+            <>
+              <label htmlFor="faceid-passcode">Passcode</label>
+              <input
+                id="faceid-passcode"
+                type="password"
+                autoComplete="current-password"
+                value={passcode}
+                onChange={(e) => setPasscode(e.target.value)}
+              />
+              <button
+                className="primary faceid-button"
+                onClick={turnOn}
+                disabled={busy || supported === null || !passcode}
+              >
+                <FaceIdGlyph />
+                {busy ? 'One moment…' : 'Turn on Face ID'}
+              </button>
+            </>
           )}
         </div>
       )}

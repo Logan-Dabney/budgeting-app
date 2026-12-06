@@ -60,7 +60,10 @@ test('demo mode: health says so, linking is off, and Sync leaves demo data alone
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (method, path, auth = true) => {
-    const res = await fetch(base + path, { method, headers: auth ? { Authorization: `Bearer ${DEMO_PASSCODE}` } : {} });
+    const res = await fetch(base + path, {
+      method,
+      headers: auth ? { Authorization: `Passcode ${DEMO_PASSCODE}` } : {},
+    });
     return { status: res.status, body: await res.json() };
   };
 
@@ -93,7 +96,7 @@ test('health says little without a login; the version is behind the passcode', a
   const body = await (await fetch(`${base}/health`)).json();
   assert.deepEqual(body, { ok: true, demo: false });
   assert.equal((await fetch(`${base}/info`)).status, 401);
-  const info = await (await fetch(`${base}/info`, { headers: { Authorization: `Bearer ${passcode}` } })).json();
+  const info = await (await fetch(`${base}/info`, { headers: { Authorization: `Passcode ${passcode}` } })).json();
   assert.deepEqual(
     { ...info, today: undefined },
     { version: VERSION, plaidEnv: 'sandbox', demo: false, timezone: 'America/Denver', today: undefined },
