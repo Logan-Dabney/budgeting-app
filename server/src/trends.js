@@ -2,6 +2,7 @@
 // like "30% more on Dining Out than in October".
 import { monthBounds, shiftMonth } from './dates.js';
 import { round2 } from './money.js';
+import { dataFor } from './db/index.ts';
 
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 const monthName = (month) => {
@@ -11,15 +12,7 @@ const monthName = (month) => {
 
 // Spending per expense category between two dates (inclusive).
 function spendByCategory(db, from, to) {
-  const rows = db
-    .prepare(
-      `
-    SELECT c.id, c.name, COALESCE(SUM(t.amount), 0) AS amount
-    FROM transaction_lines t JOIN categories c ON c.id = t.category_id
-    WHERE c.kind = 'expense' AND t.date BETWEEN ? AND ?
-    GROUP BY c.id`,
-    )
-    .all(from, to);
+  const rows = dataFor(db).reports.trends.spendByCategory(from, to);
   return new Map(rows.map((r) => [r.id, round2(r.amount)]));
 }
 
@@ -43,9 +36,7 @@ export function spendingTrends(db, today, { months = 6 } = {}) {
   const current = today.slice(0, 7);
   const day = Number(today.slice(8, 10));
   const list = Array.from({ length: months }, (_, i) => shiftMonth(current, i - months + 1));
-  const categories = db
-    .prepare("SELECT id, name FROM categories WHERE kind = 'expense' ORDER BY sort_order, name")
-    .all();
+  const categories = dataFor(db).categories.read.expenseNames();
 
   const perMonth = list.map((m) => {
     const { from, to } = monthBounds(m);

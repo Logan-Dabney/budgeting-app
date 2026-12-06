@@ -30,6 +30,20 @@ export interface TransactionRow {
   fund_source: FundSource | null;
 }
 
+/**
+ * A transaction_lines row (the view in schema.ts): a transaction, or one part
+ * of a split one with the part's amount, category and fund.
+ */
+export type TransactionLineRow = Omit<TransactionRow, 'category_source' | 'fund_source'> & {
+  category_source: CategorySource | 'split' | null;
+  /** null unless it's a part of a split transaction. */
+  split_id: number | null;
+  split_note: string | null;
+  split_tax_tag: string | null;
+  /** The whole transaction's amount. */
+  total_amount: number;
+};
+
 /** Lookups by id. */
 export interface TransactionLookups {
   exists(transactionId: string): boolean;
@@ -39,6 +53,8 @@ export interface TransactionLookups {
   /** The row with its category's name, as the app shows it after an edit. */
   withCategory(transactionId: string): (TransactionRow & { category: string | null }) | undefined;
   amountOf(transactionId: string): { amount: number } | undefined;
+  /** The oldest transaction's date, null when there are none. */
+  firstDate(): string | null;
 }
 
 /** What a Plaid sync saves for one transaction: Plaid's own columns only. */
@@ -223,6 +239,7 @@ export function transactionsData(db: DatabaseSync) {
         SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
         WHERE transaction_id = ?`);
   const amountOf = db.prepare('SELECT amount FROM transactions WHERE transaction_id = ?');
+  const firstDate = db.prepare('SELECT MIN(date) AS d FROM transactions');
 
   // Keep our own category and its source when Plaid updates a transaction,
   // so a category the user picked is never overwritten by a sync.
@@ -338,6 +355,7 @@ export function transactionsData(db: DatabaseSync) {
       byId: (id) => row<TransactionRow>(byId.get(id)),
       withCategory: (id) => row<TransactionRow & { category: string | null }>(withCategory.get(id)),
       amountOf: (id) => row<{ amount: number }>(amountOf.get(id)),
+      firstDate: () => firstDate.get().d as string | null,
     },
     sync: {
       upsert(t) {
