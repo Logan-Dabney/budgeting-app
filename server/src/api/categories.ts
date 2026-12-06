@@ -1,13 +1,11 @@
 import express from 'express';
 import {
-  categorizeAll,
-  saveRule,
   rulesWithCounts,
   previewRule,
   ruleSuggestions,
-  ruleFields,
-  updateRule,
-  releaseHandPicked,
+  addRule,
+  changeRule,
+  removeRule,
   listCategories,
   createCategory,
   updateCategory,
@@ -17,7 +15,6 @@ import {
 // Categories and auto-rules.
 export default function categoriesRoutes({ data, today }) {
   const router = express.Router();
-  const { read, rules } = data.categories;
 
   router.get('/categories', (req, res) => res.json(listCategories(data)));
   router.post('/categories', (req, res) => res.status(201).json(createCategory(data, req.body || {})));
@@ -32,51 +29,17 @@ export default function categoriesRoutes({ data, today }) {
 
   router.get('/rules/preview', (req, res) => res.json(previewRule(data, req.query, today())));
 
-  const checkRule = (f) => {
-    if (!f.pattern || !f.category_id) return 'pattern and category_id are required';
-    if (!read.exists(f.category_id)) return 'Unknown category';
-    if (f.min_amount != null && f.max_amount != null && f.min_amount > f.max_amount)
-      return 'The smallest amount is bigger than the largest';
-    if (f.fund_id != null && !data.funds.read.exists(f.fund_id)) return 'Unknown fund';
-    return null;
-  };
-
-  // include_by_hand: also re-sort past transactions you categorized yourself
-  // that this rule catches.
-  const afterRuleSaved = (id, body) => {
-    const rule = rules.byId(id);
-    const released = body?.include_by_hand ? releaseHandPicked(data, rule) : 0;
-    return { id, recategorized: categorizeAll(data), released };
-  };
-
+  // include_by_hand: also re-sort past transactions you categorized yourself that the rule catches.
   router.post('/rules', async (req, res) => {
-    const f = ruleFields(req.body, {}, today());
-    const problem = checkRule(f);
-    if (problem) return res.status(400).json({ error: problem });
-    res.status(201).json(data.transaction(() => afterRuleSaved(saveRule(data, f), req.body)));
+    res.status(201).json(addRule(data, req.body, today()));
   });
 
   router.put('/rules/:id', async (req, res) => {
-    const rule = rules.byId(Number(req.params.id));
-    if (!rule) return res.status(404).json({ error: 'Not found' });
-    const f = ruleFields(req.body, rule, today());
-    const problem = checkRule(f);
-    if (problem) return res.status(400).json({ error: problem });
-    res.json(
-      data.transaction(() => {
-        updateRule(data, rule.id, f);
-        return afterRuleSaved(rule.id, req.body);
-      }),
-    );
+    res.json(changeRule(data, req.params.id, req.body, today()));
   });
 
   router.delete('/rules/:id', async (req, res) => {
-    res.json(
-      data.transaction(() => {
-        rules.remove(Number(req.params.id));
-        return { recategorized: categorizeAll(data) };
-      }),
-    );
+    res.json(removeRule(data, req.params.id));
   });
 
   return router;

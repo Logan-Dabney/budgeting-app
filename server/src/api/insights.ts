@@ -1,26 +1,17 @@
 import express from 'express';
 import { addDays, isDate } from '../utils/dates.ts';
-import { loadRecurring } from '../domains/planning/recurring.ts';
+import { recurringSummary } from '../domains/planning/recurring.ts';
 import { cashForecast } from '../domains/planning/forecast.ts';
 import { billCalendar } from '../domains/planning/calendar.ts';
 import { netWorthHistory } from '../domains/insights/networth.ts';
 import { weeklyDigest } from '../domains/alerts/alerts.ts';
 import { monthlyReport } from '../domains/insights/report.ts';
-import { round2 } from '../utils/money.ts';
 
 // Bills, the cash forecast, bill calendar, net worth, monthly report and weekly digest.
 export default function insightsRoutes({ data, today, monthParam }) {
   const router = express.Router();
 
-  router.get('/recurring', (req, res) => {
-    const { bills, income } = loadRecurring(data, today());
-    const strip = ({ transaction_ids, ...rest }) => rest;
-    res.json({
-      bills: bills.map(strip),
-      income: income.map(strip),
-      monthly_total: round2(bills.reduce((s, b) => s + b.monthly_cost, 0)),
-    });
-  });
+  router.get('/recurring', (req, res) => res.json(recurringSummary(data, today())));
 
   router.get('/forecast', (req, res) => res.json(cashForecast(data, today())));
 

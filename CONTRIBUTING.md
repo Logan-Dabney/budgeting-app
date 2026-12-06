@@ -42,7 +42,8 @@ server/src/index.ts  starts the server and the jobs
 server/src/app.ts    builds the Express app: middleware, then the api/ routes
 server/src/config/  settings from the environment (config.ts), fixed values (constants.ts),
                  the limit parsers (limits.ts) and the version (version.ts)
-server/src/api/     one express.Router per area; routes stay thin and call domains/.
+server/src/api/     one express.Router per area. A route reads and checks the request, calls a domain
+                 function (or a data part for a plain read) and sends the result
                  api/auth.ts: sign-in and Face ID routes
 server/src/api/middleware/  what runs around the routes: auth.ts (the Authorization header,
                  the session check, the passcode lockout), errors.ts (the error handler),
@@ -136,7 +137,7 @@ still writes tokens itself).
 
 A feature that reads across tables (anything reading the `transaction_lines` view among them)
 keeps its queries in `data/reports/<feature>.ts`: read-only, prepared once, returned as one
-small part under `reports` (`dataFor(db).reports.budget.monthCategories(...)`). A query built
+small part under `reports` (`data.reports.budget.monthCategories(...)`). A query built
 from filters on each call (Ask's search, the Activity list) is built inside that part, never in
 the caller. The reports: budget (the month summary), report (the monthly report), trends,
 forecast, alerts (the transaction scans behind alerts and the weekly digest), taxes, ask, funds
@@ -144,10 +145,12 @@ forecast, alerts (the transaction scans behind alerts and the weekly digest), ta
 summary), calendar, debt, investments, rules (rule counts, previews and suggestions) and
 activity (the transaction list). A read of one table used by only one report can stay in
 that report; once a second module needs it, it moves to its area's `read` part. In
-`server/src`, the only SQL left outside `src/db/` is the backup's `VACUUM INTO` in `domains/backup/backup.ts`
-(the offline scripts in `server/scripts/` open the database themselves). `createData(db)` builds every area and the reports. Code that still receives
-the raw database reaches its part through `dataFor(db).<area>.<part>` (or
-`dataFor(db).reports.<feature>`) until it is handed the part directly. Don't add SQL outside
+`server/src`, there is no SQL outside `src/db/` (the offline scripts in `server/scripts/` open the
+database themselves). `createData(db)` builds every area and the reports, plus `transaction()`
+and `snapshot()`; its type is `Data`. Domain functions, routes and jobs take these parts (a
+parameter named `data`), never the database itself. Only the composition root (`app.ts`,
+`index.ts`), the tests and `scripts/demo-data.js` turn a database into its parts, with
+`dataFor(db)`, which makes them once per database so every caller shares them. Don't add SQL outside
 `src/db/`: ESLint refuses `db.prepare()` and `db.exec()` anywhere else in `server/src` (tests and
 `server/scripts/` are allowed). Backups copy the database with `snapshot()` from `connection.ts`.
 

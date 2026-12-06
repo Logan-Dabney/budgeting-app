@@ -367,3 +367,9 @@ export function undoAllocations(data: Data, month) {
     funds.monthEnd.remove(month);
   });
 }
+
+// A category's budget for one month; returns the month with it.
+export function setMonthBudget(data: Data, month, categoryId, amount) {
+  data.categories.monthBudgets.set(month, Number(categoryId), amount);
+  return monthSummary(data, month);
+}

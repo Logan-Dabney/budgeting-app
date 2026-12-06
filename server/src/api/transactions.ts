@@ -1,5 +1,5 @@
 import express from 'express';
-import { categorizeAll, rulePatternFor, saveRule, ruleFields } from '../domains/transactions/categorize.ts';
+import { changeCategory, changeFund } from '../domains/transactions/edit.ts';
 import { listTransactions } from '../domains/transactions/transactions.ts';
 import {
   addReceipt,
@@ -9,60 +9,17 @@ import {
   MAX_RECEIPT_BYTES,
   RECEIPT_TYPES,
 } from '../domains/transactions/receipts.ts';
-import { getSplits, saveSplits, setSplitTaxTag } from '../domains/transactions/splits.ts';
-import { setTransactionFund, fundLabels, checkFundId } from '../domains/funds/funds.ts';
+import { saveSplits, setSplitTaxTag } from '../domains/transactions/splits.ts';
 
 // Transactions: the list, changing a category or fund, splits and receipt photos.
 export default function transactionsRoutes({ data, today }) {
   const router = express.Router();
-  const { read, categorize, funds, splits } = data.transactions;
-  const categories = data.categories;
 
   router.get('/transactions', (req, res) => res.json(listTransactions(data, req.query)));
 
-  // Change one transaction's category. With remember: true, also create a
-  // rule so future transactions from the same merchant land there too
-  // (apply_past: false keeps past ones where they are). Without it, the reply
-  // says how many other transactions from the merchant sit elsewhere, so the
-  // app can offer a rule.
+  // Change one transaction's category, or the fund that paid for it (see domains/transactions/edit.ts).
   router.patch('/transactions/:id', async (req, res) => {
-    const txn = read.byId(req.params.id);
-    if (!txn) return res.status(404).json({ error: 'Not found' });
-    const { category_id: categoryId, remember, apply_past: applyPast } = req.body || {};
-    let rule = null;
-    let offer = null;
-    if (categoryId !== null && !categories.read.exists(Number(categoryId))) {
-      return res.status(400).json({ error: 'Unknown category' });
-    }
-    // The category, splits, rule and re-sort are saved together or not at all.
-    data.transaction(() => {
-      if (categoryId === null) {
-        // Back to automatic.
-        categorize.release(txn.transaction_id);
-        categorizeAll(data);
-      } else {
-        categorize.pick(Number(categoryId), txn.transaction_id);
-        // One category for the whole thing replaces a split.
-        splits.clear(txn.transaction_id);
-        const pattern = rulePatternFor(txn);
-        if (remember && pattern) {
-          const id = saveRule(
-            data,
-            ruleFields({ pattern, category_id: categoryId, apply_past: applyPast !== false }, {}, today()),
-          );
-          rule = { id, pattern, recategorized: categorizeAll(data) };
-        } else if (pattern) {
-          const others = categorize.countOthers(txn.transaction_id, Number(categoryId), pattern);
-          offer = { pattern, category_id: Number(categoryId), others };
-        }
-      }
-    });
-    res.json({
-      ...read.withCategory(txn.transaction_id),
-      splits: getSplits(data, txn.transaction_id),
-      rule,
-      offer,
-    });
+    res.json(changeCategory(data, req.params.id, req.body, today()));
   });
 
   // Split one transaction across categories. splits: [{ category_id, amount,
@@ -71,50 +28,9 @@ export default function transactionsRoutes({ data, today }) {
     const splits = saveSplits(data, req.params.id, req.body?.splits);
     res.json({ transaction_id: req.params.id, splits });
   });
-  // Which sinking fund paid for this. fund_id: a fund or group, null = none,
-  // 'auto' = let auto-rules decide. remember: true also makes the merchant's
-  // rule (or a new one) send future ones to the same fund.
+
   router.put('/transactions/:id/fund', async (req, res) => {
-    const txn = read.byId(req.params.id);
-    if (!txn) return res.status(404).json({ error: 'Not found' });
-    const fundId = req.body?.fund_id === 'auto' ? 'auto' : checkFundId(data, req.body?.fund_id);
-    let rule = null;
-    const pattern = rulePatternFor(txn);
-    const out = data.transaction(() => {
-      const saved = setTransactionFund(data, txn.transaction_id, fundId);
-      if (req.body?.remember && fundId != null && fundId !== 'auto' && pattern) {
-        // Reuse the merchant's plain rule if there is one, so its category and start day stay.
-        const existing = categories.rules.plainFor(pattern);
-        let id;
-        if (existing) {
-          categories.rules.setFund(fundId, existing.id);
-          id = existing.id;
-        } else {
-          id = saveRule(
-            data,
-            ruleFields(
-              { pattern, category_id: txn.category_id, fund_id: fundId, apply_past: req.body.apply_past !== false },
-              {},
-              today(),
-            ),
-          );
-        }
-        const before = funds.countIn(fundId);
-        categorizeAll(data);
-        rule = {
-          id,
-          pattern,
-          moved: funds.countIn(fundId) - before,
-        };
-      }
-      return saved;
-    });
-    res.json({
-      transaction_id: txn.transaction_id,
-      ...out,
-      fund: out.fund_id ? fundLabels(data).get(out.fund_id)?.label : null,
-      rule,
-    });
+    res.json(changeFund(data, req.params.id, req.body, today()));
   });
 
   router.put('/transactions/:id/splits/:splitId/tax', async (req, res) => {
