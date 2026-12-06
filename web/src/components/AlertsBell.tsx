@@ -1,20 +1,42 @@
 import { useEffect, useState } from 'react';
-import { api } from './api/client.ts';
-import { Sheet } from './components.jsx';
+import { api } from '../api/client.ts';
+import { Sheet } from './Sheet.tsx';
 
-const ICON = { budget: '◔', large: '$', price: '↑', lowbalance: '!', digest: '✦', report: '★', test: '•' };
+const ICON: Record<string, string> = {
+  budget: '◔',
+  large: '$',
+  price: '↑',
+  lowbalance: '!',
+  digest: '✦',
+  report: '★',
+  test: '•',
+};
 
-function timeAgo(sqlTime) {
+function timeAgo(sqlTime: string) {
   const t = new Date(sqlTime.replace(' ', 'T') + 'Z');
-  const mins = Math.round((Date.now() - t) / 60000);
+  const mins = Math.round((Date.now() - t.getTime()) / 60000);
   if (mins < 60) return `${Math.max(1, mins)}m ago`;
   if (mins < 60 * 24) return `${Math.round(mins / 60)}h ago`;
   return t.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
+// GET /api/alerts.
+interface AlertList {
+  unread: number;
+  alerts: {
+    id: number;
+    kind: string;
+    title: string;
+    body: string;
+    url: string | null;
+    read: boolean | number;
+    created_at: string;
+  }[];
+}
+
 // Bell in the header with a count of unread alerts; tapping opens the list.
 export function AlertsBell() {
-  const [data, setData] = useState(null);
+  const [data, setData] = useState<AlertList | null>(null);
   const [open, setOpen] = useState(false);
   const load = () =>
     api('/alerts')

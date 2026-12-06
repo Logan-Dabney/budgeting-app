@@ -1,0 +1,76 @@
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+
+// A card whose body folds away. Tap the title to open or close it; the choice
+// is remembered on this phone. `action` (like an Add button) stays tappable in
+// the header, and `summary` shows next to the title, handy when it's closed.
+export function Section({
+  id,
+  title,
+  summary,
+  action,
+  defaultOpen = true,
+  className = '',
+  children,
+}: {
+  id: string;
+  title: ReactNode;
+  summary?: ReactNode;
+  action?: ReactNode;
+  defaultOpen?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const key = `budget.open.${id}`;
+  const [open, setOpen] = useState(() => {
+    try {
+      const saved = localStorage.getItem(key);
+      return saved == null ? defaultOpen : saved === '1';
+    } catch {
+      return defaultOpen;
+    }
+  });
+  const toggle = () => {
+    setOpen((o) => {
+      try {
+        localStorage.setItem(key, o ? '0' : '1');
+      } catch {
+        /* ignore */
+      }
+      return !o;
+    });
+  };
+  const bodyId = `section-${id}`;
+  return (
+    <section className={`card fold${open ? ' open' : ''}${className ? ` ${className}` : ''}`}>
+      <div className="fold-head">
+        <h2 className="fold-h">
+          <button type="button" className="fold-toggle" onClick={toggle} aria-expanded={open} aria-controls={bodyId}>
+            <span className="fold-title">{title}</span>
+            {summary != null && summary !== '' && <span className="fold-summary">{summary}</span>}
+            <svg
+              className="fold-chevron"
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+        </h2>
+        {action}
+      </div>
+      {open && (
+        <div id={bodyId} className="fold-body">
+          {children}
+        </div>
+      )}
+    </section>
+  );
+}

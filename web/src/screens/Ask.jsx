@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.ts';
-import { ErrorNote } from '../components.jsx';
+import { ErrorNote } from '../components/ErrorNote.tsx';
 import { useApi } from '../hooks/useApi.ts';
 
 const EXAMPLES = [

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client.ts';
-import { ErrorNote, LineChart, Sheet } from '../components.jsx';
+import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LineChart } from '../components/LineChart.tsx';
+import { Sheet } from '../components/Sheet.tsx';
 import { fmt, fmt0, signedMoney } from '../utils/format.ts';
 import { shortDate } from '../utils/dates.ts';
 import { useApi } from '../hooks/useApi.ts';

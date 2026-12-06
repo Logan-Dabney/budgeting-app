@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { api, authHeader } from '../api/client.ts';
-import { ErrorNote, Sheet, Bar } from '../components.jsx';
+import { ErrorNote } from '../components/ErrorNote.tsx';
+import { Sheet } from '../components/Sheet.tsx';
+import { Bar } from '../components/Bar.tsx';
 import { TAX_TAG_OPTIONS } from '../constants.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { shortDate } from '../utils/dates.ts';

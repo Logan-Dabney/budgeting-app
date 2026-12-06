@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { api } from '../api/client.ts';
-import { Header, MonthPicker, ErrorNote, Empty, Bar, CategoryIcon } from '../components.jsx';
+import { Header } from '../components/Header.tsx';
+import { MonthPicker } from '../components/MonthPicker.tsx';
+import { ErrorNote } from '../components/ErrorNote.tsx';
+import { Empty } from '../components/Empty.tsx';
+import { Bar } from '../components/Bar.tsx';
+import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { thisMonth, shiftMonth, monthLabel, shortDate } from '../utils/dates.ts';
 import { fmt, fmt0, signedMoney } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';

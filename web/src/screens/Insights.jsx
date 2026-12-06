@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.ts';
-import { Header, ErrorNote, Bar, LineChart } from '../components.jsx';
-import { AlertsBell } from '../alerts.jsx';
-import { GoalSheet } from '../goals.jsx';
+import { Header } from '../components/Header.tsx';
+import { ErrorNote } from '../components/ErrorNote.tsx';
+import { Bar } from '../components/Bar.tsx';
+import { LineChart } from '../components/LineChart.tsx';
+import { AlertsBell } from '../components/AlertsBell.tsx';
+import { GoalSheet } from '../components/GoalSheet.tsx';
 import Trends from './Trends.jsx';
 import Debt from './Debt.jsx';
 import Ask from './Ask.jsx';

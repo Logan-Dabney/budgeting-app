@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react';
-import { api } from './api/client.ts';
-import { Sheet, ErrorNote, Bar, Section } from './components.jsx';
-import { dayLabel, shortDateWithYear } from './utils/dates.ts';
-import { fmt, fmt0 } from './utils/format.ts';
-import { useApi } from './hooks/useApi.ts';
+import type { FormEvent } from 'react';
+import type { Fund, FundPlan } from '../../../shared/types.ts';
+import { api } from '../api/client.ts';
+import { Sheet } from './Sheet.tsx';
+import { ErrorNote } from './ErrorNote.tsx';
+import { Bar } from './Bar.tsx';
+import { Section } from './Section.tsx';
+import { dayLabel, shortDateWithYear } from '../utils/dates.ts';
+import { fmt, fmt0 } from '../utils/format.ts';
+import { useApi } from '../hooks/useApi.ts';
 
 // Sinking funds: a little set aside each month for a cost you know is coming.
 // Spending you assign to a fund draws it down instead of the month's budget.
@@ -18,64 +23,8 @@ const REPEATS = [
 ];
 const EMOJIS = ['🪣', '🚗', '🛡️', '🎄', '🎁', '🏠', '🩺', '✈️', '🐶', '🎓', '💻', '🧾'];
 
-/** Every fund and group with its full label, for pickers. */
-export function fundOptions(plan) {
-  const out = [];
-  for (const f of plan?.funds ?? []) {
-    out.push({
-      id: f.id,
-      label: `${f.emoji || '🪣'} ${f.name}`,
-      groups: f.groups.map((g) => ({ id: g.id, label: `${f.name} › ${g.name}` })),
-    });
-  }
-  return out;
-}
-
-/** A fund picker. value: a fund id or ''. */
-export function FundSelect({
-  plan,
-  value,
-  onChange,
-  id,
-  label = 'Paid from a sinking fund',
-  noneLabel = 'No fund',
-  className,
-  extra,
-}) {
-  const options = fundOptions(plan);
-  if (!options.length) return null;
-  return (
-    <select
-      id={id}
-      className={className}
-      value={value ?? ''}
-      onChange={(e) => onChange(e.target.value)}
-      aria-label={label}
-    >
-      <option value="">{noneLabel}</option>
-      {extra}
-      {options.map((f) =>
-        f.groups.length ? (
-          <optgroup key={f.id} label={f.label}>
-            <option value={f.id}>{f.label} (any)</option>
-            {f.groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.label}
-              </option>
-            ))}
-          </optgroup>
-        ) : (
-          <option key={f.id} value={f.id}>
-            {f.label}
-          </option>
-        ),
-      )}
-    </select>
-  );
-}
-
 /** "$50/mo · due Mar 1" and friends, for one fund or group. */
-function fundLine(f) {
+function fundLine(f: Fund) {
   if (f.short > 0) return `Short ${fmt0(f.short)}${f.monthly ? ` · ${fmt0(f.monthly)}/mo to catch up` : ''}`;
   const parts = [];
   if (f.funded && !f.monthly) parts.push('Ready ✓');
@@ -89,11 +38,11 @@ function fundLine(f) {
 
 // The card on the Budget screen: every fund, its groups, and this month's set-aside.
 export function FundsCard() {
-  const funds = useApi(() => api('/funds'), []);
-  const [open, setOpen] = useState(null); // { id } or { new: true, parent_id? }
+  const funds = useApi<FundPlan>(() => api('/funds'), []);
+  const [open, setOpen] = useState<{ id?: number; new?: boolean; parent_id?: number } | null>(null);
   const plan = funds.data;
   const t = plan?.totals;
-  const find = (id) => plan?.funds.flatMap((f) => [f, ...f.groups]).find((x) => x.id === id);
+  const find = (id: number) => plan?.funds.flatMap((f) => [f, ...f.groups]).find((x) => x.id === id);
 
   return (
     <>
@@ -193,7 +142,7 @@ export function FundsCard() {
           fund={{ parent_id: open.parent_id ?? null }}
           parent={open.parent_id ? find(open.parent_id) : null}
           onClose={() => setOpen(null)}
-          onSaved={async (res) => {
+          onSaved={async (res: { id?: number } | undefined) => {
             await funds.reload();
             setOpen(res?.id ? { id: res.id } : null);
           }}
@@ -213,10 +162,24 @@ export function FundsCard() {
   );
 }
 
-function FundDetail({ fund, parent, onClose, onChanged, onAddGroup, onOpen }) {
-  const [mode, setMode] = useState('view'); // 'view' | 'edit' | 'in' | 'out'
+function FundDetail({
+  fund,
+  parent,
+  onClose,
+  onChanged,
+  onAddGroup,
+  onOpen,
+}: {
+  fund: Fund;
+  parent: Fund | undefined;
+  onClose: () => void;
+  onChanged: () => Promise<unknown>;
+  onAddGroup: () => void;
+  onOpen: (id: number) => void;
+}) {
+  const [mode, setMode] = useState<'view' | 'edit' | 'in' | 'out'>('view'); // 'view' | 'edit' | 'in' | 'out'
   const activity = useApi(() => api(`/funds/${fund.id}/activity`), [fund.id, fund.balance, fund.total?.balance]);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
   const title = parent ? `${parent.name} › ${fund.name}` : `${fund.emoji || '🪣'} ${fund.name}`;
   const isTop = !fund.parent_id;
   const balance = isTop ? fund.total.balance : fund.balance;
@@ -254,7 +217,7 @@ function FundDetail({ fund, parent, onClose, onChanged, onAddGroup, onOpen }) {
     );
   }
 
-  const removeContribution = async (id) => {
+  const removeContribution = async (id: number) => {
     setError(null);
     try {
       await api(`/fund-contributions/${id}`, { method: 'DELETE' });
@@ -407,11 +370,23 @@ function FundDetail({ fund, parent, onClose, onChanged, onAddGroup, onOpen }) {
   );
 }
 
-function MoneySheet({ fund, title, out, onClose, onSaved }) {
+function MoneySheet({
+  fund,
+  title,
+  out,
+  onClose,
+  onSaved,
+}: {
+  fund: Fund;
+  title: string;
+  out: boolean;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
-  const [error, setError] = useState(null);
-  const save = async (e) => {
+  const [error, setError] = useState<Error | null>(null);
+  const save = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     try {
@@ -464,7 +439,19 @@ function MoneySheet({ fund, title, out, onClose, onSaved }) {
   );
 }
 
-function FundEditor({ fund, parent, onClose, onSaved, onDeleted }) {
+function FundEditor({
+  fund,
+  parent,
+  onClose,
+  onSaved,
+  onDeleted,
+}: {
+  fund: Partial<Fund>;
+  parent: Fund | null | undefined;
+  onClose: () => void;
+  onSaved: (res?: { id?: number }) => Promise<void>;
+  onDeleted?: () => Promise<void>;
+}) {
   const isGroup = Boolean(fund.parent_id);
   const hasGroups = fund.groups?.length > 0;
   const [name, setName] = useState(fund.name || '');
@@ -476,8 +463,8 @@ function FundEditor({ fund, parent, onClose, onSaved, onDeleted }) {
   const [monthly, setMonthly] = useState(fund.monthly_amount != null ? String(fund.monthly_amount) : '');
   const [start, setStart] = useState(fund.starting_balance ? String(fund.starting_balance) : '');
   const [confirm, setConfirm] = useState(false);
-  const [error, setError] = useState(null);
-  const [preview, setPreview] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
+  const [preview, setPreview] = useState<{ months: number; monthly: number } | null>(null);
 
   // Show the monthly amount as you type.
   useEffect(() => {
@@ -496,7 +483,7 @@ function FundEditor({ fund, parent, onClose, onSaved, onDeleted }) {
     });
   }, [fixed, target, due, start, fund.contributed, fund.spent]);
 
-  const save = async (e) => {
+  const save = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     const body = {

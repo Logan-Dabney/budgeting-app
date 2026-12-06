@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { api } from '../api/client.ts';
-import { ErrorNote, MonthPicker, CategoryIcon } from '../components.jsx';
+import { ErrorNote } from '../components/ErrorNote.tsx';
+import { MonthPicker } from '../components/MonthPicker.tsx';
+import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { thisMonth, shiftMonth, dayLabel, shortDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
