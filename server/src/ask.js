@@ -10,6 +10,7 @@ import { spendingTrends } from './trends.js';
 import { debtPlan } from './debt.js';
 import { monthBounds } from './dates.js';
 import { round2 } from './money.js';
+import { dataFor } from './db/index.ts';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 const MAX_TOOL_ROUNDS = 8;
@@ -118,81 +119,32 @@ const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const validDate = (d) => (str(d) && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
 
 function searchTransactions(db, input) {
-  const where = [];
-  const params = [];
-  if (validDate(input.from)) {
-    where.push('t.date >= ?');
-    params.push(input.from);
-  }
-  if (validDate(input.to)) {
-    where.push('t.date <= ?');
-    params.push(input.to);
-  }
-  if (str(input.text)) {
-    where.push("(t.name LIKE ? OR COALESCE(t.merchant_name, '') LIKE ?)");
-    params.push(`%${input.text.trim()}%`, `%${input.text.trim()}%`);
-  }
-  if (str(input.category)) {
-    where.push('c.name = ? COLLATE NOCASE');
-    params.push(input.category.trim());
-  }
-  if (Number.isFinite(input.min_amount)) {
-    where.push('t.amount >= ?');
-    params.push(input.min_amount);
-  }
-  if (Number.isFinite(input.max_amount)) {
-    where.push('t.amount <= ?');
-    params.push(input.max_amount);
-  }
-  const base = `FROM transaction_lines t JOIN accounts a USING (account_id) LEFT JOIN categories c ON c.id = t.category_id
-    ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`;
-  const agg = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(t.amount), 0) AS total ${base}`).get(...params);
+  const filter = {
+    from: validDate(input.from),
+    to: validDate(input.to),
+    text: str(input.text),
+    category: str(input.category),
+    minAmount: Number.isFinite(input.min_amount) ? input.min_amount : null,
+    maxAmount: Number.isFinite(input.max_amount) ? input.max_amount : null,
+  };
   const limit = Math.min(Math.max(1, Number(input.limit) || 25), MAX_ROWS);
-  const rows = db
-    .prepare(
-      `SELECT t.date, COALESCE(t.merchant_name, t.name) AS merchant, t.name AS description, t.amount,
-      c.name AS category, a.name AS account, t.pending,
-      CASE WHEN t.split_id IS NULL THEN NULL ELSE t.total_amount END AS part_of_split_totaling
-    ${base} ORDER BY t.date DESC, t.transaction_id LIMIT ?`,
-    )
-    .all(...params, limit);
-  return { match_count: agg.n, sum_of_matches: round2(agg.total), returned: rows.length, transactions: rows };
+  const { n, total, rows } = dataFor(db).reports.ask.search(filter, limit);
+  return { match_count: n, sum_of_matches: round2(total), returned: rows.length, transactions: rows };
 }
 
 function spendingBreakdown(db, input) {
   const from = validDate(input.from);
   const to = validDate(input.to);
   if (!from || !to) return { error: 'from and to must be YYYY-MM-DD dates' };
-  const key = { category: 'c.name', merchant: 'COALESCE(t.merchant_name, t.name)', month: 'substr(t.date, 1, 7)' }[
-    input.group_by
-  ];
-  if (!key) return { error: 'group_by must be category, merchant or month' };
-  const params = [from, to];
-  let extra = '';
-  if (str(input.category)) {
-    extra = ' AND c.name = ? COLLATE NOCASE';
-    params.push(input.category.trim());
-  }
-  const rows = db
-    .prepare(
-      `SELECT ${key} AS name, ROUND(SUM(t.amount), 2) AS spent, COUNT(DISTINCT t.transaction_id) AS transactions
-    FROM transaction_lines t JOIN categories c ON c.id = t.category_id
-    WHERE c.kind = 'expense' AND t.date BETWEEN ? AND ?${extra}
-    GROUP BY 1 ORDER BY ${input.group_by === 'month' ? '1' : 'spent DESC'} LIMIT 100`,
-    )
-    .all(...params);
+  const rows = dataFor(db).reports.ask.breakdown(input.group_by, from, to, str(input.category));
+  if (!rows) return { error: 'group_by must be category, merchant or month' };
   return { from, to, total: round2(rows.reduce((s, r) => s + r.spent, 0)), groups: rows };
 }
 
 function overview(db, today) {
-  const accounts = db
-    .prepare(
-      `SELECT a.name, a.type, a.subtype, a.balance_current AS balance, a.interest_rate,
-      i.institution_name AS institution, i.kind = 'manual' AS entered_by_hand
-    FROM accounts a JOIN items i USING (item_id) ORDER BY i.institution_name, a.name`,
-    )
-    .all();
-  const goals = db.prepare('SELECT name, target_amount, saved_amount, target_date, is_emergency_fund FROM goals').all();
+  const reads = dataFor(db).reports.ask;
+  const accounts = reads.accounts();
+  const goals = reads.goals();
   const month = monthSummary(db, today.slice(0, 7));
   return { today, accounts, net_worth: currentNetWorth(db), goals, this_month: month };
 }

@@ -99,6 +99,7 @@ side until then. New files are `.ts` (`.tsx` for React components).
 | `index.ts` | `openDatabase()`: import the database from here |
 | `rows.ts` | `row()` and `rows()`, which name the shape a query returns |
 | `data/<area>.ts` | All SQL for one area (settings, transactions, categories, funds, goals, accounts, home, sessions, alerts, history), returned as narrow parts |
+| `data/reports/<feature>.ts` | Read-only queries for one feature that reads across tables (budget, report, trends, forecast, alerts, taxes, ask) |
 
 SQL for an area lives in its `data/` file, which prepares its statements once and returns small
 named parts, one per kind of caller (for settings: `budget`, `vapid`, `backupStatus`,
@@ -114,11 +115,18 @@ mortgage details and payoff plans: `read`, `link`, `sync`, `investments`, `manua
 `passkeys`, `sessions`; for alerts, which also covers push subscriptions: `raise`, `inbox`,
 `push`, `demo`; for history, the daily net worth snapshots: `netWorth`, `demo`). Every write
 (insert, update, delete) in `server/src` now goes through these areas (`scripts/restore-tokens.js`
-still writes tokens itself). Reads that scan transactions for
-reports, rules and forecasts, and the reads report modules such as the budget summary, fund
-spending, trends, Ask, investments, taxes, the monthly report, the debt planner, the forecast
-and the home summary make of these tables, haven't moved yet. `createData(db)` builds every
-area. Code that still receives the raw database reaches its part through
+still writes tokens itself).
+
+A feature that reads across tables (anything reading the `transaction_lines` view among them)
+keeps its queries in `data/reports/<feature>.ts`: read-only, prepared once, returned as one
+small part under `reports` (`dataFor(db).reports.budget.monthCategories(...)`). A query built
+from filters on each call (Ask's search) is built inside that part, never in the caller. So
+far: budget (the month summary), report (the monthly report), trends, forecast, alerts (the
+transaction scans behind alerts and the weekly digest), taxes and ask. A read of one table that
+belongs to an area goes in that area's `read` part instead. Reads still outside `src/db/`: fund
+spending, recurring bills, mortgage payments, the home summary, the bill calendar, the debt
+list, investments, the rule counts and previews, and the Activity list. `createData(db)` builds
+every area and the reports. Code that still receives the raw database reaches its part through
 `dataFor(db).<area>.<part>` until it is handed the part directly. Don't add SQL outside
 `src/db/` to an area that has moved.
 

@@ -17,6 +17,13 @@ import { homeData } from './data/home.ts';
 import { sessionsData } from './data/sessions.ts';
 import { alertsData } from './data/alerts.ts';
 import { historyData } from './data/history.ts';
+import { budgetReads } from './data/reports/budget.ts';
+import { monthlyReportReads } from './data/reports/report.ts';
+import { trendsReads } from './data/reports/trends.ts';
+import { forecastReads } from './data/reports/forecast.ts';
+import { alertsReads } from './data/reports/alerts.ts';
+import { taxesReads } from './data/reports/taxes.ts';
+import { askReads } from './data/reports/ask.ts';
 
 export { transaction } from './connection.ts';
 export { MIGRATIONS, schemaVersion, rebuildTable } from './migrations.ts';
@@ -46,6 +53,17 @@ export function createData(db: DatabaseSync) {
     sessions: sessionsData(db),
     alerts: alertsData(db),
     history: historyData(db),
+    // Read-only queries for features that read across tables (one file each
+    // in data/reports/).
+    reports: {
+      budget: budgetReads(db),
+      report: monthlyReportReads(db),
+      trends: trendsReads(db),
+      forecast: forecastReads(db),
+      alerts: alertsReads(db),
+      taxes: taxesReads(db),
+      ask: askReads(db),
+    },
     /** Runs fn's writes all together or not at all (see connection.ts). */
     transaction: <T>(fn: () => T): T => transaction(db, fn),
   };

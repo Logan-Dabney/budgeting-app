@@ -11,7 +11,6 @@ import { round2 } from './money.js';
 import { dataFor } from './db/index.ts';
 
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
-const DIVIDENDS = "('dividend', 'qualified dividend', 'non-qualified dividend', 'interest')";
 
 export const monthName = (month) => {
   const [y, m] = month.split('-').map(Number);
@@ -22,10 +21,9 @@ export const monthName = (month) => {
 // start is the last snapshot before the 1st (or the first one in the month,
 // for the first month of history); the end is the last one in the month.
 function netWorthChange(db, from, to) {
-  const before =
-    db.prepare('SELECT * FROM net_worth_snapshots WHERE date < ? ORDER BY date DESC LIMIT 1').get(from) ??
-    db.prepare('SELECT * FROM net_worth_snapshots WHERE date BETWEEN ? AND ? ORDER BY date LIMIT 1').get(from, to);
-  const after = db.prepare('SELECT * FROM net_worth_snapshots WHERE date <= ? ORDER BY date DESC LIMIT 1').get(to);
+  const reads = dataFor(db).reports.report;
+  const before = reads.snapshotBefore(from) ?? reads.firstSnapshotBetween(from, to);
+  const after = reads.snapshotOnOrBefore(to);
   if (!before || !after || after.date <= before.date) return null;
   const pick = (s) => ({
     date: s.date,
@@ -51,16 +49,11 @@ function netWorthChange(db, from, to) {
 }
 
 function investmentMonth(db, from, to, nw) {
-  const sum = (sql) => round2(db.prepare(sql).get(from, to).n ?? 0);
-  // Plaid: money into the account is negative.
-  const dividends = sum(
-    `SELECT -SUM(amount) AS n FROM investment_transactions WHERE subtype IN ${DIVIDENDS} AND date BETWEEN ? AND ?`,
-  );
-  const deposits = sum(`SELECT -SUM(amount) AS n FROM investment_transactions
-    WHERE type = 'cash' AND subtype IN ('deposit', 'contribution') AND date BETWEEN ? AND ?`);
-  const withdrawals = sum(`SELECT SUM(amount) AS n FROM investment_transactions
-    WHERE type = 'cash' AND subtype IN ('withdrawal', 'distribution') AND date BETWEEN ? AND ?`);
-  const hasAccounts = db.prepare("SELECT 1 FROM accounts WHERE type IN ('investment', 'brokerage') LIMIT 1").get();
+  const reads = dataFor(db).reports.report;
+  const dividends = round2(reads.dividends(from, to) ?? 0);
+  const deposits = round2(reads.deposits(from, to) ?? 0);
+  const withdrawals = round2(reads.withdrawals(from, to) ?? 0);
+  const hasAccounts = reads.hasInvestmentAccounts();
   if (!hasAccounts) return null;
   const change = nw ? nw.investments_change : null;
   return {
@@ -104,14 +97,7 @@ export function monthlyReport(db, month) {
   // Fixed bills (rent, subscriptions) vs everyday spending.
   const { bills } = loadRecurring(db, to);
   const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
-  const expenses = db
-    .prepare(
-      `
-    SELECT t.transaction_id, t.split_id, t.date, t.name, t.merchant_name, t.amount, c.name AS category
-    FROM transaction_lines t JOIN categories c ON c.id = t.category_id
-    WHERE c.kind = 'expense' AND t.date BETWEEN ? AND ?`,
-    )
-    .all(from, to);
+  const expenses = dataFor(db).reports.report.expenseLines(from, to);
   const billsTotal = round2(expenses.filter((t) => billTxnIds.has(t.transaction_id)).reduce((s, t) => s + t.amount, 0));
 
   const purchases = wholeTransactions(expenses);
