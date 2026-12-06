@@ -15,8 +15,8 @@ import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
-import { HttpError } from './utils/http-errors.ts';
-import { dataFor } from './db/index.ts';
+import { HttpError } from '../../utils/http-errors.ts';
+import { dataFor } from '../../db/index.ts';
 
 export const SESSION_PREFIX = 's_';
 // Exactly the shape createSession makes: the prefix and 32 random bytes in base64url.

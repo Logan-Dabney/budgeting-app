@@ -2,15 +2,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase } from '../src/db/index.ts';
-import { createApp } from '../src/app.js';
-import { categorizeAll } from '../src/domains/transactions/categorize.ts';
-import { simulate, debtPlan } from '../src/domains/planning/debt.ts';
-import { spendingTrends } from '../src/trends.js';
-import { suggestAllocations } from '../src/domains/budget/budget.ts';
-import { saveSettings } from '../src/domains/budget/settings.ts';
-import { createAsk } from '../src/ask.js';
-import { currentNetWorth } from '../src/networth.js';
+import { openDatabase } from '../../src/db/index.ts';
+import { createApp } from '../../src/app.js';
+import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
+import { simulate, debtPlan } from '../../src/domains/planning/debt.ts';
+import { spendingTrends } from '../../src/domains/insights/trends.ts';
+import { suggestAllocations } from '../../src/domains/budget/budget.ts';
+import { saveSettings } from '../../src/domains/budget/settings.ts';
+import { createAsk } from '../../src/domains/ask/ask.ts';
+import { currentNetWorth } from '../../src/domains/insights/networth.ts';
 
 const TODAY = '2026-12-15';
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };

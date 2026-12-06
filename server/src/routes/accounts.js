@@ -12,8 +12,8 @@ import {
 import { debtPlan } from '../domains/planning/debt.ts';
 import { mortgageSummary } from '../domains/accounts/mortgage.ts';
 import { mortgagePayoff, savePlan } from '../domains/planning/payoff.ts';
-import { homeSummary, refreshHomeValues, PROPERTY_TYPES } from '../homevalue.js';
-import { recordNetWorth } from '../networth.js';
+import { homeSummary, refreshHomeValues, PROPERTY_TYPES } from '../domains/home/homevalue.ts';
+import { recordNetWorth } from '../domains/insights/networth.ts';
 import { addDays } from '../utils/dates.ts';
 import { investmentSummary, investmentHistory } from '../domains/accounts/investments.ts';
 import { dataFor } from '../db/index.ts';

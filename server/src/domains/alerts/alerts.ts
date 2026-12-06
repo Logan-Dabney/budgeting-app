@@ -1,13 +1,14 @@
 // Alerts (category near its limit, large charges, price increases), the
 // weekly digest, and sending them as push notifications to the phone.
-import { addDays, weekStart, daysInMonth, shortDate } from './utils/dates.ts';
-import { monthSummary } from './domains/budget/budget.ts';
-import { getSettings } from './domains/budget/settings.ts';
-import { loadRecurring, merchantKey } from './domains/planning/recurring.ts';
-import { wholeTransactions } from './domains/transactions/splits.ts';
-import { projectBalance, findLowBalance } from './domains/planning/calendar.ts';
-import { round2 } from './utils/money.ts';
-import { dataFor } from './db/index.ts';
+import { addDays, weekStart, daysInMonth, shortDate } from '../../utils/dates.ts';
+import { monthSummary } from '../budget/budget.ts';
+import { getSettings } from '../budget/settings.ts';
+import { loadRecurring, merchantKey } from '../planning/recurring.ts';
+import type { Recurring } from '../planning/recurring.ts';
+import { wholeTransactions } from '../transactions/splits.ts';
+import { projectBalance, findLowBalance } from '../planning/calendar.ts';
+import { round2 } from '../../utils/money.ts';
+import { dataFor } from '../../db/index.ts';
 
 const money = (n) => `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
@@ -23,7 +24,7 @@ export function addAlerts(db, candidates) {
   return created;
 }
 
-export function checkAlerts(db, today, { recurring } = {}) {
+export function checkAlerts(db, today, { recurring }: { recurring?: Recurring } = {}) {
   const settings = getSettings(db);
   const month = today.slice(0, 7);
   const candidates = [];
@@ -88,7 +89,12 @@ export function checkAlerts(db, today, { recurring } = {}) {
 
 export const LOW_BALANCE_DAYS = 14;
 
-export function lowBalanceWarning(db, today, { recurring } = {}, settings = getSettings(db)) {
+export function lowBalanceWarning(
+  db,
+  today,
+  { recurring }: { recurring?: Recurring } = {},
+  settings = getSettings(db),
+) {
   const projection = projectBalance(db, today, addDays(today, LOW_BALANCE_DAYS), { recurring });
   if (projection.accounts.length === 0) return null;
   const low = findLowBalance(projection, settings.lowBalanceAmount);
@@ -114,7 +120,7 @@ export function lowBalanceWarning(db, today, { recurring } = {}, settings = getS
 
 // ---- Weekly digest -----------------------------------------------------------
 
-export function weeklyDigest(db, today, { recurring } = {}) {
+export function weeklyDigest(db, today, { recurring }: { recurring?: Recurring } = {}) {
   const from = weekStart(today);
   const to = addDays(from, 6);
   const month = today.slice(0, 7);

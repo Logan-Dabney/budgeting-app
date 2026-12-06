@@ -1,4 +1,4 @@
-// Alerts and the weekly digest (alerts.js): the transaction scans behind
+// Alerts and the weekly digest (domains/alerts/alerts.ts): the transaction scans behind
 // budget, large-charge and digest alerts. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
 import type { TransactionRow, TransactionLineRow } from '../transactions.ts';

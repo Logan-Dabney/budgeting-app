@@ -50,7 +50,7 @@ export interface GoalSeedStore {
   insertEmergencyFund(): void;
 }
 
-/** Demo mode (demo.js). */
+/** Demo mode (domains/demo/demo.ts). */
 export interface DemoGoalsStore {
   hasJapanTrip(): boolean;
   insertJapanTrip(targetDate: string): void;

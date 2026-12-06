@@ -1,12 +1,12 @@
 // Work that runs after each sync and on a timer.
 import { localParts } from './utils/dates.ts';
 import { loadRecurring } from './domains/planning/recurring.ts';
-import { checkAlerts, createDigestAlert, addAlerts } from './alerts.js';
-import { recordNetWorth } from './networth.js';
+import { checkAlerts, createDigestAlert, addAlerts } from './domains/alerts/alerts.ts';
+import { recordNetWorth } from './domains/insights/networth.ts';
 import { getSettings } from './domains/budget/settings.ts';
-import { refreshHomeValues } from './homevalue.js';
-import { reportDue, createMonthlyReportAlert } from './report.js';
-import { backupIfDue, backupAlerts } from './backup.js';
+import { refreshHomeValues } from './domains/home/homevalue.ts';
+import { reportDue, createMonthlyReportAlert } from './domains/insights/report.ts';
+import { backupIfDue, backupAlerts } from './domains/backup/backup.ts';
 import { dataFor } from './db/index.ts';
 
 export async function afterSync({ db, config, notifier, now = () => new Date() }) {

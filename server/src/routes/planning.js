@@ -1,5 +1,5 @@
 import express from 'express';
-import { spendingTrends } from '../trends.js';
+import { spendingTrends } from '../domains/insights/trends.ts';
 import {
   retirementSummary,
   savePlan as saveRetirementPlan,

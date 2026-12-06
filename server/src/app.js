@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { VERSION } from './config/version.ts';
-import { securityHeaders } from './security.js';
+import { securityHeaders } from './api/middleware/headers.ts';
 import { localToday, monthBounds } from './utils/dates.ts';
 import { afterSync } from './jobs.js';
 import { apiErrorHandler } from './api/middleware/errors.ts';
@@ -68,7 +68,7 @@ export function createApp({
 
   // Signing in: the passcode (POST /api/login) or a Face ID signature is traded
   // for a session token, which every other route needs (routes/auth.ts).
-  // Repeated wrong passcodes lock sign-in and the API for a while (see security.js).
+  // Repeated wrong passcodes lock sign-in and the API for a while (see domains/auth/lockout.ts).
   const auth = authRoutes({ db, config, now, guardOptions });
   auth.signInRoutes(app);
   app.use('/api', auth.requireSignIn);

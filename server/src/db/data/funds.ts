@@ -118,7 +118,7 @@ export interface GoalAllocationsStore {
   total(goalId: number): number;
 }
 
-/** Demo mode (demo.js). */
+/** Demo mode (domains/demo/demo.ts). */
 export interface DemoFundsStore {
   any(): boolean;
 }

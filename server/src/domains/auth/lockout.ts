@@ -1,6 +1,5 @@
-// Small security pieces kept apart from the routes: passcode checks with a
-// lockout (plain values in and out; routes/auth.ts answers the request), and
-// response headers.
+// Passcode checks with a lockout: plain values in and out; routes/auth.ts
+// answers the request. (The response headers are in api/middleware/headers.ts.)
 import { timingSafeEqual, createHash } from 'node:crypto';
 
 function sameSecret(a, b) {
@@ -55,17 +54,4 @@ export function createPasscodeLock(
     }
     return { ok: false };
   };
-}
-
-// Headers for every response. API responses hold financial data, so they are
-// never cached, and the app may not be framed by another site.
-export function securityHeaders(req, res, next) {
-  res.set({
-    'X-Content-Type-Options': 'nosniff',
-    'X-Frame-Options': 'DENY',
-    'Content-Security-Policy': "frame-ancestors 'none'",
-    'Referrer-Policy': 'no-referrer',
-  });
-  if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
-  next();
 }

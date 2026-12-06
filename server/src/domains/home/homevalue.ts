@@ -8,10 +8,11 @@
 //
 // Zillow's Zestimate API and Redfin have no public API any more, and
 // scraping them breaks their terms, so RentCast is the source here.
-import { addDays } from './utils/dates.ts';
-import { dataFor } from './db/index.ts';
-import { DEFAULT_RENTCAST_MONTHLY_LIMIT } from './config/constants.ts';
-import { monthlyLimit } from './config/limits.ts';
+import { addDays } from '../../utils/dates.ts';
+import { dataFor } from '../../db/index.ts';
+import { DEFAULT_RENTCAST_MONTHLY_LIMIT } from '../../config/constants.ts';
+import { monthlyLimit } from '../../config/limits.ts';
+import type { HomeDetailFields } from '../../db/data/home.ts';
 
 export const RENTCAST_VALUE_URL = 'https://api.rentcast.io/v1/avm/value';
 export const REFRESH_DAYS = 30;
@@ -37,6 +38,8 @@ export const PROPERTY_TYPES = ['Single Family', 'Condo', 'Townhouse', 'Manufactu
 const round0 = (n) => Math.round(n);
 
 export class HomeValueError extends Error {
+  status: number;
+
   constructor(message, status) {
     super(message);
     this.status = status;
@@ -120,7 +123,9 @@ const DETAIL_KEYS = ['bedrooms', 'bathrooms', 'square_footage'];
 export function saveHomeDetails(db, accountId, { address, propertyType, autoUpdate, mortgageAccountId, details = {} }) {
   const existing = getHomeDetails(db, accountId);
   const next = {
-    ...Object.fromEntries(DETAIL_KEYS.map((k) => [k, details[k] !== undefined ? details[k] : (existing?.[k] ?? null)])),
+    ...(Object.fromEntries(
+      DETAIL_KEYS.map((k) => [k, details[k] !== undefined ? details[k] : (existing?.[k] ?? null)]),
+    ) as Pick<HomeDetailFields, 'bedrooms' | 'bathrooms' | 'square_footage'>),
     address: address !== undefined ? address : (existing?.address ?? null),
     property_type: propertyType !== undefined ? propertyType : (existing?.property_type ?? null),
     auto_update: autoUpdate !== undefined ? (autoUpdate ? 1 : 0) : (existing?.auto_update ?? 0),
@@ -154,7 +159,24 @@ function dueHomes(db, today, { accountId, force }) {
 }
 
 // Ask RentCast for every home that's due, within the monthly cap. Returns what happened to each.
-export async function refreshHomeValues(db, { apiKey, today, accountId, force = false, fetchImpl, limit } = {}) {
+export async function refreshHomeValues(
+  db,
+  {
+    apiKey,
+    today,
+    accountId,
+    force = false,
+    fetchImpl,
+    limit,
+  }: {
+    apiKey?: string;
+    today?: string;
+    accountId?: string;
+    force?: boolean;
+    fetchImpl?: typeof fetch;
+    limit?: number;
+  } = {},
+) {
   if (!apiKey) return [];
   const results = [];
   const { refresh } = dataFor(db).home;
@@ -203,7 +225,10 @@ export async function refreshHomeValues(db, { apiKey, today, accountId, force = 
 // Each home's value next to its mortgage: what you'd own outright if you sold.
 // A home counts the mortgage you tied to it; with one home and no tie, all of
 // your mortgages count against it.
-export function homeSummary(db, { autoAvailable = false, today, limit } = {}) {
+export function homeSummary(
+  db,
+  { autoAvailable = false, today, limit }: { autoAvailable?: boolean; today?: string; limit?: number } = {},
+) {
   const reads = dataFor(db).reports.home;
   const homes = reads.homes();
   const mortgages = reads.mortgages();

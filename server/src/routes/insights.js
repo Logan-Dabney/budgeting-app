@@ -3,9 +3,9 @@ import { addDays, isDate } from '../utils/dates.ts';
 import { loadRecurring } from '../domains/planning/recurring.ts';
 import { cashForecast } from '../domains/planning/forecast.ts';
 import { billCalendar } from '../domains/planning/calendar.ts';
-import { netWorthHistory } from '../networth.js';
-import { weeklyDigest } from '../alerts.js';
-import { monthlyReport } from '../report.js';
+import { netWorthHistory } from '../domains/insights/networth.ts';
+import { weeklyDigest } from '../domains/alerts/alerts.ts';
+import { monthlyReport } from '../domains/insights/report.ts';
 import { round2 } from '../utils/money.ts';
 
 // Bills, the cash forecast, bill calendar, net worth, monthly report and weekly digest.

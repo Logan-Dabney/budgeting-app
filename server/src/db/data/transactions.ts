@@ -208,14 +208,14 @@ export interface ReceiptsStore {
   move(toId: string, fromId: string): void;
 }
 
-/** Your own tax tags (taxes.js). */
+/** Your own tax tags (domains/taxes/taxes.ts). */
 export interface TaxTagsStore {
   /** Back to the app's guess. */
   clear(transactionId: string): void;
   set(transactionId: string, tag: string): void;
 }
 
-/** Made-up transactions for demo mode (demo.js). */
+/** Made-up transactions for demo mode (domains/demo/demo.ts). */
 export interface DemoTransactionsStore {
   insert(
     transactionId: string,

@@ -9,9 +9,9 @@ import { encrypt } from '../../src/utils/crypto.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { monthSummary } from '../../src/domains/budget/budget.ts';
 import { saveSplits, rebalanceSplits } from '../../src/domains/transactions/splits.ts';
-import { taxSummary, taxCsv } from '../../src/taxes.js';
-import { monthlyReport } from '../../src/report.js';
-import { spendingTrends } from '../../src/trends.js';
+import { taxSummary, taxCsv } from '../../src/domains/taxes/taxes.ts';
+import { monthlyReport } from '../../src/domains/insights/report.ts';
+import { spendingTrends } from '../../src/domains/insights/trends.ts';
 import { syncItem } from '../../src/domains/accounts/sync.ts';
 
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };

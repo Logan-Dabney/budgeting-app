@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WebPushError } from 'web-push';
 import type { PushSubscription } from 'web-push';
-import { openDatabase, createData } from '../src/db/index.ts';
-import { createPushSender, type PushLibrary } from '../src/webpush.ts';
-import { setupWebPush, isPushEndpoint } from '../src/push.js';
-import { createNotifier } from '../src/alerts.js';
+import { openDatabase, createData } from '../../src/db/index.ts';
+import { createPushSender, type PushLibrary } from '../../src/clients/webpush.ts';
+import { setupWebPush, isPushEndpoint } from '../../src/domains/alerts/push.ts';
+import { createNotifier } from '../../src/domains/alerts/alerts.ts';
 
 const KEYS = { subject: 'mailto:me@example.com', publicKey: 'pub', privateKey: 'priv' };
 const sub = (endpoint: string): PushSubscription => ({ endpoint, keys: { p256dh: 'p', auth: 'a' } });

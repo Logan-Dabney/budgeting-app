@@ -1,8 +1,8 @@
 // Spending trends: month-over-month by category, with plain-language callouts
 // like "30% more on Dining Out than in October".
-import { monthBounds, shiftMonth } from './utils/dates.ts';
-import { round2 } from './utils/money.ts';
-import { dataFor } from './db/index.ts';
+import { monthBounds, shiftMonth } from '../../utils/dates.ts';
+import { round2 } from '../../utils/money.ts';
+import { dataFor } from '../../db/index.ts';
 
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 const monthName = (month) => {

@@ -5,7 +5,7 @@ import { categorizeAll } from '../transactions/categorize.ts';
 import { decrypt } from '../../utils/crypto.ts';
 import { carryOverSplits } from '../transactions/splits.ts';
 import { carryFundsToPosted } from '../funds/funds.ts';
-import { plaidErrorCode, describePlaidError } from '../../plaid.js';
+import { plaidErrorCode, describePlaidError } from '../../clients/plaid.ts';
 import { applyLiabilities, updateManualMortgages, NO_LIABILITIES_ERRORS } from './mortgage.ts';
 import type { Security } from 'plaid/legacy';
 

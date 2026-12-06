@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { billCalendar, projectBalance, findLowBalance } from '../../src/domains/planning/calendar.ts';
-import { checkAlerts } from '../../src/alerts.js';
+import { checkAlerts } from '../../src/domains/alerts/alerts.ts';
 import { saveSettings } from '../../src/domains/budget/settings.ts';
 import { addDays, addMonths } from '../../src/utils/dates.ts';
 

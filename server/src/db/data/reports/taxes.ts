@@ -1,4 +1,4 @@
-// The tax summary (taxes.js): mortgages for the interest estimate, taxable
+// The tax summary (domains/taxes/taxes.ts): mortgages for the interest estimate, taxable
 // investment income and sales, and the year's transaction lines with their
 // tax tags. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
