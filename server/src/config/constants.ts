@@ -1,9 +1,28 @@
 // Fixed values the server uses in more than one place, or that are worth
 // finding in one spot.
+import type { CategoryKind } from '../../../shared/types/categories.ts';
 
 // Category kinds: expense counts as spending, income as income, and transfer
 // (between your own accounts, card payments) is left out of both.
 export const CATEGORY_KINDS = ['expense', 'income', 'transfer'];
+
+// The categories a new database starts with, in this order (openDatabase in
+// db/index.ts adds them when there are none).
+export const DEFAULT_CATEGORIES: { name: string; kind: CategoryKind }[] = [
+  { name: 'Income', kind: 'income' },
+  { name: 'Housing', kind: 'expense' },
+  { name: 'Utilities', kind: 'expense' },
+  { name: 'Groceries', kind: 'expense' },
+  { name: 'Dining Out', kind: 'expense' },
+  { name: 'Transportation', kind: 'expense' },
+  { name: 'Shopping', kind: 'expense' },
+  { name: 'Health', kind: 'expense' },
+  { name: 'Entertainment', kind: 'expense' },
+  { name: 'Travel', kind: 'expense' },
+  { name: 'Bills & Services', kind: 'expense' },
+  { name: 'Uncategorized', kind: 'expense' },
+  { name: 'Transfers', kind: 'transfer' },
+];
 
 // Automatic sync (AUTO_SYNC_HOURS). 0 turns it off. The most is a week, because
 // setInterval can't wait longer than about 24.8 days and fires nonstop if asked

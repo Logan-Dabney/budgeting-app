@@ -3,7 +3,7 @@
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { CATEGORY_KINDS } from '../../config/constants.ts';
 import type { CategoryKind } from '../../../../shared/types/categories.ts';
-import type { RuleRow } from '../../db/data/categories.ts';
+import type { RuleRow } from '../../db/types/rule.ts';
 import type { Data } from '../../db/index.ts';
 
 // Plaid "detailed" categories checked first, then "primary" ones.
@@ -64,10 +64,9 @@ export function categorizeAll(data: Data) {
 }
 
 function categorizeAllNow(data: Data) {
-  const { read, rules: ruleStore } = data.categories;
-  const byName = new Map(read.names().map((c) => [c.name, c.id]));
+  const byName = new Map(data.categories.getCategoryNamesInDisplayOrder().map((c) => [c.name, c.id]));
   const fallback = byName.get('Uncategorized') ?? null;
-  const rules = ruleStore.newestFirst();
+  const rules = data.rules.getRulesNewestFirst();
   const { categorize } = data.transactions;
   const txns = categorize.notPicked();
   let changed = 0;
@@ -97,7 +96,7 @@ function categorizeAllNow(data: Data) {
  * use each part's own fund instead.
  */
 export function assignFunds(data: Data) {
-  const rules = data.categories.rules.withFundNewestFirst();
+  const rules = data.rules.getRulesNewestFirst({ onlyWithFund: true });
   const { funds } = data.transactions;
   const txns = funds.notPicked();
   let changed = 0;
@@ -149,26 +148,24 @@ function todayIso() {
 
 // The same words with the same amount range count as the same rule.
 function sameRuleId(data: Data, f, exceptId = 0) {
-  return data.categories.rules.sameAs(f.pattern, exceptId, f.min_amount, f.max_amount);
+  return data.rules.getSameRuleId(f, exceptId);
 }
 
 // Add a rule, or point an existing rule with the same text at the new category.
 // Either way it becomes the newest rule, so it wins over older ones.
 export function saveRule(data: Data, pattern, categoryId?, options = {}) {
   const f = typeof pattern === 'object' ? pattern : ruleFields({ pattern, category_id: categoryId, ...options });
-  const { rules } = data.categories;
   const old = sameRuleId(data, f);
-  if (old) rules.remove(old);
-  return rules.insert(f.pattern, f.category_id, f.min_amount, f.max_amount, f.starts_on, f.fund_id ?? null);
+  if (old) data.rules.deleteRule(old);
+  return data.rules.insertRule({ ...f, fund_id: f.fund_id ?? null });
 }
 
 // Update a rule in place (keeping its place in line), dropping any other rule
 // it now duplicates.
 export function updateRule(data: Data, id, f) {
-  const { rules } = data.categories;
   const clash = sameRuleId(data, f, id);
-  if (clash) rules.remove(clash);
-  rules.update(f.pattern, f.category_id, f.min_amount, f.max_amount, f.starts_on, f.fund_id ?? null, id);
+  if (clash) data.rules.deleteRule(clash);
+  data.rules.updateRule(id, { ...f, fund_id: f.fund_id ?? null });
 }
 
 // "Also change ones I picked by hand": hand them back to the rules, but only
@@ -183,7 +180,7 @@ export function releaseHandPicked(data: Data, rule) {
 // Every rule with how many transactions it currently sorts (the newest
 // matching rule wins, and categories you picked by hand don't count).
 export function rulesWithCounts(data: Data) {
-  const rules = data.categories.rules.withCategoryNewestFirst();
+  const rules = data.reports.rules.getRulesWithCategoryNewestFirst();
   const counts = new Map(rules.map((r) => [r.id, 0]));
   const txns = data.reports.rules.notPicked();
   for (const t of txns) {
@@ -225,7 +222,7 @@ export function previewRule(
 // Merchants you've moved to the same category by hand at least twice without
 // a rule: good candidates for one.
 export function ruleSuggestions(data: Data) {
-  const rules = data.categories.rules.newestFirst();
+  const rules = data.rules.getRulesNewestFirst();
   const picks = data.reports.rules.pickedByHand();
   const groups = new Map();
   for (const t of picks) {
@@ -243,7 +240,7 @@ export function ruleSuggestions(data: Data) {
 
 // ---- Categories themselves ----------------------------------------------------
 
-const getCategory = (data: Data, id) => data.categories.read.byId(Number(id));
+const getCategory = (data: Data, id) => data.categories.getCategoryById(Number(id));
 
 function checkCategory({ name, kind }) {
   if (typeof name !== 'string' || !name.trim()) throw badRequest('name is required');
@@ -251,7 +248,7 @@ function checkCategory({ name, kind }) {
 }
 
 export function listCategories(data: Data) {
-  return data.categories.read.all();
+  return data.categories.getCategoriesInDisplayOrder();
 }
 
 export function createCategory(
@@ -263,9 +260,13 @@ export function createCategory(
   }: { name?: string; kind?: CategoryKind; monthly_budget?: number | string } = {},
 ) {
   checkCategory({ name, kind });
-  const { edit } = data.categories;
-  const max = edit.maxSortOrder();
-  const id = edit.insert(name.trim(), kind, Number(budget) || 0, max + 1);
+  const max = data.categories.getMaxSortOrder();
+  const id = data.categories.insertCategory({
+    name: name.trim(),
+    kind,
+    monthly_budget: Number(budget) || 0,
+    sort_order: max + 1,
+  });
   return getCategory(data, id);
 }
 
@@ -278,13 +279,13 @@ export function updateCategory(data: Data, id, body = {}) {
     if (body[key] !== undefined) next[key] = body[key];
   }
   checkCategory(next);
-  data.categories.edit.update(
-    next.name.trim(),
-    next.kind,
-    Number(next.monthly_budget) || 0,
-    Number(next.sort_order) || 0,
-    cat.id,
-  );
+  data.categories.updateCategory({
+    id: cat.id,
+    name: next.name.trim(),
+    kind: next.kind,
+    monthly_budget: Number(next.monthly_budget) || 0,
+    sort_order: Number(next.sort_order) || 0,
+  });
   return getCategory(data, cat.id);
 }
 
@@ -295,7 +296,7 @@ export function deleteCategory(data: Data, id) {
   if (!cat) throw notFound();
   if (cat.name === 'Uncategorized') throw badRequest('Uncategorized cannot be deleted');
   data.transaction(() => {
-    data.categories.edit.remove(cat.id);
+    data.categories.deleteCategory(cat.id);
     data.transactions.categorize.releaseUncategorized();
     data.transactions.categorize.splitsToUncategorized();
     categorizeAll(data);
@@ -308,7 +309,7 @@ export function deleteCategory(data: Data, id) {
 
 function checkRule(data: Data, f) {
   if (!f.pattern || !f.category_id) return 'pattern and category_id are required';
-  if (!data.categories.read.exists(f.category_id)) return 'Unknown category';
+  if (!data.categories.hasCategory(f.category_id)) return 'Unknown category';
   if (f.min_amount != null && f.max_amount != null && f.min_amount > f.max_amount)
     return 'The smallest amount is bigger than the largest';
   if (f.fund_id != null && !data.funds.read.exists(f.fund_id)) return 'Unknown fund';
@@ -318,7 +319,7 @@ function checkRule(data: Data, f) {
 // include_by_hand: also re-sort past transactions you categorized yourself
 // that this rule catches.
 function afterRuleSaved(data: Data, id, body) {
-  const rule = data.categories.rules.byId(id);
+  const rule = data.rules.getRuleById(id);
   const released = body?.include_by_hand ? releaseHandPicked(data, rule) : 0;
   return { id, recategorized: categorizeAll(data), released };
 }
@@ -331,7 +332,7 @@ export function addRule(data: Data, body, today) {
 }
 
 export function changeRule(data: Data, id, body, today) {
-  const rule = data.categories.rules.byId(Number(id));
+  const rule = data.rules.getRuleById(Number(id));
   if (!rule) throw notFound();
   const f = ruleFields(body, rule, today);
   const problem = checkRule(data, f);
@@ -344,7 +345,7 @@ export function changeRule(data: Data, id, body, today) {
 
 export function removeRule(data: Data, id) {
   return data.transaction(() => {
-    data.categories.rules.remove(Number(id));
+    data.rules.deleteRule(Number(id));
     return { recategorized: categorizeAll(data) };
   });
 }

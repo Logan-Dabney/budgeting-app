@@ -1,0 +1,22 @@
+// The rules table: the auto-rules that sort transactions, the rule editor and
+// "remember this" (domains/transactions/categorize.ts, domains/transactions/edit.ts).
+// The rules list with category names joins categories, so it is in the rules report.
+import type { RuleRow, RuleFields } from '../types/rule.ts';
+
+export interface IReadonlyRuleStore {
+  /** Newest first (the newest matching rule wins); only rules that name a fund when onlyWithFund. */
+  getRulesNewestFirst(options?: { onlyWithFund?: boolean }): RuleRow[];
+  getRuleById(id: number): RuleRow | undefined;
+  /** The id of another rule (not exceptId) with the same words (any case) and the same amount range. */
+  getSameRuleId(rule: Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount'>, exceptId: number): number | undefined;
+  /** The rule for these words (any case) with no amount range. */
+  getPlainRuleForPattern(pattern: string): RuleRow | undefined;
+}
+
+export interface IRuleStore extends IReadonlyRuleStore {
+  /** Returns the new rule's id. */
+  insertRule(rule: RuleFields): number;
+  updateRule(id: number, rule: RuleFields): void;
+  setRuleFund(id: number, fundId: number): void;
+  deleteRule(id: number): void;
+}

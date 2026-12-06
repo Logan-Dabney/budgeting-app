@@ -17,8 +17,11 @@ import { PushSubscriptionStore } from './stores/push-subscription-store.ts';
 import { NetWorthSnapshotStore } from './stores/net-worth-snapshot-store.ts';
 import { PasskeyStore } from './stores/passkey-store.ts';
 import { SessionStore } from './stores/session-store.ts';
+import { CategoryStore } from './stores/category-store.ts';
+import { RuleStore } from './stores/rule-store.ts';
+import { MonthBudgetStore } from './stores/month-budget-store.ts';
+import { DEFAULT_CATEGORIES } from '../config/constants.ts';
 import { transactionsData } from './data/transactions.ts';
-import { categoriesData, DEFAULT_CATEGORIES } from './data/categories.ts';
 import { fundsData } from './data/funds.ts';
 import { goalsData } from './data/goals.ts';
 import { accountsData } from './data/accounts.ts';
@@ -53,8 +56,10 @@ export function openDatabase(path: string): DatabaseSync {
 // The rows a new database starts with: the default categories, then the
 // emergency fund goal. Each is added only when none exists yet.
 function seedDefaults({ categories, goals }: Data) {
-  if (categories.seed.count() === 0) {
-    DEFAULT_CATEGORIES.forEach((c, i) => categories.seed.insert(c.name, c.kind, i));
+  if (categories.countCategories() === 0) {
+    DEFAULT_CATEGORIES.forEach((c, i) =>
+      categories.insertCategory({ name: c.name, kind: c.kind, monthly_budget: 0, sort_order: i }),
+    );
   }
   if (goals.seed.emergencyFundCount() === 0) {
     goals.seed.insertEmergencyFund();
@@ -80,8 +85,10 @@ export function createData(db: DatabaseSync) {
     netWorthSnapshots: new NetWorthSnapshotStore(db),
     passkeys: new PasskeyStore(db),
     sessions: new SessionStore(db),
+    categories: new CategoryStore(db),
+    rules: new RuleStore(db),
+    monthBudgets: new MonthBudgetStore(db),
     transactions: transactionsData(db),
-    categories: categoriesData(db),
     funds: fundsData(db),
     goals: goalsData(db),
     accounts: accountsData(db),
