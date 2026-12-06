@@ -42,9 +42,29 @@ server/src/      Express app (app.js: auth, error handling, mounting), one modul
 server/src/routes/  one express.Router per area; routes stay thin and call the feature modules
 server/test/     node:test tests, no network or keys needed
 server/scripts/  demo data, backups, key generation, token recovery
-web/src/         React app: screens/ for each tab, shared components in components.jsx
+web/src/         React app: screens/ for each tab, shared code in domain files (see below)
 docs/            setup guides and reference
 ```
+
+### Where shared code lives
+
+A helper that more than one file uses goes in the utility file for its domain, never in a
+screen, route or feature module that happens to need it first. Check these before writing a
+new one, and don't keep a local copy of one that exists:
+
+| Domain | Server | Web app |
+| --- | --- | --- |
+| Dates, months, time zones | `server/src/dates.js` | `web/src/dates.js` |
+| Money (rounding, formatting) | `server/src/money.js` | `web/src/format.js` |
+| Fixed values and lists | `server/src/constants.js` | `web/src/constants.js` |
+| Errors | `server/src/errors.js` | |
+| Talking to the server | | `web/src/api.js` (token and `api()` only) |
+| React hooks | | `web/src/hooks.js` |
+| Browser storage | | `web/src/storage.js` |
+| Shared UI pieces | | `web/src/components.jsx` |
+
+A helper used by one file only can stay in that file. When a second file needs it, move it.
+A new domain with two or more helpers gets its own file, added to this table.
 
 The server uses Node's built-in SQLite (`node:sqlite`). Schema changes go in
 `server/src/db.js` and must work on an existing database (see below).

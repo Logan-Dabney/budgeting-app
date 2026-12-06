@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
-import { useApi } from '../src/components.jsx';
+import { useApi } from '../src/hooks.js';
 
 const deferred = () => {
   let resolve, reject;

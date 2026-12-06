@@ -1,6 +1,9 @@
 import { useState } from 'react';
-import { api, fmt, fmt0, thisMonth, shiftMonth, dayLabel } from '../api.js';
-import { useApi, ErrorNote, MonthPicker, CategoryIcon } from '../components.jsx';
+import { api } from '../api.js';
+import { ErrorNote, MonthPicker, CategoryIcon } from '../components.jsx';
+import { thisMonth, shiftMonth, dayLabel, shortDate } from '../dates.js';
+import { fmt, fmt0 } from '../format.js';
+import { useApi } from '../hooks.js';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const STATUS = { paid: 'Paid', pending: 'Pending', upcoming: 'Due', late: 'Not seen yet', past: 'Was due' };
@@ -13,10 +16,6 @@ const compact = (n) =>
     : n >= 1000
       ? `$${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`
       : `$${Math.round(n)}`;
-const shortDate = (d) => {
-  const [y, m, day] = d.split('-').map(Number);
-  return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-};
 
 export default function BillCalendar({ params }) {
   const maxMonth = shiftMonth(thisMonth(), 3);

@@ -1,8 +1,8 @@
 // Spending trends: month-over-month by category, with plain-language callouts
 // like "30% more on Dining Out than in October".
-import { monthBounds, shiftMonth } from './budget.js';
+import { monthBounds, shiftMonth } from './dates.js';
+import { round2 } from './money.js';
 
-const round2 = (n) => Math.round(n * 100) / 100;
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 const monthName = (month) => {
   const [y, m] = month.split('-').map(Number);

@@ -1,13 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  api,
-  getPasscode,
-  setPasscode,
-  ApiError,
-  faceIdOnThisDevice,
-  setFaceIdOnThisDevice,
-  setServerTimeZone,
-} from './api.js';
+import { api, getPasscode, setPasscode, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from './api.js';
 import { lockNow, LOCK_AFTER_MS } from './faceid.js';
 import Login from './screens/Login.jsx';
 import Budget from './screens/Budget.jsx';
@@ -17,6 +9,7 @@ import MonthEnd from './screens/MonthEnd.jsx';
 import Accounts from './screens/Accounts.jsx';
 import Settings from './screens/Settings.jsx';
 import Report from './screens/Report.jsx';
+import { setServerTimeZone } from './dates.js';
 
 const TABS = [
   { id: 'budget', label: 'Budget', icon: 'M4 19V9m6 10V5m6 14v-7m4 7H2' },

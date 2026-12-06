@@ -4,6 +4,7 @@
 import { splitsFor } from './splits.js';
 import { fundLabels } from './funds.js';
 import { effectiveTaxTag } from './taxes.js';
+import { round2 } from './money.js';
 
 export const MAX_TRANSACTIONS = 2000;
 
@@ -58,8 +59,9 @@ export function listTransactions(db, query = {}) {
     const out = { ...t, tax_tag: tag, tax_tag_source: source, tax_tag_set: t.tax_tag ?? null, splits: parts };
     // How much of it counts toward the category you filtered by.
     if (categoryId && parts.length) {
-      out.category_amount =
-        Math.round(parts.filter((s) => s.category_id === categoryId).reduce((sum, s) => sum + s.amount, 0) * 100) / 100;
+      out.category_amount = round2(
+        parts.filter((s) => s.category_id === categoryId).reduce((sum, s) => sum + s.amount, 0),
+      );
     }
     return out;
   });

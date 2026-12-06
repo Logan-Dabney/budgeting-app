@@ -6,6 +6,7 @@ import { createFund, setTransactionFund } from './funds.js';
 import { encrypt } from './crypto.js';
 import { localToday, addDays, daysBetween } from './dates.js';
 import { recordNetWorth } from './networth.js';
+import { round2 } from './money.js';
 
 // Demo connections all have ids starting with "demo-". They're never synced with Plaid.
 export const DEMO_PREFIX = 'demo-';
@@ -175,7 +176,7 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
         const date = day(month, d);
         if (date > today) continue;
         let value = amount;
-        if (!fixed) value = Math.round(amount * (0.85 + ((n * 37) % 30) / 100) * 100) / 100;
+        if (!fixed) value = round2(amount * (0.85 + ((n * 37) % 30) / 100));
         // Netflix raised its price two months ago.
         if (merchant === 'Netflix' && offset >= -1) value = 17.99;
         const account = amount < 0 || fixed ? 'demo-checking' : n % 3 === 0 ? 'demo-credit' : 'demo-checking';
@@ -352,10 +353,10 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
       const date = addDays(today, -i);
       const f = i / days;
       const wobble = Math.sin(i / 9) * 180 + Math.sin(i / 3.3) * 60;
-      const cash = Math.round((end.cash - 3100 * f + Math.sin(i / 15) * 900) * 100) / 100;
-      const investments = Math.round((end.investments - 1500 * f + wobble) * 100) / 100;
-      const liabilities = Math.round((350 + Math.abs(Math.sin(i / 11)) * 500) * 100) / 100;
-      ins.run(date, cash, investments, liabilities, Math.round((cash + investments - liabilities) * 100) / 100);
+      const cash = round2(end.cash - 3100 * f + Math.sin(i / 15) * 900);
+      const investments = round2(end.investments - 1500 * f + wobble);
+      const liabilities = round2(350 + Math.abs(Math.sin(i / 11)) * 500);
+      ins.run(date, cash, investments, liabilities, round2(cash + investments - liabilities));
     }
     if (daysBetween(addDays(today, -days), today) !== days) throw new Error('date math');
   });

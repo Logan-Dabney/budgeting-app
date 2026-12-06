@@ -4,25 +4,9 @@ import { listDebts, focusDebt } from './debt.js';
 import { plannedMortgageExtras } from './payoff.js';
 import { fundPlan, flatFunds, fundSpendingByCategory } from './funds.js';
 import { HttpError, badRequest } from './errors.js';
+import { monthBounds, shiftMonth } from './dates.js';
+import { round2 } from './money.js';
 
-export function monthBounds(month) {
-  if (!/^\d{4}-\d{2}$/.test(month)) throw badRequest('month must look like YYYY-MM');
-  const [y, m] = month.split('-').map(Number);
-  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` };
-}
-
-export function shiftMonth(month, delta) {
-  const [y, m] = month.split('-').map(Number);
-  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-}
-
-export function currentMonth(now = new Date()) {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-
-const round = (n) => Math.round(n * 100) / 100;
 const money0 = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
 const niceDate = (d) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', {
@@ -111,21 +95,21 @@ export function monthSummary(db, month) {
       id: c.id,
       name: c.name,
       kind: c.kind,
-      budget: round(c.budget),
-      spent: round(amount),
-      remaining: round(c.budget - amount),
-      ...(funded ? { from_funds: round(funded) } : {}),
+      budget: round2(c.budget),
+      spent: round2(amount),
+      remaining: round2(c.budget - amount),
+      ...(funded ? { from_funds: round2(funded) } : {}),
     };
   });
   return {
     month,
     from,
     to,
-    income: round(income),
-    spent: round(spent),
-    budgeted: round(budgeted),
-    from_funds: round(fromFunds),
-    leftover: round(income - spent),
+    income: round2(income),
+    spent: round2(spent),
+    budgeted: round2(budgeted),
+    from_funds: round2(fromFunds),
+    leftover: round2(income - spent),
     categories: rows,
   };
 }
@@ -175,7 +159,7 @@ export function suggestAllocations(db, month, { today } = {}) {
       leftover: summary.leftover,
       suggestions,
       shortfall: {
-        amount: round(-summary.leftover),
+        amount: round2(-summary.leftover),
         message: over.length
           ? `You spent more than you earned. The biggest overruns were ${over.map((c) => `${c.name} ($${-c.remaining})`).join(', ')}.`
           : 'You spent more than you earned this month.',

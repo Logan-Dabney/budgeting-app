@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, fmt, fmt0, dayLabel } from '../api.js';
-import { useApi, Header, ErrorNote, Bar, LineChart } from '../components.jsx';
+import { api } from '../api.js';
+import { Header, ErrorNote, Bar, LineChart } from '../components.jsx';
 import { AlertsBell } from '../alerts.jsx';
 import { GoalSheet } from '../goals.jsx';
 import Trends from './Trends.jsx';
@@ -10,6 +10,9 @@ import Investments from './Investments.jsx';
 import BillCalendar from './BillCalendar.jsx';
 import Taxes from './Taxes.jsx';
 import Retirement from './Retirement.jsx';
+import { dayLabel, shortDate } from '../dates.js';
+import { fmt, fmt0 } from '../format.js';
+import { useApi } from '../hooks.js';
 
 const VIEWS = [
   { id: 'overview', label: 'Overview' },
@@ -22,10 +25,6 @@ const VIEWS = [
   { id: 'ask', label: 'Ask' },
 ];
 
-const shortDate = (d) => {
-  const [y, m, day] = d.split('-').map(Number);
-  return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-};
 const inDays = (n) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
 
 export default function Insights({ params, navigate }) {

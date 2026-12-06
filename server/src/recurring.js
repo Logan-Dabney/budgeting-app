@@ -1,6 +1,7 @@
 // Finds bills, subscriptions and paychecks by looking for charges from the
 // same merchant that repeat on a regular schedule.
 import { addDays, addMonths, daysBetween } from './dates.js';
+import { round2 } from './money.js';
 
 const CADENCES = [
   { id: 'weekly', label: 'Weekly', min: 6, max: 8, days: 7 },
@@ -29,7 +30,6 @@ const median = (xs) => {
   const mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 };
-const round2 = (n) => Math.round(n * 100) / 100;
 
 function pickCadence(intervals, dates) {
   const m = median(intervals);

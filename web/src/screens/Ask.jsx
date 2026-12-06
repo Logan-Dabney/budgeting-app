@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { useApi, ErrorNote } from '../components.jsx';
+import { ErrorNote } from '../components.jsx';
+import { useApi } from '../hooks.js';
 
 const EXAMPLES = [
   'How much did I spend eating out last month?',

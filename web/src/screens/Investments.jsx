@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
-import { api, fmt, fmt0 } from '../api.js';
-import { useApi, ErrorNote, LineChart, Sheet } from '../components.jsx';
+import { api } from '../api.js';
+import { ErrorNote, LineChart, Sheet } from '../components.jsx';
+import { fmt, fmt0, signedMoney } from '../format.js';
+import { shortDate } from '../dates.js';
+import { useApi } from '../hooks.js';
 
 // One color per asset class, used by the donut, the legend and the ticker bubbles.
 const CLASS_COLORS = {
@@ -20,11 +23,6 @@ const RANGES = [
   { id: 3650, label: 'All' },
 ];
 
-const shortDate = (d) => {
-  const [y, m, day] = d.split('-').map(Number);
-  return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-};
-const signed = (n, f = fmt) => `${n >= 0 ? '+' : '−'}${f(Math.abs(n))}`;
 const signedPct = (n) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(1)}%`;
 const shares = (q) => (q == null ? '' : Number(q.toFixed(q < 1 ? 6 : 4)).toString());
 
@@ -59,7 +57,7 @@ export default function Investments({ navigate }) {
         <div className="hero-pills">
           {data.has_cost_basis && (
             <span className="hero-pill">
-              {data.gain >= 0 ? '▲' : '▼'} {signed(data.gain, fmt0)}
+              {data.gain >= 0 ? '▲' : '▼'} {signedMoney(data.gain, fmt0)}
               <b>{signedPct(data.gain_pct)}</b>
             </span>
           )}
@@ -119,7 +117,7 @@ function HistoryCard() {
       )}
       {data.since && (
         <p className={data.change >= 0 ? 'pos small' : 'neg small'}>
-          {signed(data.change, fmt0)} since {shortDate(data.since)}{' '}
+          {signedMoney(data.change, fmt0)} since {shortDate(data.since)}{' '}
           <span className="muted">(includes money you added)</span>
         </p>
       )}
@@ -302,7 +300,7 @@ function HoldingSheet({ holding: h, onClose }) {
           <div>
             <dt>Gain</dt>
             <dd className={h.gain >= 0 ? 'pos' : 'neg'}>
-              {signed(h.gain)} ({signedPct(h.gain_pct)})
+              {signedMoney(h.gain)} ({signedPct(h.gain_pct)})
             </dd>
           </div>
         )}
@@ -383,7 +381,7 @@ function IncomeCard({ income, activity }) {
                       {shortDate(t.date)} · {t.account_name}
                     </span>
                   </div>
-                  <strong className={isIncome && cashIn > 0 ? 'amount pos' : ''}>{signed(cashIn)}</strong>
+                  <strong className={isIncome && cashIn > 0 ? 'amount pos' : ''}>{signedMoney(cashIn)}</strong>
                 </li>
               );
             })}
@@ -412,7 +410,9 @@ function AccountsCard({ accounts }) {
             </div>
             <div className="holding-amt">
               <strong>{fmt(a.value)}</strong>
-              {a.gain != null && <span className={a.gain >= 0 ? 'gain pos' : 'gain neg'}>{signed(a.gain, fmt0)}</span>}
+              {a.gain != null && (
+                <span className={a.gain >= 0 ? 'gain pos' : 'gain neg'}>{signedMoney(a.gain, fmt0)}</span>
+              )}
             </div>
           </li>
         ))}

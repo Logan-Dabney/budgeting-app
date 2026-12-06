@@ -2,8 +2,8 @@
 // what it cost, how it's split up, and dividends and deposits over time.
 import { addDays } from './dates.js';
 import { netWorthHistory } from './networth.js';
+import { round2 } from './money.js';
 
-const round2 = (n) => Math.round(n * 100) / 100;
 const pct = (part, whole) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
 
 // Plaid security types, in the order they're shown.

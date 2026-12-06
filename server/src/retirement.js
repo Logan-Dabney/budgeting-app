@@ -13,10 +13,11 @@
 // inflation), and your monthly savings and spending keep pace with inflation.
 // This is an estimate to plan with, not financial advice.
 import { currentNetWorth } from './networth.js';
-import { monthSummary, shiftMonth } from './budget.js';
+import { monthSummary } from './budget.js';
 import { badRequest } from './errors.js';
+import { shiftMonth } from './dates.js';
+import { round2 } from './money.js';
 
-const round2 = (n) => Math.round(n * 100) / 100;
 const round0 = (n) => Math.round(n);
 const MAX_AGE = 110;
 

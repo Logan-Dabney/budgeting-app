@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { pushSupport, currentSubscription, enablePush, disablePush } from '../push.js';
-import { api, fmt, fmt0, dayLabel, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api.js';
-import { useApi, Header, ErrorNote, Sheet, Section } from '../components.jsx';
+import { api, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api.js';
+import { Header, ErrorNote, Sheet, Section } from '../components.jsx';
 import { faceIdSupported, setUpFaceId } from '../faceid.js';
 import { FaceIdGlyph } from './Login.jsx';
 import { FundSelect } from '../funds.jsx';
+import { dayLabel, shortDateFromTimestamp } from '../dates.js';
+import { fmt, fmt0 } from '../format.js';
+import { useApi } from '../hooks.js';
 
 const KINDS = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
 
@@ -378,8 +381,6 @@ function Notifications({ settings, onSave }) {
 }
 
 // SQLite's datetime('now') is UTC without a zone marker.
-const shortDate = (s) =>
-  new Date(`${s.replace(' ', 'T')}Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 // Nightly encrypted backups to a folder off the server.
 const whenText = (iso) => {
@@ -555,8 +556,8 @@ function FaceIdCard() {
                   <div>
                     <span>{k.name}</span>
                     <span className="muted small">
-                      Added {shortDate(k.created_at)}
-                      {k.last_used_at ? `, last used ${shortDate(k.last_used_at)}` : ''}
+                      Added {shortDateFromTimestamp(k.created_at)}
+                      {k.last_used_at ? `, last used ${shortDateFromTimestamp(k.last_used_at)}` : ''}
                     </span>
                   </div>
                   <button className="link danger" onClick={() => remove(k)}>

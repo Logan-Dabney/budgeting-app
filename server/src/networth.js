@@ -1,6 +1,6 @@
 // Net worth = bank and brokerage balances, plus things you own like your home,
 // minus credit cards and loans.
-const round2 = (n) => Math.round(n * 100) / 100;
+import { round2 } from './money.js';
 
 export function currentNetWorth(db) {
   const accounts = db.prepare('SELECT type, subtype, balance_current FROM accounts').all();

@@ -71,31 +71,3 @@ describe('api()', () => {
     window.removeEventListener('budget:locked', locked);
   });
 });
-
-describe('dates and months', () => {
-  test("this month follows the server's time zone", () => {
-    // 06:30 UTC on Dec 1 is still Nov 30 in Denver.
-    const now = new Date('2026-12-01T06:30:00Z');
-    mod.setServerTimeZone('America/Denver');
-    expect(mod.localToday(now)).toBe('2026-11-30');
-    expect(mod.thisMonth(now)).toBe('2026-11');
-    mod.setServerTimeZone('Asia/Tokyo');
-    expect(mod.thisMonth(now)).toBe('2026-12');
-    // An unknown zone is ignored.
-    mod.setServerTimeZone('Not/AZone');
-    expect(localStorage.getItem('budget.timezone')).toBe('Asia/Tokyo');
-  });
-
-  test('shiftMonth crosses years', () => {
-    expect(mod.shiftMonth('2026-12', 1)).toBe('2027-01');
-    expect(mod.shiftMonth('2026-01', -1)).toBe('2025-12');
-    expect(mod.shiftMonth('2026-05', -12)).toBe('2025-05');
-  });
-
-  test('labels', () => {
-    expect(mod.monthLabel('2026-02')).toBe('February 2026');
-    expect(mod.dayLabel('2026-12-05')).toBe('Sat, Dec 5');
-    expect(mod.fmt(1234.5)).toBe('$1,234.50');
-    expect(mod.fmt0(null)).toBe('$0');
-  });
-});

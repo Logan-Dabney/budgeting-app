@@ -7,8 +7,8 @@
 // real numbers, and the app says so wherever it shows an estimate.
 import { findMortgagePayments, assignPayments, rollForward } from './mortgage.js';
 import { HttpError } from './errors.js';
+import { round2 } from './money.js';
 
-const round2 = (n) => Math.round(n * 100) / 100;
 const sum = (rows, f = (r) => r.amount) => round2(rows.reduce((s, r) => s + (f(r) ?? 0), 0));
 
 // What a transaction can be tagged as. "group" decides where it's shown.

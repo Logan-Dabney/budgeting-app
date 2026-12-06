@@ -2,8 +2,7 @@
 // on their expected dates, plus your usual day-to-day spending.
 import { addDays, daysBetween } from './dates.js';
 import { loadRecurring, occurrencesBetween } from './recurring.js';
-
-const round2 = (n) => Math.round(n * 100) / 100;
+import { round2 } from './money.js';
 
 // The checking accounts the forecast follows (or everyday cash accounts when
 // none is labelled checking) and their combined spendable balance.

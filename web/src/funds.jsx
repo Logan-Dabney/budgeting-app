@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
-import { api, fmt, fmt0, dayLabel } from './api.js';
-import { useApi, Sheet, ErrorNote, Bar, Section } from './components.jsx';
+import { api } from './api.js';
+import { Sheet, ErrorNote, Bar, Section } from './components.jsx';
+import { dayLabel, shortDateWithYear } from './dates.js';
+import { fmt, fmt0 } from './format.js';
+import { useApi } from './hooks.js';
 
 // Sinking funds: a little set aside each month for a cost you know is coming.
 // Spending you assign to a fund draws it down instead of the month's budget.
@@ -14,13 +17,6 @@ const REPEATS = [
   { id: 24, label: 'Every 2 years' },
 ];
 const EMOJIS = ['🪣', '🚗', '🛡️', '🎄', '🎁', '🏠', '🩺', '✈️', '🐶', '🎓', '💻', '🧾'];
-
-const shortDate = (d) => {
-  const [y, m, day] = d.split('-').map(Number);
-  const date = new Date(y, m - 1, day);
-  const sameYear = y === new Date().getFullYear();
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
-};
 
 /** Every fund and group with its full label, for pickers. */
 export function fundOptions(plan) {
@@ -84,7 +80,8 @@ function fundLine(f) {
   const parts = [];
   if (f.funded && !f.monthly) parts.push('Ready ✓');
   else if (f.monthly) parts.push(`${fmt0(f.monthly)}/mo`);
-  if (f.next_due) parts.push(f.past_due ? `was due ${shortDate(f.next_due)}` : `due ${shortDate(f.next_due)}`);
+  if (f.next_due)
+    parts.push(f.past_due ? `was due ${shortDateWithYear(f.next_due)}` : `due ${shortDateWithYear(f.next_due)}`);
   if (f.repeat_months === 12) parts.push('yearly');
   if (!parts.length) parts.push('No target yet');
   return parts.join(' · ');
@@ -160,7 +157,7 @@ export function FundsCard() {
                       )}
                       <div className="cat-sub muted">
                         {f.groups.length
-                          ? `${f.groups.length} group${f.groups.length === 1 ? '' : 's'} · ${fmt0(f.total.monthly)}/mo${f.total.next_due ? ` · next due ${shortDate(f.total.next_due)}` : ''}`
+                          ? `${f.groups.length} group${f.groups.length === 1 ? '' : 's'} · ${fmt0(f.total.monthly)}/mo${f.total.next_due ? ` · next due ${shortDateWithYear(f.total.next_due)}` : ''}`
                           : fundLine(f)}
                       </div>
                     </div>
@@ -378,7 +375,7 @@ function FundDetail({ fund, parent, onClose, onChanged, onAddGroup, onOpen }) {
                       : 'Taken out'}
               </span>
               <span className="muted small">
-                {shortDate(a.date)}
+                {shortDateWithYear(a.date)}
                 {isTop && a.fund_id !== fund.id ? ` · ${a.fund.split(' › ').pop()}` : ''}
                 {a.kind === 'spending'
                   ? ` · ${a.category || 'Uncategorized'}${a.split ? ' (part)' : ''}${a.pending ? ' · pending' : ''}`

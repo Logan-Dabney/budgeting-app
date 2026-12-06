@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { api, fmt, fmt0, getPasscode } from '../api.js';
-import { useApi, ErrorNote, Sheet, Bar } from '../components.jsx';
+import { api, getPasscode } from '../api.js';
+import { ErrorNote, Sheet, Bar } from '../components.jsx';
 import { TAX_TAG_OPTIONS } from '../constants.js';
+import { fmt, fmt0 } from '../format.js';
+import { shortDate } from '../dates.js';
+import { useApi } from '../hooks.js';
 
 // The tax helper: what in your accounts may matter at tax time, added up per
 // year. It's a tracker, not tax advice, and the screen says so.
@@ -11,10 +14,6 @@ const STATUS_LABEL = {
   married_joint: 'Married, filing jointly',
   married_separate: 'Married, filing separately',
   head: 'Head of household',
-};
-const shortDate = (d) => {
-  const [y, m, day] = d.split('-').map(Number);
-  return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 };
 
 export default function Taxes() {

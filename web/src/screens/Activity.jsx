@@ -1,16 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, fmt, dayLabel, thisMonth, monthLabel } from '../api.js';
-import { useApi, Header, MonthPicker, ErrorNote, Empty, Sheet, CategoryIcon } from '../components.jsx';
+import { api } from '../api.js';
+import { Header, MonthPicker, ErrorNote, Empty, Sheet, CategoryIcon } from '../components.jsx';
 import { TAX_TAG_OPTIONS, MAX_TRANSACTIONS } from '../constants.js';
 import { uploadReceipt, receiptObjectUrl } from '../receipts.js';
 import { SplitEditor, SplitParts, splitLabel } from '../split.jsx';
 import { FundSelect } from '../funds.jsx';
-
-function bounds(month) {
-  const [y, m] = month.split('-').map(Number);
-  const last = new Date(y, m, 0).getDate();
-  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` };
-}
+import { dayLabel, thisMonth, monthLabel, monthBounds } from '../dates.js';
+import { fmt } from '../format.js';
+import { useApi } from '../hooks.js';
 
 export default function Activity({ params, navigate }) {
   const month = params.get('month') || thisMonth();
@@ -27,7 +24,7 @@ export default function Activity({ params, navigate }) {
     navigate('activity', next);
   };
 
-  const { from, to } = bounds(month);
+  const { from, to } = monthBounds(month);
   const query = new URLSearchParams({
     from,
     to,

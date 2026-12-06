@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../src/db.js';
 import { categorizeAll, plaidCategoryName } from '../src/categories.js';
-import { monthSummary, suggestAllocations, applyAllocations, undoAllocations, shiftMonth } from '../src/budget.js';
+import { monthSummary, suggestAllocations, applyAllocations, undoAllocations } from '../src/budget.js';
+import { shiftMonth } from '../src/dates.js';
 
 function setup() {
   const db = openDatabase(':memory:');

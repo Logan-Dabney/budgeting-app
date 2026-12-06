@@ -2,17 +2,18 @@
 // things up in your data through read-only tools. Needs ANTHROPIC_API_KEY;
 // without it the feature is turned off and the app says how to turn it on.
 import Anthropic from '@anthropic-ai/sdk';
-import { monthSummary, monthBounds } from './budget.js';
+import { monthSummary } from './budget.js';
 import { currentNetWorth } from './networth.js';
 import { loadRecurring } from './recurring.js';
 import { cashForecast } from './forecast.js';
 import { spendingTrends } from './trends.js';
 import { debtPlan } from './debt.js';
+import { monthBounds } from './dates.js';
+import { round2 } from './money.js';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 const MAX_TOOL_ROUNDS = 8;
 const MAX_ROWS = 200;
-const round2 = (n) => Math.round(n * 100) / 100;
 
 const SYSTEM = `You answer questions about one person's money, inside their personal budgeting app.
 Use the tools to look up their real data before answering. Never guess numbers; if the data can't answer the question, say what's missing.

@@ -6,6 +6,7 @@ import { billCalendar } from '../calendar.js';
 import { netWorthHistory } from '../networth.js';
 import { weeklyDigest } from '../alerts.js';
 import { monthlyReport } from '../report.js';
+import { round2 } from '../money.js';
 
 // Bills, the cash forecast, bill calendar, net worth, monthly report and weekly digest.
 export default function insightsRoutes({ db, today, monthParam }) {
@@ -17,7 +18,7 @@ export default function insightsRoutes({ db, today, monthParam }) {
     res.json({
       bills: bills.map(strip),
       income: income.map(strip),
-      monthly_total: Math.round(bills.reduce((s, b) => s + b.monthly_cost, 0) * 100) / 100,
+      monthly_total: round2(bills.reduce((s, b) => s + b.monthly_cost, 0)),
     });
   });
 

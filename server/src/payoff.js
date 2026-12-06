@@ -6,10 +6,11 @@
 // The plan you save also feeds month end: its extra monthly payment (and the
 // annual or one-time ones when they come due) shows up as a suggestion.
 import { mortgageSummary } from './mortgage.js';
-import { getSettings, monthSummary, shiftMonth } from './budget.js';
+import { getSettings, monthSummary } from './budget.js';
 import { badRequest } from './errors.js';
+import { shiftMonth, monthsBetween } from './dates.js';
+import { round2 } from './money.js';
 
-const round2 = (n) => Math.round(n * 100) / 100;
 const MAX_MONTHS = 720;
 const MAX_ONE_TIME = 12;
 
@@ -93,12 +94,6 @@ export function amortize({
       balance: round2(y.balance),
     })),
   };
-}
-
-function monthsBetween(a, b) {
-  const [y1, m1] = a.split('-').map(Number);
-  const [y2, m2] = b.split('-').map(Number);
-  return (y2 - y1) * 12 + (m2 - m1);
 }
 
 // ---- Your saved plan ---------------------------------------------------------

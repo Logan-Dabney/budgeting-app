@@ -8,19 +8,11 @@
 // A fund can hold groups (Car > Registration, Maintenance). Each group has its
 // own target, due date and balance; the fund shows them added up. Groups are
 // one level deep.
-import { addMonths } from './dates.js';
+import { addMonths, isDate, monthOf, monthsBetween } from './dates.js';
 import { transaction } from './db.js';
 import { matchRule } from './categories.js';
 import { badRequest, notFound } from './errors.js';
-
-const round2 = (n) => Math.round(n * 100) / 100;
-const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
-const monthOf = (date) => date.slice(0, 7);
-const monthsBetween = (fromMonth, toMonth) => {
-  const [y1, m1] = fromMonth.split('-').map(Number);
-  const [y2, m2] = toMonth.split('-').map(Number);
-  return (y2 - y1) * 12 + (m2 - m1);
-};
+import { round2 } from './money.js';
 
 export const REPEAT_CHOICES = [0, 1, 3, 6, 12, 24];
 

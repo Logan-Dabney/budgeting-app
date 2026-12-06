@@ -30,6 +30,7 @@ All notable changes to this project are listed here. The format follows
 - `/api/health` no longer shows the version or Plaid environment without a login. They moved to `/api/info`, behind the passcode (#62).
 - CI tests the server on Node 26, the version the Docker image runs (#44).
 - Tests for the web app (Vitest): the API helper, passcode storage, `useApi` and the month helpers, run in CI (#50).
+- Shared helpers moved to one utility file per domain (dates, money, constants, hooks, storage) on server and web, with the rule written down in CONTRIBUTING.md and CLAUDE.md.
 - Prettier and ESLint (with the React hooks rules for the app) for server and web, checked in CI (#48, #49).
 - The server's routes are split into one `express.Router` per area in `server/src/routes/`, with their SQL moved into feature modules (`goals.js`, `transactions.js`, `categories.js`) (#54).
 - The server signals errors one way: an `HttpError` (server/src/errors.js) handled by one error middleware. `wrap` is gone, since Express 5 passes errors from async routes on its own (#53).

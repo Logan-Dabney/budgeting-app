@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, fmt0 } from '../api.js';
-import { useApi, ErrorNote, LineChart } from '../components.jsx';
+import { api } from '../api.js';
+import { ErrorNote, LineChart } from '../components.jsx';
+import { fmt0 } from '../format.js';
+import { useApi } from '../hooks.js';
 
 const KEYS = [
   'birth_year',

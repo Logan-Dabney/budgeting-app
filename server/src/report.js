@@ -1,13 +1,14 @@
 // The monthly report: one look back at a finished month. Spending against the
 // budget, income, how net worth and investments moved, what changed from the
 // month before, and where the leftover could go (from month end).
-import { monthSummary, shiftMonth, monthBounds, suggestAllocations, getSettings } from './budget.js';
+import { monthSummary, suggestAllocations, getSettings } from './budget.js';
 import { spendingTrends } from './trends.js';
 import { loadRecurring } from './recurring.js';
 import { homeSummary } from './homevalue.js';
 import { wholeTransactions } from './splits.js';
+import { shiftMonth, monthBounds } from './dates.js';
+import { round2 } from './money.js';
 
-const round2 = (n) => Math.round(n * 100) / 100;
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 const DIVIDENDS = "('dividend', 'qualified dividend', 'non-qualified dividend', 'interest')";
 

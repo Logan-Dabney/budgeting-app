@@ -1,17 +1,12 @@
 // Bill calendar: every bill and paycheck in a month on its day, what's
 // already been paid, and the projected checking balance for the days ahead,
 // so a low point shows up before it happens.
-import { addDays, addMonths, daysBetween } from './dates.js';
+import { addDays, addMonths, daysBetween, lastDayOfMonth } from './dates.js';
 import { loadRecurring, occurrencesBetween } from './recurring.js';
 import { cashAccounts, everydaySpendPerDay } from './forecast.js';
 import { getSettings } from './budget.js';
 import { fundDueDates } from './funds.js';
-
-const round2 = (n) => Math.round(n * 100) / 100;
-const lastDay = (month) => {
-  const [y, m] = month.split('-').map(Number);
-  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
-};
+import { round2 } from './money.js';
 
 // How far ahead the calendar projects balances.
 export const MAX_MONTHS_AHEAD = 3;
@@ -90,8 +85,8 @@ export function billCalendar(db, today, month, { recurring } = {}) {
   const threshold = settings.lowBalanceAmount;
   const rec = recurring ?? loadRecurring(db, today);
   const from = `${month}-01`;
-  const to = lastDay(month);
-  const maxDate = lastDay(addMonths(`${today.slice(0, 7)}-01`, MAX_MONTHS_AHEAD).slice(0, 7));
+  const to = lastDayOfMonth(month);
+  const maxDate = lastDayOfMonth(addMonths(`${today.slice(0, 7)}-01`, MAX_MONTHS_AHEAD).slice(0, 7));
 
   const days = new Map();
   for (let d = from; d <= to; d = addDays(d, 1)) days.set(d, { date: d, items: [] });

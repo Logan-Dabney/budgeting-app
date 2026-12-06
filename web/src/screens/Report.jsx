@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { api, fmt, fmt0, thisMonth, shiftMonth, monthLabel } from '../api.js';
-import { useApi, Header, MonthPicker, ErrorNote, Empty, Bar, CategoryIcon } from '../components.jsx';
+import { api } from '../api.js';
+import { Header, MonthPicker, ErrorNote, Empty, Bar, CategoryIcon } from '../components.jsx';
+import { thisMonth, shiftMonth, monthLabel, shortDate } from '../dates.js';
+import { fmt, fmt0, signedMoney } from '../format.js';
+import { useApi } from '../hooks.js';
 
-const signed = (n) => `${n < 0 ? '−' : '+'}${fmt0(Math.abs(n))}`;
 const tone = (n) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
 const NOTE_ICON = { over: '!', up: '↑', down: '↓', price: '$' };
 const TYPE_LABEL = {
@@ -44,13 +46,13 @@ export default function Report({ params, navigate }) {
             <div className="hero-pills">
               {r.net_worth && (
                 <span className="hero-pill">
-                  Net worth<b>{signed(r.net_worth.change)}</b>
+                  Net worth<b>{signedMoney(r.net_worth.change, fmt0)}</b>
                 </span>
               )}
               {r.previous.spent > 0 && (
                 <span className="hero-pill">
                   Spending vs {r.previous.label.slice(0, 3)}
-                  <b>{signed(r.previous.spent_change)}</b>
+                  <b>{signedMoney(r.previous.spent_change, fmt0)}</b>
                 </span>
               )}
             </div>
@@ -196,7 +198,7 @@ export default function Report({ params, navigate }) {
               </ul>
               {r.previous.income > 0 && Math.abs(r.totals.income - r.previous.income) >= 1 && (
                 <p className="muted small">
-                  {signed(r.totals.income - r.previous.income)} compared with {r.previous.label}.
+                  {signedMoney(r.totals.income - r.previous.income, fmt0)} compared with {r.previous.label}.
                 </p>
               )}
             </section>
@@ -219,7 +221,7 @@ function NetWorthCard({ r, navigate }) {
     <section className="card">
       <div className="row-head">
         <h2>Net worth</h2>
-        {nw && <strong className={tone(nw.change)}>{signed(nw.change)}</strong>}
+        {nw && <strong className={tone(nw.change)}>{signedMoney(nw.change, fmt0)}</strong>}
       </div>
       {nw ? (
         <>
@@ -230,15 +232,15 @@ function NetWorthCard({ r, navigate }) {
           <div className="stats three">
             <div>
               <span className="label">Cash</span>
-              <strong className={tone(nw.cash_change)}>{signed(nw.cash_change)}</strong>
+              <strong className={tone(nw.cash_change)}>{signedMoney(nw.cash_change, fmt0)}</strong>
             </div>
             <div>
               <span className="label">Investments</span>
-              <strong className={tone(nw.investments_change)}>{signed(nw.investments_change)}</strong>
+              <strong className={tone(nw.investments_change)}>{signedMoney(nw.investments_change, fmt0)}</strong>
             </div>
             <div>
               <span className="label">Debt paid</span>
-              <strong className={tone(nw.debt_paid_down)}>{signed(nw.debt_paid_down)}</strong>
+              <strong className={tone(nw.debt_paid_down)}>{signedMoney(nw.debt_paid_down, fmt0)}</strong>
             </div>
           </div>
         </>
@@ -261,7 +263,7 @@ function NetWorthCard({ r, navigate }) {
             {inv.deposits - inv.withdrawals !== 0 && (
               <li className="acct">
                 <span>You put in</span>
-                <strong>{signed(inv.deposits - inv.withdrawals)}</strong>
+                <strong>{signedMoney(inv.deposits - inv.withdrawals, fmt0)}</strong>
               </li>
             )}
             {inv.dividends > 0 && (
@@ -273,7 +275,7 @@ function NetWorthCard({ r, navigate }) {
             {inv.market_change != null && (
               <li className="acct">
                 <span>Market gain or loss</span>
-                <strong className={tone(inv.market_change)}>{signed(inv.market_change)}</strong>
+                <strong className={tone(inv.market_change)}>{signedMoney(inv.market_change, fmt0)}</strong>
               </li>
             )}
           </ul>
@@ -349,9 +351,4 @@ function LeftoverCard({ r, month, navigate }) {
       )}
     </section>
   );
-}
-
-function shortDate(d) {
-  const [y, m, day] = d.split('-').map(Number);
-  return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }

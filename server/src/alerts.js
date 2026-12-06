@@ -1,18 +1,14 @@
 // Alerts (category near its limit, large charges, price increases), the
 // weekly digest, and sending them as push notifications to the phone.
-import { addDays, weekStart } from './dates.js';
+import { addDays, weekStart, daysInMonth, shortDate } from './dates.js';
 import { monthSummary, getSettings } from './budget.js';
 import { loadRecurring, merchantKey } from './recurring.js';
 import { wholeTransactions } from './splits.js';
 import { projectBalance, findLowBalance } from './calendar.js';
+import { round2 } from './money.js';
 
 const money = (n) => `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
-const round2 = (n) => Math.round(n * 100) / 100;
-const daysInMonth = (month) => {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(Date.UTC(y, m, 0)).getUTCDate();
-};
 
 // Insert alerts we haven't raised before; returns only the new ones.
 export function addAlerts(db, candidates) {
@@ -121,15 +117,6 @@ export function lowBalanceWarning(db, today, { recurring } = {}, settings = getS
     url: `#/insights?view=bills&month=${low.date.slice(0, 7)}`,
   };
 }
-
-const shortDate = (d) => {
-  const [y, m, day] = d.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, day)).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
-};
 
 // ---- Weekly digest -----------------------------------------------------------
 
