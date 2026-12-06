@@ -1402,6 +1402,41 @@
       ],
       "indexes": []
     },
+    "schema_migrations": {
+      "sql": "CREATE TABLE schema_migrations (\n  version INTEGER PRIMARY KEY,    -- the file's number\n  name TEXT NOT NULL,             -- the rest of its name, without .sql\n  checksum TEXT NOT NULL,         -- sha256 of its text (see migrate.ts)\n  applied_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "applied_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "checksum",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "version",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": []
+    },
     "sessions": {
       "sql": "CREATE TABLE sessions (\n  token_hash TEXT PRIMARY KEY,\n  passkey_id TEXT REFERENCES passkeys(id) ON DELETE CASCADE,\n  created_at INTEGER NOT NULL,\n  last_used_at INTEGER NOT NULL\n, lasting INTEGER NOT NULL DEFAULT 0, passcode_mark TEXT)",
       "columns": [

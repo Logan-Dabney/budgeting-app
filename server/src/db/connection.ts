@@ -34,6 +34,33 @@ export function transaction<T>(db: DatabaseSync, fn: () => T): T {
   }
 }
 
+// Runs fn in a transaction with foreign keys off, as SQLite needs for
+// rebuilding a table, then refuses to commit if fn broke a link (a row
+// pointing at one that isn't there). Links that were already broken aren't
+// fn's doing, so only new ones stop it. `what` names the change in the error.
+export function changeSchema(db: DatabaseSync, what: string, fn: () => void): void {
+  db.exec('PRAGMA foreign_keys = OFF'); // has no effect inside a transaction
+  try {
+    transaction(db, () => {
+      const before = new Set(brokenLinks(db));
+      fn();
+      const broken = brokenLinks(db).filter((link) => !before.has(link));
+      if (broken.length) {
+        throw new Error(`${what} would break ${broken.length} links, first in ${broken[0]}`);
+      }
+    });
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+}
+
+function brokenLinks(db: DatabaseSync): string[] {
+  return db
+    .prepare('PRAGMA foreign_key_check')
+    .all()
+    .map((r) => `${r.table} row ${r.rowid} -> ${r.parent}`);
+}
+
 // Writes a consistent copy of the whole database to a new file (for backups).
 // VACUUM INTO works while the app keeps using the database.
 export function snapshot(db: DatabaseSync, path: string): void {

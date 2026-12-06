@@ -167,9 +167,11 @@ side until then. New files are `.ts` (`.tsx` for React components).
 
 | File | What it holds |
 | --- | --- |
-| `connection.ts` | Opening SQLite, `transaction()` and `snapshot()` (backups) |
-| `schema.ts` | `SCHEMA` (tables and indexes) and the `transaction_lines` view |
-| `migrations.ts` | `ADDED_COLUMNS`, `MIGRATIONS`, `rebuildTable` |
+| `connection.ts` | Opening SQLite, `transaction()`, `changeSchema()` and `snapshot()` (backups) |
+| `migrations/` | The schema as numbered SQL files: `0001_baseline.sql`, then one file per change |
+| `migrate.ts` | Runs the files in `migrations/` that haven't run yet, and records them in `schema_migrations` |
+| `legacy.ts` | Frozen: how databases made before the SQL files were upgraded. Never changed |
+| `schema.ts` | The `transaction_lines` view |
 | `index.ts` | `openDatabase()`: import the database from here |
 | `rows.ts` | `row()` and `rows()`, which name the shape a query returns |
 | `data/<area>.ts` | All SQL for one area (settings, transactions, categories, funds, goals, accounts, home, sessions, alerts, history), returned as narrow parts |
@@ -210,15 +212,48 @@ parameter named `data`), never the database itself. Only the composition root (`
 `src/db/`: ESLint refuses `db.prepare()` and `db.exec()` anywhere else in `server/src` (tests and
 `server/scripts/` are allowed). Backups copy the database with `snapshot()` from `connection.ts`.
 
-- A new table or index: add it to `SCHEMA` in `schema.ts` with `IF NOT EXISTS`.
-- A new column on an existing table: add it to `ADDED_COLUMNS` in `migrations.ts` only, not to
-  `SCHEMA`. New and old databases then both get it the same way.
-- Anything else (a constraint, a rename, a backfill, changing a column): add a function to the end of
-  `MIGRATIONS`. It runs once per database, in a transaction, and `PRAGMA user_version` records it.
-  `rebuildTable` changes a table's definition the way SQLite needs. Never edit or reorder a migration
-  that has shipped.
+The schema lives in `server/src/db/migrations/` as numbered SQL files. On every start
+`openDatabase()` runs the files after the newest one the database has recorded, in order, then
+makes the `transaction_lines` view again and adds the default rows.
+
+- **A change to the schema is a new file at the end:** the next number, four digits, and a short
+  name in lower case with underscores, like `0002_add_goal_notes.sql`. A new table, index or
+  column, a constraint, a rename, a backfill: all the same way. Numbers run 1, 2, 3 with no gaps;
+  if another branch took your number first, take the next one.
+- **Never edit, rename or delete a file that has shipped.** Each database records a checksum
+  (sha256) of every file it ran in `schema_migrations`, and the server refuses to start if a file it
+  ran has changed. To change something a file did, write a new file. `0001_baseline.sql` is also
+  pinned by a test.
+- Each file runs in one transaction with foreign keys off, and is undone completely if any
+  statement fails or if it leaves a row pointing at one that isn't there (links already broken
+  before it ran don't count). Then the server doesn't start, and the database stays as it was.
+  So a file must not `BEGIN`, `COMMIT` or `ROLLBACK` itself (it is refused), and
+  `PRAGMA foreign_keys` in a file does nothing. Don't change `PRAGMA user_version` either: it stays
+  at 1, the count the old code kept, so an older release still opens the database.
+- A new column: `ALTER TABLE goals ADD COLUMN note TEXT;`. A new `NOT NULL` column needs a
+  `DEFAULT`.
+- Changing a column or a constraint needs the table rebuilt, which SQLite does like this, in the
+  file:
+
+  ```sql
+  DROP VIEW IF EXISTS transaction_lines;  -- only if the view reads this table; it is made again after
+  CREATE TABLE goals_new (
+    -- the whole new definition: every column, with the change
+  );
+  INSERT INTO goals_new (id, name, ...) SELECT id, name, ... FROM goals;  -- name the columns
+  DROP TABLE goals;
+  ALTER TABLE goals_new RENAME TO goals;
+  CREATE INDEX ...;  -- every index the table had (see sqlite_master), made again
+  ```
+
+  Foreign keys are off while it runs, so dropping the old table deletes nothing that points at it.
+- A database made before the SQL files (no `schema_migrations` table) is first upgraded the old
+  way by `legacy.ts`, then checked against what `0001_baseline.sql` makes (tables, columns, keys,
+  indexes and triggers; comments, spacing and column order don't count), and only then is 0001
+  recorded for it, without running. If they differ, the server says how and doesn't start.
 - `server/test/db/fixtures/schema-snapshot.json` records the schema a database ends up with. A
-  schema change updates it in the same PR; any other change must leave it alone.
+  schema change updates it in the same PR; any other change must leave it alone. The snapshot
+  test checks a new database and an upgraded old one against it.
 
 ## Before you open a pull request
 
