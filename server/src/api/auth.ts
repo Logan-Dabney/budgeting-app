@@ -1,46 +1,16 @@
-// Signing in and Face ID: the routes, reading the Authorization header, and the
-// check in front of every other /api route. The rules themselves (sessions,
-// Face ID, the passcode lockout) are in domains/auth/passkeys.ts and domains/auth/lockout.ts, which
-// take plain values; this file only reads the request and writes the answer.
+// Signing in and Face ID: the routes, and the check in front of every other
+// /api route, wired together. Reading the Authorization header, the session
+// check and the passcode lockout adapter are in middleware/auth.ts; the rules
+// themselves (sessions, Face ID, the passcode lockout) are in
+// domains/auth/passkeys.ts and domains/auth/lockout.ts, which take plain values.
 //
 // The routes go straight on the app (not a Router) so they run in exactly the
-// order app.js gives: sign-in routes, then the check, then the signed-in routes.
-import type { Express, Request, Response, NextFunction } from 'express';
+// order app.ts gives: sign-in routes, then the check, then the signed-in routes.
+import type { Express, Request } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
-import { createPasskeys, isSessionShaped } from '../domains/auth/passkeys.ts';
-import { createPasscodeLock } from '../domains/auth/lockout.ts';
-
-/**
- * What the caller sent in the Authorization header, as { scheme, value }.
- * The app sends `Session <token>`; scripts may send `Passcode <passcode>`.
- * `Bearer <either>` is what app versions before 1.1 sent; it still works for now.
- */
-export function readCredentials(req: { get(name: string): string | undefined }): { scheme: string; value: string } {
-  const header = req.get('authorization') || '';
-  const space = header.indexOf(' ');
-  if (space < 1) return { scheme: '', value: '' };
-  return { scheme: header.slice(0, space).toLowerCase(), value: header.slice(space + 1) };
-}
-
-type PasscodeLockOptions = Parameters<typeof createPasscodeLock>[1];
-type Answer = Pick<Response, 'set' | 'status'>;
-
-/**
- * The passcode lockout (domains/auth/lockout.ts) as Express sees it: calls next() when
- * `candidate` is right; otherwise answers 401 (counted) or 429 (locked).
- */
-export function createPasscodeGuard(passcode: string, options?: PasscodeLockOptions) {
-  const check = createPasscodeLock(passcode, options);
-  return function passcodeGuard(candidate: string, res: Answer, next: () => void) {
-    const result = check(candidate);
-    if (result.ok) return next();
-    if (result.retryAfter !== undefined) {
-      res.set('Retry-After', String(result.retryAfter));
-      return res.status(429).json({ error: 'Too many wrong passcodes. Try again later.' });
-    }
-    return res.status(401).json({ error: 'Unauthorized' });
-  };
-}
+import { createPasskeys } from '../domains/auth/passkeys.ts';
+import { readCredentials, createPasscodeGuard, createRequireSignIn } from './middleware/auth.ts';
+import type { PasscodeLockOptions } from './middleware/auth.ts';
 
 interface AuthContext {
   db: DatabaseSync;
@@ -79,20 +49,7 @@ export function authRoutes({ db, config, now, guardOptions = {} }: AuthContext) 
     });
   }
 
-  // Every other route needs a session token (`Session <token>`), or for
-  // scripts the passcode itself (`Passcode <passcode>`). The label says which
-  // it is, so an ended session never counts as a wrong passcode.
-  function requireSignIn(req: Request, res: Response, next: NextFunction) {
-    const { scheme, value } = readCredentials(req);
-    const session = () => (passkeys.checkSession(value) ? next() : res.status(401).json({ error: 'Unauthorized' }));
-    if (scheme === 'session') return session();
-    if (scheme === 'passcode') return passcodeGuard(value, res, next);
-    // `Bearer`: app versions before 1.1, which sent the passcode on every
-    // request. A token shaped exactly like a session is one; anything else is
-    // a passcode, and counts toward the lockout when wrong.
-    if (scheme === 'bearer') return isSessionShaped(value) ? session() : passcodeGuard(value, res, next);
-    res.status(401).json({ error: 'Unauthorized' });
-  }
+  const requireSignIn = createRequireSignIn(passkeys, passcodeGuard);
 
   // Face ID setup and removal, and signing out. Add after requireSignIn.
   function signedInRoutes(app: Express) {

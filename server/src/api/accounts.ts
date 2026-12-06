@@ -112,7 +112,11 @@ export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone,
 
   router.get('/manual-accounts', (req, res) => {
     res.json({
-      kinds: Object.entries(MANUAL_KINDS).map(([id, k]) => ({ id, label: k.label, debt: Boolean(k.debt) })),
+      kinds: Object.entries(MANUAL_KINDS).map(([id, k]: [string, { label: string; debt?: boolean }]) => ({
+        id,
+        label: k.label,
+        debt: Boolean(k.debt),
+      })),
       accounts: listManualAccounts(db),
       property_types: PROPERTY_TYPES,
       home_value_auto: Boolean(config.rentcastApiKey),
@@ -181,7 +185,7 @@ export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone,
   // ---- Debt payoff planner ------------------------------------------------------
 
   router.get('/debt-plan', async (req, res) => {
-    res.json(debtPlan(db, today(), { extra: req.query.extra, strategy: req.query.strategy }));
+    res.json(debtPlan(db, today(), { extra: req.query.extra as string, strategy: req.query.strategy as string }));
   });
 
   // Interest rate and minimum payment for any card or loan (linked or yours).
@@ -204,7 +208,7 @@ export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone,
     const overrides = Object.fromEntries(keys.filter((k) => rest[k] !== undefined).map((k) => [k, rest[k]]));
     res.json(
       mortgagePayoff(db, today(), {
-        accountId,
+        accountId: accountId as string,
         overrides: accountId && Object.keys(overrides).length ? overrides : null,
       }),
     );

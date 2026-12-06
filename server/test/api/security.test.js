@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase } from '../src/db/index.ts';
-import { createApp } from '../src/app.js';
-import { createPasscodeGuard } from '../src/routes/auth.ts';
-import { isPushEndpoint } from '../src/domains/alerts/push.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { createApp } from '../../src/app.ts';
+import { createPasscodeGuard } from '../../src/api/middleware/auth.ts';
+import { isPushEndpoint } from '../../src/domains/alerts/push.ts';
 
 const config = { appPasscode: 'correct-horse-battery', encryptionKey: randomBytes(32), plaidEnv: 'sandbox' };
 

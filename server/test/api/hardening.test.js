@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase } from '../src/db/index.ts';
-import { createApp } from '../src/app.js';
-import { loadConfig, autoSyncHours } from '../src/config/config.ts';
-import { MAX_AUTO_SYNC_HOURS } from '../src/config/constants.ts';
-import { isDate } from '../src/utils/dates.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { createApp } from '../../src/app.ts';
+import { loadConfig, autoSyncHours } from '../../src/config/config.ts';
+import { MAX_AUTO_SYNC_HOURS } from '../../src/config/constants.ts';
+import { isDate } from '../../src/utils/dates.ts';
 
 const PASS = 'test-passcode-123';
 

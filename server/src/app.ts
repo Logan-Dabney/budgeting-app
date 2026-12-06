@@ -7,18 +7,18 @@ import { securityHeaders } from './api/middleware/headers.ts';
 import { localToday, monthBounds } from './utils/dates.ts';
 import { afterSync } from './jobs.js';
 import { apiErrorHandler } from './api/middleware/errors.ts';
-import { authRoutes } from './routes/auth.ts';
-import accountsRoutes from './routes/accounts.js';
-import planningRoutes from './routes/planning.js';
-import askRoutes from './routes/ask.js';
-import transactionsRoutes from './routes/transactions.js';
-import categoriesRoutes from './routes/categories.js';
-import budgetsRoutes from './routes/budgets.js';
-import fundsRoutes from './routes/funds.js';
-import insightsRoutes from './routes/insights.js';
-import alertsRoutes from './routes/alerts.js';
-import taxesRoutes from './routes/taxes.js';
-import settingsRoutes from './routes/settings.js';
+import { authRoutes } from './api/auth.ts';
+import accountsRoutes from './api/accounts.ts';
+import planningRoutes from './api/planning.ts';
+import askRoutes from './api/ask.ts';
+import transactionsRoutes from './api/transactions.ts';
+import categoriesRoutes from './api/categories.ts';
+import budgetsRoutes from './api/budgets.ts';
+import fundsRoutes from './api/funds.ts';
+import insightsRoutes from './api/insights.ts';
+import alertsRoutes from './api/alerts.ts';
+import taxesRoutes from './api/taxes.ts';
+import settingsRoutes from './api/settings.ts';
 
 export function createApp({
   db,
@@ -67,7 +67,7 @@ export function createApp({
   );
 
   // Signing in: the passcode (POST /api/login) or a Face ID signature is traded
-  // for a session token, which every other route needs (routes/auth.ts).
+  // for a session token, which every other route needs (api/auth.ts; the check is in api/middleware/auth.ts).
   // Repeated wrong passcodes lock sign-in and the API for a while (see domains/auth/lockout.ts).
   const auth = authRoutes({ db, config, now, guardOptions });
   auth.signInRoutes(app);
@@ -88,7 +88,7 @@ export function createApp({
   // Face ID setup (which asks for the passcode again) and removal, and signing out.
   auth.signedInRoutes(app);
 
-  // The routes, one file per area (src/routes/). All need the passcode.
+  // The routes, one file per area (src/api/). All need the passcode.
   const ctx = {
     db,
     plaid,

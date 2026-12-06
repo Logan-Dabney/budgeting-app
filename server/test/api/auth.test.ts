@@ -3,11 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase } from '../src/db/index.ts';
-import { createPasscodeLock } from '../src/domains/auth/lockout.ts';
-import { createPasskeys, relyingParty, SESSION_IDLE_MS, LASTING_IDLE_MS } from '../src/domains/auth/passkeys.ts';
-import { HttpError } from '../src/utils/http-errors.ts';
-import { readCredentials } from '../src/routes/auth.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { createPasscodeLock } from '../../src/domains/auth/lockout.ts';
+import { createPasskeys, relyingParty, SESSION_IDLE_MS, LASTING_IDLE_MS } from '../../src/domains/auth/passkeys.ts';
+import { HttpError } from '../../src/utils/http-errors.ts';
+import { readCredentials } from '../../src/api/middleware/auth.ts';
 
 const ORIGIN = 'https://budget.example.ts.net';
 const config = { appPasscode: 'correct-horse-battery', encryptionKey: randomBytes(32), appOrigin: '' };
