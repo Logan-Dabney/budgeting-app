@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { VERSION } from './version.js';
 import { createPasscodeGuard, securityHeaders } from './security.js';
-import { createPasskeys, SESSION_PREFIX } from './passkeys.js';
+import { createPasskeys, isSessionShaped } from './passkeys.js';
 import { localToday, monthBounds } from './dates.js';
 import { afterSync } from './jobs.js';
 import { apiErrorHandler } from './errors.js';
@@ -77,8 +77,9 @@ export function createApp({
   app.use('/api', (req, res, next) => {
     const header = req.get('authorization') || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-    if (token.startsWith(SESSION_PREFIX)) {
+    if (isSessionShaped(token)) {
       // An ended Face ID session isn't a wrong passcode, so it doesn't count toward the lockout.
+      // Anything else, an "s_" passcode guess included, goes through the counted guard below.
       return passkeys.checkSession(token) ? next() : res.status(401).json({ error: 'Unauthorized' });
     }
     passcodeGuard(req, res, next);

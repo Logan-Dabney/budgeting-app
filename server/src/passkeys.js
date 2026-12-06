@@ -15,6 +15,8 @@ import {
 import { HttpError } from './errors.js';
 
 export const SESSION_PREFIX = 's_';
+// Exactly the shape createSession makes: the prefix and 32 random bytes in base64url.
+export const isSessionShaped = (token) => /^s_[A-Za-z0-9_-]{43}$/.test(token);
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const MAX_PENDING_CHALLENGES = 20;
 // A session ends after 30 minutes without a request, or 12 hours at most.

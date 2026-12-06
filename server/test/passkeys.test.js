@@ -184,8 +184,9 @@ test('Face ID: a challenge works once, and a made-up token does nothing', async 
   assert.equal(replay.body.token, undefined);
 
   // Ended sessions don't count as wrong passcodes, so they can't trigger the lockout.
+  const ended = 's_' + randomBytes(32).toString('base64url');
   for (let i = 0; i < 8; i++) {
-    assert.equal((await call('GET', '/api/accounts', null, { token: 's_not-a-real-session' })).status, 401);
+    assert.equal((await call('GET', '/api/accounts', null, { token: ended })).status, 401);
   }
   assert.equal((await call('GET', '/api/accounts')).status, 200);
 });
