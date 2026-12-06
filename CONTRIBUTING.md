@@ -38,8 +38,10 @@ To try the production build the way Docker runs it: `cd web && npm run build`, t
 ## Project layout
 
 ```
-server/src/      Express app (app.js: auth, error handling, mounting), one module per feature
-server/src/routes/  one express.Router per area; routes stay thin and call the feature modules
+server/src/      Express app (app.js: error handling, mounting), one module per feature
+server/src/routes/  one express.Router per area; routes stay thin and call the feature modules.
+                 routes/auth.ts: sign-in, Face ID and the session check; the rules behind
+                 them (passkeys.js, the lockout in security.js) take plain values, not req/res
 server/test/     node:test tests, no network or keys needed
 server/scripts/  demo data, backups, key generation, token recovery
 web/src/         React app: screens/ for each tab, shared code in domain files (see below)
