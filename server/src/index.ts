@@ -7,8 +7,9 @@ import { syncAll } from './domains/accounts/sync.ts';
 import { setupWebPush } from './domains/alerts/push.ts';
 import { createNotifier } from './domains/alerts/alerts.ts';
 import { afterSync, scheduledTick } from './jobs/scheduler.ts';
-import Anthropic from '@anthropic-ai/sdk';
-import { createAsk, DEFAULT_MODEL } from './domains/ask/ask.ts';
+import { createAnthropicClient } from './clients/anthropic.ts';
+import { createRentCastClient } from './clients/rentcast.ts';
+import { createAsk } from './domains/ask/ask.ts';
 import { seedDemo } from './domains/demo/demo.ts';
 import { VERSION } from './config/version.ts';
 
@@ -32,13 +33,12 @@ const plaid =
 const push = setupWebPush(db, config);
 checkVapidKeys(push.keys);
 const notifier = createNotifier(db, createPushClient(), push.keys);
+// Ask and home values are off without their API keys.
 const ask = config.anthropicApiKey
-  ? createAsk({
-      client: new Anthropic({ apiKey: config.anthropicApiKey }),
-      model: config.anthropicModel || DEFAULT_MODEL,
-    })
+  ? createAsk({ client: createAnthropicClient({ apiKey: config.anthropicApiKey, model: config.anthropicModel }) })
   : null;
-const app = createApp({ db, plaid, config, notifier, pushPublicKey: push.publicKey, ask });
+const rentcast = config.rentcastApiKey ? createRentCastClient({ apiKey: config.rentcastApiKey }) : null;
+const app = createApp({ db, plaid, rentcast, config, notifier, pushPublicKey: push.publicKey, ask });
 
 app.listen(config.port, config.host, () => {
   console.log(
@@ -65,6 +65,6 @@ if (config.autoSyncHours > 0) {
 
 // Every 10 minutes: record today's net worth and send the Sunday digest when it's due.
 const tick = () =>
-  scheduledTick({ db, config, notifier }).catch((err) => console.error('Scheduled job failed:', err.message));
+  scheduledTick({ db, config, notifier, rentcast }).catch((err) => console.error('Scheduled job failed:', err.message));
 tick();
 setInterval(tick, 10 * 60 * 1000).unref();

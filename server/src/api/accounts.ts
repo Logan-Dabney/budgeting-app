@@ -30,7 +30,7 @@ const LINK_PRODUCTS: Record<string, { products: string[]; optional_products?: st
 const linkKind = (k) => (Object.hasOwn(LINK_PRODUCTS, k) ? k : 'bank');
 
 // Linking and syncing with Plaid, accounts you enter yourself, homes, debts, mortgages and investments.
-export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone, today, runAfterSync }) {
+export default function accountsRoutes({ db, plaid, rentcast, config, timezone, today, runAfterSync }) {
   const router = express.Router();
   const { read, link } = dataFor(db).accounts;
 
@@ -115,21 +115,20 @@ export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone,
       })),
       accounts: listManualAccounts(db),
       property_types: PROPERTY_TYPES,
-      home_value_auto: Boolean(config.rentcastApiKey),
+      home_value_auto: Boolean(rentcast),
     });
   });
 
   // A home with automatic updates on gets its first estimate as soon as it's
   // saved (only when one is due, so re-saving doesn't use up requests).
   const homeValueOpts = () => ({
-    apiKey: config.rentcastApiKey,
+    rentcast,
     today: today(),
-    fetchImpl,
     limit: config.rentcastMonthlyLimit,
   });
   const homesNow = () =>
     homeSummary(db, {
-      autoAvailable: Boolean(config.rentcastApiKey),
+      autoAvailable: Boolean(rentcast),
       today: today(),
       limit: config.rentcastMonthlyLimit,
     });
@@ -158,7 +157,7 @@ export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone,
 
   // Get a new estimate now instead of waiting for the monthly one. Uses one request.
   router.post('/homes/:id/refresh', async (req, res) => {
-    if (!config.rentcastApiKey) {
+    if (!rentcast) {
       return res
         .status(400)
         .json({ error: 'Add RENTCAST_API_KEY to the server .env to update home values automatically.' });

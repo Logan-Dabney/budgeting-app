@@ -11,6 +11,7 @@ import { dataFor } from '../db/index.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import type { loadConfig } from '../config/config.ts';
 import type { createNotifier } from '../domains/alerts/alerts.ts';
+import type { RentCastClient } from '../types/clients.ts';
 
 type Config = ReturnType<typeof loadConfig>;
 type Notifier = ReturnType<typeof createNotifier>;
@@ -31,20 +32,19 @@ export async function scheduledTick({
   config,
   notifier,
   now = () => new Date(),
-  fetchImpl,
+  rentcast = null,
 }: {
   db: DatabaseSync;
   config: Config;
   notifier: Notifier;
   now?: () => Date;
-  fetchImpl?: typeof fetch;
+  rentcast?: RentCastClient | null;
 }) {
   const parts = localParts(config.timezone, now());
-  if (config.rentcastApiKey) {
+  if (rentcast) {
     const homes = await refreshHomeValues(db, {
-      apiKey: config.rentcastApiKey,
+      rentcast,
       today: parts.date,
-      fetchImpl,
       limit: config.rentcastMonthlyLimit,
     });
     for (const h of homes.filter((x) => !x.limited))

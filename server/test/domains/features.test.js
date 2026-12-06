@@ -12,6 +12,7 @@ import { saveSettings } from '../../src/domains/budget/settings.ts';
 import { createAsk } from '../../src/domains/ask/ask.ts';
 import { currentNetWorth } from '../../src/domains/insights/networth.ts';
 import { fakePlaid } from '../fakes.ts';
+import { claudeClient } from '../../src/clients/anthropic.ts';
 
 const TODAY = '2026-12-15';
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
@@ -236,7 +237,7 @@ test('trends compare months and call out big changes', () => {
   );
 });
 
-// A stand-in for the Anthropic client: asks for one tool, then answers.
+// A stand-in for Anthropic's SDK client, behind the real Claude client: asks for one tool, then answers.
 function fakeClient(script) {
   const calls = [];
   return {
@@ -269,7 +270,7 @@ test('ask: uses tools against the data and returns the answer', async () => {
         }
       : { stop_reason: 'end_turn', content: [{ type: 'text', text: 'You spent $130 on dining out in November.' }] },
   );
-  const { db, server, call } = await start({ ask: createAsk({ client }) });
+  const { db, server, call } = await start({ ask: createAsk({ client: claudeClient(client) }) });
   try {
     const add = seed(db);
     add('2026-11-10', 'Sushi', 130, 'FOOD_AND_DRINK');
@@ -315,7 +316,7 @@ test('ask: turned off without an API key, and refusals are handled', async () =>
   }
 
   const client = fakeClient(() => ({ stop_reason: 'refusal', content: [] }));
-  const on = await start({ ask: createAsk({ client }) });
+  const on = await start({ ask: createAsk({ client: claudeClient(client) }) });
   try {
     const res = await on.call('POST', '/api/ask', { question: 'something' });
     assert.equal(res.status, 200);

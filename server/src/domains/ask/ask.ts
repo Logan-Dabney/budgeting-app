@@ -1,7 +1,9 @@
 // "Ask your budget": plain-language questions answered by Claude, which looks
 // things up in your data through read-only tools. Needs ANTHROPIC_API_KEY;
 // without it the feature is turned off and the app says how to turn it on.
-import Anthropic from '@anthropic-ai/sdk';
+// Claude itself is called through the ClaudeClient (clients/anthropic.ts).
+import { ClaudeError } from '../../clients/anthropic.ts';
+import type { ClaudeClient } from '../../types/clients.ts';
 import { monthSummary } from '../budget/budget.ts';
 import { currentNetWorth } from '../insights/networth.ts';
 import { loadRecurring } from '../planning/recurring.ts';
@@ -12,7 +14,6 @@ import { monthBounds } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import { dataFor } from '../../db/index.ts';
 
-export const DEFAULT_MODEL = 'claude-opus-5-5';
 const MAX_TOOL_ROUNDS = 8;
 const MAX_ROWS = 200;
 
@@ -190,25 +191,14 @@ export function runTool(db, today, name, input: ToolInput = {}) {
   }
 }
 
+// The status and message for a failed Ask call (a ClaudeError from the
+// client), or null for anything else.
 export function friendlyAskError(err) {
-  if (err instanceof Anthropic.AuthenticationError)
-    return { status: 502, message: 'The Anthropic API key was rejected. Check ANTHROPIC_API_KEY in the server .env.' };
-  if (err instanceof Anthropic.PermissionDeniedError)
-    return { status: 502, message: "This Anthropic API key isn't allowed to use that model." };
-  if (err instanceof Anthropic.RateLimitError)
-    return { status: 429, message: 'Claude is busy right now. Try again in a minute.' };
-  if (err instanceof Anthropic.APIConnectionError)
-    return { status: 502, message: "Couldn't reach Claude. Check the server's internet connection." };
-  if (err instanceof Anthropic.APIError)
-    return { status: 502, message: `Claude couldn't answer (${err.status ?? 'error'}). Try again.` };
-  return null;
+  return err instanceof ClaudeError ? { status: err.status, message: err.message } : null;
 }
 
-/**
- * Make the ask function. `client` is an Anthropic client (or a fake with the
- * same beta.messages.create in tests).
- */
-export function createAsk({ client, model = DEFAULT_MODEL }) {
+/** Make the ask function. `client` is the Claude client (or a stand-in in tests). */
+export function createAsk({ client }: { client: ClaudeClient }) {
   return async function ask(db, today, question, history = []) {
     // Earlier turns of this conversation, as plain text only.
     const messages = [];
@@ -224,19 +214,7 @@ export function createAsk({ client, model = DEFAULT_MODEL }) {
 
     const toolsUsed = [];
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const response = await client.beta.messages.create({
-        model,
-        max_tokens: 16000,
-        system: SYSTEM,
-        tools: TOOLS,
-        messages,
-        thinking: { type: 'adaptive' },
-        output_config: { effort: 'medium' },
-        cache_control: { type: 'ephemeral' },
-        // If the model declines, let the API retry on a fallback model in the same call.
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-      });
+      const response = await client.reply({ system: SYSTEM, tools: TOOLS, messages });
       const text = response.content
         .filter((b) => b.type === 'text')
         .map((b) => b.text)
@@ -262,7 +240,7 @@ export function createAsk({ client, model = DEFAULT_MODEL }) {
           toolsUsed.push(b.name);
           let result;
           try {
-            result = runTool(db, today, b.name, b.input ?? {});
+            result = runTool(db, today, b.name, (b.input ?? {}) as ToolInput);
           } catch (err) {
             result = { error: err.message };
           }

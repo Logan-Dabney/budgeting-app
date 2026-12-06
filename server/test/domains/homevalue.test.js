@@ -8,7 +8,8 @@ import { createApp } from '../../src/app.ts';
 import { scheduledTick } from '../../src/jobs/scheduler.ts';
 import { currentNetWorth } from '../../src/domains/insights/networth.ts';
 import { createManualAccount } from '../../src/domains/accounts/manual.ts';
-import { refreshHomeValues, homeSummary, fetchRentcastValue, rentcastUsage } from '../../src/domains/home/homevalue.ts';
+import { refreshHomeValues, homeSummary, rentcastUsage } from '../../src/domains/home/homevalue.ts';
+import { createRentCastClient } from '../../src/clients/rentcast.ts';
 import { monthlyLimit } from '../../src/config/limits.ts';
 import { fakePlaid } from '../fakes.ts';
 
@@ -16,7 +17,7 @@ const TODAY = '2026-12-15';
 const ADDRESS = '123 Main St, Denver, CO 80202';
 const baseConfig = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
 
-// A stand-in for RentCast that records each request.
+// The RentCast client over a stand-in for RentCast's API that records each request.
 function fakeRentcast(
   reply = () => ({ status: 200, body: { price: 512345.6, priceRangeLow: 470000, priceRangeHigh: 555000 } }),
 ) {
@@ -26,7 +27,7 @@ function fakeRentcast(
     const { status, body } = reply(calls.length);
     return { ok: status >= 200 && status < 300, status, json: async () => body };
   };
-  return { calls, fetchImpl };
+  return { calls, client: createRentCastClient({ apiKey: 'k', fetchImpl }) };
 }
 
 async function start({ apiKey = 'rc-key', rentcast = fakeRentcast(), today = TODAY } = {}) {
@@ -35,9 +36,9 @@ async function start({ apiKey = 'rc-key', rentcast = fakeRentcast(), today = TOD
   const app = createApp({
     db,
     plaid: fakePlaid(),
+    rentcast: apiKey ? rentcast.client : null,
     config,
     now: () => new Date(`${today}T12:00:00Z`),
-    fetchImpl: rentcast.fetchImpl,
   });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
@@ -56,12 +57,7 @@ async function start({ apiKey = 'rc-key', rentcast = fakeRentcast(), today = TOD
 
 test('RentCast request sends the address, property type and key, and rounds the estimate', async () => {
   const rc = fakeRentcast();
-  const est = await fetchRentcastValue({
-    apiKey: 'k',
-    address: ADDRESS,
-    propertyType: 'Condo',
-    fetchImpl: rc.fetchImpl,
-  });
+  const est = await rc.client.estimateValue(ADDRESS, { propertyType: 'Condo' });
   assert.deepEqual(est, { value: 512346, low: 470000, high: 555000, facts: null, comparables: null });
   assert.equal(rc.calls[0].url.origin + rc.calls[0].url.pathname, 'https://api.rentcast.io/v1/avm/value');
   assert.equal(rc.calls[0].url.searchParams.get('address'), ADDRESS);
@@ -112,8 +108,7 @@ test('the scheduled job re-checks a home only after 30 days, and retries a failu
     { name: 'House', kind: 'property', balance: 450000, address: ADDRESS, auto_update: true },
     TODAY,
   );
-  const tick = (date) =>
-    scheduledTick({ db, config, now: () => new Date(`${date}T12:00:00Z`), fetchImpl: rc.fetchImpl });
+  const tick = (date) => scheduledTick({ db, config, now: () => new Date(`${date}T12:00:00Z`), rentcast: rc.client });
   const value = () =>
     db.prepare("SELECT balance_current FROM accounts WHERE subtype = 'property'").get().balance_current;
 
@@ -159,7 +154,7 @@ test('without an API key, or with automatic updates off, the value you type stay
     assert.equal((await call('GET', '/api/homes')).body.homes[0].source, 'manual');
 
     createManualAccount(db, { name: 'Cabin', kind: 'property', balance: 200000, auto_update: false }, TODAY);
-    await refreshHomeValues(db, { apiKey: 'k', today: TODAY, fetchImpl: rc.fetchImpl });
+    await refreshHomeValues(db, { rentcast: rc.client, today: TODAY });
     assert.equal(rc.calls.length, 1, 'only the home with automatic updates on is checked');
     assert.equal(db.prepare("SELECT balance_current FROM accounts WHERE name = 'Cabin'").get().balance_current, 200000);
   } finally {
@@ -272,16 +267,14 @@ test('never more than the monthly cap of RentCast requests, failures included, e
     { name: 'Cabin', kind: 'property', balance: 200000, address: '9 Lake Rd, Frisco, CO 80443', auto_update: true },
     TODAY,
   );
-  const tick = (date) =>
-    scheduledTick({ db, config, now: () => new Date(`${date}T12:00:00Z`), fetchImpl: rc.fetchImpl });
+  const tick = (date) => scheduledTick({ db, config, now: () => new Date(`${date}T12:00:00Z`), rentcast: rc.client });
 
   for (const d of ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-20', '2026-12-31']) await tick(d);
   assert.equal(rc.calls.length, 2, 'two homes failing daily still stop at 2');
   const forced = await refreshHomeValues(db, {
-    apiKey: 'k',
+    rentcast: rc.client,
     today: '2026-12-31',
     force: true,
-    fetchImpl: rc.fetchImpl,
     limit: 2,
   });
   assert.ok(forced.every((r) => r.limited));

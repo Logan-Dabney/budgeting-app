@@ -71,3 +71,55 @@ export interface PushClient {
    */
   send(subscription: PushSubscription, payload: string, keys: VapidKeys): Promise<void>;
 }
+
+// ---- RentCast ----------------------------------------------------------------
+
+/** What RentCast is told about a home besides its address; each is optional. */
+export interface HomeFacts {
+  propertyType?: string | null;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  squareFootage?: number | null;
+}
+
+/** One value estimate, rounded to whole dollars, with what RentCast used for the home. */
+export interface HomeEstimate {
+  value: number;
+  low: number | null;
+  high: number | null;
+  facts: Record<string, number | string | null> | null;
+  comparables: number | null;
+}
+
+export interface RentCastClient {
+  /**
+   * One value estimate (one request against RentCast's allowance). A failure
+   * rejects with an error whose `status` is RentCast's answer (502 when it
+   * couldn't be reached) and whose message says what to do.
+   */
+  estimateValue(address: string, details?: HomeFacts): Promise<HomeEstimate>;
+}
+
+// ---- Anthropic (Ask) -----------------------------------------------------------
+
+/** One content block of Claude's reply: text, or a call to one of the tools. */
+export interface ClaudeBlock {
+  type: string;
+  text?: string;
+  id?: string;
+  name?: string;
+  input?: unknown;
+}
+
+export interface ClaudeClient {
+  /**
+   * One turn of the Ask conversation. A failure Anthropic answered (or a
+   * connection failure) rejects with a ClaudeError: the status and message the
+   * app shows, never the request (it holds the person's financial data).
+   */
+  reply(request: {
+    system: string;
+    tools: object[];
+    messages: object[];
+  }): Promise<{ content: ClaudeBlock[]; stop_reason: string | null }>;
+}
