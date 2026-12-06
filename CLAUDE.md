@@ -11,8 +11,14 @@ Read CONTRIBUTING.md before changing code. In particular:
   to the utility file.
 - Errors on the server: `badRequest`, `notFound` or `HttpError` from `server/src/utils/http-errors.ts`.
 - TypeScript: new files are `.ts`/`.tsx`, erasable syntax only (no `enum`), imports name the
-  file with its extension, types both apps use go in `shared/types.ts` (types only, `import type`).
+  file with its extension, types both apps use go in `shared/types/<area>.ts` (types only, `import type`).
   See "TypeScript" in CONTRIBUTING.md.
+- Server design and names: follow "Stores, services and names" in CONTRIBUTING.md. One store
+  class per table in `db/stores/` with `IReadonly<X>Store` and `I<X>Store` in `db/interfaces/`;
+  joins in read-only `db/reports/`; services as classes in `domains/<area>/`; clients in
+  `clients/<service>/`; interfaces (contracts) start with `I`, data shapes are `type`s; verb-first method names (`getBudgetSettings`);
+  named SQL values (`:name`) for two or more values; no pass-through methods; stores and services
+  built once in `wiring.ts` and handed in; no demo values outside `domains/demo/`.
 - Schema changes: a new numbered SQL file at the end of `server/src/db/migrations/` (next number, e.g.
   `0002_add_goal_notes.sql`), plus `server/test/db/fixtures/schema-snapshot.json`. Never edit, rename
   or delete a file that has shipped, and never change `server/src/db/legacy.ts`.

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Fund, FundPlan } from '../../../shared/types.ts';
+import type { Fund, FundPlan } from '../../../shared/types/funds.ts';
 import { api } from '../api/client.ts';
 import { Sheet } from './Sheet.tsx';
 import { ErrorNote } from './ErrorNote.tsx';
