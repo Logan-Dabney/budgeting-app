@@ -196,7 +196,7 @@ A contract that code implements and depends on (a store, report, service or clie
 | --- | --- | --- |
 | A store | `db/stores/alert-store.ts` | `class AlertStore implements IAlertStore` |
 | Its interfaces | `db/interfaces/alert-store.ts` | `IReadonlyAlertStore` (reads) and `IAlertStore extends IReadonlyAlertStore` (adds writes), together |
-| Its row types | `db/types/alert.ts` | `AlertRow`, and any other shape its queries return |
+| Its row types | `db/types/alert.ts` | `type AlertRow = { ... }`: plain shapes of what its queries return, columns as SQLite names them. Not classes, no methods |
 | A report | `db/reports/tax-report.ts` | `class TaxReport implements IReadonlyTaxReport` |
 | A report's interface | `db/interfaces/tax-report.ts` | `IReadonlyTaxReport` (reports never write, so there is no write interface) |
 | Transactions | `db/interfaces/transaction-runner.ts` | `ITransactionRunner { runInTransaction<T>(fn: () => T): T }` |
@@ -214,7 +214,9 @@ A contract that code implements and depends on (a store, report, service or clie
 - Fixed sets of values are a string union with a constant list beside it in
   `config/constants.ts`: `export const ACCOUNT_TYPES = ['depository', 'credit', ...] as const;`
   and `type AccountType = (typeof ACCOUNT_TYPES)[number];`. Never `enum` (see "TypeScript").
-- Types the web app also uses still go in `shared/types.ts`.
+- Types the web app also uses go in `shared/types.ts` while it stays small (one file, a few
+  dozen types). When it outgrows that, it splits into one file per area, `shared/types/<area>.ts`,
+  the same way `db/types/` has one file per table.
 
 ### Methods
 
