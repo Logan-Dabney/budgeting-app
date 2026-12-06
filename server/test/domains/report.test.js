@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { monthlyReport, createMonthlyReportAlert } from '../../src/domains/insights/report.ts';
-import { scheduledTick } from '../../src/jobs.js';
+import { scheduledTick } from '../../src/jobs/scheduler.ts';
 import { saveSettings } from '../../src/domains/budget/settings.ts';
 
 function setup() {

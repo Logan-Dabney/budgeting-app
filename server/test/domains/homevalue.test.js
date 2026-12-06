@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
-import { scheduledTick } from '../../src/jobs.js';
+import { scheduledTick } from '../../src/jobs/scheduler.ts';
 import { currentNetWorth } from '../../src/domains/insights/networth.ts';
 import { createManualAccount } from '../../src/domains/accounts/manual.ts';
 import { refreshHomeValues, homeSummary, fetchRentcastValue, rentcastUsage } from '../../src/domains/home/homevalue.ts';

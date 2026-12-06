@@ -192,10 +192,10 @@ export function backupAndRecord(db, cfg, { now = new Date(), timezone }: { now?:
       lastSize: result.size,
       lastError: null,
     });
-    return { ok: true, ...result };
+    return { ok: true as const, ...result };
   } catch (err) {
     writeStatus(db, { ...prev, lastAttempt: at, lastError: err.message });
-    return { ok: false, error: err.message };
+    return { ok: false as const, error: err.message };
   }
 }
 

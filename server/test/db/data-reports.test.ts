@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, createData } from '../src/db/index.ts';
+import { openDatabase, createData } from '../../src/db/index.ts';
 
 // node:sqlite rows have no prototype; copy them to compare with plain objects.
 const plain = <T extends object>(list: T[]) => list.map((r) => ({ ...r }));

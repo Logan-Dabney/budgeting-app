@@ -6,7 +6,7 @@ import { detectRecurring, loadRecurring } from '../../src/domains/planning/recur
 import { cashForecast } from '../../src/domains/planning/forecast.ts';
 import { checkAlerts, weeklyDigest, createNotifier } from '../../src/domains/alerts/alerts.ts';
 import { recordNetWorth, netWorthHistory } from '../../src/domains/insights/networth.ts';
-import { scheduledTick } from '../../src/jobs.js';
+import { scheduledTick } from '../../src/jobs/scheduler.ts';
 import { addDays, addMonths, localParts, weekStart } from '../../src/utils/dates.ts';
 
 const TODAY = '2026-12-09'; // a Wednesday

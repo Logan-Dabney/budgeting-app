@@ -1,13 +1,19 @@
 // Work that runs after each sync and on a timer.
-import { localParts } from './utils/dates.ts';
-import { loadRecurring } from './domains/planning/recurring.ts';
-import { checkAlerts, createDigestAlert, addAlerts } from './domains/alerts/alerts.ts';
-import { recordNetWorth } from './domains/insights/networth.ts';
-import { getSettings } from './domains/budget/settings.ts';
-import { refreshHomeValues } from './domains/home/homevalue.ts';
-import { reportDue, createMonthlyReportAlert } from './domains/insights/report.ts';
-import { backupIfDue, backupAlerts } from './domains/backup/backup.ts';
-import { dataFor } from './db/index.ts';
+import { localParts } from '../utils/dates.ts';
+import { loadRecurring } from '../domains/planning/recurring.ts';
+import { checkAlerts, createDigestAlert, addAlerts } from '../domains/alerts/alerts.ts';
+import { recordNetWorth } from '../domains/insights/networth.ts';
+import { getSettings } from '../domains/budget/settings.ts';
+import { refreshHomeValues } from '../domains/home/homevalue.ts';
+import { reportDue, createMonthlyReportAlert } from '../domains/insights/report.ts';
+import { backupIfDue, backupAlerts } from '../domains/backup/backup.ts';
+import { dataFor } from '../db/index.ts';
+import type { DatabaseSync } from 'node:sqlite';
+import type { loadConfig } from '../config/config.ts';
+import type { createNotifier } from '../domains/alerts/alerts.ts';
+
+type Config = ReturnType<typeof loadConfig>;
+type Notifier = ReturnType<typeof createNotifier>;
 
 export async function afterSync({ db, config, notifier, now = () => new Date() }) {
   const { date } = localParts(config.timezone, now());
@@ -20,10 +26,19 @@ export async function afterSync({ db, config, notifier, now = () => new Date() }
 // Runs every few minutes: daily net worth point, the Sunday digest, and the
 // monthly report on the 1st, and the nightly backup.
 // Also checks home values; each home gets a new estimate about once a month.
-/**
- * @param {{ db: import('node:sqlite').DatabaseSync, config: object, notifier: object, now?: () => Date, fetchImpl?: typeof fetch }} context
- */
-export async function scheduledTick({ db, config, notifier, now = () => new Date(), fetchImpl }) {
+export async function scheduledTick({
+  db,
+  config,
+  notifier,
+  now = () => new Date(),
+  fetchImpl,
+}: {
+  db: DatabaseSync;
+  config: Config;
+  notifier: Notifier;
+  now?: () => Date;
+  fetchImpl?: typeof fetch;
+}) {
   const parts = localParts(config.timezone, now());
   if (config.rentcastApiKey) {
     const homes = await refreshHomeValues(db, {

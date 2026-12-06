@@ -5,7 +5,7 @@ import { join, dirname } from 'node:path';
 import { VERSION } from './config/version.ts';
 import { securityHeaders } from './api/middleware/headers.ts';
 import { localToday, monthBounds } from './utils/dates.ts';
-import { afterSync } from './jobs.js';
+import { afterSync } from './jobs/scheduler.ts';
 import { apiErrorHandler } from './api/middleware/errors.ts';
 import { authRoutes } from './api/auth.ts';
 import accountsRoutes from './api/accounts.ts';

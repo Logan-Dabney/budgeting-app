@@ -5,7 +5,7 @@ import { createApp } from './app.ts';
 import { syncAll } from './domains/accounts/sync.ts';
 import { setupWebPush } from './domains/alerts/push.ts';
 import { createNotifier } from './domains/alerts/alerts.ts';
-import { afterSync, scheduledTick } from './jobs.js';
+import { afterSync, scheduledTick } from './jobs/scheduler.ts';
 import Anthropic from '@anthropic-ai/sdk';
 import { createAsk, DEFAULT_MODEL } from './domains/ask/ask.ts';
 import { seedDemo } from './domains/demo/demo.ts';
