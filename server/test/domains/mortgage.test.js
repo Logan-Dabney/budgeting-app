@@ -8,7 +8,7 @@ import { createApp } from '../../src/app.js';
 import { encrypt } from '../../src/utils/crypto.ts';
 import { syncItem } from '../../src/domains/accounts/sync.ts';
 import { debtPlan } from '../../src/domains/planning/debt.ts';
-import { currentNetWorth } from '../../src/networth.js';
+import { currentNetWorth } from '../../src/domains/insights/networth.ts';
 import {
   principalAndInterest,
   rollForward,

@@ -30,7 +30,7 @@ export interface PushSubscriptionRow {
   created_at: string;
 }
 
-/** Raising alerts (alerts.js addAlerts, report.js). */
+/** Raising alerts (domains/alerts/alerts.ts addAlerts, domains/insights/report.ts). */
 export interface RaiseAlertsStore {
   /**
    * Adds the alert unless one with its key exists. changes is 0 when it did,
@@ -55,7 +55,7 @@ export interface AlertInboxStore {
   markAllRead(): void;
 }
 
-/** Phones that get push notifications (routes/alerts.js, alerts.js createNotifier). */
+/** Phones that get push notifications (routes/alerts.js, domains/alerts/alerts.ts createNotifier). */
 export interface PushSubscriptionsStore {
   all(): PushSubscriptionRow[];
   /** A phone subscribing again replaces its subscription. */
@@ -63,7 +63,7 @@ export interface PushSubscriptionsStore {
   remove(endpoint: string): void;
 }
 
-/** Demo mode (demo.js). */
+/** Demo mode (domains/demo/demo.ts). */
 export interface DemoAlertsStore {
   /** Removes every alert. */
   clear(): void;

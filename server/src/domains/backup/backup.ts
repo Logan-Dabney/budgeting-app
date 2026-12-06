@@ -24,8 +24,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { localParts, daysBetween } from './utils/dates.ts';
-import { dataFor, snapshot } from './db/index.ts';
+import { localParts, daysBetween } from '../../utils/dates.ts';
+import { dataFor, snapshot } from '../../db/index.ts';
 
 const MAGIC = Buffer.from('BUDGETBK');
 const VERSION = 1;
@@ -179,7 +179,7 @@ export function runBackup(db, cfg, { now = new Date(), timezone = 'America/Denve
 }
 
 // Runs a backup and records how it went, for the app's status and alerts.
-export function backupAndRecord(db, cfg, { now = new Date(), timezone } = {}) {
+export function backupAndRecord(db, cfg, { now = new Date(), timezone }: { now?: Date; timezone?: string } = {}) {
   const prev = readStatus(db);
   const at = now.toISOString();
   try {
@@ -207,7 +207,8 @@ export function backupIfDue(db, cfg, { now = new Date(), timezone = 'America/Den
   if (hour < cfg.hour) return null;
   const status = readStatus(db);
   if (status.lastSuccess && localParts(timezone, new Date(status.lastSuccess)).date === date) return null;
-  if (status.lastAttempt && now - new Date(status.lastAttempt) < RETRY_MINUTES * 60 * 1000) return null;
+  if (status.lastAttempt && now.getTime() - new Date(status.lastAttempt).getTime() < RETRY_MINUTES * 60 * 1000)
+    return null;
   return backupAndRecord(db, cfg, { now, timezone });
 }
 
@@ -216,7 +217,7 @@ export function backupStatus(db, cfg, { now = new Date() } = {}) {
   const status = readStatus(db);
   const problem = setupProblem(cfg);
   const files = cfg?.dir && !problem ? listBackups(cfg.dir) : [];
-  const hoursSince = status.lastSuccess ? (now - new Date(status.lastSuccess)) / 3600000 : null;
+  const hoursSince = status.lastSuccess ? (now.getTime() - new Date(status.lastSuccess).getTime()) / 3600000 : null;
   return {
     enabled: !problem,
     problem,

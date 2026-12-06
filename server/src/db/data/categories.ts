@@ -107,7 +107,7 @@ export interface CategorySeedStore {
   insert(name: string, kind: CategoryKind, sortOrder: number): void;
 }
 
-/** Demo mode (demo.js). */
+/** Demo mode (domains/demo/demo.ts). */
 export interface DemoCategoriesStore {
   /** Sets a category's budget, unless it already has one. */
   setBudget(amount: number, name: string): void;

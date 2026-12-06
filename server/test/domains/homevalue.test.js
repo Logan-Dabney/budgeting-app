@@ -3,13 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase } from '../src/db/index.ts';
-import { createApp } from '../src/app.js';
-import { scheduledTick } from '../src/jobs.js';
-import { currentNetWorth } from '../src/networth.js';
-import { createManualAccount } from '../src/domains/accounts/manual.ts';
-import { refreshHomeValues, homeSummary, fetchRentcastValue, rentcastUsage } from '../src/homevalue.js';
-import { monthlyLimit } from '../src/config/limits.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { createApp } from '../../src/app.js';
+import { scheduledTick } from '../../src/jobs.js';
+import { currentNetWorth } from '../../src/domains/insights/networth.ts';
+import { createManualAccount } from '../../src/domains/accounts/manual.ts';
+import { refreshHomeValues, homeSummary, fetchRentcastValue, rentcastUsage } from '../../src/domains/home/homevalue.ts';
+import { monthlyLimit } from '../../src/config/limits.ts';
 
 const TODAY = '2026-12-15';
 const ADDRESS = '123 Main St, Denver, CO 80202';

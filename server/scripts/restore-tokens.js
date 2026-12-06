@@ -5,7 +5,7 @@
 // In Docker:  docker compose run --rm --no-deps budget node scripts/restore-tokens.js access-...
 import { loadConfig } from '../src/config/config.ts';
 import { openDatabase } from '../src/db/index.ts';
-import { createPlaidClient, describePlaidError } from '../src/plaid.js';
+import { createPlaidClient, describePlaidError } from '../src/clients/plaid.ts';
 import { encrypt } from '../src/utils/crypto.ts';
 
 const tokens = process.argv.slice(2);

@@ -1,4 +1,4 @@
-// The monthly report (report.js): net worth at the month's start and end,
+// The monthly report (domains/insights/report.ts): net worth at the month's start and end,
 // money in and out of investment accounts, and the month's spending lines.
 // Read-only.
 import type { DatabaseSync } from 'node:sqlite';

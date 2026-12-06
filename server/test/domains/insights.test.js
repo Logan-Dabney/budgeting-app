@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase } from '../src/db/index.ts';
-import { categorizeAll } from '../src/domains/transactions/categorize.ts';
-import { detectRecurring, loadRecurring } from '../src/domains/planning/recurring.ts';
-import { cashForecast } from '../src/domains/planning/forecast.ts';
-import { checkAlerts, weeklyDigest, createNotifier } from '../src/alerts.js';
-import { recordNetWorth, netWorthHistory } from '../src/networth.js';
-import { scheduledTick } from '../src/jobs.js';
-import { addDays, addMonths, localParts, weekStart } from '../src/utils/dates.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
+import { detectRecurring, loadRecurring } from '../../src/domains/planning/recurring.ts';
+import { cashForecast } from '../../src/domains/planning/forecast.ts';
+import { checkAlerts, weeklyDigest, createNotifier } from '../../src/domains/alerts/alerts.ts';
+import { recordNetWorth, netWorthHistory } from '../../src/domains/insights/networth.ts';
+import { scheduledTick } from '../../src/jobs.js';
+import { addDays, addMonths, localParts, weekStart } from '../../src/utils/dates.ts';
 
 const TODAY = '2026-12-09'; // a Wednesday
 

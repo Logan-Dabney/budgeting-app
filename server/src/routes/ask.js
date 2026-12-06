@@ -1,8 +1,8 @@
 import express from 'express';
-import { friendlyAskError } from '../ask.js';
-import { createAskLimiter } from '../asklimit.js';
+import { friendlyAskError } from '../domains/ask/ask.ts';
+import { createAskLimiter } from '../domains/ask/limits.ts';
 
-// "Ask your budget": questions answered by Claude (see ask.js), with a cap on how many.
+// "Ask your budget": questions answered by Claude (see domains/ask/ask.ts), with a cap on how many.
 export default function askRoutes({ db, config, ask, now, today }) {
   const router = express.Router();
 

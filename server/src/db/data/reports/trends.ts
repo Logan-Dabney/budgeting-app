@@ -1,4 +1,4 @@
-// Spending trends (trends.js): spending per expense category over a range of
+// Spending trends (domains/insights/trends.ts): spending per expense category over a range of
 // days. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
 import { rows } from '../../rows.ts';

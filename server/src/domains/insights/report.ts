@@ -1,15 +1,15 @@
 // The monthly report: one look back at a finished month. Spending against the
 // budget, income, how net worth and investments moved, what changed from the
 // month before, and where the leftover could go (from month end).
-import { monthSummary, suggestAllocations } from './domains/budget/budget.ts';
-import { getSettings } from './domains/budget/settings.ts';
-import { spendingTrends } from './trends.js';
-import { loadRecurring } from './domains/planning/recurring.ts';
-import { homeSummary } from './homevalue.js';
-import { wholeTransactions } from './domains/transactions/splits.ts';
-import { shiftMonth, monthBounds } from './utils/dates.ts';
-import { round2 } from './utils/money.ts';
-import { dataFor } from './db/index.ts';
+import { monthSummary, suggestAllocations } from '../budget/budget.ts';
+import { getSettings } from '../budget/settings.ts';
+import { spendingTrends } from './trends.ts';
+import { loadRecurring } from '../planning/recurring.ts';
+import { homeSummary } from '../home/homevalue.ts';
+import { wholeTransactions } from '../transactions/splits.ts';
+import { shiftMonth, monthBounds } from '../../utils/dates.ts';
+import { round2 } from '../../utils/money.ts';
+import { dataFor } from '../../db/index.ts';
 
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 
