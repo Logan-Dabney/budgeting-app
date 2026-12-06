@@ -13,6 +13,7 @@ Read CONTRIBUTING.md before changing code. In particular:
 - TypeScript: new files are `.ts`/`.tsx`, erasable syntax only (no `enum`), imports name the
   file with its extension, types both apps use go in `shared/types.ts` (types only, `import type`).
   See "TypeScript" in CONTRIBUTING.md.
-- Schema changes: `SCHEMA` (`server/src/db/schema.ts`), `ADDED_COLUMNS` or a new entry at the end of
-  `MIGRATIONS` (`server/src/db/migrations.ts`), plus `server/test/db/fixtures/schema-snapshot.json`.
+- Schema changes: a new numbered SQL file at the end of `server/src/db/migrations/` (next number, e.g.
+  `0002_add_goal_notes.sql`), plus `server/test/db/fixtures/schema-snapshot.json`. Never edit, rename
+  or delete a file that has shipped, and never change `server/src/db/legacy.ts`.
 - Before pushing: `npm test`, `npm run lint` (includes the type check) and `npm run format:check` in `server/` and `web/`.
