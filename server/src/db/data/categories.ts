@@ -1,7 +1,7 @@
 // Budget categories, the auto-rules that sort transactions into them, and
 // budgets set for one month. Each kind of caller gets its own part: the
 // category list and its edits, the rules, month budgets (set by hand or raised
-// at month end), the defaults made on first start, and demo data. Statements
+// at month end), the defaults made on first start. Statements
 // run inside whatever transaction() the caller has open, as before.
 import type { DatabaseSync } from 'node:sqlite';
 import type { CategoryKind } from '../../../../shared/types/categories.ts';
@@ -107,15 +107,6 @@ export interface CategorySeedStore {
   insert(name: string, kind: CategoryKind, sortOrder: number): void;
 }
 
-/** Demo mode (domains/demo/demo.ts). */
-export interface DemoCategoriesStore {
-  /** Sets a category's budget, unless it already has one. */
-  setBudget(amount: number, name: string): void;
-  transportation(): { id: number } | undefined;
-  entertainment(): { id: number } | undefined;
-  groceries(): { id: number } | undefined;
-}
-
 /** The categories a new database starts with (openDatabase adds them). */
 export const DEFAULT_CATEGORIES: { name: string; kind: CategoryKind }[] = [
   { name: 'Income', kind: 'income' },
@@ -183,11 +174,6 @@ export function categoriesData(db: DatabaseSync) {
   const seedCount = db.prepare('SELECT COUNT(*) AS n FROM categories');
   const seedInsert = db.prepare('INSERT INTO categories (name, kind, sort_order) VALUES (?, ?, ?)');
 
-  const demoSetBudget = db.prepare('UPDATE categories SET monthly_budget = ? WHERE name = ? AND monthly_budget = 0');
-  const demoTransportation = db.prepare("SELECT id FROM categories WHERE name = 'Transportation'");
-  const demoEntertainment = db.prepare("SELECT id FROM categories WHERE name = 'Entertainment'");
-  const demoGroceries = db.prepare("SELECT id FROM categories WHERE name = 'Groceries'");
-
   return {
     read: {
       exists: (id) => Boolean(exists.get(id)),
@@ -229,18 +215,11 @@ export function categoriesData(db: DatabaseSync) {
       count: () => seedCount.get().n as number,
       insert: (name, kind, sortOrder) => void seedInsert.run(name, kind, sortOrder),
     },
-    demo: {
-      setBudget: (amount, name) => void demoSetBudget.run(amount, name),
-      transportation: () => row<{ id: number }>(demoTransportation.get()),
-      entertainment: () => row<{ id: number }>(demoEntertainment.get()),
-      groceries: () => row<{ id: number }>(demoGroceries.get()),
-    },
   } satisfies {
     read: CategoryLookups;
     edit: CategoryEditStore;
     rules: RulesStore;
     monthBudgets: MonthBudgetsStore;
     seed: CategorySeedStore;
-    demo: DemoCategoriesStore;
   };
 }

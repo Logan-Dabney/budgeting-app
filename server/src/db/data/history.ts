@@ -1,6 +1,6 @@
 // Daily net worth snapshots (net_worth_snapshots), for the history chart and
 // the monthly report. Each kind of caller gets its own part: recording and
-// reading snapshots, and demo data. Statements run inside whatever
+// recording, reading and clearing snapshots. Statements run inside whatever
 // transaction() the caller has open, as before.
 import type { DatabaseSync } from 'node:sqlite';
 import { rows } from '../rows.ts';
@@ -23,14 +23,7 @@ export interface NetWorthHistoryStore {
   /** From that day on, oldest first. */
   since(fromDate: string): SnapshotRow[];
   has(date: string): boolean;
-}
-
-/** Demo mode (domains/demo/demo.ts). */
-export interface DemoHistoryStore {
-  /** Removes every snapshot. */
-  clear(): void;
-  /** A made-up day, with nothing in other assets. Replaces the day's snapshot if there is one. */
-  insert(date: string, cash: number, investments: number, liabilities: number, netWorth: number): void;
+  deleteAllSnapshots(): void;
 }
 
 export function historyData(db: DatabaseSync) {
@@ -42,11 +35,7 @@ export function historyData(db: DatabaseSync) {
   );
   const since = db.prepare('SELECT * FROM net_worth_snapshots WHERE date >= ? ORDER BY date');
   const has = db.prepare('SELECT 1 FROM net_worth_snapshots WHERE date = ?');
-
-  const demoClear = db.prepare('DELETE FROM net_worth_snapshots');
-  const demoInsert =
-    db.prepare(`INSERT OR REPLACE INTO net_worth_snapshots (date, cash, investments, other_assets, liabilities, net_worth)
-      VALUES (?, ?, ?, 0, ?, ?)`);
+  const deleteAll = db.prepare('DELETE FROM net_worth_snapshots');
 
   return {
     netWorth: {
@@ -55,15 +44,9 @@ export function historyData(db: DatabaseSync) {
       },
       since: (fromDate) => rows<SnapshotRow>(since.all(fromDate)),
       has: (date) => Boolean(has.get(date)),
-    },
-    demo: {
-      clear: () => void demoClear.run(),
-      insert(date, cash, investments, liabilities, netWorth) {
-        demoInsert.run(date, cash, investments, liabilities, netWorth);
-      },
+      deleteAllSnapshots: () => void deleteAll.run(),
     },
   } satisfies {
     netWorth: NetWorthHistoryStore;
-    demo: DemoHistoryStore;
   };
 }

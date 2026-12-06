@@ -323,16 +323,16 @@ moved, this is how it works:
 SQL for an area lives in its `data/` file, which prepares its statements once and returns small
 named parts, one per kind of caller (for settings: `budget`, `vapid`, `backupStatus`,
 `retirementPlan`, `tax`; for transactions, which also covers splits, receipts and tax tags:
-`read`, `sync`, `categorize`, `funds`, `splits`, `receipts`, `taxTags`, `demo`; for categories,
-which also covers rules and month budgets: `read`, `edit`, `rules`, `monthBudgets`, `seed`,
-`demo`; for funds, which also covers contributions and month-end allocations: `read`, `edit`,
-`contributions`, `monthEnd`, `goalAllocations`, `demo`; for goals: `read`, `edit`, `monthEnd`,
-`seed`, `demo`; for accounts, which also covers connections, holdings, investment activity,
+`read`, `sync`, `categorize`, `funds`, `splits`, `receipts`, `taxTags`; for categories,
+which also covers rules and month budgets: `read`, `edit`, `rules`, `monthBudgets`, `seed`;
+for funds, which also covers contributions and month-end allocations: `read`, `edit`,
+`contributions`, `monthEnd`, `goalAllocations`; for goals: `read`, `edit`, `monthEnd`,
+`seed`; for accounts, which also covers connections, holdings, investment activity,
 mortgage details and payoff plans: `read`, `link`, `sync`, `investments`, `manual`, `mortgage`,
-`estimates`, `demo`; for home, which covers home values and the RentCast request count:
-`details`, `rentcast`, `refresh`, `demo`; for sessions, which also covers Face ID keys:
+`estimates`; for home, which covers home values and the RentCast request count:
+`details`, `rentcast`, `refresh`; for sessions, which also covers Face ID keys:
 `passkeys`, `sessions`; for alerts, which also covers push subscriptions: `raise`, `inbox`,
-`push`, `demo`; for history, the daily net worth snapshots: `netWorth`, `demo`). Every write
+`push`; for history, the daily net worth snapshots: `netWorth`). Every write
 (insert, update, delete) in `server/src` now goes through these areas (`scripts/restore-tokens.js`
 still writes tokens itself).
 

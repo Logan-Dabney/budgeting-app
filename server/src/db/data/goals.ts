@@ -1,8 +1,8 @@
 // Savings goals, the emergency fund among them. Each kind of caller gets its
 // own part: lookups, goal edits from the Goals tab, month end (which credits
-// goals and suggests what they need), the emergency fund made on first start,
-// and demo data. Statements run inside whatever transaction() the caller has
-// open, as before.
+// goals and suggests what they need), and the emergency fund made on first
+// start. Statements run inside whatever transaction() the caller has open, as
+// before.
 import type { DatabaseSync } from 'node:sqlite';
 import { row, rows } from '../rows.ts';
 
@@ -50,14 +50,6 @@ export interface GoalSeedStore {
   insertEmergencyFund(): void;
 }
 
-/** Demo mode (domains/demo/demo.ts). */
-export interface DemoGoalsStore {
-  hasJapanTrip(): boolean;
-  insertJapanTrip(targetDate: string): void;
-  /** Puts 2500 in the emergency fund, unless it has money already. */
-  fillEmergencyFund(): void;
-}
-
 export function goalsData(db: DatabaseSync) {
   const byId = db.prepare('SELECT * FROM goals WHERE id = ?');
   const all = db.prepare('SELECT * FROM goals ORDER BY is_emergency_fund DESC, target_date IS NULL, target_date, id');
@@ -77,14 +69,6 @@ export function goalsData(db: DatabaseSync) {
 
   const seedCount = db.prepare('SELECT COUNT(*) AS n FROM goals WHERE is_emergency_fund = 1');
   const seedInsert = db.prepare("INSERT INTO goals (name, is_emergency_fund) VALUES ('Emergency fund', 1)");
-
-  const demoHasJapanTrip = db.prepare("SELECT 1 FROM goals WHERE name = 'Japan trip'");
-  const demoInsertJapanTrip = db.prepare(
-    "INSERT INTO goals (name, target_amount, saved_amount, target_date) VALUES ('Japan trip', 4000, 800, ?)",
-  );
-  const demoFillEmergencyFund = db.prepare(
-    'UPDATE goals SET saved_amount = 2500 WHERE is_emergency_fund = 1 AND saved_amount = 0',
-  );
 
   return {
     read: {
@@ -109,16 +93,10 @@ export function goalsData(db: DatabaseSync) {
       emergencyFundCount: () => seedCount.get().n as number,
       insertEmergencyFund: () => void seedInsert.run(),
     },
-    demo: {
-      hasJapanTrip: () => Boolean(demoHasJapanTrip.get()),
-      insertJapanTrip: (targetDate) => void demoInsertJapanTrip.run(targetDate),
-      fillEmergencyFund: () => void demoFillEmergencyFund.run(),
-    },
   } satisfies {
     read: GoalLookups;
     edit: GoalEditStore;
     monthEnd: GoalsMonthEndStore;
     seed: GoalSeedStore;
-    demo: DemoGoalsStore;
   };
 }

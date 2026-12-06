@@ -222,6 +222,8 @@ export const UNREADABLE_TOKEN =
   "Can't read this connection: ENCRYPTION_KEY has changed since it was linked. Put the old key back, or remove it and link it again.";
 
 export function readAccessToken(item, encryptionKey) {
+  // No token stored: nothing to send to Plaid.
+  if (!item.access_token_enc) return null;
   try {
     return decrypt(item.access_token_enc, encryptionKey);
   } catch {
@@ -278,7 +280,7 @@ async function syncItemNow(
 }
 
 export async function syncAll(data: Data, plaid: IPlaidSync, encryptionKey, options = {}) {
-  // Manual accounts have nothing to sync, and demo data isn't real Plaid connections.
+  // Only connections with a stored token: manual accounts and made-up demo ones have none.
   const items = data.accounts.sync.syncable();
   const results = {};
   for (const item of items) {

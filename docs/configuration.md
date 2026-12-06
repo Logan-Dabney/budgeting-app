@@ -35,7 +35,7 @@ In demo mode none of these are needed.
 | `DATABASE_PATH` | `./data/budget.db` | The SQLite file. Docker sets `/data/budget.db` on the `budget-data` volume. |
 | `APP_ORIGIN` | | The address you open the app at, e.g. `https://my-server.your-tailnet.ts.net`. Pins Face ID to it. |
 | `CORS_ORIGIN` | | Only for serving the web app from a different origin during development. |
-| `DEMO_MODE` | off | `true` starts with made-up data and no Plaid keys. Linking is off, and the passcode is `demo-passcode` unless `APP_PASSCODE` is set. Don't use it with real data. |
+| `DEMO_MODE` | off | `true` starts with made-up data and no Plaid keys. It never calls Plaid, even when Plaid keys are set. Linking is off, and the passcode is `demo-passcode` unless `APP_PASSCODE` is set. Don't use it with real data. |
 
 ## Backups
 

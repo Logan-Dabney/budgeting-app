@@ -209,26 +209,3 @@ test('tax tags: set, change and clear', () => {
   data.taxTags.clear('t1');
   assert.equal(tag(), undefined);
 });
-
-test('demo seeding adds made-up transactions and picks the latest two Target runs', () => {
-  const { db, data, categoryId } = setup();
-  for (const [id, date] of [
-    ['demo-1', '2026-10-01'],
-    ['demo-2', '2026-11-01'],
-    ['demo-3', '2026-12-01'],
-  ]) {
-    data.demo.insert(id, 'acc1', date, 'TARGET', 'Target', 50, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_OTHER');
-  }
-  assert.equal(
-    db.prepare("SELECT iso_currency_code FROM transactions WHERE transaction_id = 'demo-1'").get().iso_currency_code,
-    'USD',
-  );
-  data.demo.pickLatestTarget(categoryId('Groceries'));
-  assert.deepEqual(
-    db
-      .prepare("SELECT transaction_id FROM transactions WHERE category_source = 'user' ORDER BY transaction_id")
-      .all()
-      .map((t) => t.transaction_id),
-    ['demo-2', 'demo-3'],
-  );
-});

@@ -1,7 +1,7 @@
 // Sinking funds, the money put into them, and what you decided to do with a
 // month's leftover (allocations, which can also put money into a fund). Each
 // kind of caller gets its own part: fund lookups, fund edits, contributions
-// by hand, month end, the goal totals the Goals tab shows, and demo data.
+// by hand, month end, the goal totals the Goals tab shows.
 // Statements run inside whatever transaction() the caller has open, as before.
 import type { DatabaseSync } from 'node:sqlite';
 import { row, rows } from '../rows.ts';
@@ -118,11 +118,6 @@ export interface GoalAllocationsStore {
   total(goalId: number): number;
 }
 
-/** Demo mode (domains/demo/demo.ts). */
-export interface DemoFundsStore {
-  any(): boolean;
-}
-
 export function fundsData(db: DatabaseSync) {
   const exists = db.prepare('SELECT 1 FROM funds WHERE id = ?');
   const find = db.prepare('SELECT id FROM funds WHERE id = ?');
@@ -175,8 +170,6 @@ export function fundsData(db: DatabaseSync) {
   const goalTotal = db.prepare(
     "SELECT COALESCE(SUM(amount), 0) AS s FROM allocations WHERE type = 'goal' AND target_id = ?",
   );
-
-  const demoAny = db.prepare('SELECT 1 FROM funds');
 
   return {
     read: {
@@ -245,15 +238,11 @@ export function fundsData(db: DatabaseSync) {
     goalAllocations: {
       total: (goalId) => goalTotal.get(goalId).s as number,
     },
-    demo: {
-      any: () => Boolean(demoAny.get()),
-    },
   } satisfies {
     read: FundLookups;
     edit: FundEditStore;
     contributions: ContributionsStore;
     monthEnd: MonthEndStore;
     goalAllocations: GoalAllocationsStore;
-    demo: DemoFundsStore;
   };
 }

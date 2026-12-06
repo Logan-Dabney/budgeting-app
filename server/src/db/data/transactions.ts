@@ -215,22 +215,6 @@ export interface TaxTagsStore {
   set(transactionId: string, tag: string): void;
 }
 
-/** Made-up transactions for demo mode (domains/demo/demo.ts). */
-export interface DemoTransactionsStore {
-  insert(
-    transactionId: string,
-    accountId: string,
-    date: string,
-    name: string,
-    merchantName: string | null,
-    amount: number,
-    plaidPrimary: string,
-    plaidDetailed: string,
-  ): void;
-  /** The two newest Target runs, moved to a category by hand. */
-  pickLatestTarget(categoryId: number): void;
-}
-
 export function transactionsData(db: DatabaseSync) {
   const exists = db.prepare('SELECT 1 FROM transactions WHERE transaction_id = ?');
   const find = db.prepare('SELECT transaction_id FROM transactions WHERE transaction_id = ?');
@@ -340,14 +324,6 @@ export function transactionsData(db: DatabaseSync) {
     ON CONFLICT(transaction_id) DO UPDATE SET tag = excluded.tag, updated_at = datetime('now')`,
   );
 
-  const demoInsert =
-    db.prepare(`INSERT INTO transactions (transaction_id, account_id, date, name, merchant_name, amount,
-      iso_currency_code, plaid_category_primary, plaid_category_detailed) VALUES (?, ?, ?, ?, ?, ?, 'USD', ?, ?)`);
-  const demoPickTarget = db.prepare(
-    `UPDATE transactions SET category_id = ?, category_source = 'user' WHERE transaction_id IN
-        (SELECT transaction_id FROM transactions WHERE merchant_name = 'Target' ORDER BY date DESC LIMIT 2)`,
-  );
-
   return {
     read: {
       exists: (id) => Boolean(exists.get(id)),
@@ -423,12 +399,6 @@ export function transactionsData(db: DatabaseSync) {
       clear: (id) => void taxTagsClear.run(id),
       set: (id, tag) => void taxTagsSet.run(id, tag),
     },
-    demo: {
-      insert(id, accountId, date, name, merchantName, amount, plaidPrimary, plaidDetailed) {
-        demoInsert.run(id, accountId, date, name, merchantName, amount, plaidPrimary, plaidDetailed);
-      },
-      pickLatestTarget: (categoryId) => void demoPickTarget.run(categoryId),
-    },
   } satisfies {
     read: TransactionLookups;
     sync: PlaidSyncStore;
@@ -437,6 +407,5 @@ export function transactionsData(db: DatabaseSync) {
     splits: SplitsStore;
     receipts: ReceiptsStore;
     taxTags: TaxTagsStore;
-    demo: DemoTransactionsStore;
   };
 }

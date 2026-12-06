@@ -57,8 +57,8 @@ export async function removeConnection(data: Data, link: IPlaidLink, encryptionK
   // A connection saved under an old ENCRYPTION_KEY can't be read, so Plaid can't
   // be told. Remove it here anyway so it can be linked again; it can be
   // disconnected at Plaid through my.plaid.com.
-  // Demo connections were never at Plaid.
-  const atPlaid = Boolean(accessToken) && !item.item_id.startsWith('demo-');
+  // A connection with no token (made up by demo mode) was never at Plaid.
+  const atPlaid = Boolean(accessToken);
   if (atPlaid) await link.removeItem(accessToken);
   data.accounts.link.remove(item.item_id);
   return { removed: item.item_id, plaid_notified: atPlaid };

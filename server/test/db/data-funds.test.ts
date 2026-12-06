@@ -74,9 +74,9 @@ test('funds: add, look up, change, list and delete with their groups', () => {
   funds.edit.removeAll([car, reg]);
   assert.equal(count('SELECT COUNT(*) AS n FROM funds'), 1);
   assert.equal(count('SELECT COUNT(*) AS n FROM fund_contributions'), 0, 'contributions go with the fund');
-  assert.equal(funds.demo.any(), true);
+  assert.equal(funds.read.all().length, 1);
   funds.edit.removeAll([xmas]);
-  assert.equal(funds.demo.any(), false);
+  assert.equal(funds.read.all().length, 0);
 });
 
 test('contributions: add, look up, totals per fund, newest first for a fund and its groups, remove', () => {
@@ -186,21 +186,4 @@ test('goals: the emergency fund is seeded once, then add, list, change and delet
 
   goals.seed.insertEmergencyFund();
   assert.equal(goals.seed.emergencyFundCount(), 2);
-});
-
-test('goals demo: the Japan trip once, and money in an empty emergency fund', () => {
-  const { db, goals } = setup();
-  const saved = () => db.prepare('SELECT saved_amount FROM goals WHERE is_emergency_fund = 1').get().saved_amount;
-  assert.equal(goals.demo.hasJapanTrip(), false);
-  goals.demo.insertJapanTrip('2027-08-01');
-  assert.equal(goals.demo.hasJapanTrip(), true);
-  assert.deepEqual(
-    { ...db.prepare("SELECT target_amount, saved_amount, target_date FROM goals WHERE name = 'Japan trip'").get() },
-    { target_amount: 4000, saved_amount: 800, target_date: '2027-08-01' },
-  );
-  goals.demo.fillEmergencyFund();
-  assert.equal(saved(), 2500);
-  db.prepare('UPDATE goals SET saved_amount = 10 WHERE is_emergency_fund = 1').run();
-  goals.demo.fillEmergencyFund();
-  assert.equal(saved(), 10);
 });
