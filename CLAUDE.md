@@ -16,7 +16,7 @@ Read CONTRIBUTING.md before changing code. In particular:
 - Server design and names: follow "Stores, services and names" in CONTRIBUTING.md. One store
   class per table in `db/stores/` with `IReadonly<X>Store` and `I<X>Store` in `db/interfaces/`;
   joins in read-only `db/reports/`; services as classes in `domains/<area>/`; clients in
-  `clients/<service>/`; interfaces start with `I`; verb-first method names (`getBudgetSettings`);
+  `clients/<service>/`; interfaces (contracts) start with `I`, data shapes are `type`s; verb-first method names (`getBudgetSettings`);
   named SQL values (`:name`) for two or more values; no pass-through methods; stores and services
   built once in `wiring.ts` and handed in; no demo values outside `domains/demo/`.
 - Schema changes: a new numbered SQL file at the end of `server/src/db/migrations/` (next number, e.g.

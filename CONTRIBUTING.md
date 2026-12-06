@@ -187,8 +187,10 @@ bag of everything.
 
 ### File and type names
 
-Files are lower case with dashes, named after what they hold. Types and classes are PascalCase,
-and every interface name starts with `I`.
+Files are lower case with dashes, named after what they hold. Types and classes are PascalCase.
+A contract that code implements and depends on (a store, report, service or client) is an
+`interface` whose name starts with `I`. A plain data shape (a row, an option bag, a result) is a
+`type` with no prefix: `type HomeEstimate = { value: number; ... }`.
 
 | What | File | Name |
 | --- | --- | --- |
