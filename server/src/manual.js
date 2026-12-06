@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { setManualMortgageAnchor, setManualMortgageOptions, updateManualMortgages } from './mortgage.js';
 import { saveHomeDetails, PROPERTY_TYPES } from './homevalue.js';
 import { HttpError } from './errors.js';
+import { dataFor } from './db/index.ts';
 
 export const MANUAL_ITEM_ID = 'manual';
 
@@ -27,17 +28,12 @@ export const MANUAL_KINDS = {
 const kindOf = (account) =>
   Object.entries(MANUAL_KINDS).find(([, k]) => k.type === account.type && k.subtype === account.subtype)?.[0] ?? null;
 
-const IS_MANUAL = "item_id IN (SELECT item_id FROM items WHERE kind = 'manual')";
-
 export function isDebt(account) {
   return account.type === 'credit' || account.type === 'loan';
 }
 
 function ensureManualItem(db) {
-  db.prepare(
-    `INSERT OR IGNORE INTO items (item_id, access_token_enc, institution_name, kind)
-    VALUES (?, '', 'Added by you', 'manual')`,
-  ).run(MANUAL_ITEM_ID);
+  dataFor(db).accounts.manual.ensureItem(MANUAL_ITEM_ID);
 }
 
 const numOrNull = (v) => (v === '' || v == null ? null : Number(v));
@@ -98,28 +94,24 @@ function validate(body, existing) {
   return out;
 }
 
-const SELECT_MANUAL = `SELECT a.*, m.escrow_monthly, m.payment_match, m.anchor_date AS balance_as_of,
-    h.address, h.property_type, h.bedrooms, h.bathrooms, h.square_footage, h.auto_update, h.mortgage_account_id, h.estimated_at, h.last_error AS value_error
-  FROM accounts a LEFT JOIN mortgage_details m USING (account_id) LEFT JOIN home_values h USING (account_id)`;
-
 export function listManualAccounts(db) {
-  return db
-    .prepare(`${SELECT_MANUAL} WHERE a.${IS_MANUAL} ORDER BY a.name`)
-    .all()
+  return dataFor(db)
+    .accounts.manual.list()
     .map((a) => ({ ...a, manual_kind: kindOf(a) }));
 }
 
 // A mortgage you add keeps itself current: the balance you enter today is the
 // starting point, and each mortgage payment after today brings it down.
 function afterMortgageSave(db, id, kindKey, v, today, balanceChanged) {
+  const { manual } = dataFor(db).accounts;
   if (kindKey !== 'mortgage') {
-    db.prepare('DELETE FROM mortgage_details WHERE account_id = ?').run(id);
+    manual.removeMortgageDetails(id);
     return;
   }
   const opts = { escrowMonthly: v.escrowMonthly, paymentMatch: v.paymentMatch };
-  const anchored = db.prepare('SELECT anchor_date FROM mortgage_details WHERE account_id = ?').get(id)?.anchor_date;
+  const anchored = manual.anchor(id)?.anchor_date;
   if (balanceChanged || !anchored) {
-    const balance = db.prepare('SELECT balance_current FROM accounts WHERE account_id = ?').get(id).balance_current;
+    const balance = manual.balance(id).balance_current;
     setManualMortgageAnchor(db, id, balance, today, opts);
   } else {
     setManualMortgageOptions(db, id, opts);
@@ -129,7 +121,7 @@ function afterMortgageSave(db, id, kindKey, v, today, balanceChanged) {
 
 function afterHomeSave(db, id, kindKey, v) {
   if (kindKey !== 'property') {
-    db.prepare('DELETE FROM home_values WHERE account_id = ?').run(id);
+    dataFor(db).home.details.remove(id);
     return;
   }
   saveHomeDetails(db, id, {
@@ -146,29 +138,23 @@ export function createManualAccount(db, body, today = new Date().toISOString().s
   ensureManualItem(db);
   const kind = MANUAL_KINDS[v.kind];
   const id = `manual-${randomUUID()}`;
-  db.prepare(
-    `INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, balance_available,
-      iso_currency_code, interest_rate, min_payment, note)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?)`,
-  ).run(
-    id,
-    MANUAL_ITEM_ID,
-    v.name,
-    kind.type,
-    kind.subtype,
-    v.balance,
-    kind.type === 'depository' ? v.balance : null,
-    kind.debt ? (v.interest_rate ?? null) : null,
-    kind.debt ? (v.min_payment ?? null) : null,
-    v.note ?? null,
-  );
+  dataFor(db).accounts.manual.insert(id, MANUAL_ITEM_ID, {
+    name: v.name,
+    type: kind.type,
+    subtype: kind.subtype,
+    balance_current: v.balance,
+    balance_available: kind.type === 'depository' ? v.balance : null,
+    interest_rate: kind.debt ? (v.interest_rate ?? null) : null,
+    min_payment: kind.debt ? (v.min_payment ?? null) : null,
+    note: v.note ?? null,
+  });
   afterMortgageSave(db, id, v.kind, v, today, true);
   afterHomeSave(db, id, v.kind, v);
   return getManual(db, id);
 }
 
 function getManual(db, id) {
-  const a = db.prepare(`${SELECT_MANUAL} WHERE a.account_id = ? AND a.${IS_MANUAL}`).get(id);
+  const a = dataFor(db).accounts.manual.get(id);
   return a ? { ...a, manual_kind: kindOf(a) } : null;
 }
 
@@ -179,18 +165,17 @@ export function updateManualAccount(db, id, body, today = new Date().toISOString
   const kindKey = v.kind ?? existing.manual_kind;
   const kind = MANUAL_KINDS[kindKey] ?? { type: existing.type, subtype: existing.subtype };
   const balance = v.balance ?? existing.balance_current;
-  db.prepare(
-    `UPDATE accounts SET name = ?, type = ?, subtype = ?, balance_current = ?, balance_available = ?,
-      interest_rate = ?, min_payment = ?, note = ?, updated_at = datetime('now') WHERE account_id = ?`,
-  ).run(
-    v.name ?? existing.name,
-    kind.type,
-    kind.subtype,
-    balance,
-    kind.type === 'depository' ? balance : null,
-    kind.debt ? (v.interest_rate !== undefined ? v.interest_rate : existing.interest_rate) : null,
-    kind.debt ? (v.min_payment !== undefined ? v.min_payment : existing.min_payment) : null,
-    v.note !== undefined ? v.note : existing.note,
+  dataFor(db).accounts.manual.update(
+    {
+      name: v.name ?? existing.name,
+      type: kind.type,
+      subtype: kind.subtype,
+      balance_current: balance,
+      balance_available: kind.type === 'depository' ? balance : null,
+      interest_rate: kind.debt ? (v.interest_rate !== undefined ? v.interest_rate : existing.interest_rate) : null,
+      min_payment: kind.debt ? (v.min_payment !== undefined ? v.min_payment : existing.min_payment) : null,
+      note: v.note !== undefined ? v.note : existing.note,
+    },
     id,
   );
   const balanceChanged = v.balance !== undefined && Math.abs(v.balance - (existing.balance_current ?? 0)) > 0.004;
@@ -200,13 +185,14 @@ export function updateManualAccount(db, id, body, today = new Date().toISOString
 }
 
 export function deleteManualAccount(db, id) {
-  return db.prepare(`DELETE FROM accounts WHERE account_id = ? AND ${IS_MANUAL}`).run(id).changes > 0;
+  return dataFor(db).accounts.manual.remove(id) > 0;
 }
 
 // Interest rate and minimum payment for any card or loan, linked or manual.
 // Plaid doesn't give these for every account, so you can enter them.
 export function updateDebtTerms(db, id, body) {
-  const account = db.prepare('SELECT * FROM accounts WHERE account_id = ?').get(id);
+  const { read, manual } = dataFor(db).accounts;
+  const account = read.byId(id);
   if (!account) return null;
   if (!isDebt(account)) throw new HttpError(400, 'Only cards and loans have an interest rate here');
   const rate = body.interest_rate !== undefined ? numOrNull(body.interest_rate) : account.interest_rate;
@@ -214,6 +200,6 @@ export function updateDebtTerms(db, id, body) {
   for (const v of [rate, min]) {
     if (v !== null && (!Number.isFinite(v) || v < 0)) throw new HttpError(400, 'Values must be 0 or more');
   }
-  db.prepare('UPDATE accounts SET interest_rate = ?, min_payment = ? WHERE account_id = ?').run(rate, min, id);
-  return db.prepare('SELECT * FROM accounts WHERE account_id = ?').get(id);
+  manual.setDebtTerms(rate, min, id);
+  return read.byId(id);
 }

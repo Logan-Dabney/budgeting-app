@@ -1,9 +1,10 @@
 // Net worth = bank and brokerage balances, plus things you own like your home,
 // minus credit cards and loans.
 import { round2 } from './money.js';
+import { dataFor } from './db/index.ts';
 
 export function currentNetWorth(db) {
-  const accounts = db.prepare('SELECT type, subtype, balance_current FROM accounts').all();
+  const accounts = dataFor(db).accounts.read.balances();
   let cash = 0,
     investments = 0,
     other = 0,
@@ -32,7 +33,7 @@ export function currentNetWorth(db) {
 }
 
 export function recordNetWorth(db, date) {
-  if (db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n === 0) return null;
+  if (dataFor(db).accounts.read.count() === 0) return null;
   const { home_value: _h, home_equity: _e, ...nw } = currentNetWorth(db);
   db.prepare(
     `INSERT INTO net_worth_snapshots (date, cash, investments, other_assets, liabilities, net_worth)

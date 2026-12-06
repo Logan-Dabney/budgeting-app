@@ -12,6 +12,7 @@
 // credit cards and student loans, so those don't need typing in either.
 import { daysBetween } from './dates.js';
 import { round2 } from './money.js';
+import { dataFor } from './db/index.ts';
 
 // Plaid errors meaning "this bank has no liabilities data for this link".
 // They're normal (most checking-only banks), so they never fail a sync.
@@ -57,13 +58,10 @@ export function monthsUntil(today, date) {
  * (escrow adjustments, variable rates). Fields Plaid leaves empty are kept.
  */
 export function applyLiabilities(db, liabilities = {}) {
-  const terms = db.prepare(`UPDATE accounts SET
-      interest_rate = COALESCE(?, interest_rate), min_payment = COALESCE(?, min_payment),
-      next_payment_due = COALESCE(?, next_payment_due), terms_source = 'plaid'
-    WHERE account_id = ?`);
+  const { read, sync } = dataFor(db).accounts;
   for (const c of liabilities.credit ?? []) {
     const apr = (c.aprs ?? []).find((a) => a.apr_type === 'purchase_apr') ?? c.aprs?.[0];
-    terms.run(
+    sync.setTerms(
       apr?.apr_percentage ?? null,
       c.minimum_payment_amount ?? null,
       c.next_payment_due_date ?? null,
@@ -71,50 +69,38 @@ export function applyLiabilities(db, liabilities = {}) {
     );
   }
   for (const s of liabilities.student ?? []) {
-    terms.run(
+    sync.setTerms(
       s.interest_rate_percentage ?? null,
       s.minimum_payment_amount ?? null,
       s.next_payment_due_date ?? null,
       s.account_id,
     );
   }
-  const details = db.prepare(`INSERT INTO mortgage_details (account_id, source, rate_type, loan_type,
-      escrow_balance, maturity_date, origination_date, origination_principal, ytd_interest_paid,
-      ytd_principal_paid, last_payment_amount, last_payment_date, past_due_amount, has_pmi, updated_at)
-    VALUES (?, 'plaid', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-    ON CONFLICT(account_id) DO UPDATE SET source = 'plaid', rate_type = excluded.rate_type,
-      loan_type = excluded.loan_type, escrow_balance = excluded.escrow_balance,
-      maturity_date = excluded.maturity_date, origination_date = excluded.origination_date,
-      origination_principal = excluded.origination_principal, ytd_interest_paid = excluded.ytd_interest_paid,
-      ytd_principal_paid = excluded.ytd_principal_paid, last_payment_amount = excluded.last_payment_amount,
-      last_payment_date = excluded.last_payment_date, past_due_amount = excluded.past_due_amount,
-      has_pmi = excluded.has_pmi, updated_at = excluded.updated_at`);
-  const exists = db.prepare('SELECT 1 FROM accounts WHERE account_id = ?');
   for (const m of liabilities.mortgage ?? []) {
-    if (!exists.get(m.account_id)) continue;
-    terms.run(
+    if (!read.exists(m.account_id)) continue;
+    sync.setTerms(
       m.interest_rate?.percentage ?? null,
       m.next_monthly_payment ?? null,
       m.next_payment_due_date ?? null,
       m.account_id,
     );
     // Some lenders report a mortgage as a generic loan; make sure it shows as one.
-    db.prepare("UPDATE accounts SET type = 'loan', subtype = 'mortgage' WHERE account_id = ?").run(m.account_id);
-    details.run(
-      m.account_id,
-      m.interest_rate?.type ?? null,
-      m.loan_type_description ?? null,
-      m.escrow_balance ?? null,
-      m.maturity_date ?? null,
-      m.origination_date ?? null,
-      m.origination_principal_amount ?? null,
-      m.ytd_interest_paid ?? null,
-      m.ytd_principal_paid ?? null,
-      m.last_payment_amount ?? null,
-      m.last_payment_date ?? null,
-      m.past_due_amount ?? null,
-      m.has_pmi == null ? null : m.has_pmi ? 1 : 0,
-    );
+    sync.markMortgage(m.account_id);
+    sync.saveMortgageDetails({
+      account_id: m.account_id,
+      rate_type: m.interest_rate?.type ?? null,
+      loan_type: m.loan_type_description ?? null,
+      escrow_balance: m.escrow_balance ?? null,
+      maturity_date: m.maturity_date ?? null,
+      origination_date: m.origination_date ?? null,
+      origination_principal: m.origination_principal_amount ?? null,
+      ytd_interest_paid: m.ytd_interest_paid ?? null,
+      ytd_principal_paid: m.ytd_principal_paid ?? null,
+      last_payment_amount: m.last_payment_amount ?? null,
+      last_payment_date: m.last_payment_date ?? null,
+      past_due_amount: m.past_due_amount ?? null,
+      has_pmi: m.has_pmi == null ? null : m.has_pmi ? 1 : 0,
+    });
   }
   return {
     credit: liabilities.credit?.length ?? 0,
@@ -169,41 +155,26 @@ export function assignPayments(mortgages, payments) {
 }
 
 function mortgageRows(db) {
-  return db
-    .prepare(
-      `
-    SELECT a.*, i.kind AS item_kind, i.institution_name, m.source, m.rate_type, m.loan_type, m.escrow_balance,
-      m.escrow_monthly, m.payment_match, m.maturity_date, m.origination_date, m.origination_principal,
-      m.ytd_interest_paid, m.ytd_principal_paid, m.last_payment_amount, m.last_payment_date,
-      m.past_due_amount, m.has_pmi, m.anchor_balance, m.anchor_date, m.updated_at AS details_updated_at
-    FROM accounts a JOIN items i USING (item_id) LEFT JOIN mortgage_details m USING (account_id)
-    WHERE a.type = 'loan' AND a.subtype = 'mortgage'
-    ORDER BY a.name`,
-    )
-    .all();
+  return dataFor(db).accounts.mortgage.all();
 }
 
 // ---- Added by you: keep the balance moving with each payment -----------------
 
 /** Remember the balance you entered and the day, as the starting point for estimates. */
 export function setManualMortgageAnchor(db, accountId, balance, date, { escrowMonthly, paymentMatch } = {}) {
-  db.prepare(
-    `INSERT INTO mortgage_details (account_id, source, anchor_balance, anchor_date, updated_at)
-    VALUES (?, 'manual', ?, ?, datetime('now'))
-    ON CONFLICT(account_id) DO UPDATE SET anchor_balance = excluded.anchor_balance,
-      anchor_date = excluded.anchor_date, updated_at = excluded.updated_at`,
-  ).run(accountId, balance, date);
+  dataFor(db).accounts.mortgage.setAnchor(accountId, balance, date);
   setManualMortgageOptions(db, accountId, { escrowMonthly, paymentMatch });
 }
 
 export function setManualMortgageOptions(db, accountId, { escrowMonthly, paymentMatch } = {}) {
-  db.prepare("INSERT OR IGNORE INTO mortgage_details (account_id, source) VALUES (?, 'manual')").run(accountId);
+  const { mortgage } = dataFor(db).accounts;
+  mortgage.ensureDetails(accountId);
   if (escrowMonthly !== undefined) {
-    db.prepare('UPDATE mortgage_details SET escrow_monthly = ? WHERE account_id = ?').run(escrowMonthly, accountId);
+    mortgage.setEscrow(escrowMonthly, accountId);
   }
   if (paymentMatch !== undefined) {
     const text = paymentMatch ? String(paymentMatch).trim().slice(0, 60) || null : null;
-    db.prepare('UPDATE mortgage_details SET payment_match = ? WHERE account_id = ?').run(text, accountId);
+    mortgage.setPaymentMatch(text, accountId);
   }
 }
 
@@ -239,15 +210,13 @@ export function updateManualMortgages(db) {
   const all = mortgageRows(db).filter((m) => m.item_kind === 'manual');
   const earliest = mortgages.reduce((d, m) => (m.anchor_date < d ? m.anchor_date : d), '9999-12-31');
   const byAccount = assignPayments(all, findMortgagePayments(db, { since: earliest }));
-  const update = db.prepare(
-    "UPDATE accounts SET balance_current = ?, updated_at = datetime('now') WHERE account_id = ?",
-  );
+  const { estimates } = dataFor(db).accounts;
   const changed = [];
   for (const m of mortgages) {
     const payments = byAccount.get(m.account_id).filter((p) => p.date > m.anchor_date);
     const { balance } = rollForward(m.anchor_balance, m.interest_rate, m.escrow_monthly, payments);
     if (Math.abs(balance - (m.balance_current ?? 0)) > 0.004) {
-      update.run(balance, m.account_id);
+      estimates.setBalance(balance, m.account_id);
       changed.push({ account_id: m.account_id, balance });
     }
   }

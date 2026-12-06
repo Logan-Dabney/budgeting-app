@@ -9,6 +9,7 @@
 // Zillow's Zestimate API and Redfin have no public API any more, and
 // scraping them breaks their terms, so RentCast is the source here.
 import { addDays } from './dates.js';
+import { dataFor } from './db/index.ts';
 
 export const RENTCAST_VALUE_URL = 'https://api.rentcast.io/v1/avm/value';
 export const REFRESH_DAYS = 30;
@@ -26,20 +27,14 @@ export function monthlyLimit(value) {
 
 export function rentcastUsage(db, today, limit = DEFAULT_MONTHLY_LIMIT) {
   const month = today.slice(0, 7);
-  const used = db.prepare('SELECT requests FROM rentcast_usage WHERE month = ?').get(month)?.requests ?? 0;
+  const used = dataFor(db).home.rentcast.used(month);
   return { month, used, limit: monthlyLimit(limit), left: Math.max(0, monthlyLimit(limit) - used) };
 }
 
 // Takes one request from this month's allowance, or returns false when none
 // are left. Runs before the request is sent, so nothing can slip past it.
 function takeRequest(db, today, limit) {
-  const usage = rentcastUsage(db, today, limit);
-  if (usage.left <= 0) return false;
-  db.prepare(
-    `INSERT INTO rentcast_usage (month, requests) VALUES (?, 1)
-    ON CONFLICT(month) DO UPDATE SET requests = requests + 1`,
-  ).run(usage.month);
-  return true;
+  return dataFor(db).home.rentcast.take(today.slice(0, 7), monthlyLimit(limit));
 }
 
 // RentCast's property types. 'Single Family' is the default when you don't pick one.
@@ -122,7 +117,7 @@ function subjectFacts(p) {
 }
 
 export function getHomeDetails(db, accountId) {
-  return db.prepare('SELECT * FROM home_values WHERE account_id = ?').get(accountId) ?? null;
+  return dataFor(db).home.details.get(accountId) ?? null;
 }
 
 // Save the address and options for a home. A new or changed address clears
@@ -144,28 +139,10 @@ export function saveHomeDetails(db, accountId, { address, propertyType, autoUpda
     existing.address !== next.address ||
     existing.property_type !== next.property_type ||
     DETAIL_KEYS.some((k) => existing[k] !== next[k]);
-  db.prepare(
-    `INSERT INTO home_values (account_id, address, property_type, auto_update, mortgage_account_id,
-      bedrooms, bathrooms, square_footage)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(account_id) DO UPDATE SET address = excluded.address, property_type = excluded.property_type,
-      auto_update = excluded.auto_update, mortgage_account_id = excluded.mortgage_account_id,
-      bedrooms = excluded.bedrooms, bathrooms = excluded.bathrooms, square_footage = excluded.square_footage`,
-  ).run(
-    accountId,
-    next.address,
-    next.property_type,
-    next.auto_update,
-    next.mortgage_account_id,
-    next.bedrooms,
-    next.bathrooms,
-    next.square_footage,
-  );
+  const store = dataFor(db).home.details;
+  store.save(accountId, next);
   if (moved) {
-    db.prepare(
-      `UPDATE home_values SET estimate_low = NULL, estimate_high = NULL, estimated_at = NULL,
-      last_attempt_at = NULL, last_error = NULL WHERE account_id = ?`,
-    ).run(accountId);
+    store.clearEstimate(accountId);
   }
   return getHomeDetails(db, accountId);
 }
@@ -174,12 +151,7 @@ export function saveHomeDetails(db, accountId, { address, propertyType, autoUpda
 // in the last 30 days, and not already tried today (so a bad address or an
 // outage costs one try a day, and failed requests aren't billed anyway).
 function dueHomes(db, today, { accountId, force }) {
-  const rows = db
-    .prepare(
-      `SELECT h.*, a.name FROM home_values h JOIN accounts a USING (account_id)
-    WHERE h.auto_update = 1 AND h.address IS NOT NULL AND h.address != ''`,
-    )
-    .all();
+  const rows = dataFor(db).home.refresh.candidates();
   return rows.filter((h) => {
     if (accountId) return h.account_id === accountId;
     if (force) return true;
@@ -192,6 +164,8 @@ function dueHomes(db, today, { accountId, force }) {
 export async function refreshHomeValues(db, { apiKey, today, accountId, force = false, fetchImpl, limit } = {}) {
   if (!apiKey) return [];
   const results = [];
+  const { refresh } = dataFor(db).home;
+  const { estimates } = dataFor(db).accounts;
   for (const home of dueHomes(db, today, { accountId, force })) {
     if (!takeRequest(db, today, limit)) {
       const { limit: max } = rentcastUsage(db, today, limit);
@@ -214,14 +188,8 @@ export async function refreshHomeValues(db, { apiKey, today, accountId, force = 
         bathrooms: home.bathrooms,
         squareFootage: home.square_footage,
       });
-      db.prepare(`UPDATE accounts SET balance_current = ?, updated_at = datetime('now') WHERE account_id = ?`).run(
-        est.value,
-        home.account_id,
-      );
-      db.prepare(
-        `UPDATE home_values SET estimate_low = ?, estimate_high = ?, estimated_at = ?, last_attempt_at = ?,
-        last_error = NULL, rentcast_facts = ?, comparables = ? WHERE account_id = ?`,
-      ).run(
+      estimates.setBalance(est.value, home.account_id);
+      refresh.saveEstimate(
         est.low,
         est.high,
         today,
@@ -232,11 +200,7 @@ export async function refreshHomeValues(db, { apiKey, today, accountId, force = 
       );
       results.push({ account_id: home.account_id, name: home.name, value: est.value, low: est.low, high: est.high });
     } catch (err) {
-      db.prepare('UPDATE home_values SET last_attempt_at = ?, last_error = ? WHERE account_id = ?').run(
-        today,
-        err.message,
-        home.account_id,
-      );
+      refresh.saveError(today, err.message, home.account_id);
       results.push({ account_id: home.account_id, name: home.name, error: err.message, status: err.status });
     }
   }
