@@ -1,6 +1,6 @@
 // Turning Plaid's categories into a short list of budget categories, with the
 // user's own rules and fixes taking priority.
-import { transaction } from './db.js';
+import { transaction } from './db/index.ts';
 import { assignFunds } from './funds.js';
 import { badRequest, notFound } from './errors.js';
 import { CATEGORY_KINDS } from './constants.js';
