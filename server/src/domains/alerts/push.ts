@@ -3,6 +3,7 @@
 // kept in the database. Sending goes through the push client (clients/webpush.ts),
 // the only code that calls the web-push library.
 import { generateVapidKeys } from '../../clients/webpush.ts';
+import { badRequest } from '../../utils/http-errors.ts';
 import type { VapidKeys } from '../../types/clients.ts';
 import type { Data } from '../../db/index.ts';
 
@@ -41,4 +42,24 @@ export function isPushEndpoint(endpoint) {
   }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
   return PUSH_HOSTS.some((re) => re.test(url.hostname));
+}
+
+// Saves a phone's push subscription, keeping only the fields web push needs.
+export function subscribePush(data: Data, sub) {
+  if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
+    throw badRequest('A push subscription is required');
+  }
+  if (!isPushEndpoint(sub.endpoint)) {
+    throw badRequest('That is not a known push service');
+  }
+  const clean = {
+    endpoint: String(sub.endpoint),
+    expirationTime: sub.expirationTime ?? null,
+    keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
+  };
+  data.alerts.push.save(clean.endpoint, JSON.stringify(clean));
+}
+
+export function unsubscribePush(data: Data, endpoint) {
+  if (endpoint) data.alerts.push.remove(endpoint);
 }

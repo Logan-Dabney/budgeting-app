@@ -4,9 +4,11 @@
 // planner include them without special cases.
 import { randomUUID } from 'node:crypto';
 import { setManualMortgageAnchor, setManualMortgageOptions, updateManualMortgages } from './mortgage.ts';
-import { saveHomeDetails, PROPERTY_TYPES } from '../home/homevalue.ts';
+import { saveHomeDetails, refreshHomeValues, PROPERTY_TYPES } from '../home/homevalue.ts';
+import { recordNetWorth } from '../insights/networth.ts';
 import { HttpError } from '../../utils/http-errors.ts';
 import type { Data } from '../../db/index.ts';
+import type { RentCastClient } from '../../types/clients.ts';
 
 export const MANUAL_ITEM_ID = 'manual';
 
@@ -217,4 +219,57 @@ export function updateDebtTerms(data: Data, id, body) {
   }
   manual.setDebtTerms(rate, min, id);
   return read.byId(id);
+}
+
+// ---- What the Accounts screen does --------------------------------------------
+// Saving or removing an account changes net worth, so today's point is recorded
+// again. A home with automatic updates on gets its first estimate as soon as
+// it's saved (only when one is due, so re-saving doesn't use up requests).
+
+/** How home values are looked up: the RentCast client (null without a key), today and the monthly cap. */
+export interface HomeValueOptions {
+  rentcast: RentCastClient | null;
+  today: string;
+  limit?: number;
+}
+
+/** The kinds you can add, your accounts, and what a home can be. */
+export function manualAccountsOverview(data: Data, { homeValueAuto }: { homeValueAuto: boolean }) {
+  return {
+    kinds: Object.entries(MANUAL_KINDS).map(([id, k]: [string, { label: string; debt?: boolean }]) => ({
+      id,
+      label: k.label,
+      debt: Boolean(k.debt),
+    })),
+    accounts: listManualAccounts(data),
+    property_types: PROPERTY_TYPES,
+    home_value_auto: homeValueAuto,
+  };
+}
+
+async function refreshIfHome(data: Data, account, { rentcast, today, limit }: HomeValueOptions) {
+  if (account?.manual_kind !== 'property' || !account.auto_update) return account;
+  await refreshHomeValues(data, { rentcast, today, limit });
+  return listManualAccounts(data).find((a) => a.account_id === account.account_id) ?? account;
+}
+
+export async function addManualAccount(data: Data, body, homes: HomeValueOptions) {
+  const account = await refreshIfHome(data, createManualAccount(data, body, homes.today), homes);
+  recordNetWorth(data, homes.today);
+  return account;
+}
+
+/** The changed account, or null when there is no such account. */
+export async function changeManualAccount(data: Data, id, body, homes: HomeValueOptions) {
+  const account = await refreshIfHome(data, updateManualAccount(data, id, body, homes.today), homes);
+  if (!account) return null;
+  recordNetWorth(data, homes.today);
+  return account;
+}
+
+/** False when there is no such account. */
+export function removeManualAccount(data: Data, id, today) {
+  if (!deleteManualAccount(data, id)) return false;
+  recordNetWorth(data, today);
+  return true;
 }

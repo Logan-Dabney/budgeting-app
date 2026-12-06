@@ -287,3 +287,33 @@ export function createNotifier(data: Data, client: PushClient | null, keys: Vapi
     },
   };
 }
+
+// ---- The alerts inbox ------------------------------------------------------------
+
+/** The newest alerts (at most 200) and how many are unread. */
+export function listAlerts(data: Data, limit) {
+  const { inbox } = data.alerts;
+  const rows = inbox
+    .latest(Math.min(Number(limit) || 50, 200))
+    .map((a) => ({ ...a, data: a.data ? JSON.parse(a.data) : null, read: Boolean(a.read) }));
+  return { unread: inbox.unreadCount(), alerts: rows };
+}
+
+export function markAlertsRead(data: Data) {
+  data.alerts.inbox.markAllRead();
+}
+
+/** Re-checks alerts now (they also run after every sync) and sends the new ones. */
+export async function checkAlertsNow(data: Data, today, notifier: { send(alerts): Promise<unknown> } | null) {
+  const created = checkAlerts(data, today);
+  await notifier?.send(created);
+  return { created: created.length };
+}
+
+/** A notification to check that push works on this phone. */
+export async function sendTestNotification(notifier: { send(alerts): Promise<unknown> } | null) {
+  const result = await notifier?.send([
+    { kind: 'test', title: 'Notifications are on', body: "You'll hear from Budget here.", url: '#/insights' },
+  ]);
+  return result ?? { sent: 0 };
+}

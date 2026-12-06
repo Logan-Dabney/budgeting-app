@@ -302,3 +302,49 @@ export function deleteCategory(data: Data, id) {
   });
   return cat.id;
 }
+
+// ---- Saving rules from the app --------------------------------------------------
+// Each saves the rule and re-sorts transactions together or not at all.
+
+function checkRule(data: Data, f) {
+  if (!f.pattern || !f.category_id) return 'pattern and category_id are required';
+  if (!data.categories.read.exists(f.category_id)) return 'Unknown category';
+  if (f.min_amount != null && f.max_amount != null && f.min_amount > f.max_amount)
+    return 'The smallest amount is bigger than the largest';
+  if (f.fund_id != null && !data.funds.read.exists(f.fund_id)) return 'Unknown fund';
+  return null;
+}
+
+// include_by_hand: also re-sort past transactions you categorized yourself
+// that this rule catches.
+function afterRuleSaved(data: Data, id, body) {
+  const rule = data.categories.rules.byId(id);
+  const released = body?.include_by_hand ? releaseHandPicked(data, rule) : 0;
+  return { id, recategorized: categorizeAll(data), released };
+}
+
+export function addRule(data: Data, body, today) {
+  const f = ruleFields(body, {}, today);
+  const problem = checkRule(data, f);
+  if (problem) throw badRequest(problem);
+  return data.transaction(() => afterRuleSaved(data, saveRule(data, f), body));
+}
+
+export function changeRule(data: Data, id, body, today) {
+  const rule = data.categories.rules.byId(Number(id));
+  if (!rule) throw notFound();
+  const f = ruleFields(body, rule, today);
+  const problem = checkRule(data, f);
+  if (problem) throw badRequest(problem);
+  return data.transaction(() => {
+    updateRule(data, rule.id, f);
+    return afterRuleSaved(data, rule.id, body);
+  });
+}
+
+export function removeRule(data: Data, id) {
+  return data.transaction(() => {
+    data.categories.rules.remove(Number(id));
+    return { recategorized: categorizeAll(data) };
+  });
+}
