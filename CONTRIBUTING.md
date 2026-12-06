@@ -113,7 +113,8 @@ mortgage details and payoff plans: `read`, `link`, `sync`, `investments`, `manua
 `details`, `rentcast`, `refresh`, `demo`; for sessions, which also covers Face ID keys:
 `passkeys`, `sessions`; for alerts, which also covers push subscriptions: `raise`, `inbox`,
 `push`, `demo`; for history, the daily net worth snapshots: `netWorth`, `demo`). Every write
-(insert, update, delete) now goes through these areas. Reads that scan transactions for
+(insert, update, delete) in `server/src` now goes through these areas (`scripts/restore-tokens.js`
+still writes tokens itself). Reads that scan transactions for
 reports, rules and forecasts, and the reads report modules such as the budget summary, fund
 spending, trends, Ask, investments, taxes, the monthly report, the debt planner, the forecast
 and the home summary make of these tables, haven't moved yet. `createData(db)` builds every
