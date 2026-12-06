@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Anthropic from '@anthropic-ai/sdk';
-import { claudeClient, ClaudeError, DEFAULT_MODEL } from '../../src/clients/anthropic.ts';
+import { claudeClient, ClaudeError, DEFAULT_MODEL } from '../../src/clients/anthropic/claude-client.ts';
 import { friendlyAskError } from '../../src/domains/ask/ask.ts';
 
 const sdkThrowing = (err: unknown) => ({

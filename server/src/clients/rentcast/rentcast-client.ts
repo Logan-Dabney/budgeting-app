@@ -1,8 +1,8 @@
 // RentCast's value estimate (AVM): the only code that calls RentCast. The API
-// key stays in here; the rest of the server gets the RentCastClient
-// (types/clients.ts). Counting requests against the monthly cap is not done
+// key stays in here; the rest of the server gets the IRentCastClient
+// (interfaces/rentcast-client.ts). Counting requests against the monthly cap is not done
 // here: domains/home/homevalue.ts takes one from the allowance before each call.
-import type { HomeEstimate, RentCastClient } from '../types/clients.ts';
+import type { HomeEstimate, IRentCastClient } from './interfaces/rentcast-client.ts';
 
 export const RENTCAST_VALUE_URL = 'https://api.rentcast.io/v1/avm/value';
 
@@ -28,7 +28,7 @@ export function createRentCastClient({
   apiKey: string;
   /** Tests of this file pass a stand-in for fetch. */
   fetchImpl?: typeof fetch;
-}): RentCastClient {
+}): IRentCastClient {
   return {
     async estimateValue(address, { propertyType, bedrooms, bathrooms, squareFootage } = {}): Promise<HomeEstimate> {
       const params = new URLSearchParams({ address });

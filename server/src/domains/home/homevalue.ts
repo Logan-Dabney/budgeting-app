@@ -12,7 +12,7 @@ import { addDays } from '../../utils/dates.ts';
 import { DEFAULT_RENTCAST_MONTHLY_LIMIT } from '../../config/constants.ts';
 import { monthlyLimit } from '../../config/limits.ts';
 import type { HomeDetailFields } from '../../db/data/home.ts';
-import type { RentCastClient } from '../../types/clients.ts';
+import type { IRentCastClient } from '../../clients/rentcast/interfaces/rentcast-client.ts';
 import type { Data } from '../../db/index.ts';
 import { recordNetWorth } from '../insights/networth.ts';
 
@@ -99,7 +99,7 @@ export async function refreshHomeValues(
     force = false,
     limit,
   }: {
-    rentcast?: RentCastClient | null;
+    rentcast?: IRentCastClient | null;
     today?: string;
     accountId?: string;
     force?: boolean;
@@ -154,7 +154,7 @@ export async function refreshHomeValues(
 export async function refreshHome(
   data: Data,
   accountId,
-  { rentcast, today, limit }: { rentcast: RentCastClient | null; today: string; limit?: number },
+  { rentcast, today, limit }: { rentcast: IRentCastClient | null; today: string; limit?: number },
 ) {
   const [result] = await refreshHomeValues(data, { rentcast, today, limit, accountId });
   if (!result) return null;

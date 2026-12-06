@@ -8,7 +8,7 @@ import {
   PlaidError,
   plaidErrorCode,
   describePlaidError,
-} from '../../src/clients/plaid.ts';
+} from '../../src/clients/plaid/plaid-client.ts';
 import { HttpError, GENERIC_MESSAGE } from '../../src/utils/http-errors.ts';
 import { apiErrorHandler } from '../../src/api/middleware/errors.ts';
 

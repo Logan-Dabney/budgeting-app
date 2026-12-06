@@ -14,7 +14,7 @@ import { monthlyReport } from '../../src/domains/insights/report.ts';
 import { spendingTrends } from '../../src/domains/insights/trends.ts';
 import { syncItem } from '../../src/domains/accounts/sync.ts';
 import { fakePlaid } from '../fakes.ts';
-import { plaidClient } from '../../src/clients/plaid.ts';
+import { plaidClient } from '../../src/clients/plaid/plaid-client.ts';
 
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
 

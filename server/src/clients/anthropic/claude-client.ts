@@ -1,17 +1,17 @@
 // Claude, for "Ask your budget": the only code that calls Anthropic's SDK. The
-// API key stays in here; the rest of the server gets the ClaudeClient
-// (types/clients.ts). What to ask and the tools Claude may use are in
+// API key stays in here; the rest of the server gets the IClaudeClient
+// (interfaces/claude-client.ts). What to ask and the tools Claude may use are in
 // domains/ask/ask.ts.
 import Anthropic from '@anthropic-ai/sdk';
-import { HttpError } from '../utils/http-errors.ts';
-import type { ClaudeClient } from '../types/clients.ts';
+import { HttpError } from '../../utils/http-errors.ts';
+import type { IClaudeClient } from './interfaces/claude-client.ts';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 
 /** The SDK method the client uses (tests pass a stand-in shaped like Anthropic's SDK). */
-export interface AnthropicSdk {
+export type AnthropicSdk = {
   beta: { messages: { create(params: object): Promise<unknown> } };
-}
+};
 
 /** A failed Ask call: the status and message the app shows, and nothing from the request. */
 export class ClaudeError extends HttpError {}
@@ -37,7 +37,7 @@ export function createAnthropicClient({ apiKey, model }: { apiKey: string; model
 }
 
 /** The narrow client over an SDK client (the real one, or a test's stand-in). */
-export function claudeClient(sdk: AnthropicSdk, model = DEFAULT_MODEL): ClaudeClient {
+export function claudeClient(sdk: AnthropicSdk, model = DEFAULT_MODEL): IClaudeClient {
   return {
     async reply({ system, tools, messages }) {
       try {
@@ -53,7 +53,7 @@ export function claudeClient(sdk: AnthropicSdk, model = DEFAULT_MODEL): ClaudeCl
           // If the model declines, let the API retry on a fallback model in the same call.
           betas: ['server-side-fallback-2026-07-01'],
           fallbacks: 'default',
-        })) as Awaited<ReturnType<ClaudeClient['reply']>>;
+        })) as Awaited<ReturnType<IClaudeClient['reply']>>;
       } catch (err) {
         throw toClaudeError(err);
       }

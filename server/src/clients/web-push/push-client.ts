@@ -4,7 +4,7 @@
 // library's own error, so the caller can read its statusCode (404 or 410: that
 // subscription is gone).
 import * as webpush from 'web-push';
-import type { PushClient, VapidKeys } from '../types/clients.ts';
+import type { IPushClient, VapidKeys } from './interfaces/push-client.ts';
 
 /** The parts of the web-push library the client uses (tests pass their own). */
 export type PushLibrary = Pick<typeof webpush, 'setVapidDetails' | 'sendNotification'>;
@@ -22,7 +22,7 @@ export function checkVapidKeys({ subject, publicKey, privateKey }: VapidKeys, li
   library.setVapidDetails(subject, publicKey, privateKey);
 }
 
-export function createPushClient(library: PushLibrary = webpush): PushClient {
+export function createPushClient(library: PushLibrary = webpush): IPushClient {
   return {
     async send(subscription, payload, { subject, publicKey, privateKey }) {
       await library.sendNotification(subscription, payload, {

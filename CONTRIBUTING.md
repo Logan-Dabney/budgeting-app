@@ -51,10 +51,10 @@ server/src/api/middleware/  what runs around the routes: auth.ts (the Authorizat
 server/src/domains/ the logic, one folder per area (accounts/, transactions/, budget/, funds/,
                  planning/, insights/, home/, taxes/, alerts/, ask/, auth/, backup/, demo/);
                  plain values in and out, no Express objects
-server/src/clients/ the outside services' libraries, wrapped (plaid.ts, webpush.ts, rentcast.ts,
-                 anthropic.ts); each
-                 fills a narrow interface from types/clients.ts and is built in index.ts
-server/src/types/   server-only types, such as the clients' interfaces (types only)
+server/src/clients/ the outside services' libraries, wrapped, one folder each (plaid/, web-push/,
+                 rentcast/, anthropic/): <name>-client.ts builds the client, and
+                 interfaces/<name>-client.ts holds the narrow interface it fills (IPlaidClient,
+                 IPushClient, IRentCastClient, IClaudeClient) and its types; built in index.ts
 server/src/db/      all SQL (see "Changing the database")
 server/src/jobs/    scheduler.ts: what runs after each sync and on a timer
 server/src/utils/   helpers every area uses: dates, money, encryption, HTTP errors
@@ -69,18 +69,18 @@ docs/            setup guides and reference
 ### Which folder may import which
 
 ESLint checks these (`npm run lint`), one block per folder in `server/eslint.config.js`. Importing
-only types (`import type`) is always allowed, so any folder may name a type from `types/`,
+only types (`import type`) is always allowed, so any folder may name a type from a client's `interfaces/`,
 `db/` (`Data`, row types) or `shared/types.ts`.
 
 | Folder | May import | Never |
 | --- | --- | --- |
-| `api/` | domains, utils, config, types, `api/middleware/`; the database parts it is handed | clients, jobs, another route file, the database code |
-| `domains/<area>` | other areas, clients, utils, config, types; the database parts it is handed | api, jobs, Express, the database code |
-| `clients/` | utils, config, types, the outside service's own library | api, domains, db, jobs |
-| `jobs/` | domains, utils, config, types; the database parts it is handed | api, clients, the database code |
-| `db/` | utils, config, types | api, domains, clients, jobs |
+| `api/` | domains, utils, config, `api/middleware/`; the database parts it is handed | clients, jobs, another route file, the database code |
+| `domains/<area>` | other areas, clients, utils, config; the database parts it is handed | api, jobs, Express, the database code |
+| `clients/` | utils, config, the outside service's own library | api, domains, db, jobs |
+| `jobs/` | domains, utils, config; the database parts it is handed | api, clients, the database code |
+| `db/` | utils, config | api, domains, clients, jobs |
 | `config/` | utils | everything else in the app |
-| `utils/`, `types/` | nothing else in the app | |
+| `utils/` | nothing else in the app | |
 
 Only `clients/` imports an outside service's library (Plaid, web-push, the Anthropic SDK).
 `index.ts` and `app.ts` are where everything is built and handed in, so they may import

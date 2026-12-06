@@ -1,9 +1,9 @@
 // "Ask your budget": plain-language questions answered by Claude, which looks
 // things up in your data through read-only tools. Needs ANTHROPIC_API_KEY;
 // without it the feature is turned off and the app says how to turn it on.
-// Claude itself is called through the ClaudeClient (clients/anthropic.ts).
-import { ClaudeError } from '../../clients/anthropic.ts';
-import type { ClaudeClient } from '../../types/clients.ts';
+// Claude itself is called through the IClaudeClient (clients/anthropic/claude-client.ts).
+import { ClaudeError } from '../../clients/anthropic/claude-client.ts';
+import type { IClaudeClient } from '../../clients/anthropic/interfaces/claude-client.ts';
 import { monthSummary } from '../budget/budget.ts';
 import { currentNetWorth } from '../insights/networth.ts';
 import { loadRecurring } from '../planning/recurring.ts';
@@ -198,7 +198,7 @@ export function friendlyAskError(err) {
 }
 
 /** Make the ask function. `client` is the Claude client (or a stand-in in tests). */
-export function createAsk({ client }: { client: ClaudeClient }) {
+export function createAsk({ client }: { client: IClaudeClient }) {
   return async function ask(data: Data, today, question, history = []) {
     // Earlier turns of this conversation, as plain text only.
     const messages = [];

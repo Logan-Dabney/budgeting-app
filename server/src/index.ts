@@ -1,14 +1,14 @@
 import { loadConfig } from './config/config.ts';
 import { openDatabase, dataFor } from './db/index.ts';
-import { createPlaidClient, offlinePlaidClient, describePlaidError } from './clients/plaid.ts';
-import { createPushClient, checkVapidKeys } from './clients/webpush.ts';
+import { createPlaidClient, offlinePlaidClient, describePlaidError } from './clients/plaid/plaid-client.ts';
+import { createPushClient, checkVapidKeys } from './clients/web-push/push-client.ts';
 import { createApp } from './app.ts';
 import { syncAll } from './domains/accounts/sync.ts';
 import { setupWebPush } from './domains/alerts/push.ts';
 import { createNotifier } from './domains/alerts/alerts.ts';
 import { afterSync, scheduledTick } from './jobs/scheduler.ts';
-import { createAnthropicClient } from './clients/anthropic.ts';
-import { createRentCastClient } from './clients/rentcast.ts';
+import { createAnthropicClient } from './clients/anthropic/claude-client.ts';
+import { createRentCastClient } from './clients/rentcast/rentcast-client.ts';
 import { createAsk } from './domains/ask/ask.ts';
 import { seedDemo } from './domains/demo/demo.ts';
 import { VERSION } from './config/version.ts';

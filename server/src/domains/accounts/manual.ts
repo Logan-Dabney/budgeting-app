@@ -8,7 +8,7 @@ import { saveHomeDetails, refreshHomeValues, PROPERTY_TYPES } from '../home/home
 import { recordNetWorth } from '../insights/networth.ts';
 import { HttpError } from '../../utils/http-errors.ts';
 import type { Data } from '../../db/index.ts';
-import type { RentCastClient } from '../../types/clients.ts';
+import type { IRentCastClient } from '../../clients/rentcast/interfaces/rentcast-client.ts';
 
 export const MANUAL_ITEM_ID = 'manual';
 
@@ -228,7 +228,7 @@ export function updateDebtTerms(data: Data, id, body) {
 
 /** How home values are looked up: the RentCast client (null without a key), today and the monthly cap. */
 export interface HomeValueOptions {
-  rentcast: RentCastClient | null;
+  rentcast: IRentCastClient | null;
   today: string;
   limit?: number;
 }
