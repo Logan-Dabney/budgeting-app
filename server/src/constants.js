@@ -11,3 +11,24 @@ export const CATEGORY_KINDS = ['expense', 'income', 'transfer'];
 export const DEFAULT_AUTO_SYNC_HOURS = 6;
 export const MIN_AUTO_SYNC_HOURS = 0.25;
 export const MAX_AUTO_SYNC_HOURS = 168;
+
+// Budget settings (Settings screen) and their defaults. A key that isn't here
+// can't be saved through the budget settings (see db/data/settings.ts).
+export const SETTING_DEFAULTS = {
+  emergencyFundMonths: 3,
+  investShare: 0.5, // share of the final remainder suggested for investing
+  emergencyFundShare: 0.5, // max share of leftover for the emergency fund
+  budgetAlertPercent: 90, // alert when a category reaches this % of its budget
+  largeChargeAmount: 200, // alert on any single charge this big or bigger
+  lowBalanceAmount: 100, // warn when checking is projected to drop below this
+  digestEnabled: true, // weekly Sunday digest
+  digestHour: 18, // hour of day (owner's time zone) the digest goes out
+  reportEnabled: true, // monthly report on the 1st
+  reportHour: 9, // hour of day on the 1st the monthly report goes out
+  debtStrategy: 'avalanche', // 'avalanche' (highest rate first) or 'snowball' (smallest balance first)
+  debtExtra: 0, // extra per month on top of minimums, for the payoff plan
+  debtShare: 0.5, // max share of leftover (after the emergency fund) suggested for debt
+  debtMinRate: 5, // month end only suggests extra payments on debts at or above this APR (%)
+};
+
+export const SETTING_CHOICES = { debtStrategy: ['avalanche', 'snowball'] };
