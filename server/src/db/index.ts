@@ -6,7 +6,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import { openConnection, transaction, snapshot } from './connection.ts';
 import { createViews } from './schema.ts';
 import { runMigrations } from './migrate.ts';
-import { settingsData } from './data/settings.ts';
+import { SettingStore } from './stores/setting-store.ts';
+import { BudgetSettingsStore } from './stores/budget-settings-store.ts';
+import { TaxSettingsStore } from './stores/tax-settings-store.ts';
+import { VapidKeyStore } from './stores/vapid-key-store.ts';
+import { BackupStatusStore } from './stores/backup-status-store.ts';
+import { RetirementPlanStore } from './stores/retirement-plan-store.ts';
 import { transactionsData } from './data/transactions.ts';
 import { categoriesData, DEFAULT_CATEGORIES } from './data/categories.ts';
 import { fundsData } from './data/funds.ts';
@@ -57,8 +62,16 @@ function seedDefaults({ categories, goals }: Data) {
 // All database work goes through these areas (one file each in data/), each
 // split into narrow parts so a caller can be handed only what it needs.
 export function createData(db: DatabaseSync) {
+  const settings = new SettingStore(db);
   return {
-    settings: settingsData(db),
+    // The settings table's owners, each limited to its own keys (db/stores/).
+    settings: {
+      budget: new BudgetSettingsStore(settings),
+      tax: new TaxSettingsStore(settings),
+      vapid: new VapidKeyStore(settings),
+      backupStatus: new BackupStatusStore(settings),
+      retirementPlan: new RetirementPlanStore(settings),
+    },
     transactions: transactionsData(db),
     categories: categoriesData(db),
     funds: fundsData(db),

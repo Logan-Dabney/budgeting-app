@@ -2,7 +2,7 @@
 // weekly digest, and sending them as push notifications to the phone.
 import { addDays, weekStart, daysInMonth, shortDate } from '../../utils/dates.ts';
 import { monthSummary } from '../budget/budget.ts';
-import { getSettings } from '../budget/settings.ts';
+import { getBudgetSettings } from '../budget/settings.ts';
 import { loadRecurring, merchantKey } from '../planning/recurring.ts';
 import type { Recurring } from '../planning/recurring.ts';
 import { wholeTransactions } from '../transactions/splits.ts';
@@ -26,7 +26,7 @@ export function addAlerts(data: Data, candidates) {
 }
 
 export function checkAlerts(data: Data, today, { recurring }: { recurring?: Recurring } = {}) {
-  const settings = getSettings(data);
+  const settings = getBudgetSettings(data);
   const month = today.slice(0, 7);
   const candidates = [];
 
@@ -94,7 +94,7 @@ export function lowBalanceWarning(
   data: Data,
   today,
   { recurring }: { recurring?: Recurring } = {},
-  settings = getSettings(data),
+  settings = getBudgetSettings(data),
 ) {
   const projection = projectBalance(data, today, addDays(today, LOW_BALANCE_DAYS), { recurring });
   if (projection.accounts.length === 0) return null;

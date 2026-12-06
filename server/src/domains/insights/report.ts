@@ -2,7 +2,7 @@
 // budget, income, how net worth and investments moved, what changed from the
 // month before, and where the leftover could go (from month end).
 import { monthSummary, suggestAllocations } from '../budget/budget.ts';
-import { getSettings } from '../budget/settings.ts';
+import { getBudgetSettings } from '../budget/settings.ts';
 import { spendingTrends } from './trends.ts';
 import { loadRecurring } from '../planning/recurring.ts';
 import { homeSummary } from '../home/homevalue.ts';
@@ -231,7 +231,7 @@ export function createMonthlyReportAlert(data: Data, month) {
 // On the first days of a month, after the report hour: last month's report.
 // Days 2 and 3 catch a server that was off on the 1st; the key stops repeats.
 export function reportDue(data: Data, parts) {
-  const settings = getSettings(data);
+  const settings = getBudgetSettings(data);
   const day = Number(parts.date.slice(8));
   if (!settings.reportEnabled || day > 3 || (day === 1 && parts.hour < settings.reportHour)) return null;
   const month = shiftMonth(parts.date.slice(0, 7), -1);

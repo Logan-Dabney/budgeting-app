@@ -4,7 +4,7 @@ import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { billCalendar, projectBalance, findLowBalance } from '../../src/domains/planning/calendar.ts';
 import { checkAlerts } from '../../src/domains/alerts/alerts.ts';
-import { saveSettings } from '../../src/domains/budget/settings.ts';
+import { saveBudgetSettings } from '../../src/domains/budget/settings.ts';
 import { addDays, addMonths } from '../../src/utils/dates.ts';
 
 const TODAY = '2026-12-09';
@@ -132,6 +132,6 @@ test('low balance alert is raised once per dip and respects the setting', () => 
 
   const db2 = setup(2000);
   assert.equal(checkAlerts(dataFor(db2), TODAY).filter((a) => a.kind === 'lowbalance').length, 0);
-  saveSettings(dataFor(db2), { lowBalanceAmount: 1700 });
+  saveBudgetSettings(dataFor(db2), { lowBalanceAmount: 1700 });
   assert.equal(checkAlerts(dataFor(db2), TODAY).filter((a) => a.kind === 'lowbalance').length, 1);
 });

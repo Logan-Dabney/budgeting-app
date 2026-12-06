@@ -5,7 +5,7 @@ import { addDays, addMonths, daysBetween, lastDayOfMonth } from '../../utils/dat
 import { loadRecurring, occurrencesBetween } from './recurring.ts';
 import type { Recurring } from './recurring.ts';
 import { cashAccounts, everydaySpendPerDay } from './forecast.ts';
-import { getSettings } from '../budget/settings.ts';
+import { getBudgetSettings } from '../budget/settings.ts';
 import { fundDueDates } from '../funds/funds.ts';
 import { round2 } from '../../utils/money.ts';
 import type { Data } from '../../db/index.ts';
@@ -83,7 +83,7 @@ export function findLowBalance(projection, threshold) {
 
 /** Everything the calendar screen shows for one month ('YYYY-MM'). */
 export function billCalendar(data: Data, today, month, { recurring }: { recurring?: Recurring } = {}) {
-  const settings = getSettings(data);
+  const settings = getBudgetSettings(data);
   const threshold = settings.lowBalanceAmount;
   const rec = recurring ?? loadRecurring(data, today);
   const from = `${month}-01`;

@@ -13,7 +13,7 @@ export const MIN_AUTO_SYNC_HOURS = 0.25;
 export const MAX_AUTO_SYNC_HOURS = 168;
 
 // Budget settings (Settings screen) and their defaults. A key that isn't here
-// can't be saved through the budget settings (see db/data/settings.ts).
+// can't be saved through the budget settings (see db/stores/budget-settings-store.ts).
 export const SETTING_DEFAULTS = {
   emergencyFundMonths: 3,
   investShare: 0.5, // share of the final remainder suggested for investing

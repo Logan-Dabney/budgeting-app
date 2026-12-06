@@ -1,5 +1,5 @@
 // Monthly budget summaries and the "where should my leftover money go" suggestions.
-import { getSettings } from './settings.ts';
+import { getBudgetSettings } from './settings.ts';
 import { listDebts, focusDebt } from '../planning/debt.ts';
 import { fundPlan, flatFunds, fundSpendingByCategory } from '../funds/funds.ts';
 import { HttpError, badRequest } from '../../utils/http-errors.ts';
@@ -119,7 +119,7 @@ export function plannedMortgageExtras(data: Data, month) {
  */
 export function suggestAllocations(data: Data, month, { today }: { today?: string } = {}) {
   const summary = monthSummary(data, month);
-  const settings = getSettings(data);
+  const settings = getBudgetSettings(data);
   const suggestions = [];
   let remaining = Math.floor(summary.leftover);
 

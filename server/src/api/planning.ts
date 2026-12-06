@@ -2,7 +2,7 @@ import express from 'express';
 import { spendingTrends } from '../domains/insights/trends.ts';
 import {
   retirementSummary,
-  savePlan as saveRetirementPlan,
+  saveRetirementPlan,
   PLAN_DEFAULTS as RETIREMENT_DEFAULTS,
 } from '../domains/planning/retirement.ts';
 

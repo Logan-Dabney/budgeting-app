@@ -135,16 +135,16 @@ export function setTaxTag(data: Data, transactionId, tag) {
 // ---- Settings you enter: filing status, and numbers from your forms -----------
 
 const readSetting = (data: Data, key, fallback) => {
-  const saved = data.settings.tax.get(key);
+  const saved = data.settings.tax.getTaxSetting(key);
   try {
     return saved ? JSON.parse(saved) : fallback;
   } catch {
     return fallback;
   }
 };
-const writeSetting = (data: Data, key, value) => data.settings.tax.put(key, JSON.stringify(value));
+const writeSetting = (data: Data, key, value) => data.settings.tax.setTaxSetting(key, JSON.stringify(value));
 
-export function taxSettings(data: Data, year) {
+export function getTaxSettings(data: Data, year) {
   const status = readSetting(data, 'tax_filing_status', 'single');
   const entered = readSetting(data, `tax_entered_${year}`, {});
   return {
@@ -183,7 +183,7 @@ export function saveTaxSettings(data: Data, year, body: TaxSettingsBody = {}) {
     entered[key] = round2(n);
   }
   writeSetting(data, `tax_entered_${year}`, entered);
-  return taxSettings(data, year);
+  return getTaxSettings(data, year);
 }
 
 // ---- Mortgage interest -------------------------------------------------------
@@ -375,7 +375,7 @@ function taggedTransactions(data: Data, year) {
 
 export function taxSummary(data: Data, year, today) {
   const y = Number(year);
-  const settings = taxSettings(data, y);
+  const settings = getTaxSettings(data, y);
   const txns = taggedTransactions(data, y);
   const item = (t) => ({
     transaction_id: t.transaction_id,

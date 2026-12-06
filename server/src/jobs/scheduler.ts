@@ -3,7 +3,7 @@ import { localParts } from '../utils/dates.ts';
 import { loadRecurring } from '../domains/planning/recurring.ts';
 import { checkAlerts, createDigestAlert, addAlerts } from '../domains/alerts/alerts.ts';
 import { recordNetWorth } from '../domains/insights/networth.ts';
-import { getSettings } from '../domains/budget/settings.ts';
+import { getBudgetSettings } from '../domains/budget/settings.ts';
 import { refreshHomeValues } from '../domains/home/homevalue.ts';
 import { reportDue, createMonthlyReportAlert } from '../domains/insights/report.ts';
 import { backupIfDue, backupAlerts } from '../domains/backup/backup.ts';
@@ -51,7 +51,7 @@ export async function scheduledTick({
     if (homes.some((h) => !h.error)) recordNetWorth(data, parts.date);
   }
   if (!data.history.netWorth.has(parts.date)) recordNetWorth(data, parts.date);
-  const settings = getSettings(data);
+  const settings = getBudgetSettings(data);
   const created = [];
   if (settings.digestEnabled && parts.weekday === 'Sun' && parts.hour >= settings.digestHour) {
     created.push(...createDigestAlert(data, parts.date));

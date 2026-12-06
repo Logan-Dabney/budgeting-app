@@ -8,7 +8,7 @@ import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { simulate, debtPlan } from '../../src/domains/planning/debt.ts';
 import { spendingTrends } from '../../src/domains/insights/trends.ts';
 import { suggestAllocations } from '../../src/domains/budget/budget.ts';
-import { saveSettings } from '../../src/domains/budget/settings.ts';
+import { saveBudgetSettings } from '../../src/domains/budget/settings.ts';
 import { createAsk } from '../../src/domains/ask/ask.ts';
 import { currentNetWorth } from '../../src/domains/insights/networth.ts';
 import { fakePlaid } from '../fakes.ts';
@@ -197,14 +197,14 @@ test('debt plan uses saved terms, estimates missing minimums, and feeds month en
   assert.match(debt.reason, /24\.99% APR/);
 
   // Below the minimum rate it's left to regular payments.
-  saveSettings(dataFor(db), { debtMinRate: 30 });
+  saveBudgetSettings(dataFor(db), { debtMinRate: 30 });
   assert.equal(
     suggestAllocations(dataFor(db), '2026-11').suggestions.find((x) => x.type === 'debt'),
     undefined,
   );
-  saveSettings(dataFor(db), { debtStrategy: 'snowball' });
+  saveBudgetSettings(dataFor(db), { debtStrategy: 'snowball' });
   assert.equal(debtPlan(dataFor(db), TODAY).strategy, 'snowball');
-  saveSettings(dataFor(db), { debtStrategy: 'bogus' });
+  saveBudgetSettings(dataFor(db), { debtStrategy: 'bogus' });
   assert.equal(debtPlan(dataFor(db), TODAY).strategy, 'snowball');
 });
 

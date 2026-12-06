@@ -76,8 +76,8 @@ export function cleanPlan(input = {}, base = PLAN_DEFAULTS) {
   return plan;
 }
 
-export function getPlan(data: Data) {
-  const saved = data.settings.retirementPlan.get();
+export function getRetirementPlan(data: Data) {
+  const saved = data.settings.retirementPlan.getRetirementPlan();
   if (!saved) return { ...PLAN_DEFAULTS };
   try {
     return { ...PLAN_DEFAULTS, ...JSON.parse(saved) };
@@ -86,9 +86,9 @@ export function getPlan(data: Data) {
   }
 }
 
-export function savePlan(data: Data, input) {
-  const plan = cleanPlan(input, getPlan(data));
-  data.settings.retirementPlan.put(JSON.stringify(plan));
+export function saveRetirementPlan(data: Data, input) {
+  const plan = cleanPlan(input, getRetirementPlan(data));
+  data.settings.retirementPlan.setRetirementPlan(JSON.stringify(plan));
   return plan;
 }
 
@@ -266,7 +266,7 @@ export function project(inputs) {
  * to try numbers without saving), and the projection.
  */
 export function retirementSummary(data: Data, today, overrides = null) {
-  const saved = getPlan(data);
+  const saved = getRetirementPlan(data);
   const plan = overrides ? cleanPlan(overrides, saved) : saved;
   const actuals = retirementActuals(data, today);
   const thisYear = Number(today.slice(0, 4));

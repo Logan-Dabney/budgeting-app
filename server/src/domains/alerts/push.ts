@@ -12,11 +12,11 @@ export function setupWebPush(data: Data, config): { keys: VapidKeys; publicKey: 
   let publicKey = config.vapidPublicKey;
   let privateKey = config.vapidPrivateKey;
   if (!publicKey || !privateKey) {
-    const saved = data.settings.vapid.get();
+    const saved = data.settings.vapid.getVapidKeys();
     let keys = saved ? JSON.parse(saved) : null;
     if (!keys) {
       keys = generateVapidKeys();
-      data.settings.vapid.insert(JSON.stringify(keys));
+      data.settings.vapid.insertVapidKeys(JSON.stringify(keys));
     }
     ({ publicKey, privateKey } = keys);
   }

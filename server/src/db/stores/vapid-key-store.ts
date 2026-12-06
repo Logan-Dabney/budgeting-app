@@ -1,0 +1,20 @@
+// The web push keys made on first start (domains/alerts/push.ts): saved once, never changed. Built
+// on the settings table's store, limited to its own keys.
+import type { IVapidKeyStore } from '../interfaces/vapid-key-store.ts';
+import type { ISettingStore } from '../interfaces/setting-store.ts';
+
+export class VapidKeyStore implements IVapidKeyStore {
+  #settings: ISettingStore;
+
+  constructor(settings: ISettingStore) {
+    this.#settings = settings;
+  }
+
+  getVapidKeys(): string | undefined {
+    return this.#settings.getSettingValue('vapid');
+  }
+
+  insertVapidKeys(json: string): void {
+    this.#settings.insertSetting('vapid', json);
+  }
+}

@@ -8,7 +8,7 @@
 // (plannedMortgageExtras in domains/budget/budget.ts).
 import { mortgageSummary } from '../accounts/mortgage.ts';
 import { monthSummary } from '../budget/budget.ts';
-import { getSettings } from '../budget/settings.ts';
+import { getBudgetSettings } from '../budget/settings.ts';
 import { badRequest } from '../../utils/http-errors.ts';
 import { shiftMonth, monthsBetween, monthNumber } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
@@ -295,7 +295,7 @@ export function mortgagePayoff(
   { accountId, overrides }: { accountId?: string; overrides?: PlanInput | null } = {},
 ) {
   const startMonth = today.slice(0, 7);
-  const settings = getSettings(data);
+  const settings = getBudgetSettings(data);
   const leftover = typicalLeftover(data, startMonth);
   const mortgages = mortgageSummary(data, today).mortgages.filter((m) => m.balance > 0);
   return {
