@@ -9,6 +9,7 @@ import { wholeTransactions } from '../transactions/splits.ts';
 import { projectBalance, findLowBalance } from '../planning/calendar.ts';
 import { round2 } from '../../utils/money.ts';
 import { dataFor } from '../../db/index.ts';
+import type { PushClient, VapidKeys } from '../../types/clients.ts';
 
 const money = (n) => `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
@@ -250,17 +251,18 @@ export function createDigestAlert(db, today) {
 
 // ---- Push --------------------------------------------------------------------
 
-export function createNotifier(db, sender) {
+// Sends alerts to every subscribed phone through the push client, signed with `keys`.
+export function createNotifier(db, client: PushClient | null, keys: VapidKeys) {
   return {
     async send(alerts) {
-      if (!alerts.length || !sender) return { sent: 0 };
+      if (!alerts.length || !client) return { sent: 0 };
       const { push } = dataFor(db).alerts;
       const subs = push.all();
       let sent = 0;
       for (const sub of subs) {
         for (const a of alerts) {
           try {
-            await sender.sendNotification(
+            await client.send(
               JSON.parse(sub.subscription),
               JSON.stringify({
                 title: a.title,
@@ -268,7 +270,7 @@ export function createNotifier(db, sender) {
                 url: a.url || '/',
                 tag: a.kind === 'budget' ? a.key : undefined,
               }),
-              { TTL: 60 * 60 * 24 },
+              keys,
             );
             sent++;
           } catch (err) {

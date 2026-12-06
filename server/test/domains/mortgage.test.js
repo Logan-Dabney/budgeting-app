@@ -15,6 +15,7 @@ import {
   updateManualMortgages,
   mortgageSummary,
 } from '../../src/domains/accounts/mortgage.ts';
+import { plaidClient } from '../../src/clients/plaid.ts';
 
 const TODAY = '2026-12-15';
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -109,7 +110,7 @@ function addItem(db, id, kind) {
 
 async function start(plaid = fakePlaid(), today = TODAY) {
   const db = openDatabase(':memory:');
-  const app = createApp({ db, plaid, config, now: () => new Date(`${today}T12:00:00Z`) });
+  const app = createApp({ db, plaid: plaidClient(plaid), config, now: () => new Date(`${today}T12:00:00Z`) });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -160,7 +161,7 @@ test('link tokens ask banks for liabilities when they have them, and lenders for
 test('a linked mortgage lender syncs balance, rate, payment, due date and escrow with no typing', async () => {
   const db = openDatabase(':memory:');
   const item = addItem(db, 'lender', 'liabilities');
-  const result = await syncItem(db, fakePlaid(), config.encryptionKey, item);
+  const result = await syncItem(db, plaidClient(fakePlaid()).sync, config.encryptionKey, item);
   assert.equal(result.error, undefined);
   assert.equal(result.liabilities.mortgage, 1);
 
@@ -190,7 +191,7 @@ test('a linked mortgage lender syncs balance, rate, payment, due date and escrow
   assert.equal(debt.from_lender, true);
 
   // A second sync doesn't duplicate anything.
-  await syncItem(db, fakePlaid(), config.encryptionKey, item);
+  await syncItem(db, plaidClient(fakePlaid()).sync, config.encryptionKey, item);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM mortgage_details').get().n, 1);
 });
 
@@ -201,7 +202,7 @@ test('a bank sync fills card APRs from liabilities, and still syncs when the ban
     "INSERT INTO accounts (account_id, item_id, name, type, subtype) VALUES ('cc1', 'bank', 'Card', 'credit', 'credit card')",
   ).run();
   db.prepare("UPDATE accounts SET interest_rate = 19.99 WHERE account_id = 'cc1'").run();
-  const ok = await syncItem(db, fakePlaid(), config.encryptionKey, item);
+  const ok = await syncItem(db, plaidClient(fakePlaid()).sync, config.encryptionKey, item);
   assert.equal(ok.liabilities, true);
   const cc = db.prepare("SELECT * FROM accounts WHERE account_id = 'cc1'").get();
   assert.equal(cc.interest_rate, 22.49, 'purchase APR from the bank replaces the typed one');
@@ -211,11 +212,13 @@ test('a bank sync fills card APRs from liabilities, and still syncs when the ban
   for (const failure of [plaidError('PRODUCTS_NOT_SUPPORTED'), plaidError('SOMETHING_NEW'), new Error('network')]) {
     const res = await syncItem(
       db,
-      fakePlaid({
-        liabilities: () => {
-          throw failure;
-        },
-      }),
+      plaidClient(
+        fakePlaid({
+          liabilities: () => {
+            throw failure;
+          },
+        }),
+      ).sync,
       config.encryptionKey,
       item,
     );
@@ -225,11 +228,13 @@ test('a bank sync fills card APRs from liabilities, and still syncs when the ban
   const lender = addItem(db, 'lender', 'liabilities');
   const bad = await syncItem(
     db,
-    fakePlaid({
-      liabilities: () => {
-        throw plaidError('ITEM_LOGIN_REQUIRED');
-      },
-    }),
+    plaidClient(
+      fakePlaid({
+        liabilities: () => {
+          throw plaidError('ITEM_LOGIN_REQUIRED');
+        },
+      }),
+    ).sync,
     config.encryptionKey,
     lender,
   );

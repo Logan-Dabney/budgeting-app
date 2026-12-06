@@ -12,6 +12,7 @@ import {
   setTaxTag,
   saveTaxSettings,
 } from '../../src/domains/taxes/taxes.ts';
+import { fakePlaid } from '../fakes.ts';
 
 const TODAY = '2026-12-15';
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
@@ -295,7 +296,7 @@ test('the CSV has every section and is safe to open in a spreadsheet', () => {
 
 test('tax routes: summary, tagging, settings and export', async () => {
   const db = seed();
-  const app = createApp({ db, plaid: {}, config, now: () => new Date(`${TODAY}T12:00:00Z`) });
+  const app = createApp({ db, plaid: fakePlaid(), config, now: () => new Date(`${TODAY}T12:00:00Z`) });
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}/api`;
   const call = (path, init = {}) =>

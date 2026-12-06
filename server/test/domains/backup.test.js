@@ -19,6 +19,7 @@ import {
   setupProblem,
 } from '../../src/domains/backup/backup.ts';
 import { backupConfig } from '../../src/config/limits.ts';
+import { fakePlaid } from '../fakes.ts';
 
 const PASS = 'correct horse battery';
 const tz = 'America/Denver';
@@ -164,7 +165,7 @@ test('API: status and back up now', async () => {
     timezone: tz,
     backup: { dir, passphrase: PASS, hour: 3, keepDaily: 14, keepMonthly: 12 },
   };
-  const app = createApp({ db, plaid: {}, config });
+  const app = createApp({ db, plaid: fakePlaid(), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -183,7 +184,7 @@ test('API: status and back up now', async () => {
     assert.ok(s.lastSuccess);
 
     // Not set up: says why.
-    const app2 = createApp({ db: seededDb(), plaid: {}, config: { ...config, backup: backupConfig({}) } });
+    const app2 = createApp({ db: seededDb(), plaid: fakePlaid(), config: { ...config, backup: backupConfig({}) } });
     const server2 = await new Promise((resolve) => {
       const x = app2.listen(0, () => resolve(x));
     });

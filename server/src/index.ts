@@ -1,6 +1,7 @@
 import { loadConfig } from './config/config.ts';
 import { openDatabase, dataFor } from './db/index.ts';
-import { createPlaidClient, describePlaidError } from './clients/plaid.ts';
+import { createPlaidClient, offlinePlaidClient, describePlaidError } from './clients/plaid.ts';
+import { createPushClient, checkVapidKeys } from './clients/webpush.ts';
 import { createApp } from './app.ts';
 import { syncAll } from './domains/accounts/sync.ts';
 import { setupWebPush } from './domains/alerts/push.ts';
@@ -21,9 +22,16 @@ if (config.demo) {
     `Demo mode is on. Linking real accounts is off.${config.demoPasscodeHint ? ` Passcode: ${config.demoPasscodeHint}` : ''}`,
   );
 }
-const plaid = createPlaidClient(config);
+// The outside services, built from the settings and handed to the parts that use them.
+// Demo mode without Plaid keys gets a Plaid client that never calls Plaid: with
+// the stand-in keys (config.ts) every call there could only fail.
+const plaid =
+  config.demo && config.plaidClientId === 'demo'
+    ? offlinePlaidClient('Plaid is off in demo mode.')
+    : createPlaidClient(config);
 const push = setupWebPush(db, config);
-const notifier = createNotifier(db, push.sender);
+checkVapidKeys(push.keys);
+const notifier = createNotifier(db, createPushClient(), push.keys);
 const ask = config.anthropicApiKey
   ? createAsk({
       client: new Anthropic({ apiKey: config.anthropicApiKey }),
@@ -44,7 +52,7 @@ if (config.autoSyncHours > 0) {
       try {
         console.log(
           'Auto-sync:',
-          JSON.stringify(await syncAll(db, plaid, config.encryptionKey, { timezone: config.timezone })),
+          JSON.stringify(await syncAll(db, plaid.sync, config.encryptionKey, { timezone: config.timezone })),
         );
         await afterSync({ db, config, notifier });
       } catch (err) {

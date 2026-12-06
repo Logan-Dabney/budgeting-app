@@ -8,6 +8,7 @@ import { checkAlerts, weeklyDigest, createNotifier } from '../../src/domains/ale
 import { recordNetWorth, netWorthHistory } from '../../src/domains/insights/networth.ts';
 import { scheduledTick } from '../../src/jobs/scheduler.ts';
 import { addDays, addMonths, localParts, weekStart } from '../../src/utils/dates.ts';
+import { fakePush } from '../fakes.ts';
 
 const TODAY = '2026-12-09'; // a Wednesday
 
@@ -206,22 +207,15 @@ test('push: sends to every phone and forgets ones that unsubscribed', async () =
   const ins = ctx.db.prepare('INSERT INTO push_subscriptions (endpoint, subscription) VALUES (?, ?)');
   ins.run('https://push/a', JSON.stringify({ endpoint: 'https://push/a', keys: {} }));
   ins.run('https://push/b', JSON.stringify({ endpoint: 'https://push/b', keys: {} }));
-  const delivered = [];
-  const webpush = {
-    sendNotification: async (sub, payload) => {
-      if (sub.endpoint.endsWith('b')) {
-        const e = new Error('gone');
-        e.statusCode = 410;
-        throw e;
-      }
-      delivered.push(JSON.parse(payload));
-    },
-  };
-  const result = await createNotifier(ctx.db, webpush).send([
+  const push = fakePush({ 'https://push/b': 410 });
+  const keys = { subject: 'mailto:me@example.com', publicKey: 'pub', privateKey: 'priv' };
+  const result = await createNotifier(ctx.db, push, keys).send([
     { kind: 'large', title: 'Large charge', body: 'x', url: '#/activity' },
   ]);
   assert.equal(result.sent, 1);
-  assert.equal(delivered[0].title, 'Large charge');
+  const delivered = push.sent.filter(([sub]) => sub.endpoint === 'https://push/a');
+  assert.equal(JSON.parse(delivered[0][1]).title, 'Large charge');
+  assert.deepEqual(delivered[0][2], keys);
   assert.equal(ctx.db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions').get().n, 1);
 });
 

@@ -50,7 +50,9 @@ server/src/api/middleware/  what runs around the routes: auth.ts (the Authorizat
 server/src/domains/ the logic, one folder per area (accounts/, transactions/, budget/, funds/,
                  planning/, insights/, home/, taxes/, alerts/, ask/, auth/, backup/, demo/);
                  plain values in and out, no Express objects
-server/src/clients/ the outside services' libraries, wrapped (plaid.ts, webpush.ts)
+server/src/clients/ the outside services' libraries, wrapped (plaid.ts, webpush.ts); each
+                 fills a narrow interface from types/clients.ts and is built in index.ts
+server/src/types/   server-only types, such as the clients' interfaces (types only)
 server/src/db/      all SQL (see "Changing the database")
 server/src/jobs/    scheduler.ts: what runs after each sync and on a timer
 server/src/utils/   helpers every area uses: dates, money, encryption, HTTP errors

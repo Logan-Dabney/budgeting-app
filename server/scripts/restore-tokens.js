@@ -21,8 +21,7 @@ let failed = 0;
 for (const token of tokens) {
   const shown = `${token.slice(0, 18)}...`;
   try {
-    const { data } = await plaid.itemGet({ access_token: token });
-    const itemId = data.item.item_id;
+    const itemId = await plaid.scripts.itemIdFor(token);
     const row = db.prepare('SELECT institution_name FROM items WHERE item_id = ?').get(itemId);
     if (!row) {
       console.log(`${shown}: Plaid connection ${itemId} isn't in this database, skipped.`);

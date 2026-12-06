@@ -27,6 +27,8 @@ import {
   addContribution,
   fundActivity,
 } from '../../src/domains/funds/funds.ts';
+import { fakePlaid } from '../fakes.ts';
+import { PlaidError } from '../../src/clients/plaid.ts';
 
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
 const TODAY = '2026-12-04';
@@ -230,9 +232,9 @@ test('a fund picked for a pending charge carries over when it posts', async () =
     "INSERT INTO transactions (transaction_id, account_id, date, name, amount, pending) VALUES ('pend', 'a', '2026-12-01', 'TIRE SHOP', 400, 1)",
   ).run();
   setTransactionFund(db, 'pend', car);
-  const plaid = {
-    transactionsSync: async () => ({
-      data: {
+  const plaid = fakePlaid({
+    sync: {
+      transactions: async () => ({
         added: [
           {
             transaction_id: 'posted',
@@ -248,15 +250,15 @@ test('a fund picked for a pending charge carries over when it posts', async () =
         removed: [{ transaction_id: 'pend' }],
         next_cursor: 'c1',
         has_more: false,
+      }),
+      balances: async () => [],
+      liabilities: async () => {
+        throw new PlaidError('PRODUCTS_NOT_SUPPORTED', 'no');
       },
-    }),
-    accountsGet: async () => ({ data: { accounts: [] } }),
-    liabilitiesGet: async () => {
-      throw Object.assign(new Error('no'), { response: { data: { error_code: 'PRODUCTS_NOT_SUPPORTED' } } });
     },
-  };
+  });
   const item = db.prepare("SELECT * FROM items WHERE item_id = 'i'").get();
-  const r = await syncItem(db, plaid, config.encryptionKey, item);
+  const r = await syncItem(db, plaid.sync, config.encryptionKey, item);
   assert.equal(r.error, undefined);
   const row = db.prepare("SELECT fund_id, fund_source FROM transactions WHERE transaction_id = 'posted'").get();
   assert.deepEqual({ ...row }, { fund_id: car, fund_source: 'user' });
@@ -264,7 +266,7 @@ test('a fund picked for a pending charge carries over when it posts', async () =
 
 test('API: funds, contributions, assigning a transaction and remembering it', async (t) => {
   const { db, cat } = setup();
-  const app = createApp({ db, plaid: {}, config, now: () => new Date(`${TODAY}T12:00:00Z`) });
+  const app = createApp({ db, plaid: fakePlaid(), config, now: () => new Date(`${TODAY}T12:00:00Z`) });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
