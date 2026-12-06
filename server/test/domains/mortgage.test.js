@@ -15,7 +15,7 @@ import {
   updateManualMortgages,
   mortgageSummary,
 } from '../../src/domains/accounts/mortgage.ts';
-import { plaidClient } from '../../src/clients/plaid.ts';
+import { plaidClient } from '../../src/clients/plaid/plaid-client.ts';
 
 const TODAY = '2026-12-15';
 const round2 = (n) => Math.round(n * 100) / 100;

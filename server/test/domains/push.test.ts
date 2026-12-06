@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { WebPushError } from 'web-push';
 import type { PushSubscription } from 'web-push';
 import { openDatabase, createData, dataFor } from '../../src/db/index.ts';
-import { createPushClient, checkVapidKeys, generateVapidKeys, type PushLibrary } from '../../src/clients/webpush.ts';
+import {
+  createPushClient,
+  checkVapidKeys,
+  generateVapidKeys,
+  type PushLibrary,
+} from '../../src/clients/web-push/push-client.ts';
 import { setupWebPush, isPushEndpoint } from '../../src/domains/alerts/push.ts';
 import { createNotifier } from '../../src/domains/alerts/alerts.ts';
 

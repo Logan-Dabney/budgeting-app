@@ -8,7 +8,7 @@ import type { Recurring } from '../planning/recurring.ts';
 import { wholeTransactions } from '../transactions/splits.ts';
 import { projectBalance, findLowBalance } from '../planning/calendar.ts';
 import { round2 } from '../../utils/money.ts';
-import type { PushClient, VapidKeys } from '../../types/clients.ts';
+import type { IPushClient, VapidKeys } from '../../clients/web-push/interfaces/push-client.ts';
 import type { Data } from '../../db/index.ts';
 
 const money = (n) => `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -252,7 +252,7 @@ export function createDigestAlert(data: Data, today) {
 // ---- Push --------------------------------------------------------------------
 
 // Sends alerts to every subscribed phone through the push client, signed with `keys`.
-export function createNotifier(data: Data, client: PushClient | null, keys: VapidKeys) {
+export function createNotifier(data: Data, client: IPushClient | null, keys: VapidKeys) {
   return {
     async send(alerts) {
       if (!alerts.length || !client) return { sent: 0 };

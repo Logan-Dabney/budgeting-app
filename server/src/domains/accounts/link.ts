@@ -2,7 +2,7 @@
 import { encrypt } from '../../utils/crypto.ts';
 import { syncItem, readAccessToken } from './sync.ts';
 import type { Data } from '../../db/index.ts';
-import type { PlaidClient, PlaidLink } from '../../types/clients.ts';
+import type { IPlaidClient, IPlaidLink } from '../../clients/plaid/interfaces/plaid-client.ts';
 
 const LINK_PRODUCTS: Record<string, { products: string[]; optional_products?: string[] }> = {
   // Liabilities is optional: banks that hold your mortgage, card or student
@@ -17,7 +17,7 @@ const linkKind = (k) => (Object.hasOwn(LINK_PRODUCTS, k) ? k : 'bank');
 
 // Step 1 of linking: a link token the app opens Plaid Link with. Banks send
 // two years of transactions on the first sync.
-export function createLinkToken(link: PlaidLink, kind, { redirectUri }: { redirectUri?: string } = {}) {
+export function createLinkToken(link: IPlaidLink, kind, { redirectUri }: { redirectUri?: string } = {}) {
   const k = linkKind(kind);
   return link.createLinkToken({
     ...LINK_PRODUCTS[k],
@@ -30,7 +30,7 @@ export function createLinkToken(link: PlaidLink, kind, { redirectUri }: { redire
 // for a long-lived access token, stored encrypted, and synced right away.
 export async function linkConnection(
   data: Data,
-  plaid: PlaidClient,
+  plaid: IPlaidClient,
   { publicToken, institution, kind },
   { encryptionKey, timezone }: { encryptionKey: Buffer; timezone?: string },
 ) {
@@ -50,7 +50,7 @@ export async function linkConnection(
 
 // Removes a linked connection and tells Plaid, when it can. Returns null when
 // there is no such connection (accounts you enter yourself aren't one).
-export async function removeConnection(data: Data, link: PlaidLink, encryptionKey: Buffer, itemId) {
+export async function removeConnection(data: Data, link: IPlaidLink, encryptionKey: Buffer, itemId) {
   const item = data.accounts.read.item(itemId);
   if (!item || item.kind === 'manual') return null;
   const accessToken = readAccessToken(item, encryptionKey);

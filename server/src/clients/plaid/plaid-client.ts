@@ -1,9 +1,9 @@
 // Plaid: the only code that calls Plaid's SDK. The rest of the server gets the
-// narrow PlaidClient (types/clients.ts) built here, never the SDK client.
+// narrow IPlaidClient (interfaces/plaid-client.ts) built here, never the SDK client.
 import { Configuration, PlaidApi, PlaidEnvironments } from 'plaid/legacy';
 import type { CountryCode, Products } from 'plaid/legacy';
-import { HttpError } from '../utils/http-errors.ts';
-import type { PlaidClient } from '../types/clients.ts';
+import { HttpError } from '../../utils/http-errors.ts';
+import type { IPlaidClient, IPlaidScripts } from './interfaces/plaid-client.ts';
 
 /** The SDK methods the client uses (tests pass a stand-in shaped like Plaid's SDK). */
 export type PlaidSdk = Pick<
@@ -35,7 +35,7 @@ export function createPlaidClient({ plaidClientId, plaidSecret, plaidEnv }) {
 }
 
 /** The narrow client over an SDK client (the real one, or a test's stand-in). */
-export function plaidClient(sdk: Partial<PlaidSdk>): PlaidClient & { scripts: PlaidScripts } {
+export function plaidClient(sdk: Partial<PlaidSdk>): IPlaidClient & { scripts: IPlaidScripts } {
   const api = wrapPlaidClient(sdk) as PlaidSdk;
   return {
     link: {
@@ -99,23 +99,11 @@ export function plaidClient(sdk: Partial<PlaidSdk>): PlaidClient & { scripts: Pl
   };
 }
 
-/** Calls only the offline scripts in server/scripts make. */
-export interface PlaidScripts {
-  /** Which connection an access token belongs to (restore-tokens). */
-  itemIdFor(accessToken: string): Promise<string>;
-  /** A sandbox bank's public token, without Plaid Link (sandbox-link). */
-  sandboxPublicToken(
-    institutionId: string,
-    products: string[],
-    options?: { override_username?: string; override_password?: string },
-  ): Promise<string>;
-}
-
 /**
  * A Plaid client for a server that has no Plaid (demo mode): every call
  * fails the way a failed Plaid call does.
  */
-export function offlinePlaidClient(message: string): PlaidClient {
+export function offlinePlaidClient(message: string): IPlaidClient {
   const fail = async (): Promise<never> => {
     throw new PlaidError('PLAID_OFF', message);
   };

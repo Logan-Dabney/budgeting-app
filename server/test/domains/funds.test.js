@@ -28,7 +28,7 @@ import {
   fundActivity,
 } from '../../src/domains/funds/funds.ts';
 import { fakePlaid } from '../fakes.ts';
-import { PlaidError } from '../../src/clients/plaid.ts';
+import { PlaidError } from '../../src/clients/plaid/plaid-client.ts';
 
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
 const TODAY = '2026-12-04';

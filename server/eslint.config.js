@@ -14,7 +14,7 @@ const NO = {
   domains: no(folder('domains'), 'Only routes, jobs and other domains call the domains.'),
   clients: no(
     folder('clients'),
-    'Outside services are built in index.ts and handed in; name their type from types/clients.ts.',
+    'Outside services are built in index.ts and handed in; import only their interface (`import type`) from clients/<service>/interfaces/.',
   ),
   jobs: no(folder('jobs'), 'Only index.ts and app.ts run the jobs.'),
   db: no(folder('db'), "Take the database's parts (`data`) as a parameter; import only their types."),
@@ -95,11 +95,10 @@ export default [
   ),
   importRules(['src/domains/**/*.ts'], NO.api, NO.jobs, NO.db, NO.express, NO.sdk),
   importRules(['src/clients/**/*.ts'], NO.api, NO.domains, NO.dbAll, NO.jobs, NO.express),
-  importRules(['src/jobs/**/*.ts'], NO.api, NO.clients, NO.db, NO.express, NO.sdk),
-  importRules(['src/db/**/*.ts'], NO.api, NO.domains, NO.clients, NO.jobs, NO.express, NO.sdk),
-  importRules(['src/config/**/*.ts'], NO.api, NO.domains, NO.clients, NO.jobs, NO.dbAll, NO.express, NO.sdk),
+  // A client's interfaces/ file holds types only, like utils/: it may name the library's types
+  // (import type) but import no code.
   importRules(
-    ['src/utils/**/*.ts', 'src/types/**/*.ts'],
+    ['src/clients/*/interfaces/**/*.ts'],
     NO.api,
     NO.domains,
     NO.clients,
@@ -109,6 +108,10 @@ export default [
     NO.express,
     NO.sdk,
   ),
+  importRules(['src/jobs/**/*.ts'], NO.api, NO.clients, NO.db, NO.express, NO.sdk),
+  importRules(['src/db/**/*.ts'], NO.api, NO.domains, NO.clients, NO.jobs, NO.express, NO.sdk),
+  importRules(['src/config/**/*.ts'], NO.api, NO.domains, NO.clients, NO.jobs, NO.dbAll, NO.express, NO.sdk),
+  importRules(['src/utils/**/*.ts'], NO.api, NO.domains, NO.clients, NO.jobs, NO.dbAll, NO.config, NO.express, NO.sdk),
   // No file in server/src may import one that imports it back (type-only imports don't count).
   {
     files: ['src/**/*.ts'],

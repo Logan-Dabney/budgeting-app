@@ -1,17 +1,18 @@
 // Stand-ins for the outside services, shaped like their interfaces in
-// src/types/clients.ts. Each records what it was asked; a call a test didn't
+// src/clients/<service>/interfaces/. Each records what it was asked; a call a test didn't
 // set up fails the way a failed call to the real service does.
-import { PlaidError } from '../src/clients/plaid.ts';
-import type { PlaidClient, PlaidLink, PlaidSync, PushClient } from '../src/types/clients.ts';
+import { PlaidError } from '../src/clients/plaid/plaid-client.ts';
+import type { IPlaidClient, IPlaidLink, IPlaidSync } from '../src/clients/plaid/interfaces/plaid-client.ts';
+import type { IPushClient } from '../src/clients/web-push/interfaces/push-client.ts';
 
 /** A Plaid client: pass the methods the test expects; any other call is recorded and fails. */
-export function fakePlaid({ link = {}, sync = {} }: { link?: Partial<PlaidLink>; sync?: Partial<PlaidSync> } = {}) {
+export function fakePlaid({ link = {}, sync = {} }: { link?: Partial<IPlaidLink>; sync?: Partial<IPlaidSync> } = {}) {
   const calls: string[] = [];
   const unexpected = (name: string) => async (): Promise<never> => {
     calls.push(name);
     throw new PlaidError('UNEXPECTED', `The test did not expect Plaid's ${name}`);
   };
-  const client: PlaidClient & { calls: string[] } = {
+  const client: IPlaidClient & { calls: string[] } = {
     calls,
     link: {
       createLinkToken: unexpected('link.createLinkToken'),
@@ -33,8 +34,8 @@ export function fakePlaid({ link = {}, sync = {} }: { link?: Partial<PlaidLink>;
 
 /** A push client that records each notification; `fail` maps endpoints to the status their push service answers. */
 export function fakePush(fail: Record<string, number> = {}) {
-  const sent: Parameters<PushClient['send']>[] = [];
-  const client: PushClient & { sent: typeof sent } = {
+  const sent: Parameters<IPushClient['send']>[] = [];
+  const client: IPushClient & { sent: typeof sent } = {
     sent,
     async send(subscription, payload, keys) {
       sent.push([subscription, payload, keys]);

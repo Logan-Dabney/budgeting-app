@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRentCastClient, RentCastError } from '../../src/clients/rentcast.ts';
+import { createRentCastClient, RentCastError } from '../../src/clients/rentcast/rentcast-client.ts';
 
 const respond = (status: number, body: unknown) =>
   (async () => ({ ok: status >= 200 && status < 300, status, json: async () => body })) as unknown as typeof fetch;

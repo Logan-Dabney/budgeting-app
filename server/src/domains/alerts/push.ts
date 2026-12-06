@@ -1,10 +1,10 @@
 // Web push setup. iPhones get push for web apps added to the home screen
 // (iOS 16.4 or newer). Keys come from the environment, or are made once and
-// kept in the database. Sending goes through the push client (clients/webpush.ts),
+// kept in the database. Sending goes through the push client (clients/web-push/push-client.ts),
 // the only code that calls the web-push library.
-import { generateVapidKeys } from '../../clients/webpush.ts';
+import { generateVapidKeys } from '../../clients/web-push/push-client.ts';
 import { badRequest } from '../../utils/http-errors.ts';
-import type { VapidKeys } from '../../types/clients.ts';
+import type { VapidKeys } from '../../clients/web-push/interfaces/push-client.ts';
 import type { Data } from '../../db/index.ts';
 
 /** The keys notifications are signed with, and the public one the app subscribes with. */

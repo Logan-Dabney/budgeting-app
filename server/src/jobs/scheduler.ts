@@ -10,7 +10,7 @@ import { backupIfDue, backupAlerts } from '../domains/backup/backup.ts';
 import type { Data } from '../db/index.ts';
 import type { loadConfig } from '../config/config.ts';
 import type { createNotifier } from '../domains/alerts/alerts.ts';
-import type { RentCastClient } from '../types/clients.ts';
+import type { IRentCastClient } from '../clients/rentcast/interfaces/rentcast-client.ts';
 
 type Config = ReturnType<typeof loadConfig>;
 type Notifier = ReturnType<typeof createNotifier>;
@@ -37,7 +37,7 @@ export async function scheduledTick({
   config: Config;
   notifier: Notifier;
   now?: () => Date;
-  rentcast?: RentCastClient | null;
+  rentcast?: IRentCastClient | null;
 }) {
   const parts = localParts(config.timezone, now());
   if (rentcast) {

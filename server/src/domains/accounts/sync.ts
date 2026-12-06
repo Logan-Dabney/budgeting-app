@@ -4,16 +4,16 @@ import { categorizeAll } from '../transactions/categorize.ts';
 import { decrypt } from '../../utils/crypto.ts';
 import { carryOverSplits } from '../transactions/splits.ts';
 import { carryFundsToPosted } from '../funds/funds.ts';
-import { plaidErrorCode, describePlaidError } from '../../clients/plaid.ts';
+import { plaidErrorCode, describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { applyLiabilities, updateManualMortgages, NO_LIABILITIES_ERRORS } from './mortgage.ts';
 import type { Security } from 'plaid/legacy';
-import type { PlaidSync } from '../../types/clients.ts';
+import type { IPlaidSync } from '../../clients/plaid/interfaces/plaid-client.ts';
 import type { Data } from '../../db/index.ts';
 
 // Mortgage, card and student loan details, for banks that have them. Most
 // checking-only banks don't, and that's not an error. For a bank, a
 // liabilities problem never stops its transactions from syncing.
-async function fetchLiabilities(plaid: PlaidSync, accessToken, { required = false } = {}) {
+async function fetchLiabilities(plaid: IPlaidSync, accessToken, { required = false } = {}) {
   try {
     return await plaid.liabilities(accessToken);
   } catch (err) {
@@ -67,7 +67,7 @@ function upsertTransactions(data: Data, txns) {
 
 // Fetch every page from /transactions/sync starting at `cursor`. If the data
 // changes mid-pagination Plaid asks us to restart from the original cursor.
-async function fetchTransactionChanges(plaid: PlaidSync, accessToken, cursor) {
+async function fetchTransactionChanges(plaid: IPlaidSync, accessToken, cursor) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const added = [],
       modified = [],
@@ -94,7 +94,7 @@ async function fetchTransactionChanges(plaid: PlaidSync, accessToken, cursor) {
   throw new Error('Transactions kept changing during sync; try again shortly.');
 }
 
-async function syncBankItem(data: Data, plaid: PlaidSync, item, accessToken) {
+async function syncBankItem(data: Data, plaid: IPlaidSync, item, accessToken) {
   const changes = await fetchTransactionChanges(plaid, accessToken, item.cursor);
   // /transactions/sync only returns accounts on some responses; fetch them
   // explicitly so balances are always fresh.
@@ -122,7 +122,7 @@ async function syncBankItem(data: Data, plaid: PlaidSync, item, accessToken) {
 
 // Mortgage lenders and loan servicers that only offer balances and loan
 // details (no spending to categorize).
-async function syncLiabilitiesItem(data: Data, plaid: PlaidSync, item, accessToken) {
+async function syncLiabilitiesItem(data: Data, plaid: IPlaidSync, item, accessToken) {
   const liab = await fetchLiabilities(plaid, accessToken, { required: true });
   const accounts = liab?.accounts ?? (await plaid.balances(accessToken));
   let counts = null;
@@ -134,7 +134,7 @@ async function syncLiabilitiesItem(data: Data, plaid: PlaidSync, item, accessTok
   return { accounts: accounts.length, liabilities: counts };
 }
 
-async function syncInvestmentItem(data: Data, plaid: PlaidSync, item, accessToken, timezone) {
+async function syncInvestmentItem(data: Data, plaid: IPlaidSync, item, accessToken, timezone) {
   const inv = await plaid.holdings(accessToken);
   const securities = new Map<string, Security>(inv.securities.map((s) => [s.security_id, s]));
   const { investments, sync } = data.accounts;
@@ -166,7 +166,7 @@ async function syncInvestmentItem(data: Data, plaid: PlaidSync, item, accessToke
 // Buys, sells, dividends and deposits. Two years back the first time, then the
 // last 30 days on each sync (Plaid can revise recent entries). Holdings are the
 // important part, so a failure here is noted but doesn't fail the sync.
-async function syncInvestmentTransactions(data: Data, plaid: PlaidSync, item, accessToken, securities, timezone) {
+async function syncInvestmentTransactions(data: Data, plaid: IPlaidSync, item, accessToken, securities, timezone) {
   const { investments } = data.accounts;
   const hasAny = investments.hasActivity(item.item_id);
   // "Today" in the owner's time zone, like the rest of the server.
@@ -238,7 +238,7 @@ const DEFAULT_TIMEZONE = 'America/Denver';
 // per database: a second createData(db) would get its own map.
 const inFlight = new WeakMap();
 
-export function syncItem(data: Data, plaid: PlaidSync, encryptionKey, item, options = {}) {
+export function syncItem(data: Data, plaid: IPlaidSync, encryptionKey, item, options = {}) {
   let running = inFlight.get(data);
   if (!running) inFlight.set(data, (running = new Map()));
   const existing = running.get(item.item_id);
@@ -250,7 +250,7 @@ export function syncItem(data: Data, plaid: PlaidSync, encryptionKey, item, opti
 
 async function syncItemNow(
   data: Data,
-  plaid: PlaidSync,
+  plaid: IPlaidSync,
   encryptionKey,
   staleItem,
   { timezone = DEFAULT_TIMEZONE } = {},
@@ -277,7 +277,7 @@ async function syncItemNow(
   }
 }
 
-export async function syncAll(data: Data, plaid: PlaidSync, encryptionKey, options = {}) {
+export async function syncAll(data: Data, plaid: IPlaidSync, encryptionKey, options = {}) {
   // Manual accounts have nothing to sync, and demo data isn't real Plaid connections.
   const items = data.accounts.sync.syncable();
   const results = {};

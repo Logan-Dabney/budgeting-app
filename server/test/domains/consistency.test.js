@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { openDatabase, transaction, dataFor } from '../../src/db/index.ts';
 import { syncItem, syncAll } from '../../src/domains/accounts/sync.ts';
 import { encrypt } from '../../src/utils/crypto.ts';
-import { plaidClient } from '../../src/clients/plaid.ts';
+import { plaidClient } from '../../src/clients/plaid/plaid-client.ts';
 
 test('transactions nest: an inner failure rolls back only its own part', () => {
   const db = openDatabase(':memory:');

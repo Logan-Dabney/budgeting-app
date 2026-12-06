@@ -9,7 +9,7 @@ import { scheduledTick } from '../../src/jobs/scheduler.ts';
 import { currentNetWorth } from '../../src/domains/insights/networth.ts';
 import { createManualAccount } from '../../src/domains/accounts/manual.ts';
 import { refreshHomeValues, homeSummary, rentcastUsage } from '../../src/domains/home/homevalue.ts';
-import { createRentCastClient } from '../../src/clients/rentcast.ts';
+import { createRentCastClient } from '../../src/clients/rentcast/rentcast-client.ts';
 import { monthlyLimit } from '../../src/config/limits.ts';
 import { fakePlaid } from '../fakes.ts';
 

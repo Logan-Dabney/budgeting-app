@@ -12,7 +12,7 @@ import { saveSettings } from '../../src/domains/budget/settings.ts';
 import { createAsk } from '../../src/domains/ask/ask.ts';
 import { currentNetWorth } from '../../src/domains/insights/networth.ts';
 import { fakePlaid } from '../fakes.ts';
-import { claudeClient } from '../../src/clients/anthropic.ts';
+import { claudeClient } from '../../src/clients/anthropic/claude-client.ts';
 
 const TODAY = '2026-12-15';
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };

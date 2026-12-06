@@ -2,7 +2,7 @@
 // so the server can be tried end to end before the app exists.
 // Usage: npm run sandbox-link   (server must be running, PLAID_ENV=sandbox)
 import { loadConfig } from '../src/config/config.ts';
-import { createPlaidClient, describePlaidError } from '../src/clients/plaid.ts';
+import { createPlaidClient, describePlaidError } from '../src/clients/plaid/plaid-client.ts';
 
 const config = loadConfig();
 if (config.plaidEnv !== 'sandbox') throw new Error('sandbox-link only works with PLAID_ENV=sandbox');
