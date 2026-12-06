@@ -41,7 +41,6 @@ function takeRequest(db, today, limit) {
 export const PROPERTY_TYPES = ['Single Family', 'Condo', 'Townhouse', 'Manufactured', 'Multi-Family'];
 
 const round0 = (n) => Math.round(n);
-const isProperty = "a.type = 'other' AND a.subtype = 'property'";
 
 export class HomeValueError extends Error {
   constructor(message, status) {
@@ -211,20 +210,9 @@ export async function refreshHomeValues(db, { apiKey, today, accountId, force = 
 // A home counts the mortgage you tied to it; with one home and no tie, all of
 // your mortgages count against it.
 export function homeSummary(db, { autoAvailable = false, today, limit } = {}) {
-  const homes = db
-    .prepare(
-      `SELECT a.account_id, a.name, a.balance_current, a.updated_at, h.address, h.property_type,
-      h.auto_update, h.mortgage_account_id, h.bedrooms, h.bathrooms, h.square_footage, h.rentcast_facts, h.comparables,
-      h.estimate_low, h.estimate_high, h.estimated_at, h.last_error
-    FROM accounts a LEFT JOIN home_values h USING (account_id) WHERE ${isProperty} ORDER BY a.name`,
-    )
-    .all();
-  const mortgages = db
-    .prepare(
-      `SELECT account_id, name, balance_current FROM accounts
-    WHERE type = 'loan' AND subtype = 'mortgage'`,
-    )
-    .all();
+  const reads = dataFor(db).reports.home;
+  const homes = reads.homes();
+  const mortgages = reads.mortgages();
   const out = homes.map((h) => {
     const tied = h.mortgage_account_id ? mortgages.filter((m) => m.account_id === h.mortgage_account_id) : [];
     const loans = tied.length ? tied : homes.length === 1 ? mortgages : [];

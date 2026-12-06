@@ -433,3 +433,286 @@ test('areas: the oldest transaction date and the expense category names', () => 
     ['T Food', 'T Fun'],
   );
 });
+
+test('funds: what each fund paid for, its spending lines, and fund spending per category', () => {
+  const { reports, run, txn, split, food, fun } = setup();
+  const fund = (name: string) => Number(run('INSERT INTO funds (name) VALUES (?)', name).lastInsertRowid);
+  const car = fund('Car');
+  const gifts = fund('Gifts');
+  const other = fund('Other');
+  txn('a', '2026-10-20', 100, food, 'Tires', { merchant_name: 'Tire Shop' });
+  txn('b', '2026-11-05', 60, fun, 'Toy store');
+  split('b', fun, 40, 'gift part');
+  split('b', food, 20, 'snack part');
+  txn('c', '2026-11-10', 25, food, 'Oil');
+  txn('d', '2026-11-11', 999, food, 'No fund');
+  run('UPDATE transactions SET fund_id = ? WHERE transaction_id IN (?, ?)', car, 'a', 'c');
+  run("UPDATE transaction_splits SET fund_id = ? WHERE note = 'gift part'", gifts);
+
+  assert.deepEqual(
+    plain(reports.funds.spent('2026-11-01')).sort((x, y) => x.fund_id - y.fund_id),
+    [
+      { fund_id: car, total: 125, n: 2, this_month: 25 },
+      { fund_id: gifts, total: 40, n: 1, this_month: 40 },
+    ],
+  );
+  assert.deepEqual(
+    reports.funds
+      .spending([car, gifts], 10)
+      .map((t) => [t.transaction_id, t.split_id === null, t.fund_id, t.amount, t.name, t.category, t.split_note]),
+    [
+      ['c', true, car, 25, 'Oil', 'T Food', null],
+      ['b', false, gifts, 40, 'Toy store', 'T Fun', 'gift part'],
+      ['a', true, car, 100, 'Tire Shop', 'T Food', null],
+    ],
+    'newest first, merchant over description',
+  );
+  assert.deepEqual(
+    reports.funds.spending([car, gifts], 1).map((t) => t.transaction_id),
+    ['c'],
+  );
+  assert.deepEqual(reports.funds.spending([other], 10), []);
+  assert.deepEqual(
+    plain(reports.funds.spendingByCategory('2026-11-01', '2026-11-30')).sort((x, y) => x.category_id - y.category_id),
+    [
+      { category_id: food, amount: 25 },
+      { category_id: fun, amount: 40 },
+    ],
+  );
+});
+
+test('recurring: whole transactions from a day on, with their category', () => {
+  const { reports, txn, split, food, fun } = setup();
+  txn('old', '2024-01-01', 10, food);
+  txn('a', '2026-01-01', 15.99, food, 'NETFLIX', { merchant_name: 'Netflix', pending: 1 });
+  txn('b', '2026-02-01', 50, null);
+  split('a', fun, 15.99, 'whole');
+  assert.deepEqual(
+    reports.recurring
+      .transactionsSince('2025-06-01')
+      .map((t) => [t.transaction_id, t.account_id, t.amount, t.merchant_name, t.pending, t.category, t.category_kind])
+      .sort(),
+    [
+      ['a', 'chk', 15.99, 'Netflix', 1, 'T Food', 'expense'],
+      ['b', 'chk', 50, null, 0, null, null],
+    ],
+    'whole transactions, not split parts',
+  );
+});
+
+test('mortgage: posted money out of accounts other than loans, oldest first', () => {
+  const { reports, account, txn } = setup();
+  account('loan', 'bank', 'Home loan', 'loan', 'mortgage', 200000);
+  txn('p2', '2026-11-01', 1800, null, 'ROCKET MORTGAGE');
+  txn('p1', '2026-10-01', 1800, null, 'ROCKET MORTGAGE', { account_id: 'sav' });
+  txn('pending', '2026-11-02', 1800, null, 'ROCKET', { pending: 1 });
+  txn('refund', '2026-11-03', -50, null, 'Refund');
+  txn('onloan', '2026-11-04', 1800, null, 'Payment', { account_id: 'loan' });
+  txn('before', '2026-09-01', 1800, null, 'ROCKET MORTGAGE');
+  assert.deepEqual(
+    reports.mortgage.paymentCandidates('2026-09-01').map((t) => [t.transaction_id, t.account_name]),
+    [
+      ['p1', 'Savings'],
+      ['p2', 'Checking'],
+    ],
+  );
+});
+
+test('home: homes with their details, and mortgages', () => {
+  const { reports, run, account } = setup();
+  run("INSERT INTO items (item_id, access_token_enc, kind) VALUES ('m', '', 'manual')");
+  account('h2', 'm', 'Lake house', 'other', 'property', 300000);
+  account('h1', 'm', 'Home', 'other', 'property', 500000);
+  account('car', 'm', 'Car', 'other', 'vehicle', 9000);
+  account('loan', 'bank', 'Home loan', 'loan', 'mortgage', 200000);
+  run(
+    "INSERT INTO home_values (account_id, address, auto_update, mortgage_account_id, bedrooms) VALUES ('h1', '1 Main St', 1, 'loan', 3)",
+  );
+  const homes = reports.home.homes();
+  assert.deepEqual(
+    homes.map((h) => [h.account_id, h.balance_current, h.address, h.auto_update, h.mortgage_account_id, h.bedrooms]),
+    [
+      ['h1', 500000, '1 Main St', 1, 'loan', 3],
+      ['h2', 300000, null, null, null, null],
+    ],
+    'property accounts only, by name',
+  );
+  assert.deepEqual(plain(reports.home.mortgages()), [
+    { account_id: 'loan', name: 'Home loan', balance_current: 200000 },
+  ]);
+});
+
+test('calendar: whole transactions between two days', () => {
+  const { reports, txn, split, food } = setup();
+  txn('a', '2026-11-01', 10, food);
+  txn('b', '2026-11-30', -20, food, 'x', { pending: 1 });
+  txn('c', '2026-12-01', 30, food);
+  split('a', food, 10, 'whole');
+  assert.deepEqual(
+    plain(reports.calendar.transactionsBetween('2026-11-01', '2026-11-30')).sort((x, y) =>
+      x.date.localeCompare(y.date),
+    ),
+    [
+      { transaction_id: 'a', date: '2026-11-01', amount: 10, pending: 0 },
+      { transaction_id: 'b', date: '2026-11-30', amount: -20, pending: 1 },
+    ],
+  );
+});
+
+test('debt: cards and loans with a balance, by name', () => {
+  const { reports, run, account } = setup();
+  account('loan', 'hand', 'Mortgage', 'loan', 'mortgage', 200000);
+  account('paid', 'bank', 'Paid off', 'credit', 'credit card', 0);
+  account('none', 'bank', 'No balance', 'loan', 'student', null);
+  run("UPDATE accounts SET interest_rate = 22.9, min_payment = 35 WHERE account_id = 'card'");
+  run("INSERT INTO mortgage_details (account_id, maturity_date, escrow_monthly) VALUES ('loan', '2050-01-01', 300)");
+  assert.deepEqual(
+    reports.debt
+      .debts()
+      .map((d) => [
+        d.account_id,
+        d.balance_current,
+        d.interest_rate,
+        d.min_payment,
+        d.item_kind,
+        d.institution_name,
+        d.maturity_date,
+        d.escrow_monthly,
+      ]),
+    [
+      ['card', 400, 22.9, 35, 'bank', 'Bank', null, null],
+      ['loan', 200000, null, null, 'manual', 'Manual', '2050-01-01', 300],
+    ],
+  );
+});
+
+test('investments: accounts, holdings, money in and out, recent activity', () => {
+  const { reports, run, account } = setup();
+  account('ira', 'bank', 'IRA', 'investment', 'ira', 5000);
+  account('brk', 'hand', 'Brokerage', 'brokerage', 'brokerage', 9000);
+  assert.deepEqual(
+    reports.investments.accounts().map((a) => [a.account_id, a.institution_name, a.kind]),
+    [
+      ['brk', 'Manual', 'manual'],
+      ['ira', 'Bank', 'bank'],
+    ],
+    'biggest balance first',
+  );
+  run("INSERT INTO holdings (account_id, security_id, ticker, institution_value) VALUES ('ira', 'voo', 'VOO', 4000)");
+  run("INSERT INTO holdings (account_id, security_id, ticker, institution_value) VALUES ('chk', 'odd', 'ODD', 1)");
+  assert.deepEqual(
+    reports.investments.holdings().map((h) => [h.account_id, h.ticker, h.institution_value, h.account_name]),
+    [['ira', 'VOO', 4000, 'IRA']],
+    'investment accounts only',
+  );
+  assert.equal(reports.investments.dividendsSince('2026-01-01'), null);
+  const inv = (id: string, date: string, type: string, subtype: string, amount: number) =>
+    run(
+      `INSERT INTO investment_transactions (investment_transaction_id, account_id, date, name, type, subtype, amount)
+      VALUES (?, 'ira', ?, ?, ?, ?, ?)`,
+      id,
+      date,
+      id,
+      type,
+      subtype,
+      amount,
+    );
+  inv('div', '2026-03-01', 'cash', 'dividend', -12);
+  inv('int', '2026-06-01', 'cash', 'interest', -3);
+  inv('olddiv', '2025-06-01', 'cash', 'non-qualified dividend', -100);
+  inv('dep', '2026-02-01', 'cash', 'deposit', -500);
+  inv('out', '2026-04-01', 'cash', 'withdrawal', 200);
+  inv('buy', '2026-05-01', 'buy', 'buy', 400);
+  assert.equal(reports.investments.dividendsSince('2026-01-01'), 15);
+  assert.equal(reports.investments.dividendsSince('2025-01-01'), 115);
+  assert.equal(reports.investments.depositsSince('2026-01-01'), 500);
+  assert.equal(reports.investments.withdrawalsSince('2026-01-01'), 200);
+  const recent = reports.investments.recentActivity();
+  assert.deepEqual(
+    recent.map((t) => [t.id, t.account_name]),
+    [
+      ['int', 'IRA'],
+      ['buy', 'IRA'],
+      ['out', 'IRA'],
+      ['div', 'IRA'],
+      ['dep', 'IRA'],
+      ['olddiv', 'IRA'],
+    ],
+  );
+  for (let i = 0; i < 30; i++) inv(`x${String(i).padStart(2, '0')}`, '2026-07-01', 'buy', 'buy', 1);
+  assert.equal(reports.investments.recentActivity().length, 25);
+});
+
+test('rules: transactions not picked by hand, all of them, and the hand-picked ones', () => {
+  const { reports, run, txn, food } = setup();
+  txn('a', '2026-11-01', 10, food, 'TARGET', { merchant_name: 'Target' });
+  txn('b', '2026-11-02', 20, food, 'Costco');
+  txn('c', '2026-11-03', 30, null, 'Unsorted');
+  run("UPDATE transactions SET category_source = 'user' WHERE transaction_id = 'a'");
+  run("UPDATE transactions SET category_source = 'rule' WHERE transaction_id = 'b'");
+  assert.deepEqual(
+    plain(reports.rules.notPicked()).sort((x, y) => x.amount - y.amount),
+    [
+      { date: '2026-11-02', amount: 20, name: 'Costco', merchant_name: null },
+      { date: '2026-11-03', amount: 30, name: 'Unsorted', merchant_name: null },
+    ],
+  );
+  assert.deepEqual(
+    reports.rules
+      .all()
+      .map((t) => [t.transaction_id, t.category_source])
+      .sort(),
+    [
+      ['a', 'user'],
+      ['b', 'rule'],
+      ['c', null],
+    ],
+  );
+  assert.deepEqual(plain(reports.rules.pickedByHand()), [
+    { date: '2026-11-01', amount: 10, name: 'TARGET', merchant_name: 'Target', category_id: food, category: 'T Food' },
+  ]);
+});
+
+test('activity: the transaction list with its filters', () => {
+  const { reports, run, txn, split, food, fun } = setup();
+  txn('a', '2026-11-01', 10, food, 'TARGET 1', { merchant_name: 'Target' });
+  txn('b', '2026-11-02', 20, fun, 'Costco', { account_id: 'sav' });
+  txn('c', '2026-11-03', 30, food, 'Mixed');
+  split('c', fun, 30, 'all fun');
+  txn('d', '2026-10-01', 40, null, 'Old');
+  run("INSERT INTO tax_tags (transaction_id, tag) VALUES ('a', 'medical')");
+  run("INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES ('a', 'image/png', 1, x'00')");
+  run("INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES ('a', 'image/png', 1, x'00')");
+  const ids = (filter: object, limit = 200) => reports.activity.list(filter, limit).map((t) => t.transaction_id);
+
+  const all = reports.activity.list({}, 200);
+  assert.deepEqual(
+    all.map((t) => [
+      t.transaction_id,
+      t.account_name,
+      t.account_type,
+      t.category,
+      t.category_kind,
+      t.tax_tag,
+      t.receipt_count,
+    ]),
+    [
+      ['c', 'Checking', 'depository', 'T Food', 'expense', null, 0],
+      ['b', 'Savings', 'depository', 'T Fun', 'expense', null, 0],
+      ['a', 'Checking', 'depository', 'T Food', 'expense', 'medical', 2],
+      ['d', 'Checking', 'depository', null, null, null, 0],
+    ],
+    'newest first, whole transactions',
+  );
+  assert.deepEqual(ids({}, 2), ['c', 'b']);
+  assert.deepEqual(ids({ from: '2026-11-02', to: '2026-11-02' }), ['b']);
+  assert.deepEqual(ids({ accountId: 'sav' }), ['b']);
+  assert.deepEqual(ids({ categoryId: fun }), ['c', 'b'], 'a split counts if one of its parts is in the category');
+  assert.deepEqual(ids({ categoryId: food }), ['a'], "a split's own category doesn't count");
+  assert.deepEqual(ids({ q: 'targ' }), ['a']);
+  assert.deepEqual(
+    ids({ from: '', to: '', accountId: '', categoryId: null, q: '' }),
+    ['c', 'b', 'a', 'd'],
+    'empty filters are left out',
+  );
+});

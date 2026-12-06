@@ -187,12 +187,7 @@ export function releaseHandPicked(db, rule) {
 export function rulesWithCounts(db) {
   const rules = dataFor(db).categories.rules.withCategoryNewestFirst();
   const counts = new Map(rules.map((r) => [r.id, 0]));
-  const txns = db
-    .prepare(
-      `SELECT date, amount, name, merchant_name FROM transactions
-    WHERE category_source IS NULL OR category_source != 'user'`,
-    )
-    .all();
+  const txns = dataFor(db).reports.rules.notPicked();
   for (const t of txns) {
     const rule = matchRule(rules, t);
     if (rule) counts.set(rule.id, counts.get(rule.id) + 1);
@@ -215,9 +210,8 @@ export function previewRule(db, query = {}, today = undefined) {
     today,
   );
   if (!f.pattern) return { matches: 0, by_hand: 0, examples: [] };
-  const all = db
-    .prepare(`SELECT transaction_id, date, amount, name, merchant_name, category_source FROM transactions`)
-    .all()
+  const all = dataFor(db)
+    .reports.rules.all()
     .filter((t) => ruleMatches({ ...f, starts_on: null }, t));
   const hits = f.starts_on ? all.filter((t) => t.date >= f.starts_on) : all;
   return {
@@ -232,12 +226,7 @@ export function previewRule(db, query = {}, today = undefined) {
 // a rule: good candidates for one.
 export function ruleSuggestions(db) {
   const rules = dataFor(db).categories.rules.newestFirst();
-  const picks = db
-    .prepare(
-      `SELECT t.date, t.amount, t.name, t.merchant_name, t.category_id, c.name AS category
-    FROM transactions t JOIN categories c ON c.id = t.category_id WHERE t.category_source = 'user'`,
-    )
-    .all();
+  const picks = dataFor(db).reports.rules.pickedByHand();
   const groups = new Map();
   for (const t of picks) {
     const pattern = rulePatternFor(t);

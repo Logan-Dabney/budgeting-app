@@ -7,6 +7,7 @@ import { getSettings } from './budget.js';
 import { principalAndInterest, monthsUntil } from './mortgage.js';
 import { shiftMonth } from './dates.js';
 import { round2 } from './money.js';
+import { dataFor } from './db/index.ts';
 
 const MAX_MONTHS = 600;
 
@@ -31,17 +32,8 @@ function mortgageMinimum(a, today) {
 }
 
 export function listDebts(db, today = new Date().toISOString().slice(0, 10)) {
-  return db
-    .prepare(
-      `
-    SELECT a.account_id, a.name, a.type, a.subtype, a.balance_current, a.interest_rate, a.min_payment,
-      a.next_payment_due, a.terms_source, a.item_id, i.institution_name, i.kind AS item_kind,
-      m.maturity_date, m.escrow_monthly
-    FROM accounts a JOIN items i USING (item_id) LEFT JOIN mortgage_details m USING (account_id)
-    WHERE a.type IN ('credit', 'loan') AND COALESCE(a.balance_current, 0) > 0
-    ORDER BY a.name`,
-    )
-    .all()
+  return dataFor(db)
+    .reports.debt.debts()
     .map((a) => {
       const d = {
         account_id: a.account_id,
