@@ -97,13 +97,29 @@ web/src/api/        talking to the server: client.ts (api(), the session token),
                  in), faceid.ts, receipts.ts, push.ts
 web/src/screens/    one file per screen
 web/src/components/ shared UI pieces, one per file (Sheet.tsx, Section.tsx, MonthPicker.tsx,
-                 LineChart.tsx, ErrorNote.tsx, ...), and the sheets that save something
-                 (FundsCard.tsx, SplitEditor.tsx, DebtTermsSheet.tsx, AlertsBell.tsx, ...)
+                 LineChart.tsx, ErrorNote.tsx, ...) and the sheets (GoalSheet.tsx, ...); the ones
+                 that save something call api/ themselves (AlertsBell, DebtTermsSheet,
+                 FundsCard, SplitEditor)
 web/src/hooks/      React hooks, one per file (useApi.ts)
 web/src/utils/      helpers with no app imports: dates.ts, format.ts (money), storage.ts
 web/src/constants.ts  fixed values and lists
 web/test/        Vitest tests, in the same folders as src/
 ```
+
+ESLint checks which web folder may import which (`npm run lint` in `web/`, one block per folder in
+`web/eslint.config.js`). As on the server, importing only types (`import type`) is always allowed.
+
+| Folder | May import | Never |
+| --- | --- | --- |
+| `screens/` | components, hooks, api, utils, `constants.ts`, other screens (Insights shows its views) | `App.tsx` |
+| `components/` | other components, hooks, utils, `constants.ts` | screens, `App.tsx`, api (except the sheets that save something: `AlertsBell`, `DebtTermsSheet`, `FundsCard`, `SplitEditor`) |
+| `hooks/` | api, utils, `constants.ts` | screens, components, `App.tsx` |
+| `api/` | utils, `constants.ts` | screens, components, hooks, `App.tsx` |
+| `utils/` | other files in `utils/` | everything else in the app |
+| `constants.ts` | nothing in the app | |
+
+`main.tsx` and `App.tsx` put the app together, so they may import anything. A new component that
+saves something goes in `SAVING_COMPONENTS` in `web/eslint.config.js`.
 
 ### Where shared code lives
 
