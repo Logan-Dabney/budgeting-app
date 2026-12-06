@@ -7,28 +7,57 @@ import { thisMonth, shiftMonth, dayLabel, shortDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
+// One bill, paycheck or fund due date on a day of GET /api/bill-calendar.
+interface CalendarItem {
+  key: string;
+  type: 'bill' | 'income' | 'fund';
+  status: 'paid' | 'pending' | 'upcoming' | 'late' | 'past';
+  name: string;
+  amount: number;
+  category?: string | null;
+  cadence_label?: string;
+  variable?: boolean;
+  emoji?: string;
+  saved?: number | null;
+}
+
+// A day of the calendar; balance and low only for days ahead.
+interface CalendarDay {
+  date: string;
+  items: CalendarItem[];
+  balance?: number;
+  low?: number;
+  below?: boolean;
+}
+
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const STATUS = { paid: 'Paid', pending: 'Pending', upcoming: 'Due', late: 'Not seen yet', past: 'Was due' };
-const isDue = (x) => x.type !== 'fund' && (x.status === 'upcoming' || x.status === 'late');
+const STATUS: Record<string, string> = {
+  paid: 'Paid',
+  pending: 'Pending',
+  upcoming: 'Due',
+  late: 'Not seen yet',
+  past: 'Was due',
+};
+const isDue = (x: CalendarItem) => x.type !== 'fund' && (x.status === 'upcoming' || x.status === 'late');
 
 // "$1.5k" / "$400" so amounts fit in a calendar cell.
-const compact = (n) =>
+const compact = (n: number) =>
   n >= 9950
     ? `$${Math.round(n / 1000)}k`
     : n >= 1000
       ? `$${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`
       : `$${Math.round(n)}`;
 
-export default function BillCalendar({ params }) {
+export default function BillCalendar({ params }: { params: URLSearchParams }) {
   const maxMonth = shiftMonth(thisMonth(), 3);
   const initial = params?.get('month');
   const [month, setMonth] = useState(
     /^\d{4}-\d{2}$/.test(initial || '') && initial <= maxMonth ? initial : thisMonth(),
   );
   const { data: cal, error, reload } = useApi(() => api(`/bill-calendar?month=${month}`), [month]);
-  const [picked, setPicked] = useState(null);
+  const [picked, setPicked] = useState<string | null>(null);
 
-  const changeMonth = (m) => {
+  const changeMonth = (m: string) => {
     setMonth(m);
     setPicked(null);
   };
@@ -182,7 +211,17 @@ export default function BillCalendar({ params }) {
   );
 }
 
-function DayCell({ day, today, selected, onPick }) {
+function DayCell({
+  day,
+  today,
+  selected,
+  onPick,
+}: {
+  day: CalendarDay;
+  today: string;
+  selected: boolean;
+  onPick: (date: string) => void;
+}) {
   const bills = day.items.filter((x) => x.type === 'bill');
   const due = bills.filter((x) => x.status === 'upcoming' || x.status === 'late');
   const paid = bills.filter((x) => x.status === 'paid' || x.status === 'pending');
@@ -215,7 +254,7 @@ function DayCell({ day, today, selected, onPick }) {
   );
 }
 
-function DayDetail({ day, today, threshold }) {
+function DayDetail({ day, today, threshold }: { day: CalendarDay; today: string; threshold: number }) {
   const past = day.date < today;
   return (
     <section className="card">
@@ -288,7 +327,20 @@ function DayDetail({ day, today, threshold }) {
   );
 }
 
-function LowWarning({ low, threshold, onPick }) {
+function LowWarning({
+  low,
+  threshold,
+  onPick,
+}: {
+  low: {
+    date: string;
+    balance: number;
+    bills: { name: string; amount: number; date: string }[];
+    payday: { date: string } | null;
+  };
+  threshold: number;
+  onPick: (date: string) => void;
+}) {
   const biggest = [...low.bills].sort((a, b) => b.amount - a.amount)[0];
   return (
     <button className="note warn low-warning" onClick={() => onPick(low.date)}>
