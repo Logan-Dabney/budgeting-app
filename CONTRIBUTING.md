@@ -43,11 +43,14 @@ server/src/config/  settings from the environment (config.ts), fixed values (con
                  the limit parsers (limits.ts) and the version (version.ts)
 server/src/utils/   helpers every area uses: dates, money, encryption, HTTP errors
 server/src/domains/ the logic, one folder per area (accounts/, transactions/, budget/, funds/,
-                 planning/); plain values in and out, no Express objects
-server/src/api/middleware/  what runs around the routes (errors.ts: the error handler)
+                 planning/, insights/, home/, taxes/, alerts/, ask/, auth/, backup/, demo/);
+                 plain values in and out, no Express objects
+server/src/clients/ the outside services' libraries, wrapped (plaid.ts, webpush.ts)
+server/src/api/middleware/  what runs around the routes (errors.ts: the error handler,
+                 headers.ts: the security headers)
 server/src/routes/  one express.Router per area; routes stay thin and call the feature modules.
                  routes/auth.ts: sign-in, Face ID and the session check; the rules behind
-                 them (passkeys.js, the lockout in security.js) take plain values, not req/res
+                 them (domains/auth/passkeys.ts, domains/auth/lockout.ts) take plain values
 server/test/     node:test tests, no network or keys needed
 server/scripts/  demo data, backups, key generation, token recovery
 web/src/         React app: screens/ for each tab, shared code in domain files (see below)
@@ -135,7 +138,7 @@ forecast, alerts (the transaction scans behind alerts and the weekly digest), ta
 summary), calendar, debt, investments, rules (rule counts, previews and suggestions) and
 activity (the transaction list). A read of one table used by only one report can stay in
 that report; once a second module needs it, it moves to its area's `read` part. In
-`server/src`, the only SQL left outside `src/db/` is the backup's `VACUUM INTO` in `backup.js`
+`server/src`, the only SQL left outside `src/db/` is the backup's `VACUUM INTO` in `domains/backup/backup.ts`
 (the offline scripts in `server/scripts/` open the database themselves). `createData(db)` builds every area and the reports. Code that still receives
 the raw database reaches its part through `dataFor(db).<area>.<part>` (or
 `dataFor(db).reports.<feature>`) until it is handed the part directly. Don't add SQL outside

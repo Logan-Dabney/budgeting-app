@@ -1,14 +1,14 @@
 // Signing in and Face ID: the routes, reading the Authorization header, and the
 // check in front of every other /api route. The rules themselves (sessions,
-// Face ID, the passcode lockout) are in passkeys.js and security.js, which
+// Face ID, the passcode lockout) are in domains/auth/passkeys.ts and domains/auth/lockout.ts, which
 // take plain values; this file only reads the request and writes the answer.
 //
 // The routes go straight on the app (not a Router) so they run in exactly the
 // order app.js gives: sign-in routes, then the check, then the signed-in routes.
 import type { Express, Request, Response, NextFunction } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
-import { createPasskeys, isSessionShaped } from '../passkeys.js';
-import { createPasscodeLock } from '../security.js';
+import { createPasskeys, isSessionShaped } from '../domains/auth/passkeys.ts';
+import { createPasscodeLock } from '../domains/auth/lockout.ts';
 
 /**
  * What the caller sent in the Authorization header, as { scheme, value }.
@@ -26,7 +26,7 @@ type PasscodeLockOptions = Parameters<typeof createPasscodeLock>[1];
 type Answer = Pick<Response, 'set' | 'status'>;
 
 /**
- * The passcode lockout (security.js) as Express sees it: calls next() when
+ * The passcode lockout (domains/auth/lockout.ts) as Express sees it: calls next() when
  * `candidate` is right; otherwise answers 401 (counted) or 429 (locked).
  */
 export function createPasscodeGuard(passcode: string, options?: PasscodeLockOptions) {

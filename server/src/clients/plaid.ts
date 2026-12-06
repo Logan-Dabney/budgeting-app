@@ -1,5 +1,5 @@
 import { Configuration, PlaidApi, PlaidEnvironments } from 'plaid/legacy';
-import { HttpError } from './utils/http-errors.ts';
+import { HttpError } from '../utils/http-errors.ts';
 
 export function createPlaidClient({ plaidClientId, plaidSecret, plaidEnv }) {
   const configuration = new Configuration({
@@ -18,6 +18,8 @@ export function createPlaidClient({ plaidClientId, plaidSecret, plaidEnv }) {
 // message, and Plaid's error code. It carries nothing else from the request,
 // so logging it can't leak the PLAID-SECRET header the raw error holds.
 export class PlaidError extends HttpError {
+  code: string;
+
   constructor(code, message) {
     super(502, message);
     this.code = code;

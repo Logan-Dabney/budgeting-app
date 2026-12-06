@@ -1,7 +1,7 @@
 // The investment view: what you hold across brokerages (Robinhood etc.),
 // what it cost, how it's split up, and dividends and deposits over time.
 import { addDays } from '../../utils/dates.ts';
-import { netWorthHistory } from '../../networth.js';
+import { netWorthHistory } from '../insights/networth.ts';
 import { round2 } from '../../utils/money.ts';
 import { dataFor } from '../../db/index.ts';
 

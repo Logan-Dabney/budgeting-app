@@ -1,6 +1,6 @@
 import express from 'express';
-import { isPushEndpoint } from '../push.js';
-import { checkAlerts } from '../alerts.js';
+import { isPushEndpoint } from '../domains/alerts/push.ts';
+import { checkAlerts } from '../domains/alerts/alerts.ts';
 import { dataFor } from '../db/index.ts';
 
 // Alerts and web push.

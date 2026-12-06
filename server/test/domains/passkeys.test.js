@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { openDatabase } from '../src/db/index.ts';
-import { createApp } from '../src/app.js';
-import { SESSION_IDLE_MS } from '../src/passkeys.js';
+import { openDatabase } from '../../src/db/index.ts';
+import { createApp } from '../../src/app.js';
+import { SESSION_IDLE_MS } from '../../src/domains/auth/passkeys.ts';
 
 const ORIGIN = 'https://budget.example.ts.net';
 const RP_ID = 'budget.example.ts.net';

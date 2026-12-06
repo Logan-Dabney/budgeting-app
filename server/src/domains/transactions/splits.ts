@@ -3,7 +3,7 @@
 // add up to the transaction's amount. Everything that counts spending by
 // category reads the transaction_lines view (see db/schema.ts), which turns a split
 // transaction into one row per part.
-import { isTaxTag } from '../../taxes.js';
+import { isTaxTag } from '../taxes/taxes.ts';
 import { checkFundId } from '../funds/funds.ts';
 import { HttpError } from '../../utils/http-errors.ts';
 import { dataFor } from '../../db/index.ts';

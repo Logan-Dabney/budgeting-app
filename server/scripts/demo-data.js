@@ -4,7 +4,7 @@
 // Or skip this and start the server with DEMO_MODE=true (see the README).
 import { loadConfig } from '../src/config/config.ts';
 import { openDatabase } from '../src/db/index.ts';
-import { seedDemo, clearDemo } from '../src/demo.js';
+import { seedDemo, clearDemo } from '../src/domains/demo/demo.ts';
 
 const config = loadConfig();
 const db = openDatabase(config.databasePath);

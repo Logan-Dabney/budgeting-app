@@ -1,14 +1,14 @@
 import { loadConfig } from './config/config.ts';
 import { openDatabase, dataFor } from './db/index.ts';
-import { createPlaidClient, describePlaidError } from './plaid.js';
+import { createPlaidClient, describePlaidError } from './clients/plaid.ts';
 import { createApp } from './app.js';
 import { syncAll } from './domains/accounts/sync.ts';
-import { setupWebPush } from './push.js';
-import { createNotifier } from './alerts.js';
+import { setupWebPush } from './domains/alerts/push.ts';
+import { createNotifier } from './domains/alerts/alerts.ts';
 import { afterSync, scheduledTick } from './jobs.js';
 import Anthropic from '@anthropic-ai/sdk';
-import { createAsk, DEFAULT_MODEL } from './ask.js';
-import { seedDemo } from './demo.js';
+import { createAsk, DEFAULT_MODEL } from './domains/ask/ask.ts';
+import { seedDemo } from './domains/demo/demo.ts';
 import { VERSION } from './config/version.ts';
 
 const config = loadConfig();

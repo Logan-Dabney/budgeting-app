@@ -2,15 +2,15 @@
 // things up in your data through read-only tools. Needs ANTHROPIC_API_KEY;
 // without it the feature is turned off and the app says how to turn it on.
 import Anthropic from '@anthropic-ai/sdk';
-import { monthSummary } from './domains/budget/budget.ts';
-import { currentNetWorth } from './networth.js';
-import { loadRecurring } from './domains/planning/recurring.ts';
-import { cashForecast } from './domains/planning/forecast.ts';
-import { spendingTrends } from './trends.js';
-import { debtPlan } from './domains/planning/debt.ts';
-import { monthBounds } from './utils/dates.ts';
-import { round2 } from './utils/money.ts';
-import { dataFor } from './db/index.ts';
+import { monthSummary } from '../budget/budget.ts';
+import { currentNetWorth } from '../insights/networth.ts';
+import { loadRecurring } from '../planning/recurring.ts';
+import { cashForecast } from '../planning/forecast.ts';
+import { spendingTrends } from '../insights/trends.ts';
+import { debtPlan } from '../planning/debt.ts';
+import { monthBounds } from '../../utils/dates.ts';
+import { round2 } from '../../utils/money.ts';
+import { dataFor } from '../../db/index.ts';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 const MAX_TOOL_ROUNDS = 8;
@@ -149,7 +149,10 @@ function overview(db, today) {
   return { today, accounts, net_worth: currentNetWorth(db), goals, this_month: month };
 }
 
-export function runTool(db, today, name, input = {}) {
+/** A tool call's input from the model; each tool reads its own fields. */
+type ToolInput = { month?: string; extra_per_month?: number; [field: string]: unknown };
+
+export function runTool(db, today, name, input: ToolInput = {}) {
   switch (name) {
     case 'get_overview':
       return overview(db, today);
@@ -179,7 +182,7 @@ export function runTool(db, today, name, input = {}) {
     case 'get_debt_plan': {
       const plan = debtPlan(db, today, { extra: input.extra_per_month });
       // The month-by-month schedule is long and not needed to answer questions.
-      if (plan.plans) for (const p of Object.values(plan.plans)) delete p.schedule;
+      if (plan.plans) for (const p of Object.values(plan.plans) as { schedule?: unknown }[]) delete p.schedule;
       return plan;
     }
     default:

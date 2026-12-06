@@ -1,12 +1,12 @@
 // Six months of made-up accounts and transactions, so the app can be tried
 // before any real account is linked. Used by `npm run demo` and by DEMO_MODE.
-import { transaction, dataFor } from './db/index.ts';
-import { categorizeAll, saveRule, ruleFields } from './domains/transactions/categorize.ts';
-import { createFund, setTransactionFund } from './domains/funds/funds.ts';
-import { encrypt } from './utils/crypto.ts';
-import { localToday, addDays, daysBetween } from './utils/dates.ts';
-import { recordNetWorth } from './networth.js';
-import { round2 } from './utils/money.ts';
+import { transaction, dataFor } from '../../db/index.ts';
+import { categorizeAll, saveRule, ruleFields } from '../transactions/categorize.ts';
+import { createFund, setTransactionFund } from '../funds/funds.ts';
+import { encrypt } from '../../utils/crypto.ts';
+import { localToday, addDays, daysBetween } from '../../utils/dates.ts';
+import { recordNetWorth } from '../insights/networth.ts';
+import { round2 } from '../../utils/money.ts';
 
 // Demo connections all have ids starting with "demo-". They're never synced with Plaid.
 export const DEMO_PREFIX = 'demo-';
@@ -33,7 +33,7 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
   const day = (month, d) => `${month}-${String(d).padStart(2, '0')}`;
 
   // [name, merchant, amount, plaid primary, plaid detailed, day of month, fixed amount?]
-  const monthly = [
+  const monthly: [string, string | null, number, string, string, number, boolean][] = [
     ['ACME CORP PAYROLL', null, -2600, 'INCOME', 'INCOME_WAGES', 1, true],
     ['ACME CORP PAYROLL', null, -2600, 'INCOME', 'INCOME_WAGES', 15, true],
     ['ROCKET MORTGAGE PMT', 'Rocket Mortgage', 1650, 'LOAN_PAYMENTS', 'LOAN_PAYMENTS_MORTGAGE_PAYMENT', 1, true],

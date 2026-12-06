@@ -4,7 +4,7 @@
 // planner include them without special cases.
 import { randomUUID } from 'node:crypto';
 import { setManualMortgageAnchor, setManualMortgageOptions, updateManualMortgages } from './mortgage.ts';
-import { saveHomeDetails, PROPERTY_TYPES } from '../../homevalue.js';
+import { saveHomeDetails, PROPERTY_TYPES } from '../home/homevalue.ts';
 import { HttpError } from '../../utils/http-errors.ts';
 import { dataFor } from '../../db/index.ts';
 

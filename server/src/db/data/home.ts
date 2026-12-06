@@ -41,7 +41,7 @@ export interface HomeDetailFields {
   square_footage: number | null;
 }
 
-/** The address and options you save for a home (homevalue.js saveHomeDetails, domains/accounts/manual.ts). */
+/** The address and options you save for a home (domains/home/homevalue.ts saveHomeDetails, domains/accounts/manual.ts). */
 export interface HomeDetailsStore {
   get(accountId: string): HomeRow | undefined;
   save(accountId: string, d: HomeDetailFields): void;
@@ -50,7 +50,7 @@ export interface HomeDetailsStore {
   remove(accountId: string): void;
 }
 
-/** The monthly cap on paid RentCast requests (homevalue.js). */
+/** The monthly cap on paid RentCast requests (domains/home/homevalue.ts). */
 export interface RentcastUsageStore {
   /** Requests made in this month ('YYYY-MM'), 0 if none. */
   used(month: string): number;
@@ -62,7 +62,7 @@ export interface RentcastUsageStore {
   take(month: string, limit: number): boolean;
 }
 
-/** Asking RentCast for fresh estimates (homevalue.js refreshHomeValues). */
+/** Asking RentCast for fresh estimates (domains/home/homevalue.ts refreshHomeValues). */
 export interface HomeRefreshStore {
   /** Homes with automatic updates on and an address, with the account's name. */
   candidates(): (HomeRow & { name: string })[];
@@ -78,7 +78,7 @@ export interface HomeRefreshStore {
   saveError(attemptedAt: string, error: string, accountId: string): void;
 }
 
-/** Demo mode (demo.js). */
+/** Demo mode (domains/demo/demo.ts). */
 export interface DemoHomeStore {
   insertHome(estimatedAt: string, lastAttemptAt: string): void;
   /** Beds, baths and size for the demo home, and what RentCast used (JSON). */

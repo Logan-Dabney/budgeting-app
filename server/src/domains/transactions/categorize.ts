@@ -154,7 +154,7 @@ function sameRuleId(db, f, exceptId = 0) {
 
 // Add a rule, or point an existing rule with the same text at the new category.
 // Either way it becomes the newest rule, so it wins over older ones.
-export function saveRule(db, pattern, categoryId, options = {}) {
+export function saveRule(db, pattern, categoryId?, options = {}) {
   const f = typeof pattern === 'object' ? pattern : ruleFields({ pattern, category_id: categoryId, ...options });
   const { rules } = dataFor(db).categories;
   const old = sameRuleId(db, f);

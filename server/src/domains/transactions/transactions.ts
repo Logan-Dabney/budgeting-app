@@ -3,7 +3,7 @@
 // newest first, with tax tags, receipt counts, splits and funds filled in.
 import { splitsFor } from './splits.ts';
 import { fundLabels } from '../funds/funds.ts';
-import { effectiveTaxTag } from '../../taxes.js';
+import { effectiveTaxTag } from '../taxes/taxes.ts';
 import { round2 } from '../../utils/money.ts';
 import { dataFor } from '../../db/index.ts';
 import type { ActivityRow } from '../../db/data/reports/activity.ts';

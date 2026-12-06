@@ -1,4 +1,4 @@
-// Ask (ask.js): the reads behind the tools Claude can call, a transaction
+// Ask (domains/ask/ask.ts): the reads behind the tools Claude can call, a transaction
 // search, a spending breakdown and an overview. The search and breakdown build
 // their SQL on each call from the filters given. Read-only.
 import type { DatabaseSync } from 'node:sqlite';

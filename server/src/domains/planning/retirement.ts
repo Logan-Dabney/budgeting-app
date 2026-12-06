@@ -12,7 +12,7 @@
 // Everything is in today's dollars: growth uses the real return (return minus
 // inflation), and your monthly savings and spending keep pace with inflation.
 // This is an estimate to plan with, not financial advice.
-import { currentNetWorth } from '../../networth.js';
+import { currentNetWorth } from '../insights/networth.ts';
 import { monthSummary } from '../budget/budget.ts';
 import { badRequest } from '../../utils/http-errors.ts';
 import { shiftMonth } from '../../utils/dates.ts';

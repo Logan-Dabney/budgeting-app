@@ -5,9 +5,9 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openDatabase } from '../src/db/index.ts';
-import { createApp } from '../src/app.js';
-import { scheduledTick } from '../src/jobs.js';
+import { openDatabase } from '../../src/db/index.ts';
+import { createApp } from '../../src/app.js';
+import { scheduledTick } from '../../src/jobs.js';
 import {
   encryptBackup,
   decryptBackup,
@@ -17,8 +17,8 @@ import {
   backupStatus,
   backupAlerts,
   setupProblem,
-} from '../src/backup.js';
-import { backupConfig } from '../src/config/limits.ts';
+} from '../../src/domains/backup/backup.ts';
+import { backupConfig } from '../../src/config/limits.ts';
 
 const PASS = 'correct horse battery';
 const tz = 'America/Denver';

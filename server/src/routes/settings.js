@@ -1,6 +1,6 @@
 import express from 'express';
 import { getSettings, saveSettings } from '../domains/budget/settings.ts';
-import { backupStatus, backupAndRecord } from '../backup.js';
+import { backupStatus, backupAndRecord } from '../domains/backup/backup.ts';
 
 // Backups and settings.
 export default function settingsRoutes({ db, config, now, timezone }) {

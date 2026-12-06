@@ -1,4 +1,4 @@
-// The home summary (homevalue.js homeSummary): each home with its value
+// The home summary (domains/home/homevalue.ts homeSummary): each home with its value
 // details, and the mortgages that count against it. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
 import type { HomeRow } from '../home.ts';

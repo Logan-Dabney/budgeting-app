@@ -2,7 +2,7 @@
 // own part: the passkey routes, and the sessions they and the passcode sign-in
 // hand out. Session tokens never reach this file: callers pass the token's
 // hash. The rules for when a session ends (idle and age limits, a changed
-// passcode) stay in passkeys.js, which works out the cut-off times and passes
+// passcode) stay in domains/auth/passkeys.ts, which works out the cut-off times and passes
 // them in. Statements run inside whatever transaction() the caller has open,
 // as before.
 import type { DatabaseSync } from 'node:sqlite';
@@ -32,11 +32,11 @@ export interface SessionRow {
   last_used_at: number;
   /** 1: a passcode sign-in the device keeps (longer limits). */
   lasting: number;
-  /** Passcode sessions: which passcode signed in (an HMAC, see passkeys.js). */
+  /** Passcode sessions: which passcode signed in (an HMAC, see domains/auth/passkeys.ts). */
   passcode_mark: string | null;
 }
 
-/** Face ID keys (passkeys.js). */
+/** Face ID keys (domains/auth/passkeys.ts). */
 export interface PasskeysStore {
   /** Oldest first. */
   all(): PasskeyRow[];
@@ -52,7 +52,7 @@ export interface PasskeysStore {
   remove(id: string): number;
 }
 
-/** Sign-in sessions (passkeys.js). */
+/** Sign-in sessions (domains/auth/passkeys.ts). */
 export interface SessionsStore {
   insert(
     tokenHash: string,

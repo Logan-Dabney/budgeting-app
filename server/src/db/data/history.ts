@@ -16,7 +16,7 @@ export interface SnapshotRow {
   net_worth: number;
 }
 
-/** Recording and reading snapshots (networth.js, jobs.js). */
+/** Recording and reading snapshots (domains/insights/networth.ts, jobs.js). */
 export interface NetWorthHistoryStore {
   /** Replaces the day's snapshot if there is one. */
   record(s: SnapshotRow): void;
@@ -25,7 +25,7 @@ export interface NetWorthHistoryStore {
   has(date: string): boolean;
 }
 
-/** Demo mode (demo.js). */
+/** Demo mode (domains/demo/demo.ts). */
 export interface DemoHistoryStore {
   /** Removes every snapshot. */
   clear(): void;

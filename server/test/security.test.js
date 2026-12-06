@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../src/db/index.ts';
 import { createApp } from '../src/app.js';
 import { createPasscodeGuard } from '../src/routes/auth.ts';
-import { isPushEndpoint } from '../src/push.js';
+import { isPushEndpoint } from '../src/domains/alerts/push.ts';
 
 const config = { appPasscode: 'correct-horse-battery', encryptionKey: randomBytes(32), plaidEnv: 'sandbox' };
 

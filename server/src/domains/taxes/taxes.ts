@@ -5,10 +5,10 @@
 //
 // It's a tracker, not tax advice. Your lender's and brokerage's forms are the
 // real numbers, and the app says so wherever it shows an estimate.
-import { findMortgagePayments, assignPayments, rollForward } from './domains/accounts/mortgage.ts';
-import { HttpError } from './utils/http-errors.ts';
-import { round2 } from './utils/money.ts';
-import { dataFor } from './db/index.ts';
+import { findMortgagePayments, assignPayments, rollForward } from '../accounts/mortgage.ts';
+import { HttpError } from '../../utils/http-errors.ts';
+import { round2 } from '../../utils/money.ts';
+import { dataFor } from '../../db/index.ts';
 
 const sum = (rows, f = (r) => r.amount) => round2(rows.reduce((s, r) => s + (f(r) ?? 0), 0));
 
@@ -154,11 +154,18 @@ export function taxSettings(db, year) {
   };
 }
 
+/** What the Taxes screen saves; amounts may arrive as strings, null or '' clears one. */
+type TaxSettingsBody = {
+  filing_status?: string;
+  mortgage_interest?: number | string | null;
+  property_tax?: number | string | null;
+};
+
 /**
  * Save what you entered. A number from your 1098 or tax bill replaces the
  * app's estimate for that year; null goes back to the estimate.
  */
-export function saveTaxSettings(db, year, body = {}) {
+export function saveTaxSettings(db, year, body: TaxSettingsBody = {}) {
   if (body.filing_status !== undefined) {
     if (!FILING_STATUSES.includes(body.filing_status)) throw new HttpError(400, 'Unknown filing status');
     writeSetting(db, 'tax_filing_status', body.filing_status);
@@ -233,7 +240,7 @@ const GAIN_DISTRIBUTIONS = new Set(['long-term capital gain', 'short-term capita
  */
 export function realizedGains(txns, holdings, year) {
   const lots = new Map();
-  const avgCost = new Map(
+  const avgCost = new Map<string, number>(
     holdings
       .filter((h) => h.cost_basis != null && h.quantity > 0)
       .map((h) => [`${h.account_id}|${h.security_id}`, h.cost_basis / h.quantity]),

@@ -22,13 +22,13 @@ export interface SettingStore {
   put(json: string): void;
 }
 
-/** The web push keys made on first start (push.js). Saved once, never changed. */
+/** The web push keys made on first start (domains/alerts/push.ts). Saved once, never changed. */
 export interface VapidStore {
   get(): string | undefined;
   insert(json: string): void;
 }
 
-/** Filing status and the numbers entered from tax forms, per year (taxes.js). */
+/** Filing status and the numbers entered from tax forms, per year (domains/taxes/taxes.ts). */
 export interface TaxSettingsStore {
   get(key: TaxSettingKey): string | undefined;
   put(key: TaxSettingKey, json: string): void;

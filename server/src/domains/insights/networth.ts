@@ -1,7 +1,7 @@
 // Net worth = bank and brokerage balances, plus things you own like your home,
 // minus credit cards and loans.
-import { round2 } from './utils/money.ts';
-import { dataFor } from './db/index.ts';
+import { round2 } from '../../utils/money.ts';
+import { dataFor } from '../../db/index.ts';
 
 export function currentNetWorth(db) {
   const accounts = dataFor(db).accounts.read.balances();
