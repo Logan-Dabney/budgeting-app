@@ -357,6 +357,52 @@ test('a file that ends the transaction itself is refused before anything runs', 
   assert.equal(readMigrations(trigger).length, 2);
 });
 
+test('a file that slips an END past the check says it may be partly applied', (t) => {
+  // END is SQLite's other word for COMMIT; a trigger body ends with END too, so
+  // the text check can't refuse it. The runner notices the transaction is gone.
+  const dir = migrationsDir(t, {
+    '0002_end.sql': 'CREATE TABLE early (id INTEGER);\nEND;\nCREATE TABLE late (id INTEGER);\n',
+  });
+  const db = new DatabaseSync(':memory:');
+  runMigrations(db, migrationsDir(t, {}));
+  assert.throws(
+    () => runMigrations(db, dir),
+    (err: Error) =>
+      /0002_end\.sql failed: .*ended the transaction itself, so it may be partly applied\. Restore the backup\./.test(
+        err.message,
+      ) && !/undone/.test(err.message),
+  );
+  assert.equal(applied(db).length, 1);
+  assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
+  db.close();
+});
+
+test('rebuilding a table keeps links that were already broken from counting as new', (t) => {
+  // tax_tags has a TEXT primary key, so a rebuild renumbers its rowids.
+  const dir = migrationsDir(t, {
+    '0002_rebuild_tax_tags.sql': `CREATE TABLE tax_tags_new (
+  transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,
+  tag TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+INSERT INTO tax_tags_new (transaction_id, tag, updated_at) SELECT transaction_id, tag, updated_at FROM tax_tags;
+DROP TABLE tax_tags;
+ALTER TABLE tax_tags_new RENAME TO tax_tags;
+`,
+  });
+  const db = new DatabaseSync(':memory:');
+  runMigrations(db, migrationsDir(t, {}));
+  db.exec('PRAGMA foreign_keys = OFF');
+  // A gap in the rowids (a deleted row) before an orphan that was already there.
+  db.exec("INSERT INTO tax_tags (transaction_id, tag) VALUES ('gone-1', 'medical'), ('gone-2', 'medical')");
+  db.exec("DELETE FROM tax_tags WHERE transaction_id = 'gone-1'");
+  db.exec('PRAGMA foreign_keys = ON');
+  runMigrations(db, dir);
+  assert.equal(applied(db).length, 2);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tax_tags').get().n, 1);
+  db.close();
+});
+
 test('a database with an update this version does not have is refused', (t) => {
   const dir = migrationsDir(t, { '0002_add_notes.sql': ADD_NOTES });
   const db = new DatabaseSync(':memory:');

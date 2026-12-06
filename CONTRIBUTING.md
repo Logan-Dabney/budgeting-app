@@ -227,7 +227,8 @@ makes the `transaction_lines` view again and adds the default rows.
 - Each file runs in one transaction with foreign keys off, and is undone completely if any
   statement fails or if it leaves a row pointing at one that isn't there (links already broken
   before it ran don't count). Then the server doesn't start, and the database stays as it was.
-  So a file must not `BEGIN`, `COMMIT` or `ROLLBACK` itself (it is refused), and
+  So a file must not `BEGIN`, `COMMIT`, `END` or `ROLLBACK` itself (it is refused; a stray `END`
+  stops the start with a note that the file may be partly applied, so restore the backup), and
   `PRAGMA foreign_keys` in a file does nothing. Don't change `PRAGMA user_version` either: it stays
   at 1, the count the old code kept, so an older release still opens the database.
 - A new column: `ALTER TABLE goals ADD COLUMN note TEXT;`. A new `NOT NULL` column needs a

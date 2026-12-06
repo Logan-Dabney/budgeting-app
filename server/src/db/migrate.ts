@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { changeSchema, transaction } from './connection.ts';
+import { changeSchema, transaction, PartlyAppliedError } from './connection.ts';
 import { upgradeLegacyDatabase } from './legacy.ts';
 
 export const MIGRATIONS_DIR = fileURLToPath(new URL('./migrations/', import.meta.url));
@@ -107,10 +107,18 @@ export function runMigrations(db: DatabaseSync, dir: string = MIGRATIONS_DIR): v
     try {
       changeSchema(db, fileName(m), () => {
         db.exec(m.sql);
+        // Checked before recording it, so a file that committed part of itself
+        // is never marked as done.
+        if (!db.isTransaction) {
+          throw new PartlyAppliedError(`${fileName(m)} ended the transaction itself, so it may be partly applied`);
+        }
         record.run(m.version, m.name, m.checksum);
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      if (err instanceof PartlyAppliedError) {
+        throw new Error(`Database update ${fileName(m)} failed: ${message}. Restore the backup.`, { cause: err });
+      }
       throw new Error(`Database update ${fileName(m)} failed and was undone: ${message}`, { cause: err });
     }
   }
