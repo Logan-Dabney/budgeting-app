@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmt, dayLabel, thisMonth, monthLabel } from '../api.js';
 import { useApi, Header, MonthPicker, ErrorNote, Empty, Sheet, CategoryIcon } from '../components.jsx';
-import { TAX_TAG_OPTIONS } from '../constants.js';
+import { TAX_TAG_OPTIONS, MAX_TRANSACTIONS } from '../constants.js';
 import { uploadReceipt, receiptObjectUrl } from '../receipts.js';
 import { SplitEditor, SplitParts, splitLabel } from '../split.jsx';
 import { FundSelect } from '../funds.jsx';
@@ -11,9 +11,6 @@ function bounds(month) {
   const last = new Date(y, m, 0).getDate();
   return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` };
 }
-
-// The most the server sends for one request.
-const MONTH_LIMIT = 2000;
 
 export default function Activity({ params, navigate }) {
   const month = params.get('month') || thisMonth();
@@ -31,7 +28,7 @@ export default function Activity({ params, navigate }) {
   };
 
   const { from, to } = bounds(month);
-  const query = new URLSearchParams({ from, to, limit: MONTH_LIMIT, ...(categoryId ? { category_id: categoryId } : {}) });
+  const query = new URLSearchParams({ from, to, limit: MAX_TRANSACTIONS, ...(categoryId ? { category_id: categoryId } : {}) });
   const txns = useApi(() => api(`/transactions?${query}`), [month, categoryId]);
   const cats = useApi(() => api('/categories'), []);
   const funds = useApi(() => api('/funds'), []);
@@ -69,9 +66,9 @@ export default function Activity({ params, navigate }) {
       {offer && (
         <RuleOffer offer={offer} onDone={(text) => { setOffer(null); setMessage(text || ''); if (text) txns.reload(); }} />
       )}
-      {txns.data?.length >= MONTH_LIMIT && (
+      {txns.data?.length >= MAX_TRANSACTIONS && (
         <p className="note" role="status">
-          Showing the newest {MONTH_LIMIT.toLocaleString()} transactions for {monthLabel(month)}. Pick a category to see older ones.
+          Showing the newest {MAX_TRANSACTIONS.toLocaleString()} transactions for {monthLabel(month)}. Pick a category to see older ones.
         </p>
       )}
       {txns.data && filtered.length === 0 && (
