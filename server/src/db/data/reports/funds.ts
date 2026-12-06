@@ -1,4 +1,4 @@
-// Sinking funds (funds.js): what each fund has paid for, the spending behind
+// Sinking funds (domains/funds/funds.ts): what each fund has paid for, the spending behind
 // a fund's activity list, and fund spending per category for the budget.
 // Read-only.
 import type { DatabaseSync } from 'node:sqlite';

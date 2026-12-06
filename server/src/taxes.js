@@ -5,7 +5,7 @@
 //
 // It's a tracker, not tax advice. Your lender's and brokerage's forms are the
 // real numbers, and the app says so wherever it shows an estimate.
-import { findMortgagePayments, assignPayments, rollForward } from './mortgage.js';
+import { findMortgagePayments, assignPayments, rollForward } from './domains/accounts/mortgage.ts';
 import { HttpError } from './utils/http-errors.ts';
 import { round2 } from './utils/money.ts';
 import { dataFor } from './db/index.ts';

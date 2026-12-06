@@ -47,7 +47,7 @@ export type TransactionLineRow = Omit<TransactionRow, 'category_source' | 'fund_
 /** Lookups by id. */
 export interface TransactionLookups {
   exists(transactionId: string): boolean;
-  /** Same as exists, returning the id (the check funds.js has always made). */
+  /** Same as exists, returning the id (the check domains/funds/funds.ts has always made). */
   find(transactionId: string): { transaction_id: string } | undefined;
   byId(transactionId: string): TransactionRow | undefined;
   /** The row with its category's name, as the app shows it after an edit. */
@@ -73,7 +73,7 @@ export interface SyncedTransaction {
   plaid_category_confidence: string | null;
 }
 
-/** Bank sync (sync.js). Never touches category, fund or anything else of yours. */
+/** Bank sync (domains/accounts/sync.ts). Never touches category, fund or anything else of yours. */
 export interface PlaidSyncStore {
   /** Adds the transaction, or updates Plaid's columns and keeps your category and fund. */
   upsert(t: SyncedTransaction): void;
@@ -95,7 +95,7 @@ export interface CategorizeCandidate {
 
 export type HandPicked = Pick<CategorizeCandidate, 'transaction_id' | 'date' | 'amount' | 'name' | 'merchant_name'>;
 
-/** Categories: the sorter and rules (categories.js) and your own pick (Activity). */
+/** Categories: the sorter and rules (domains/transactions/categorize.ts) and your own pick (Activity). */
 export interface CategorizeStore {
   /** Every transaction whose category you didn't pick by hand. */
   notPicked(): CategorizeCandidate[];
@@ -129,7 +129,7 @@ export interface TransactionFund {
   fund_source: FundSource | null;
 }
 
-/** Sinking funds (funds.js): which fund paid for a transaction. */
+/** Sinking funds (domains/funds/funds.ts): which fund paid for a transaction. */
 export interface FundAssignmentStore {
   /** Transactions from these funds go back to no source (before the funds are deleted). */
   releaseFrom(fundIds: number[]): void;
@@ -160,7 +160,7 @@ export interface SplitPart {
   fund_id: number | null;
 }
 
-/** Split transactions (splits.js). */
+/** Split transactions (domains/transactions/splits.ts). */
 export interface SplitsStore {
   /** The parts of one transaction, in order. */
   forTransaction(transactionId: string): SplitPart[];
@@ -194,7 +194,7 @@ export interface ReceiptInfo {
   created_at: string;
 }
 
-/** Receipt photos (receipts.js). */
+/** Receipt photos (domains/transactions/receipts.ts). */
 export interface ReceiptsStore {
   list(transactionId: string): ReceiptInfo[];
   count(transactionId: string): number;

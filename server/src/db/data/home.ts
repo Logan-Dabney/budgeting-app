@@ -41,7 +41,7 @@ export interface HomeDetailFields {
   square_footage: number | null;
 }
 
-/** The address and options you save for a home (homevalue.js saveHomeDetails, manual.js). */
+/** The address and options you save for a home (homevalue.js saveHomeDetails, domains/accounts/manual.ts). */
 export interface HomeDetailsStore {
   get(accountId: string): HomeRow | undefined;
   save(accountId: string, d: HomeDetailFields): void;

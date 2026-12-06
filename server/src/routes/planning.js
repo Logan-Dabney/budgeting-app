@@ -4,7 +4,7 @@ import {
   retirementSummary,
   savePlan as saveRetirementPlan,
   PLAN_DEFAULTS as RETIREMENT_DEFAULTS,
-} from '../retirement.js';
+} from '../domains/planning/retirement.ts';
 
 // The retirement projection and spending trends.
 export default function planningRoutes({ db, today }) {

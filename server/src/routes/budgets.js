@@ -1,6 +1,6 @@
 import express from 'express';
-import { monthSummary, suggestAllocations, applyAllocations, undoAllocations } from '../budget.js';
-import { listGoals, createGoal, updateGoal, deleteGoal } from '../goals.js';
+import { monthSummary, suggestAllocations, applyAllocations, undoAllocations } from '../domains/budget/budget.ts';
+import { listGoals, createGoal, updateGoal, deleteGoal } from '../domains/funds/goals.ts';
 import { dataFor } from '../db/index.ts';
 
 // Monthly budgets, month-end leftovers and goals.

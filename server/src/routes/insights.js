@@ -1,8 +1,8 @@
 import express from 'express';
 import { addDays, isDate } from '../utils/dates.ts';
-import { loadRecurring } from '../recurring.js';
-import { cashForecast } from '../forecast.js';
-import { billCalendar } from '../calendar.js';
+import { loadRecurring } from '../domains/planning/recurring.ts';
+import { cashForecast } from '../domains/planning/forecast.ts';
+import { billCalendar } from '../domains/planning/calendar.ts';
 import { netWorthHistory } from '../networth.js';
 import { weeklyDigest } from '../alerts.js';
 import { monthlyReport } from '../report.js';

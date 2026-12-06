@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../src/db/index.ts';
-import { categorizeAll } from '../src/categories.js';
-import { detectRecurring, loadRecurring } from '../src/recurring.js';
-import { cashForecast } from '../src/forecast.js';
+import { categorizeAll } from '../src/domains/transactions/categorize.ts';
+import { detectRecurring, loadRecurring } from '../src/domains/planning/recurring.ts';
+import { cashForecast } from '../src/domains/planning/forecast.ts';
 import { checkAlerts, weeklyDigest, createNotifier } from '../src/alerts.js';
 import { recordNetWorth, netWorthHistory } from '../src/networth.js';
 import { scheduledTick } from '../src/jobs.js';

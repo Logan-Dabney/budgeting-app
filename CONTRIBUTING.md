@@ -42,6 +42,8 @@ server/src/      Express app (app.js: mounting), one module per feature
 server/src/config/  settings from the environment (config.ts), fixed values (constants.ts),
                  the limit parsers (limits.ts) and the version (version.ts)
 server/src/utils/   helpers every area uses: dates, money, encryption, HTTP errors
+server/src/domains/ the logic, one folder per area (accounts/, transactions/, budget/, funds/,
+                 planning/); plain values in and out, no Express objects
 server/src/api/middleware/  what runs around the routes (errors.ts: the error handler)
 server/src/routes/  one express.Router per area; routes stay thin and call the feature modules.
                  routes/auth.ts: sign-in, Face ID and the session check; the rules behind

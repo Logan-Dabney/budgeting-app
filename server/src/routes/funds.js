@@ -7,7 +7,7 @@ import {
   addContribution,
   deleteContribution,
   fundActivity,
-} from '../funds.js';
+} from '../domains/funds/funds.ts';
 
 // Sinking funds.
 export default function fundsRoutes({ db, today }) {

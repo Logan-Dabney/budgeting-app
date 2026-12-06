@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openDatabase, MIGRATIONS, schemaVersion, rebuildTable } from '../src/db/index.ts';
-import { deleteFund } from '../src/funds.js';
+import { deleteFund } from '../src/domains/funds/funds.ts';
 
 const fundRef = (db, table) =>
   db
