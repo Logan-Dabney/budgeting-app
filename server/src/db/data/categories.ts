@@ -4,9 +4,10 @@
 // at month end), the defaults made on first start, and demo data. Statements
 // run inside whatever transaction() the caller has open, as before.
 import type { DatabaseSync } from 'node:sqlite';
+import type { CategoryKind } from '../../../../shared/types.ts';
 import { row, rows } from '../rows.ts';
 
-export type CategoryKind = 'expense' | 'income' | 'transfer';
+export type { CategoryKind };
 
 /** A categories row. */
 export interface CategoryRow {
@@ -46,8 +47,8 @@ export interface CategoryEditStore {
   /** The highest sort_order in use, 0 when there are none. */
   maxSortOrder(): number;
   /** Returns the new category's id. */
-  insert(name: string, kind: string, monthlyBudget: number, sortOrder: number): number;
-  update(name: string, kind: string, monthlyBudget: number, sortOrder: number, id: number): void;
+  insert(name: string, kind: CategoryKind, monthlyBudget: number, sortOrder: number): number;
+  update(name: string, kind: CategoryKind, monthlyBudget: number, sortOrder: number, id: number): void;
   /** Its rules and month budgets go with it (foreign keys). */
   remove(id: number): void;
 }
@@ -101,7 +102,7 @@ export interface MonthBudgetsStore {
 /** The default categories made on first start (categories.js seedDefaults). */
 export interface CategorySeedStore {
   count(): number;
-  insert(name: string, kind: string, sortOrder: number): void;
+  insert(name: string, kind: CategoryKind, sortOrder: number): void;
 }
 
 /** Demo mode (demo.js). */
