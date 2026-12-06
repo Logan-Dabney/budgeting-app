@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { carryReceiptsToPosted, sniffImageType, MAX_RECEIPT_BYTES } from '../../src/domains/transactions/receipts.ts';
+import { fakePlaid } from '../fakes.ts';
 
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox' };
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(2000), Buffer.from([0xff, 0xd9])]);
@@ -22,7 +23,7 @@ function seed(db) {
 async function start() {
   const db = openDatabase(':memory:');
   seed(db);
-  const app = createApp({ db, plaid: {}, config });
+  const app = createApp({ db, plaid: fakePlaid(), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

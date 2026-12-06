@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { fakePlaid } from '../fakes.ts';
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -11,7 +12,7 @@ async function start(t, { passcode = 'right-passcode-1', db = openDatabase(':mem
   let clock = Date.UTC(2026, 11, 6, 18);
   const app = createApp({
     db,
-    plaid: {},
+    plaid: fakePlaid(),
     config: { appPasscode: passcode, encryptionKey: key, plaidEnv: 'sandbox' },
     now: () => new Date(clock),
     guardOptions: { log: () => {} },

@@ -1,29 +1,34 @@
 // Sending web push notifications: the only code that calls the web-push
 // library. It knows nothing about the database or which subscriptions exist:
-// the keys come in, and a failed send rejects with the library's own error,
-// so the caller can read its statusCode (404 or 410: that subscription is gone).
+// the keys come in with each notification, and a failed send rejects with the
+// library's own error, so the caller can read its statusCode (404 or 410: that
+// subscription is gone).
 import * as webpush from 'web-push';
-import type { PushSubscription, RequestOptions, SendResult, VapidKeys } from 'web-push';
+import type { PushClient, VapidKeys } from '../types/clients.ts';
 
-/** The parts of the web-push library a sender uses (tests pass their own). */
+/** The parts of the web-push library the client uses (tests pass their own). */
 export type PushLibrary = Pick<typeof webpush, 'setVapidDetails' | 'sendNotification'>;
 
-export interface PushSender {
-  sendNotification(subscription: PushSubscription, payload: string, options?: RequestOptions): Promise<SendResult>;
-}
+// How long a push service keeps a notification for a phone that is off.
+const TTL_SECONDS = 60 * 60 * 24;
 
 /** A new VAPID key pair, for a server that has none yet. */
-export function generateVapidKeys(): VapidKeys {
+export function generateVapidKeys(): { publicKey: string; privateKey: string } {
   return webpush.generateVAPIDKeys();
 }
 
-/** Signs every notification with these keys; `subject` is the contact address push services see. */
-export function createPushSender(
-  { subject, publicKey, privateKey }: { subject: string; publicKey: string; privateKey: string },
-  library: PushLibrary = webpush,
-): PushSender {
+/** Throws if the library would refuse these keys, so bad keys stop the server at start, not at the first send. */
+export function checkVapidKeys({ subject, publicKey, privateKey }: VapidKeys, library: PushLibrary = webpush) {
   library.setVapidDetails(subject, publicKey, privateKey);
+}
+
+export function createPushClient(library: PushLibrary = webpush): PushClient {
   return {
-    sendNotification: (subscription, payload, options) => library.sendNotification(subscription, payload, options),
+    async send(subscription, payload, { subject, publicKey, privateKey }) {
+      await library.sendNotification(subscription, payload, {
+        TTL: TTL_SECONDS,
+        vapidDetails: { subject, publicKey, privateKey },
+      });
+    },
   };
 }

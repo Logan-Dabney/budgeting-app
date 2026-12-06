@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { WebPushError } from 'web-push';
 import type { PushSubscription } from 'web-push';
 import { openDatabase, createData } from '../../src/db/index.ts';
-import { createPushSender, type PushLibrary } from '../../src/clients/webpush.ts';
+import { createPushClient, checkVapidKeys, generateVapidKeys, type PushLibrary } from '../../src/clients/webpush.ts';
 import { setupWebPush, isPushEndpoint } from '../../src/domains/alerts/push.ts';
 import { createNotifier } from '../../src/domains/alerts/alerts.ts';
 
@@ -26,20 +26,25 @@ function fakeLibrary(fail: Record<string, number> = {}) {
   return { library, calls };
 }
 
-test('push sender: signs with the given keys and passes each notification through', async () => {
+test('push client: signs each notification with the given keys, kept for a day', async () => {
   const { library, calls } = fakeLibrary();
-  const sender = createPushSender(KEYS, library);
-  assert.deepEqual(calls.vapid, [['mailto:me@example.com', 'pub', 'priv']]);
-  const result = await sender.sendNotification(sub('https://fcm.googleapis.com/a'), '{"title":"Hi"}', { TTL: 60 });
-  assert.equal(result.statusCode, 201);
-  assert.deepEqual(calls.sent, [[sub('https://fcm.googleapis.com/a'), '{"title":"Hi"}', { TTL: 60 }]]);
+  const client = createPushClient(library);
+  await client.send(sub('https://fcm.googleapis.com/a'), '{"title":"Hi"}', KEYS);
+  assert.deepEqual(calls.vapid, [], 'no keys are set for the whole library');
+  assert.deepEqual(calls.sent, [
+    [
+      sub('https://fcm.googleapis.com/a'),
+      '{"title":"Hi"}',
+      { TTL: 60 * 60 * 24, vapidDetails: { subject: 'mailto:me@example.com', publicKey: 'pub', privateKey: 'priv' } },
+    ],
+  ]);
 });
 
-test('push sender: a 404 or 410 from the push service reaches the caller with its status', async () => {
+test('push client: a 404 or 410 from the push service reaches the caller with its status', async () => {
   for (const status of [404, 410]) {
     const { library } = fakeLibrary({ 'https://fcm.googleapis.com/gone': status });
-    const sender = createPushSender(KEYS, library);
-    await assert.rejects(sender.sendNotification(sub('https://fcm.googleapis.com/gone'), '{}'), (err) => {
+    const client = createPushClient(library);
+    await assert.rejects(client.send(sub('https://fcm.googleapis.com/gone'), '{}', KEYS), (err) => {
       assert.ok(err instanceof WebPushError);
       assert.equal(err.statusCode, status);
       return true;
@@ -47,7 +52,7 @@ test('push sender: a 404 or 410 from the push service reaches the caller with it
   }
 });
 
-test('push sender with the notifier: a gone subscription is forgotten, others still get it', async () => {
+test('push client with the notifier: a gone subscription is forgotten, others still get it', async () => {
   const db = openDatabase(':memory:');
   const { push } = createData(db).alerts;
   for (const endpoint of [
@@ -62,7 +67,7 @@ test('push sender with the notifier: a gone subscription is forgotten, others st
   const original = console.error;
   console.error = (...args: unknown[]) => void errors.push(args);
   try {
-    const result = await createNotifier(db, createPushSender(KEYS, library)).send([
+    const result = await createNotifier(db, createPushClient(library), KEYS).send([
       { kind: 'test', title: 'T', body: 'B' },
     ]);
     assert.equal(result.sent, 1);
@@ -85,12 +90,20 @@ test('web push keys: made once and kept in the database, unless the environment 
   const config = { vapidSubject: 'mailto:me@example.com', vapidPublicKey: '', vapidPrivateKey: '' };
   const first = setupWebPush(db, config);
   assert.ok(first.publicKey.length > 40);
-  assert.equal(typeof first.sender.sendNotification, 'function');
+  assert.deepEqual(first.keys, {
+    subject: 'mailto:me@example.com',
+    ...JSON.parse(createData(db).settings.vapid.get()),
+  });
   assert.equal(setupWebPush(db, config).publicKey, first.publicKey, 'the saved keys are reused');
   assert.equal(JSON.parse(createData(db).settings.vapid.get()).publicKey, first.publicKey);
 
   const fromEnv = setupWebPush(db, { ...config, vapidPublicKey: first.publicKey, vapidPrivateKey: 'x'.repeat(43) });
   assert.equal(fromEnv.publicKey, first.publicKey);
+});
+
+test('web push keys: bad keys are refused when checked at start, good ones pass', () => {
+  assert.throws(() => checkVapidKeys(KEYS), /Vapid/i);
+  checkVapidKeys({ subject: 'mailto:me@example.com', ...generateVapidKeys() });
 });
 
 test('push endpoints: only https on a known push service, nothing extra in the address', () => {

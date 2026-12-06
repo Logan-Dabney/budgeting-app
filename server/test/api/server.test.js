@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { encrypt, decrypt } from '../../src/utils/crypto.ts';
-import { wrapPlaidClient } from '../../src/clients/plaid.ts';
+import { plaidClient } from '../../src/clients/plaid.ts';
 
 const config = {
   appPasscode: 'test-pass',
@@ -122,8 +122,8 @@ function fakePlaid() {
 
 async function start(plaid) {
   const db = openDatabase(':memory:');
-  // Wrapped like the real client, so Plaid failures arrive as PlaidError.
-  const app = createApp({ db, plaid: wrapPlaidClient(plaid), config });
+  // A stand-in for Plaid's SDK behind the real client, so Plaid failures arrive as PlaidError.
+  const app = createApp({ db, plaid: plaidClient(plaid), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

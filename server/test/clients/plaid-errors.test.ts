@@ -1,7 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inspect } from 'node:util';
-import { wrapPlaidClient, PlaidError, plaidErrorCode, describePlaidError } from '../../src/clients/plaid.ts';
+import {
+  wrapPlaidClient,
+  plaidClient,
+  offlinePlaidClient,
+  PlaidError,
+  plaidErrorCode,
+  describePlaidError,
+} from '../../src/clients/plaid.ts';
 import { HttpError, GENERIC_MESSAGE } from '../../src/utils/http-errors.ts';
 import { apiErrorHandler } from '../../src/api/middleware/errors.ts';
 
@@ -82,4 +89,105 @@ test('an unexpected error is a generic 500 and its secrets stay out of the log',
   assert.deepEqual(res.body, { error: GENERIC_MESSAGE });
   assert.match(logged, /Request failed/);
   assert.ok(!logged.includes(SECRET));
+});
+
+test('the narrow client turns each call into the Plaid request it stands for', async () => {
+  const requests: [string, unknown][] = [];
+  const sdk = Object.fromEntries(
+    [
+      'linkTokenCreate',
+      'itemPublicTokenExchange',
+      'itemRemove',
+      'transactionsSync',
+      'accountsGet',
+      'liabilitiesGet',
+      'investmentsHoldingsGet',
+      'investmentsTransactionsGet',
+      'itemGet',
+      'sandboxPublicTokenCreate',
+    ].map((name) => [
+      name,
+      async (req: unknown) => {
+        requests.push([name, req]);
+        return {
+          data: {
+            link_token: 'l',
+            expiration: 'e',
+            item_id: 'i',
+            access_token: 'a',
+            accounts: ['acc'],
+            item: { item_id: 'i2' },
+            public_token: 'pub',
+          },
+        };
+      },
+    ]),
+  );
+  const plaid = plaidClient(sdk);
+  assert.deepEqual(
+    await plaid.link.createLinkToken({
+      products: ['transactions'],
+      optional_products: ['liabilities'],
+      days_requested: 730,
+    }),
+    { link_token: 'l', expiration: 'e' },
+  );
+  await plaid.link.createLinkToken({ products: ['investments'], redirect_uri: 'https://x/cb' });
+  assert.deepEqual(await plaid.link.exchangePublicToken('p'), { item_id: 'i', access_token: 'a' });
+  await plaid.link.removeItem('a');
+  await plaid.sync.transactions('a', { cursor: 'c', count: 500 });
+  assert.deepEqual(await plaid.sync.balances('a'), ['acc']);
+  await plaid.sync.liabilities('a');
+  await plaid.sync.holdings('a');
+  await plaid.sync.investmentTransactions('a', { start: '2026-01-01', end: '2026-02-01', count: 500, offset: 3 });
+  assert.equal(await plaid.scripts.itemIdFor('a'), 'i2');
+  assert.equal(await plaid.scripts.sandboxPublicToken('ins_1', ['transactions'], { override_username: 'u' }), 'pub');
+  await plaid.scripts.sandboxPublicToken('ins_2', ['investments']);
+  const base = { user: { client_user_id: 'owner' }, client_name: 'Budget', language: 'en', country_codes: ['US'] };
+  assert.deepEqual(requests, [
+    [
+      'linkTokenCreate',
+      {
+        ...base,
+        products: ['transactions'],
+        optional_products: ['liabilities'],
+        transactions: { days_requested: 730 },
+      },
+    ],
+    ['linkTokenCreate', { ...base, products: ['investments'], redirect_uri: 'https://x/cb' }],
+    ['itemPublicTokenExchange', { public_token: 'p' }],
+    ['itemRemove', { access_token: 'a' }],
+    ['transactionsSync', { access_token: 'a', cursor: 'c', count: 500 }],
+    ['accountsGet', { access_token: 'a' }],
+    ['liabilitiesGet', { access_token: 'a' }],
+    ['investmentsHoldingsGet', { access_token: 'a' }],
+    [
+      'investmentsTransactionsGet',
+      { access_token: 'a', start_date: '2026-01-01', end_date: '2026-02-01', options: { count: 500, offset: 3 } },
+    ],
+    ['itemGet', { access_token: 'a' }],
+    [
+      'sandboxPublicTokenCreate',
+      { institution_id: 'ins_1', initial_products: ['transactions'], options: { override_username: 'u' } },
+    ],
+    ['sandboxPublicTokenCreate', { institution_id: 'ins_2', initial_products: ['investments'] }],
+  ]);
+});
+
+test('the narrow client rethrows Plaid failures as PlaidError, and the offline one always fails', async () => {
+  const plaid = plaidClient({
+    async accountsGet() {
+      throw axiosError({ error_code: 'ITEM_LOGIN_REQUIRED', error_message: 'login again' });
+    },
+  });
+  const err = await plaid.sync.balances('a').catch((e: unknown) => e);
+  assert.ok(err instanceof PlaidError);
+  assert.equal(err.code, 'ITEM_LOGIN_REQUIRED');
+  assert.ok(!inspect(err, { depth: 10 }).includes(SECRET));
+
+  const offline = offlinePlaidClient('Plaid is off');
+  const off = await offline.link.createLinkToken({ products: [] }).catch((e: unknown) => e);
+  assert.ok(off instanceof PlaidError);
+  assert.equal(off.status, 502);
+  assert.equal(off.message, 'Plaid is off');
 });
