@@ -7,8 +7,10 @@
 // Face ID again. The passcode still works as a fallback.
 import { randomBytes, createHash } from 'node:crypto';
 import {
-  generateRegistrationOptions, verifyRegistrationResponse,
-  generateAuthenticationOptions, verifyAuthenticationResponse,
+  generateRegistrationOptions,
+  verifyRegistrationResponse,
+  generateAuthenticationOptions,
+  verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
 import { HttpError } from './errors.js';
 
@@ -23,7 +25,6 @@ const USER_ID = new TextEncoder().encode('budget-owner');
 
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 
-
 /**
  * Where the request came from, as WebAuthn needs it: the page's origin and the
  * "relying party ID" (its host name). APP_ORIGIN pins it; otherwise it comes
@@ -35,7 +36,11 @@ export function relyingParty(req, configuredOrigin) {
   const origin = configuredOrigin || req.get('origin');
   if (!origin) throw new HttpError(400, 'Face ID needs the Origin header');
   let url;
-  try { url = new URL(origin); } catch { throw new HttpError(400, 'Bad origin'); }
+  try {
+    url = new URL(origin);
+  } catch {
+    throw new HttpError(400, 'Bad origin');
+  }
   if (configuredOrigin && req.get('origin') && req.get('origin') !== configuredOrigin) {
     throw new HttpError(403, 'Wrong origin');
   }
@@ -68,11 +73,17 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
   function createSession(passkeyId) {
     const token = SESSION_PREFIX + randomBytes(32).toString('base64url');
     const t = now();
-    db.prepare('INSERT INTO sessions (token_hash, passkey_id, created_at, last_used_at) VALUES (?, ?, ?, ?)')
-      .run(hashToken(token), passkeyId, t, t);
+    db.prepare('INSERT INTO sessions (token_hash, passkey_id, created_at, last_used_at) VALUES (?, ?, ?, ?)').run(
+      hashToken(token),
+      passkeyId,
+      t,
+      t,
+    );
     // Tidy up old sessions while we're here.
-    db.prepare('DELETE FROM sessions WHERE last_used_at < ? OR created_at < ?')
-      .run(t - SESSION_IDLE_MS, t - SESSION_MAX_MS);
+    db.prepare('DELETE FROM sessions WHERE last_used_at < ? OR created_at < ?').run(
+      t - SESSION_IDLE_MS,
+      t - SESSION_MAX_MS,
+    );
     return { token, expiresInSeconds: Math.round(SESSION_IDLE_MS / 1000) };
   }
 
@@ -92,7 +103,8 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
   }
 
   function endSession(token) {
-    if (token?.startsWith(SESSION_PREFIX)) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+    if (token?.startsWith(SESSION_PREFIX))
+      db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
   }
 
   // A failed check from the WebAuthn library becomes a plain 400 for the app;
@@ -113,82 +125,105 @@ export function createPasskeys({ db, config, now = () => Date.now() }) {
       res.json({ enabled: db.prepare('SELECT COUNT(*) AS n FROM passkeys').get().n > 0 });
     });
 
-    app.post('/api/passkey/login/options', wrap(async (req, res) => {
-      const { rpID } = relyingParty(req, config.appOrigin);
-      const keys = listKeys();
-      if (!keys.length) throw new HttpError(404, 'Face ID is not set up');
-      const options = await generateAuthenticationOptions({
-        rpID,
-        userVerification: 'required',
-        allowCredentials: keys.map((k) => ({ id: k.id, transports: k.transports ? JSON.parse(k.transports) : undefined })),
-      });
-      remember(options.challenge, 'login');
-      res.json(options);
-    }));
+    app.post(
+      '/api/passkey/login/options',
+      wrap(async (req, res) => {
+        const { rpID } = relyingParty(req, config.appOrigin);
+        const keys = listKeys();
+        if (!keys.length) throw new HttpError(404, 'Face ID is not set up');
+        const options = await generateAuthenticationOptions({
+          rpID,
+          userVerification: 'required',
+          allowCredentials: keys.map((k) => ({
+            id: k.id,
+            transports: k.transports ? JSON.parse(k.transports) : undefined,
+          })),
+        });
+        remember(options.challenge, 'login');
+        res.json(options);
+      }),
+    );
 
-    app.post('/api/passkey/login/verify', wrap(async (req, res) => {
-      const { origin, rpID } = relyingParty(req, config.appOrigin);
-      const response = req.body?.response;
-      const key = response?.id && db.prepare('SELECT * FROM passkeys WHERE id = ?').get(String(response.id));
-      if (!key) throw new HttpError(401, "This Face ID key isn't registered. Use your passcode.");
-      const { verified, authenticationInfo } = await verifyAuthenticationResponse({
-        response,
-        expectedChallenge: consume('login'),
-        expectedOrigin: origin,
-        expectedRPID: rpID,
-        requireUserVerification: true,
-        credential: {
-          id: key.id,
-          publicKey: new Uint8Array(Buffer.from(key.public_key, 'base64url')),
-          counter: key.counter,
-        },
-      });
-      if (!verified) throw new HttpError(401, "Face ID didn't check out");
-      db.prepare('UPDATE passkeys SET counter = ?, last_used_at = datetime(\'now\') WHERE id = ?')
-        .run(authenticationInfo.newCounter, key.id);
-      res.json(createSession(key.id));
-    }));
+    app.post(
+      '/api/passkey/login/verify',
+      wrap(async (req, res) => {
+        const { origin, rpID } = relyingParty(req, config.appOrigin);
+        const response = req.body?.response;
+        const key = response?.id && db.prepare('SELECT * FROM passkeys WHERE id = ?').get(String(response.id));
+        if (!key) throw new HttpError(401, "This Face ID key isn't registered. Use your passcode.");
+        const { verified, authenticationInfo } = await verifyAuthenticationResponse({
+          response,
+          expectedChallenge: consume('login'),
+          expectedOrigin: origin,
+          expectedRPID: rpID,
+          requireUserVerification: true,
+          credential: {
+            id: key.id,
+            publicKey: new Uint8Array(Buffer.from(key.public_key, 'base64url')),
+            counter: key.counter,
+          },
+        });
+        if (!verified) throw new HttpError(401, "Face ID didn't check out");
+        db.prepare("UPDATE passkeys SET counter = ?, last_used_at = datetime('now') WHERE id = ?").run(
+          authenticationInfo.newCounter,
+          key.id,
+        );
+        res.json(createSession(key.id));
+      }),
+    );
   }
 
   // Routes that need you to be signed in already (passcode or Face ID).
   function privateRoutes(app) {
-    app.post('/api/passkey/register/options', wrap(async (req, res) => {
-      const { rpID } = relyingParty(req, config.appOrigin);
-      const options = await generateRegistrationOptions({
-        rpName: 'Budget',
-        rpID,
-        userID: USER_ID,
-        userName: 'Budget',
-        attestationType: 'none',
-        excludeCredentials: listKeys().map((k) => ({ id: k.id })),
-        authenticatorSelection: {
-          authenticatorAttachment: 'platform',
-          residentKey: 'preferred',
-          userVerification: 'required',
-        },
-      });
-      remember(options.challenge, 'register');
-      res.json(options);
-    }));
+    app.post(
+      '/api/passkey/register/options',
+      wrap(async (req, res) => {
+        const { rpID } = relyingParty(req, config.appOrigin);
+        const options = await generateRegistrationOptions({
+          rpName: 'Budget',
+          rpID,
+          userID: USER_ID,
+          userName: 'Budget',
+          attestationType: 'none',
+          excludeCredentials: listKeys().map((k) => ({ id: k.id })),
+          authenticatorSelection: {
+            authenticatorAttachment: 'platform',
+            residentKey: 'preferred',
+            userVerification: 'required',
+          },
+        });
+        remember(options.challenge, 'register');
+        res.json(options);
+      }),
+    );
 
-    app.post('/api/passkey/register/verify', wrap(async (req, res) => {
-      const { origin, rpID } = relyingParty(req, config.appOrigin);
-      const { verified, registrationInfo } = await verifyRegistrationResponse({
-        response: req.body?.response,
-        expectedChallenge: consume('register'),
-        expectedOrigin: origin,
-        expectedRPID: rpID,
-        requireUserVerification: true,
-      });
-      if (!verified) throw new HttpError(400, "Face ID couldn't be set up");
-      const { credential } = registrationInfo;
-      const name = String(req.body?.name || 'This device').slice(0, 60);
-      db.prepare(`INSERT INTO passkeys (id, public_key, counter, transports, name) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO NOTHING`)
-        .run(credential.id, Buffer.from(credential.publicKey).toString('base64url'), credential.counter,
-          credential.transports ? JSON.stringify(credential.transports) : null, name);
-      res.json({ id: credential.id, name });
-    }));
+    app.post(
+      '/api/passkey/register/verify',
+      wrap(async (req, res) => {
+        const { origin, rpID } = relyingParty(req, config.appOrigin);
+        const { verified, registrationInfo } = await verifyRegistrationResponse({
+          response: req.body?.response,
+          expectedChallenge: consume('register'),
+          expectedOrigin: origin,
+          expectedRPID: rpID,
+          requireUserVerification: true,
+        });
+        if (!verified) throw new HttpError(400, "Face ID couldn't be set up");
+        const { credential } = registrationInfo;
+        const name = String(req.body?.name || 'This device').slice(0, 60);
+        db.prepare(
+          `INSERT INTO passkeys (id, public_key, counter, transports, name) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO NOTHING`,
+        ).run(
+          credential.id,
+          Buffer.from(credential.publicKey).toString('base64url'),
+          credential.counter,
+          credential.transports ? JSON.stringify(credential.transports) : null,
+          name,
+        );
+        res.json({ id: credential.id, name });
+      }),
+    );
 
     app.get('/api/passkeys', (req, res) => {
       res.json(db.prepare('SELECT id, name, created_at, last_used_at FROM passkeys ORDER BY created_at').all());

@@ -7,7 +7,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { openDatabase, MIGRATIONS, schemaVersion, rebuildTable } from '../src/db.js';
 import { deleteFund } from '../src/funds.js';
 
-const fundRef = (db, table) => db.prepare(`PRAGMA foreign_key_list(${table})`).all().find((f) => f.from === 'fund_id');
+const fundRef = (db, table) =>
+  db
+    .prepare(`PRAGMA foreign_key_list(${table})`)
+    .all()
+    .find((f) => f.from === 'fund_id');
 
 test('a new database has every migration applied', () => {
   const db = openDatabase(':memory:');
@@ -44,10 +48,19 @@ test('a 1.0.0 database is updated in place, keeping its data', (t) => {
   assert.equal(schemaVersion(db), MIGRATIONS.length);
   assert.equal(fundRef(db, 'transactions')?.table, 'funds');
   // Rows kept; a link to a fund that no longer exists is cleared.
-  const rows = db.prepare('SELECT transaction_id, fund_id FROM transactions ORDER BY transaction_id').all().map((r) => ({ ...r }));
-  assert.deepEqual(rows, [{ transaction_id: 't1', fund_id: 1 }, { transaction_id: 't2', fund_id: null }]);
+  const rows = db
+    .prepare('SELECT transaction_id, fund_id FROM transactions ORDER BY transaction_id')
+    .all()
+    .map((r) => ({ ...r }));
+  assert.deepEqual(rows, [
+    { transaction_id: 't1', fund_id: 1 },
+    { transaction_id: 't2', fund_id: null },
+  ]);
   // Indexes are back, and tables pointing at transactions still work.
-  const indexes = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'transactions'").all().map((r) => r.name);
+  const indexes = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'transactions'")
+    .all()
+    .map((r) => r.name);
   assert.ok(indexes.includes('idx_transactions_date'));
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transaction_lines').get().n, 2);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);

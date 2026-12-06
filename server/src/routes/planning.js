@@ -1,7 +1,9 @@
 import express from 'express';
 import { spendingTrends } from '../trends.js';
 import {
-  retirementSummary, savePlan as saveRetirementPlan, PLAN_DEFAULTS as RETIREMENT_DEFAULTS,
+  retirementSummary,
+  savePlan as saveRetirementPlan,
+  PLAN_DEFAULTS as RETIREMENT_DEFAULTS,
 } from '../retirement.js';
 
 // The retirement projection and spending trends.
@@ -11,8 +13,11 @@ export default function planningRoutes({ db, today }) {
   // Your saved plan and the projection. Pass any plan field in the query to
   // try other numbers without saving them.
   router.get('/retirement', async (req, res) => {
-    const overrides = Object.fromEntries(Object.keys(RETIREMENT_DEFAULTS)
-      .filter((k) => req.query[k] !== undefined).map((k) => [k, req.query[k]]));
+    const overrides = Object.fromEntries(
+      Object.keys(RETIREMENT_DEFAULTS)
+        .filter((k) => req.query[k] !== undefined)
+        .map((k) => [k, req.query[k]]),
+    );
     res.json(retirementSummary(db, today(), Object.keys(overrides).length ? overrides : null));
   });
 

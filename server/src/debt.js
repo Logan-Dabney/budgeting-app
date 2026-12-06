@@ -13,7 +13,7 @@ export const STRATEGIES = ['avalanche', 'snowball'];
 
 // A minimum payment to plan with when you haven't entered one.
 function estimateMinimum(d) {
-  const monthlyInterest = d.balance * (d.interest_rate ?? 0) / 1200;
+  const monthlyInterest = (d.balance * (d.interest_rate ?? 0)) / 1200;
   if (d.type === 'credit') return Math.min(d.balance, Math.max(25, Math.ceil(d.balance * 0.01 + monthlyInterest)));
   return Math.min(d.balance, Math.max(25, Math.ceil(d.balance * 0.02)));
 }
@@ -24,36 +24,53 @@ function estimateMinimum(d) {
 function mortgageMinimum(a, today) {
   const pi = principalAndInterest(a.balance_current, a.interest_rate, monthsUntil(today, a.maturity_date));
   if (pi != null) return a.min_payment > 0 ? Math.min(pi, a.min_payment) : pi;
-  if (a.min_payment > 0 && a.escrow_monthly > 0 && a.min_payment > a.escrow_monthly) return a.min_payment - a.escrow_monthly;
+  if (a.min_payment > 0 && a.escrow_monthly > 0 && a.min_payment > a.escrow_monthly)
+    return a.min_payment - a.escrow_monthly;
   return null;
 }
 
 export function listDebts(db, today = new Date().toISOString().slice(0, 10)) {
-  return db.prepare(`
+  return db
+    .prepare(
+      `
     SELECT a.account_id, a.name, a.type, a.subtype, a.balance_current, a.interest_rate, a.min_payment,
       a.next_payment_due, a.terms_source, a.item_id, i.institution_name, i.kind AS item_kind,
       m.maturity_date, m.escrow_monthly
     FROM accounts a JOIN items i USING (item_id) LEFT JOIN mortgage_details m USING (account_id)
     WHERE a.type IN ('credit', 'loan') AND COALESCE(a.balance_current, 0) > 0
-    ORDER BY a.name`).all().map((a) => {
-    const d = {
-      account_id: a.account_id, name: a.name, type: a.type, subtype: a.subtype,
-      institution: a.institution_name, manual: a.item_kind === 'manual',
-      balance: round2(a.balance_current), interest_rate: a.interest_rate, min_payment: a.min_payment,
-      next_payment_due: a.next_payment_due, from_lender: a.terms_source === 'plaid',
-    };
-    const mortgagePI = a.subtype === 'mortgage' ? mortgageMinimum(a, today) : null;
-    d.min_payment_estimated = !(a.min_payment > 0) && mortgagePI == null;
-    d.plan_minimum = mortgagePI != null ? round2(Math.min(mortgagePI, d.balance))
-      : d.min_payment_estimated ? estimateMinimum(d) : Math.min(a.min_payment, d.balance);
-    if (mortgagePI != null) d.excludes_escrow = true;
-    return d;
-  });
+    ORDER BY a.name`,
+    )
+    .all()
+    .map((a) => {
+      const d = {
+        account_id: a.account_id,
+        name: a.name,
+        type: a.type,
+        subtype: a.subtype,
+        institution: a.institution_name,
+        manual: a.item_kind === 'manual',
+        balance: round2(a.balance_current),
+        interest_rate: a.interest_rate,
+        min_payment: a.min_payment,
+        next_payment_due: a.next_payment_due,
+        from_lender: a.terms_source === 'plaid',
+      };
+      const mortgagePI = a.subtype === 'mortgage' ? mortgageMinimum(a, today) : null;
+      d.min_payment_estimated = !(a.min_payment > 0) && mortgagePI == null;
+      d.plan_minimum =
+        mortgagePI != null
+          ? round2(Math.min(mortgagePI, d.balance))
+          : d.min_payment_estimated
+            ? estimateMinimum(d)
+            : Math.min(a.min_payment, d.balance);
+      if (mortgagePI != null) d.excludes_escrow = true;
+      return d;
+    });
 }
 
 function orderFor(strategy) {
-  if (strategy === 'snowball') return (a, b) => a.balance - b.balance || (b.rate - a.rate);
-  return (a, b) => (b.rate - a.rate) || (a.balance - b.balance);
+  if (strategy === 'snowball') return (a, b) => a.balance - b.balance || b.rate - a.rate;
+  return (a, b) => b.rate - a.rate || a.balance - b.balance;
 }
 
 /**
@@ -63,8 +80,13 @@ function orderFor(strategy) {
  */
 export function simulate(debts, { extra = 0, strategy = 'avalanche', startMonth }) {
   const state = debts.map((d) => ({
-    account_id: d.account_id, name: d.name, balance: d.balance, rate: d.interest_rate ?? 0,
-    min: d.plan_minimum, interest: 0, paid_off_month: null,
+    account_id: d.account_id,
+    name: d.name,
+    balance: d.balance,
+    rate: d.interest_rate ?? 0,
+    min: d.plan_minimum,
+    interest: 0,
+    paid_off_month: null,
   }));
   const budget = strategy === 'minimum' ? 0 : extra + state.reduce((s, d) => s + d.min, 0);
   const compare = orderFor(strategy);
@@ -78,7 +100,7 @@ export function simulate(debts, { extra = 0, strategy = 'avalanche', startMonth 
     const before = state.reduce((s, d) => s + d.balance, 0);
     for (const d of state) {
       if (d.balance <= 0) continue;
-      const interest = d.balance * d.rate / 1200;
+      const interest = (d.balance * d.rate) / 1200;
       d.balance += interest;
       d.interest += interest;
       totalInterest += interest;
@@ -99,12 +121,18 @@ export function simulate(debts, { extra = 0, strategy = 'avalanche', startMonth 
       }
     }
     for (const d of state) {
-      if (d.balance <= 0.005 && d.paid_off_month === null) { d.balance = 0; d.paid_off_month = month; }
+      if (d.balance <= 0.005 && d.paid_off_month === null) {
+        d.balance = 0;
+        d.paid_off_month = month;
+      }
     }
     const after = state.reduce((s, d) => s + d.balance, 0);
     schedule.push({ month, balance: round2(after) });
     // Payments that don't cover the interest never finish.
-    if (after >= before - 0.005) { stuck = true; break; }
+    if (after >= before - 0.005) {
+      stuck = true;
+      break;
+    }
   }
 
   const done = state.every((d) => d.balance <= 0.005);
@@ -118,7 +146,12 @@ export function simulate(debts, { extra = 0, strategy = 'avalanche', startMonth 
     total_interest: round2(totalInterest),
     order: [...state]
       .sort((a, b) => (a.paid_off_month ?? '9999').localeCompare(b.paid_off_month ?? '9999'))
-      .map((d) => ({ account_id: d.account_id, name: d.name, paid_off_month: d.paid_off_month, interest: round2(d.interest) })),
+      .map((d) => ({
+        account_id: d.account_id,
+        name: d.name,
+        paid_off_month: d.paid_off_month,
+        interest: round2(d.interest),
+      })),
     schedule,
   };
 }
@@ -152,9 +185,15 @@ export function debtPlan(db, today, { extra, strategy } = {}) {
     strategy: chosen,
     focus: focusDebt(debts, chosen),
     plans,
-    compared_to_minimums: plan.months === null ? null : base.months === null
-      ? { minimums_never_finish: true }
-      : { months_sooner: base.months - plan.months, interest_saved: round2(base.total_interest - plan.total_interest) },
+    compared_to_minimums:
+      plan.months === null
+        ? null
+        : base.months === null
+          ? { minimums_never_finish: true }
+          : {
+              months_sooner: base.months - plan.months,
+              interest_saved: round2(base.total_interest - plan.total_interest),
+            },
     missing_rates: debts.filter((d) => d.interest_rate == null).map((d) => d.name),
   };
 }

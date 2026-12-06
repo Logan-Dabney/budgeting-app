@@ -8,7 +8,9 @@ export default function alertsRoutes({ db, notifier, pushPublicKey, now, today }
 
   router.get('/alerts', (req, res) => {
     const limit = Math.min(Number(req.query.limit) || 50, 200);
-    const rows = db.prepare('SELECT * FROM alerts ORDER BY id DESC LIMIT ?').all(limit)
+    const rows = db
+      .prepare('SELECT * FROM alerts ORDER BY id DESC LIMIT ?')
+      .all(limit)
       .map((a) => ({ ...a, data: a.data ? JSON.parse(a.data) : null, read: Boolean(a.read) }));
     const unread = db.prepare('SELECT COUNT(*) AS n FROM alerts WHERE read = 0').get().n;
     res.json({ unread, alerts: rows });
@@ -41,8 +43,10 @@ export default function alertsRoutes({ db, notifier, pushPublicKey, now, today }
       expirationTime: sub.expirationTime ?? null,
       keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
     };
-    db.prepare(`INSERT INTO push_subscriptions (endpoint, subscription) VALUES (?, ?)
-      ON CONFLICT(endpoint) DO UPDATE SET subscription = excluded.subscription`).run(clean.endpoint, JSON.stringify(clean));
+    db.prepare(
+      `INSERT INTO push_subscriptions (endpoint, subscription) VALUES (?, ?)
+      ON CONFLICT(endpoint) DO UPDATE SET subscription = excluded.subscription`,
+    ).run(clean.endpoint, JSON.stringify(clean));
     res.json({ subscribed: true });
   });
 
@@ -52,7 +56,9 @@ export default function alertsRoutes({ db, notifier, pushPublicKey, now, today }
   });
 
   router.post('/push/test', async (req, res) => {
-    const result = await notifier?.send([{ kind: 'test', title: 'Notifications are on', body: "You'll hear from Budget here.", url: '#/insights' }]);
+    const result = await notifier?.send([
+      { kind: 'test', title: 'Notifications are on', body: "You'll hear from Budget here.", url: '#/insights' },
+    ]);
     res.json(result ?? { sent: 0 });
   });
 

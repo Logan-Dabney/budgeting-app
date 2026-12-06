@@ -2,7 +2,12 @@ import express from 'express';
 import { encrypt } from '../crypto.js';
 import { syncAll, syncItem, readAccessToken } from '../sync.js';
 import {
-  listManualAccounts, createManualAccount, updateManualAccount, deleteManualAccount, updateDebtTerms, MANUAL_KINDS,
+  listManualAccounts,
+  createManualAccount,
+  updateManualAccount,
+  deleteManualAccount,
+  updateDebtTerms,
+  MANUAL_KINDS,
 } from '../manual.js';
 import { debtPlan } from '../debt.js';
 import { mortgageSummary } from '../mortgage.js';
@@ -28,9 +33,13 @@ export default function accountsRoutes({ db, plaid, config, now, fetchImpl, time
   const router = express.Router();
 
   // Demo mode has no Plaid keys, so linking is off.
-  router.use('/link', (req, res, next) => (config.demo
-    ? res.status(403).json({ error: 'Linking accounts is off in demo mode. Set up your own server to link real accounts.' })
-    : next()));
+  router.use('/link', (req, res, next) =>
+    config.demo
+      ? res
+          .status(403)
+          .json({ error: 'Linking accounts is off in demo mode. Set up your own server to link real accounts.' })
+      : next(),
+  );
 
   // Step 1 of linking: the app asks for a link token and opens Plaid Link with it.
   router.post('/link/token', async (req, res) => {
@@ -54,12 +63,18 @@ export default function accountsRoutes({ db, plaid, config, now, fetchImpl, time
     if (!publicToken) return res.status(400).json({ error: 'public_token is required' });
     const kind = linkKind(rawKind);
     const { data } = await plaid.itemPublicTokenExchange({ public_token: publicToken });
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO items (item_id, access_token_enc, institution_id, institution_name, kind)
       VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(item_id) DO UPDATE SET access_token_enc = excluded.access_token_enc`)
-      .run(data.item_id, encrypt(data.access_token, config.encryptionKey),
-        institution?.institution_id ?? null, institution?.name ?? null, kind);
+      ON CONFLICT(item_id) DO UPDATE SET access_token_enc = excluded.access_token_enc`,
+    ).run(
+      data.item_id,
+      encrypt(data.access_token, config.encryptionKey),
+      institution?.institution_id ?? null,
+      institution?.name ?? null,
+      kind,
+    );
     const item = db.prepare('SELECT * FROM items WHERE item_id = ?').get(data.item_id);
     const sync = await syncItem(db, plaid, config.encryptionKey, item, { timezone });
     await runAfterSync();
@@ -73,9 +88,15 @@ export default function accountsRoutes({ db, plaid, config, now, fetchImpl, time
   });
 
   router.get('/items', (req, res) => {
-    res.json(db.prepare(`
+    res.json(
+      db
+        .prepare(
+          `
       SELECT item_id, institution_name, kind, last_synced_at, last_error, created_at FROM items
-      WHERE kind != 'manual' ORDER BY created_at`).all());
+      WHERE kind != 'manual' ORDER BY created_at`,
+        )
+        .all(),
+    );
   });
 
   router.delete('/items/:itemId', async (req, res) => {
@@ -93,9 +114,15 @@ export default function accountsRoutes({ db, plaid, config, now, fetchImpl, time
   });
 
   router.get('/accounts', (req, res) => {
-    res.json(db.prepare(`
+    res.json(
+      db
+        .prepare(
+          `
       SELECT a.*, i.institution_name, i.kind, i.kind = 'manual' AS manual FROM accounts a JOIN items i USING (item_id)
-      ORDER BY i.institution_name, a.name`).all());
+      ORDER BY i.institution_name, a.name`,
+        )
+        .all(),
+    );
   });
 
   // ---- Accounts you enter yourself (cash, car, home, crypto, loans) -------------
@@ -113,8 +140,18 @@ export default function accountsRoutes({ db, plaid, config, now, fetchImpl, time
 
   // A home with automatic updates on gets its first estimate as soon as it's
   // saved (only when one is due, so re-saving doesn't use up requests).
-  const homeValueOpts = () => ({ apiKey: config.rentcastApiKey, today: today(), fetchImpl, limit: config.rentcastMonthlyLimit });
-  const homesNow = () => homeSummary(db, { autoAvailable: Boolean(config.rentcastApiKey), today: today(), limit: config.rentcastMonthlyLimit });
+  const homeValueOpts = () => ({
+    apiKey: config.rentcastApiKey,
+    today: today(),
+    fetchImpl,
+    limit: config.rentcastMonthlyLimit,
+  });
+  const homesNow = () =>
+    homeSummary(db, {
+      autoAvailable: Boolean(config.rentcastApiKey),
+      today: today(),
+      limit: config.rentcastMonthlyLimit,
+    });
   const refreshIfHome = async (account) => {
     if (account?.manual_kind !== 'property' || !account.auto_update) return account;
     await refreshHomeValues(db, homeValueOpts());
@@ -141,12 +178,15 @@ export default function accountsRoutes({ db, plaid, config, now, fetchImpl, time
   // Get a new estimate now instead of waiting for the monthly one. Uses one request.
   router.post('/homes/:id/refresh', async (req, res) => {
     if (!config.rentcastApiKey) {
-      return res.status(400).json({ error: 'Add RENTCAST_API_KEY to the server .env to update home values automatically.' });
+      return res
+        .status(400)
+        .json({ error: 'Add RENTCAST_API_KEY to the server .env to update home values automatically.' });
     }
     const [result] = await refreshHomeValues(db, { ...homeValueOpts(), accountId: req.params.id });
     if (!result) return res.status(404).json({ error: 'No home with an address and automatic updates on' });
     if (result.limited) return res.status(429).json({ error: result.error });
-    if (result.error) return res.status(result.status === 401 || result.status === 403 ? 502 : 422).json({ error: result.error });
+    if (result.error)
+      return res.status(result.status === 401 || result.status === 403 ? 502 : 422).json({ error: result.error });
     recordToday();
     res.json(homesNow());
   });
@@ -181,7 +221,12 @@ export default function accountsRoutes({ db, plaid, config, now, fetchImpl, time
     const { account_id: accountId, ...rest } = req.query;
     const keys = ['extra_monthly', 'extra_annual', 'annual_month', 'one_time'];
     const overrides = Object.fromEntries(keys.filter((k) => rest[k] !== undefined).map((k) => [k, rest[k]]));
-    res.json(mortgagePayoff(db, today(), { accountId, overrides: accountId && Object.keys(overrides).length ? overrides : null }));
+    res.json(
+      mortgagePayoff(db, today(), {
+        accountId,
+        overrides: accountId && Object.keys(overrides).length ? overrides : null,
+      }),
+    );
   });
 
   router.put('/mortgages/:id/plan', async (req, res) => {
@@ -191,9 +236,15 @@ export default function accountsRoutes({ db, plaid, config, now, fetchImpl, time
   });
 
   router.get('/holdings', (req, res) => {
-    res.json(db.prepare(`
+    res.json(
+      db
+        .prepare(
+          `
       SELECT h.*, a.name AS account_name FROM holdings h JOIN accounts a USING (account_id)
-      ORDER BY h.institution_value DESC`).all());
+      ORDER BY h.institution_value DESC`,
+        )
+        .all(),
+    );
   });
 
   router.get('/investments', (req, res) => res.json(investmentSummary(db, today())));

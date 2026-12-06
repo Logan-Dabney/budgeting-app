@@ -11,33 +11,76 @@ const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaid
 
 function seed() {
   const db = openDatabase(':memory:');
-  db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('bank', 'x', 'Bank', 'bank')").run();
-  db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('rh', 'x', 'Robinhood', 'investments')").run();
-  db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('manual', 'x', 'Manual', 'manual')").run();
-  const acct = db.prepare('INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, interest_rate) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  db.prepare(
+    "INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('bank', 'x', 'Bank', 'bank')",
+  ).run();
+  db.prepare(
+    "INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('rh', 'x', 'Robinhood', 'investments')",
+  ).run();
+  db.prepare(
+    "INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('manual', 'x', 'Manual', 'manual')",
+  ).run();
+  const acct = db.prepare(
+    'INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, interest_rate) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  );
   acct.run('chk', 'bank', 'Checking', 'depository', 'checking', 5000, null);
   acct.run('brk', 'rh', 'Robinhood', 'investment', 'brokerage', 3000, null);
   acct.run('ira', 'rh', 'Roth IRA', 'investment', 'roth', 9000, null);
   acct.run('mtg', 'manual', 'Home loan', 'loan', 'mortgage', 300000, 6);
-  db.prepare(`INSERT INTO mortgage_details (account_id, source, escrow_monthly, anchor_balance, anchor_date)
-    VALUES ('mtg', 'manual', 400, 300000, '2026-06-15')`).run();
+  db.prepare(
+    `INSERT INTO mortgage_details (account_id, source, escrow_monthly, anchor_balance, anchor_date)
+    VALUES ('mtg', 'manual', 400, 300000, '2026-06-15')`,
+  ).run();
 
   const txn = db.prepare(`INSERT INTO transactions (transaction_id, account_id, date, name, merchant_name, amount,
     plaid_category_primary, plaid_category_detailed) VALUES (?, 'chk', ?, ?, ?, ?, ?, ?)`);
-  txn.run('don', '2026-03-02', 'RED CROSS DONATION', 'American Red Cross', 100, 'GOVERNMENT_AND_NON_PROFIT', 'GOVERNMENT_AND_NON_PROFIT_DONATIONS');
+  txn.run(
+    'don',
+    '2026-03-02',
+    'RED CROSS DONATION',
+    'American Red Cross',
+    100,
+    'GOVERNMENT_AND_NON_PROFIT',
+    'GOVERNMENT_AND_NON_PROFIT_DONATIONS',
+  );
   txn.run('doc', '2026-04-10', 'DENVER HEALTH', null, 250, 'MEDICAL', 'MEDICAL_PRIMARY_CARE');
   txn.run('vet', '2026-04-11', 'VCA ANIMAL HOSP', null, 300, 'MEDICAL', 'MEDICAL_VETERINARY_SERVICES');
-  txn.run('irs', '2026-04-15', 'IRS USATAXPYMT', null, 1200, 'GOVERNMENT_AND_NON_PROFIT', 'GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT');
-  txn.run('ptax', '2026-04-30', 'ARAPAHOE COUNTY TREASURER PROPERTY TAX', null, 3000, 'GOVERNMENT_AND_NON_PROFIT', 'GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT');
+  txn.run(
+    'irs',
+    '2026-04-15',
+    'IRS USATAXPYMT',
+    null,
+    1200,
+    'GOVERNMENT_AND_NON_PROFIT',
+    'GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT',
+  );
+  txn.run(
+    'ptax',
+    '2026-04-30',
+    'ARAPAHOE COUNTY TREASURER PROPERTY TAX',
+    null,
+    3000,
+    'GOVERNMENT_AND_NON_PROFIT',
+    'GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT',
+  );
   txn.run('refund', '2026-05-01', 'DENVER HEALTH REFUND', null, -50, 'MEDICAL', 'MEDICAL_PRIMARY_CARE');
   txn.run('int', '2026-05-31', 'INTEREST PAID', null, -4.2, 'INCOME', 'INCOME_INTEREST_EARNED');
-  txn.run('old', '2025-12-20', 'RED CROSS DONATION', null, 75, 'GOVERNMENT_AND_NON_PROFIT', 'GOVERNMENT_AND_NON_PROFIT_DONATIONS');
+  txn.run(
+    'old',
+    '2025-12-20',
+    'RED CROSS DONATION',
+    null,
+    75,
+    'GOVERNMENT_AND_NON_PROFIT',
+    'GOVERNMENT_AND_NON_PROFIT_DONATIONS',
+  );
   // Mortgage payments: two before the balance was entered, two after.
   for (const d of ['2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01']) {
     txn.run(`mp-${d}`, d, 'ROCKET MORTGAGE PMT', null, 2200, 'LOAN_PAYMENTS', 'LOAN_PAYMENTS_MORTGAGE_PAYMENT');
   }
 
-  const inv = db.prepare(`INSERT INTO investment_transactions (investment_transaction_id, account_id, security_id, ticker, date, name,
+  const inv =
+    db.prepare(`INSERT INTO investment_transactions (investment_transaction_id, account_id, security_id, ticker, date, name,
     type, subtype, quantity, price, amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   inv.run('b1', 'brk', 'vti', 'VTI', '2024-01-10', 'Buy VTI', 'buy', 'buy', 10, 200, 2000);
   inv.run('b2', 'brk', 'vti', 'VTI', '2026-02-10', 'Buy VTI', 'buy', 'buy', 10, 250, 2500);
@@ -53,29 +96,89 @@ test('the app spots tax-related spending and leaves the rest alone', () => {
   const base = { amount: 50, pending: 0 };
   assert.equal(autoTaxTag({ ...base, plaid_category_detailed: 'GOVERNMENT_AND_NON_PROFIT_DONATIONS' }), 'charity');
   assert.equal(autoTaxTag({ ...base, name: 'TITHELY CHURCH' }), 'charity');
-  assert.equal(autoTaxTag({ ...base, plaid_category_primary: 'MEDICAL', plaid_category_detailed: 'MEDICAL_DENTAL_CARE' }), 'medical');
-  assert.equal(autoTaxTag({ ...base, plaid_category_primary: 'MEDICAL', plaid_category_detailed: 'MEDICAL_PHARMACIES_AND_SUPPLEMENTS' }), null);
-  assert.equal(autoTaxTag({ ...base, name: 'CO DEPT OF REVENUE', plaid_category_detailed: 'GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT' }), 'state_local_tax');
+  assert.equal(
+    autoTaxTag({ ...base, plaid_category_primary: 'MEDICAL', plaid_category_detailed: 'MEDICAL_DENTAL_CARE' }),
+    'medical',
+  );
+  assert.equal(
+    autoTaxTag({
+      ...base,
+      plaid_category_primary: 'MEDICAL',
+      plaid_category_detailed: 'MEDICAL_PHARMACIES_AND_SUPPLEMENTS',
+    }),
+    null,
+  );
+  assert.equal(
+    autoTaxTag({
+      ...base,
+      name: 'CO DEPT OF REVENUE',
+      plaid_category_detailed: 'GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT',
+    }),
+    'state_local_tax',
+  );
   assert.equal(autoTaxTag({ ...base, name: 'IRS USATAXPYMT' }), 'federal_tax');
   assert.equal(autoTaxTag({ ...base, name: 'Transfer to HealthEquity HSA' }), 'hsa');
-  assert.equal(autoTaxTag({ ...base, amount: -50, plaid_category_detailed: 'GOVERNMENT_AND_NON_PROFIT_DONATIONS' }), null);
+  assert.equal(
+    autoTaxTag({ ...base, amount: -50, plaid_category_detailed: 'GOVERNMENT_AND_NON_PROFIT_DONATIONS' }),
+    null,
+  );
   assert.equal(autoTaxTag({ ...base, name: 'Whole Foods' }), null);
 });
 
 test('FIFO gains split into long and short term, and use average cost for older shares', () => {
   const txns = [
-    { investment_transaction_id: 'b1', account_id: 'a', security_id: 's', date: '2024-01-10', type: 'buy', quantity: 10, amount: 2000 },
-    { investment_transaction_id: 'b2', account_id: 'a', security_id: 's', date: '2026-02-10', type: 'buy', quantity: 10, amount: 2500 },
-    { investment_transaction_id: 's1', account_id: 'a', security_id: 's', date: '2026-09-01', type: 'sell', quantity: -15, amount: -4500 },
+    {
+      investment_transaction_id: 'b1',
+      account_id: 'a',
+      security_id: 's',
+      date: '2024-01-10',
+      type: 'buy',
+      quantity: 10,
+      amount: 2000,
+    },
+    {
+      investment_transaction_id: 'b2',
+      account_id: 'a',
+      security_id: 's',
+      date: '2026-02-10',
+      type: 'buy',
+      quantity: 10,
+      amount: 2500,
+    },
+    {
+      investment_transaction_id: 's1',
+      account_id: 'a',
+      security_id: 's',
+      date: '2026-09-01',
+      type: 'sell',
+      quantity: -15,
+      amount: -4500,
+    },
     // Shares bought before the history starts: average cost from holdings.
-    { investment_transaction_id: 's2', account_id: 'a', security_id: 'old', date: '2026-10-01', type: 'sell', quantity: -2, amount: -100 },
+    {
+      investment_transaction_id: 's2',
+      account_id: 'a',
+      security_id: 'old',
+      date: '2026-10-01',
+      type: 'sell',
+      quantity: -2,
+      amount: -100,
+    },
     // No cost known at all.
-    { investment_transaction_id: 's3', account_id: 'a', security_id: 'gone', date: '2026-10-02', type: 'sell', quantity: -1, amount: -40 },
+    {
+      investment_transaction_id: 's3',
+      account_id: 'a',
+      security_id: 'gone',
+      date: '2026-10-02',
+      type: 'sell',
+      quantity: -1,
+      amount: -40,
+    },
   ];
   const holdings = [{ account_id: 'a', security_id: 'old', quantity: 4, cost_basis: 120 }];
   const [vti, old, gone] = realizedGains(txns, holdings, 2026);
   assert.equal(vti.proceeds, 4500);
-  assert.equal(vti.cost_basis, 3250);   // 10 × $200 + 5 × $250
+  assert.equal(vti.cost_basis, 3250); // 10 × $200 + 5 × $250
   assert.equal(vti.gain, 1250);
   assert.equal(vti.long_term_gain, 1000); // 3000 − 2000
   assert.equal(vti.short_term_gain, 250); // 1500 − 1250
@@ -91,8 +194,8 @@ test('the year summary adds up deductions, income and the standard deduction che
   const db = seed();
   const s = taxSummary(db, 2026, TODAY);
   const d = s.deductions;
-  assert.equal(d.charity.total, 100);       // last year's donation isn't in 2026
-  assert.equal(d.medical.total, 250);       // not the vet, not the refund
+  assert.equal(d.charity.total, 100); // last year's donation isn't in 2026
+  assert.equal(d.medical.total, 250); // not the vet, not the refund
   assert.equal(d.property_tax.total, 3000);
   assert.equal(s.paid.federal_tax.total, 1200);
   assert.equal(d.property_tax.escrow_paid, 1600); // 4 payments × $400
@@ -143,8 +246,12 @@ test('your tags and numbers from your forms win over the app', () => {
 
 test('a linked HSA counts its deposits once, not again from checking', () => {
   const db = seed();
-  db.prepare("INSERT INTO accounts (account_id, item_id, name, type, subtype) VALUES ('hsa', 'bank', 'HSA', 'depository', 'hsa')").run();
-  const txn = db.prepare(`INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES (?, ?, ?, ?, ?)`);
+  db.prepare(
+    "INSERT INTO accounts (account_id, item_id, name, type, subtype) VALUES ('hsa', 'bank', 'HSA', 'depository', 'hsa')",
+  ).run();
+  const txn = db.prepare(
+    `INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES (?, ?, ?, ?, ?)`,
+  );
   txn.run('hsa-out', 'chk', '2026-02-01', 'Transfer to HealthEquity HSA', 500);
   txn.run('hsa-in', 'hsa', '2026-02-02', 'Contribution', -500);
   const s = taxSummary(db, 2026, TODAY);
@@ -154,12 +261,26 @@ test('a linked HSA counts its deposits once, not again from checking', () => {
 
 test('the CSV has every section and is safe to open in a spreadsheet', () => {
   const db = seed();
-  db.prepare("INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_detailed) VALUES ('evil', 'chk', '2026-01-05', '=HYPERLINK(\"x\") charity', 5, 'GOVERNMENT_AND_NON_PROFIT_DONATIONS')").run();
+  db.prepare(
+    "INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_detailed) VALUES ('evil', 'chk', '2026-01-05', '=HYPERLINK(\"x\") charity', 5, 'GOVERNMENT_AND_NON_PROFIT_DONATIONS')",
+  ).run();
   const csv = taxCsv(taxSummary(db, 2026, TODAY));
   const lines = csv.trim().split('\r\n');
   assert.equal(lines[0], 'Section,Date,Description,Account,Amount,Source,Notes');
-  for (const section of ['Mortgage interest', 'Property tax', 'Donations', 'Medical & dental', 'Federal tax payments', 'Dividends', 'Investments sold', 'Interest']) {
-    assert.ok(lines.some((l) => l.startsWith(`${section},`) || l.startsWith(`"${section}`)), section);
+  for (const section of [
+    'Mortgage interest',
+    'Property tax',
+    'Donations',
+    'Medical & dental',
+    'Federal tax payments',
+    'Dividends',
+    'Investments sold',
+    'Interest',
+  ]) {
+    assert.ok(
+      lines.some((l) => l.startsWith(`${section},`) || l.startsWith(`"${section}`)),
+      section,
+    );
   }
   assert.ok(csv.includes(`"'=HYPERLINK(""x"") charity"`));
   assert.ok(!csv.includes(',=HYPERLINK'));
@@ -170,9 +291,11 @@ test('tax routes: summary, tagging, settings and export', async () => {
   const app = createApp({ db, plaid: {}, config, now: () => new Date(`${TODAY}T12:00:00Z`) });
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}/api`;
-  const call = (path, init = {}) => fetch(`${base}${path}`, {
-    ...init, headers: { Authorization: 'Bearer test-pass', 'Content-Type': 'application/json', ...init.headers },
-  });
+  const call = (path, init = {}) =>
+    fetch(`${base}${path}`, {
+      ...init,
+      headers: { Authorization: 'Bearer test-pass', 'Content-Type': 'application/json', ...init.headers },
+    });
   try {
     let res = await call('/taxes');
     assert.equal(res.status, 200);

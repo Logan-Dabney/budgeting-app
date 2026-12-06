@@ -56,23 +56,61 @@ export default function Login({ onDone, faceId = false, autoFaceId = true, demoP
             <FaceIdGlyph />
             {busy ? 'Checking…' : 'Unlock with Face ID'}
           </button>
-          {error && <p className="field-error" role="alert">{error}</p>}
-          <button className="link" onClick={() => { setError(''); setUsePasscode(true); }}>Use passcode instead</button>
+          {error && (
+            <p className="field-error" role="alert">
+              {error}
+            </p>
+          )}
+          <button
+            className="link"
+            onClick={() => {
+              setError('');
+              setUsePasscode(true);
+            }}
+          >
+            Use passcode instead
+          </button>
         </div>
       ) : (
         <form onSubmit={submit}>
           <label htmlFor="passcode">Passcode</label>
-          <input id="passcode" type="password" autoComplete="current-password" value={value}
-            onChange={(e) => setValue(e.target.value)} autoFocus />
+          <input
+            id="passcode"
+            type="password"
+            autoComplete="current-password"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            autoFocus
+          />
           {demoPasscode && (
             <p className="muted small">
               This is a demo with made-up data. The passcode is{' '}
-              <button type="button" className="link" onClick={() => setValue(demoPasscode)}>{demoPasscode}</button>.
+              <button type="button" className="link" onClick={() => setValue(demoPasscode)}>
+                {demoPasscode}
+              </button>
+              .
             </p>
           )}
-          {error && <p className="field-error" role="alert">{error}</p>}
-          <button className="primary" disabled={!value || busy}>{busy ? 'Checking…' : 'Unlock'}</button>
-          {faceId && <button type="button" className="link" onClick={() => { setError(''); setUsePasscode(false); }}>Use Face ID instead</button>}
+          {error && (
+            <p className="field-error" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="primary" disabled={!value || busy}>
+            {busy ? 'Checking…' : 'Unlock'}
+          </button>
+          {faceId && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setError('');
+                setUsePasscode(false);
+              }}
+            >
+              Use Face ID instead
+            </button>
+          )}
         </form>
       )}
     </div>

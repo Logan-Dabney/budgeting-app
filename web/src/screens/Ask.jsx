@@ -11,7 +11,13 @@ const EXAMPLES = [
 ];
 
 const KEY = 'budget.ask';
-const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || '[]'); } catch { return []; } };
+const load = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem(KEY) || '[]');
+  } catch {
+    return [];
+  }
+};
 
 export default function Ask() {
   const status = useApi(() => api('/ask'), []);
@@ -22,7 +28,11 @@ export default function Ask() {
   const end = useRef(null);
 
   useEffect(() => {
-    try { sessionStorage.setItem(KEY, JSON.stringify(messages.slice(-20))); } catch { /* ignore */ }
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify(messages.slice(-20)));
+    } catch {
+      /* ignore */
+    }
     end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages, busy]);
 
@@ -41,7 +51,9 @@ export default function Ask() {
       setError(err);
       setMessages((m) => m.slice(0, -1));
       setQuestion(q);
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (status.error) return <ErrorNote error={status.error} onRetry={status.reload} />;
@@ -52,8 +64,8 @@ export default function Ask() {
         <h2>Ask your budget</h2>
         <p>Ask questions like “how much did I spend on dining last month?” and get answers from your own data.</p>
         <p className="muted small">
-          This uses Claude, so the server needs an Anthropic API key. Get one at console.anthropic.com, add
-          {' '}<code>ANTHROPIC_API_KEY=…</code> to the server's <code>.env</code> file, and restart the server.
+          This uses Claude, so the server needs an Anthropic API key. Get one at console.anthropic.com, add{' '}
+          <code>ANTHROPIC_API_KEY=…</code> to the server's <code>.env</code> file, and restart the server.
         </p>
       </section>
     );
@@ -63,29 +75,63 @@ export default function Ask() {
     <section className="card ask">
       <div className="row-head">
         <h2>Ask your budget</h2>
-        {messages.length > 0 && <button className="link" onClick={() => setMessages([])}>Clear</button>}
+        {messages.length > 0 && (
+          <button className="link" onClick={() => setMessages([])}>
+            Clear
+          </button>
+        )}
       </div>
       {messages.length === 0 && (
         <>
           <p className="muted small">Ask anything about your spending, bills, goals or debt.</p>
           <ul className="chips">
-            {EXAMPLES.map((e) => <li key={e}><button className="chip" onClick={() => send(e)}>{e}</button></li>)}
+            {EXAMPLES.map((e) => (
+              <li key={e}>
+                <button className="chip" onClick={() => send(e)}>
+                  {e}
+                </button>
+              </li>
+            ))}
           </ul>
         </>
       )}
       <div className="chat" aria-live="polite">
         {messages.map((m, i) => (
-          <div key={i} className={`bubble ${m.role}`}>{m.content}</div>
+          <div key={i} className={`bubble ${m.role}`}>
+            {m.content}
+          </div>
         ))}
-        {busy && <div className="bubble assistant thinking" aria-label="Thinking"><span /><span /><span /></div>}
+        {busy && (
+          <div className="bubble assistant thinking" aria-label="Thinking">
+            <span />
+            <span />
+            <span />
+          </div>
+        )}
         <div ref={end} />
       </div>
       <ErrorNote error={error} />
-      <form className="ask-form" onSubmit={(e) => { e.preventDefault(); send(question); }}>
-        <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask a question" aria-label="Your question" maxLength={2000} />
-        <button className="primary" disabled={busy || !question.trim()}>Ask</button>
+      <form
+        className="ask-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(question);
+        }}
+      >
+        <input
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          placeholder="Ask a question"
+          aria-label="Your question"
+          maxLength={2000}
+        />
+        <button className="primary" disabled={busy || !question.trim()}>
+          Ask
+        </button>
       </form>
-      <p className="muted small">Answers come from Claude. Your question and the data it looks up are sent to Anthropic to answer it.</p>
+      <p className="muted small">
+        Answers come from Claude. Your question and the data it looks up are sent to Anthropic to answer it.
+      </p>
     </section>
   );
 }

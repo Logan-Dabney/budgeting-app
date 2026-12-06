@@ -39,19 +39,44 @@ const SALT_CAP = {
 };
 const knownYear = (table, year) => {
   const years = Object.keys(table).map(Number).sort();
-  const y = years.includes(year) ? year : years.filter((k) => k <= year).at(-1) ?? years[0];
+  const y = years.includes(year) ? year : (years.filter((k) => k <= year).at(-1) ?? years[0]);
   return { values: table[y], year: y };
 };
 
 // Plaid account subtypes where dividends and sales aren't taxed each year.
 const TAX_ADVANTAGED = new Set([
-  'ira', 'roth', 'roth 401k', '401k', '403b', '457b', '401a', 'hsa', '529', 'sep ira', 'simple ira', 'sarsep',
-  'pension', 'profit sharing plan', 'retirement', 'keogh', 'thrift savings plan', 'education savings account',
-  'health reimbursement arrangement', 'non-taxable brokerage account', 'tfsa', 'rrsp', 'rrif', 'lira', 'lif', 'resp', 'rdsp',
+  'ira',
+  'roth',
+  'roth 401k',
+  '401k',
+  '403b',
+  '457b',
+  '401a',
+  'hsa',
+  '529',
+  'sep ira',
+  'simple ira',
+  'sarsep',
+  'pension',
+  'profit sharing plan',
+  'retirement',
+  'keogh',
+  'thrift savings plan',
+  'education savings account',
+  'health reimbursement arrangement',
+  'non-taxable brokerage account',
+  'tfsa',
+  'rrsp',
+  'rrif',
+  'lira',
+  'lif',
+  'resp',
+  'rdsp',
 ]);
 export const isTaxAdvantaged = (subtype) => TAX_ADVANTAGED.has(String(subtype ?? '').toLowerCase());
 
-const CHARITY_WORDS = /\b(donat\w*|charit\w*|church|ministr(y|ies)|red cross|unicef|salvation army|st\.? jude|united way|habitat for humanity|food bank|humane society|public radio|npr|pbs|tithe|tithely|pushpay|givelify|wikimedia|aclu|doctors without borders)\b/i;
+const CHARITY_WORDS =
+  /\b(donat\w*|charit\w*|church|ministr(y|ies)|red cross|unicef|salvation army|st\.? jude|united way|habitat for humanity|food bank|humane society|public radio|npr|pbs|tithe|tithely|pushpay|givelify|wikimedia|aclu|doctors without borders)\b/i;
 const HSA_WORDS = /\b(hsa|health ?equity|hsa bank|optum bank|lively hsa|further hsa)\b/i;
 const FEDERAL_TAX_WORDS = /\b(irs|us treas\w*|u\.s\. treasury|eftps|treasury tax)\b/i;
 const PROPERTY_TAX_WORDS = /\b(property tax|county treas\w*|treasurer'?s office|assessor)\b/i;
@@ -68,15 +93,23 @@ export function autoTaxTag(t) {
   const text = `${t.merchant_name ?? ''} ${t.name ?? ''}`;
   const detailed = t.plaid_category_detailed ?? '';
   const primary = t.plaid_category_primary ?? '';
-  if (detailed === 'GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT' || FEDERAL_TAX_WORDS.test(text)
-    || PROPERTY_TAX_WORDS.test(text) || STATE_TAX_WORDS.test(text)) {
+  if (
+    detailed === 'GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT' ||
+    FEDERAL_TAX_WORDS.test(text) ||
+    PROPERTY_TAX_WORDS.test(text) ||
+    STATE_TAX_WORDS.test(text)
+  ) {
     if (PROPERTY_TAX_WORDS.test(text)) return 'property_tax';
     if (STATE_TAX_WORDS.test(text)) return 'state_local_tax';
     return 'federal_tax';
   }
   if (detailed === 'GOVERNMENT_AND_NON_PROFIT_DONATIONS' || CHARITY_WORDS.test(text)) return 'charity';
   if (HSA_WORDS.test(text)) return 'hsa';
-  if (primary === 'MEDICAL' && !['MEDICAL_VETERINARY_SERVICES', 'MEDICAL_PHARMACIES_AND_SUPPLEMENTS'].includes(detailed)) return 'medical';
+  if (
+    primary === 'MEDICAL' &&
+    !['MEDICAL_VETERINARY_SERVICES', 'MEDICAL_PHARMACIES_AND_SUPPLEMENTS'].includes(detailed)
+  )
+    return 'medical';
   return null;
 }
 
@@ -95,18 +128,29 @@ export function setTaxTag(db, transactionId, tag) {
     return;
   }
   if (tag !== 'none' && !isTaxTag(tag)) throw new HttpError(400, 'Unknown tax tag');
-  db.prepare(`INSERT INTO tax_tags (transaction_id, tag) VALUES (?, ?)
-    ON CONFLICT(transaction_id) DO UPDATE SET tag = excluded.tag, updated_at = datetime('now')`).run(transactionId, tag);
+  db.prepare(
+    `INSERT INTO tax_tags (transaction_id, tag) VALUES (?, ?)
+    ON CONFLICT(transaction_id) DO UPDATE SET tag = excluded.tag, updated_at = datetime('now')`,
+  ).run(transactionId, tag);
 }
 
 // ---- Settings you enter: filing status, and numbers from your forms -----------
 
 const readSetting = (db, key, fallback) => {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
-  try { return row ? JSON.parse(row.value) : fallback; } catch { return fallback; }
+  try {
+    return row ? JSON.parse(row.value) : fallback;
+  } catch {
+    return fallback;
+  }
 };
-const writeSetting = (db, key, value) => db.prepare(`INSERT INTO settings (key, value) VALUES (?, ?)
-  ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(key, JSON.stringify(value));
+const writeSetting = (db, key, value) =>
+  db
+    .prepare(
+      `INSERT INTO settings (key, value) VALUES (?, ?)
+  ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    )
+    .run(key, JSON.stringify(value));
 
 export function taxSettings(db, year) {
   const status = readSetting(db, 'tax_filing_status', 'single');
@@ -130,9 +174,13 @@ export function saveTaxSettings(db, year, body = {}) {
   const entered = readSetting(db, `tax_entered_${year}`, {});
   for (const key of ['mortgage_interest', 'property_tax']) {
     if (body[key] === undefined) continue;
-    if (body[key] === null || body[key] === '') { delete entered[key]; continue; }
+    if (body[key] === null || body[key] === '') {
+      delete entered[key];
+      continue;
+    }
     const n = Number(body[key]);
-    if (!Number.isFinite(n) || n < 0 || n > 10_000_000) throw new HttpError(400, `That ${key.replace('_', ' ')} doesn't look right`);
+    if (!Number.isFinite(n) || n < 0 || n > 10_000_000)
+      throw new HttpError(400, `That ${key.replace('_', ' ')} doesn't look right`);
     entered[key] = round2(n);
   }
   writeSetting(db, `tax_entered_${year}`, entered);
@@ -147,22 +195,31 @@ export function saveTaxSettings(db, year, body = {}) {
  * out from each payment: the month's interest on the balance at the time.
  */
 export function mortgageInterest(db, year, today) {
-  const rows = db.prepare(`
+  const rows = db
+    .prepare(
+      `
     SELECT a.account_id, a.name, a.interest_rate, a.balance_current, i.kind AS item_kind, m.source, m.ytd_interest_paid,
       m.escrow_monthly, m.payment_match, m.anchor_balance, m.anchor_date
     FROM accounts a JOIN items i USING (item_id) LEFT JOIN mortgage_details m USING (account_id)
-    WHERE a.type = 'loan' AND a.subtype = 'mortgage' ORDER BY a.name`).all();
+    WHERE a.type = 'loan' AND a.subtype = 'mortgage' ORDER BY a.name`,
+    )
+    .all();
   if (!rows.length) return [];
-  const from = `${year}-01-01`, to = `${year}-12-31`;
+  const from = `${year}-01-01`,
+    to = `${year}-12-31`;
   const byAccount = assignPayments(rows, findMortgagePayments(db));
   return rows.map((m) => {
-    const payments = (byAccount.get(m.account_id) ?? []);
+    const payments = byAccount.get(m.account_id) ?? [];
     const inYear = payments.filter((p) => p.date >= from && p.date <= to);
     const escrowPaid = m.escrow_monthly != null ? round2(m.escrow_monthly * inYear.length) : null;
     const base = { account_id: m.account_id, name: m.name, payments: inYear.length, escrow_paid: escrowPaid };
     if (m.item_kind !== 'manual') {
       const current = String(year) === today.slice(0, 4);
-      return { ...base, amount: current && m.ytd_interest_paid != null ? round2(m.ytd_interest_paid) : null, source: 'lender' };
+      return {
+        ...base,
+        amount: current && m.ytd_interest_paid != null ? round2(m.ytd_interest_paid) : null,
+        source: 'lender',
+      };
     }
     if (m.interest_rate == null) return { ...base, amount: null, source: 'estimate', needs_rate: true };
     // Payments after the balance you entered: walk the balance forward.
@@ -175,7 +232,7 @@ export function mortgageInterest(db, year, today) {
     }
     const before = inYear.filter((p) => !m.anchor_date || p.date <= m.anchor_date);
     const balance = m.anchor_balance ?? m.balance_current ?? 0;
-    interest += before.length * balance * m.interest_rate / 1200;
+    interest += (before.length * balance * m.interest_rate) / 1200;
     return { ...base, amount: round2(interest), source: 'estimate' };
   });
 }
@@ -192,11 +249,15 @@ const GAIN_DISTRIBUTIONS = new Set(['long-term capital gain', 'short-term capita
  */
 export function realizedGains(txns, holdings, year) {
   const lots = new Map();
-  const avgCost = new Map(holdings.filter((h) => h.cost_basis != null && h.quantity > 0)
-    .map((h) => [`${h.account_id}|${h.security_id}`, h.cost_basis / h.quantity]));
+  const avgCost = new Map(
+    holdings
+      .filter((h) => h.cost_basis != null && h.quantity > 0)
+      .map((h) => [`${h.account_id}|${h.security_id}`, h.cost_basis / h.quantity]),
+  );
   const sales = [];
-  const ordered = [...txns].sort((a, b) => a.date.localeCompare(b.date)
-    || (a.type === 'buy' ? -1 : 0) - (b.type === 'buy' ? -1 : 0));
+  const ordered = [...txns].sort(
+    (a, b) => a.date.localeCompare(b.date) || (a.type === 'buy' ? -1 : 0) - (b.type === 'buy' ? -1 : 0),
+  );
   for (const t of ordered) {
     const key = `${t.account_id}|${t.security_id ?? t.ticker}`;
     const qty = Math.abs(t.quantity ?? 0);
@@ -209,52 +270,100 @@ export function realizedGains(txns, holdings, year) {
     }
     if (t.type !== 'sell') continue;
     const proceeds = round2(Math.abs(t.amount));
-    let left = qty, basis = 0, longTerm = 0, shortTerm = 0, unknown = false;
+    let left = qty,
+      basis = 0,
+      longTerm = 0,
+      shortTerm = 0,
+      unknown = false;
     const yearAfter = (d) => `${Number(d.slice(0, 4)) + 1}${d.slice(4)}`;
     while (left > 1e-9 && queue.length) {
       const lot = queue[0];
       const take = Math.min(left, lot.qty);
       const cost = lot.cost * (take / lot.qty);
       const share = proceeds * (take / qty) - cost;
-      if (t.date > yearAfter(lot.date)) longTerm += share; else shortTerm += share;
+      if (t.date > yearAfter(lot.date)) longTerm += share;
+      else shortTerm += share;
       basis += cost;
-      lot.cost -= cost; lot.qty -= take; left -= take;
+      lot.cost -= cost;
+      lot.qty -= take;
+      left -= take;
       if (lot.qty <= 1e-9) queue.shift();
     }
     if (left > 1e-9) {
       const avg = avgCost.get(key);
       if (avg == null) unknown = true;
-      else { basis += avg * left; }
+      else {
+        basis += avg * left;
+      }
     }
     if (t.date.slice(0, 4) !== String(year)) continue;
-    const term = unknown ? 'unknown' : left > 1e-9 ? 'unknown_term'
-      : longTerm && shortTerm ? 'mixed' : longTerm ? 'long' : 'short';
+    const term = unknown
+      ? 'unknown'
+      : left > 1e-9
+        ? 'unknown_term'
+        : longTerm && shortTerm
+          ? 'mixed'
+          : longTerm
+            ? 'long'
+            : 'short';
     sales.push({
-      id: t.investment_transaction_id, date: t.date, ticker: t.ticker, name: t.name, account_name: t.account_name,
-      quantity: qty, proceeds, cost_basis: unknown ? null : round2(basis),
-      gain: unknown ? null : round2(proceeds - basis), term,
-      long_term_gain: left > 1e-9 ? null : round2(longTerm), short_term_gain: left > 1e-9 ? null : round2(shortTerm),
+      id: t.investment_transaction_id,
+      date: t.date,
+      ticker: t.ticker,
+      name: t.name,
+      account_name: t.account_name,
+      quantity: qty,
+      proceeds,
+      cost_basis: unknown ? null : round2(basis),
+      gain: unknown ? null : round2(proceeds - basis),
+      term,
+      long_term_gain: left > 1e-9 ? null : round2(longTerm),
+      short_term_gain: left > 1e-9 ? null : round2(shortTerm),
     });
   }
   return sales;
 }
 
 function investmentIncome(db, year) {
-  const from = `${year}-01-01`, to = `${year}-12-31`;
-  const accounts = db.prepare(`SELECT account_id, name, subtype FROM accounts WHERE type IN ('investment', 'brokerage')`).all();
+  const from = `${year}-01-01`,
+    to = `${year}-12-31`;
+  const accounts = db
+    .prepare(`SELECT account_id, name, subtype FROM accounts WHERE type IN ('investment', 'brokerage')`)
+    .all();
   const taxable = new Set(accounts.filter((a) => !isTaxAdvantaged(a.subtype)).map((a) => a.account_id));
   const sheltered = accounts.filter((a) => isTaxAdvantaged(a.subtype)).map((a) => a.name);
-  const txns = db.prepare(`
+  const txns = db
+    .prepare(
+      `
     SELECT t.*, a.name AS account_name FROM investment_transactions t JOIN accounts a USING (account_id)
-    ORDER BY t.date, t.investment_transaction_id`).all().filter((t) => taxable.has(t.account_id));
+    ORDER BY t.date, t.investment_transaction_id`,
+    )
+    .all()
+    .filter((t) => taxable.has(t.account_id));
   const inYear = txns.filter((t) => t.date >= from && t.date <= to);
   const cashIn = (t) => -t.amount; // Plaid: negative = cash into the account
-  const row = (t) => ({ id: t.investment_transaction_id, date: t.date, name: t.name, ticker: t.ticker, account_name: t.account_name, amount: round2(cashIn(t)) });
+  const row = (t) => ({
+    id: t.investment_transaction_id,
+    date: t.date,
+    name: t.name,
+    ticker: t.ticker,
+    account_name: t.account_name,
+    amount: round2(cashIn(t)),
+  });
 
-  const dividends = inYear.filter((t) => DIVIDEND_SUBTYPES.has(t.subtype)).map((t) => ({ ...row(t), qualified: t.subtype === 'qualified dividend' ? true : t.subtype === 'non-qualified dividend' ? false : null }));
+  const dividends = inYear
+    .filter((t) => DIVIDEND_SUBTYPES.has(t.subtype))
+    .map((t) => ({
+      ...row(t),
+      qualified: t.subtype === 'qualified dividend' ? true : t.subtype === 'non-qualified dividend' ? false : null,
+    }));
   const interest = inYear.filter((t) => t.subtype === 'interest').map(row);
-  const distributions = inYear.filter((t) => GAIN_DISTRIBUTIONS.has(t.subtype)).map((t) => ({ ...row(t), term: t.subtype.startsWith('long') ? 'long' : 'short' }));
-  const holdings = db.prepare('SELECT account_id, security_id, quantity, cost_basis FROM holdings').all()
+  const distributions = inYear
+    .filter((t) => GAIN_DISTRIBUTIONS.has(t.subtype))
+    .map((t) => ({ ...row(t), term: t.subtype.startsWith('long') ? 'long' : 'short' }));
+  const holdings = db
+    .prepare('SELECT account_id, security_id, quantity, cost_basis FROM holdings')
+    .all()
     .filter((h) => taxable.has(h.account_id));
   const sales = realizedGains(txns, holdings, year);
 
@@ -281,12 +390,16 @@ function investmentIncome(db, year) {
 // One row per transaction, or per part of a split one: a part can have its own
 // tag (the medicine in a Target run), else it takes the transaction's.
 function taggedTransactions(db, year) {
-  return db.prepare(`
+  return db
+    .prepare(
+      `
     SELECT t.transaction_id, t.split_id, t.split_note, t.total_amount, t.date, t.name, t.merchant_name, t.amount, t.pending,
       t.plaid_category_primary, t.plaid_category_detailed, a.name AS account_name, a.type AS account_type,
       a.subtype AS account_subtype, COALESCE(t.split_tax_tag, x.tag) AS tax_tag
     FROM transaction_lines t JOIN accounts a USING (account_id) LEFT JOIN tax_tags x USING (transaction_id)
-    WHERE t.date BETWEEN ? AND ? ORDER BY t.date DESC, t.transaction_id, t.split_id`).all(`${year}-01-01`, `${year}-12-31`)
+    WHERE t.date BETWEEN ? AND ? ORDER BY t.date DESC, t.transaction_id, t.split_id`,
+    )
+    .all(`${year}-01-01`, `${year}-12-31`)
     .map((t) => ({ ...t, ...effectiveTaxTag(t) }));
 }
 
@@ -295,8 +408,13 @@ export function taxSummary(db, year, today) {
   const settings = taxSettings(db, y);
   const txns = taggedTransactions(db, y);
   const item = (t) => ({
-    transaction_id: t.transaction_id, date: t.date, name: t.merchant_name || t.name, description: t.name,
-    account_name: t.account_name, amount: round2(t.amount), source: t.source,
+    transaction_id: t.transaction_id,
+    date: t.date,
+    name: t.merchant_name || t.name,
+    description: t.name,
+    account_name: t.account_name,
+    amount: round2(t.amount),
+    source: t.source,
     ...(t.split_id != null ? { split_id: t.split_id, split_note: t.split_note, split_of: round2(t.total_amount) } : {}),
   });
   const tags = TAX_TAGS.map((tag) => {
@@ -306,7 +424,8 @@ export function taxSummary(db, year, today) {
   const byTag = Object.fromEntries(tags.map((t) => [t.id, t]));
 
   // HSA money moved into an HSA account you've linked counts too.
-  const hsaDeposits = txns.filter((t) => t.account_subtype === 'hsa' && t.amount < 0 && t.tax_tag !== 'none')
+  const hsaDeposits = txns
+    .filter((t) => t.account_subtype === 'hsa' && t.amount < 0 && t.tax_tag !== 'none')
     .map((t) => ({ ...item(t), amount: round2(-t.amount), source: 'auto' }));
   // With an HSA linked, its deposits are the record; the app's own guesses
   // from your checking account would count the same money twice.
@@ -332,8 +451,12 @@ export function taxSummary(db, year, today) {
   const standard = std.values[status];
 
   const invest = investmentIncome(db, y);
-  const bankInterestItems = txns.filter((t) => t.amount < 0 && t.plaid_category_detailed === 'INCOME_INTEREST_EARNED'
-    && !isTaxAdvantaged(t.account_subtype)).map((t) => ({ ...item(t), amount: round2(-t.amount) }));
+  const bankInterestItems = txns
+    .filter(
+      (t) =>
+        t.amount < 0 && t.plaid_category_detailed === 'INCOME_INTEREST_EARNED' && !isTaxAdvantaged(t.account_subtype),
+    )
+    .map((t) => ({ ...item(t), amount: round2(-t.amount) }));
 
   return {
     year: y,
@@ -341,11 +464,17 @@ export function taxSummary(db, year, today) {
     filing_status: status,
     deductions: {
       mortgage_interest: {
-        total: mortgageTotal, entered: settings.mortgage_interest, estimate: estimatedInterest, mortgages,
+        total: mortgageTotal,
+        entered: settings.mortgage_interest,
+        estimate: estimatedInterest,
+        mortgages,
       },
       property_tax: {
-        total: propertyTotal, entered: settings.property_tax, from_transactions: byTag.property_tax.total,
-        escrow_paid: escrowPaid, items: byTag.property_tax.items,
+        total: propertyTotal,
+        entered: settings.property_tax,
+        from_transactions: byTag.property_tax.total,
+        escrow_paid: escrowPaid,
+        items: byTag.property_tax.items,
       },
       state_local_tax: byTag.state_local_tax,
       charity: byTag.charity,
@@ -384,7 +513,13 @@ const csvCell = (v) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-const SOURCE_LABEL = { auto: 'Found by the app', you: 'Tagged by you', lender: 'From your lender', estimate: 'Estimate', entered: 'Entered by you' };
+const SOURCE_LABEL = {
+  auto: 'Found by the app',
+  you: 'Tagged by you',
+  lender: 'From your lender',
+  estimate: 'Estimate',
+  entered: 'Entered by you',
+};
 
 export function taxCsv(summary) {
   const rows = [['Section', 'Date', 'Description', 'Account', 'Amount', 'Source', 'Notes']];
@@ -392,22 +527,54 @@ export function taxCsv(summary) {
   const d = summary.deductions;
 
   if (d.mortgage_interest.entered != null) {
-    add('Mortgage interest', '', 'Mortgage interest (from your 1098)', '', d.mortgage_interest.entered, SOURCE_LABEL.entered, '');
+    add(
+      'Mortgage interest',
+      '',
+      'Mortgage interest (from your 1098)',
+      '',
+      d.mortgage_interest.entered,
+      SOURCE_LABEL.entered,
+      '',
+    );
   } else {
     for (const m of d.mortgage_interest.mortgages) {
-      add('Mortgage interest', '', `Interest paid on ${m.name}`, m.name, m.amount ?? '', SOURCE_LABEL[m.source],
-        m.needs_rate ? 'Add the interest rate to estimate this' : `${m.payments} payments this year`);
+      add(
+        'Mortgage interest',
+        '',
+        `Interest paid on ${m.name}`,
+        m.name,
+        m.amount ?? '',
+        SOURCE_LABEL[m.source],
+        m.needs_rate ? 'Add the interest rate to estimate this' : `${m.payments} payments this year`,
+      );
     }
   }
-  if (d.property_tax.entered != null) add('Property tax', '', 'Property tax (entered by you)', '', d.property_tax.entered, SOURCE_LABEL.entered, '');
+  if (d.property_tax.entered != null)
+    add('Property tax', '', 'Property tax (entered by you)', '', d.property_tax.entered, SOURCE_LABEL.entered, '');
   if (d.property_tax.escrow_paid != null) {
-    add('Property tax', '', 'Paid into escrow (property tax + insurance)', '', d.property_tax.escrow_paid, SOURCE_LABEL.estimate,
-      'Your 1098 shows the property tax part');
+    add(
+      'Property tax',
+      '',
+      'Paid into escrow (property tax + insurance)',
+      '',
+      d.property_tax.escrow_paid,
+      SOURCE_LABEL.estimate,
+      'Your 1098 shows the property tax part',
+    );
   }
   const section = (label, items, notes = '') => {
     for (const t of items) {
-      const split = t.split_id != null ? `Part of a $${t.split_of.toFixed(2)} split${t.split_note ? `: ${t.split_note}` : ''}` : '';
-      add(label, t.date, t.name, t.account_name, t.amount, SOURCE_LABEL[t.source] ?? '', [notes, split].filter(Boolean).join('; '));
+      const split =
+        t.split_id != null ? `Part of a $${t.split_of.toFixed(2)} split${t.split_note ? `: ${t.split_note}` : ''}` : '';
+      add(
+        label,
+        t.date,
+        t.name,
+        t.account_name,
+        t.amount,
+        SOURCE_LABEL[t.source] ?? '',
+        [notes, split].filter(Boolean).join('; '),
+      );
     }
   };
   if (d.property_tax.entered == null) section('Property tax', d.property_tax.items);
@@ -419,19 +586,58 @@ export function taxCsv(summary) {
 
   const inc = summary.income;
   for (const t of inc.dividends.items) {
-    add('Dividends', t.date, t.ticker ? `${t.ticker} dividend` : t.name, t.account_name, t.amount, 'From your brokerage',
-      t.qualified === true ? 'Qualified' : t.qualified === false ? 'Not qualified' : '');
+    add(
+      'Dividends',
+      t.date,
+      t.ticker ? `${t.ticker} dividend` : t.name,
+      t.account_name,
+      t.amount,
+      'From your brokerage',
+      t.qualified === true ? 'Qualified' : t.qualified === false ? 'Not qualified' : '',
+    );
   }
-  for (const t of inc.gain_distributions.items) add('Capital gain distributions', t.date, t.ticker ?? t.name, t.account_name, t.amount, 'From your brokerage', t.term === 'long' ? 'Long term' : 'Short term');
-  for (const t of inc.interest.items) add('Interest', t.date, t.name, t.account_name, t.amount, 'From your brokerage', '');
-  for (const t of inc.bank_interest.items) add('Interest', t.date, t.name, t.account_name, t.amount, 'From your bank', '');
-  const TERM = { long: 'Long term', short: 'Short term', mixed: 'Long and short term', unknown: 'Cost unknown', unknown_term: 'Some cost from average' };
+  for (const t of inc.gain_distributions.items)
+    add(
+      'Capital gain distributions',
+      t.date,
+      t.ticker ?? t.name,
+      t.account_name,
+      t.amount,
+      'From your brokerage',
+      t.term === 'long' ? 'Long term' : 'Short term',
+    );
+  for (const t of inc.interest.items)
+    add('Interest', t.date, t.name, t.account_name, t.amount, 'From your brokerage', '');
+  for (const t of inc.bank_interest.items)
+    add('Interest', t.date, t.name, t.account_name, t.amount, 'From your bank', '');
+  const TERM = {
+    long: 'Long term',
+    short: 'Short term',
+    mixed: 'Long and short term',
+    unknown: 'Cost unknown',
+    unknown_term: 'Some cost from average',
+  };
   for (const s of inc.sales.items) {
-    add('Investments sold', s.date, `Sold ${Number(s.quantity.toFixed(6))} ${s.ticker ?? s.name}`, s.account_name, s.gain ?? '', SOURCE_LABEL.estimate,
-      `Proceeds ${s.proceeds}; cost ${s.cost_basis ?? 'unknown'}; ${TERM[s.term]}`);
+    add(
+      'Investments sold',
+      s.date,
+      `Sold ${Number(s.quantity.toFixed(6))} ${s.ticker ?? s.name}`,
+      s.account_name,
+      s.gain ?? '',
+      SOURCE_LABEL.estimate,
+      `Proceeds ${s.proceeds}; cost ${s.cost_basis ?? 'unknown'}; ${TERM[s.term]}`,
+    );
   }
 
   rows.push([]);
-  rows.push(['Note', '', 'A tracker, not tax advice. Use your 1098, 1099 and W-2 forms for the real numbers.', '', '', '', '']);
+  rows.push([
+    'Note',
+    '',
+    'A tracker, not tax advice. Use your 1098, 1099 and W-2 forms for the real numbers.',
+    '',
+    '',
+    '',
+    '',
+  ]);
   return `${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }

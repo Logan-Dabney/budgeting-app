@@ -10,7 +10,9 @@ const config = { appPasscode: 'correct-horse-battery', encryptionKey: randomByte
 async function start(guardOptions = {}) {
   const db = openDatabase(':memory:');
   const app = createApp({ db, plaid: {}, config, guardOptions });
-  const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (method, path, { body, pass = config.appPasscode } = {}) => {
     const res = await fetch(base + path, {
@@ -26,25 +28,41 @@ async function start(guardOptions = {}) {
 test('wrong passcodes lock the API, even for the right passcode, then it unlocks', async () => {
   let clock = 1_000_000;
   const logs = [];
-  const guard = createPasscodeGuard('right', { freeTries: 3, baseLockMs: 1000, now: () => clock, log: (m) => logs.push(m) });
+  const guard = createPasscodeGuard('right', {
+    freeTries: 3,
+    baseLockMs: 1000,
+    now: () => clock,
+    log: (m) => logs.push(m),
+  });
   const run = (pass) => {
     let status = 200;
     const req = { get: () => (pass ? `Bearer ${pass}` : '') };
-    const res = { set() { return this; }, status(s) { status = s; return this; }, json() { return this; } };
+    const res = {
+      set() {
+        return this;
+      },
+      status(s) {
+        status = s;
+        return this;
+      },
+      json() {
+        return this;
+      },
+    };
     guard(req, res, () => {});
     return status;
   };
   assert.equal(run('right'), 200);
   assert.equal(run('a'), 401);
   assert.equal(run('b'), 401);
-  assert.equal(run('c'), 401);           // third miss starts a 1s lock
-  assert.equal(run('right'), 429);       // locked: even the right passcode waits
+  assert.equal(run('c'), 401); // third miss starts a 1s lock
+  assert.equal(run('right'), 429); // locked: even the right passcode waits
   clock += 1001;
-  assert.equal(run('d'), 401);           // fourth miss: 2s lock
+  assert.equal(run('d'), 401); // fourth miss: 2s lock
   clock += 1500;
   assert.equal(run('right'), 429);
   clock += 600;
-  assert.equal(run('right'), 200);       // success resets the count
+  assert.equal(run('right'), 200); // success resets the count
   assert.equal(run('e'), 401);
   assert.equal(logs.length, 2);
   assert.ok(logs.every((m) => !m.includes('right')));
@@ -76,7 +94,9 @@ test('push subscriptions must point at a real push service', async (t) => {
   const { db, server, call } = await start();
   t.after(() => server.close());
   const keys = { p256dh: 'BKey', auth: 'auth' };
-  const bad = await call('POST', '/api/push/subscribe', { body: { subscription: { endpoint: 'http://192.168.1.10/admin', keys } } });
+  const bad = await call('POST', '/api/push/subscribe', {
+    body: { subscription: { endpoint: 'http://192.168.1.10/admin', keys } },
+  });
   assert.equal(bad.status, 400);
   const ok = await call('POST', '/api/push/subscribe', {
     body: { subscription: { endpoint: 'https://web.push.apple.com/QabcDEF', keys, extra: 'x'.repeat(10) } },

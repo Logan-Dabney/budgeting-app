@@ -4,9 +4,13 @@ export function pushSupport() {
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
-    return { supported: false, reason: ios && !standalone
-      ? 'On iPhone, add Budget to your Home Screen first (Share, then Add to Home Screen), then open it from there.'
-      : "This browser doesn't support notifications." };
+    return {
+      supported: false,
+      reason:
+        ios && !standalone
+          ? 'On iPhone, add Budget to your Home Screen first (Share, then Add to Home Screen), then open it from there.'
+          : "This browser doesn't support notifications.",
+    };
   }
   return { supported: true, permission: Notification.permission };
 }
@@ -25,11 +29,16 @@ export async function currentSubscription() {
 
 export async function enablePush() {
   const permission = await Notification.requestPermission();
-  if (permission !== 'granted') throw new Error('Notifications were not allowed. You can turn them on in Settings → Notifications → Budget.');
+  if (permission !== 'granted')
+    throw new Error('Notifications were not allowed. You can turn them on in Settings → Notifications → Budget.');
   const reg = await navigator.serviceWorker.ready;
   const { publicKey } = await api('/push/key');
-  const sub = (await reg.pushManager.getSubscription())
-    || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
+  const sub =
+    (await reg.pushManager.getSubscription()) ||
+    (await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(publicKey),
+    }));
   await api('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } });
   return sub;
 }

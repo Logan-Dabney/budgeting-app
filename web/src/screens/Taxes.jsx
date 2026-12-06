@@ -7,7 +7,10 @@ import { TAX_TAG_OPTIONS } from '../constants.js';
 // year. It's a tracker, not tax advice, and the screen says so.
 
 const STATUS_LABEL = {
-  single: 'Single', married_joint: 'Married, filing jointly', married_separate: 'Married, filing separately', head: 'Head of household',
+  single: 'Single',
+  married_joint: 'Married, filing jointly',
+  married_separate: 'Married, filing separately',
+  head: 'Head of household',
 };
 const shortDate = (d) => {
   const [y, m, day] = d.split('-').map(Number);
@@ -25,7 +28,9 @@ export default function Taxes() {
       <div className="row-head tax-years">
         <div className="segmented" role="group" aria-label="Tax year">
           {[thisYear - 1, thisYear].map((y) => (
-            <button key={y} className={year === y ? 'on' : ''} aria-pressed={year === y} onClick={() => setYear(y)}>{y}</button>
+            <button key={y} className={year === y ? 'on' : ''} aria-pressed={year === y} onClick={() => setYear(y)}>
+              {y}
+            </button>
           ))}
         </div>
         {data && <ExportButton year={year} />}
@@ -39,7 +44,8 @@ export default function Taxes() {
           <IncomeCard data={data} onOpen={setOpen} />
           <PaidCard data={data} onOpen={setOpen} />
           <p className="muted small center">
-            A tracker to get you ready, not tax advice. Your 1098, 1099s and W-2 have the real numbers, and a tax pro can say what you can deduct.
+            A tracker to get you ready, not tax advice. Your 1098, 1099s and W-2 have the real numbers, and a tax pro
+            can say what you can deduct.
           </p>
           {open && <DetailSheet which={open} data={data} onClose={() => setOpen(null)} onChanged={reload} />}
         </>
@@ -52,10 +58,14 @@ function TaxHero({ data }) {
   const c = data.comparison;
   return (
     <section className="hero tax-hero">
-      <span className="label">Deductions found {data.is_current_year ? 'so far ' : ''}in {data.year}</span>
+      <span className="label">
+        Deductions found {data.is_current_year ? 'so far ' : ''}in {data.year}
+      </span>
       <strong>{fmt0(c.itemized)}</strong>
       <div className="hero-pills">
-        <span className="hero-pill">Standard<b>{fmt0(c.standard)}</b></span>
+        <span className="hero-pill">
+          Standard<b>{fmt0(c.standard)}</b>
+        </span>
         <span className="hero-pill">{c.likely === 'itemize' ? 'Itemizing looks bigger' : 'Standard looks bigger'}</span>
       </div>
     </section>
@@ -67,26 +77,44 @@ function CompareCard({ data, onSaved }) {
   const max = Math.max(c.itemized, c.standard);
   const [error, setError] = useState(null);
   const setStatus = async (filing_status) => {
-    try { await api(`/taxes/${data.year}`, { method: 'PUT', body: { filing_status } }); onSaved(); } catch (e) { setError(e); }
+    try {
+      await api(`/taxes/${data.year}`, { method: 'PUT', body: { filing_status } });
+      onSaved();
+    } catch (e) {
+      setError(e);
+    }
   };
   return (
     <section className="card">
       <div className="row-head">
         <h2>Standard or itemize?</h2>
       </div>
-      <select className="tax-status" value={data.filing_status} onChange={(e) => setStatus(e.target.value)} aria-label="Filing status">
-        {Object.entries(STATUS_LABEL).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      <select
+        className="tax-status"
+        value={data.filing_status}
+        onChange={(e) => setStatus(e.target.value)}
+        aria-label="Filing status"
+      >
+        {Object.entries(STATUS_LABEL).map(([id, label]) => (
+          <option key={id} value={id}>
+            {label}
+          </option>
+        ))}
       </select>
       <ErrorNote error={error} />
       <div className="compare">
         <div className="compare-row">
-          <span>Adding it up</span><strong>{fmt0(c.itemized)}</strong>
+          <span>Adding it up</span>
+          <strong>{fmt0(c.itemized)}</strong>
         </div>
         <Bar value={c.itemized} max={max} />
         <div className="compare-row">
-          <span>Standard deduction</span><strong>{fmt0(c.standard)}</strong>
+          <span>Standard deduction</span>
+          <strong>{fmt0(c.standard)}</strong>
         </div>
-        <div className="bar" aria-hidden="true"><div className="bar-fill std" style={{ width: `${max ? (c.standard / max) * 100 : 0}%` }} /></div>
+        <div className="bar" aria-hidden="true">
+          <div className="bar-fill std" style={{ width: `${max ? (c.standard / max) * 100 : 0}%` }} />
+        </div>
       </div>
       <p className="lead small-lead">
         {c.likely === 'itemize'
@@ -95,10 +123,12 @@ function CompareCard({ data, onSaved }) {
       </p>
       <p className="muted small">
         Adding it up = mortgage interest + state and local taxes (up to {fmt0(c.salt_cap)}) + donations.
-        {c.salt_capped && ` You paid ${fmt0(c.salt_paid)} in state and local taxes, over the cap.`}
-        {' '}Medical costs only count past 7.5% of your income, so they're left out here.
-        {c.charity_without_itemizing && ` With the standard deduction, up to ${fmt0(c.charity_without_itemizing)} of cash donations can still count starting in 2026.`}
-        {c.standard_year !== data.year && ` Standard deduction shown is ${c.standard_year}'s; ${data.year}'s isn't known yet.`}
+        {c.salt_capped && ` You paid ${fmt0(c.salt_paid)} in state and local taxes, over the cap.`} Medical costs only
+        count past 7.5% of your income, so they're left out here.
+        {c.charity_without_itemizing &&
+          ` With the standard deduction, up to ${fmt0(c.charity_without_itemizing)} of cash donations can still count starting in 2026.`}
+        {c.standard_year !== data.year &&
+          ` Standard deduction shown is ${c.standard_year}'s; ${data.year}'s isn't known yet.`}
       </p>
     </section>
   );
@@ -108,7 +138,9 @@ function Row({ emoji, label, sub, amount, onClick, muted }) {
   return (
     <li>
       <button className="txn as-button" onClick={onClick}>
-        <span className="cat-icon sm" aria-hidden="true">{emoji}</span>
+        <span className="cat-icon sm" aria-hidden="true">
+          {emoji}
+        </span>
         <div className="txn-main">
           <span className="txn-name">{label}</span>
           {sub && <span className="txn-meta muted">{sub}</span>}
@@ -124,27 +156,62 @@ const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function DeductionsCard({ data, onOpen }) {
   const d = data.deductions;
   const mi = d.mortgage_interest;
-  const miSub = mi.entered != null ? 'From your 1098'
-    : mi.mortgages.length === 0 ? 'No mortgage added'
-      : mi.mortgages.some((m) => m.needs_rate) ? 'Add your rate to estimate'
-        : mi.mortgages.every((m) => m.source === 'lender') ? 'From your lender' : 'Estimated from your payments';
+  const miSub =
+    mi.entered != null
+      ? 'From your 1098'
+      : mi.mortgages.length === 0
+        ? 'No mortgage added'
+        : mi.mortgages.some((m) => m.needs_rate)
+          ? 'Add your rate to estimate'
+          : mi.mortgages.every((m) => m.source === 'lender')
+            ? 'From your lender'
+            : 'Estimated from your payments';
   const pt = d.property_tax;
-  const ptSub = pt.entered != null ? 'Entered by you'
-    : pt.items.length ? count(pt.items.length, 'payment')
-      : pt.escrow_paid != null ? `Paid through escrow · tap to add` : 'Tap to add';
+  const ptSub =
+    pt.entered != null
+      ? 'Entered by you'
+      : pt.items.length
+        ? count(pt.items.length, 'payment')
+        : pt.escrow_paid != null
+          ? `Paid through escrow · tap to add`
+          : 'Tap to add';
   return (
     <section className="card">
       <h2>Possible deductions</h2>
       <ul className="list tight">
-        <Row emoji="🏠" label="Mortgage interest" sub={miSub} amount={mi.total == null ? '—' : fmt(mi.total)} onClick={() => onOpen('mortgage_interest')} />
-        <Row emoji="🏡" label="Property tax" sub={ptSub} amount={fmt(pt.total)} muted={!pt.total} onClick={() => onOpen('property_tax')} />
+        <Row
+          emoji="🏠"
+          label="Mortgage interest"
+          sub={miSub}
+          amount={mi.total == null ? '—' : fmt(mi.total)}
+          onClick={() => onOpen('mortgage_interest')}
+        />
+        <Row
+          emoji="🏡"
+          label="Property tax"
+          sub={ptSub}
+          amount={fmt(pt.total)}
+          muted={!pt.total}
+          onClick={() => onOpen('property_tax')}
+        />
         {['state_local_tax', 'charity', 'medical', 'hsa'].map((id) => {
           const t = d[id];
-          return <Row key={id} emoji={t.emoji} label={t.label} sub={t.count ? count(t.count, 'item') : 'None found yet'}
-            amount={fmt(t.total)} muted={!t.total} onClick={() => onOpen(id)} />;
+          return (
+            <Row
+              key={id}
+              emoji={t.emoji}
+              label={t.label}
+              sub={t.count ? count(t.count, 'item') : 'None found yet'}
+              amount={fmt(t.total)}
+              muted={!t.total}
+              onClick={() => onOpen(id)}
+            />
+          );
         })}
       </ul>
-      <p className="muted small">Tap one to see what's in it. To add something the app missed, open it in Activity and give it a tax tag.</p>
+      <p className="muted small">
+        Tap one to see what's in it. To add something the app missed, open it in Activity and give it a tax tag.
+      </p>
     </section>
   );
 }
@@ -153,27 +220,59 @@ function IncomeCard({ data, onOpen }) {
   const inc = data.income;
   const interest = inc.interest.total + inc.bank_interest.total;
   const s = inc.sales;
-  const any = inc.dividends.items.length || inc.interest.items.length || inc.bank_interest.items.length
-    || s.items.length || inc.gain_distributions.items.length;
+  const any =
+    inc.dividends.items.length ||
+    inc.interest.items.length ||
+    inc.bank_interest.items.length ||
+    s.items.length ||
+    inc.gain_distributions.items.length;
   return (
     <section className="card">
       <h2>Investment income</h2>
       <p className="muted small">What your 1099s will likely cover, from taxable accounts.</p>
       {any ? (
         <ul className="list tight">
-          <Row emoji="🌱" label="Dividends" sub={inc.dividends.qualified ? `${fmt0(inc.dividends.qualified)} marked qualified` : count(inc.dividends.items.length, 'payment')}
-            amount={fmt(inc.dividends.total)} muted={!inc.dividends.total} onClick={() => onOpen('dividends')} />
-          <Row emoji="🏦" label="Interest" sub="Bank and brokerage" amount={fmt(interest)} muted={!interest} onClick={() => onOpen('interest')} />
+          <Row
+            emoji="🌱"
+            label="Dividends"
+            sub={
+              inc.dividends.qualified
+                ? `${fmt0(inc.dividends.qualified)} marked qualified`
+                : count(inc.dividends.items.length, 'payment')
+            }
+            amount={fmt(inc.dividends.total)}
+            muted={!inc.dividends.total}
+            onClick={() => onOpen('dividends')}
+          />
+          <Row
+            emoji="🏦"
+            label="Interest"
+            sub="Bank and brokerage"
+            amount={fmt(interest)}
+            muted={!interest}
+            onClick={() => onOpen('interest')}
+          />
           {inc.gain_distributions.items.length > 0 && (
-            <Row emoji="📦" label="Fund gain payouts" sub={count(inc.gain_distributions.items.length, 'payout')}
-              amount={fmt(inc.gain_distributions.total)} onClick={() => onOpen('distributions')} />
+            <Row
+              emoji="📦"
+              label="Fund gain payouts"
+              sub={count(inc.gain_distributions.items.length, 'payout')}
+              amount={fmt(inc.gain_distributions.total)}
+              onClick={() => onOpen('distributions')}
+            />
           )}
-          <Row emoji="📈" label="Investments sold"
+          <Row
+            emoji="📈"
+            label="Investments sold"
             sub={s.items.length ? `${count(s.items.length, 'sale')} · gain estimated` : 'Nothing sold'}
             amount={s.items.length ? `${s.gain >= 0 ? '+' : '−'}${fmt(Math.abs(s.gain))}` : fmt(0)}
-            muted={!s.items.length} onClick={() => onOpen('sales')} />
+            muted={!s.items.length}
+            onClick={() => onOpen('sales')}
+          />
         </ul>
-      ) : <p className="muted">No dividends, interest or sales in {data.year} yet.</p>}
+      ) : (
+        <p className="muted">No dividends, interest or sales in {data.year} yet.</p>
+      )}
       {inc.tax_advantaged_accounts.length > 0 && (
         <p className="muted small">Left out (taxed differently): {inc.tax_advantaged_accounts.join(', ')}.</p>
       )}
@@ -188,9 +287,17 @@ function PaidCard({ data, onOpen }) {
     <section className="card">
       <h2>Taxes you've paid</h2>
       <ul className="list tight">
-        <Row emoji={t.emoji} label="Federal tax payments" sub={`${count(t.count, 'payment')} · not a deduction`} amount={fmt(t.total)} onClick={() => onOpen('federal_tax')} />
+        <Row
+          emoji={t.emoji}
+          label="Federal tax payments"
+          sub={`${count(t.count, 'payment')} · not a deduction`}
+          amount={fmt(t.total)}
+          onClick={() => onOpen('federal_tax')}
+        />
       </ul>
-      <p className="muted small">Estimated payments count toward what you owe. Withholding from your paycheck is on your W-2.</p>
+      <p className="muted small">
+        Estimated payments count toward what you owe. Withholding from your paycheck is on your W-2.
+      </p>
     </section>
   );
 }
@@ -201,17 +308,24 @@ function DetailSheet({ which, data, onClose, onChanged }) {
   const d = data.deductions;
   if (which === 'mortgage_interest') return <MortgageSheet data={data} onClose={onClose} onChanged={onChanged} />;
   if (which === 'property_tax') return <PropertyTaxSheet data={data} onClose={onClose} onChanged={onChanged} />;
-  if (['dividends', 'interest', 'distributions', 'sales'].includes(which)) return <IncomeSheet which={which} data={data} onClose={onClose} />;
+  if (['dividends', 'interest', 'distributions', 'sales'].includes(which))
+    return <IncomeSheet which={which} data={data} onClose={onClose} />;
   const bucket = which === 'federal_tax' ? data.paid.federal_tax : d[which];
   const notes = {
-    medical: "Only the part over 7.5% of your income can be deducted, and only if you itemize. Pharmacy runs aren't added on their own, since most aren't medical.",
+    medical:
+      "Only the part over 7.5% of your income can be deducted, and only if you itemize. Pharmacy runs aren't added on their own, since most aren't medical.",
     hsa: "Money your employer takes from your paycheck for an HSA is already on your W-2, so it won't show here.",
     charity: 'Keep the receipt for any single gift of $250 or more.',
     state_local_tax: 'State income tax from your paycheck is on your W-2.',
   };
   return (
     <Sheet title={bucket.label} onClose={onClose}>
-      <dl className="facts"><div><dt>{data.year} total</dt><dd>{fmt(bucket.total)}</dd></div></dl>
+      <dl className="facts">
+        <div>
+          <dt>{data.year} total</dt>
+          <dd>{fmt(bucket.total)}</dd>
+        </div>
+      </dl>
       {notes[which] && <p className="muted small">{notes[which]}</p>}
       <TaggedList items={bucket.items} tag={which} onChanged={onChanged} />
     </Sheet>
@@ -224,12 +338,15 @@ function TaggedList({ items, tag, onChanged }) {
   const retag = async (t, value) => {
     try {
       // A part of a split transaction has its own tag.
-      const path = t.split_id != null
-        ? `/transactions/${encodeURIComponent(t.transaction_id)}/splits/${t.split_id}/tax`
-        : `/transactions/${encodeURIComponent(t.transaction_id)}/tax`;
+      const path =
+        t.split_id != null
+          ? `/transactions/${encodeURIComponent(t.transaction_id)}/splits/${t.split_id}/tax`
+          : `/transactions/${encodeURIComponent(t.transaction_id)}/tax`;
       await api(path, { method: 'PUT', body: { tag: value === 'auto' ? null : value } });
       onChanged();
-    } catch (e) { setError(e); }
+    } catch (e) {
+      setError(e);
+    }
   };
   return (
     <>
@@ -240,16 +357,28 @@ function TaggedList({ items, tag, onChanged }) {
             <div>
               <span>{t.name}</span>
               <span className="muted small">
-                {shortDate(t.date)} · {t.account_name}{t.source === 'you' ? ' · tagged by you' : ''}
+                {shortDate(t.date)} · {t.account_name}
+                {t.source === 'you' ? ' · tagged by you' : ''}
                 {t.split_id != null && ` · part of ${fmt(t.split_of)}${t.split_note ? ` (${t.split_note})` : ''}`}
               </span>
             </div>
             <div className="tax-item-end">
               <strong>{fmt(t.amount)}</strong>
-              <select className="tag-select" value={tag} onChange={(e) => retag(t, e.target.value)} aria-label={`Tax tag for ${t.name}`}>
-                {TAX_TAG_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              <select
+                className="tag-select"
+                value={tag}
+                onChange={(e) => retag(t, e.target.value)}
+                aria-label={`Tax tag for ${t.name}`}
+              >
+                {TAX_TAG_OPTIONS.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
                 <option value="none">Not tax-related</option>
-                {t.source === 'you' && <option value="auto">{t.split_id != null ? 'Same as the charge' : 'Let the app decide'}</option>}
+                {t.source === 'you' && (
+                  <option value="auto">{t.split_id != null ? 'Same as the charge' : 'Let the app decide'}</option>
+                )}
               </select>
             </div>
           </li>
@@ -263,20 +392,47 @@ function EnteredAmount({ year, field, value, label, hint, onChanged }) {
   const [text, setText] = useState(value != null ? String(value) : '');
   const [error, setError] = useState(null);
   const save = async (v) => {
-    try { await api(`/taxes/${year}`, { method: 'PUT', body: { [field]: v } }); onChanged(); } catch (e) { setError(e); }
+    try {
+      await api(`/taxes/${year}`, { method: 'PUT', body: { [field]: v } });
+      onChanged();
+    } catch (e) {
+      setError(e);
+    }
   };
   return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); save(text === '' ? null : Number(text)); }}>
+    <form
+      className="form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save(text === '' ? null : Number(text));
+      }}
+    >
       <label htmlFor={`tax-${field}`}>{label}</label>
       <div className="money-input">
         <span aria-hidden="true">$</span>
-        <input id={`tax-${field}`} inputMode="decimal" value={text} placeholder="0.00"
-          onChange={(e) => setText(e.target.value.replace(/[^0-9.]/g, ''))} />
+        <input
+          id={`tax-${field}`}
+          inputMode="decimal"
+          value={text}
+          placeholder="0.00"
+          onChange={(e) => setText(e.target.value.replace(/[^0-9.]/g, ''))}
+        />
       </div>
       {hint && <p className="muted small">{hint}</p>}
       <ErrorNote error={error} />
       <button className="primary">Save</button>
-      {value != null && <button type="button" className="secondary" onClick={() => { setText(''); save(null); }}>Use the app's number</button>}
+      {value != null && (
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            setText('');
+            save(null);
+          }}
+        >
+          Use the app's number
+        </button>
+      )}
     </form>
   );
 }
@@ -288,17 +444,36 @@ function MortgageSheet({ data, onClose, onChanged }) {
       <dl className="facts">
         {mi.mortgages.map((m) => (
           <div key={m.account_id}>
-            <dt>{m.name} <span className="muted small">({m.source === 'lender' ? 'from lender' : `estimate, ${count(m.payments, 'payment')}`})</span></dt>
+            <dt>
+              {m.name}{' '}
+              <span className="muted small">
+                ({m.source === 'lender' ? 'from lender' : `estimate, ${count(m.payments, 'payment')}`})
+              </span>
+            </dt>
             <dd>{m.amount == null ? (m.needs_rate ? 'Needs rate' : '—') : fmt(m.amount)}</dd>
           </div>
         ))}
-        {mi.entered != null && <div><dt>From your 1098</dt><dd>{fmt(mi.entered)}</dd></div>}
+        {mi.entered != null && (
+          <div>
+            <dt>From your 1098</dt>
+            <dd>{fmt(mi.entered)}</dd>
+          </div>
+        )}
       </dl>
       {mi.mortgages.length === 0 && <p className="muted">Add your mortgage in Accounts to estimate this.</p>}
       {mi.mortgages.some((m) => m.source === 'estimate') && (
-        <p className="muted small">Worked out from each mortgage payment and your rate. Your lender's 1098 (box 1) is the real number; enter it here when it arrives in January.</p>
+        <p className="muted small">
+          Worked out from each mortgage payment and your rate. Your lender's 1098 (box 1) is the real number; enter it
+          here when it arrives in January.
+        </p>
       )}
-      <EnteredAmount year={data.year} field="mortgage_interest" value={mi.entered} label="Interest from your 1098" onChanged={onChanged} />
+      <EnteredAmount
+        year={data.year}
+        field="mortgage_interest"
+        value={mi.entered}
+        label="Interest from your 1098"
+        onChanged={onChanged}
+      />
     </Sheet>
   );
 }
@@ -308,29 +483,63 @@ function PropertyTaxSheet({ data, onClose, onChanged }) {
   return (
     <Sheet title="Property tax" onClose={onClose}>
       <dl className="facts">
-        <div><dt>Counted for {data.year}</dt><dd>{fmt(pt.total)}</dd></div>
-        {pt.escrow_paid != null && <div><dt>Paid into escrow</dt><dd>{fmt(pt.escrow_paid)}</dd></div>}
+        <div>
+          <dt>Counted for {data.year}</dt>
+          <dd>{fmt(pt.total)}</dd>
+        </div>
+        {pt.escrow_paid != null && (
+          <div>
+            <dt>Paid into escrow</dt>
+            <dd>{fmt(pt.escrow_paid)}</dd>
+          </div>
+        )}
       </dl>
       {pt.escrow_paid != null && (
         <p className="muted small">
-          Escrow covers property tax and homeowners insurance together, so the app can't split it. Your 1098 (box 10) or the county's tax bill shows the property tax part.
+          Escrow covers property tax and homeowners insurance together, so the app can't split it. Your 1098 (box 10) or
+          the county's tax bill shows the property tax part.
         </p>
       )}
-      <EnteredAmount year={data.year} field="property_tax" value={pt.entered} label={`Property tax for ${data.year}`}
-        hint={pt.items.length ? 'Entering a number replaces the payments below.' : null} onChanged={onChanged} />
-      {pt.items.length > 0 && <><h3 className="sub">Payments found</h3><TaggedList items={pt.items} tag="property_tax" onChanged={onChanged} /></>}
+      <EnteredAmount
+        year={data.year}
+        field="property_tax"
+        value={pt.entered}
+        label={`Property tax for ${data.year}`}
+        hint={pt.items.length ? 'Entering a number replaces the payments below.' : null}
+        onChanged={onChanged}
+      />
+      {pt.items.length > 0 && (
+        <>
+          <h3 className="sub">Payments found</h3>
+          <TaggedList items={pt.items} tag="property_tax" onChanged={onChanged} />
+        </>
+      )}
     </Sheet>
   );
 }
 
-const TERM = { long: 'long term', short: 'short term', mixed: 'long + short term', unknown: 'cost unknown', unknown_term: 'some at average cost' };
+const TERM = {
+  long: 'long term',
+  short: 'short term',
+  mixed: 'long + short term',
+  unknown: 'cost unknown',
+  unknown_term: 'some at average cost',
+};
 
 function IncomeSheet({ which, data, onClose }) {
   const inc = data.income;
   const config = {
     dividends: { title: 'Dividends', items: inc.dividends.items, total: inc.dividends.total },
-    interest: { title: 'Interest', items: [...inc.bank_interest.items, ...inc.interest.items].sort((a, b) => b.date.localeCompare(a.date)), total: inc.interest.total + inc.bank_interest.total },
-    distributions: { title: 'Fund gain payouts', items: inc.gain_distributions.items, total: inc.gain_distributions.total },
+    interest: {
+      title: 'Interest',
+      items: [...inc.bank_interest.items, ...inc.interest.items].sort((a, b) => b.date.localeCompare(a.date)),
+      total: inc.interest.total + inc.bank_interest.total,
+    },
+    distributions: {
+      title: 'Fund gain payouts',
+      items: inc.gain_distributions.items,
+      total: inc.gain_distributions.total,
+    },
     sales: { title: 'Investments sold', items: inc.sales.items, total: inc.sales.gain },
   }[which];
   const s = inc.sales;
@@ -339,26 +548,58 @@ function IncomeSheet({ which, data, onClose }) {
       {which === 'sales' ? (
         <>
           <dl className="facts">
-            <div><dt>Sold for</dt><dd>{fmt(s.proceeds)}</dd></div>
-            <div><dt>Long-term gain</dt><dd>{fmt(s.long_term)}</dd></div>
-            <div><dt>Short-term gain</dt><dd>{fmt(s.short_term)}</dd></div>
+            <div>
+              <dt>Sold for</dt>
+              <dd>{fmt(s.proceeds)}</dd>
+            </div>
+            <div>
+              <dt>Long-term gain</dt>
+              <dd>{fmt(s.long_term)}</dd>
+            </div>
+            <div>
+              <dt>Short-term gain</dt>
+              <dd>{fmt(s.short_term)}</dd>
+            </div>
             {Math.abs(s.gain - s.long_term - s.short_term) >= 0.01 && (
-              <div><dt>Holding time unknown</dt><dd>{fmt(s.gain - s.long_term - s.short_term)}</dd></div>
+              <div>
+                <dt>Holding time unknown</dt>
+                <dd>{fmt(s.gain - s.long_term - s.short_term)}</dd>
+              </div>
             )}
-            <div><dt>Total gain</dt><dd className={s.gain >= 0 ? 'pos' : 'neg'}>{fmt(s.gain)}</dd></div>
+            <div>
+              <dt>Total gain</dt>
+              <dd className={s.gain >= 0 ? 'pos' : 'neg'}>{fmt(s.gain)}</dd>
+            </div>
           </dl>
           <p className="muted small">
-            Estimated by matching each sale to the oldest shares first. Held over a year = long term (usually taxed lower). Your brokerage's 1099-B is the real number.
-            {s.unknown_count > 0 && ` ${count(s.unknown_count, 'sale')} had no cost history, so ${s.unknown_count === 1 ? "it's" : "they're"} left out of the gain.`}
+            Estimated by matching each sale to the oldest shares first. Held over a year = long term (usually taxed
+            lower). Your brokerage's 1099-B is the real number.
+            {s.unknown_count > 0 &&
+              ` ${count(s.unknown_count, 'sale')} had no cost history, so ${s.unknown_count === 1 ? "it's" : "they're"} left out of the gain.`}
           </p>
         </>
-      ) : <dl className="facts"><div><dt>{data.year} total</dt><dd>{fmt(config.total)}</dd></div></dl>}
-      {config.items.length === 0 ? <p className="muted">None in {data.year}.</p> : (
+      ) : (
+        <dl className="facts">
+          <div>
+            <dt>{data.year} total</dt>
+            <dd>{fmt(config.total)}</dd>
+          </div>
+        </dl>
+      )}
+      {config.items.length === 0 ? (
+        <p className="muted">None in {data.year}.</p>
+      ) : (
         <ul className="list tight">
           {config.items.map((t) => (
             <li key={t.id ?? t.transaction_id} className="acct">
               <div>
-                <span>{which === 'sales' ? `Sold ${Number(t.quantity.toFixed(4))} ${t.ticker ?? t.name}` : (t.ticker ? `${t.ticker}` : t.name)}</span>
+                <span>
+                  {which === 'sales'
+                    ? `Sold ${Number(t.quantity.toFixed(4))} ${t.ticker ?? t.name}`
+                    : t.ticker
+                      ? `${t.ticker}`
+                      : t.name}
+                </span>
                 <span className="muted small">
                   {shortDate(t.date)} · {t.account_name}
                   {which === 'sales' && ` · ${TERM[t.term]}`}
@@ -366,9 +607,13 @@ function IncomeSheet({ which, data, onClose }) {
                   {which === 'distributions' && ` · ${t.term} term`}
                 </span>
               </div>
-              {which === 'sales'
-                ? <strong className={t.gain == null ? 'muted' : t.gain >= 0 ? 'pos' : 'neg'}>{t.gain == null ? fmt(t.proceeds) : `${t.gain >= 0 ? '+' : '−'}${fmt(Math.abs(t.gain))}`}</strong>
-                : <strong className="pos">{fmt(t.amount)}</strong>}
+              {which === 'sales' ? (
+                <strong className={t.gain == null ? 'muted' : t.gain >= 0 ? 'pos' : 'neg'}>
+                  {t.gain == null ? fmt(t.proceeds) : `${t.gain >= 0 ? '+' : '−'}${fmt(Math.abs(t.gain))}`}
+                </strong>
+              ) : (
+                <strong className="pos">{fmt(t.amount)}</strong>
+              )}
             </li>
           ))}
         </ul>
@@ -383,26 +628,39 @@ function ExportButton({ year }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const download = async () => {
-    setBusy(true); setError(null);
+    setBusy(true);
+    setError(null);
     try {
-      const res = await fetch(`/api/taxes/${year}/export.csv`, { headers: { Authorization: `Bearer ${getPasscode()}` } });
+      const res = await fetch(`/api/taxes/${year}/export.csv`, {
+        headers: { Authorization: `Bearer ${getPasscode()}` },
+      });
       if (!res.ok) throw new Error(`Couldn't make the file (${res.status})`);
       const name = `taxes-${year}.csv`;
       const file = new File([await res.blob()], name, { type: 'text/csv' });
       // On iPhone the share sheet has "Save to Files", Mail and so on.
       if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: `Taxes ${year}` }).catch((e) => { if (e.name !== 'AbortError') throw e; });
+        await navigator.share({ files: [file], title: `Taxes ${year}` }).catch((e) => {
+          if (e.name !== 'AbortError') throw e;
+        });
       } else {
         const url = URL.createObjectURL(file);
         const a = Object.assign(document.createElement('a'), { href: url, download: name });
-        document.body.append(a); a.click(); a.remove();
+        document.body.append(a);
+        a.click();
+        a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
-    } catch (e) { setError(e); } finally { setBusy(false); }
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <>
-      <button className="chip" onClick={download} disabled={busy}>{busy ? 'Making file…' : '⬇︎ Export CSV'}</button>
+      <button className="chip" onClick={download} disabled={busy}>
+        {busy ? 'Making file…' : '⬇︎ Export CSV'}
+      </button>
       {error && <span className="field-error">{error.message}</span>}
     </>
   );

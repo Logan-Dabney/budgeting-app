@@ -4,7 +4,12 @@ const round2 = (n) => Math.round(n * 100) / 100;
 
 export function currentNetWorth(db) {
   const accounts = db.prepare('SELECT type, subtype, balance_current FROM accounts').all();
-  let cash = 0, investments = 0, other = 0, liabilities = 0, home = 0, mortgage = 0;
+  let cash = 0,
+    investments = 0,
+    other = 0,
+    liabilities = 0,
+    home = 0,
+    mortgage = 0;
   for (const a of accounts) {
     const bal = a.balance_current ?? 0;
     if (a.type === 'other' && a.subtype === 'property') home += bal;
@@ -15,21 +20,26 @@ export function currentNetWorth(db) {
     else other += bal;
   }
   return {
-    cash: round2(cash), investments: round2(investments), other_assets: round2(other),
-    liabilities: round2(liabilities), net_worth: round2(cash + investments + other - liabilities),
+    cash: round2(cash),
+    investments: round2(investments),
+    other_assets: round2(other),
+    liabilities: round2(liabilities),
+    net_worth: round2(cash + investments + other - liabilities),
     // Part of other_assets and liabilities above; shown on their own, not stored in snapshots.
-    home_value: round2(home), home_equity: home > 0 ? round2(home - mortgage) : null,
+    home_value: round2(home),
+    home_equity: home > 0 ? round2(home - mortgage) : null,
   };
 }
 
 export function recordNetWorth(db, date) {
   if (db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n === 0) return null;
   const { home_value: _h, home_equity: _e, ...nw } = currentNetWorth(db);
-  db.prepare(`INSERT INTO net_worth_snapshots (date, cash, investments, other_assets, liabilities, net_worth)
+  db.prepare(
+    `INSERT INTO net_worth_snapshots (date, cash, investments, other_assets, liabilities, net_worth)
     VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(date) DO UPDATE SET cash = excluded.cash, investments = excluded.investments,
-      other_assets = excluded.other_assets, liabilities = excluded.liabilities, net_worth = excluded.net_worth`)
-    .run(date, nw.cash, nw.investments, nw.other_assets, nw.liabilities, nw.net_worth);
+      other_assets = excluded.other_assets, liabilities = excluded.liabilities, net_worth = excluded.net_worth`,
+  ).run(date, nw.cash, nw.investments, nw.other_assets, nw.liabilities, nw.net_worth);
   return { date, ...nw };
 }
 

@@ -12,9 +12,10 @@ export default function budgetsRoutes({ db, today, monthParam }) {
     const month = monthParam(req);
     const amount = Number(req.body?.amount);
     if (!(amount >= 0)) return res.status(400).json({ error: 'amount must be 0 or more' });
-    db.prepare(`INSERT INTO month_budgets (month, category_id, amount) VALUES (?, ?, ?)
-      ON CONFLICT(month, category_id) DO UPDATE SET amount = excluded.amount`)
-      .run(month, Number(req.params.categoryId), amount);
+    db.prepare(
+      `INSERT INTO month_budgets (month, category_id, amount) VALUES (?, ?, ?)
+      ON CONFLICT(month, category_id) DO UPDATE SET amount = excluded.amount`,
+    ).run(month, Number(req.params.categoryId), amount);
     res.json(monthSummary(db, month));
   });
 

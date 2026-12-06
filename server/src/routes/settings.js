@@ -9,7 +9,9 @@ export default function settingsRoutes({ db, config, now, timezone }) {
   router.get('/backup', (req, res) => res.json(backupStatus(db, config.backup, { now: now() })));
   router.post('/backup', async (req, res) => {
     const result = backupAndRecord(db, config.backup || {}, { now: now(), timezone });
-    res.status(result.ok ? 200 : 400).json({ ...backupStatus(db, config.backup, { now: now() }), ok: result.ok, error: result.error });
+    res
+      .status(result.ok ? 200 : 400)
+      .json({ ...backupStatus(db, config.backup, { now: now() }), ok: result.ok, error: result.error });
   });
 
   router.get('/settings', (req, res) => res.json(getSettings(db)));

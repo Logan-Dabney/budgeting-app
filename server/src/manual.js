@@ -34,8 +34,10 @@ export function isDebt(account) {
 }
 
 function ensureManualItem(db) {
-  db.prepare(`INSERT OR IGNORE INTO items (item_id, access_token_enc, institution_name, kind)
-    VALUES (?, '', 'Added by you', 'manual')`).run(MANUAL_ITEM_ID);
+  db.prepare(
+    `INSERT OR IGNORE INTO items (item_id, access_token_enc, institution_name, kind)
+    VALUES (?, '', 'Added by you', 'manual')`,
+  ).run(MANUAL_ITEM_ID);
 }
 
 const numOrNull = (v) => (v === '' || v == null ? null : Number(v));
@@ -85,7 +87,8 @@ function validate(body, existing) {
   for (const [key, max] of Object.entries(limits)) {
     if (body[key] === undefined) continue;
     const v = numOrNull(body[key]);
-    if (v !== null && (!Number.isFinite(v) || v < 0 || v > max)) throw new HttpError(400, `${key.replace('_', ' ')} doesn't look right`);
+    if (v !== null && (!Number.isFinite(v) || v < 0 || v > max))
+      throw new HttpError(400, `${key.replace('_', ' ')} doesn't look right`);
     (out.details ??= {})[key] = v;
   }
   if (body.mortgage_account_id !== undefined) out.mortgageAccountId = body.mortgage_account_id || null;
@@ -100,7 +103,9 @@ const SELECT_MANUAL = `SELECT a.*, m.escrow_monthly, m.payment_match, m.anchor_d
   FROM accounts a LEFT JOIN mortgage_details m USING (account_id) LEFT JOIN home_values h USING (account_id)`;
 
 export function listManualAccounts(db) {
-  return db.prepare(`${SELECT_MANUAL} WHERE a.${IS_MANUAL} ORDER BY a.name`).all()
+  return db
+    .prepare(`${SELECT_MANUAL} WHERE a.${IS_MANUAL} ORDER BY a.name`)
+    .all()
     .map((a) => ({ ...a, manual_kind: kindOf(a) }));
 }
 
@@ -128,7 +133,11 @@ function afterHomeSave(db, id, kindKey, v) {
     return;
   }
   saveHomeDetails(db, id, {
-    address: v.address, propertyType: v.propertyType, autoUpdate: v.autoUpdate, mortgageAccountId: v.mortgageAccountId, details: v.details,
+    address: v.address,
+    propertyType: v.propertyType,
+    autoUpdate: v.autoUpdate,
+    mortgageAccountId: v.mortgageAccountId,
+    details: v.details,
   });
 }
 
@@ -137,12 +146,22 @@ export function createManualAccount(db, body, today = new Date().toISOString().s
   ensureManualItem(db);
   const kind = MANUAL_KINDS[v.kind];
   const id = `manual-${randomUUID()}`;
-  db.prepare(`INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, balance_available,
+  db.prepare(
+    `INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, balance_available,
       iso_currency_code, interest_rate, min_payment, note)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?)`)
-    .run(id, MANUAL_ITEM_ID, v.name, kind.type, kind.subtype, v.balance,
-      kind.type === 'depository' ? v.balance : null,
-      kind.debt ? v.interest_rate ?? null : null, kind.debt ? v.min_payment ?? null : null, v.note ?? null);
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?)`,
+  ).run(
+    id,
+    MANUAL_ITEM_ID,
+    v.name,
+    kind.type,
+    kind.subtype,
+    v.balance,
+    kind.type === 'depository' ? v.balance : null,
+    kind.debt ? (v.interest_rate ?? null) : null,
+    kind.debt ? (v.min_payment ?? null) : null,
+    v.note ?? null,
+  );
   afterMortgageSave(db, id, v.kind, v, today, true);
   afterHomeSave(db, id, v.kind, v);
   return getManual(db, id);
@@ -160,13 +179,20 @@ export function updateManualAccount(db, id, body, today = new Date().toISOString
   const kindKey = v.kind ?? existing.manual_kind;
   const kind = MANUAL_KINDS[kindKey] ?? { type: existing.type, subtype: existing.subtype };
   const balance = v.balance ?? existing.balance_current;
-  db.prepare(`UPDATE accounts SET name = ?, type = ?, subtype = ?, balance_current = ?, balance_available = ?,
-      interest_rate = ?, min_payment = ?, note = ?, updated_at = datetime('now') WHERE account_id = ?`)
-    .run(v.name ?? existing.name, kind.type, kind.subtype, balance,
-      kind.type === 'depository' ? balance : null,
-      kind.debt ? (v.interest_rate !== undefined ? v.interest_rate : existing.interest_rate) : null,
-      kind.debt ? (v.min_payment !== undefined ? v.min_payment : existing.min_payment) : null,
-      v.note !== undefined ? v.note : existing.note, id);
+  db.prepare(
+    `UPDATE accounts SET name = ?, type = ?, subtype = ?, balance_current = ?, balance_available = ?,
+      interest_rate = ?, min_payment = ?, note = ?, updated_at = datetime('now') WHERE account_id = ?`,
+  ).run(
+    v.name ?? existing.name,
+    kind.type,
+    kind.subtype,
+    balance,
+    kind.type === 'depository' ? balance : null,
+    kind.debt ? (v.interest_rate !== undefined ? v.interest_rate : existing.interest_rate) : null,
+    kind.debt ? (v.min_payment !== undefined ? v.min_payment : existing.min_payment) : null,
+    v.note !== undefined ? v.note : existing.note,
+    id,
+  );
   const balanceChanged = v.balance !== undefined && Math.abs(v.balance - (existing.balance_current ?? 0)) > 0.004;
   afterMortgageSave(db, id, kindKey, v, today, balanceChanged || existing.manual_kind !== kindKey);
   afterHomeSave(db, id, kindKey, v);

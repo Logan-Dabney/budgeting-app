@@ -12,7 +12,15 @@ import { saveSplits } from '../src/splits.js';
 import { billCalendar } from '../src/calendar.js';
 import { syncItem } from '../src/sync.js';
 import {
-  createFund, updateFund, deleteFund, fundPlan, flatFunds, nextDueDate, setTransactionFund, addContribution, fundActivity,
+  createFund,
+  updateFund,
+  deleteFund,
+  fundPlan,
+  flatFunds,
+  nextDueDate,
+  setTransactionFund,
+  addContribution,
+  fundActivity,
 } from '../src/funds.js';
 
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
@@ -20,12 +28,19 @@ const TODAY = '2026-12-04';
 
 function setup() {
   const db = openDatabase(':memory:');
-  db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name) VALUES ('i', ?, 'Bank')")
-    .run(encrypt('access', config.encryptionKey));
-  db.prepare("INSERT INTO accounts (account_id, item_id, name, type, balance_current) VALUES ('a', 'i', 'Checking', 'depository', 2000)").run();
+  db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name) VALUES ('i', ?, 'Bank')").run(
+    encrypt('access', config.encryptionKey),
+  );
+  db.prepare(
+    "INSERT INTO accounts (account_id, item_id, name, type, balance_current) VALUES ('a', 'i', 'Checking', 'depository', 2000)",
+  ).run();
   const add = (id, date, name, amount, primary) =>
-    db.prepare(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_primary)
-      VALUES (?, 'a', ?, ?, ?, ?)`).run(id, date, name, amount, primary);
+    db
+      .prepare(
+        `INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_primary)
+      VALUES (?, 'a', ?, ?, ?, ?)`,
+      )
+      .run(id, date, name, amount, primary);
   const cat = (name) => db.prepare('SELECT id FROM categories WHERE name = ?').get(name).id;
   add('pay', '2026-11-01', 'Paycheck', -3000, 'INCOME');
   add('dmv', '2026-11-12', 'STATE DMV REGISTRATION', 150, 'GOVERNMENT_AND_NON_PROFIT');
@@ -72,7 +87,14 @@ test('a repeating fund rolls to its next due date; a fixed monthly amount wins',
 test('groups sit inside a fund and add up; spending draws a group down', () => {
   const { db, cat } = setup();
   const car = createFund(db, { name: 'Car', emoji: '🚗' });
-  const reg = createFund(db, { name: 'Registration', parent_id: car, target_amount: 150, due_date: '2027-11-15', repeat_months: 12, starting_balance: 150 });
+  const reg = createFund(db, {
+    name: 'Registration',
+    parent_id: car,
+    target_amount: 150,
+    due_date: '2027-11-15',
+    repeat_months: 12,
+    starting_balance: 150,
+  });
   const maint = createFund(db, { name: 'Maintenance', parent_id: car, monthly_amount: 50, starting_balance: 200 });
   assert.throws(() => createFund(db, { name: 'Tires', parent_id: maint }), /Groups can’t have groups/);
   assert.throws(() => updateFund(db, car, { parent_id: reg }), /Groups can’t have groups|has groups/);
@@ -81,7 +103,13 @@ test('groups sit inside a fund and add up; spending draws a group down', () => {
   setTransactionFund(db, 'oil', maint);
   const plan = fundPlan(db, TODAY);
   const top = plan.funds.find((f) => f.id === car);
-  assert.deepEqual(top.groups.map((g) => [g.name, g.balance]), [['Maintenance', 120], ['Registration', 0]]);
+  assert.deepEqual(
+    top.groups.map((g) => [g.name, g.balance]),
+    [
+      ['Maintenance', 120],
+      ['Registration', 0],
+    ],
+  );
   assert.equal(top.total.balance, 120);
   assert.equal(top.total.monthly, 50 + Math.ceil(150 / 11));
 
@@ -93,7 +121,13 @@ test('groups sit inside a fund and add up; spending draws a group down', () => {
   assert.equal(s.leftover, 3000);
 
   const activity = fundActivity(db, car);
-  assert.deepEqual(activity.map((a) => [a.kind, a.fund, a.amount]), [['spending', 'Car › Maintenance', -80], ['spending', 'Car › Registration', -150]]);
+  assert.deepEqual(
+    activity.map((a) => [a.kind, a.fund, a.amount]),
+    [
+      ['spending', 'Car › Maintenance', -80],
+      ['spending', 'Car › Registration', -150],
+    ],
+  );
 
   // Deleting the fund frees its transactions.
   deleteFund(db, car);
@@ -123,14 +157,21 @@ test('auto-rules pick the fund; one you set by hand stays; "auto" hands it back'
 test('each part of a split can come from its own fund', () => {
   const { db, cat } = setup();
   const gifts = createFund(db, { name: 'Christmas', target_amount: 500, due_date: '2026-12-20' });
-  db.prepare("INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_primary) VALUES ('target', 'a', '2026-11-25', 'TARGET', 120, 'GENERAL_MERCHANDISE')").run();
+  db.prepare(
+    "INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_primary) VALUES ('target', 'a', '2026-11-25', 'TARGET', 120, 'GENERAL_MERCHANDISE')",
+  ).run();
   saveSplits(db, 'target', [
     { category_id: cat('Shopping'), amount: 90, fund_id: gifts },
     { category_id: cat('Groceries'), amount: 30 },
   ]);
-  assert.throws(() => saveSplits(db, 'target', [
-    { category_id: cat('Shopping'), amount: 90, fund_id: 999 }, { category_id: cat('Groceries'), amount: 30 },
-  ]), /Unknown fund/);
+  assert.throws(
+    () =>
+      saveSplits(db, 'target', [
+        { category_id: cat('Shopping'), amount: 90, fund_id: 999 },
+        { category_id: cat('Groceries'), amount: 30 },
+      ]),
+    /Unknown fund/,
+  );
   const f = byName(fundPlan(db, TODAY), 'Christmas');
   assert.equal(f.balance, -90);
   assert.equal(f.short, 90);
@@ -152,12 +193,18 @@ test('month end tops up funds first, credits them, and undo takes it back', () =
   let f = byName(fundPlan(db, TODAY), 'Insurance');
   assert.deepEqual([f.balance, f.contributed_this_month, f.still_this_month], [300, 300, 0]);
   // Already covered for December: no suggestion now.
-  assert.equal(suggestAllocations(db, '2026-11', { today: TODAY }).suggestions.some((x) => x.type === 'fund'), false);
+  assert.equal(
+    suggestAllocations(db, '2026-11', { today: TODAY }).suggestions.some((x) => x.type === 'fund'),
+    false,
+  );
 
   undoAllocations(db, '2026-11');
   f = byName(fundPlan(db, TODAY), 'Insurance');
   assert.equal(f.balance, 0);
-  assert.throws(() => applyAllocations(db, '2026-11', [{ type: 'fund', target_id: 999, label: 'x', amount: 5 }]), /no longer exists/);
+  assert.throws(
+    () => applyAllocations(db, '2026-11', [{ type: 'fund', target_id: 999, label: 'x', amount: 5 }]),
+    /no longer exists/,
+  );
 });
 
 test('fund due dates show on the bill calendar without moving the balance', () => {
@@ -174,15 +221,34 @@ test('fund due dates show on the bill calendar without moving the balance', () =
 test('a fund picked for a pending charge carries over when it posts', async () => {
   const { db } = setup();
   const car = createFund(db, { name: 'Car', monthly_amount: 50 });
-  db.prepare("INSERT INTO transactions (transaction_id, account_id, date, name, amount, pending) VALUES ('pend', 'a', '2026-12-01', 'TIRE SHOP', 400, 1)").run();
+  db.prepare(
+    "INSERT INTO transactions (transaction_id, account_id, date, name, amount, pending) VALUES ('pend', 'a', '2026-12-01', 'TIRE SHOP', 400, 1)",
+  ).run();
   setTransactionFund(db, 'pend', car);
   const plaid = {
-    transactionsSync: async () => ({ data: {
-      added: [{ transaction_id: 'posted', pending_transaction_id: 'pend', account_id: 'a', date: '2026-12-02', name: 'TIRE SHOP', amount: 400, pending: false }],
-      modified: [], removed: [{ transaction_id: 'pend' }], next_cursor: 'c1', has_more: false,
-    } }),
+    transactionsSync: async () => ({
+      data: {
+        added: [
+          {
+            transaction_id: 'posted',
+            pending_transaction_id: 'pend',
+            account_id: 'a',
+            date: '2026-12-02',
+            name: 'TIRE SHOP',
+            amount: 400,
+            pending: false,
+          },
+        ],
+        modified: [],
+        removed: [{ transaction_id: 'pend' }],
+        next_cursor: 'c1',
+        has_more: false,
+      },
+    }),
     accountsGet: async () => ({ data: { accounts: [] } }),
-    liabilitiesGet: async () => { throw Object.assign(new Error('no'), { response: { data: { error_code: 'PRODUCTS_NOT_SUPPORTED' } } }); },
+    liabilitiesGet: async () => {
+      throw Object.assign(new Error('no'), { response: { data: { error_code: 'PRODUCTS_NOT_SUPPORTED' } } });
+    },
   };
   const item = db.prepare("SELECT * FROM items WHERE item_id = 'i'").get();
   const r = await syncItem(db, plaid, config.encryptionKey, item);
@@ -194,11 +260,14 @@ test('a fund picked for a pending charge carries over when it posts', async () =
 test('API: funds, contributions, assigning a transaction and remembering it', async (t) => {
   const { db, cat } = setup();
   const app = createApp({ db, plaid: {}, config, now: () => new Date(`${TODAY}T12:00:00Z`) });
-  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
   t.after(() => server.close());
   const call = async (method, path, body) => {
     const res = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
-      method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-pass' },
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-pass' },
       body: body ? JSON.stringify(body) : undefined,
     });
     return { status: res.status, body: await res.json() };
@@ -212,7 +281,11 @@ test('API: funds, contributions, assigning a transaction and remembering it', as
   const maint = created.body.id;
   assert.equal(created.body.funds[0].groups[0].name, 'Maintenance');
 
-  const put = await call('POST', `/api/funds/${maint}/contributions`, { amount: 100, note: 'Start', date: '2026-11-15' });
+  const put = await call('POST', `/api/funds/${maint}/contributions`, {
+    amount: 100,
+    note: 'Start',
+    date: '2026-11-15',
+  });
   assert.equal(put.status, 201);
   const out = await call('POST', `/api/funds/${maint}/contributions`, { amount: -20, date: '2026-11-16' });
   assert.equal(out.body.funds[0].groups[0].balance, 80);

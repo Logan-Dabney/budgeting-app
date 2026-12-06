@@ -15,15 +15,25 @@ function PlaidLauncher({ token, kind, receivedRedirectUri, onLinked, onExit }) {
     token,
     receivedRedirectUri,
     onSuccess: async (publicToken, metadata) => {
-      try { sessionStorage.removeItem(LINK_KEY); } catch { /* ignore */ }
+      try {
+        sessionStorage.removeItem(LINK_KEY);
+      } catch {
+        /* ignore */
+      }
       await onLinked({ public_token: publicToken, kind, institution: metadata.institution });
     },
     onExit: (err) => {
-      try { sessionStorage.removeItem(LINK_KEY); } catch { /* ignore */ }
+      try {
+        sessionStorage.removeItem(LINK_KEY);
+      } catch {
+        /* ignore */
+      }
       onExit(err);
     },
   });
-  useEffect(() => { if (ready) open(); }, [ready, open]);
+  useEffect(() => {
+    if (ready) open();
+  }, [ready, open]);
   return null;
 }
 
@@ -46,7 +56,9 @@ export default function Accounts({ navigate }) {
     try {
       const saved = JSON.parse(sessionStorage.getItem(LINK_KEY) || 'null');
       if (saved) setLink({ ...saved, receivedRedirectUri: window.location.href });
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }, []);
 
   const startLink = async (kind) => {
@@ -54,20 +66,36 @@ export default function Accounts({ navigate }) {
     setBusy(true);
     try {
       const { link_token: token } = await api('/link/token', { method: 'POST', body: { kind } });
-      try { sessionStorage.setItem(LINK_KEY, JSON.stringify({ token, kind })); } catch { /* ignore */ }
+      try {
+        sessionStorage.setItem(LINK_KEY, JSON.stringify({ token, kind }));
+      } catch {
+        /* ignore */
+      }
       setLink({ token, kind });
-    } catch (err) { setError(err); } finally { setBusy(false); }
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const onLinked = async (body) => {
     setLink(null);
-    setStatus(body.kind === 'liabilities' ? 'Linking and pulling in your loan details…' : 'Linking and pulling in your transactions…');
+    setStatus(
+      body.kind === 'liabilities'
+        ? 'Linking and pulling in your loan details…'
+        : 'Linking and pulling in your transactions…',
+    );
     try {
       const res = await api('/link/exchange', { method: 'POST', body });
       setStatus(res.sync?.error ? `Linked, but the first sync failed: ${res.sync.error}` : 'Linked.');
-      if (window.location.search) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+      if (window.location.search)
+        window.history.replaceState(null, '', window.location.pathname + window.location.hash);
       await reloadAll();
-    } catch (err) { setStatus(''); setError(err); }
+    } catch (err) {
+      setStatus('');
+      setError(err);
+    }
   };
 
   const syncNow = async () => {
@@ -78,28 +106,49 @@ export default function Accounts({ navigate }) {
       const failed = Object.entries(res).filter(([, r]) => r.error);
       setStatus(failed.length ? `Synced, with problems at ${failed.map(([n]) => n).join(', ')}.` : 'Up to date.');
       await reloadAll();
-    } catch (err) { setStatus(''); setError(err); } finally { setBusy(false); }
+    } catch (err) {
+      setStatus('');
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const unlink = async (item) => {
-    if (!window.confirm(`Unlink ${item.institution_name || 'this institution'}? Its transactions will be deleted from the app.`)) return;
-    try { await api(`/items/${item.item_id}`, { method: 'DELETE' }); await reloadAll(); }
-    catch (err) { setError(err); }
+    if (
+      !window.confirm(
+        `Unlink ${item.institution_name || 'this institution'}? Its transactions will be deleted from the app.`,
+      )
+    )
+      return;
+    try {
+      await api(`/items/${item.item_id}`, { method: 'DELETE' });
+      await reloadAll();
+    } catch (err) {
+      setError(err);
+    }
   };
 
-  const net = (list) => list.reduce((sum, a) => {
-    if (a.balance_current == null) return sum;
-    return sum + (isDebt(a) ? -a.balance_current : a.balance_current);
-  }, 0);
+  const net = (list) =>
+    list.reduce((sum, a) => {
+      if (a.balance_current == null) return sum;
+      return sum + (isDebt(a) ? -a.balance_current : a.balance_current);
+    }, 0);
   const total = net(accounts.data ?? []);
   const manualSum = net(manual.data?.accounts ?? []);
 
   return (
     <>
       <Header title="Accounts">
-        <button className="link" onClick={syncNow} disabled={busy}>Sync</button>
+        <button className="link" onClick={syncNow} disabled={busy}>
+          Sync
+        </button>
       </Header>
-      {status && <p className="note" role="status">{status}</p>}
+      {status && (
+        <p className="note" role="status">
+          {status}
+        </p>
+      )}
       <ErrorNote error={error || items.error || accounts.error} />
 
       {accounts.data?.length > 0 && (
@@ -109,17 +158,25 @@ export default function Accounts({ navigate }) {
         </section>
       )}
 
-      {items.data?.length === 0 && !manual.data?.accounts.length && <Empty>No accounts yet. Link one, or add one yourself.</Empty>}
+      {items.data?.length === 0 && !manual.data?.accounts.length && (
+        <Empty>No accounts yet. Link one, or add one yourself.</Empty>
+      )}
 
       {items.data?.map((item) => {
         const accts = (accounts.data ?? []).filter((a) => a.item_id === item.item_id);
         const sum = net(accts);
         return (
-          <Section key={item.item_id} id={`accounts.${item.item_id}`} title={item.institution_name || 'Institution'}
-            summary={accts.length ? <span className={sum < 0 ? 'neg' : undefined}>{fmt(sum)}</span> : null}>
+          <Section
+            key={item.item_id}
+            id={`accounts.${item.item_id}`}
+            title={item.institution_name || 'Institution'}
+            summary={accts.length ? <span className={sum < 0 ? 'neg' : undefined}>{fmt(sum)}</span> : null}
+          >
             {item.last_error && (
               <p className="note error">
-                {item.last_error.startsWith('ITEM_LOGIN_REQUIRED') ? 'This bank needs you to sign in again. Unlink and link it again.' : item.last_error}
+                {item.last_error.startsWith('ITEM_LOGIN_REQUIRED')
+                  ? 'This bank needs you to sign in again. Unlink and link it again.'
+                  : item.last_error}
               </p>
             )}
             <ul className="list tight">
@@ -129,7 +186,14 @@ export default function Accounts({ navigate }) {
                     <div>
                       <span>{a.name}</span>
                       <span className="muted small">
-                        {[a.subtype, a.mask && `••${a.mask}`, isDebt(a) && (a.interest_rate != null ? `${a.interest_rate}% APR` : 'tap to add APR'), a.terms_source === 'plaid' && 'from lender'].filter(Boolean).join(' · ')}
+                        {[
+                          a.subtype,
+                          a.mask && `••${a.mask}`,
+                          isDebt(a) && (a.interest_rate != null ? `${a.interest_rate}% APR` : 'tap to add APR'),
+                          a.terms_source === 'plaid' && 'from lender',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </span>
                     </div>
                     <strong className={isDebt(a) ? 'neg' : ''}>{fmt(a.balance_current)}</strong>
@@ -137,33 +201,58 @@ export default function Accounts({ navigate }) {
                 );
                 return (
                   <li key={a.account_id}>
-                    {isDebt(a)
-                      ? <button className="acct as-button" onClick={() => setEditTerms(a)}>{row}</button>
-                      : <div className="acct">{row}</div>}
+                    {isDebt(a) ? (
+                      <button className="acct as-button" onClick={() => setEditTerms(a)}>
+                        {row}
+                      </button>
+                    ) : (
+                      <div className="acct">{row}</div>
+                    )}
                   </li>
                 );
               })}
             </ul>
             {item.kind === 'investments' && navigate && (
               <button className="link invest-link" onClick={() => navigate('insights', { view: 'invest' })}>
-                See holdings in Invest <span className="link-arrow" aria-hidden="true">›</span>
+                See holdings in Invest{' '}
+                <span className="link-arrow" aria-hidden="true">
+                  ›
+                </span>
               </button>
             )}
             <div className="row-head fold-foot">
               <p className="muted small">
-                {item.last_synced_at ? `Last synced ${new Date(item.last_synced_at.replace(' ', 'T') + 'Z').toLocaleString()}` : 'Not synced yet'}
+                {item.last_synced_at
+                  ? `Last synced ${new Date(item.last_synced_at.replace(' ', 'T') + 'Z').toLocaleString()}`
+                  : 'Not synced yet'}
               </p>
-              <button className="link danger" onClick={() => unlink(item)}>Unlink</button>
+              <button className="link danger" onClick={() => unlink(item)}>
+                Unlink
+              </button>
             </div>
           </Section>
         );
       })}
 
-      <Section id="accounts.manual" title="Added by you"
-        summary={manual.data?.accounts.length ? <span className={manualSum < 0 ? 'neg' : undefined}>{fmt(manualSum)}</span> : null}
-        action={<button className="link" onClick={() => setEditManual({})}>Add</button>}>
+      <Section
+        id="accounts.manual"
+        title="Added by you"
+        summary={
+          manual.data?.accounts.length ? (
+            <span className={manualSum < 0 ? 'neg' : undefined}>{fmt(manualSum)}</span>
+          ) : null
+        }
+        action={
+          <button className="link" onClick={() => setEditManual({})}>
+            Add
+          </button>
+        }
+      >
         {manual.data?.accounts.length === 0 && (
-          <p className="muted small">Cash, a car or home, crypto, a personal loan: anything you can't link. You enter the balance and update it when it changes.</p>
+          <p className="muted small">
+            Cash, a car or home, crypto, a personal loan: anything you can't link. You enter the balance and update it
+            when it changes.
+          </p>
         )}
         <ul className="list tight">
           {manual.data?.accounts.map((a) => {
@@ -174,9 +263,16 @@ export default function Accounts({ navigate }) {
                   <div>
                     <span>{a.name}</span>
                     <span className="muted small">
-                      {[kind?.label, isDebt(a) && a.interest_rate != null && `${a.interest_rate}% APR`,
-                        a.auto_update && manual.data.home_value_auto && (a.value_error ? 'estimate failed, tap to check' : 'value updates monthly'),
-                        `updated ${new Date(a.updated_at.replace(' ', 'T') + 'Z').toLocaleDateString()}`].filter(Boolean).join(' · ')}
+                      {[
+                        kind?.label,
+                        isDebt(a) && a.interest_rate != null && `${a.interest_rate}% APR`,
+                        a.auto_update &&
+                          manual.data.home_value_auto &&
+                          (a.value_error ? 'estimate failed, tap to check' : 'value updates monthly'),
+                        `updated ${new Date(a.updated_at.replace(' ', 'T') + 'Z').toLocaleDateString()}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </span>
                   </div>
                   <strong className={isDebt(a) ? 'neg' : ''}>{fmt(a.balance_current)}</strong>
@@ -188,25 +284,51 @@ export default function Accounts({ navigate }) {
       </Section>
 
       <section className="actions">
-        <button className="primary" onClick={() => startLink('bank')} disabled={busy}>Link a bank or card</button>
-        <button className="secondary" onClick={() => startLink('investments')} disabled={busy}>Link a brokerage (Robinhood)</button>
-        <button className="secondary" onClick={() => startLink('liabilities')} disabled={busy}>Link a mortgage or loan lender</button>
+        <button className="primary" onClick={() => startLink('bank')} disabled={busy}>
+          Link a bank or card
+        </button>
+        <button className="secondary" onClick={() => startLink('investments')} disabled={busy}>
+          Link a brokerage (Robinhood)
+        </button>
+        <button className="secondary" onClick={() => startLink('liabilities')} disabled={busy}>
+          Link a mortgage or loan lender
+        </button>
       </section>
 
       {editManual && manual.data && (
-        <ManualSheet account={editManual} kinds={manual.data.kinds} propertyTypes={manual.data.property_types}
+        <ManualSheet
+          account={editManual}
+          kinds={manual.data.kinds}
+          propertyTypes={manual.data.property_types}
           autoAvailable={manual.data.home_value_auto}
-          mortgages={(accounts.data ?? []).filter((a) => a.type === 'loan' && a.subtype === 'mortgage')} onClose={() => setEditManual(null)}
-          onSaved={() => { setEditManual(null); reloadAll(); }} />
+          mortgages={(accounts.data ?? []).filter((a) => a.type === 'loan' && a.subtype === 'mortgage')}
+          onClose={() => setEditManual(null)}
+          onSaved={() => {
+            setEditManual(null);
+            reloadAll();
+          }}
+        />
       )}
       {editTerms && (
-        <DebtTermsSheet debt={editTerms} onClose={() => setEditTerms(null)}
-          onSaved={() => { setEditTerms(null); reloadAll(); }} />
+        <DebtTermsSheet
+          debt={editTerms}
+          onClose={() => setEditTerms(null)}
+          onSaved={() => {
+            setEditTerms(null);
+            reloadAll();
+          }}
+        />
       )}
 
       {link && (
-        <PlaidLauncher {...link} onLinked={onLinked}
-          onExit={(err) => { setLink(null); if (err) setError(new Error(err.display_message || err.error_message || 'Linking was cancelled.')); }} />
+        <PlaidLauncher
+          {...link}
+          onLinked={onLinked}
+          onExit={(err) => {
+            setLink(null);
+            if (err) setError(new Error(err.display_message || err.error_message || 'Linking was cancelled.'));
+          }}
+        />
       )}
     </>
   );
@@ -238,22 +360,42 @@ function ManualSheet({ account, kinds, propertyTypes = [], autoAvailable, mortga
   const save = async (e) => {
     e.preventDefault();
     const body = {
-      name, kind, balance: Number(balance) || 0, note,
+      name,
+      kind,
+      balance: Number(balance) || 0,
+      note,
       ...(debt ? { interest_rate: rate, min_payment: min } : {}),
       ...(kind === 'mortgage' ? { escrow_monthly: escrow, payment_match: match } : {}),
-      ...(home ? { address, property_type: propertyType, auto_update: auto && Boolean(address.trim()), mortgage_account_id: mortgageId,
-        bedrooms: beds, bathrooms: baths, square_footage: sqft } : {}),
+      ...(home
+        ? {
+            address,
+            property_type: propertyType,
+            auto_update: auto && Boolean(address.trim()),
+            mortgage_account_id: mortgageId,
+            bedrooms: beds,
+            bathrooms: baths,
+            square_footage: sqft,
+          }
+        : {}),
     };
     try {
-      await api(account.account_id ? `/manual-accounts/${encodeURIComponent(account.account_id)}` : '/manual-accounts',
-        { method: account.account_id ? 'PUT' : 'POST', body });
+      await api(
+        account.account_id ? `/manual-accounts/${encodeURIComponent(account.account_id)}` : '/manual-accounts',
+        { method: account.account_id ? 'PUT' : 'POST', body },
+      );
       onSaved();
-    } catch (err) { setError(err); }
+    } catch (err) {
+      setError(err);
+    }
   };
   const remove = async () => {
     if (!window.confirm(`Remove ${account.name}?`)) return;
-    try { await api(`/manual-accounts/${encodeURIComponent(account.account_id)}`, { method: 'DELETE' }); onSaved(); }
-    catch (err) { setError(err); }
+    try {
+      await api(`/manual-accounts/${encodeURIComponent(account.account_id)}`, { method: 'DELETE' });
+      onSaved();
+    } catch (err) {
+      setError(err);
+    }
   };
 
   return (
@@ -262,38 +404,85 @@ function ManualSheet({ account, kinds, propertyTypes = [], autoAvailable, mortga
         <label htmlFor="m-kind">What is it?</label>
         <select id="m-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
           <optgroup label="Something you own">
-            {kinds.filter((k) => !k.debt).map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+            {kinds
+              .filter((k) => !k.debt)
+              .map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.label}
+                </option>
+              ))}
           </optgroup>
           <optgroup label="Something you owe">
-            {kinds.filter((k) => k.debt).map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+            {kinds
+              .filter((k) => k.debt)
+              .map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.label}
+                </option>
+              ))}
           </optgroup>
         </select>
         <label htmlFor="m-name">Name</label>
-        <input id="m-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={debt ? 'e.g. Car loan' : 'e.g. 2019 Civic'} required />
+        <input
+          id="m-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={debt ? 'e.g. Car loan' : 'e.g. 2019 Civic'}
+          required
+        />
         {home && (
           <>
             <label htmlFor="m-addr">Address</label>
-            <input id="m-addr" value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="street-address"
-              placeholder="123 Main St, Denver, CO 80202" />
+            <input
+              id="m-addr"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              autoComplete="street-address"
+              placeholder="123 Main St, Denver, CO 80202"
+            />
             <label htmlFor="m-ptype">Type of home</label>
             <select id="m-ptype" value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
-              {propertyTypes.map((t) => <option key={t} value={t}>{t}</option>)}
+              {propertyTypes.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
             </select>
             {autoAvailable && (
               <>
                 <div className="field-row">
                   <div>
                     <label htmlFor="m-beds">Bedrooms</label>
-                    <input id="m-beds" inputMode="decimal" value={beds} onChange={(e) => setBeds(e.target.value.replace(/[^0-9.]/g, ''))} />
+                    <input
+                      id="m-beds"
+                      inputMode="decimal"
+                      value={beds}
+                      onChange={(e) => setBeds(e.target.value.replace(/[^0-9.]/g, ''))}
+                    />
                   </div>
                   <div>
                     <label htmlFor="m-baths">Bathrooms</label>
-                    <input id="m-baths" inputMode="decimal" value={baths} onChange={(e) => setBaths(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 2.5" />
+                    <input
+                      id="m-baths"
+                      inputMode="decimal"
+                      value={baths}
+                      onChange={(e) => setBaths(e.target.value.replace(/[^0-9.]/g, ''))}
+                      placeholder="e.g. 2.5"
+                    />
                   </div>
                 </div>
                 <label htmlFor="m-sqft">Square feet</label>
-                <input id="m-sqft" inputMode="numeric" value={sqft} onChange={(e) => setSqft(e.target.value.replace(/[^0-9]/g, ''))} placeholder="Finished living space" />
-                <p className="muted small">Optional. Public records can be out of date (a finished basement or an addition), so these make the estimate closer. Changing them gets a new estimate, which counts toward this month's lookups.</p>
+                <input
+                  id="m-sqft"
+                  inputMode="numeric"
+                  value={sqft}
+                  onChange={(e) => setSqft(e.target.value.replace(/[^0-9]/g, ''))}
+                  placeholder="Finished living space"
+                />
+                <p className="muted small">
+                  Optional. Public records can be out of date (a finished basement or an addition), so these make the
+                  estimate closer. Changing them gets a new estimate, which counts toward this month's lookups.
+                </p>
               </>
             )}
             {autoAvailable ? (
@@ -302,53 +491,110 @@ function ManualSheet({ account, kinds, propertyTypes = [], autoAvailable, mortga
                 <span>Update the value automatically each month (RentCast estimate)</span>
               </label>
             ) : (
-              <p className="muted small">Want the value to update itself? Add a free RentCast API key to the server (RENTCAST_API_KEY). Until then, type the value in.</p>
+              <p className="muted small">
+                Want the value to update itself? Add a free RentCast API key to the server (RENTCAST_API_KEY). Until
+                then, type the value in.
+              </p>
             )}
             {account.value_error && auto && <p className="note error">Last estimate failed: {account.value_error}</p>}
           </>
         )}
         <label htmlFor="m-bal">{debt ? 'How much you owe' : autoValue ? 'Estimated value' : "What it's worth"}</label>
-        <div className="money-input"><span>$</span><input id="m-bal" inputMode="decimal" value={balance}
-          onChange={(e) => setBalance(e.target.value.replace(/[^0-9.]/g, ''))} required={!autoValue} disabled={autoValue}
-          placeholder={autoValue ? 'Fills in when you save' : undefined} /></div>
-        {autoValue && <p className="muted small">Turn off automatic updates to type your own value, e.g. from an appraisal.</p>}
+        <div className="money-input">
+          <span>$</span>
+          <input
+            id="m-bal"
+            inputMode="decimal"
+            value={balance}
+            onChange={(e) => setBalance(e.target.value.replace(/[^0-9.]/g, ''))}
+            required={!autoValue}
+            disabled={autoValue}
+            placeholder={autoValue ? 'Fills in when you save' : undefined}
+          />
+        </div>
+        {autoValue && (
+          <p className="muted small">Turn off automatic updates to type your own value, e.g. from an appraisal.</p>
+        )}
         {home && mortgages.length > 0 && (
           <>
             <label htmlFor="m-mtg">Mortgage on this home</label>
             <select id="m-mtg" value={mortgageId} onChange={(e) => setMortgageId(e.target.value)}>
               <option value="">{mortgages.length === 1 ? `${mortgages[0].name} (automatic)` : 'Automatic'}</option>
-              {mortgages.map((m) => <option key={m.account_id} value={m.account_id}>{m.name}</option>)}
+              {mortgages.map((m) => (
+                <option key={m.account_id} value={m.account_id}>
+                  {m.name}
+                </option>
+              ))}
             </select>
           </>
         )}
         {debt && (
           <>
             <label htmlFor="m-rate">Interest rate (APR %)</label>
-            <input id="m-rate" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 6.9" />
+            <input
+              id="m-rate"
+              inputMode="decimal"
+              value={rate}
+              onChange={(e) => setRate(e.target.value.replace(/[^0-9.]/g, ''))}
+              placeholder="e.g. 6.9"
+            />
             <label htmlFor="m-min">Monthly payment</label>
-            <div className="money-input"><span>$</span><input id="m-min" inputMode="decimal" value={min}
-              onChange={(e) => setMin(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
+            <div className="money-input">
+              <span>$</span>
+              <input
+                id="m-min"
+                inputMode="decimal"
+                value={min}
+                onChange={(e) => setMin(e.target.value.replace(/[^0-9.]/g, ''))}
+              />
+            </div>
           </>
         )}
         {kind === 'mortgage' && (
           <>
             <label htmlFor="m-escrow">Escrow part of the payment (taxes, insurance)</label>
-            <div className="money-input"><span>$</span><input id="m-escrow" inputMode="decimal" value={escrow}
-              onChange={(e) => setEscrow(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="On your statement; 0 if none" /></div>
+            <div className="money-input">
+              <span>$</span>
+              <input
+                id="m-escrow"
+                inputMode="decimal"
+                value={escrow}
+                onChange={(e) => setEscrow(e.target.value.replace(/[^0-9.]/g, ''))}
+                placeholder="On your statement; 0 if none"
+              />
+            </div>
             <label htmlFor="m-match">Payment shows up on your bank as (optional)</label>
-            <input id="m-match" value={match} onChange={(e) => setMatch(e.target.value)} placeholder="e.g. ROCKET MORTGAGE" />
+            <input
+              id="m-match"
+              value={match}
+              onChange={(e) => setMatch(e.target.value)}
+              placeholder="e.g. ROCKET MORTGAGE"
+            />
             <p className="muted small">
-              You don't need to update this one. Each mortgage payment from your linked bank brings the balance down by its principal.
-              If your lender can be linked, that's even better: use "Link a mortgage or loan lender" below.
+              You don't need to update this one. Each mortgage payment from your linked bank brings the balance down by
+              its principal. If your lender can be linked, that's even better: use "Link a mortgage or loan lender"
+              below.
             </p>
           </>
         )}
         <label htmlFor="m-note">Note (optional)</label>
-        <input id="m-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={debt ? 'Lender, due date…' : 'Where the value comes from…'} />
-        <p className="muted small">{debt ? 'Counts against your net worth and goes into the debt payoff plan.' : 'Counts toward your net worth.'}{kind === 'mortgage' || autoValue ? '' : ' Update the amount whenever it changes.'}</p>
+        <input
+          id="m-note"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder={debt ? 'Lender, due date…' : 'Where the value comes from…'}
+        />
+        <p className="muted small">
+          {debt ? 'Counts against your net worth and goes into the debt payoff plan.' : 'Counts toward your net worth.'}
+          {kind === 'mortgage' || autoValue ? '' : ' Update the amount whenever it changes.'}
+        </p>
         <ErrorNote error={error} />
         <button className="primary">Save</button>
-        {account.account_id && <button type="button" className="secondary danger" onClick={remove}>Remove</button>}
+        {account.account_id && (
+          <button type="button" className="secondary danger" onClick={remove}>
+            Remove
+          </button>
+        )}
       </form>
     </Sheet>
   );

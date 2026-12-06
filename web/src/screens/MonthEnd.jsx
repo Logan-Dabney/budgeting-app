@@ -2,12 +2,21 @@ import { useEffect, useState } from 'react';
 import { api, fmt0, thisMonth, shiftMonth, monthLabel } from '../api.js';
 import { useApi, Header, MonthPicker, ErrorNote, Empty } from '../components.jsx';
 
-const TYPE_LABEL = { raise_budget: 'Raise', goal: 'Goal', debt: 'Debt', invest: 'Invest', savings: 'Save', fund: 'Fund' };
+const TYPE_LABEL = {
+  raise_budget: 'Raise',
+  goal: 'Goal',
+  debt: 'Debt',
+  invest: 'Invest',
+  savings: 'Save',
+  fund: 'Fund',
+};
 
 export default function MonthEnd({ params, navigate }) {
   // Default to last month: that's the one that has finished.
   const asked = params?.get('month');
-  const [month, setMonth] = useState(/^\d{4}-\d{2}$/.test(asked || '') && asked <= thisMonth() ? asked : shiftMonth(thisMonth(), -1));
+  const [month, setMonth] = useState(
+    /^\d{4}-\d{2}$/.test(asked || '') && asked <= thisMonth() ? asked : shiftMonth(thisMonth(), -1),
+  );
   const { data, error, reload } = useApi(() => api(`/months/${month}/suggestions`), [month]);
   const [rows, setRows] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -31,16 +40,33 @@ export default function MonthEnd({ params, navigate }) {
     try {
       await api(`/months/${month}/apply`, {
         method: 'POST',
-        body: { allocations: included.map(({ type, target_id, label, amount }) => ({ type, target_id, label, amount: Number(amount) })) },
+        body: {
+          allocations: included.map(({ type, target_id, label, amount }) => ({
+            type,
+            target_id,
+            label,
+            amount: Number(amount),
+          })),
+        },
       });
       await reload();
-    } catch (err) { setActionError(err); } finally { setBusy(false); }
+    } catch (err) {
+      setActionError(err);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const undo = async () => {
     setBusy(true);
-    try { await api(`/months/${month}/apply`, { method: 'DELETE' }); await reload(); }
-    catch (err) { setActionError(err); } finally { setBusy(false); }
+    try {
+      await api(`/months/${month}/apply`, { method: 'DELETE' });
+      await reload();
+    } catch (err) {
+      setActionError(err);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -49,14 +75,18 @@ export default function MonthEnd({ params, navigate }) {
       <MonthPicker month={month} onChange={setMonth} max={thisMonth()} />
       <ErrorNote error={error} onRetry={reload} />
       {!isCurrent && (
-        <button className="secondary report-link" onClick={() => navigate('report', { month })}>See the full {monthLabel(month)} report</button>
+        <button className="secondary report-link" onClick={() => navigate('report', { month })}>
+          See the full {monthLabel(month)} report
+        </button>
       )}
       {data && (
         <>
           <section className="card hero">
             <span className="label">Left over in {monthLabel(month)}</span>
             <strong className={leftover < 0 ? 'neg' : 'pos'}>{fmt0(data.leftover)}</strong>
-            <span className="muted">{fmt0(data.summary.income)} in, {fmt0(data.summary.spent)} spent</span>
+            <span className="muted">
+              {fmt0(data.summary.income)} in, {fmt0(data.summary.spent)} spent
+            </span>
             {isCurrent && <p className="note">This month isn't over yet, so these numbers will change.</p>}
           </section>
 
@@ -64,19 +94,32 @@ export default function MonthEnd({ params, navigate }) {
             <section className="card">
               <h2>No leftover this month</h2>
               <p>{data.shortfall.message}</p>
-              <p className="muted">Next month, try trimming those categories by a total of about {fmt0(data.shortfall.amount)}.</p>
+              <p className="muted">
+                Next month, try trimming those categories by a total of about {fmt0(data.shortfall.amount)}.
+              </p>
             </section>
           )}
 
           {applied.length > 0 ? (
             <section className="card">
-              <div className="row-head"><h2>What you decided</h2><button className="link" onClick={undo} disabled={busy}>Undo</button></div>
+              <div className="row-head">
+                <h2>What you decided</h2>
+                <button className="link" onClick={undo} disabled={busy}>
+                  Undo
+                </button>
+              </div>
               <ul className="list tight">
                 {applied.map((a) => (
-                  <li key={a.id} className="alloc-row"><span>{a.label}</span><strong>{fmt0(a.amount)}</strong></li>
+                  <li key={a.id} className="alloc-row">
+                    <span>{a.label}</span>
+                    <strong>{fmt0(a.amount)}</strong>
+                  </li>
                 ))}
               </ul>
-              <p className="muted small">Goals and sinking funds were credited and any raised budgets apply to {monthLabel(shiftMonth(month, 1))}. Remember to move the money (and make any extra debt payments) in your bank or Robinhood yourself.</p>
+              <p className="muted small">
+                Goals and sinking funds were credited and any raised budgets apply to {monthLabel(shiftMonth(month, 1))}
+                . Remember to move the money (and make any extra debt payments) in your bank or Robinhood yourself.
+              </p>
             </section>
           ) : rows.length > 0 ? (
             <section className="card">
@@ -85,25 +128,42 @@ export default function MonthEnd({ params, navigate }) {
                 {rows.map((r, i) => (
                   <li key={`${r.type}-${r.target_id}-${i}`} className={r.include ? 'sugg' : 'sugg off'}>
                     <label className="sugg-toggle">
-                      <input type="checkbox" checked={r.include} onChange={(e) => update(i, { include: e.target.checked })} />
+                      <input
+                        type="checkbox"
+                        checked={r.include}
+                        onChange={(e) => update(i, { include: e.target.checked })}
+                      />
                       <span className="tag">{TYPE_LABEL[r.type]}</span>
                       <span className="sugg-label">{r.label}</span>
                     </label>
                     <div className="money-input small">
                       <span>$</span>
-                      <input inputMode="numeric" value={r.amount} aria-label={`Amount for ${r.label}`}
-                        onChange={(e) => update(i, { amount: e.target.value.replace(/[^0-9.]/g, '') })} />
+                      <input
+                        inputMode="numeric"
+                        value={r.amount}
+                        aria-label={`Amount for ${r.label}`}
+                        onChange={(e) => update(i, { amount: e.target.value.replace(/[^0-9.]/g, '') })}
+                      />
                     </div>
                     <p className="muted small">
                       {r.reason}
-                      {r.type === 'debt' && <> <button className="as-link" onClick={() => navigate('insights', { view: 'debt' })}>See the payoff plan</button></>}
+                      {r.type === 'debt' && (
+                        <>
+                          {' '}
+                          <button className="as-link" onClick={() => navigate('insights', { view: 'debt' })}>
+                            See the payoff plan
+                          </button>
+                        </>
+                      )}
                     </p>
                   </li>
                 ))}
               </ul>
               <div className="row-head total">
                 <span>Total</span>
-                <strong className={total > leftover ? 'neg' : ''}>{fmt0(total)} of {fmt0(leftover)}</strong>
+                <strong className={total > leftover ? 'neg' : ''}>
+                  {fmt0(total)} of {fmt0(leftover)}
+                </strong>
               </div>
               {total > leftover && <p className="field-error">That's more than you have left over.</p>}
               <ErrorNote error={actionError} />
@@ -111,7 +171,9 @@ export default function MonthEnd({ params, navigate }) {
                 {busy ? 'Saving…' : 'Use this plan'}
               </button>
             </section>
-          ) : !data.shortfall && <Empty>No suggestions for this month.</Empty>}
+          ) : (
+            !data.shortfall && <Empty>No suggestions for this month.</Empty>
+          )}
         </>
       )}
     </>

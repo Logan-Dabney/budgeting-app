@@ -13,7 +13,9 @@ function seed(db) {
   db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name) VALUES ('item1', 'x', 'Bank')").run();
   db.prepare("INSERT INTO accounts (account_id, item_id, name) VALUES ('acc1', 'item1', 'Checking')").run();
   for (const id of ['t1', 't2']) {
-    db.prepare("INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES (?, 'acc1', '2026-12-01', 'Costco', 84.12)").run(id);
+    db.prepare(
+      "INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES (?, 'acc1', '2026-12-01', 'Costco', 84.12)",
+    ).run(id);
   }
 }
 
@@ -21,12 +23,16 @@ async function start() {
   const db = openDatabase(':memory:');
   seed(db);
   const app = createApp({ db, plaid: {}, config });
-  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const req = (method, path, { body, type, auth = true } = {}) => fetch(base + path, {
-    method, body,
-    headers: { ...(type ? { 'Content-Type': type } : {}), ...(auth ? { Authorization: 'Bearer test-pass' } : {}) },
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
   });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const req = (method, path, { body, type, auth = true } = {}) =>
+    fetch(base + path, {
+      method,
+      body,
+      headers: { ...(type ? { 'Content-Type': type } : {}), ...(auth ? { Authorization: 'Bearer test-pass' } : {}) },
+    });
   return { db, server, req };
 }
 
@@ -52,7 +58,10 @@ test('attach, list, view and delete a receipt photo', async (t) => {
   assert.equal(txns.find((x) => x.transaction_id === 't2').receipt_count, 0);
 
   const list = await (await req('GET', '/api/transactions/t1/receipts')).json();
-  assert.deepEqual(list.map((r) => r.id), [receipt.id]);
+  assert.deepEqual(
+    list.map((r) => r.id),
+    [receipt.id],
+  );
 
   const img = await req('GET', `/api/receipts/${receipt.id}`);
   assert.equal(img.status, 200);
@@ -62,7 +71,10 @@ test('attach, list, view and delete a receipt photo', async (t) => {
 
   // Only a signed-in app can see or change photos.
   assert.equal((await req('GET', `/api/receipts/${receipt.id}`, { auth: false })).status, 401);
-  assert.equal((await req('POST', '/api/transactions/t1/receipts', { body: JPEG, type: 'image/jpeg', auth: false })).status, 401);
+  assert.equal(
+    (await req('POST', '/api/transactions/t1/receipts', { body: JPEG, type: 'image/jpeg', auth: false })).status,
+    401,
+  );
 
   assert.equal((await req('DELETE', `/api/receipts/${receipt.id}`)).status, 200);
   assert.equal((await req('GET', `/api/receipts/${receipt.id}`)).status, 404);
@@ -86,10 +98,18 @@ test('photos follow a pending transaction to its posted one, and go when the tra
   const db = openDatabase(':memory:');
   seed(db);
   db.prepare("INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES ('t1', 'image/jpeg', 1, x'00')").run();
-  db.prepare("INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES ('t1-posted', 'acc1', '2026-12-02', 'Costco', 84.12)").run();
+  db.prepare(
+    "INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES ('t1-posted', 'acc1', '2026-12-02', 'Costco', 84.12)",
+  ).run();
   carryReceiptsToPosted(db, [{ transaction_id: 't1-posted', pending_transaction_id: 't1' }]);
   db.prepare("DELETE FROM transactions WHERE transaction_id = 't1'").run();
-  assert.deepEqual(db.prepare('SELECT transaction_id FROM receipts').all().map((r) => r.transaction_id), ['t1-posted']);
+  assert.deepEqual(
+    db
+      .prepare('SELECT transaction_id FROM receipts')
+      .all()
+      .map((r) => r.transaction_id),
+    ['t1-posted'],
+  );
   db.prepare("DELETE FROM transactions WHERE transaction_id = 't1-posted'").run();
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM receipts').get().n, 0);
 });

@@ -1,7 +1,17 @@
 import express from 'express';
 import {
-  categorizeAll, saveRule, rulesWithCounts, previewRule, ruleSuggestions, ruleFields, updateRule, releaseHandPicked,
-  listCategories, createCategory, updateCategory, deleteCategory,
+  categorizeAll,
+  saveRule,
+  rulesWithCounts,
+  previewRule,
+  ruleSuggestions,
+  ruleFields,
+  updateRule,
+  releaseHandPicked,
+  listCategories,
+  createCategory,
+  updateCategory,
+  deleteCategory,
 } from '../categories.js';
 import { transaction } from '../db.js';
 
@@ -25,7 +35,8 @@ export default function categoriesRoutes({ db, today }) {
   const checkRule = (f) => {
     if (!f.pattern || !f.category_id) return 'pattern and category_id are required';
     if (!db.prepare('SELECT 1 FROM categories WHERE id = ?').get(f.category_id)) return 'Unknown category';
-    if (f.min_amount != null && f.max_amount != null && f.min_amount > f.max_amount) return 'The smallest amount is bigger than the largest';
+    if (f.min_amount != null && f.max_amount != null && f.min_amount > f.max_amount)
+      return 'The smallest amount is bigger than the largest';
     if (f.fund_id != null && !db.prepare('SELECT 1 FROM funds WHERE id = ?').get(f.fund_id)) return 'Unknown fund';
     return null;
   };
@@ -51,17 +62,21 @@ export default function categoriesRoutes({ db, today }) {
     const f = ruleFields(req.body, rule, today());
     const problem = checkRule(f);
     if (problem) return res.status(400).json({ error: problem });
-    res.json(transaction(db, () => {
-      updateRule(db, rule.id, f);
-      return afterRuleSaved(rule.id, req.body);
-    }));
+    res.json(
+      transaction(db, () => {
+        updateRule(db, rule.id, f);
+        return afterRuleSaved(rule.id, req.body);
+      }),
+    );
   });
 
   router.delete('/rules/:id', async (req, res) => {
-    res.json(transaction(db, () => {
-      db.prepare('DELETE FROM rules WHERE id = ?').run(Number(req.params.id));
-      return { recategorized: categorizeAll(db) };
-    }));
+    res.json(
+      transaction(db, () => {
+        db.prepare('DELETE FROM rules WHERE id = ?').run(Number(req.params.id));
+        return { recategorized: categorizeAll(db) };
+      }),
+    );
   });
 
   return router;

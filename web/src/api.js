@@ -7,25 +7,47 @@ const FACE_ID_KEY = 'budget.faceid';
 let memoryToken = '';
 
 const store = {
-  get(key) { try { return localStorage.getItem(key) || ''; } catch { return ''; } },
-  set(key, value) { try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch { /* private mode */ } },
+  get(key) {
+    try {
+      return localStorage.getItem(key) || '';
+    } catch {
+      return '';
+    }
+  },
+  set(key, value) {
+    try {
+      value ? localStorage.setItem(key, value) : localStorage.removeItem(key);
+    } catch {
+      /* private mode */
+    }
+  },
 };
 
-export function faceIdOnThisDevice() { return store.get(FACE_ID_KEY) === '1'; }
+export function faceIdOnThisDevice() {
+  return store.get(FACE_ID_KEY) === '1';
+}
 export function setFaceIdOnThisDevice(on) {
   store.set(FACE_ID_KEY, on ? '1' : '');
   // Turning it on: stop keeping the passcode on the phone.
-  if (on) { memoryToken = memoryToken || store.get(KEY); store.set(KEY, ''); }
+  if (on) {
+    memoryToken = memoryToken || store.get(KEY);
+    store.set(KEY, '');
+  }
 }
 
-export function getPasscode() { return memoryToken || store.get(KEY); }
+export function getPasscode() {
+  return memoryToken || store.get(KEY);
+}
 export function setPasscode(value) {
   memoryToken = value || '';
   store.set(KEY, value && !faceIdOnThisDevice() ? value : '');
 }
 
 export class ApiError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
 }
 
 export async function api(path, { method = 'GET', body } = {}) {
@@ -57,12 +79,16 @@ export function setServerTimeZone(zone) {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: zone });
     store.set(TZ_KEY, zone);
-  } catch { /* not a zone this browser knows */ }
+  } catch {
+    /* not a zone this browser knows */
+  }
 }
 export function localToday(now = new Date()) {
   const timeZone = store.get(TZ_KEY) || undefined;
   try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+    return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+      now,
+    );
   } catch {
     return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   }

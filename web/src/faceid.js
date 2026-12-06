@@ -6,12 +6,22 @@ import { api, setPasscode, setFaceIdOnThisDevice } from './api.js';
 export const LOCK_AFTER_MS = 60 * 1000;
 
 export async function faceIdSupported() {
-  try { return await platformAuthenticatorIsAvailable(); } catch { return false; }
+  try {
+    return await platformAuthenticatorIsAvailable();
+  } catch {
+    return false;
+  }
 }
 
 // iPhone shows "Face ID", other devices may use a fingerprint or PIN.
-export const deviceName = () => (/iPhone/.test(navigator.userAgent) ? 'iPhone'
-  : /iPad/.test(navigator.userAgent) ? 'iPad' : /Mac/.test(navigator.userAgent) ? 'Mac' : 'This device');
+export const deviceName = () =>
+  /iPhone/.test(navigator.userAgent)
+    ? 'iPhone'
+    : /iPad/.test(navigator.userAgent)
+      ? 'iPad'
+      : /Mac/.test(navigator.userAgent)
+        ? 'Mac'
+        : 'This device';
 
 const friendly = (err) => {
   // The person cancelled the Face ID sheet, or it timed out.
@@ -24,7 +34,11 @@ const friendly = (err) => {
 export async function setUpFaceId() {
   const optionsJSON = await api('/passkey/register/options', { method: 'POST' });
   let response;
-  try { response = await startRegistration({ optionsJSON }); } catch (err) { throw friendly(err); }
+  try {
+    response = await startRegistration({ optionsJSON });
+  } catch (err) {
+    throw friendly(err);
+  }
   await api('/passkey/register/verify', { method: 'POST', body: { response, name: deviceName() } });
   setFaceIdOnThisDevice(true);
 }
@@ -33,13 +47,21 @@ export async function setUpFaceId() {
 export async function unlockWithFaceId() {
   const optionsJSON = await api('/passkey/login/options', { method: 'POST' });
   let response;
-  try { response = await startAuthentication({ optionsJSON }); } catch (err) { throw friendly(err); }
+  try {
+    response = await startAuthentication({ optionsJSON });
+  } catch (err) {
+    throw friendly(err);
+  }
   const { token } = await api('/passkey/login/verify', { method: 'POST', body: { response } });
   setPasscode(token);
 }
 
 /** Locks the app: ends the Face ID session on the server and forgets it here. */
 export async function lockNow() {
-  try { await api('/passkey/logout', { method: 'POST' }); } catch { /* offline: it runs out on its own */ }
+  try {
+    await api('/passkey/logout', { method: 'POST' });
+  } catch {
+    /* offline: it runs out on its own */
+  }
   setPasscode('');
 }

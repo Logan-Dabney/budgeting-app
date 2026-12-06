@@ -19,7 +19,16 @@ const monthNumber = (month) => Number(month.slice(5, 7));
  * Pay a loan down month by month. The first payment is the month after
  * `startMonth`. Returns null when there's nothing to plan.
  */
-export function amortize({ balance, rate, payment, startMonth, extraMonthly = 0, extraAnnual = 0, annualMonth = 12, oneTime = [] }) {
+export function amortize({
+  balance,
+  rate,
+  payment,
+  startMonth,
+  extraMonthly = 0,
+  extraAnnual = 0,
+  annualMonth = 12,
+  oneTime = [],
+}) {
   if (!(balance > 0) || !(payment > 0)) return null;
   const r = (rate ?? 0) / 1200;
   const lumps = new Map();
@@ -41,7 +50,15 @@ export function amortize({ balance, rate, payment, startMonth, extraMonthly = 0,
     const paid = Math.min(due, payment + extra);
     // Payments that don't cover the interest never finish.
     if (paid <= interest + 0.005) {
-      return { months: null, payoff_month: null, never: true, total_interest: null, total_extra: null, schedule, years };
+      return {
+        months: null,
+        payoff_month: null,
+        never: true,
+        total_interest: null,
+        total_extra: null,
+        schedule,
+        years,
+      };
     }
     let principal = paid - interest;
     // Lenders round the payment to the cent and settle the last few dollars
@@ -52,7 +69,10 @@ export function amortize({ balance, rate, payment, startMonth, extraMonthly = 0,
     bal = Math.max(0, bal - principal);
 
     const y = month.slice(0, 4);
-    if (year?.year !== y) { year = { year: y, principal: 0, interest: 0, balance: 0 }; years.push(year); }
+    if (year?.year !== y) {
+      year = { year: y, principal: 0, interest: 0, balance: 0 };
+      years.push(year);
+    }
     year.principal += principal;
     year.interest += interest;
     year.balance = bal;
@@ -66,7 +86,12 @@ export function amortize({ balance, rate, payment, startMonth, extraMonthly = 0,
     total_interest: round2(totalInterest),
     total_extra: round2(totalExtra),
     schedule,
-    years: years.map((y) => ({ year: y.year, principal: round2(y.principal), interest: round2(y.interest), balance: round2(y.balance) })),
+    years: years.map((y) => ({
+      year: y.year,
+      principal: round2(y.principal),
+      interest: round2(y.interest),
+      balance: round2(y.balance),
+    })),
   };
 }
 
@@ -84,11 +109,12 @@ export function getPlan(db, accountId) {
   const row = db.prepare('SELECT * FROM mortgage_plans WHERE account_id = ?').get(accountId);
   if (!row) return { ...EMPTY_PLAN };
   return {
-    extra_monthly: row.extra_monthly, extra_annual: row.extra_annual, annual_month: row.annual_month,
+    extra_monthly: row.extra_monthly,
+    extra_annual: row.extra_annual,
+    annual_month: row.annual_month,
     one_time: JSON.parse(row.one_time || '[]'),
   };
 }
-
 
 /** Check and tidy plan input. Anything left out keeps `base`'s value. */
 export function cleanPlan(input = {}, base = EMPTY_PLAN) {
@@ -111,29 +137,39 @@ export function cleanPlan(input = {}, base = EMPTY_PLAN) {
   if (input.one_time !== undefined) {
     let list = input.one_time;
     if (typeof list === 'string') {
-      try { list = JSON.parse(list); } catch { throw badRequest('One-time payments must be a list'); }
+      try {
+        list = JSON.parse(list);
+      } catch {
+        throw badRequest('One-time payments must be a list');
+      }
     }
     if (!Array.isArray(list)) throw badRequest('One-time payments must be a list');
     if (list.length > MAX_ONE_TIME) throw badRequest(`At most ${MAX_ONE_TIME} one-time payments`);
-    plan.one_time = list.map((o) => {
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(o?.month))) throw badRequest('Each one-time payment needs a month (YYYY-MM)');
-      const amount = money(o.amount, 'A one-time payment');
-      if (!(amount > 0)) throw badRequest('Each one-time payment must be more than 0');
-      return { month: o.month, amount };
-    }).sort((a, b) => a.month.localeCompare(b.month));
+    plan.one_time = list
+      .map((o) => {
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(o?.month)))
+          throw badRequest('Each one-time payment needs a month (YYYY-MM)');
+        const amount = money(o.amount, 'A one-time payment');
+        if (!(amount > 0)) throw badRequest('Each one-time payment must be more than 0');
+        return { month: o.month, amount };
+      })
+      .sort((a, b) => a.month.localeCompare(b.month));
   }
   return plan;
 }
 
 export function savePlan(db, accountId, input) {
-  const exists = db.prepare("SELECT 1 FROM accounts WHERE account_id = ? AND type = 'loan' AND subtype = 'mortgage'").get(accountId);
+  const exists = db
+    .prepare("SELECT 1 FROM accounts WHERE account_id = ? AND type = 'loan' AND subtype = 'mortgage'")
+    .get(accountId);
   if (!exists) return null;
   const plan = cleanPlan(input, getPlan(db, accountId));
-  db.prepare(`INSERT INTO mortgage_plans (account_id, extra_monthly, extra_annual, annual_month, one_time, updated_at)
+  db.prepare(
+    `INSERT INTO mortgage_plans (account_id, extra_monthly, extra_annual, annual_month, one_time, updated_at)
     VALUES (?, ?, ?, ?, ?, datetime('now'))
     ON CONFLICT(account_id) DO UPDATE SET extra_monthly = excluded.extra_monthly, extra_annual = excluded.extra_annual,
-      annual_month = excluded.annual_month, one_time = excluded.one_time, updated_at = excluded.updated_at`)
-    .run(accountId, plan.extra_monthly, plan.extra_annual, plan.annual_month, JSON.stringify(plan.one_time));
+      annual_month = excluded.annual_month, one_time = excluded.one_time, updated_at = excluded.updated_at`,
+  ).run(accountId, plan.extra_monthly, plan.extra_annual, plan.annual_month, JSON.stringify(plan.one_time));
   return plan;
 }
 
@@ -162,9 +198,10 @@ function typicalLeftover(db, month) {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
 }
 
-const compare = (base, plan) => (base && plan && base.months != null && plan.months != null
-  ? { months_sooner: base.months - plan.months, interest_saved: round2(base.total_interest - plan.total_interest) }
-  : null);
+const compare = (base, plan) =>
+  base && plan && base.months != null && plan.months != null
+    ? { months_sooner: base.months - plan.months, interest_saved: round2(base.total_interest - plan.total_interest) }
+    : null;
 
 function planFor(db, m, startMonth, overrides, settings, leftover) {
   const pay = paymentFor(m);
@@ -174,19 +211,30 @@ function planFor(db, m, startMonth, overrides, settings, leftover) {
   if (m.interest_rate == null) missing.push('rate');
   if (!pay) missing.push('payment');
   const out = {
-    account_id: m.account_id, name: m.name, source: m.source,
-    balance: m.balance, interest_rate: m.interest_rate,
-    monthly_payment: m.monthly_payment, escrow_monthly: m.escrow_monthly,
-    principal_and_interest: pay?.amount ?? null, payment_from: pay?.from ?? null,
-    saved_plan: saved, plan, is_preview: Boolean(overrides), missing,
+    account_id: m.account_id,
+    name: m.name,
+    source: m.source,
+    balance: m.balance,
+    interest_rate: m.interest_rate,
+    monthly_payment: m.monthly_payment,
+    escrow_monthly: m.escrow_monthly,
+    principal_and_interest: pay?.amount ?? null,
+    payment_from: pay?.from ?? null,
+    saved_plan: saved,
+    plan,
+    is_preview: Boolean(overrides),
+    missing,
   };
   if (missing.length) return out;
 
   const loan = { balance: m.balance, rate: m.interest_rate, payment: pay.amount, startMonth };
   out.baseline = amortize(loan);
   out.with_plan = amortize({
-    ...loan, extraMonthly: plan.extra_monthly, extraAnnual: plan.extra_annual,
-    annualMonth: plan.annual_month, oneTime: plan.one_time,
+    ...loan,
+    extraMonthly: plan.extra_monthly,
+    extraAnnual: plan.extra_annual,
+    annualMonth: plan.annual_month,
+    oneTime: plan.one_time,
   });
   out.savings = compare(out.baseline, out.with_plan);
   out.has_extra = plan.extra_monthly > 0 || plan.extra_annual > 0 || plan.one_time.length > 0;
@@ -195,12 +243,18 @@ function planFor(db, m, startMonth, overrides, settings, leftover) {
   const share = Math.floor(Math.max(0, leftover) * settings.debtShare);
   if (share > 0) {
     const scenario = amortize({
-      ...loan, extraMonthly: plan.extra_monthly + share, extraAnnual: plan.extra_annual,
-      annualMonth: plan.annual_month, oneTime: plan.one_time,
+      ...loan,
+      extraMonthly: plan.extra_monthly + share,
+      extraAnnual: plan.extra_annual,
+      annualMonth: plan.annual_month,
+      oneTime: plan.one_time,
     });
     out.leftover_idea = {
-      typical_leftover: Math.round(leftover), share_percent: Math.round(settings.debtShare * 100), amount: share,
-      payoff_month: scenario.payoff_month, ...compare(out.with_plan, scenario),
+      typical_leftover: Math.round(leftover),
+      share_percent: Math.round(settings.debtShare * 100),
+      amount: share,
+      payoff_month: scenario.payoff_month,
+      ...compare(out.with_plan, scenario),
     };
   }
   return out;
@@ -213,7 +267,9 @@ export function mortgagePayoff(db, today, { accountId, overrides } = {}) {
   const mortgages = mortgageSummary(db, today).mortgages.filter((m) => m.balance > 0);
   return {
     start_month: startMonth,
-    mortgages: mortgages.map((m) => planFor(db, m, startMonth, m.account_id === accountId ? overrides : null, settings, leftover)),
+    mortgages: mortgages.map((m) =>
+      planFor(db, m, startMonth, m.account_id === accountId ? overrides : null, settings, leftover),
+    ),
   };
 }
 
@@ -226,17 +282,29 @@ export function mortgagePayoff(db, today, { accountId, overrides } = {}) {
  */
 export function plannedMortgageExtras(db, month) {
   const next = shiftMonth(month, 1);
-  const rows = db.prepare(`
+  const rows = db
+    .prepare(
+      `
     SELECT p.*, a.name, a.balance_current FROM mortgage_plans p JOIN accounts a USING (account_id)
-    WHERE a.type = 'loan' AND a.subtype = 'mortgage' AND COALESCE(a.balance_current, 0) > 0`).all();
-  return rows.map((r) => {
-    const parts = [];
-    if (r.extra_monthly > 0) parts.push({ amount: r.extra_monthly, what: 'extra each month' });
-    if (r.extra_annual > 0 && r.annual_month === monthNumber(next)) parts.push({ amount: r.extra_annual, what: 'yearly extra' });
-    for (const o of JSON.parse(r.one_time || '[]')) {
-      if (o.month === next) parts.push({ amount: o.amount, what: 'one-time payment' });
-    }
-    const amount = round2(Math.min(r.balance_current, parts.reduce((s, p) => s + p.amount, 0)));
-    return { account_id: r.account_id, name: r.name, amount, parts };
-  }).filter((x) => x.amount > 0);
+    WHERE a.type = 'loan' AND a.subtype = 'mortgage' AND COALESCE(a.balance_current, 0) > 0`,
+    )
+    .all();
+  return rows
+    .map((r) => {
+      const parts = [];
+      if (r.extra_monthly > 0) parts.push({ amount: r.extra_monthly, what: 'extra each month' });
+      if (r.extra_annual > 0 && r.annual_month === monthNumber(next))
+        parts.push({ amount: r.extra_annual, what: 'yearly extra' });
+      for (const o of JSON.parse(r.one_time || '[]')) {
+        if (o.month === next) parts.push({ amount: o.amount, what: 'one-time payment' });
+      }
+      const amount = round2(
+        Math.min(
+          r.balance_current,
+          parts.reduce((s, p) => s + p.amount, 0),
+        ),
+      );
+      return { account_id: r.account_id, name: r.name, amount, parts };
+    })
+    .filter((x) => x.amount > 0);
 }

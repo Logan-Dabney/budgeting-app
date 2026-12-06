@@ -323,37 +323,42 @@ export function openDatabase(path) {
 // them to an existing database, so add any that are missing.
 const ADDED_COLUMNS = {
   accounts: {
-    interest_rate: 'REAL',           // APR in percent, for cards and loans (you enter it)
-    min_payment: 'REAL',             // minimum monthly payment, for cards and loans
-    note: 'TEXT',                    // manual accounts: anything you want to remember
-    next_payment_due: 'TEXT',        // cards and loans, from Plaid Liabilities
-    terms_source: 'TEXT',            // 'plaid' when the rate and payment come from the lender
+    interest_rate: 'REAL', // APR in percent, for cards and loans (you enter it)
+    min_payment: 'REAL', // minimum monthly payment, for cards and loans
+    note: 'TEXT', // manual accounts: anything you want to remember
+    next_payment_due: 'TEXT', // cards and loans, from Plaid Liabilities
+    terms_source: 'TEXT', // 'plaid' when the rate and payment come from the lender
   },
   rules: {
-    starts_on: 'TEXT',               // 'YYYY-MM-DD': only sort transactions from this day on (NULL = past ones too)
-    min_amount: 'REAL',              // optional: only amounts at least this big (ignoring sign)
-    max_amount: 'REAL',              // optional: only amounts at most this big
-    fund_id: 'INTEGER',              // optional: matching spending draws from this sinking fund
+    starts_on: 'TEXT', // 'YYYY-MM-DD': only sort transactions from this day on (NULL = past ones too)
+    min_amount: 'REAL', // optional: only amounts at least this big (ignoring sign)
+    max_amount: 'REAL', // optional: only amounts at most this big
+    fund_id: 'INTEGER', // optional: matching spending draws from this sinking fund
   },
   transactions: {
-    fund_id: 'INTEGER',              // the sinking fund this was paid from (see funds.js)
-    fund_source: 'TEXT',             // 'rule' | 'user' (NULL = no fund)
+    fund_id: 'INTEGER', // the sinking fund this was paid from (see funds.js)
+    fund_source: 'TEXT', // 'rule' | 'user' (NULL = no fund)
   },
   transaction_splits: {
-    fund_id: 'INTEGER',              // the sinking fund this part was paid from
+    fund_id: 'INTEGER', // the sinking fund this part was paid from
   },
   home_values: {
-    bedrooms: 'REAL',                // your home's details, sent with each value estimate
+    bedrooms: 'REAL', // your home's details, sent with each value estimate
     bathrooms: 'REAL',
     square_footage: 'REAL',
-    rentcast_facts: 'TEXT',          // JSON: the beds, baths, size etc. RentCast used last time
-    comparables: 'INTEGER',          // how many nearby sales it compared against
+    rentcast_facts: 'TEXT', // JSON: the beds, baths, size etc. RentCast used last time
+    comparables: 'INTEGER', // how many nearby sales it compared against
   },
 };
 
 function migrate(db) {
   for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
-    const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+    const have = new Set(
+      db
+        .prepare(`PRAGMA table_info(${table})`)
+        .all()
+        .map((c) => c.name),
+    );
     for (const [name, type] of Object.entries(columns)) {
       if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
     }
@@ -371,8 +376,9 @@ export const MIGRATIONS = [
     for (const table of ['transactions', 'transaction_splits', 'rules']) {
       // Anything pointing at a fund that's gone would fail the new constraint.
       db.exec(`UPDATE ${table} SET fund_id = NULL WHERE fund_id IS NOT NULL AND fund_id NOT IN (SELECT id FROM funds)`);
-      rebuildTable(db, table, (sql) => sql.replace(/\bfund_id INTEGER\b(?! REFERENCES)/,
-        'fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL'));
+      rebuildTable(db, table, (sql) =>
+        sql.replace(/\bfund_id INTEGER\b(?! REFERENCES)/, 'fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL'),
+      );
     }
   },
 ];
@@ -391,7 +397,9 @@ function runMigrations(db) {
         MIGRATIONS[version](db);
         const broken = db.prepare('PRAGMA foreign_key_check').all();
         if (broken.length) {
-          throw new Error(`Database update ${version + 1} would break ${broken.length} links, first in ${broken[0].table}`);
+          throw new Error(
+            `Database update ${version + 1} would break ${broken.length} links, first in ${broken[0].table}`,
+          );
         }
         db.exec(`PRAGMA user_version = ${version + 1}`);
       });
@@ -407,12 +415,18 @@ export function rebuildTable(db, table, changeSql) {
   const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
   const next = changeSql(sql);
   if (next === sql) return;
-  const indexes = db.prepare("SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = ? AND sql IS NOT NULL")
-    .all(table).map((r) => r.sql);
+  const indexes = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = ? AND sql IS NOT NULL")
+    .all(table)
+    .map((r) => r.sql);
   // The view would block the rename; openDatabase makes it again (createViews).
   db.exec('DROP VIEW IF EXISTS transaction_lines');
   const temp = `${table}__new`;
-  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name).join(', ');
+  const cols = db
+    .prepare(`PRAGMA table_info(${table})`)
+    .all()
+    .map((c) => c.name)
+    .join(', ');
   db.exec(next.replace(/^CREATE TABLE\s+("?)\w+\1/i, `CREATE TABLE ${temp}`));
   db.exec(`INSERT INTO ${temp} (${cols}) SELECT ${cols} FROM ${table}`);
   db.exec(`DROP TABLE ${table}`);
@@ -424,9 +438,20 @@ export function rebuildTable(db, table, changeSql) {
 // one row per split for a split transaction (amount and category from the
 // split, fund_id too). Budgets, trends, reports and the tax helper read this instead of
 // transactions. Rebuilt on every start so it picks up schema changes.
-const LINE_COLUMNS = ['transaction_id', 'account_id', 'date', 'authorized_date', 'name', 'merchant_name',
-  'iso_currency_code', 'pending', 'plaid_category_primary', 'plaid_category_detailed',
-  'plaid_category_confidence', 'updated_at'];
+const LINE_COLUMNS = [
+  'transaction_id',
+  'account_id',
+  'date',
+  'authorized_date',
+  'name',
+  'merchant_name',
+  'iso_currency_code',
+  'pending',
+  'plaid_category_primary',
+  'plaid_category_detailed',
+  'plaid_category_confidence',
+  'updated_at',
+];
 
 function createViews(db) {
   const cols = LINE_COLUMNS.map((c) => `t.${c}`).join(', ');

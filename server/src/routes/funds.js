@@ -1,6 +1,12 @@
 import express from 'express';
 import {
-  fundPlan, createFund, updateFund, deleteFund, addContribution, deleteContribution, fundActivity,
+  fundPlan,
+  createFund,
+  updateFund,
+  deleteFund,
+  addContribution,
+  deleteContribution,
+  fundActivity,
 } from '../funds.js';
 
 // Sinking funds.

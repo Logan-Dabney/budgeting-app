@@ -2,9 +2,7 @@ import express from 'express';
 import { categorizeAll, rulePatternFor, saveRule, ruleFields } from '../categories.js';
 import { transaction } from '../db.js';
 import { listTransactions } from '../transactions.js';
-import {
-  addReceipt, getReceipt, deleteReceipt, listReceipts, MAX_RECEIPT_BYTES, RECEIPT_TYPES,
-} from '../receipts.js';
+import { addReceipt, getReceipt, deleteReceipt, listReceipts, MAX_RECEIPT_BYTES, RECEIPT_TYPES } from '../receipts.js';
 import { getSplits, saveSplits, setSplitTaxTag } from '../splits.js';
 import { setTransactionFund, fundLabels, checkFundId } from '../funds.js';
 
@@ -35,27 +33,39 @@ export default function transactionsRoutes({ db, today }) {
         db.prepare('UPDATE transactions SET category_source = NULL WHERE transaction_id = ?').run(txn.transaction_id);
         categorizeAll(db);
       } else {
-        db.prepare("UPDATE transactions SET category_id = ?, category_source = 'user' WHERE transaction_id = ?")
-          .run(Number(categoryId), txn.transaction_id);
+        db.prepare("UPDATE transactions SET category_id = ?, category_source = 'user' WHERE transaction_id = ?").run(
+          Number(categoryId),
+          txn.transaction_id,
+        );
         // One category for the whole thing replaces a split.
         db.prepare('DELETE FROM transaction_splits WHERE transaction_id = ?').run(txn.transaction_id);
         const pattern = rulePatternFor(txn);
         if (remember && pattern) {
-          const id = saveRule(db, ruleFields({ pattern, category_id: categoryId, apply_past: applyPast !== false }, {}, today()));
+          const id = saveRule(
+            db,
+            ruleFields({ pattern, category_id: categoryId, apply_past: applyPast !== false }, {}, today()),
+          );
           rule = { id, pattern, recategorized: categorizeAll(db) };
         } else if (pattern) {
-          const others = db.prepare(`SELECT COUNT(*) AS n FROM transactions
+          const others = db
+            .prepare(
+              `SELECT COUNT(*) AS n FROM transactions
             WHERE transaction_id != ? AND category_source IS NOT 'user' AND (category_id IS NOT ?)
-              AND instr(lower(COALESCE(merchant_name, '') || ' ' || name), lower(?)) > 0`)
+              AND instr(lower(COALESCE(merchant_name, '') || ' ' || name), lower(?)) > 0`,
+            )
             .get(txn.transaction_id, Number(categoryId), pattern).n;
           offer = { pattern, category_id: Number(categoryId), others };
         }
       }
     });
     res.json({
-      ...db.prepare(`
+      ...db
+        .prepare(
+          `
         SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-        WHERE transaction_id = ?`).get(txn.transaction_id),
+        WHERE transaction_id = ?`,
+        )
+        .get(txn.transaction_id),
       splits: getSplits(db, txn.transaction_id),
       rule,
       offer,
@@ -81,21 +91,39 @@ export default function transactionsRoutes({ db, today }) {
       const saved = setTransactionFund(db, txn.transaction_id, fundId);
       if (req.body?.remember && fundId != null && fundId !== 'auto' && pattern) {
         // Reuse the merchant's plain rule if there is one, so its category and start day stay.
-        const existing = db.prepare(`SELECT * FROM rules WHERE lower(pattern) = lower(?) AND min_amount IS NULL AND max_amount IS NULL`).get(pattern);
+        const existing = db
+          .prepare(`SELECT * FROM rules WHERE lower(pattern) = lower(?) AND min_amount IS NULL AND max_amount IS NULL`)
+          .get(pattern);
         let id;
         if (existing) {
           db.prepare('UPDATE rules SET fund_id = ? WHERE id = ?').run(fundId, existing.id);
           id = existing.id;
         } else {
-          id = saveRule(db, ruleFields({ pattern, category_id: txn.category_id, fund_id: fundId, apply_past: req.body.apply_past !== false }, {}, today()));
+          id = saveRule(
+            db,
+            ruleFields(
+              { pattern, category_id: txn.category_id, fund_id: fundId, apply_past: req.body.apply_past !== false },
+              {},
+              today(),
+            ),
+          );
         }
         const before = db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?').get(fundId).n;
         categorizeAll(db);
-        rule = { id, pattern, moved: db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?').get(fundId).n - before };
+        rule = {
+          id,
+          pattern,
+          moved: db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?').get(fundId).n - before,
+        };
       }
       return saved;
     });
-    res.json({ transaction_id: txn.transaction_id, ...out, fund: out.fund_id ? fundLabels(db).get(out.fund_id)?.label : null, rule });
+    res.json({
+      transaction_id: txn.transaction_id,
+      ...out,
+      fund: out.fund_id ? fundLabels(db).get(out.fund_id)?.label : null,
+      rule,
+    });
   });
 
   router.put('/transactions/:id/splits/:splitId/tax', async (req, res) => {
@@ -110,11 +138,13 @@ export default function transactionsRoutes({ db, today }) {
 
   router.get('/transactions/:id/receipts', (req, res) => res.json(listReceipts(db, req.params.id)));
 
-  router.post('/transactions/:id/receipts',
+  router.post(
+    '/transactions/:id/receipts',
     express.raw({ type: RECEIPT_TYPES, limit: MAX_RECEIPT_BYTES }),
     async (req, res) => {
       res.status(201).json(addReceipt(db, req.params.id, Buffer.isBuffer(req.body) ? req.body : null));
-    });
+    },
+  );
 
   router.get('/receipts/:id', (req, res) => {
     const receipt = getReceipt(db, req.params.id);

@@ -23,20 +23,30 @@ const classOf = (securityType) => CLASS_BY_TYPE.get(securityType) ?? 'other';
 const isInvestmentAccount = "(a.type IN ('investment', 'brokerage'))";
 
 export function investmentSummary(db, today) {
-  const accounts = db.prepare(`
+  const accounts = db
+    .prepare(
+      `
     SELECT a.account_id, a.name, a.subtype, a.balance_current, a.updated_at, i.institution_name, i.kind
     FROM accounts a JOIN items i USING (item_id) WHERE ${isInvestmentAccount}
-    ORDER BY a.balance_current DESC`).all();
-  const holdings = db.prepare(`
+    ORDER BY a.balance_current DESC`,
+    )
+    .all();
+  const holdings = db
+    .prepare(
+      `
     SELECT h.*, a.name AS account_name FROM holdings h JOIN accounts a USING (account_id)
-    WHERE ${isInvestmentAccount}`).all();
+    WHERE ${isInvestmentAccount}`,
+    )
+    .all();
 
   const byAccount = new Map(accounts.map((a) => [a.account_id, []]));
   for (const h of holdings) byAccount.get(h.account_id)?.push(h);
 
   const classTotals = new Map();
   const addTo = (cls, v) => classTotals.set(cls, (classTotals.get(cls) ?? 0) + v);
-  let total = 0, costBasis = 0, gainValue = 0;
+  let total = 0,
+    costBasis = 0,
+    gainValue = 0;
   const accountRows = [];
 
   for (const a of accounts) {
@@ -61,9 +71,13 @@ export function investmentSummary(db, today) {
       accountGain = (accountGain ?? 0) + (h.institution_value ?? 0) - h.cost_basis;
     }
     accountRows.push({
-      account_id: a.account_id, name: a.name, institution: a.kind === 'manual' ? 'Added by you' : a.institution_name,
-      manual: a.kind === 'manual', value: round2(value),
-      gain: accountGain == null ? null : round2(accountGain), updated_at: a.updated_at,
+      account_id: a.account_id,
+      name: a.name,
+      institution: a.kind === 'manual' ? 'Added by you' : a.institution_name,
+      manual: a.kind === 'manual',
+      value: round2(value),
+      gain: accountGain == null ? null : round2(accountGain),
+      updated_at: a.updated_at,
     });
   }
 
@@ -72,19 +86,32 @@ export function investmentSummary(db, today) {
       const value = h.institution_value ?? 0;
       const gain = h.cost_basis == null || h.security_type === 'cash' ? null : round2(value - h.cost_basis);
       return {
-        account_id: h.account_id, account_name: h.account_name, security_id: h.security_id,
-        ticker: h.ticker, name: h.name, asset_class: classOf(h.security_type), security_type: h.security_type,
-        quantity: h.quantity, price: h.institution_price, value: round2(value), cost_basis: h.cost_basis,
+        account_id: h.account_id,
+        account_name: h.account_name,
+        security_id: h.security_id,
+        ticker: h.ticker,
+        name: h.name,
+        asset_class: classOf(h.security_type),
+        security_type: h.security_type,
+        quantity: h.quantity,
+        price: h.institution_price,
+        value: round2(value),
+        cost_basis: h.cost_basis,
         avg_cost: h.cost_basis != null && h.quantity ? round2(h.cost_basis / h.quantity) : null,
-        gain, gain_pct: gain == null || !h.cost_basis ? null : pct(gain, h.cost_basis),
+        gain,
+        gain_pct: gain == null || !h.cost_basis ? null : pct(gain, h.cost_basis),
         weight_pct: pct(value, total),
       };
     })
     .sort((x, y) => y.value - x.value);
 
-  const allocation = ASSET_CLASSES
-    .filter((c) => Math.abs(classTotals.get(c.id) ?? 0) >= 0.005)
-    .map((c) => ({ id: c.id, label: c.label, value: round2(classTotals.get(c.id)), pct: pct(classTotals.get(c.id), total) }))
+  const allocation = ASSET_CLASSES.filter((c) => Math.abs(classTotals.get(c.id) ?? 0) >= 0.005)
+    .map((c) => ({
+      id: c.id,
+      label: c.label,
+      value: round2(classTotals.get(c.id)),
+      pct: pct(classTotals.get(c.id), total),
+    }))
     .sort((x, y) => y.value - x.value);
 
   const gain = round2(gainValue - costBasis);
@@ -93,21 +120,37 @@ export function investmentSummary(db, today) {
   const sum = (sql, ...args) => round2(db.prepare(sql).get(...args).n ?? 0);
   // Plaid: amount is positive when cash leaves the account, so dividends are negative.
   const income = {
-    dividends_ytd: sum(`SELECT -SUM(amount) AS n FROM investment_transactions
-      WHERE subtype IN ('dividend', 'qualified dividend', 'non-qualified dividend', 'interest') AND date >= ?`, yearStart),
-    dividends_12m: sum(`SELECT -SUM(amount) AS n FROM investment_transactions
-      WHERE subtype IN ('dividend', 'qualified dividend', 'non-qualified dividend', 'interest') AND date >= ?`, yearAgo),
-    deposits_12m: sum(`SELECT -SUM(amount) AS n FROM investment_transactions
-      WHERE type = 'cash' AND subtype IN ('deposit', 'contribution') AND date >= ?`, yearAgo),
-    withdrawals_12m: sum(`SELECT SUM(amount) AS n FROM investment_transactions
-      WHERE type = 'cash' AND subtype IN ('withdrawal', 'distribution') AND date >= ?`, yearAgo),
+    dividends_ytd: sum(
+      `SELECT -SUM(amount) AS n FROM investment_transactions
+      WHERE subtype IN ('dividend', 'qualified dividend', 'non-qualified dividend', 'interest') AND date >= ?`,
+      yearStart,
+    ),
+    dividends_12m: sum(
+      `SELECT -SUM(amount) AS n FROM investment_transactions
+      WHERE subtype IN ('dividend', 'qualified dividend', 'non-qualified dividend', 'interest') AND date >= ?`,
+      yearAgo,
+    ),
+    deposits_12m: sum(
+      `SELECT -SUM(amount) AS n FROM investment_transactions
+      WHERE type = 'cash' AND subtype IN ('deposit', 'contribution') AND date >= ?`,
+      yearAgo,
+    ),
+    withdrawals_12m: sum(
+      `SELECT SUM(amount) AS n FROM investment_transactions
+      WHERE type = 'cash' AND subtype IN ('withdrawal', 'distribution') AND date >= ?`,
+      yearAgo,
+    ),
   };
 
-  const activity = db.prepare(`
+  const activity = db
+    .prepare(
+      `
     SELECT t.investment_transaction_id AS id, t.date, t.name, t.type, t.subtype, t.quantity, t.price, t.amount,
       t.ticker, a.name AS account_name
     FROM investment_transactions t JOIN accounts a USING (account_id)
-    ORDER BY t.date DESC, t.investment_transaction_id LIMIT 25`).all();
+    ORDER BY t.date DESC, t.investment_transaction_id LIMIT 25`,
+    )
+    .all();
 
   return {
     total: round2(total),

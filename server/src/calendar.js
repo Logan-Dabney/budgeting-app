@@ -29,10 +29,12 @@ export function projectBalance(db, today, to, { recurring } = {}) {
   const events = [];
   for (const b of bills) {
     if (b.overdue) events.push({ date: today, name: b.name, amount: -b.amount, type: 'bill', late: true });
-    for (const date of occurrencesBetween(b, today, to)) events.push({ date, name: b.name, amount: -b.amount, type: 'bill' });
+    for (const date of occurrencesBetween(b, today, to))
+      events.push({ date, name: b.name, amount: -b.amount, type: 'bill' });
   }
   for (const inc of income) {
-    for (const date of occurrencesBetween(inc, today, to)) events.push({ date, name: inc.name, amount: inc.amount, type: 'income' });
+    for (const date of occurrencesBetween(inc, today, to))
+      events.push({ date, name: inc.name, amount: inc.amount, type: 'income' });
   }
   events.sort((a, b) => a.date.localeCompare(b.date) || a.amount - b.amount);
 
@@ -99,15 +101,21 @@ export function billCalendar(db, today, month, { recurring } = {}) {
   for (const b of rec.bills) for (const id of b.transaction_ids) known.set(id, { item: b, type: 'bill' });
   for (const inc of rec.income) for (const id of inc.transaction_ids) known.set(id, { item: inc, type: 'income' });
   if (from <= today) {
-    const rows = db.prepare('SELECT transaction_id, date, amount, pending FROM transactions WHERE date BETWEEN ? AND ?')
+    const rows = db
+      .prepare('SELECT transaction_id, date, amount, pending FROM transactions WHERE date BETWEEN ? AND ?')
       .all(from, to < today ? to : today);
     for (const t of rows) {
       const k = known.get(t.transaction_id);
       if (!k) continue;
       days.get(t.date).items.push({
-        key: k.item.key, name: k.item.name, category: k.type === 'income' ? 'Income' : k.item.category,
-        type: k.type, amount: round2(Math.abs(t.amount)), status: t.pending ? 'pending' : 'paid',
-        cadence_label: k.item.cadence_label, variable: k.item.variable,
+        key: k.item.key,
+        name: k.item.name,
+        category: k.type === 'income' ? 'Income' : k.item.category,
+        type: k.type,
+        amount: round2(Math.abs(t.amount)),
+        status: t.pending ? 'pending' : 'paid',
+        cadence_label: k.item.cadence_label,
+        variable: k.item.variable,
       });
     }
   }
@@ -146,16 +154,28 @@ export function billCalendar(db, today, month, { recurring } = {}) {
   // They don't change the projected balance (the money is already set aside).
   for (const { date, fund } of fundDueDates(db, from, to, today)) {
     days.get(date)?.items.push({
-      key: `fund-${fund.id}`, name: fund.label, category: 'Sinking fund', type: 'fund',
-      amount: fund.target_amount, status: date < today ? 'past' : 'upcoming',
-      saved: date === fund.next_due ? fund.balance : null, emoji: fund.emoji || '🪣',
+      key: `fund-${fund.id}`,
+      name: fund.label,
+      category: 'Sinking fund',
+      type: 'fund',
+      amount: fund.target_amount,
+      status: date < today ? 'past' : 'upcoming',
+      saved: date === fund.next_due ? fund.balance : null,
+      emoji: fund.emoji || '🪣',
     });
   }
 
   const list = [...days.values()];
   const order = { bill: 0, fund: 1, income: 2 };
-  for (const d of list) d.items.sort((a, b) => (a.type === b.type ? b.amount - a.amount : order[a.type] - order[b.type]));
-  const sum = (pred) => round2(list.flatMap((d) => d.items).filter(pred).reduce((s, x) => s + x.amount, 0));
+  for (const d of list)
+    d.items.sort((a, b) => (a.type === b.type ? b.amount - a.amount : order[a.type] - order[b.type]));
+  const sum = (pred) =>
+    round2(
+      list
+        .flatMap((d) => d.items)
+        .filter(pred)
+        .reduce((s, x) => s + x.amount, 0),
+    );
   return {
     month,
     today,
@@ -180,7 +200,13 @@ export function billCalendar(db, today, month, { recurring } = {}) {
 
 function entry(item, type, status) {
   return {
-    key: item.key, name: item.name, category: type === 'income' ? 'Income' : item.category, type,
-    amount: item.amount, status, cadence_label: item.cadence_label, variable: item.variable,
+    key: item.key,
+    name: item.name,
+    category: type === 'income' ? 'Income' : item.category,
+    type,
+    amount: item.amount,
+    status,
+    cadence_label: item.cadence_label,
+    variable: item.variable,
   };
 }

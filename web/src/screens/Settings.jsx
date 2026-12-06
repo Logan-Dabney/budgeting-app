@@ -20,7 +20,11 @@ export default function Settings({ onSignOut, info }) {
 
   const run = async (fn) => {
     setError(null);
-    try { await fn(); } catch (err) { setError(err); }
+    try {
+      await fn();
+    } catch (err) {
+      setError(err);
+    }
   };
 
   return (
@@ -32,17 +36,38 @@ export default function Settings({ onSignOut, info }) {
 
       <BackupsCard />
 
-      <Notifications settings={settings.data} onSave={(body) => run(async () => { await api('/settings', { method: 'PUT', body }); await settings.reload(); })} />
+      <Notifications
+        settings={settings.data}
+        onSave={(body) =>
+          run(async () => {
+            await api('/settings', { method: 'PUT', body });
+            await settings.reload();
+          })
+        }
+      />
 
-      <Section id="settings.categories" title="Categories" defaultOpen={false}
+      <Section
+        id="settings.categories"
+        title="Categories"
+        defaultOpen={false}
         summary={cats.data ? String(cats.data.length) : null}
-        action={<button className="link" onClick={() => setEditCat({ kind: 'expense', monthly_budget: 0 })}>Add</button>}>
+        action={
+          <button className="link" onClick={() => setEditCat({ kind: 'expense', monthly_budget: 0 })}>
+            Add
+          </button>
+        }
+      >
         <ul className="list tight">
           {cats.data?.map((c) => (
             <li key={c.id}>
               <button className="acct as-button" onClick={() => setEditCat(c)}>
-                <div><span>{c.name}</span><span className="muted small">{KINDS[c.kind]}</span></div>
-                {c.kind === 'expense' && <span className="muted">{c.monthly_budget ? `${fmt0(c.monthly_budget)}/mo` : 'No budget'}</span>}
+                <div>
+                  <span>{c.name}</span>
+                  <span className="muted small">{KINDS[c.kind]}</span>
+                </div>
+                {c.kind === 'expense' && (
+                  <span className="muted">{c.monthly_budget ? `${fmt0(c.monthly_budget)}/mo` : 'No budget'}</span>
+                )}
               </button>
             </li>
           ))}
@@ -51,30 +76,60 @@ export default function Settings({ onSignOut, info }) {
 
       <RulesCard rules={rules} categories={cats.data} />
 
-      {settings.data && <Preferences value={settings.data} onSave={(body) => run(async () => { await api('/settings', { method: 'PUT', body }); await settings.reload(); })} />}
+      {settings.data && (
+        <Preferences
+          value={settings.data}
+          onSave={(body) =>
+            run(async () => {
+              await api('/settings', { method: 'PUT', body });
+              await settings.reload();
+            })
+          }
+        />
+      )}
 
       <section className="actions">
-        <button className="secondary" onClick={onSignOut}>Lock the app</button>
+        <button className="secondary" onClick={onSignOut}>
+          Lock the app
+        </button>
       </section>
 
       <p className="muted small about">
         {info?.version ? `Version ${info.version}` : 'Version unknown'}
         {info?.demo ? ' · demo mode' : ''}
         {' · '}
-        <a href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer">What's new</a>
+        <a href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer">
+          What's new
+        </a>
       </p>
 
       {editCat && (
-        <CategorySheet category={editCat} onClose={() => setEditCat(null)}
-          onSave={(body) => run(async () => {
-            await api(editCat.id ? `/categories/${editCat.id}` : '/categories', { method: editCat.id ? 'PUT' : 'POST', body });
-            setEditCat(null); await cats.reload();
-          })}
-          onDelete={editCat.id && editCat.name !== 'Uncategorized' ? () => run(async () => {
-            if (!window.confirm(`Delete ${editCat.name}? Its transactions will be sorted again automatically.`)) return;
-            await api(`/categories/${editCat.id}`, { method: 'DELETE' });
-            setEditCat(null); await Promise.all([cats.reload(), rules.reload()]);
-          }) : null} />
+        <CategorySheet
+          category={editCat}
+          onClose={() => setEditCat(null)}
+          onSave={(body) =>
+            run(async () => {
+              await api(editCat.id ? `/categories/${editCat.id}` : '/categories', {
+                method: editCat.id ? 'PUT' : 'POST',
+                body,
+              });
+              setEditCat(null);
+              await cats.reload();
+            })
+          }
+          onDelete={
+            editCat.id && editCat.name !== 'Uncategorized'
+              ? () =>
+                  run(async () => {
+                    if (!window.confirm(`Delete ${editCat.name}? Its transactions will be sorted again automatically.`))
+                      return;
+                    await api(`/categories/${editCat.id}`, { method: 'DELETE' });
+                    setEditCat(null);
+                    await Promise.all([cats.reload(), rules.reload()]);
+                  })
+              : null
+          }
+        />
       )}
     </>
   );
@@ -86,21 +141,38 @@ function CategorySheet({ category, onClose, onSave, onDelete }) {
   const [budget, setBudget] = useState(String(category.monthly_budget || ''));
   return (
     <Sheet title={category.id ? 'Edit category' : 'New category'} onClose={onClose}>
-      <form className="form" onSubmit={(e) => { e.preventDefault(); onSave({ name, kind, monthly_budget: Number(budget) || 0 }); }}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave({ name, kind, monthly_budget: Number(budget) || 0 });
+        }}
+      >
         <label htmlFor="cat-name">Name</label>
         <input id="cat-name" value={name} onChange={(e) => setName(e.target.value)} required />
         <label htmlFor="cat-kind">Counts as</label>
         <select id="cat-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
-          {Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          {Object.entries(KINDS).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
         </select>
         {kind === 'expense' && (
           <>
             <label htmlFor="cat-budget">Monthly budget</label>
-            <div className="money-input"><span>$</span><input id="cat-budget" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} /></div>
+            <div className="money-input">
+              <span>$</span>
+              <input id="cat-budget" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} />
+            </div>
           </>
         )}
         <button className="primary">Save</button>
-        {onDelete && <button type="button" className="secondary danger" onClick={onDelete}>Delete category</button>}
+        {onDelete && (
+          <button type="button" className="secondary danger" onClick={onDelete}>
+            Delete category
+          </button>
+        )}
       </form>
     </Sheet>
   );
@@ -113,13 +185,29 @@ function Preferences({ value, onSave }) {
   const [debtShare, setDebtShare] = useState(String(Math.round(value.debtShare * 100)));
   return (
     <Section id="settings.leftover" title="Leftover money" defaultOpen={false}>
-      <form className="form" onSubmit={(e) => { e.preventDefault(); onSave({ emergencyFundMonths: Number(months), investShare: Number(invest) / 100, debtMinRate: Number(debtRate), debtShare: Number(debtShare) / 100 }); }}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave({
+            emergencyFundMonths: Number(months),
+            investShare: Number(invest) / 100,
+            debtMinRate: Number(debtRate),
+            debtShare: Number(debtShare) / 100,
+          });
+        }}
+      >
         <label htmlFor="pref-months">Emergency fund size (months of spending)</label>
         <input id="pref-months" inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} />
         <label htmlFor="pref-debt-rate">Suggest paying extra on debt with an APR of at least (%)</label>
         <input id="pref-debt-rate" inputMode="decimal" value={debtRate} onChange={(e) => setDebtRate(e.target.value)} />
         <label htmlFor="pref-debt-share">Put at most this share of what's left toward that debt (%)</label>
-        <input id="pref-debt-share" inputMode="numeric" value={debtShare} onChange={(e) => setDebtShare(e.target.value)} />
+        <input
+          id="pref-debt-share"
+          inputMode="numeric"
+          value={debtShare}
+          onChange={(e) => setDebtShare(e.target.value)}
+        />
         <label htmlFor="pref-invest">Of what's left at the end, invest this share (%)</label>
         <input id="pref-invest" inputMode="numeric" value={invest} onChange={(e) => setInvest(e.target.value)} />
         <p className="muted small">The rest goes to savings, or to a goal without a date if you have one.</p>
@@ -144,7 +232,10 @@ function Notifications({ settings, onSave }) {
   const [reportHour, setReportHour] = useState('9');
 
   useEffect(() => {
-    if (support.supported) currentSubscription().then((s) => setOn(Boolean(s))).catch(() => {});
+    if (support.supported)
+      currentSubscription()
+        .then((s) => setOn(Boolean(s)))
+        .catch(() => {});
   }, [support.supported]);
   useEffect(() => {
     if (!settings) return;
@@ -158,46 +249,95 @@ function Notifications({ settings, onSave }) {
   }, [settings]);
 
   const toggle = async () => {
-    setBusy(true); setError(null); setMessage('');
+    setBusy(true);
+    setError(null);
+    setMessage('');
     try {
-      if (on) { await disablePush(); setOn(false); }
-      else { await enablePush(); setOn(true); setMessage('Notifications are on.'); }
-    } catch (err) { setError(err); } finally { setBusy(false); }
+      if (on) {
+        await disablePush();
+        setOn(false);
+      } else {
+        await enablePush();
+        setOn(true);
+        setMessage('Notifications are on.');
+      }
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
   };
   const test = async () => {
     setError(null);
-    try { const r = await api('/push/test', { method: 'POST' }); setMessage(r.sent ? 'Test sent.' : 'No phone is signed up yet.'); }
-    catch (err) { setError(err); }
+    try {
+      const r = await api('/push/test', { method: 'POST' });
+      setMessage(r.sent ? 'Test sent.' : 'No phone is signed up yet.');
+    } catch (err) {
+      setError(err);
+    }
   };
 
   return (
-    <Section id="settings.notifications" title="Notifications" defaultOpen={false}
-      summary={support.supported ? (on ? 'On' : 'Off') : null}>
-      {!support.supported
-        ? <p className="muted small">{support.reason}</p>
-        : (
-          <div className="form">
-            <p className="muted small">Get a notification when a category is close to its limit, a large charge posts, a bill goes up, your checking balance looks like it will run low before payday, every Sunday evening with your week, and on the 1st with last month's report.</p>
-            <button className={on ? 'secondary' : 'primary'} onClick={toggle} disabled={busy}>
-              {busy ? 'One moment…' : on ? 'Turn off on this phone' : 'Turn on notifications'}
+    <Section
+      id="settings.notifications"
+      title="Notifications"
+      defaultOpen={false}
+      summary={support.supported ? (on ? 'On' : 'Off') : null}
+    >
+      {!support.supported ? (
+        <p className="muted small">{support.reason}</p>
+      ) : (
+        <div className="form">
+          <p className="muted small">
+            Get a notification when a category is close to its limit, a large charge posts, a bill goes up, your
+            checking balance looks like it will run low before payday, every Sunday evening with your week, and on the
+            1st with last month's report.
+          </p>
+          <button className={on ? 'secondary' : 'primary'} onClick={toggle} disabled={busy}>
+            {busy ? 'One moment…' : on ? 'Turn off on this phone' : 'Turn on notifications'}
+          </button>
+          {on && (
+            <button className="secondary" onClick={test}>
+              Send a test
             </button>
-            {on && <button className="secondary" onClick={test}>Send a test</button>}
-          </div>
-        )}
-      {message && <p className="note" role="status">{message}</p>}
+          )}
+        </div>
+      )}
+      {message && (
+        <p className="note" role="status">
+          {message}
+        </p>
+      )}
       <ErrorNote error={error} />
       {settings && (
-        <form className="form" onSubmit={(e) => {
-          e.preventDefault();
-          onSave({ budgetAlertPercent: Number(percent), largeChargeAmount: Number(large), lowBalanceAmount: Number(lowBal), digestHour: Number(hour), digestEnabled: digest, reportEnabled: report, reportHour: Number(reportHour) });
-          setMessage('Saved.');
-        }}>
+        <form
+          className="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSave({
+              budgetAlertPercent: Number(percent),
+              largeChargeAmount: Number(large),
+              lowBalanceAmount: Number(lowBal),
+              digestHour: Number(hour),
+              digestEnabled: digest,
+              reportEnabled: report,
+              reportHour: Number(reportHour),
+            });
+            setMessage('Saved.');
+          }}
+        >
           <label htmlFor="n-percent">Warn when a category reaches (% of budget)</label>
           <input id="n-percent" inputMode="numeric" value={percent} onChange={(e) => setPercent(e.target.value)} />
           <label htmlFor="n-large">Tell me about any charge over</label>
-          <div className="money-input"><span>$</span><input id="n-large" inputMode="numeric" value={large} onChange={(e) => setLarge(e.target.value)} /></div>
+          <div className="money-input">
+            <span>$</span>
+            <input id="n-large" inputMode="numeric" value={large} onChange={(e) => setLarge(e.target.value)} />
+          </div>
           <label htmlFor="n-lowbal">Warn me if checking may drop below</label>
-          <div className="money-input"><span>$</span><input id="n-lowbal" inputMode="numeric" value={lowBal} onChange={(e) => setLowBal(e.target.value)} /></div>
+          <div className="money-input">
+            <span>$</span>
+            <input id="n-lowbal" inputMode="numeric" value={lowBal} onChange={(e) => setLowBal(e.target.value)} />
+          </div>
           <label className="check">
             <input type="checkbox" checked={digest} onChange={(e) => setDigest(e.target.checked)} />
             Sunday summary of my week
@@ -207,7 +347,9 @@ function Notifications({ settings, onSave }) {
               <label htmlFor="n-hour">Send it at</label>
               <select id="n-hour" value={hour} onChange={(e) => setHour(e.target.value)}>
                 {[8, 9, 10, 12, 15, 17, 18, 19, 20, 21].map((h) => (
-                  <option key={h} value={h}>{h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`}</option>
+                  <option key={h} value={h}>
+                    {h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`}
+                  </option>
                 ))}
               </select>
             </>
@@ -221,7 +363,9 @@ function Notifications({ settings, onSave }) {
               <label htmlFor="n-report-hour">Send it at</label>
               <select id="n-report-hour" value={reportHour} onChange={(e) => setReportHour(e.target.value)}>
                 {[7, 8, 9, 10, 12, 15, 18].map((h) => (
-                  <option key={h} value={h}>{h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`}</option>
+                  <option key={h} value={h}>
+                    {h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`}
+                  </option>
                 ))}
               </select>
             </>
@@ -234,7 +378,8 @@ function Notifications({ settings, onSave }) {
 }
 
 // SQLite's datetime('now') is UTC without a zone marker.
-const shortDate = (s) => new Date(`${s.replace(' ', 'T')}Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const shortDate = (s) =>
+  new Date(`${s.replace(' ', 'T')}Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 // Nightly encrypted backups to a folder off the server.
 const whenText = (iso) => {
@@ -245,7 +390,8 @@ const whenText = (iso) => {
   if (days === 1) return `yesterday, ${time}`;
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + `, ${time}`;
 };
-const sizeText = (b) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const sizeText = (b) =>
+  b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
 const hourText = (h) => (h === 0 ? '12 AM' : h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`);
 
 function BackupsCard() {
@@ -256,10 +402,18 @@ function BackupsCard() {
   const s = status.data;
 
   const now = async () => {
-    setBusy(true); setError(null); setMessage('');
-    try { await api('/backup', { method: 'POST' }); setMessage('Backed up.'); }
-    catch (err) { setError(err); }
-    finally { setBusy(false); await status.reload(); }
+    setBusy(true);
+    setError(null);
+    setMessage('');
+    try {
+      await api('/backup', { method: 'POST' });
+      setMessage('Backed up.');
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+      await status.reload();
+    }
   };
 
   const summary = !s ? null : !s.enabled ? 'Off' : s.stale ? 'Stopped' : s.lastSuccess ? 'On' : 'Waiting';
@@ -267,25 +421,48 @@ function BackupsCard() {
     <Section id="settings.backups" title="Backups" defaultOpen={false} summary={summary}>
       <ErrorNote error={status.error} />
       {s && !s.enabled && (
-        <p className="note warn">Backups are off: {s.problem}. The README's "Automatic backups" section shows how to turn them on.</p>
+        <p className="note warn">
+          Backups are off: {s.problem}. The README's "Automatic backups" section shows how to turn them on.
+        </p>
       )}
       {s?.enabled && (
         <div className="form">
-          {s.stale && <p className="note warn">No backup since {s.lastSuccess ? whenText(s.lastSuccess) : 'they were turned on'}.{s.lastError ? ` ${s.lastError}` : ''}</p>}
+          {s.stale && (
+            <p className="note warn">
+              No backup since {s.lastSuccess ? whenText(s.lastSuccess) : 'they were turned on'}.
+              {s.lastError ? ` ${s.lastError}` : ''}
+            </p>
+          )}
           <p className="small">
-            {s.lastSuccess ? <>Last backup <strong>{whenText(s.lastSuccess)}</strong>{s.lastSize ? ` (${sizeText(s.lastSize)})` : ''}.</> : 'No backup yet.'}
-            {' '}{s.count} kept{s.totalSize ? `, ${sizeText(s.totalSize)} in all` : ''}.
+            {s.lastSuccess ? (
+              <>
+                Last backup <strong>{whenText(s.lastSuccess)}</strong>
+                {s.lastSize ? ` (${sizeText(s.lastSize)})` : ''}.
+              </>
+            ) : (
+              'No backup yet.'
+            )}{' '}
+            {s.count} kept{s.totalSize ? `, ${sizeText(s.totalSize)} in all` : ''}.
           </p>
-          {!s.stale && s.lastError && s.lastAttempt && s.lastAttempt !== s.lastSuccess && <p className="note warn">The last try failed: {s.lastError}</p>}
+          {!s.stale && s.lastError && s.lastAttempt && s.lastAttempt !== s.lastSuccess && (
+            <p className="note warn">The last try failed: {s.lastError}</p>
+          )}
           <p className="muted small">
-            Every night around {hourText(s.hour)}, an encrypted copy of everything (receipt photos included) goes to your backup folder.
-            It keeps one a day for {s.keepDaily} days and one a month for {s.keepMonthly} months.
-            Your passcode, ENCRYPTION_KEY and BACKUP_PASSPHRASE are not in it: keep server\.env's values in your password manager.
+            Every night around {hourText(s.hour)}, an encrypted copy of everything (receipt photos included) goes to
+            your backup folder. It keeps one a day for {s.keepDaily} days and one a month for {s.keepMonthly} months.
+            Your passcode, ENCRYPTION_KEY and BACKUP_PASSPHRASE are not in it: keep server\.env's values in your
+            password manager.
           </p>
-          <button className="secondary" onClick={now} disabled={busy}>{busy ? 'Backing up…' : 'Back up now'}</button>
+          <button className="secondary" onClick={now} disabled={busy}>
+            {busy ? 'Backing up…' : 'Back up now'}
+          </button>
         </div>
       )}
-      {message && <p className="note" role="status">{message}</p>}
+      {message && (
+        <p className="note" role="status">
+          {message}
+        </p>
+      )}
       <ErrorNote error={error} />
     </Section>
   );
@@ -300,10 +477,14 @@ function FaceIdCard() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState(null);
 
-  useEffect(() => { faceIdSupported().then(setSupported); }, []);
+  useEffect(() => {
+    faceIdSupported().then(setSupported);
+  }, []);
 
   const turnOn = async () => {
-    setBusy(true); setError(null); setMessage('');
+    setBusy(true);
+    setError(null);
+    setMessage('');
     try {
       await setUpFaceId();
       setOn(true);
@@ -311,41 +492,58 @@ function FaceIdCard() {
       await keys.reload();
     } catch (err) {
       if (!err.cancelled) setError(err);
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   };
   const turnOff = () => {
     setFaceIdOnThisDevice(false);
     setOn(false);
-    setMessage("Face ID is off on this phone. Next time you open the app, enter your passcode once and it'll be remembered.");
+    setMessage(
+      "Face ID is off on this phone. Next time you open the app, enter your passcode once and it'll be remembered.",
+    );
   };
   const remove = async (key) => {
     if (!window.confirm(`Remove the Face ID key for ${key.name}? That device will need the passcode.`)) return;
     setError(null);
-    try { await api(`/passkeys/${encodeURIComponent(key.id)}`, { method: 'DELETE' }); await keys.reload(); }
-    catch (err) { setError(err); }
+    try {
+      await api(`/passkeys/${encodeURIComponent(key.id)}`, { method: 'DELETE' });
+      await keys.reload();
+    } catch (err) {
+      setError(err);
+    }
   };
 
   return (
     <Section id="settings.faceid" title="Face ID" defaultOpen={false} summary={on ? 'On' : 'Off'}>
-      {supported === false && !on
-        ? <p className="muted small">This browser can't use Face ID. Open the app from your home screen on your iPhone to turn it on.</p>
-        : (
-          <div className="form">
-            <p className="muted small">
-              {on
-                ? 'The app asks for Face ID when you open it and after a minute away. Your passcode still works if Face ID fails.'
-                : "Unlock the app with Face ID instead of keeping your passcode on this phone. It's asked for each time you open the app."}
-            </p>
+      {supported === false && !on ? (
+        <p className="muted small">
+          This browser can't use Face ID. Open the app from your home screen on your iPhone to turn it on.
+        </p>
+      ) : (
+        <div className="form">
+          <p className="muted small">
             {on
-              ? <button className="secondary" onClick={turnOff}>Turn off on this phone</button>
-              : (
-                <button className="primary faceid-button" onClick={turnOn} disabled={busy || supported === null}>
-                  <FaceIdGlyph />{busy ? 'One moment…' : 'Turn on Face ID'}
-                </button>
-              )}
-          </div>
-        )}
-      {message && <p className="note" role="status">{message}</p>}
+              ? 'The app asks for Face ID when you open it and after a minute away. Your passcode still works if Face ID fails.'
+              : "Unlock the app with Face ID instead of keeping your passcode on this phone. It's asked for each time you open the app."}
+          </p>
+          {on ? (
+            <button className="secondary" onClick={turnOff}>
+              Turn off on this phone
+            </button>
+          ) : (
+            <button className="primary faceid-button" onClick={turnOn} disabled={busy || supported === null}>
+              <FaceIdGlyph />
+              {busy ? 'One moment…' : 'Turn on Face ID'}
+            </button>
+          )}
+        </div>
+      )}
+      {message && (
+        <p className="note" role="status">
+          {message}
+        </p>
+      )}
       <ErrorNote error={error} />
       {keys.data?.length > 0 && (
         <>
@@ -356,9 +554,14 @@ function FaceIdCard() {
                 <div className="acct">
                   <div>
                     <span>{k.name}</span>
-                    <span className="muted small">Added {shortDate(k.created_at)}{k.last_used_at ? `, last used ${shortDate(k.last_used_at)}` : ''}</span>
+                    <span className="muted small">
+                      Added {shortDate(k.created_at)}
+                      {k.last_used_at ? `, last used ${shortDate(k.last_used_at)}` : ''}
+                    </span>
                   </div>
-                  <button className="link danger" onClick={() => remove(k)}>Remove</button>
+                  <button className="link danger" onClick={() => remove(k)}>
+                    Remove
+                  </button>
                 </div>
               </li>
             ))}
@@ -387,23 +590,45 @@ function RulesCard({ rules, categories }) {
 
   const after = async (res, verb) => {
     setEditing(null);
-    setMessage(`Rule ${verb}.${res?.recategorized ? ` ${res.recategorized} transaction${res.recategorized === 1 ? '' : 's'} re-sorted.` : ''}`);
+    setMessage(
+      `Rule ${verb}.${res?.recategorized ? ` ${res.recategorized} transaction${res.recategorized === 1 ? '' : 's'} re-sorted.` : ''}`,
+    );
     setError(null);
     await Promise.all([rules.reload(), suggestions.reload()]);
   };
   const add = async (pattern, categoryId) => {
     setError(null);
-    try { await after(await api('/rules', { method: 'POST', body: { pattern, category_id: categoryId } }), 'added'); }
-    catch (err) { setError(err); }
+    try {
+      await after(await api('/rules', { method: 'POST', body: { pattern, category_id: categoryId } }), 'added');
+    } catch (err) {
+      setError(err);
+    }
   };
 
   return (
     <>
-      <Section id="settings.rules" title="Auto-rules" defaultOpen={false}
-        summary={suggestions.data?.length ? `${suggestions.data.length} new` : rules.data ? String(rules.data.length) : null}
-        action={<button className="link" onClick={() => setEditing({})}>Add</button>}>
-        <p className="muted small">Transactions that mention a rule’s words (and fit its amount range, if it has one) go to its category automatically. Changing a category with “Always put it here” checked adds one for you.</p>
-        {message && <p className="note" role="status">{message}</p>}
+      <Section
+        id="settings.rules"
+        title="Auto-rules"
+        defaultOpen={false}
+        summary={
+          suggestions.data?.length ? `${suggestions.data.length} new` : rules.data ? String(rules.data.length) : null
+        }
+        action={
+          <button className="link" onClick={() => setEditing({})}>
+            Add
+          </button>
+        }
+      >
+        <p className="muted small">
+          Transactions that mention a rule’s words (and fit its amount range, if it has one) go to its category
+          automatically. Changing a category with “Always put it here” checked adds one for you.
+        </p>
+        {message && (
+          <p className="note" role="status">
+            {message}
+          </p>
+        )}
         <ErrorNote error={error || rules.error} />
 
         {suggestions.data?.length > 0 && (
@@ -412,8 +637,15 @@ function RulesCard({ rules, categories }) {
             <ul className="list tight">
               {suggestions.data.map((s) => (
                 <li key={`${s.pattern}-${s.category_id}`} className="acct">
-                  <div><span>“{s.pattern}” → {s.category}</span><span className="muted small">You moved {s.count} of these by hand</span></div>
-                  <button className="link" onClick={() => add(s.pattern, s.category_id)}>Make a rule</button>
+                  <div>
+                    <span>
+                      “{s.pattern}” → {s.category}
+                    </span>
+                    <span className="muted small">You moved {s.count} of these by hand</span>
+                  </div>
+                  <button className="link" onClick={() => add(s.pattern, s.category_id)}>
+                    Make a rule
+                  </button>
                 </li>
               ))}
             </ul>
@@ -425,10 +657,22 @@ function RulesCard({ rules, categories }) {
             <li key={r.id}>
               <button className="acct as-button" onClick={() => setEditing(r)}>
                 <div>
-                  <span>“{r.pattern}”{(r.min_amount != null || r.max_amount != null) && <span className="muted"> · {amountRange(r.min_amount, r.max_amount)}</span>}</span>
-                  <span className="muted small">→ {r.category}{r.fund_id && fundName(r.fund_id) ? ` · 🪣 ${fundName(r.fund_id)}` : ''} · {r.matches} transaction{r.matches === 1 ? '' : 's'}{r.starts_on ? ` · from ${dayLabel(r.starts_on)}` : ''}</span>
+                  <span>
+                    “{r.pattern}”
+                    {(r.min_amount != null || r.max_amount != null) && (
+                      <span className="muted"> · {amountRange(r.min_amount, r.max_amount)}</span>
+                    )}
+                  </span>
+                  <span className="muted small">
+                    → {r.category}
+                    {r.fund_id && fundName(r.fund_id) ? ` · 🪣 ${fundName(r.fund_id)}` : ''} · {r.matches} transaction
+                    {r.matches === 1 ? '' : 's'}
+                    {r.starts_on ? ` · from ${dayLabel(r.starts_on)}` : ''}
+                  </span>
                 </div>
-                <span className="muted" aria-hidden="true">›</span>
+                <span className="muted" aria-hidden="true">
+                  ›
+                </span>
               </button>
             </li>
           ))}
@@ -437,15 +681,27 @@ function RulesCard({ rules, categories }) {
       </Section>
 
       {editing && categories && (
-        <RuleSheet rule={editing} categories={categories} funds={funds.data} onClose={() => setEditing(null)}
+        <RuleSheet
+          rule={editing}
+          categories={categories}
+          funds={funds.data}
+          onClose={() => setEditing(null)}
           onSave={async (body) => {
-            const res = await api(editing.id ? `/rules/${editing.id}` : '/rules', { method: editing.id ? 'PUT' : 'POST', body });
+            const res = await api(editing.id ? `/rules/${editing.id}` : '/rules', {
+              method: editing.id ? 'PUT' : 'POST',
+              body,
+            });
             await after(res, editing.id ? 'saved' : 'added');
           }}
-          onDelete={editing.id ? async () => {
-            const res = await api(`/rules/${editing.id}`, { method: 'DELETE' });
-            await after(res, 'removed');
-          } : null} />
+          onDelete={
+            editing.id
+              ? async () => {
+                  const res = await api(`/rules/${editing.id}`, { method: 'DELETE' });
+                  await after(res, 'removed');
+                }
+              : null
+          }
+        />
       )}
     </>
   );
@@ -473,42 +729,93 @@ function RuleSheet({ rule, categories, funds, onClose, onSave, onDelete }) {
   // Show what the rule would catch as you type.
   useEffect(() => {
     const text = pattern.trim();
-    if (!text) { setPreview(null); return undefined; }
+    if (!text) {
+      setPreview(null);
+      return undefined;
+    }
     const t = setTimeout(() => {
       const q = new URLSearchParams({ pattern: text, apply_past: String(applyPast) });
       if (minAmount !== '') q.set('min_amount', minAmount);
       if (maxAmount !== '') q.set('max_amount', maxAmount);
-      api(`/rules/preview?${q}`).then(setPreview).catch(() => setPreview(null));
+      api(`/rules/preview?${q}`)
+        .then(setPreview)
+        .catch(() => setPreview(null));
     }, 250);
     return () => clearTimeout(t);
   }, [pattern, minAmount, maxAmount, applyPast]);
 
-  const guard = (fn) => async (...args) => { setError(null); try { await fn(...args); } catch (err) { setError(err); } };
+  const guard =
+    (fn) =>
+    async (...args) => {
+      setError(null);
+      try {
+        await fn(...args);
+      } catch (err) {
+        setError(err);
+      }
+    };
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   return (
     <Sheet title={rule.id ? 'Edit rule' : 'New rule'} onClose={onClose}>
-      <form className="form" onSubmit={guard(async (e) => {
-        e.preventDefault();
-        await onSave({
-          pattern, category_id: Number(categoryId), min_amount: minAmount, max_amount: maxAmount,
-          fund_id: fundId ? Number(fundId) : null,
-          apply_past: applyPast, include_by_hand: applyPast && includeByHand,
-        });
-      })}>
+      <form
+        className="form"
+        onSubmit={guard(async (e) => {
+          e.preventDefault();
+          await onSave({
+            pattern,
+            category_id: Number(categoryId),
+            min_amount: minAmount,
+            max_amount: maxAmount,
+            fund_id: fundId ? Number(fundId) : null,
+            apply_past: applyPast,
+            include_by_hand: applyPast && includeByHand,
+          });
+        })}
+      >
         <label htmlFor="rule-pattern">If the merchant or description mentions</label>
-        <input id="rule-pattern" value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder="e.g. Kroger" required />
+        <input
+          id="rule-pattern"
+          value={pattern}
+          onChange={(e) => setPattern(e.target.value)}
+          placeholder="e.g. Kroger"
+          required
+        />
         <label htmlFor="rule-min">And the amount is (optional)</label>
         <div className="amount-range">
-          <input id="rule-min" type="number" inputMode="decimal" min="0" step="0.01" placeholder="From $0"
-            value={minAmount} onChange={(e) => setMinAmount(e.target.value)} aria-label="Smallest amount" />
-          <span className="muted" aria-hidden="true">to</span>
-          <input id="rule-max" type="number" inputMode="decimal" min="0" step="0.01" placeholder="Any"
-            value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} aria-label="Largest amount" />
+          <input
+            id="rule-min"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="0.01"
+            placeholder="From $0"
+            value={minAmount}
+            onChange={(e) => setMinAmount(e.target.value)}
+            aria-label="Smallest amount"
+          />
+          <span className="muted" aria-hidden="true">
+            to
+          </span>
+          <input
+            id="rule-max"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="0.01"
+            placeholder="Any"
+            value={maxAmount}
+            onChange={(e) => setMaxAmount(e.target.value)}
+            aria-label="Largest amount"
+          />
         </div>
         <label htmlFor="rule-cat">Put it in</label>
         <select id="rule-cat" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value)}>
-          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
         </select>
         {funds?.funds.length > 0 && (
           <>
@@ -531,12 +838,18 @@ function RuleSheet({ rule, categories, funds, onClose, onSave, onDelete }) {
             {applyPast
               ? `Matches ${plural(preview.matches, 'transaction')}${preview.examples.length ? `, like ${preview.examples.join(', ')}` : ''}.`
               : `Past transactions stay where they are (${preview.past} match). New ones from ${rule.starts_on ? dayLabel(rule.starts_on) : 'today'} on get sorted.`}
-            {applyPast && preview.by_hand > 0 && !includeByHand ? ` ${plural(preview.by_hand, 'one')} you set by hand will stay put.` : ''}
+            {applyPast && preview.by_hand > 0 && !includeByHand
+              ? ` ${plural(preview.by_hand, 'one')} you set by hand will stay put.`
+              : ''}
           </p>
         )}
         <ErrorNote error={error} />
         <button className="primary">Save</button>
-        {onDelete && <button type="button" className="secondary danger" onClick={guard(onDelete)}>Delete rule</button>}
+        {onDelete && (
+          <button type="button" className="secondary danger" onClick={guard(onDelete)}>
+            Delete rule
+          </button>
+        )}
       </form>
     </Sheet>
   );

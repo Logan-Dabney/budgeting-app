@@ -22,7 +22,14 @@ import taxesRoutes from './routes/taxes.js';
 import settingsRoutes from './routes/settings.js';
 
 export function createApp({
-  db, plaid, config, notifier = null, pushPublicKey = null, ask = null, now = () => new Date(), guardOptions = {},
+  db,
+  plaid,
+  config,
+  notifier = null,
+  pushPublicKey = null,
+  ask = null,
+  now = () => new Date(),
+  guardOptions = {},
   fetchImpl = undefined,
 }) {
   const timezone = config.timezone || 'America/Denver';
@@ -51,12 +58,14 @@ export function createApp({
 
   // No login needed, so it says as little as possible: the version and Plaid
   // environment are behind the passcode at /api/info.
-  app.get('/api/health', (req, res) => res.json({
-    ok: true,
-    demo: Boolean(config.demo),
-    // Only in demo mode with the built-in passcode, so the lock screen can show it.
-    ...(config.demoPasscodeHint ? { demoPasscode: config.demoPasscodeHint } : {}),
-  }));
+  app.get('/api/health', (req, res) =>
+    res.json({
+      ok: true,
+      demo: Boolean(config.demo),
+      // Only in demo mode with the built-in passcode, so the lock screen can show it.
+      ...(config.demoPasscodeHint ? { demoPasscode: config.demoPasscodeHint } : {}),
+    }),
+  );
 
   // Face ID unlock: these routes trade a Face ID signature for a session token.
   const passkeys = createPasskeys({ db, config, now: () => now().getTime() });
@@ -77,20 +86,35 @@ export function createApp({
   });
 
   // Version and Plaid environment, for Settings. Behind the passcode.
-  app.get('/api/info', (req, res) => res.json({
-    version: VERSION,
-    plaidEnv: config.plaidEnv,
-    demo: Boolean(config.demo),
-    // The app uses these for "this month", so it agrees with the server.
-    timezone,
-    today: today(),
-  }));
+  app.get('/api/info', (req, res) =>
+    res.json({
+      version: VERSION,
+      plaidEnv: config.plaidEnv,
+      demo: Boolean(config.demo),
+      // The app uses these for "this month", so it agrees with the server.
+      timezone,
+      today: today(),
+    }),
+  );
 
   // Face ID setup and removal (needs the passcode).
   passkeys.privateRoutes(app);
 
   // The routes, one file per area (src/routes/). All need the passcode.
-  const ctx = { db, plaid, config, notifier, pushPublicKey, ask, now, fetchImpl, timezone, today, runAfterSync, monthParam };
+  const ctx = {
+    db,
+    plaid,
+    config,
+    notifier,
+    pushPublicKey,
+    ask,
+    now,
+    fetchImpl,
+    timezone,
+    today,
+    runAfterSync,
+    monthParam,
+  };
   app.use('/api', accountsRoutes(ctx));
   app.use('/api', planningRoutes(ctx));
   app.use('/api', askRoutes(ctx));
