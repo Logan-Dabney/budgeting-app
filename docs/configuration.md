@@ -12,7 +12,7 @@ server reads `server/.env`. After changing one, run `docker compose up -d`.
 | --- | --- |
 | `PLAID_CLIENT_ID` | From the Plaid dashboard, Developers > Keys. See [plaid.md](plaid.md). |
 | `PLAID_SECRET` | The sandbox or production secret matching `PLAID_ENV`. |
-| `APP_PASSCODE` | What you type to unlock the app. At least 12 characters. After 5 wrong tries the server refuses everything for a minute, doubling up to an hour. |
+| `APP_PASSCODE` | What you type to unlock the app. At least 12 characters, and it can't start with `s_`. After 5 wrong tries the server refuses everything for a minute, doubling up to an hour. |
 | `ENCRYPTION_KEY` | 32 random bytes, base64. Encrypts Plaid access tokens. Keep it in a password manager: losing it means linking every bank again. |
 
 In demo mode none of these are needed.
@@ -23,7 +23,7 @@ In demo mode none of these are needed.
 | --- | --- | --- |
 | `PLAID_ENV` | `sandbox` | `sandbox` (fake banks) or `production` (your real accounts). |
 | `PLAID_REDIRECT_URI` | | Your app's HTTPS address, for banks that sign in on their own site (OAuth). Also add it in the Plaid dashboard. |
-| `AUTO_SYNC_HOURS` | `6` | How often to pull new transactions. `0` turns automatic syncing off. |
+| `AUTO_SYNC_HOURS` | `6` | How often to pull new transactions, in hours (15 minutes to 168). `0` turns automatic syncing off. |
 
 ## Server and network
 

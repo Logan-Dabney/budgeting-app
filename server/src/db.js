@@ -110,7 +110,7 @@ CREATE TABLE IF NOT EXISTS items (
   access_token_enc TEXT NOT NULL,
   institution_id TEXT,
   institution_name TEXT,
-  kind TEXT NOT NULL DEFAULT 'bank',          -- 'bank', 'investments' or 'manual' (balances you enter)
+  kind TEXT NOT NULL DEFAULT 'bank',          -- 'bank', 'investments', 'liabilities' or 'manual' (balances you enter)
   cursor TEXT,                                -- transactions/sync cursor
   last_synced_at TEXT,
   last_error TEXT,
@@ -261,7 +261,6 @@ CREATE TABLE IF NOT EXISTS transaction_splits (
 );
 CREATE INDEX IF NOT EXISTS idx_splits_txn ON transaction_splits(transaction_id);
 
--- RentCast requests made each month ('YYYY-MM'), for the hard monthly cap.
 -- Your mortgage payoff plan: extra payments on top of the regular one.
 CREATE TABLE IF NOT EXISTS mortgage_plans (
   account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
@@ -301,6 +300,7 @@ CREATE TABLE IF NOT EXISTS fund_contributions (
 );
 CREATE INDEX IF NOT EXISTS idx_fund_contrib_fund ON fund_contributions(fund_id);
 
+-- RentCast requests made each month ('YYYY-MM'), for the hard monthly cap.
 CREATE TABLE IF NOT EXISTS rentcast_usage (
   month TEXT PRIMARY KEY,
   requests INTEGER NOT NULL DEFAULT 0

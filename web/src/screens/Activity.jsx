@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmt, dayLabel, thisMonth, monthLabel } from '../api.js';
 import { useApi, Header, MonthPicker, ErrorNote, Empty, Sheet, CategoryIcon } from '../components.jsx';
-import { TAX_TAG_OPTIONS } from './Taxes.jsx';
+import { TAX_TAG_OPTIONS } from '../constants.js';
 import { uploadReceipt, receiptObjectUrl } from '../receipts.js';
 import { SplitEditor, SplitParts, splitLabel } from '../split.jsx';
 import { FundSelect } from '../funds.jsx';

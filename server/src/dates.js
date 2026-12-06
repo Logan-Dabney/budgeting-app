@@ -39,3 +39,9 @@ export function weekStart(date) {
   const dow = new Date(toUTC(date)).getUTCDay(); // 0 = Sunday
   return addDays(date, dow === 0 ? -6 : 1 - dow);
 }
+
+// A real calendar date written YYYY-MM-DD (not 2026-02-30).
+export function isDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  return fromUTC(toUTC(value)) === value;
+}

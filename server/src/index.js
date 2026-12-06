@@ -34,7 +34,7 @@ app.listen(config.port, config.host, () => {
 if (config.autoSyncHours > 0) {
   setInterval(async () => {
     try {
-      console.log('Auto-sync:', JSON.stringify(await syncAll(db, plaid, config.encryptionKey)));
+      console.log('Auto-sync:', JSON.stringify(await syncAll(db, plaid, config.encryptionKey, { timezone: config.timezone })));
       await afterSync({ db, config, notifier });
     } catch (err) {
       console.error('Auto-sync failed:', describePlaidError(err));

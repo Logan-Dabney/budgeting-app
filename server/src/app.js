@@ -25,7 +25,7 @@ import {
   getSettings, saveSettings, monthBounds,
 } from './budget.js';
 import { existsSync } from 'node:fs';
-import { localToday, addDays } from './dates.js';
+import { localToday, addDays, isDate } from './dates.js';
 import { loadRecurring } from './recurring.js';
 import { cashForecast } from './forecast.js';
 import { billCalendar } from './calendar.js';
@@ -81,10 +81,10 @@ export function createApp({
     });
   }
 
+  // No login needed, so it says as little as possible: the version and Plaid
+  // environment are behind the passcode at /api/info.
   app.get('/api/health', (req, res) => res.json({
     ok: true,
-    plaidEnv: config.plaidEnv,
-    version: VERSION,
     demo: Boolean(config.demo),
     // Only in demo mode with the built-in passcode, so the lock screen can show it.
     ...(config.demoPasscodeHint ? { demoPasscode: config.demoPasscodeHint } : {}),
@@ -115,9 +115,19 @@ export function createApp({
       // Never log the raw error: Plaid's axios errors include the API secret header.
       console.error(describePlaidError(err));
       const status = err.status || (err.response ? 502 : 500);
-      res.status(status).json({ error: describePlaidError(err) });
+      // Plaid's own messages and errors we raised on purpose (with a status) are
+      // meant for the app. Anything else is internal, so it stays in the log.
+      const error = err.status || err.response ? describePlaidError(err) : 'Something went wrong. The server log has details.';
+      res.status(status).json({ error });
     }
   };
+
+  // Version and Plaid environment, for Settings. Behind the passcode.
+  app.get('/api/info', (req, res) => res.json({
+    version: VERSION,
+    plaidEnv: config.plaidEnv,
+    demo: Boolean(config.demo),
+  }));
 
   // Demo mode has no Plaid keys, so linking is off.
   app.use('/api/link', (req, res, next) => (config.demo
@@ -153,13 +163,13 @@ export function createApp({
       .run(data.item_id, encrypt(data.access_token, config.encryptionKey),
         institution?.institution_id ?? null, institution?.name ?? null, kind);
     const item = db.prepare('SELECT * FROM items WHERE item_id = ?').get(data.item_id);
-    const sync = await syncItem(db, plaid, config.encryptionKey, item);
+    const sync = await syncItem(db, plaid, config.encryptionKey, item, { timezone });
     await runAfterSync();
     res.json({ item_id: data.item_id, sync });
   }));
 
   app.post('/api/sync', wrap(async (req, res) => {
-    const result = await syncAll(db, plaid, config.encryptionKey);
+    const result = await syncAll(db, plaid, config.encryptionKey, { timezone });
     await runAfterSync();
     res.json(result);
   }));
@@ -391,9 +401,13 @@ export function createApp({
     res.json(db.prepare('SELECT * FROM categories ORDER BY sort_order, name').all());
   });
 
+  const CATEGORY_KINDS = ['expense', 'income', 'transfer'];
+  const badKind = (kind) => !CATEGORY_KINDS.includes(kind);
+
   app.post('/api/categories', wrap(async (req, res) => {
     const { name, kind = 'expense', monthly_budget: budget = 0 } = req.body || {};
-    if (!name?.trim()) return res.status(400).json({ error: 'name is required' });
+    if (typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'name is required' });
+    if (badKind(kind)) return res.status(400).json({ error: `kind must be one of ${CATEGORY_KINDS.join(', ')}` });
     const max = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM categories').get().m;
     const r = db.prepare('INSERT INTO categories (name, kind, monthly_budget, sort_order) VALUES (?, ?, ?, ?)')
       .run(name.trim(), kind, Number(budget) || 0, max + 1);
@@ -403,7 +417,14 @@ export function createApp({
   app.put('/api/categories/:id', wrap(async (req, res) => {
     const cat = db.prepare('SELECT * FROM categories WHERE id = ?').get(Number(req.params.id));
     if (!cat) return res.status(404).json({ error: 'Not found' });
-    const next = { ...cat, ...req.body };
+    // Only these fields can change; anything else in the body is ignored.
+    const body = req.body || {};
+    const next = { ...cat };
+    for (const key of ['name', 'kind', 'monthly_budget', 'sort_order']) {
+      if (body[key] !== undefined) next[key] = body[key];
+    }
+    if (typeof next.name !== 'string' || !next.name.trim()) return res.status(400).json({ error: 'name is required' });
+    if (badKind(next.kind)) return res.status(400).json({ error: `kind must be one of ${CATEGORY_KINDS.join(', ')}` });
     db.prepare('UPDATE categories SET name = ?, kind = ?, monthly_budget = ?, sort_order = ? WHERE id = ?')
       .run(String(next.name).trim(), next.kind, Number(next.monthly_budget) || 0, Number(next.sort_order) || 0, cat.id);
     res.json(db.prepare('SELECT * FROM categories WHERE id = ?').get(cat.id));
@@ -725,7 +746,11 @@ export function createApp({
     res.json(monthlyReport(db, req.params.month));
   }));
 
-  app.get('/api/digest', (req, res) => res.json(weeklyDigest(db, req.query.date || today())));
+  app.get('/api/digest', (req, res) => {
+    const { date } = req.query;
+    if (date !== undefined && !isDate(date)) return res.status(400).json({ error: 'date must look like YYYY-MM-DD' });
+    res.json(weeklyDigest(db, date || today()));
+  });
 
   // ---- Alerts and push ----------------------------------------------------------
 
