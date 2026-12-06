@@ -2,10 +2,11 @@
 // brought up to date on every start, in this order (migration 1 needs the
 // columns added before it, and drops the view that is made after it).
 import type { DatabaseSync } from 'node:sqlite';
-import { openConnection } from './connection.ts';
+import { openConnection, transaction } from './connection.ts';
 import { SCHEMA, createViews } from './schema.ts';
 import { addMissingColumns, runMigrations } from './migrations.ts';
 import { seedDefaults } from '../categories.js';
+import { settingsData } from './data/settings.ts';
 
 export { transaction } from './connection.ts';
 export { MIGRATIONS, schemaVersion, rebuildTable } from './migrations.ts';
@@ -18,4 +19,25 @@ export function openDatabase(path: string): DatabaseSync {
   createViews(db);
   seedDefaults(db);
   return db;
+}
+
+// All database work goes through these areas (one file each in data/), each
+// split into narrow parts so a caller can be handed only what it needs.
+export function createData(db: DatabaseSync) {
+  return {
+    settings: settingsData(db),
+    /** Runs fn's writes all together or not at all (see connection.ts). */
+    transaction: <T>(fn: () => T): T => transaction(db, fn),
+  };
+}
+export type Data = ReturnType<typeof createData>;
+
+// The areas for a database, made once per database. A stopgap while modules
+// still receive the raw database: they reach their area through this until
+// they are handed their parts directly.
+const made = new WeakMap<DatabaseSync, Data>();
+export function dataFor(db: DatabaseSync): Data {
+  let data = made.get(db);
+  if (!data) made.set(db, (data = createData(db)));
+  return data;
 }

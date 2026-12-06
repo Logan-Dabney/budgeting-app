@@ -25,6 +25,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { localParts, daysBetween } from './dates.js';
+import { dataFor } from './db/index.ts';
 
 const MAGIC = Buffer.from('BUDGETBK');
 const VERSION = 1;
@@ -37,7 +38,6 @@ const SCRYPT = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 export const MIN_PASSPHRASE_LENGTH = 12;
 // Backups are named budget-YYYY-MM-DD-HHMM.db.gz.enc; only files like that are ever deleted.
 const FILE_RE = /^budget-(\d{4}-\d{2}-\d{2})-(\d{4})\.db\.gz\.enc$/;
-const STATUS_KEY = 'backup.status';
 // How long without a good backup before the app raises an alert.
 export const STALE_HOURS = 36;
 // After a failed nightly backup, try again at most this often.
@@ -99,14 +99,12 @@ export function setupProblem(cfg) {
 }
 
 export function readStatus(db) {
-  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(STATUS_KEY);
-  return row ? JSON.parse(row.value) : {};
+  const saved = dataFor(db).settings.backupStatus.get();
+  return saved ? JSON.parse(saved) : {};
 }
 
 function writeStatus(db, status) {
-  db.prepare(
-    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-  ).run(STATUS_KEY, JSON.stringify(status));
+  dataFor(db).settings.backupStatus.put(JSON.stringify(status));
 }
 
 export function listBackups(dir) {

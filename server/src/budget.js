@@ -1,5 +1,6 @@
 // Monthly budget summaries and the "where should my leftover money go" suggestions.
-import { transaction } from './db/index.ts';
+import { transaction, dataFor } from './db/index.ts';
+import { SETTING_DEFAULTS, SETTING_CHOICES } from './constants.js';
 import { listDebts, focusDebt } from './debt.js';
 import { plannedMortgageExtras } from './payoff.js';
 import { fundPlan, flatFunds, fundSpendingByCategory } from './funds.js';
@@ -16,44 +17,23 @@ const niceDate = (d) =>
     timeZone: 'UTC',
   });
 
-export const SETTING_DEFAULTS = {
-  emergencyFundMonths: 3,
-  investShare: 0.5, // share of the final remainder suggested for investing
-  emergencyFundShare: 0.5, // max share of leftover for the emergency fund
-  budgetAlertPercent: 90, // alert when a category reaches this % of its budget
-  largeChargeAmount: 200, // alert on any single charge this big or bigger
-  lowBalanceAmount: 100, // warn when checking is projected to drop below this
-  digestEnabled: true, // weekly Sunday digest
-  digestHour: 18, // hour of day (owner's time zone) the digest goes out
-  reportEnabled: true, // monthly report on the 1st
-  reportHour: 9, // hour of day on the 1st the monthly report goes out
-  debtStrategy: 'avalanche', // 'avalanche' (highest rate first) or 'snowball' (smallest balance first)
-  debtExtra: 0, // extra per month on top of minimums, for the payoff plan
-  debtShare: 0.5, // max share of leftover (after the emergency fund) suggested for debt
-  debtMinRate: 5, // month end only suggests extra payments on debts at or above this APR (%)
-};
-
-const SETTING_CHOICES = { debtStrategy: ['avalanche', 'snowball'] };
-
 export function getSettings(db) {
-  const rows = db.prepare('SELECT key, value FROM settings').all();
+  const rows = dataFor(db).settings.budget.all();
   const s = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)]));
   return Object.fromEntries(Object.entries(SETTING_DEFAULTS).map(([k, v]) => [k, s[k] ?? v]));
 }
 
 export function saveSettings(db, values) {
-  const stmt = db.prepare(
-    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-  );
+  const stmt = dataFor(db).settings.budget;
   for (const [key, def] of Object.entries(SETTING_DEFAULTS)) {
     if (values[key] === undefined) continue;
     if (typeof def === 'string') {
-      if (SETTING_CHOICES[key]?.includes(values[key])) stmt.run(key, JSON.stringify(values[key]));
+      if (SETTING_CHOICES[key]?.includes(values[key])) stmt.put(key, JSON.stringify(values[key]));
       continue;
     }
     const value = typeof def === 'boolean' ? Boolean(values[key]) : Number(values[key]);
     if (typeof value === 'number' && !Number.isFinite(value)) continue;
-    stmt.run(key, JSON.stringify(value));
+    stmt.put(key, JSON.stringify(value));
   }
   return getSettings(db);
 }

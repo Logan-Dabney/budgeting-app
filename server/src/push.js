@@ -2,16 +2,17 @@
 // (iOS 16.4 or newer). Keys come from the environment, or are made once and
 // kept in the database.
 import * as webpush from 'web-push';
+import { dataFor } from './db/index.ts';
 
 export function setupWebPush(db, config) {
   let publicKey = config.vapidPublicKey;
   let privateKey = config.vapidPrivateKey;
   if (!publicKey || !privateKey) {
-    const row = db.prepare("SELECT value FROM settings WHERE key = 'vapid'").get();
-    let keys = row ? JSON.parse(row.value) : null;
+    const saved = dataFor(db).settings.vapid.get();
+    let keys = saved ? JSON.parse(saved) : null;
     if (!keys) {
       keys = webpush.generateVAPIDKeys();
-      db.prepare("INSERT INTO settings (key, value) VALUES ('vapid', ?)").run(JSON.stringify(keys));
+      dataFor(db).settings.vapid.insert(JSON.stringify(keys));
     }
     ({ publicKey, privateKey } = keys);
   }

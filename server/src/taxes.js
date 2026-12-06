@@ -8,6 +8,7 @@
 import { findMortgagePayments, assignPayments, rollForward } from './mortgage.js';
 import { HttpError } from './errors.js';
 import { round2 } from './money.js';
+import { dataFor } from './db/index.ts';
 
 const sum = (rows, f = (r) => r.amount) => round2(rows.reduce((s, r) => s + (f(r) ?? 0), 0));
 
@@ -137,20 +138,14 @@ export function setTaxTag(db, transactionId, tag) {
 // ---- Settings you enter: filing status, and numbers from your forms -----------
 
 const readSetting = (db, key, fallback) => {
-  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  const saved = dataFor(db).settings.tax.get(key);
   try {
-    return row ? JSON.parse(row.value) : fallback;
+    return saved ? JSON.parse(saved) : fallback;
   } catch {
     return fallback;
   }
 };
-const writeSetting = (db, key, value) =>
-  db
-    .prepare(
-      `INSERT INTO settings (key, value) VALUES (?, ?)
-  ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-    )
-    .run(key, JSON.stringify(value));
+const writeSetting = (db, key, value) => dataFor(db).settings.tax.put(key, JSON.stringify(value));
 
 export function taxSettings(db, year) {
   const status = readSetting(db, 'tax_filing_status', 'single');
