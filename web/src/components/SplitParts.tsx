@@ -20,7 +20,7 @@ export function splitLabel(splits: { category: string | null }[]) {
 }
 
 // The parts of a split transaction, for the transaction sheet.
-export function SplitParts({ txn }: { txn: { amount: number; splits: SplitPart[] } }) {
+export function SplitParts({ txn }: { txn: { amount: number; splits?: SplitPart[] } }) {
   const sign = txn.amount < 0 ? -1 : 1;
   return (
     <ul className="list tight split-parts">

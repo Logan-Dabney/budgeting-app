@@ -1,16 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import { signIn } from '../api/auth.ts';
 import { FaceIdGlyph } from '../components/FaceIdGlyph.tsx';
 import { unlockWithFaceId } from '../api/faceid.ts';
 
-export default function Login({ onDone, faceId = false, autoFaceId = true, demoPasscode = '' }) {
+export default function Login({
+  onDone,
+  faceId = false,
+  autoFaceId = true,
+  demoPasscode = '',
+}: {
+  onDone: () => void;
+  faceId?: boolean;
+  autoFaceId?: boolean;
+  demoPasscode?: string;
+}) {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [usePasscode, setUsePasscode] = useState(!faceId);
   const tried = useRef(false);
 
-  const submit = async (e) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError('');
