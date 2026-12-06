@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ComponentProps } from 'react';
+import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
@@ -6,13 +8,13 @@ import { Bar } from '../components/Bar.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { AlertsBell } from '../components/AlertsBell.tsx';
 import { GoalSheet } from '../components/GoalSheet.tsx';
-import Trends from './Trends.jsx';
-import Debt from './Debt.jsx';
-import Ask from './Ask.jsx';
-import Investments from './Investments.jsx';
-import BillCalendar from './BillCalendar.jsx';
-import Taxes from './Taxes.jsx';
-import Retirement from './Retirement.jsx';
+import Trends from './Trends.tsx';
+import Debt from './Debt.tsx';
+import Ask from './Ask.tsx';
+import Investments from './Investments.tsx';
+import BillCalendar from './BillCalendar.tsx';
+import Taxes from './Taxes.tsx';
+import Retirement from './Retirement.tsx';
 import { dayLabel, shortDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
@@ -28,12 +30,12 @@ const VIEWS = [
   { id: 'ask', label: 'Ask' },
 ];
 
-const inDays = (n) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
+const inDays = (n: number) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
 
-export default function Insights({ params, navigate }) {
+export default function Insights({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
   const view = VIEWS.some((v) => v.id === params?.get('view')) ? params.get('view') : 'overview';
   // The views scroll sideways on a phone; keep the open one in sight.
-  const tabs = useRef(null);
+  const tabs = useRef<HTMLDivElement>(null);
   useEffect(() => {
     tabs.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
   }, [view]);
@@ -180,7 +182,7 @@ function ForecastCard() {
   );
 }
 
-function BillsCard({ navigate }) {
+function BillsCard({ navigate }: { navigate: Navigate }) {
   const { data, error } = useApi(() => api('/recurring'), []);
   if (error || !data) return null;
   const increases = data.bills.filter((b) => b.price_change);
@@ -239,9 +241,9 @@ function BillsCard({ navigate }) {
 
 function GoalsCard() {
   const goals = useApi(() => api('/goals'), []);
-  const [editing, setEditing] = useState(null);
-  const [error, setError] = useState(null);
-  const run = async (fn) => {
+  const [editing, setEditing] = useState<ComponentProps<typeof GoalSheet>['goal'] | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const run = async (fn: () => Promise<void>) => {
     setError(null);
     try {
       await fn();
@@ -323,7 +325,7 @@ const RANGES = [
   { id: 3650, label: 'All' },
 ];
 
-function NetWorthCard({ navigate }) {
+function NetWorthCard({ navigate }: { navigate: Navigate }) {
   const [days, setDays] = useState(180);
   const { data, error } = useApi(() => api(`/net-worth?days=${days}`), [days]);
   if (error || !data) return null;

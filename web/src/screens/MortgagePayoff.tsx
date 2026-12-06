@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
+import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LineChart } from '../components/LineChart.tsx';
@@ -7,23 +9,72 @@ import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const short = (month) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
-const duration = (months) => {
+const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+const duration = (months: number) => {
   const y = Math.floor(months / 12),
     m = months % 12;
   return [y && `${y} yr`, m && `${m} mo`].filter(Boolean).join(' ') || 'less than a month';
 };
-const digits = (v) => v.replace(/[^0-9.]/g, '');
-const asText = (n) => (n ? String(n) : '');
+const digits = (v: string) => v.replace(/[^0-9.]/g, '');
+const asText = (n: number) => (n ? String(n) : '');
+
+// Extra payments toward a mortgage, as saved.
+interface PayoffPlan {
+  extra_monthly: number;
+  extra_annual: number;
+  annual_month: number;
+  one_time: { month: string; amount: number }[];
+}
+
+// The same, as typed into the form.
+interface PayoffForm {
+  extra_monthly: string;
+  extra_annual: string;
+  annual_month: number | string;
+  one_time: { month: string; amount: string }[];
+}
+
+// A payoff schedule: without extra payments (baseline) or with them.
+interface Payoff {
+  payoff_month: string | null;
+  total_interest: number;
+  never?: boolean;
+  schedule: { month: string; balance: number }[];
+  years: { year: number; principal: number; interest: number; balance: number }[];
+}
+
+// One mortgage in GET /api/mortgage-payoff.
+interface MortgagePlan {
+  account_id: string;
+  name: string;
+  balance: number;
+  interest_rate: number | null;
+  monthly_payment: number | null;
+  payment_from: string | null;
+  missing: string[];
+  is_preview: boolean;
+  saved_plan: PayoffPlan;
+  baseline: Payoff;
+  with_plan: Payoff;
+  savings: { interest_saved: number; months_sooner: number };
+  leftover_idea: {
+    amount: number;
+    share_percent: number;
+    typical_leftover: number;
+    payoff_month: string | null;
+    months_sooner: number;
+    interest_saved: number;
+  } | null;
+}
 
 // Form state from a saved plan, and back.
-const toForm = (p) => ({
+const toForm = (p: PayoffPlan): PayoffForm => ({
   extra_monthly: asText(p.extra_monthly),
   extra_annual: asText(p.extra_annual),
   annual_month: p.annual_month || 12,
   one_time: p.one_time.map((o) => ({ month: o.month, amount: asText(o.amount) })),
 });
-const fromForm = (f) => ({
+const fromForm = (f: PayoffForm): PayoffPlan => ({
   extra_monthly: Number(f.extra_monthly) || 0,
   extra_annual: Number(f.extra_annual) || 0,
   annual_month: Number(f.annual_month),
@@ -31,11 +82,11 @@ const fromForm = (f) => ({
     .filter((o) => o.month && Number(o.amount) > 0)
     .map((o) => ({ month: o.month, amount: Number(o.amount) })),
 });
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: PayoffPlan, b: PayoffPlan) => JSON.stringify(a) === JSON.stringify(b);
 
 // The payoff planner for every mortgage you have, under the mortgage cards.
-export default function MortgagePayoffs({ navigate, onSaved }) {
-  const data = useApi(() => api('/mortgage-payoff'), []);
+export default function MortgagePayoffs({ navigate, onSaved }: { navigate: Navigate; onSaved?: () => void }) {
+  const data = useApi<{ mortgages: MortgagePlan[] }>(() => api('/mortgage-payoff'), []);
   if (data.error) return <ErrorNote error={data.error} onRetry={data.reload} />;
   if (!data.data?.mortgages.length) return null;
   return data.data.mortgages.map((m) => (
@@ -51,12 +102,20 @@ export default function MortgagePayoffs({ navigate, onSaved }) {
   ));
 }
 
-function MortgagePayoff({ initial, navigate, onSaved }) {
+function MortgagePayoff({
+  initial,
+  navigate,
+  onSaved,
+}: {
+  initial: MortgagePlan;
+  navigate: Navigate;
+  onSaved: () => void;
+}) {
   const [form, setForm] = useState(() => toForm(initial.saved_plan));
   const [shown, setShown] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
   const [showYears, setShowYears] = useState(false);
   const latest = useRef(0);
 
@@ -74,9 +133,9 @@ function MortgagePayoff({ initial, navigate, onSaved }) {
       try {
         const q = new URLSearchParams({
           account_id: initial.account_id,
-          extra_monthly: plan.extra_monthly,
-          extra_annual: plan.extra_annual,
-          annual_month: plan.annual_month,
+          extra_monthly: String(plan.extra_monthly),
+          extra_annual: String(plan.extra_annual),
+          annual_month: String(plan.annual_month),
           one_time: JSON.stringify(plan.one_time),
         });
         const res = await api(`/mortgage-payoff?${q}`);
@@ -93,11 +152,11 @@ function MortgagePayoff({ initial, navigate, onSaved }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(plan), initial]);
 
-  const set = (key) => (e) => {
+  const set = (key: keyof PayoffForm) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setSaved(false);
     setForm({ ...form, [key]: key === 'annual_month' ? e.target.value : digits(e.target.value) });
   };
-  const setOne = (i, key, value) => {
+  const setOne = (i: number, key: 'month' | 'amount', value: string) => {
     setSaved(false);
     setForm({
       ...form,
@@ -106,12 +165,12 @@ function MortgagePayoff({ initial, navigate, onSaved }) {
   };
   const addOne = () =>
     setForm({ ...form, one_time: [...form.one_time, { month: shiftMonth(thisMonth(), 1), amount: '' }] });
-  const removeOne = (i) => {
+  const removeOne = (i: number) => {
     setSaved(false);
     setForm({ ...form, one_time: form.one_time.filter((_, j) => j !== i) });
   };
 
-  const save = async (e) => {
+  const save = async (e?: FormEvent) => {
     e?.preventDefault();
     setBusy(true);
     setError(null);

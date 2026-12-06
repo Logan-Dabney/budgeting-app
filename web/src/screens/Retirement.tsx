@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LineChart } from '../components/LineChart.tsx';
@@ -19,36 +21,92 @@ const KEYS = [
   'include_home',
   'include_cash',
 ];
-const same = (a, b) => KEYS.every((k) => (a[k] ?? null) === (b[k] ?? null));
-const pick = (p) => Object.fromEntries(KEYS.map((k) => [k, p[k] ?? null]));
-const toQuery = (p) => new URLSearchParams(KEYS.map((k) => [k, p[k] == null ? '' : String(p[k])]));
-const ageText = (a) => (a == null ? '—' : Number.isInteger(a) ? String(a) : a.toFixed(1));
-const yearsMonths = (n) => {
+// The planner's choices, as saved (null: use what the app works out).
+interface RetirementPlan {
+  birth_year: number | null;
+  retire_age: number | null;
+  end_age: number | null;
+  return_pct: number | null;
+  inflation_pct: number | null;
+  withdrawal_pct: number | null;
+  annual_spending: number | null;
+  monthly_savings: number | null;
+  other_income: number | null;
+  other_income_age: number | null;
+  include_home: boolean | null;
+  include_cash: boolean | null;
+}
+
+// GET /api/retirement: the plan, what it's based on, and where it leads.
+interface Retirement {
+  saved_plan: RetirementPlan;
+  plan: RetirementPlan;
+  needs_birth_year: boolean;
+  actuals: {
+    investments: number;
+    home_equity: number;
+    spare_cash: number;
+    spending: number;
+    savings: number;
+    savings_rate: number | null;
+    months: number;
+    to: string;
+  };
+  used: {
+    start: number;
+    annual_spending: number;
+    monthly_savings: number;
+    home_equity: number;
+    spending_from: string;
+    savings_from: string;
+  };
+  projection: {
+    age: number;
+    retire_age: number;
+    fi_age: number | null;
+    fi_year: number | null;
+    fi_number: number;
+    progress_pct: number;
+    monthly_needed: number | null;
+    at_retirement: number;
+    lasts: boolean;
+    depleted_age: number | null;
+    real_return_pct: number;
+    range: { low_return: number | null; high_return: number | null };
+    points: { age: number; year: number; balance: number }[];
+  };
+}
+
+const same = (a: RetirementPlan, b: RetirementPlan) => KEYS.every((k) => (a[k] ?? null) === (b[k] ?? null));
+const pick = (p: RetirementPlan) => Object.fromEntries(KEYS.map((k) => [k, p[k] ?? null])) as RetirementPlan;
+const toQuery = (p: RetirementPlan) => new URLSearchParams(KEYS.map((k) => [k, p[k] == null ? '' : String(p[k])]));
+const ageText = (a: number | null) => (a == null ? '—' : Number.isInteger(a) ? String(a) : a.toFixed(1));
+const yearsMonths = (n: number) => {
   const y = Math.floor(n),
     m = Math.round((n - y) * 12);
   return [y && `${y} yr`, m && `${m} mo`].filter(Boolean).join(' ') || 'now';
 };
-const short = (n) =>
+const short = (n: number) =>
   Math.abs(n) >= 1e6
     ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 2)}M`
     : Math.abs(n) >= 1e3
       ? `$${Math.round(n / 1e3)}k`
       : fmt0(n);
-const pct = (n) => `${Number(n.toFixed(2))}%`;
+const pct = (n: number) => `${Number(n.toFixed(2))}%`;
 
 // Insights > Retire: when could you stop working, from what you have and save today.
-export default function Retirement({ navigate }) {
-  const { data: initial, error, reload } = useApi(() => api('/retirement'), []);
+export default function Retirement({ navigate }: { navigate: Navigate }) {
+  const { data: initial, error, reload } = useApi<Retirement>(() => api('/retirement'), []);
   if (error) return <ErrorNote error={error} onRetry={reload} />;
   if (!initial) return null;
   return <Planner key={JSON.stringify(initial.saved_plan)} initial={initial} navigate={navigate} onSaved={reload} />;
 }
 
-function Planner({ initial, navigate, onSaved }) {
+function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate: Navigate; onSaved: () => void }) {
   const [plan, setPlan] = useState(() => pick(initial.saved_plan));
   const [shown, setShown] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
   const [birthText, setBirthText] = useState(
     initial.saved_plan.birth_year ? String(initial.saved_plan.birth_year) : '',
   );
@@ -78,7 +136,7 @@ function Planner({ initial, navigate, onSaved }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(plan), initial]);
 
-  const set = (key, value) => setPlan((p) => ({ ...p, [key]: value }));
+  const set = (key: keyof RetirementPlan, value: number | boolean | null) => setPlan((p) => ({ ...p, [key]: value }));
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -425,7 +483,25 @@ function Planner({ initial, navigate, onSaved }) {
   );
 }
 
-function Slider({ label, value, min, max, step, show, onChange, hint }) {
+function Slider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  show,
+  onChange,
+  hint,
+}: {
+  label: string;
+  value: number | null;
+  min: number;
+  max: number;
+  step: number;
+  show: (value: number) => string;
+  onChange: (value: number) => void;
+  hint?: ReactNode;
+}) {
   const id = `ret-${label.replace(/\W+/g, '-').toLowerCase()}`;
   const v = Math.min(max, Math.max(min, value ?? min));
   return (
@@ -441,7 +517,7 @@ function Slider({ label, value, min, max, step, show, onChange, hint }) {
         max={max}
         step={step}
         value={v}
-        style={{ '--fill': `${((v - min) / (max - min)) * 100}%` }}
+        style={{ '--fill': `${((v - min) / (max - min)) * 100}%` } as CSSProperties}
         onChange={(e) => onChange(Number(e.target.value))}
       />
       {hint && <p className="muted small">{hint}</p>}

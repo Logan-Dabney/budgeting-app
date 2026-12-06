@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LineChart } from '../components/LineChart.tsx';
@@ -8,7 +10,7 @@ import { shortDate } from '../utils/dates.ts';
 import { useApi } from '../hooks/useApi.ts';
 
 // One color per asset class, used by the donut, the legend and the ticker bubbles.
-const CLASS_COLORS = {
+const CLASS_COLORS: Record<string, string> = {
   stocks: '#6c4df6',
   etfs: '#ff7ab6',
   funds: '#3d9bff',
@@ -25,12 +27,51 @@ const RANGES = [
   { id: 3650, label: 'All' },
 ];
 
-const signedPct = (n) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(1)}%`;
-const shares = (q) => (q == null ? '' : Number(q.toFixed(q < 1 ? 6 : 4)).toString());
+// A holding in GET /api/investments.
+interface Holding {
+  security_id: string;
+  account_id: string;
+  account_name: string;
+  name: string | null;
+  ticker: string | null;
+  asset_class: string;
+  quantity: number | null;
+  price: number | null;
+  value: number;
+  cost_basis: number | null;
+  avg_cost: number | null;
+  gain: number | null;
+  gain_pct: number | null;
+  weight_pct: number;
+}
 
-export default function Investments({ navigate }) {
+// One slice of the allocation donut.
+interface Allocation {
+  id: string;
+  label: string;
+  value: number;
+  pct: number;
+}
+
+// A buy, sell, dividend or transfer in the investment accounts.
+interface InvestmentActivity {
+  id: number;
+  date: string;
+  name: string;
+  type: string;
+  subtype: string | null;
+  ticker: string | null;
+  quantity: number | null;
+  amount: number;
+  account_name: string;
+}
+
+const signedPct = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(1)}%`;
+const shares = (q: number | null) => (q == null ? '' : Number(q.toFixed(q < 1 ? 6 : 4)).toString());
+
+export default function Investments({ navigate }: { navigate: Navigate }) {
   const { data, error, reload } = useApi(() => api('/investments'), []);
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState<Holding | null>(null);
   if (error) return <ErrorNote error={error} onRetry={reload} />;
   if (!data) return null;
 
@@ -128,7 +169,7 @@ function HistoryCard() {
 }
 
 // A donut, one arc per asset class, that sweeps in like the budget ring.
-function Donut({ allocation, children }) {
+function Donut({ allocation, children }: { allocation: Allocation[]; children: ReactNode }) {
   const r = 46,
     c = 2 * Math.PI * r,
     gap = allocation.length > 1 ? 3 : 0;
@@ -166,7 +207,7 @@ function Donut({ allocation, children }) {
   );
 }
 
-function AllocationCard({ allocation, count }) {
+function AllocationCard({ allocation, count }: { allocation: Allocation[]; count: number }) {
   if (!allocation.length) return null;
   return (
     <section className="card">
@@ -193,19 +234,30 @@ function AllocationCard({ allocation, count }) {
   );
 }
 
-function TickerBubble({ holding }) {
+function TickerBubble({ holding }: { holding: Holding }) {
   const text =
     holding.asset_class === 'cash'
       ? '$'
       : (holding.ticker || holding.name || '?').replace(/[^A-Za-z0-9]/g, '').slice(0, 4);
   return (
-    <span className="ticker" style={{ '--tint': CLASS_COLORS[holding.asset_class] }} aria-hidden="true">
+    <span
+      className="ticker"
+      style={{ '--tint': CLASS_COLORS[holding.asset_class] } as CSSProperties}
+      aria-hidden="true"
+    >
       <span className={text.length > 3 ? 'tiny' : ''}>{text}</span>
     </span>
   );
 }
 
-function HoldingsCard({ holdings, onSelect }) {
+function HoldingsCard({
+  holdings,
+  onSelect,
+}: {
+  holdings: Holding[];
+  total?: number;
+  onSelect: (holding: Holding) => void;
+}) {
   const [sort, setSort] = useState('value');
   if (!holdings.length) return null;
   const sorted =
@@ -264,7 +316,7 @@ function HoldingsCard({ holdings, onSelect }) {
   );
 }
 
-function HoldingSheet({ holding: h, onClose }) {
+function HoldingSheet({ holding: h, onClose }: { holding: Holding; onClose: () => void }) {
   const cash = h.asset_class === 'cash';
   return (
     <Sheet title={cash ? 'Uninvested cash' : h.ticker || h.name} onClose={onClose}>
@@ -324,7 +376,7 @@ function HoldingSheet({ holding: h, onClose }) {
   );
 }
 
-const ACTIVITY_LABEL = {
+const ACTIVITY_LABEL: Record<string, string> = {
   dividend: 'Dividend',
   'qualified dividend': 'Dividend',
   'non-qualified dividend': 'Dividend',
@@ -338,7 +390,7 @@ const ACTIVITY_LABEL = {
   fee: 'Fee',
 };
 
-function activityText(t) {
+function activityText(t: InvestmentActivity) {
   const label = ACTIVITY_LABEL[t.subtype] ?? ACTIVITY_LABEL[t.type] ?? t.name;
   if ((t.type === 'buy' || t.type === 'sell') && t.ticker)
     return `${label} ${shares(Math.abs(t.quantity))} ${t.ticker}`;
@@ -346,7 +398,13 @@ function activityText(t) {
   return label;
 }
 
-function IncomeCard({ income, activity }) {
+function IncomeCard({
+  income,
+  activity,
+}: {
+  income: { dividends_ytd: number; dividends_12m: number; deposits_12m: number; withdrawals_12m: number };
+  activity: InvestmentActivity[];
+}) {
   const [all, setAll] = useState(false);
   const shown = all ? activity : activity.slice(0, 6);
   if (!activity.length && !income.dividends_12m && !income.deposits_12m) return null;
@@ -399,7 +457,11 @@ function IncomeCard({ income, activity }) {
   );
 }
 
-function AccountsCard({ accounts }) {
+function AccountsCard({
+  accounts,
+}: {
+  accounts: { account_id: string; name: string; institution: string | null; value: number; gain: number | null }[];
+}) {
   return (
     <section className="card">
       <h2>By account</h2>

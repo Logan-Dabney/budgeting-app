@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { api, authHeader } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Sheet } from '../components/Sheet.tsx';
@@ -11,7 +12,98 @@ import { useApi } from '../hooks/useApi.ts';
 // The tax helper: what in your accounts may matter at tax time, added up per
 // year. It's a tracker, not tax advice, and the screen says so.
 
-const STATUS_LABEL = {
+// A transaction (or part of a split one) counted toward a tax total.
+interface TaxItem {
+  transaction_id: string;
+  split_id?: number | null;
+  split_of?: number;
+  split_note?: string | null;
+  name: string;
+  date: string;
+  account_name: string;
+  amount: number;
+  source: string;
+}
+
+// One kind of deduction or payment, with what's in it.
+interface TaxBucket {
+  emoji: string;
+  label: string;
+  count: number;
+  total: number;
+  items: TaxItem[];
+}
+
+// A dividend, interest payment, fund payout or sale.
+interface IncomeItem {
+  id?: number;
+  transaction_id?: string;
+  date: string;
+  account_name: string;
+  name: string;
+  ticker: string | null;
+  amount?: number;
+  qualified?: boolean | null;
+  term?: string;
+  quantity?: number;
+  gain?: number | null;
+  proceeds?: number;
+}
+
+// GET /api/taxes?year=: one tax year.
+interface TaxYear {
+  year: number;
+  is_current_year: boolean;
+  filing_status: string;
+  comparison: {
+    itemized: number;
+    standard: number;
+    standard_year: number;
+    likely: string;
+    difference: number;
+    salt_cap: number;
+    salt_capped: boolean;
+    salt_paid: number;
+    charity_without_itemizing: number | null;
+  };
+  deductions: {
+    mortgage_interest: {
+      total: number | null;
+      entered: number | null;
+      mortgages: {
+        account_id: string;
+        name: string;
+        source: string;
+        amount: number | null;
+        needs_rate: boolean;
+        payments: number;
+      }[];
+    };
+    property_tax: { total: number; entered: number | null; escrow_paid: number | null; items: TaxItem[] };
+    state_local_tax: TaxBucket;
+    charity: TaxBucket;
+    medical: TaxBucket;
+    hsa: TaxBucket;
+  };
+  income: {
+    dividends: { items: IncomeItem[]; total: number; qualified: number };
+    interest: { items: IncomeItem[]; total: number };
+    bank_interest: { items: IncomeItem[]; total: number };
+    gain_distributions: { items: IncomeItem[]; total: number };
+    sales: {
+      items: IncomeItem[];
+      proceeds: number;
+      gain: number;
+      long_term: number;
+      short_term: number;
+      unknown_count: number;
+    };
+    tax_advantaged_accounts: string[];
+  };
+  paid: { federal_tax: TaxBucket };
+}
+
+const STATUS_LABEL: Record<string, string> = {
   single: 'Single',
   married_joint: 'Married, filing jointly',
   married_separate: 'Married, filing separately',
@@ -21,8 +113,8 @@ const STATUS_LABEL = {
 export default function Taxes() {
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
-  const { data, error, reload } = useApi(() => api(`/taxes?year=${year}`), [year]);
-  const [open, setOpen] = useState(null);
+  const { data, error, reload } = useApi<TaxYear>(() => api(`/taxes?year=${year}`), [year]);
+  const [open, setOpen] = useState<string | null>(null);
 
   return (
     <>
@@ -55,7 +147,7 @@ export default function Taxes() {
   );
 }
 
-function TaxHero({ data }) {
+function TaxHero({ data }: { data: TaxYear }) {
   const c = data.comparison;
   return (
     <section className="hero tax-hero">
@@ -73,11 +165,11 @@ function TaxHero({ data }) {
   );
 }
 
-function CompareCard({ data, onSaved }) {
+function CompareCard({ data, onSaved }: { data: TaxYear; onSaved: () => void }) {
   const c = data.comparison;
   const max = Math.max(c.itemized, c.standard);
-  const [error, setError] = useState(null);
-  const setStatus = async (filing_status) => {
+  const [error, setError] = useState<Error | null>(null);
+  const setStatus = async (filing_status: string) => {
     try {
       await api(`/taxes/${data.year}`, { method: 'PUT', body: { filing_status } });
       onSaved();
@@ -135,7 +227,21 @@ function CompareCard({ data, onSaved }) {
   );
 }
 
-function Row({ emoji, label, sub, amount, onClick, muted }) {
+function Row({
+  emoji,
+  label,
+  sub,
+  amount,
+  onClick,
+  muted,
+}: {
+  emoji: string;
+  label: string;
+  sub: string;
+  amount: string;
+  onClick: () => void;
+  muted?: boolean;
+}) {
   return (
     <li>
       <button className="txn as-button" onClick={onClick}>
@@ -152,9 +258,9 @@ function Row({ emoji, label, sub, amount, onClick, muted }) {
   );
 }
 
-const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function DeductionsCard({ data, onOpen }) {
+function DeductionsCard({ data, onOpen }: { data: TaxYear; onOpen: (which: string) => void }) {
   const d = data.deductions;
   const mi = d.mortgage_interest;
   const miSub =
@@ -217,7 +323,7 @@ function DeductionsCard({ data, onOpen }) {
   );
 }
 
-function IncomeCard({ data, onOpen }) {
+function IncomeCard({ data, onOpen }: { data: TaxYear; onOpen: (which: string) => void }) {
   const inc = data.income;
   const interest = inc.interest.total + inc.bank_interest.total;
   const s = inc.sales;
@@ -281,7 +387,7 @@ function IncomeCard({ data, onOpen }) {
   );
 }
 
-function PaidCard({ data, onOpen }) {
+function PaidCard({ data, onOpen }: { data: TaxYear; onOpen: (which: string) => void }) {
   const t = data.paid.federal_tax;
   if (!t.count) return null;
   return (
@@ -305,14 +411,24 @@ function PaidCard({ data, onOpen }) {
 
 // ---- Detail sheets -----------------------------------------------------------
 
-function DetailSheet({ which, data, onClose, onChanged }) {
+function DetailSheet({
+  which,
+  data,
+  onClose,
+  onChanged,
+}: {
+  which: string;
+  data: TaxYear;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
   const d = data.deductions;
   if (which === 'mortgage_interest') return <MortgageSheet data={data} onClose={onClose} onChanged={onChanged} />;
   if (which === 'property_tax') return <PropertyTaxSheet data={data} onClose={onClose} onChanged={onChanged} />;
   if (['dividends', 'interest', 'distributions', 'sales'].includes(which))
     return <IncomeSheet which={which} data={data} onClose={onClose} />;
   const bucket = which === 'federal_tax' ? data.paid.federal_tax : d[which];
-  const notes = {
+  const notes: Record<string, string> = {
     medical:
       "Only the part over 7.5% of your income can be deducted, and only if you itemize. Pharmacy runs aren't added on their own, since most aren't medical.",
     hsa: "Money your employer takes from your paycheck for an HSA is already on your W-2, so it won't show here.",
@@ -333,10 +449,10 @@ function DetailSheet({ which, data, onClose, onChanged }) {
   );
 }
 
-function TaggedList({ items, tag, onChanged }) {
-  const [error, setError] = useState(null);
+function TaggedList({ items, tag, onChanged }: { items: TaxItem[]; tag: string; onChanged: () => void }) {
+  const [error, setError] = useState<Error | null>(null);
   if (!items.length) return <p className="muted">Nothing here yet. Open a transaction in Activity to tag it.</p>;
-  const retag = async (t, value) => {
+  const retag = async (t: TaxItem, value: string) => {
     try {
       // A part of a split transaction has its own tag.
       const path =
@@ -389,10 +505,24 @@ function TaggedList({ items, tag, onChanged }) {
   );
 }
 
-function EnteredAmount({ year, field, value, label, hint, onChanged }) {
+function EnteredAmount({
+  year,
+  field,
+  value,
+  label,
+  hint,
+  onChanged,
+}: {
+  year: number;
+  field: string;
+  value: number | null;
+  label: string;
+  hint?: ReactNode;
+  onChanged: () => void;
+}) {
   const [text, setText] = useState(value != null ? String(value) : '');
-  const [error, setError] = useState(null);
-  const save = async (v) => {
+  const [error, setError] = useState<Error | null>(null);
+  const save = async (v: number | null) => {
     try {
       await api(`/taxes/${year}`, { method: 'PUT', body: { [field]: v } });
       onChanged();
@@ -438,7 +568,7 @@ function EnteredAmount({ year, field, value, label, hint, onChanged }) {
   );
 }
 
-function MortgageSheet({ data, onClose, onChanged }) {
+function MortgageSheet({ data, onClose, onChanged }: { data: TaxYear; onClose: () => void; onChanged: () => void }) {
   const mi = data.deductions.mortgage_interest;
   return (
     <Sheet title="Mortgage interest" onClose={onClose}>
@@ -479,7 +609,7 @@ function MortgageSheet({ data, onClose, onChanged }) {
   );
 }
 
-function PropertyTaxSheet({ data, onClose, onChanged }) {
+function PropertyTaxSheet({ data, onClose, onChanged }: { data: TaxYear; onClose: () => void; onChanged: () => void }) {
   const pt = data.deductions.property_tax;
   return (
     <Sheet title="Property tax" onClose={onClose}>
@@ -519,7 +649,7 @@ function PropertyTaxSheet({ data, onClose, onChanged }) {
   );
 }
 
-const TERM = {
+const TERM: Record<string, string> = {
   long: 'long term',
   short: 'short term',
   mixed: 'long + short term',
@@ -527,7 +657,7 @@ const TERM = {
   unknown_term: 'some at average cost',
 };
 
-function IncomeSheet({ which, data, onClose }) {
+function IncomeSheet({ which, data, onClose }: { which: string; data: TaxYear; onClose: () => void }) {
   const inc = data.income;
   const config = {
     dividends: { title: 'Dividends', items: inc.dividends.items, total: inc.dividends.total },
@@ -625,9 +755,9 @@ function IncomeSheet({ which, data, onClose }) {
 
 // ---- CSV export --------------------------------------------------------------
 
-function ExportButton({ year }) {
+function ExportButton({ year }: { year: number }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
   const download = async () => {
     setBusy(true);
     setError(null);
