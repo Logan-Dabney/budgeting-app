@@ -6,16 +6,17 @@ import { loadRecurring, merchantKey } from './recurring.js';
 import { wholeTransactions } from './splits.js';
 import { projectBalance, findLowBalance } from './calendar.js';
 import { round2 } from './money.js';
+import { dataFor } from './db/index.ts';
 
 const money = (n) => `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 
 // Insert alerts we haven't raised before; returns only the new ones.
 export function addAlerts(db, candidates) {
-  const ins = db.prepare('INSERT OR IGNORE INTO alerts (key, kind, title, body, data, url) VALUES (?, ?, ?, ?, ?, ?)');
+  const { raise } = dataFor(db).alerts;
   const created = [];
   for (const a of candidates) {
-    const r = ins.run(a.key, a.kind, a.title, a.body, a.data ? JSON.stringify(a.data) : null, a.url ?? null);
+    const r = raise.add(a.key, a.kind, a.title, a.body, a.data ? JSON.stringify(a.data) : null, a.url ?? null);
     if (r.changes) created.push({ id: Number(r.lastInsertRowid), ...a });
   }
   return created;
@@ -263,7 +264,8 @@ export function createNotifier(db, webpush) {
   return {
     async send(alerts) {
       if (!alerts.length || !webpush) return { sent: 0 };
-      const subs = db.prepare('SELECT * FROM push_subscriptions').all();
+      const { push } = dataFor(db).alerts;
+      const subs = push.all();
       let sent = 0;
       for (const sub of subs) {
         for (const a of alerts) {
@@ -282,7 +284,7 @@ export function createNotifier(db, webpush) {
           } catch (err) {
             // The phone unsubscribed or the app was removed from the home screen.
             if (err.statusCode === 404 || err.statusCode === 410) {
-              db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(sub.endpoint);
+              push.remove(sub.endpoint);
               break;
             }
             console.error('Push failed:', err.statusCode || err.message);

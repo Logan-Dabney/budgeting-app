@@ -15,6 +15,8 @@ import { goalsData } from './data/goals.ts';
 import { accountsData } from './data/accounts.ts';
 import { homeData } from './data/home.ts';
 import { sessionsData } from './data/sessions.ts';
+import { alertsData } from './data/alerts.ts';
+import { historyData } from './data/history.ts';
 
 export { transaction } from './connection.ts';
 export { MIGRATIONS, schemaVersion, rebuildTable } from './migrations.ts';
@@ -42,6 +44,8 @@ export function createData(db: DatabaseSync) {
     accounts: accountsData(db),
     home: homeData(db),
     sessions: sessionsData(db),
+    alerts: alertsData(db),
+    history: historyData(db),
     /** Runs fn's writes all together or not at all (see connection.ts). */
     transaction: <T>(fn: () => T): T => transaction(db, fn),
   };

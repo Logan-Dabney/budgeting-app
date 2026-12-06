@@ -98,7 +98,7 @@ side until then. New files are `.ts` (`.tsx` for React components).
 | `migrations.ts` | `ADDED_COLUMNS`, `MIGRATIONS`, `rebuildTable` |
 | `index.ts` | `openDatabase()`: import the database from here |
 | `rows.ts` | `row()` and `rows()`, which name the shape a query returns |
-| `data/<area>.ts` | All SQL for one area (settings, transactions, categories, funds, goals, accounts, home, sessions, ...), returned as narrow parts |
+| `data/<area>.ts` | All SQL for one area (settings, transactions, categories, funds, goals, accounts, home, sessions, alerts, history), returned as narrow parts |
 
 SQL for an area lives in its `data/` file, which prepares its statements once and returns small
 named parts, one per kind of caller (for settings: `budget`, `vapid`, `backupStatus`,
@@ -111,12 +111,16 @@ which also covers rules and month budgets: `read`, `edit`, `rules`, `monthBudget
 mortgage details and payoff plans: `read`, `link`, `sync`, `investments`, `manual`, `mortgage`,
 `estimates`, `demo`; for home, which covers home values and the RentCast request count:
 `details`, `rentcast`, `refresh`, `demo`; for sessions, which also covers Face ID keys:
-`passkeys`, `sessions`). Reads that scan transactions for reports, rules and forecasts, and
-the reads report modules such as the budget summary, fund spending, trends, Ask, investments,
-taxes, the debt planner, the forecast and the home summary make of these tables, haven't moved
-yet. `createData(db)` builds every area. Code that still receives the raw database
-reaches its part through `dataFor(db).<area>.<part>` until it is handed the part directly.
-Don't add SQL outside `src/db/` to an area that has moved.
+`passkeys`, `sessions`; for alerts, which also covers push subscriptions: `raise`, `inbox`,
+`push`, `demo`; for history, the daily net worth snapshots: `netWorth`, `demo`). Every write
+(insert, update, delete) in `server/src` now goes through these areas (`scripts/restore-tokens.js`
+still writes tokens itself). Reads that scan transactions for
+reports, rules and forecasts, and the reads report modules such as the budget summary, fund
+spending, trends, Ask, investments, taxes, the monthly report, the debt planner, the forecast
+and the home summary make of these tables, haven't moved yet. `createData(db)` builds every
+area. Code that still receives the raw database reaches its part through
+`dataFor(db).<area>.<part>` until it is handed the part directly. Don't add SQL outside
+`src/db/` to an area that has moved.
 
 - A new table or index: add it to `SCHEMA` in `schema.ts` with `IF NOT EXISTS`.
 - A new column on an existing table: add it to `ADDED_COLUMNS` in `migrations.ts` only, not to
