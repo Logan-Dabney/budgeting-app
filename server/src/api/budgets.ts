@@ -1,5 +1,11 @@
 import express from 'express';
-import { monthSummary, suggestAllocations, applyAllocations, undoAllocations } from '../domains/budget/budget.ts';
+import {
+  monthSummary,
+  setMonthBudget,
+  suggestAllocations,
+  applyAllocations,
+  undoAllocations,
+} from '../domains/budget/budget.ts';
 import { listGoals, createGoal, updateGoal, deleteGoal } from '../domains/funds/goals.ts';
 
 // Monthly budgets, month-end leftovers and goals.
@@ -12,8 +18,7 @@ export default function budgetsRoutes({ data, today, monthParam }) {
     const month = monthParam(req);
     const amount = Number(req.body?.amount);
     if (!(amount >= 0)) return res.status(400).json({ error: 'amount must be 0 or more' });
-    data.categories.monthBudgets.set(month, Number(req.params.categoryId), amount);
-    res.json(monthSummary(data, month));
+    res.json(setMonthBudget(data, month, req.params.categoryId, amount));
   });
 
   router.get('/months/:month/suggestions', async (req, res) => {

@@ -6,7 +6,7 @@
 // It's a tracker, not tax advice. Your lender's and brokerage's forms are the
 // real numbers, and the app says so wherever it shows an estimate.
 import { findMortgagePayments, assignPayments, rollForward } from '../accounts/mortgage.ts';
-import { HttpError } from '../../utils/http-errors.ts';
+import { HttpError, notFound } from '../../utils/http-errors.ts';
 import { round2 } from '../../utils/money.ts';
 import type { Data } from '../../db/index.ts';
 
@@ -610,4 +610,10 @@ export function taxCsv(summary) {
     '',
   ]);
   return `${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
+
+// Tags one transaction from the app; a transaction that doesn't exist is a 404.
+export function tagTransaction(data: Data, transactionId, tag) {
+  if (!data.transactions.read.exists(transactionId)) throw notFound();
+  setTaxTag(data, transactionId, tag);
 }

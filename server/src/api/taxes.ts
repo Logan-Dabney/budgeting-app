@@ -1,5 +1,5 @@
 import express from 'express';
-import { taxSummary, saveTaxSettings, setTaxTag, taxCsv } from '../domains/taxes/taxes.ts';
+import { taxSummary, saveTaxSettings, tagTransaction, taxCsv } from '../domains/taxes/taxes.ts';
 import { badRequest } from '../utils/http-errors.ts';
 
 // The tax helper.
@@ -25,10 +25,7 @@ export default function taxesRoutes({ data, today }) {
   });
   // tag: a tax tag id, 'none' (not tax-related), or null (let the app decide).
   router.put('/transactions/:id/tax', async (req, res) => {
-    if (!data.transactions.read.exists(req.params.id)) {
-      return res.status(404).json({ error: 'Not found' });
-    }
-    setTaxTag(data, req.params.id, req.body?.tag ?? null);
+    tagTransaction(data, req.params.id, req.body?.tag ?? null);
     res.json({ ok: true });
   });
 

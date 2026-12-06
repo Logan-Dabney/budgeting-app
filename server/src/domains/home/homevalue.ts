@@ -14,6 +14,7 @@ import { monthlyLimit } from '../../config/limits.ts';
 import type { HomeDetailFields } from '../../db/data/home.ts';
 import type { RentCastClient } from '../../types/clients.ts';
 import type { Data } from '../../db/index.ts';
+import { recordNetWorth } from '../insights/networth.ts';
 
 export const REFRESH_DAYS = 30;
 // RentCast requests this month against a hard cap that counts every try
@@ -145,6 +146,20 @@ export async function refreshHomeValues(
     }
   }
   return results;
+}
+
+// "Update now" for one home (one request, within the cap). Returns what
+// happened, or null when that home has no address or automatic updates off.
+// A new value is counted in today's net worth.
+export async function refreshHome(
+  data: Data,
+  accountId,
+  { rentcast, today, limit }: { rentcast: RentCastClient | null; today: string; limit?: number },
+) {
+  const [result] = await refreshHomeValues(data, { rentcast, today, limit, accountId });
+  if (!result) return null;
+  if (!result.limited && !result.error) recordNetWorth(data, today);
+  return result;
 }
 
 // Each home's value next to its mortgage: what you'd own outright if you sold.
