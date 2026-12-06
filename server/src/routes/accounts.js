@@ -16,6 +16,7 @@ import { homeSummary, refreshHomeValues, PROPERTY_TYPES } from '../homevalue.js'
 import { recordNetWorth } from '../networth.js';
 import { addDays } from '../dates.js';
 import { investmentSummary, investmentHistory } from '../investments.js';
+import { dataFor } from '../db/index.ts';
 
 const LINK_PRODUCTS = {
   // Liabilities is optional: banks that hold your mortgage, card or student
@@ -31,6 +32,7 @@ const linkKind = (k) => (Object.hasOwn(LINK_PRODUCTS, k) ? k : 'bank');
 // Linking and syncing with Plaid, accounts you enter yourself, homes, debts, mortgages and investments.
 export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone, today, runAfterSync }) {
   const router = express.Router();
+  const { read, link } = dataFor(db).accounts;
 
   // Demo mode has no Plaid keys, so linking is off.
   router.use('/link', (req, res, next) =>
@@ -63,19 +65,14 @@ export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone,
     if (!publicToken) return res.status(400).json({ error: 'public_token is required' });
     const kind = linkKind(rawKind);
     const { data } = await plaid.itemPublicTokenExchange({ public_token: publicToken });
-    db.prepare(
-      `
-      INSERT INTO items (item_id, access_token_enc, institution_id, institution_name, kind)
-      VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(item_id) DO UPDATE SET access_token_enc = excluded.access_token_enc`,
-    ).run(
+    link.save(
       data.item_id,
       encrypt(data.access_token, config.encryptionKey),
       institution?.institution_id ?? null,
       institution?.name ?? null,
       kind,
     );
-    const item = db.prepare('SELECT * FROM items WHERE item_id = ?').get(data.item_id);
+    const item = read.item(data.item_id);
     const sync = await syncItem(db, plaid, config.encryptionKey, item, { timezone });
     await runAfterSync();
     res.json({ item_id: data.item_id, sync });
@@ -88,19 +85,11 @@ export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone,
   });
 
   router.get('/items', (req, res) => {
-    res.json(
-      db
-        .prepare(
-          `
-      SELECT item_id, institution_name, kind, last_synced_at, last_error, created_at FROM items
-      WHERE kind != 'manual' ORDER BY created_at`,
-        )
-        .all(),
-    );
+    res.json(link.list());
   });
 
   router.delete('/items/:itemId', async (req, res) => {
-    const item = db.prepare('SELECT * FROM items WHERE item_id = ?').get(req.params.itemId);
+    const item = read.item(req.params.itemId);
     if (!item || item.kind === 'manual') return res.status(404).json({ error: 'Not found' });
     const accessToken = readAccessToken(item, config.encryptionKey);
     // A connection saved under an old ENCRYPTION_KEY can't be read, so Plaid can't
@@ -109,20 +98,12 @@ export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone,
     // Demo connections were never at Plaid.
     const atPlaid = Boolean(accessToken) && !item.item_id.startsWith('demo-');
     if (atPlaid) await plaid.itemRemove({ access_token: accessToken });
-    db.prepare('DELETE FROM items WHERE item_id = ?').run(item.item_id);
+    link.remove(item.item_id);
     res.json({ removed: item.item_id, plaid_notified: atPlaid });
   });
 
   router.get('/accounts', (req, res) => {
-    res.json(
-      db
-        .prepare(
-          `
-      SELECT a.*, i.institution_name, i.kind, i.kind = 'manual' AS manual FROM accounts a JOIN items i USING (item_id)
-      ORDER BY i.institution_name, a.name`,
-        )
-        .all(),
-    );
+    res.json(read.all());
   });
 
   // ---- Accounts you enter yourself (cash, car, home, crypto, loans) -------------
@@ -236,15 +217,7 @@ export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone,
   });
 
   router.get('/holdings', (req, res) => {
-    res.json(
-      db
-        .prepare(
-          `
-      SELECT h.*, a.name AS account_name FROM holdings h JOIN accounts a USING (account_id)
-      ORDER BY h.institution_value DESC`,
-        )
-        .all(),
-    );
+    res.json(read.holdings());
   });
 
   router.get('/investments', (req, res) => res.json(investmentSummary(db, today())));

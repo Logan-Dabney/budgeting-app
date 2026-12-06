@@ -1,5 +1,5 @@
 import { loadConfig } from './config.js';
-import { openDatabase } from './db/index.ts';
+import { openDatabase, dataFor } from './db/index.ts';
 import { createPlaidClient, describePlaidError } from './plaid.js';
 import { createApp } from './app.js';
 import { syncAll } from './sync.js';
@@ -15,7 +15,7 @@ const config = loadConfig();
 const db = openDatabase(config.databasePath);
 if (config.demo) {
   // Demo mode: fill an empty database with made-up data on first start.
-  const empty = !db.prepare('SELECT 1 FROM items LIMIT 1').get();
+  const empty = !dataFor(db).accounts.demo.anyItem();
   if (empty) console.log(`Demo mode: added ${seedDemo(db, config)} made-up transactions.`);
   console.log(
     `Demo mode is on. Linking real accounts is off.${config.demoPasscodeHint ? ` Passcode: ${config.demoPasscodeHint}` : ''}`,
