@@ -1,38 +1,77 @@
 import { useEffect, useState } from 'react';
+import type { ComponentProps } from 'react';
+import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
-import MortgagePayoffs from './MortgagePayoff.jsx';
+import MortgagePayoffs from './MortgagePayoff.tsx';
 import { monthLabel, longDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
-const short = (month) => {
+const short = (month: string) => {
   const [y, m] = month.split('-').map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 };
-const duration = (months) => {
+const duration = (months: number | null) => {
   if (months == null) return 'never';
   const y = Math.floor(months / 12),
     m = months % 12;
   return [y && `${y} yr`, m && `${m} mo`].filter(Boolean).join(' ') || 'this month';
 };
 
-const STRATEGY_TEXT = {
+const STRATEGY_TEXT: Record<string, string> = {
   avalanche: 'Highest interest rate first. Pays the least interest overall.',
   snowball: 'Smallest balance first. Knocks out whole debts sooner, which keeps you going.',
 };
 
 // Your home's value next to what you owe on it. The value comes from a
 // monthly RentCast estimate, or from what you typed in.
-export function HomeEquity({ data, reload, navigate }) {
+// A home in GET /api/homes.
+interface Home {
+  account_id: string;
+  name: string;
+  source: string;
+  value: number;
+  owed: number;
+  equity: number;
+  equity_percent: number | null;
+  auto_update: boolean | number;
+  estimated_at: string | null;
+  next_estimate: string | null;
+  last_error: string | null;
+  range: { low: number; high: number } | null;
+  comparables: number | null;
+  rentcast_facts: {
+    bedrooms: number | null;
+    bathrooms: number | null;
+    square_footage: number | null;
+    year_built: number | null;
+    last_sale_price: number | null;
+    last_sale_date: string | null;
+  } | null;
+}
+
+export function HomeEquity({
+  data,
+  reload,
+  navigate,
+}: {
+  data: {
+    homes: Home[];
+    auto_available: boolean;
+    usage: { used: number; limit: number; left: number } | null;
+  } | null;
+  reload: () => Promise<void>;
+  navigate: Navigate;
+}) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
   if (!data?.homes.length) return null;
-  const refresh = async (id) => {
+  const refresh = async (id: string) => {
     setBusy(true);
     setError(null);
     try {
@@ -142,7 +181,38 @@ export function HomeEquity({ data, reload, navigate }) {
 
 // Your mortgage, kept current for you: from the lender through Plaid, or
 // from the payments we spot if you added it yourself.
-export function Mortgages({ data, navigate }) {
+// A mortgage in GET /api/mortgages.
+interface Mortgage {
+  account_id: string;
+  name: string;
+  source: string;
+  institution: string | null;
+  balance: number;
+  balance_as_of: string | null;
+  interest_rate: number | null;
+  rate_type: string | null;
+  needs_rate: boolean;
+  monthly_payment: number | null;
+  principal_and_interest: number | null;
+  escrow_monthly: number | null;
+  escrow_balance: number | null;
+  next_payment_due: string | null;
+  past_due_amount: number | null;
+  last_payment: { amount: number; date: string } | null;
+  maturity_date: string | null;
+  origination_principal: number | null;
+  paid_off_percent: number | null;
+  ytd_interest_paid: number | null;
+  payments_since: number | null;
+}
+
+export function Mortgages({
+  data,
+  navigate,
+}: {
+  data: { mortgages: Mortgage[]; unassigned_payments: { name: string; amount: number; date: string }[] } | null;
+  navigate: Navigate;
+}) {
   if (!data) return null;
   const { mortgages, unassigned_payments: unassigned } = data;
   if (mortgages.length === 0) {
@@ -258,19 +328,19 @@ export function Mortgages({ data, navigate }) {
   ));
 }
 
-export default function Debt({ navigate }) {
+export default function Debt({ navigate }: { navigate: Navigate }) {
   const settings = useApi(() => api('/settings'), []);
   const mortgages = useApi(() => api('/mortgages'), []);
   const homes = useApi(() => api('/homes'), []);
-  const [strategy, setStrategy] = useState(null);
+  const [strategy, setStrategy] = useState<string | null>(null);
   const [extra, setExtra] = useState('');
-  const [query, setQuery] = useState(null);
+  const [query, setQuery] = useState<Record<string, string | number> | null>(null);
   const plan = useApi(
-    () => (query ? api(`/debt-plan?${new URLSearchParams(query)}`) : Promise.resolve(null)),
+    () => (query ? api(`/debt-plan?${new URLSearchParams(query as Record<string, string>)}`) : Promise.resolve(null)),
     [query && JSON.stringify(query)],
   );
-  const [editing, setEditing] = useState(null);
-  const [error, setError] = useState(null);
+  const [editing, setEditing] = useState<ComponentProps<typeof DebtTermsSheet>['debt'] | null>(null);
+  const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
     if (!settings.data || strategy) return;
@@ -280,7 +350,7 @@ export default function Debt({ navigate }) {
   }, [settings.data, strategy]);
 
   // Save choices so month end and the next visit use them.
-  const save = async (changes) => {
+  const save = async (changes: { strategy?: string }) => {
     setError(null);
     const next = { strategy, extra: Number(extra) || 0, ...changes };
     setQuery(next);

@@ -5,7 +5,7 @@ import { upgradeStoredPasscode } from './api/auth.ts';
 import { lockNow, LOCK_AFTER_MS } from './api/faceid.ts';
 import Login from './screens/Login.tsx';
 import Budget from './screens/Budget.tsx';
-import Insights from './screens/Insights.jsx';
+import Insights from './screens/Insights.tsx';
 import Activity from './screens/Activity.tsx';
 import MonthEnd from './screens/MonthEnd.tsx';
 import Accounts from './screens/Accounts.tsx';

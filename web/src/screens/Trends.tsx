@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
@@ -6,13 +7,13 @@ import { monthLabel } from '../utils/dates.ts';
 import { fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
-const short = (month) => {
+const short = (month: string) => {
   const [y, m] = month.split('-').map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' });
 };
 
 // Tiny bar chart: one bar per month, the current month lighter (it isn't over).
-function Bars({ values, labels, height = 44 }) {
+function Bars({ values, labels, height = 44 }: { values: number[]; labels: string[]; height?: number }) {
   const max = Math.max(...values, 1);
   return (
     <div className="mini-bars" style={{ height }} aria-hidden="true">
@@ -28,7 +29,7 @@ function Bars({ values, labels, height = 44 }) {
   );
 }
 
-export default function Trends({ navigate }) {
+export default function Trends({ navigate }: { navigate: Navigate }) {
   const [months, setMonths] = useState(6);
   const { data: t, error, reload } = useApi(() => api(`/trends?months=${months}`), [months]);
   if (error) return <ErrorNote error={error} onRetry={reload} />;

@@ -12,7 +12,13 @@ const EXAMPLES = [
 ];
 
 const KEY = 'budget.ask';
-const load = () => {
+// One message in the conversation.
+interface Message {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+const load = (): Message[] => {
   try {
     return JSON.parse(sessionStorage.getItem(KEY) || '[]');
   } catch {
@@ -25,8 +31,8 @@ export default function Ask() {
   const [messages, setMessages] = useState(load);
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const end = useRef(null);
+  const [error, setError] = useState<Error | null>(null);
+  const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -37,7 +43,7 @@ export default function Ask() {
     end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages, busy]);
 
-  const send = async (text) => {
+  const send = async (text: string) => {
     const q = text.trim();
     if (!q || busy) return;
     setError(null);
