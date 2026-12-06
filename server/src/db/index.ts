@@ -7,6 +7,7 @@ import { SCHEMA, createViews } from './schema.ts';
 import { addMissingColumns, runMigrations } from './migrations.ts';
 import { seedDefaults } from '../categories.js';
 import { settingsData } from './data/settings.ts';
+import { transactionsData } from './data/transactions.ts';
 
 export { transaction } from './connection.ts';
 export { MIGRATIONS, schemaVersion, rebuildTable } from './migrations.ts';
@@ -26,6 +27,7 @@ export function openDatabase(path: string): DatabaseSync {
 export function createData(db: DatabaseSync) {
   return {
     settings: settingsData(db),
+    transactions: transactionsData(db),
     /** Runs fn's writes all together or not at all (see connection.ts). */
     transaction: <T>(fn: () => T): T => transaction(db, fn),
   };
