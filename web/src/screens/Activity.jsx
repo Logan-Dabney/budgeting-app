@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '../api.js';
+import { api } from '../api/client.ts';
 import { Header, MonthPicker, ErrorNote, Empty, Sheet, CategoryIcon } from '../components.jsx';
-import { TAX_TAG_OPTIONS, MAX_TRANSACTIONS } from '../constants.js';
-import { uploadReceipt, receiptObjectUrl } from '../receipts.js';
+import { TAX_TAG_OPTIONS, MAX_TRANSACTIONS } from '../constants.ts';
+import { uploadReceipt, receiptObjectUrl } from '../api/receipts.ts';
 import { SplitEditor, SplitParts, splitLabel } from '../split.jsx';
 import { FundSelect } from '../funds.jsx';
-import { dayLabel, thisMonth, monthLabel, monthBounds } from '../dates.js';
-import { fmt } from '../format.js';
-import { useApi } from '../hooks.js';
+import { dayLabel, thisMonth, monthLabel, monthBounds } from '../utils/dates.ts';
+import { fmt } from '../utils/format.ts';
+import { useApi } from '../hooks/useApi.ts';
 
 export default function Activity({ params, navigate }) {
   const month = params.get('month') || thisMonth();

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { signIn } from '../api.js';
-import { unlockWithFaceId } from '../faceid.js';
+import { signIn } from '../api/auth.ts';
+import { unlockWithFaceId } from '../api/faceid.ts';
 
 export default function Login({ onDone, faceId = false, autoFaceId = true, demoPasscode = '' }) {
   const [value, setValue] = useState('');

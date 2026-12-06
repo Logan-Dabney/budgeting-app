@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../api.js';
+import { api } from '../api/client.ts';
 import { ErrorNote, LineChart } from '../components.jsx';
-import { monthLabel, shiftMonth, thisMonth } from '../dates.js';
-import { fmt, fmt0 } from '../format.js';
-import { useApi } from '../hooks.js';
+import { monthLabel, shiftMonth, thisMonth } from '../utils/dates.ts';
+import { fmt, fmt0 } from '../utils/format.ts';
+import { useApi } from '../hooks/useApi.ts';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const short = (month) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;

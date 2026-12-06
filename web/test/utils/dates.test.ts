@@ -1,13 +1,13 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 
-// dates.js reads the saved time zone from localStorage; start each test clean.
-let mod;
-let fmtMod;
+// dates.ts reads the saved time zone from localStorage; start each test clean.
+let mod: typeof import('../../src/utils/dates.ts');
+let fmtMod: typeof import('../../src/utils/format.ts');
 beforeEach(async () => {
   localStorage.clear();
   vi.resetModules();
-  mod = await import('../src/dates.js');
-  fmtMod = await import('../src/format.js');
+  mod = await import('../../src/utils/dates.ts');
+  fmtMod = await import('../../src/utils/format.ts');
 });
 
 describe('dates and months', () => {

@@ -1,15 +1,21 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 
-// api.js keeps the token in module state, so each test gets a fresh copy.
-let mod;
+// client.ts keeps the token in module state, so each test gets a fresh copy.
+let mod: typeof import('../../src/api/client.ts');
 beforeEach(async () => {
   localStorage.clear();
   vi.resetModules();
-  mod = await import('../src/api.js');
+  mod = await import('../../src/api/client.ts');
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const reply = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+const reply = (status: number, body: unknown) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: async () => body,
+});
+// What fetch was called with.
+type FetchCall = [string, { method: string; headers: Record<string, string>; body: string }];
 
 describe('sign-in storage', () => {
   test('the session is kept on the phone when asked, and moves to memory when Face ID is on', () => {
@@ -32,43 +38,11 @@ describe('sign-in storage', () => {
     expect(mod.getToken()).toBe('');
     expect(localStorage.getItem('budget.session')).toBeNull();
   });
-
-  test('signIn sends the passcode only to /login and keeps the session it gets back', async () => {
-    const fetch = vi.fn(async () => reply(200, { token: 's_new' }));
-    vi.stubGlobal('fetch', fetch);
-    await mod.signIn('my-passcode');
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('/api/login');
-    expect(JSON.parse(init.body)).toEqual({ passcode: 'my-passcode', remember: true });
-    expect(localStorage.getItem('budget.session')).toBe('s_new');
-    expect(localStorage.getItem('budget.passcode')).toBeNull();
-  });
-
-  test('a passcode kept by an older version is traded for a session, then forgotten', async () => {
-    localStorage.setItem('budget.passcode', 'old-passcode');
-    vi.stubGlobal('fetch', async () => reply(200, { token: 's_upgraded' }));
-    await mod.upgradeStoredPasscode();
-    expect(localStorage.getItem('budget.passcode')).toBeNull();
-    expect(mod.getToken()).toBe('s_upgraded');
-  });
-
-  test('offline, the old passcode is kept to try again; a wrong one is dropped', async () => {
-    localStorage.setItem('budget.passcode', 'old-passcode');
-    vi.stubGlobal('fetch', async () => {
-      throw new TypeError('offline');
-    });
-    await mod.upgradeStoredPasscode();
-    expect(localStorage.getItem('budget.passcode')).toBe('old-passcode');
-    vi.stubGlobal('fetch', async () => reply(401, { error: 'Unauthorized' }));
-    await mod.upgradeStoredPasscode();
-    expect(localStorage.getItem('budget.passcode')).toBeNull();
-    expect(mod.getToken()).toBe('');
-  });
 });
 
 describe('api()', () => {
   test('sends the token and JSON body, and returns the reply', async () => {
-    const fetch = vi.fn(async () => reply(200, { ok: 1 }));
+    const fetch = vi.fn(async (..._args: FetchCall) => reply(200, { ok: 1 }));
     vi.stubGlobal('fetch', fetch);
     mod.setToken('s_pass');
     expect(await mod.api('/goals', { method: 'POST', body: { name: 'Trip' } })).toEqual({ ok: 1 });

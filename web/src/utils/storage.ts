@@ -1,15 +1,16 @@
 // localStorage that never throws (it can in private browsing).
 export const store = {
-  get(key) {
+  get(key: string): string {
     try {
       return localStorage.getItem(key) || '';
     } catch {
       return '';
     }
   },
-  set(key, value) {
+  set(key: string, value: string) {
     try {
-      value ? localStorage.setItem(key, value) : localStorage.removeItem(key);
+      if (value) localStorage.setItem(key, value);
+      else localStorage.removeItem(key);
     } catch {
       /* private mode */
     }
