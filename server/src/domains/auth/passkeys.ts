@@ -16,6 +16,8 @@ import {
   verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
 import { HttpError } from '../../utils/http-errors.ts';
+import type { IPasskeyStore } from '../../db/interfaces/passkey-store.ts';
+import type { ISessionStore } from '../../db/interfaces/session-store.ts';
 
 export const SESSION_PREFIX = 's_';
 // Exactly the shape createSession makes: the prefix and 32 random bytes in base64url.
@@ -63,7 +65,16 @@ export function relyingParty(requestOrigin, configuredOrigin) {
   return { origin: url.origin, rpID: url.hostname };
 }
 
-export function createPasskeys({ data, config, now = () => Date.now() }) {
+export function createPasskeys({
+  data,
+  config,
+  now = () => Date.now(),
+}: {
+  /** Only the two sign-in stores, typed so the compiler checks every call on them. */
+  data: { passkeys: IPasskeyStore; sessions: ISessionStore };
+  config: { encryptionKey: Buffer; appPasscode: string; appOrigin?: string | null };
+  now?: () => number;
+}) {
   // challenge -> { kind: 'register' | 'login', expires }
   const challenges = new Map();
   const { passkeys, sessions } = data;
