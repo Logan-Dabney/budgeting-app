@@ -294,7 +294,11 @@ export function syncItem(db, plaid, encryptionKey, item, options = {}) {
   return promise;
 }
 
-async function syncItemNow(db, plaid, encryptionKey, item, { timezone = DEFAULT_TIMEZONE } = {}) {
+async function syncItemNow(db, plaid, encryptionKey, staleItem, { timezone = DEFAULT_TIMEZONE } = {}) {
+  // Read the row again: another sync may have moved the cursor on, or the connection may have been
+  // removed, since the caller read it.
+  const item = db.prepare('SELECT * FROM items WHERE item_id = ?').get(staleItem.item_id);
+  if (!item) return { removed: true };
   const accessToken = readAccessToken(item, encryptionKey);
   if (!accessToken) {
     // Record it on this connection and carry on with the others.

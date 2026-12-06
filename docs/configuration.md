@@ -72,11 +72,11 @@ With `ANTHROPIC_API_KEY` set, each question goes to Anthropic's API with up to 6
 | Search transactions | Up to 200 matching transactions: date, merchant, description, amount, category, account name, pending |
 | Spending breakdown | Spending totals by category, merchant or month for a date range |
 | Trends | Monthly spending per category, recent months |
-| Bills | Detected bills, subscriptions and paychecks with amounts and dates |
+| Bills | Detected bills, subscriptions and paychecks with amounts, dates and internal account IDs |
 | Cash forecast | Expected balance and bills until the next paycheck |
-| Debt plan | Debts with balances, rates and minimums, and payoff dates |
+| Debt plan | Debts with balances, rates, minimums, payoff dates and internal account IDs |
 
-Account numbers and masks, Plaid access tokens, your passcode, receipt photos and the home address saved for value estimates are never sent (account names are, so keep those free of anything private). Nothing is sent unless you ask a question. Anthropic's API terms apply to what is sent, see [anthropic.com/legal](https://www.anthropic.com/legal).
+Account numbers and masks (the internal IDs above are random strings, not account numbers), Plaid access tokens, your passcode, receipt photos and the home address saved for value estimates are never sent (account names are, so keep those free of anything private). Nothing is sent unless you ask a question. Anthropic's API terms apply to what is sent, see [anthropic.com/legal](https://www.anthropic.com/legal).
 
 ## Notifications
 
