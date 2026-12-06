@@ -35,11 +35,15 @@ export default function App() {
   const [lockCount, setLockCount] = useState(0);
   const [autoFaceId, setAutoFaceId] = useState(true);
   const [route, setRoute] = useState(readHash);
-  // Version and demo mode, from the server. Doesn't need the passcode.
+  // Demo mode (and its passcode hint) comes from /health, which doesn't need
+  // the passcode; the version comes from /info once unlocked.
   const [info, setInfo] = useState(null);
   useEffect(() => {
-    fetch('/api/health').then((r) => (r.ok ? r.json() : null)).then(setInfo).catch(() => {});
+    fetch('/api/health').then((r) => (r.ok ? r.json() : null)).then((h) => setInfo((i) => ({ ...i, ...h }))).catch(() => {});
   }, []);
+  useEffect(() => {
+    if (authed) api('/info').then((x) => setInfo((i) => ({ ...i, ...x }))).catch(() => {});
+  }, [authed]);
   const authedRef = useRef(authed);
   authedRef.current = authed;
 

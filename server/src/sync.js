@@ -1,4 +1,5 @@
 import { transaction } from './db.js';
+import { localToday, addDays } from './dates.js';
 import { carryReceiptsToPosted } from './receipts.js';
 import { categorizeAll } from './categories.js';
 import { decrypt } from './crypto.js';
@@ -137,7 +138,7 @@ async function syncLiabilitiesItem(db, plaid, item, accessToken) {
   return { accounts: accounts.length, liabilities: counts };
 }
 
-async function syncInvestmentItem(db, plaid, item, accessToken) {
+async function syncInvestmentItem(db, plaid, item, accessToken, timezone) {
   const { data } = await plaid.investmentsHoldingsGet({ access_token: accessToken });
   const securities = new Map(data.securities.map((s) => [s.security_id, s]));
   transaction(db, () => {
@@ -158,18 +159,19 @@ async function syncInvestmentItem(db, plaid, item, accessToken) {
     db.prepare("UPDATE items SET last_synced_at = datetime('now'), last_error = NULL WHERE item_id = ?")
       .run(item.item_id);
   });
-  const activity = await syncInvestmentTransactions(db, plaid, item, accessToken, securities);
+  const activity = await syncInvestmentTransactions(db, plaid, item, accessToken, securities, timezone);
   return { holdings: data.holdings.length, ...activity };
 }
 
 // Buys, sells, dividends and deposits. Two years back the first time, then the
 // last 30 days on each sync (Plaid can revise recent entries). Holdings are the
 // important part, so a failure here is noted but doesn't fail the sync.
-async function syncInvestmentTransactions(db, plaid, item, accessToken, securities) {
+async function syncInvestmentTransactions(db, plaid, item, accessToken, securities, timezone) {
   const hasAny = db.prepare(`SELECT 1 FROM investment_transactions t JOIN accounts a USING (account_id)
     WHERE a.item_id = ? LIMIT 1`).get(item.item_id);
-  const end = new Date().toISOString().slice(0, 10);
-  const start = new Date(Date.now() - (hasAny ? 30 : 730) * 86400000).toISOString().slice(0, 10);
+  // "Today" in the owner's time zone, like the rest of the server.
+  const end = localToday(timezone);
+  const start = addDays(end, -(hasAny ? 30 : 730));
   try {
     const txns = [];
     const known = new Map(securities);
@@ -222,7 +224,9 @@ export function readAccessToken(item, encryptionKey) {
   }
 }
 
-export async function syncItem(db, plaid, encryptionKey, item) {
+const DEFAULT_TIMEZONE = 'America/Denver';
+
+export async function syncItem(db, plaid, encryptionKey, item, { timezone = DEFAULT_TIMEZONE } = {}) {
   const accessToken = readAccessToken(item, encryptionKey);
   if (!accessToken) {
     // Record it on this connection and carry on with the others.
@@ -230,7 +234,7 @@ export async function syncItem(db, plaid, encryptionKey, item) {
     return { error: UNREADABLE_TOKEN };
   }
   try {
-    if (item.kind === 'investments') return await syncInvestmentItem(db, plaid, item, accessToken);
+    if (item.kind === 'investments') return await syncInvestmentItem(db, plaid, item, accessToken, timezone);
     if (item.kind === 'liabilities') return await syncLiabilitiesItem(db, plaid, item, accessToken);
     return await syncBankItem(db, plaid, item, accessToken);
   } catch (err) {
@@ -240,12 +244,12 @@ export async function syncItem(db, plaid, encryptionKey, item) {
   }
 }
 
-export async function syncAll(db, plaid, encryptionKey) {
+export async function syncAll(db, plaid, encryptionKey, options = {}) {
   // Manual accounts have nothing to sync, and demo data isn't real Plaid connections.
   const items = db.prepare("SELECT * FROM items WHERE kind != 'manual' AND item_id NOT LIKE 'demo-%'").all();
   const results = {};
   for (const item of items) {
-    results[item.institution_name || item.item_id] = await syncItem(db, plaid, encryptionKey, item);
+    results[item.institution_name || item.item_id] = await syncItem(db, plaid, encryptionKey, item, options);
   }
   return results;
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, fmt, fmt0, getPasscode } from '../api.js';
 import { useApi, ErrorNote, Sheet, Bar } from '../components.jsx';
+import { TAX_TAG_OPTIONS } from '../constants.js';
 
 // The tax helper: what in your accounts may matter at tax time, added up per
 // year. It's a tracker, not tax advice, and the screen says so.
@@ -12,15 +13,6 @@ const shortDate = (d) => {
   const [y, m, day] = d.split('-').map(Number);
   return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 };
-
-export const TAX_TAG_OPTIONS = [
-  { id: 'property_tax', label: 'Property tax' },
-  { id: 'state_local_tax', label: 'State & local tax' },
-  { id: 'charity', label: 'Donation' },
-  { id: 'medical', label: 'Medical & dental' },
-  { id: 'hsa', label: 'HSA contribution' },
-  { id: 'federal_tax', label: 'Federal tax payment' },
-];
 
 export default function Taxes() {
   const thisYear = new Date().getFullYear();

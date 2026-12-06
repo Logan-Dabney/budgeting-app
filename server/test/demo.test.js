@@ -55,7 +55,7 @@ test('demo mode: health says so, linking is off, and Sync leaves demo data alone
   };
 
   const health = await call('GET', '/api/health', false);
-  assert.deepEqual(health.body, { ok: true, plaidEnv: 'sandbox', version: VERSION, demo: true, demoPasscode: DEMO_PASSCODE });
+  assert.deepEqual(health.body, { ok: true, demo: true, demoPasscode: DEMO_PASSCODE });
 
   assert.equal((await call('POST', '/api/link/token')).status, 403);
   const sync = await call('POST', '/api/sync');
@@ -67,11 +67,16 @@ test('demo mode: health says so, linking is off, and Sync leaves demo data alone
   assert.deepEqual(plaidCalls, []);
 });
 
-test('health reports the version and no demo passcode outside demo mode', async (t) => {
+test('health says little without a login; the version is behind the passcode', async (t) => {
   const db = openDatabase(':memory:');
-  const app = createApp({ db, plaid: {}, config: { appPasscode: 'x'.repeat(12), encryptionKey: randomBytes(32), plaidEnv: 'sandbox' } });
+  const passcode = 'x'.repeat(12);
+  const app = createApp({ db, plaid: {}, config: { appPasscode: passcode, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' } });
   const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
   t.after(() => server.close());
-  const body = await (await fetch(`http://127.0.0.1:${server.address().port}/api/health`)).json();
-  assert.deepEqual(body, { ok: true, plaidEnv: 'sandbox', version: VERSION, demo: false });
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+  const body = await (await fetch(`${base}/health`)).json();
+  assert.deepEqual(body, { ok: true, demo: false });
+  assert.equal((await fetch(`${base}/info`)).status, 401);
+  const info = await (await fetch(`${base}/info`, { headers: { Authorization: `Bearer ${passcode}` } })).json();
+  assert.deepEqual(info, { version: VERSION, plaidEnv: 'sandbox', demo: false });
 });

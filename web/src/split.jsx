@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, fmt } from './api.js';
 import { ErrorNote, CategoryIcon } from './components.jsx';
-import { TAX_TAG_OPTIONS } from './screens/Taxes.jsx';
+import { TAX_TAG_OPTIONS } from './constants.js';
 import { FundSelect } from './funds.jsx';
 
 const toCents = (s) => Math.round(Number(s || 0) * 100);
