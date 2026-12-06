@@ -7,7 +7,7 @@ import { getSettings } from '../budget/settings.ts';
 import { principalAndInterest, monthsUntil } from '../accounts/mortgage.ts';
 import { shiftMonth } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 const MAX_MONTHS = 600;
 
@@ -49,34 +49,32 @@ type Debt = {
   excludes_escrow?: boolean;
 };
 
-export function listDebts(db, today = new Date().toISOString().slice(0, 10)) {
-  return dataFor(db)
-    .reports.debt.debts()
-    .map((a) => {
-      const d: Debt = {
-        account_id: a.account_id,
-        name: a.name,
-        type: a.type,
-        subtype: a.subtype,
-        institution: a.institution_name,
-        manual: a.item_kind === 'manual',
-        balance: round2(a.balance_current),
-        interest_rate: a.interest_rate,
-        min_payment: a.min_payment,
-        next_payment_due: a.next_payment_due,
-        from_lender: a.terms_source === 'plaid',
-      };
-      const mortgagePI = a.subtype === 'mortgage' ? mortgageMinimum(a, today) : null;
-      d.min_payment_estimated = !(a.min_payment > 0) && mortgagePI == null;
-      d.plan_minimum =
-        mortgagePI != null
-          ? round2(Math.min(mortgagePI, d.balance))
-          : d.min_payment_estimated
-            ? estimateMinimum(d)
-            : Math.min(a.min_payment, d.balance);
-      if (mortgagePI != null) d.excludes_escrow = true;
-      return d;
-    });
+export function listDebts(data: Data, today = new Date().toISOString().slice(0, 10)) {
+  return data.reports.debt.debts().map((a) => {
+    const d: Debt = {
+      account_id: a.account_id,
+      name: a.name,
+      type: a.type,
+      subtype: a.subtype,
+      institution: a.institution_name,
+      manual: a.item_kind === 'manual',
+      balance: round2(a.balance_current),
+      interest_rate: a.interest_rate,
+      min_payment: a.min_payment,
+      next_payment_due: a.next_payment_due,
+      from_lender: a.terms_source === 'plaid',
+    };
+    const mortgagePI = a.subtype === 'mortgage' ? mortgageMinimum(a, today) : null;
+    d.min_payment_estimated = !(a.min_payment > 0) && mortgagePI == null;
+    d.plan_minimum =
+      mortgagePI != null
+        ? round2(Math.min(mortgagePI, d.balance))
+        : d.min_payment_estimated
+          ? estimateMinimum(d)
+          : Math.min(a.min_payment, d.balance);
+    if (mortgagePI != null) d.excludes_escrow = true;
+    return d;
+  });
 }
 
 function orderFor(strategy) {
@@ -173,9 +171,9 @@ export function focusDebt(debts, strategy) {
   return [...debts].map((d) => ({ ...d, rate: d.interest_rate ?? 0 })).sort(compare)[0] ?? null;
 }
 
-export function debtPlan(db, today, { extra, strategy }: { extra?: number | string; strategy?: string } = {}) {
-  const settings = getSettings(db);
-  const debts = listDebts(db, today);
+export function debtPlan(data: Data, today, { extra, strategy }: { extra?: number | string; strategy?: string } = {}) {
+  const settings = getSettings(data);
+  const debts = listDebts(data, today);
   const useExtra = Math.max(0, Number(extra ?? settings.debtExtra) || 0);
   const chosen = STRATEGIES.includes(strategy) ? strategy : settings.debtStrategy;
   const startMonth = today.slice(0, 7);

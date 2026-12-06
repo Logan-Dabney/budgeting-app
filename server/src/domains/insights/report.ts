@@ -9,7 +9,7 @@ import { homeSummary } from '../home/homevalue.ts';
 import { wholeTransactions } from '../transactions/splits.ts';
 import { shiftMonth, monthBounds } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 
@@ -21,8 +21,8 @@ export const monthName = (month) => {
 // Net worth at the start and end of the month, from the daily snapshots. The
 // start is the last snapshot before the 1st (or the first one in the month,
 // for the first month of history); the end is the last one in the month.
-function netWorthChange(db, from, to) {
-  const reads = dataFor(db).reports.report;
+function netWorthChange(data: Data, from, to) {
+  const reads = data.reports.report;
   const before = reads.snapshotBefore(from) ?? reads.firstSnapshotBetween(from, to);
   const after = reads.snapshotOnOrBefore(to);
   if (!before || !after || after.date <= before.date) return null;
@@ -49,8 +49,8 @@ function netWorthChange(db, from, to) {
   };
 }
 
-function investmentMonth(db, from, to, nw) {
-  const reads = dataFor(db).reports.report;
+function investmentMonth(data: Data, from, to, nw) {
+  const reads = data.reports.report;
   const dividends = round2(reads.dividends(from, to) ?? 0);
   const deposits = round2(reads.deposits(from, to) ?? 0);
   const withdrawals = round2(reads.withdrawals(from, to) ?? 0);
@@ -69,11 +69,11 @@ function investmentMonth(db, from, to, nw) {
   };
 }
 
-export function monthlyReport(db, month) {
+export function monthlyReport(data: Data, month) {
   const { from, to } = monthBounds(month);
   const prev = shiftMonth(month, -1);
-  const summary = monthSummary(db, month);
-  const before = monthSummary(db, prev);
+  const summary = monthSummary(data, month);
+  const before = monthSummary(data, prev);
   const savedPct = summary.income > 0 ? Math.round((summary.leftover / summary.income) * 100) : null;
 
   // Categories against their budgets, biggest spend first.
@@ -96,9 +96,9 @@ export function monthlyReport(db, month) {
     .sort((a, b) => b.amount - a.amount);
 
   // Fixed bills (rent, subscriptions) vs everyday spending.
-  const { bills } = loadRecurring(db, to);
+  const { bills } = loadRecurring(data, to);
   const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
-  const expenses = dataFor(db).reports.report.expenseLines(from, to);
+  const expenses = data.reports.report.expenseLines(from, to);
   const billsTotal = round2(expenses.filter((t) => billTxnIds.has(t.transaction_id)).reduce((s, t) => s + t.amount, 0));
 
   const purchases = wholeTransactions(expenses);
@@ -130,7 +130,7 @@ export function monthlyReport(db, month) {
       text: `${c.name} went over budget by ${money0(c.spent - c.budget)} (${money0(c.spent)} of ${money0(c.budget)}).`,
     });
   }
-  const trends = spendingTrends(db, `${shiftMonth(month, 1)}-01`);
+  const trends = spendingTrends(data, `${shiftMonth(month, 1)}-01`);
   for (const t of trends.callouts.filter((x) => x.period === 'last_month').slice(0, 4)) {
     notable.push({ kind: t.direction, category_id: t.category_id, text: t.text });
   }
@@ -141,12 +141,12 @@ export function monthlyReport(db, month) {
     });
   }
 
-  const nw = netWorthChange(db, from, to);
-  const investments = investmentMonth(db, from, to, nw);
-  const homes = homeSummary(db);
+  const nw = netWorthChange(data, from, to);
+  const investments = investmentMonth(data, from, to, nw);
+  const homes = homeSummary(data);
   const home = homes.homes.length ? { value: homes.total_value, equity: homes.total_equity, as_of: 'today' } : null;
 
-  const plan = suggestAllocations(db, month);
+  const plan = suggestAllocations(data, month);
   const leftover = {
     amount: plan.leftover,
     suggestions: plan.suggestions,
@@ -201,15 +201,15 @@ export function monthlyReport(db, month) {
 }
 
 // The alert (and push) for a finished month. Tapping it opens the report.
-export function createMonthlyReportAlert(db, month) {
-  const report = monthlyReport(db, month);
+export function createMonthlyReportAlert(data: Data, month) {
+  const report = monthlyReport(data, month);
   if (!report.has_data) return [];
   const extras = [];
   if (report.over_budget)
     extras.push(`${report.over_budget} ${report.over_budget === 1 ? 'category' : 'categories'} over budget`);
   if (report.leftover.suggestions.length && !report.leftover.applied.length)
     extras.push(`ideas for your ${money0(report.leftover.amount)} leftover inside`);
-  const { raise } = dataFor(db).alerts;
+  const { raise } = data.alerts;
   const alert = {
     key: `report:${month}`,
     kind: 'report',
@@ -230,12 +230,12 @@ export function createMonthlyReportAlert(db, month) {
 
 // On the first days of a month, after the report hour: last month's report.
 // Days 2 and 3 catch a server that was off on the 1st; the key stops repeats.
-export function reportDue(db, parts) {
-  const settings = getSettings(db);
+export function reportDue(data: Data, parts) {
+  const settings = getSettings(data);
   const day = Number(parts.date.slice(8));
   if (!settings.reportEnabled || day > 3 || (day === 1 && parts.hour < settings.reportHour)) return null;
   const month = shiftMonth(parts.date.slice(0, 7), -1);
   // Only once: don't re-create it if it was turned off and back on.
-  if (dataFor(db).alerts.raise.exists(`report:${month}`)) return null;
+  if (data.alerts.raise.exists(`report:${month}`)) return null;
   return month;
 }

@@ -7,20 +7,20 @@
 // The routes go straight on the app (not a Router) so they run in exactly the
 // order app.ts gives: sign-in routes, then the check, then the signed-in routes.
 import type { Express, Request } from 'express';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Data } from '../db/index.ts';
 import { createPasskeys } from '../domains/auth/passkeys.ts';
 import { readCredentials, createPasscodeGuard, createRequireSignIn } from './middleware/auth.ts';
 import type { PasscodeLockOptions } from './middleware/auth.ts';
 
 interface AuthContext {
-  db: DatabaseSync;
+  data: Data;
   config: { appPasscode: string; appOrigin?: string; encryptionKey: Buffer };
   now: () => Date;
   guardOptions?: PasscodeLockOptions;
 }
 
-export function authRoutes({ db, config, now, guardOptions = {} }: AuthContext) {
-  const passkeys = createPasskeys({ db, config, now: () => now().getTime() });
+export function authRoutes({ data, config, now, guardOptions = {} }: AuthContext) {
+  const passkeys = createPasskeys({ data, config, now: () => now().getTime() });
   const passcodeGuard = createPasscodeGuard(config.appPasscode, guardOptions);
   const origin = (req: Request) => req.get('origin');
 

@@ -16,7 +16,6 @@ import { homeSummary, refreshHomeValues, PROPERTY_TYPES } from '../domains/home/
 import { recordNetWorth } from '../domains/insights/networth.ts';
 import { addDays } from '../utils/dates.ts';
 import { investmentSummary, investmentHistory } from '../domains/accounts/investments.ts';
-import { dataFor } from '../db/index.ts';
 
 const LINK_PRODUCTS: Record<string, { products: string[]; optional_products?: string[] }> = {
   // Liabilities is optional: banks that hold your mortgage, card or student
@@ -30,9 +29,9 @@ const LINK_PRODUCTS: Record<string, { products: string[]; optional_products?: st
 const linkKind = (k) => (Object.hasOwn(LINK_PRODUCTS, k) ? k : 'bank');
 
 // Linking and syncing with Plaid, accounts you enter yourself, homes, debts, mortgages and investments.
-export default function accountsRoutes({ db, plaid, rentcast, config, timezone, today, runAfterSync }) {
+export default function accountsRoutes({ data, plaid, rentcast, config, timezone, today, runAfterSync }) {
   const router = express.Router();
-  const { read, link } = dataFor(db).accounts;
+  const { read, link } = data.accounts;
 
   // Demo mode has no Plaid keys, so linking is off.
   router.use('/link', (req, res, next) =>
@@ -46,12 +45,12 @@ export default function accountsRoutes({ db, plaid, rentcast, config, timezone, 
   // Step 1 of linking: the app asks for a link token and opens Plaid Link with it.
   router.post('/link/token', async (req, res) => {
     const kind = linkKind(req.body?.kind);
-    const data = await plaid.link.createLinkToken({
+    const token = await plaid.link.createLinkToken({
       ...LINK_PRODUCTS[kind],
       ...(kind === 'bank' ? { days_requested: 730 } : {}),
       ...(config.plaidRedirectUri ? { redirect_uri: config.plaidRedirectUri } : {}),
     });
-    res.json({ link_token: data.link_token, expiration: data.expiration });
+    res.json({ link_token: token.link_token, expiration: token.expiration });
   });
 
   // Step 2 of linking: Plaid Link hands back a public token, which we swap for
@@ -60,22 +59,22 @@ export default function accountsRoutes({ db, plaid, rentcast, config, timezone, 
     const { public_token: publicToken, institution, kind: rawKind } = req.body || {};
     if (!publicToken) return res.status(400).json({ error: 'public_token is required' });
     const kind = linkKind(rawKind);
-    const data = await plaid.link.exchangePublicToken(publicToken);
+    const linked = await plaid.link.exchangePublicToken(publicToken);
     link.save(
-      data.item_id,
-      encrypt(data.access_token, config.encryptionKey),
+      linked.item_id,
+      encrypt(linked.access_token, config.encryptionKey),
       institution?.institution_id ?? null,
       institution?.name ?? null,
       kind,
     );
-    const item = read.item(data.item_id);
-    const sync = await syncItem(db, plaid.sync, config.encryptionKey, item, { timezone });
+    const item = read.item(linked.item_id);
+    const sync = await syncItem(data, plaid.sync, config.encryptionKey, item, { timezone });
     await runAfterSync();
-    res.json({ item_id: data.item_id, sync });
+    res.json({ item_id: linked.item_id, sync });
   });
 
   router.post('/sync', async (req, res) => {
-    const result = await syncAll(db, plaid.sync, config.encryptionKey, { timezone });
+    const result = await syncAll(data, plaid.sync, config.encryptionKey, { timezone });
     await runAfterSync();
     res.json(result);
   });
@@ -104,7 +103,7 @@ export default function accountsRoutes({ db, plaid, rentcast, config, timezone, 
 
   // ---- Accounts you enter yourself (cash, car, home, crypto, loans) -------------
 
-  const recordToday = () => recordNetWorth(db, today());
+  const recordToday = () => recordNetWorth(data, today());
 
   router.get('/manual-accounts', (req, res) => {
     res.json({
@@ -113,7 +112,7 @@ export default function accountsRoutes({ db, plaid, rentcast, config, timezone, 
         label: k.label,
         debt: Boolean(k.debt),
       })),
-      accounts: listManualAccounts(db),
+      accounts: listManualAccounts(data),
       property_types: PROPERTY_TYPES,
       home_value_auto: Boolean(rentcast),
     });
@@ -127,25 +126,25 @@ export default function accountsRoutes({ db, plaid, rentcast, config, timezone, 
     limit: config.rentcastMonthlyLimit,
   });
   const homesNow = () =>
-    homeSummary(db, {
+    homeSummary(data, {
       autoAvailable: Boolean(rentcast),
       today: today(),
       limit: config.rentcastMonthlyLimit,
     });
   const refreshIfHome = async (account) => {
     if (account?.manual_kind !== 'property' || !account.auto_update) return account;
-    await refreshHomeValues(db, homeValueOpts());
-    return listManualAccounts(db).find((a) => a.account_id === account.account_id) ?? account;
+    await refreshHomeValues(data, homeValueOpts());
+    return listManualAccounts(data).find((a) => a.account_id === account.account_id) ?? account;
   };
 
   router.post('/manual-accounts', async (req, res) => {
-    const account = await refreshIfHome(createManualAccount(db, req.body || {}, today()));
+    const account = await refreshIfHome(createManualAccount(data, req.body || {}, today()));
     recordToday();
     res.status(201).json(account);
   });
 
   router.put('/manual-accounts/:id', async (req, res) => {
-    const account = await refreshIfHome(updateManualAccount(db, req.params.id, req.body || {}, today()));
+    const account = await refreshIfHome(updateManualAccount(data, req.params.id, req.body || {}, today()));
     if (!account) return res.status(404).json({ error: 'Not found' });
     recordToday();
     res.json(account);
@@ -162,7 +161,7 @@ export default function accountsRoutes({ db, plaid, rentcast, config, timezone, 
         .status(400)
         .json({ error: 'Add RENTCAST_API_KEY to the server .env to update home values automatically.' });
     }
-    const [result] = await refreshHomeValues(db, { ...homeValueOpts(), accountId: req.params.id });
+    const [result] = await refreshHomeValues(data, { ...homeValueOpts(), accountId: req.params.id });
     if (!result) return res.status(404).json({ error: 'No home with an address and automatic updates on' });
     if (result.limited) return res.status(429).json({ error: result.error });
     if (result.error)
@@ -172,7 +171,7 @@ export default function accountsRoutes({ db, plaid, rentcast, config, timezone, 
   });
 
   router.delete('/manual-accounts/:id', async (req, res) => {
-    if (!deleteManualAccount(db, req.params.id)) return res.status(404).json({ error: 'Not found' });
+    if (!deleteManualAccount(data, req.params.id)) return res.status(404).json({ error: 'Not found' });
     recordToday();
     res.json({ deleted: req.params.id });
   });
@@ -180,19 +179,19 @@ export default function accountsRoutes({ db, plaid, rentcast, config, timezone, 
   // ---- Debt payoff planner ------------------------------------------------------
 
   router.get('/debt-plan', async (req, res) => {
-    res.json(debtPlan(db, today(), { extra: req.query.extra as string, strategy: req.query.strategy as string }));
+    res.json(debtPlan(data, today(), { extra: req.query.extra as string, strategy: req.query.strategy as string }));
   });
 
   // Interest rate and minimum payment for any card or loan (linked or yours).
   router.put('/accounts/:id/debt', async (req, res) => {
-    const account = updateDebtTerms(db, req.params.id, req.body || {});
+    const account = updateDebtTerms(data, req.params.id, req.body || {});
     if (!account) return res.status(404).json({ error: 'Not found' });
     res.json(account);
   });
 
   // ---- Mortgages ---------------------------------------------------------------
 
-  router.get('/mortgages', (req, res) => res.json(mortgageSummary(db, today())));
+  router.get('/mortgages', (req, res) => res.json(mortgageSummary(data, today())));
 
   // Payoff date and interest, with your saved extra payments. Pass account_id
   // plus extra_monthly / extra_annual / annual_month / one_time to try other
@@ -202,7 +201,7 @@ export default function accountsRoutes({ db, plaid, rentcast, config, timezone, 
     const keys = ['extra_monthly', 'extra_annual', 'annual_month', 'one_time'];
     const overrides = Object.fromEntries(keys.filter((k) => rest[k] !== undefined).map((k) => [k, rest[k]]));
     res.json(
-      mortgagePayoff(db, today(), {
+      mortgagePayoff(data, today(), {
         accountId: accountId as string,
         overrides: accountId && Object.keys(overrides).length ? overrides : null,
       }),
@@ -210,7 +209,7 @@ export default function accountsRoutes({ db, plaid, rentcast, config, timezone, 
   });
 
   router.put('/mortgages/:id/plan', async (req, res) => {
-    const plan = savePlan(db, req.params.id, req.body || {});
+    const plan = savePlan(data, req.params.id, req.body || {});
     if (!plan) return res.status(404).json({ error: 'Not found' });
     res.json(plan);
   });
@@ -219,11 +218,11 @@ export default function accountsRoutes({ db, plaid, rentcast, config, timezone, 
     res.json(read.holdings());
   });
 
-  router.get('/investments', (req, res) => res.json(investmentSummary(db, today())));
+  router.get('/investments', (req, res) => res.json(investmentSummary(data, today())));
 
   router.get('/investments/history', (req, res) => {
     const days = Math.min(Number(req.query.days) || 180, 3650);
-    res.json(investmentHistory(db, addDays(today(), -days)));
+    res.json(investmentHistory(data, addDays(today(), -days)));
   });
 
   return router;

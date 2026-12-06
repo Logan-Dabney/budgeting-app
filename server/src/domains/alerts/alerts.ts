@@ -8,15 +8,15 @@ import type { Recurring } from '../planning/recurring.ts';
 import { wholeTransactions } from '../transactions/splits.ts';
 import { projectBalance, findLowBalance } from '../planning/calendar.ts';
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
 import type { PushClient, VapidKeys } from '../../types/clients.ts';
+import type { Data } from '../../db/index.ts';
 
 const money = (n) => `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 
 // Insert alerts we haven't raised before; returns only the new ones.
-export function addAlerts(db, candidates) {
-  const { raise } = dataFor(db).alerts;
+export function addAlerts(data: Data, candidates) {
+  const { raise } = data.alerts;
   const created = [];
   for (const a of candidates) {
     const r = raise.add(a.key, a.kind, a.title, a.body, a.data ? JSON.stringify(a.data) : null, a.url ?? null);
@@ -25,19 +25,19 @@ export function addAlerts(db, candidates) {
   return created;
 }
 
-export function checkAlerts(db, today, { recurring }: { recurring?: Recurring } = {}) {
-  const settings = getSettings(db);
+export function checkAlerts(data: Data, today, { recurring }: { recurring?: Recurring } = {}) {
+  const settings = getSettings(data);
   const month = today.slice(0, 7);
   const candidates = [];
 
-  const rec = recurring ?? loadRecurring(db, today);
+  const rec = recurring ?? loadRecurring(data, today);
   const { bills } = rec;
   const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
 
   // Categories near or over their budget this month. Categories that only hold
   // a fixed bill so far (rent on the 1st) aren't worth an alert.
-  const summary = monthSummary(db, month);
-  const monthTxns = dataFor(db).reports.alerts.lineCategories(`${month}-01`, `${month}-31`);
+  const summary = monthSummary(data, month);
+  const monthTxns = data.reports.alerts.lineCategories(`${month}-01`, `${month}-31`);
   const daysLeft = daysInMonth(month) - Number(today.slice(8));
   const threshold = settings.budgetAlertPercent / 100;
   for (const c of summary.categories) {
@@ -56,7 +56,7 @@ export function checkAlerts(db, today, { recurring }: { recurring?: Recurring } 
   }
 
   // Large charges in the last 3 days (older ones were already seen, or came in with the first sync).
-  const large = dataFor(db).reports.alerts.largeCharges(settings.largeChargeAmount, addDays(today, -3));
+  const large = data.reports.alerts.largeCharges(settings.largeChargeAmount, addDays(today, -3));
   for (const t of large) {
     if (billTxnIds.has(t.transaction_id)) continue; // expected bills like rent
     candidates.push({
@@ -82,21 +82,21 @@ export function checkAlerts(db, today, { recurring }: { recurring?: Recurring } 
 
   // Checking is projected to run low in the next two weeks. One alert per dip
   // (keyed by the day it starts), so it isn't repeated every day until then.
-  const low = lowBalanceWarning(db, today, { recurring: rec }, settings);
+  const low = lowBalanceWarning(data, today, { recurring: rec }, settings);
   if (low) candidates.push(low);
 
-  return addAlerts(db, candidates);
+  return addAlerts(data, candidates);
 }
 
 export const LOW_BALANCE_DAYS = 14;
 
 export function lowBalanceWarning(
-  db,
+  data: Data,
   today,
   { recurring }: { recurring?: Recurring } = {},
-  settings = getSettings(db),
+  settings = getSettings(data),
 ) {
-  const projection = projectBalance(db, today, addDays(today, LOW_BALANCE_DAYS), { recurring });
+  const projection = projectBalance(data, today, addDays(today, LOW_BALANCE_DAYS), { recurring });
   if (projection.accounts.length === 0) return null;
   const low = findLowBalance(projection, settings.lowBalanceAmount);
   if (!low) return null;
@@ -121,15 +121,15 @@ export function lowBalanceWarning(
 
 // ---- Weekly digest -----------------------------------------------------------
 
-export function weeklyDigest(db, today, { recurring }: { recurring?: Recurring } = {}) {
+export function weeklyDigest(data: Data, today, { recurring }: { recurring?: Recurring } = {}) {
   const from = weekStart(today);
   const to = addDays(from, 6);
   const month = today.slice(0, 7);
-  const expenseRows = (a, b) => dataFor(db).reports.alerts.expenseLines(a, b);
+  const expenseRows = (a, b) => data.reports.alerts.expenseLines(a, b);
 
   // Fixed bills (rent, subscriptions) are listed separately so they don't make
   // one week look expensive and the next cheap.
-  const { bills } = recurring ?? loadRecurring(db, today);
+  const { bills } = recurring ?? loadRecurring(data, today);
   const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
   const everyday = (rows) => rows.filter((t) => !billTxnIds.has(t.transaction_id));
 
@@ -140,7 +140,7 @@ export function weeklyDigest(db, today, { recurring }: { recurring?: Recurring }
 
   // Typical week: the median of the (up to) 8 weeks before this one, so a
   // rent week doesn't make every other week look cheap.
-  const firstDate = dataFor(db).transactions.read.firstDate();
+  const firstDate = data.transactions.read.firstDate();
   const weekTotals = [];
   for (let i = 1; i <= 8; i++) {
     const ws = addDays(from, -7 * i);
@@ -158,10 +158,10 @@ export function weeklyDigest(db, today, { recurring }: { recurring?: Recurring }
     .map(([name, amount]) => ({ name, amount: round2(amount) }));
 
   // Month so far against budget, and categories spending faster than the month is passing.
-  const summary = monthSummary(db, month);
+  const summary = monthSummary(data, month);
   const dayOfMonth = Number(today.slice(8));
   const monthShare = dayOfMonth / daysInMonth(month);
-  const monthTxns = dataFor(db).reports.alerts.lineCategories(`${month}-01`, `${month}-31`);
+  const monthTxns = data.reports.alerts.lineCategories(`${month}-01`, `${month}-31`);
   const onlyBills = (catId) =>
     monthTxns.filter((t) => t.category_id === catId).every((t) => billTxnIds.has(t.transaction_id));
   const aheadOfPace = summary.categories
@@ -228,8 +228,8 @@ export function weeklyDigest(db, today, { recurring }: { recurring?: Recurring }
   };
 }
 
-export function createDigestAlert(db, today) {
-  const digest = weeklyDigest(db, today);
+export function createDigestAlert(data: Data, today) {
+  const digest = weeklyDigest(data, today);
   const extras = [];
   if (digest.unusual.length)
     extras.push(`${digest.unusual.length} unusual ${digest.unusual.length === 1 ? 'charge' : 'charges'}`);
@@ -237,7 +237,7 @@ export function createDigestAlert(db, today) {
     extras.push(
       `${digest.upcoming_bills.length} ${digest.upcoming_bills.length === 1 ? 'bill' : 'bills'} due this week`,
     );
-  return addAlerts(db, [
+  return addAlerts(data, [
     {
       key: `digest:${digest.week.from}`,
       kind: 'digest',
@@ -252,11 +252,11 @@ export function createDigestAlert(db, today) {
 // ---- Push --------------------------------------------------------------------
 
 // Sends alerts to every subscribed phone through the push client, signed with `keys`.
-export function createNotifier(db, client: PushClient | null, keys: VapidKeys) {
+export function createNotifier(data: Data, client: PushClient | null, keys: VapidKeys) {
   return {
     async send(alerts) {
       if (!alerts.length || !client) return { sent: 0 };
-      const { push } = dataFor(db).alerts;
+      const { push } = data.alerts;
       const subs = push.all();
       let sent = 0;
       for (const sub of subs) {

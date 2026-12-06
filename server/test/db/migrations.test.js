@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openDatabase, MIGRATIONS, schemaVersion, rebuildTable } from '../../src/db/index.ts';
+import { openDatabase, MIGRATIONS, schemaVersion, rebuildTable, dataFor } from '../../src/db/index.ts';
 import { deleteFund } from '../../src/domains/funds/funds.ts';
 
 const fundRef = (db, table) =>
@@ -80,7 +80,7 @@ test('a 1.0.0 database is updated in place, keeping its data', (t) => {
   db.exec("DELETE FROM tax_tags WHERE transaction_id = 'gone'");
 
   // Deleting the fund clears it everywhere through the foreign key.
-  deleteFund(db, 1);
+  deleteFund(dataFor(db), 1);
   assert.equal(db.prepare("SELECT fund_id FROM transactions WHERE transaction_id = 't1'").get().fund_id, null);
   assert.equal(db.prepare('SELECT fund_id FROM transaction_splits').get().fund_id, null);
   // And deleting a transaction still removes its tax tag.

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase } from '../../src/db/index.ts';
+import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { loadConfig, isDemoMode, DEMO_PASSCODE } from '../../src/config/config.ts';
 import { seedDemo, clearDemo, hasDemoData } from '../../src/domains/demo/demo.ts';
@@ -32,18 +32,18 @@ test('DEMO_MODE fills in everything Plaid and the passcode need', () => {
 
 test('seeds demo data, and clears it again', () => {
   const db = openDatabase(':memory:');
-  const n = seedDemo(db, { encryptionKey: randomBytes(32), timezone: 'America/Denver' });
+  const n = seedDemo(dataFor(db), { encryptionKey: randomBytes(32), timezone: 'America/Denver' });
   assert.ok(n > 50, `expected many transactions, got ${n}`);
-  assert.equal(hasDemoData(db), true);
+  assert.equal(hasDemoData(dataFor(db)), true);
   assert.ok(db.prepare("SELECT COUNT(*) AS c FROM accounts WHERE item_id LIKE 'demo-%'").get().c >= 5);
-  clearDemo(db);
-  assert.equal(hasDemoData(db), false);
+  clearDemo(dataFor(db));
+  assert.equal(hasDemoData(dataFor(db)), false);
 });
 
 test('demo mode: health says so, linking is off, and Sync leaves demo data alone', async (t) => {
   const db = openDatabase(':memory:');
   const config = loadConfig({ DEMO_MODE: 'true' });
-  seedDemo(db, config);
+  seedDemo(dataFor(db), config);
   const plaid = fakePlaid();
   const app = createApp({ db, plaid, config });
   const server = await new Promise((resolve) => {

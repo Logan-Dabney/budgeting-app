@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase } from '../../src/db/index.ts';
+import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createPasscodeLock } from '../../src/domains/auth/lockout.ts';
 import { createPasskeys, relyingParty, SESSION_IDLE_MS, LASTING_IDLE_MS } from '../../src/domains/auth/passkeys.ts';
 import { HttpError } from '../../src/utils/http-errors.ts';
@@ -66,7 +66,7 @@ test('relyingParty: from the Origin header or APP_ORIGIN, https only away from l
 test('sessions: made, checked and ended with plain tokens, on the clock given', () => {
   let clock = 1_000_000;
   const db = openDatabase(':memory:');
-  const passkeys = createPasskeys({ db, config, now: () => clock });
+  const passkeys = createPasskeys({ data: dataFor(db), config, now: () => clock });
   const short = passkeys.createSession(null, { passcode: true });
   assert.equal(short.expiresInSeconds, SESSION_IDLE_MS / 1000);
   const lasting = passkeys.createSession(null, { passcode: true, lasting: true });
@@ -82,13 +82,17 @@ test('sessions: made, checked and ended with plain tokens, on the clock given', 
   assert.equal(passkeys.checkSession(lasting.token), false, 'ended');
 
   const before = passkeys.createSession(null, { passcode: true });
-  const changed = createPasskeys({ db, config: { ...config, appPasscode: 'another-passcode' }, now: () => clock });
+  const changed = createPasskeys({
+    data: dataFor(db),
+    config: { ...config, appPasscode: 'another-passcode' },
+    now: () => clock,
+  });
   assert.equal(changed.checkSession(before.token), false, 'a new APP_PASSCODE ends passcode sessions');
 });
 
 test('Face ID steps: plain origin and response in, options or an HttpError out', async () => {
   const db = openDatabase(':memory:');
-  const passkeys = createPasskeys({ db, config, now: () => 1_000_000 });
+  const passkeys = createPasskeys({ data: dataFor(db), config, now: () => 1_000_000 });
   assert.deepEqual(passkeys.status(), { enabled: false });
   assert.deepEqual(passkeys.list(), []);
   assert.equal(passkeys.remove('nope'), false);

@@ -15,10 +15,11 @@ import { VERSION } from './config/version.ts';
 
 const config = loadConfig();
 const db = openDatabase(config.databasePath);
+const data = dataFor(db);
 if (config.demo) {
   // Demo mode: fill an empty database with made-up data on first start.
-  const empty = !dataFor(db).accounts.demo.anyItem();
-  if (empty) console.log(`Demo mode: added ${seedDemo(db, config)} made-up transactions.`);
+  const empty = !data.accounts.demo.anyItem();
+  if (empty) console.log(`Demo mode: added ${seedDemo(data, config)} made-up transactions.`);
   console.log(
     `Demo mode is on. Linking real accounts is off.${config.demoPasscodeHint ? ` Passcode: ${config.demoPasscodeHint}` : ''}`,
   );
@@ -30,9 +31,9 @@ const plaid =
   config.demo && config.plaidClientId === 'demo'
     ? offlinePlaidClient('Plaid is off in demo mode.')
     : createPlaidClient(config);
-const push = setupWebPush(db, config);
+const push = setupWebPush(data, config);
 checkVapidKeys(push.keys);
-const notifier = createNotifier(db, createPushClient(), push.keys);
+const notifier = createNotifier(data, createPushClient(), push.keys);
 // Ask and home values are off without their API keys.
 const ask = config.anthropicApiKey
   ? createAsk({ client: createAnthropicClient({ apiKey: config.anthropicApiKey, model: config.anthropicModel }) })
@@ -52,9 +53,9 @@ if (config.autoSyncHours > 0) {
       try {
         console.log(
           'Auto-sync:',
-          JSON.stringify(await syncAll(db, plaid.sync, config.encryptionKey, { timezone: config.timezone })),
+          JSON.stringify(await syncAll(data, plaid.sync, config.encryptionKey, { timezone: config.timezone })),
         );
-        await afterSync({ db, config, notifier });
+        await afterSync({ data, config, notifier });
       } catch (err) {
         console.error('Auto-sync failed:', describePlaidError(err));
       }
@@ -65,6 +66,8 @@ if (config.autoSyncHours > 0) {
 
 // Every 10 minutes: record today's net worth and send the Sunday digest when it's due.
 const tick = () =>
-  scheduledTick({ db, config, notifier, rentcast }).catch((err) => console.error('Scheduled job failed:', err.message));
+  scheduledTick({ data, config, notifier, rentcast }).catch((err) =>
+    console.error('Scheduled job failed:', err.message),
+  );
 tick();
 setInterval(tick, 10 * 60 * 1000).unref();

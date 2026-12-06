@@ -6,6 +6,7 @@ import { VERSION } from './config/version.ts';
 import { securityHeaders } from './api/middleware/headers.ts';
 import { localToday, monthBounds } from './utils/dates.ts';
 import { afterSync } from './jobs/scheduler.ts';
+import { dataFor } from './db/index.ts';
 import { apiErrorHandler } from './api/middleware/errors.ts';
 import { authRoutes } from './api/auth.ts';
 import accountsRoutes from './api/accounts.ts';
@@ -33,7 +34,9 @@ export function createApp({
 }) {
   const timezone = config.timezone || 'America/Denver';
   const today = () => localToday(timezone, now());
-  const runAfterSync = () => afterSync({ db, config: { ...config, timezone }, notifier, now });
+  // Routes and jobs get the database's parts (db/index.ts), never the database itself.
+  const data = dataFor(db);
+  const runAfterSync = () => afterSync({ data, config: { ...config, timezone }, notifier, now });
   // ?month=YYYY-MM (or :month), this month if not given.
   const monthParam = (req) => {
     const month = req.query.month || req.params.month || today().slice(0, 7);
@@ -69,7 +72,7 @@ export function createApp({
   // Signing in: the passcode (POST /api/login) or a Face ID signature is traded
   // for a session token, which every other route needs (api/auth.ts; the check is in api/middleware/auth.ts).
   // Repeated wrong passcodes lock sign-in and the API for a while (see domains/auth/lockout.ts).
-  const auth = authRoutes({ db, config, now, guardOptions });
+  const auth = authRoutes({ data, config, now, guardOptions });
   auth.signInRoutes(app);
   app.use('/api', auth.requireSignIn);
 
@@ -90,7 +93,7 @@ export function createApp({
 
   // The routes, one file per area (src/api/). All need the passcode.
   const ctx = {
-    db,
+    data,
     plaid,
     rentcast,
     config,

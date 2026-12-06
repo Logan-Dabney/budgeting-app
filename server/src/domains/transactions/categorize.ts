@@ -1,10 +1,10 @@
 // Turning Plaid's categories into a short list of budget categories, with the
 // user's own rules and fixes taking priority.
-import { transaction, dataFor } from '../../db/index.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { CATEGORY_KINDS } from '../../config/constants.ts';
 import type { CategoryKind } from '../../../../shared/types.ts';
 import type { RuleRow } from '../../db/data/categories.ts';
+import type { Data } from '../../db/index.ts';
 
 // Plaid "detailed" categories checked first, then "primary" ones.
 const DETAILED_MAP = {
@@ -59,16 +59,16 @@ export function matchRule(rules, txn) {
 // Re-categorize every transaction the user hasn't set by hand.
 // Runs as one transaction (or a savepoint inside the caller's), which keeps
 // it fast on a long history and all-or-nothing.
-export function categorizeAll(db) {
-  return transaction(db, () => categorizeAllNow(db));
+export function categorizeAll(data: Data) {
+  return data.transaction(() => categorizeAllNow(data));
 }
 
-function categorizeAllNow(db) {
-  const { read, rules: ruleStore } = dataFor(db).categories;
+function categorizeAllNow(data: Data) {
+  const { read, rules: ruleStore } = data.categories;
   const byName = new Map(read.names().map((c) => [c.name, c.id]));
   const fallback = byName.get('Uncategorized') ?? null;
   const rules = ruleStore.newestFirst();
-  const { categorize } = dataFor(db).transactions;
+  const { categorize } = data.transactions;
   const txns = categorize.notPicked();
   let changed = 0;
   for (const t of txns) {
@@ -87,7 +87,7 @@ function categorizeAllNow(db) {
     }
   }
   // Rules can also say which sinking fund pays for what they catch.
-  assignFunds(db);
+  assignFunds(data);
   return changed;
 }
 
@@ -96,9 +96,9 @@ function categorizeAllNow(db) {
  * hand: the newest matching rule that names a fund wins. Split transactions
  * use each part's own fund instead.
  */
-export function assignFunds(db) {
-  const rules = dataFor(db).categories.rules.withFundNewestFirst();
-  const { funds } = dataFor(db).transactions;
+export function assignFunds(data: Data) {
+  const rules = data.categories.rules.withFundNewestFirst();
+  const { funds } = data.transactions;
   const txns = funds.notPicked();
   let changed = 0;
   for (const t of txns) {
@@ -148,33 +148,33 @@ function todayIso() {
 }
 
 // The same words with the same amount range count as the same rule.
-function sameRuleId(db, f, exceptId = 0) {
-  return dataFor(db).categories.rules.sameAs(f.pattern, exceptId, f.min_amount, f.max_amount);
+function sameRuleId(data: Data, f, exceptId = 0) {
+  return data.categories.rules.sameAs(f.pattern, exceptId, f.min_amount, f.max_amount);
 }
 
 // Add a rule, or point an existing rule with the same text at the new category.
 // Either way it becomes the newest rule, so it wins over older ones.
-export function saveRule(db, pattern, categoryId?, options = {}) {
+export function saveRule(data: Data, pattern, categoryId?, options = {}) {
   const f = typeof pattern === 'object' ? pattern : ruleFields({ pattern, category_id: categoryId, ...options });
-  const { rules } = dataFor(db).categories;
-  const old = sameRuleId(db, f);
+  const { rules } = data.categories;
+  const old = sameRuleId(data, f);
   if (old) rules.remove(old);
   return rules.insert(f.pattern, f.category_id, f.min_amount, f.max_amount, f.starts_on, f.fund_id ?? null);
 }
 
 // Update a rule in place (keeping its place in line), dropping any other rule
 // it now duplicates.
-export function updateRule(db, id, f) {
-  const { rules } = dataFor(db).categories;
-  const clash = sameRuleId(db, f, id);
+export function updateRule(data: Data, id, f) {
+  const { rules } = data.categories;
+  const clash = sameRuleId(data, f, id);
   if (clash) rules.remove(clash);
   rules.update(f.pattern, f.category_id, f.min_amount, f.max_amount, f.starts_on, f.fund_id ?? null, id);
 }
 
 // "Also change ones I picked by hand": hand them back to the rules, but only
 // the ones this rule catches.
-export function releaseHandPicked(db, rule) {
-  const { categorize } = dataFor(db).transactions;
+export function releaseHandPicked(data: Data, rule) {
+  const { categorize } = data.transactions;
   const picked = categorize.pickedByHand().filter((t) => ruleMatches(rule, t));
   for (const t of picked) categorize.release(t.transaction_id);
   return picked.length;
@@ -182,10 +182,10 @@ export function releaseHandPicked(db, rule) {
 
 // Every rule with how many transactions it currently sorts (the newest
 // matching rule wins, and categories you picked by hand don't count).
-export function rulesWithCounts(db) {
-  const rules = dataFor(db).categories.rules.withCategoryNewestFirst();
+export function rulesWithCounts(data: Data) {
+  const rules = data.categories.rules.withCategoryNewestFirst();
   const counts = new Map(rules.map((r) => [r.id, 0]));
-  const txns = dataFor(db).reports.rules.notPicked();
+  const txns = data.reports.rules.notPicked();
   for (const t of txns) {
     const rule = matchRule(rules, t);
     if (rule) counts.set(rule.id, counts.get(rule.id) + 1);
@@ -197,7 +197,7 @@ export function rulesWithCounts(db) {
 // would sort (none if it only looks forward), how many of those you picked by
 // hand (left alone unless you say so), and a few example merchants.
 export function previewRule(
-  db,
+  data: Data,
   query: string | { pattern?: string; apply_past?: string | boolean } = {},
   today = undefined,
 ) {
@@ -212,9 +212,7 @@ export function previewRule(
     today,
   );
   if (!f.pattern) return { matches: 0, by_hand: 0, examples: [] };
-  const all = dataFor(db)
-    .reports.rules.all()
-    .filter((t) => ruleMatches({ ...f, starts_on: null }, t));
+  const all = data.reports.rules.all().filter((t) => ruleMatches({ ...f, starts_on: null }, t));
   const hits = f.starts_on ? all.filter((t) => t.date >= f.starts_on) : all;
   return {
     matches: hits.length,
@@ -226,9 +224,9 @@ export function previewRule(
 
 // Merchants you've moved to the same category by hand at least twice without
 // a rule: good candidates for one.
-export function ruleSuggestions(db) {
-  const rules = dataFor(db).categories.rules.newestFirst();
-  const picks = dataFor(db).reports.rules.pickedByHand();
+export function ruleSuggestions(data: Data) {
+  const rules = data.categories.rules.newestFirst();
+  const picks = data.reports.rules.pickedByHand();
   const groups = new Map();
   for (const t of picks) {
     const pattern = rulePatternFor(t);
@@ -245,19 +243,19 @@ export function ruleSuggestions(db) {
 
 // ---- Categories themselves ----------------------------------------------------
 
-const getCategory = (db, id) => dataFor(db).categories.read.byId(Number(id));
+const getCategory = (data: Data, id) => data.categories.read.byId(Number(id));
 
 function checkCategory({ name, kind }) {
   if (typeof name !== 'string' || !name.trim()) throw badRequest('name is required');
   if (!CATEGORY_KINDS.includes(kind)) throw badRequest(`kind must be one of ${CATEGORY_KINDS.join(', ')}`);
 }
 
-export function listCategories(db) {
-  return dataFor(db).categories.read.all();
+export function listCategories(data: Data) {
+  return data.categories.read.all();
 }
 
 export function createCategory(
-  db,
+  data: Data,
   {
     name,
     kind = 'expense',
@@ -265,42 +263,42 @@ export function createCategory(
   }: { name?: string; kind?: CategoryKind; monthly_budget?: number | string } = {},
 ) {
   checkCategory({ name, kind });
-  const { edit } = dataFor(db).categories;
+  const { edit } = data.categories;
   const max = edit.maxSortOrder();
   const id = edit.insert(name.trim(), kind, Number(budget) || 0, max + 1);
-  return getCategory(db, id);
+  return getCategory(data, id);
 }
 
 // Only name, kind, monthly_budget and sort_order can change.
-export function updateCategory(db, id, body = {}) {
-  const cat = getCategory(db, id);
+export function updateCategory(data: Data, id, body = {}) {
+  const cat = getCategory(data, id);
   if (!cat) throw notFound();
   const next = { ...cat };
   for (const key of ['name', 'kind', 'monthly_budget', 'sort_order']) {
     if (body[key] !== undefined) next[key] = body[key];
   }
   checkCategory(next);
-  dataFor(db).categories.edit.update(
+  data.categories.edit.update(
     next.name.trim(),
     next.kind,
     Number(next.monthly_budget) || 0,
     Number(next.sort_order) || 0,
     cat.id,
   );
-  return getCategory(db, cat.id);
+  return getCategory(data, cat.id);
 }
 
 // Its transactions go back to automatic sorting, and split parts in it move
 // to Uncategorized. All or nothing.
-export function deleteCategory(db, id) {
-  const cat = getCategory(db, id);
+export function deleteCategory(data: Data, id) {
+  const cat = getCategory(data, id);
   if (!cat) throw notFound();
   if (cat.name === 'Uncategorized') throw badRequest('Uncategorized cannot be deleted');
-  transaction(db, () => {
-    dataFor(db).categories.edit.remove(cat.id);
-    dataFor(db).transactions.categorize.releaseUncategorized();
-    dataFor(db).transactions.categorize.splitsToUncategorized();
-    categorizeAll(db);
+  data.transaction(() => {
+    data.categories.edit.remove(cat.id);
+    data.transactions.categorize.releaseUncategorized();
+    data.transactions.categorize.splitsToUncategorized();
+    categorizeAll(data);
   });
   return cat.id;
 }

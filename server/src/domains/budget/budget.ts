@@ -1,11 +1,11 @@
 // Monthly budget summaries and the "where should my leftover money go" suggestions.
-import { transaction, dataFor } from '../../db/index.ts';
 import { getSettings } from './settings.ts';
 import { listDebts, focusDebt } from '../planning/debt.ts';
 import { fundPlan, flatFunds, fundSpendingByCategory } from '../funds/funds.ts';
 import { HttpError, badRequest } from '../../utils/http-errors.ts';
 import { monthBounds, shiftMonth, monthNumber } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
+import type { Data } from '../../db/index.ts';
 
 const money0 = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
 const niceDate = (d) =>
@@ -19,11 +19,11 @@ const niceDate = (d) =>
 // Budget, spending and what's left for every category in one month.
 // Spending paid from a sinking fund doesn't count against the budget (the
 // fund was saved up for it); it shows as from_funds instead.
-export function monthSummary(db, month) {
+export function monthSummary(data: Data, month) {
   const { from, to } = monthBounds(month);
-  const categories = dataFor(db).reports.budget.monthCategories(from, to, month);
+  const categories = data.reports.budget.monthCategories(from, to, month);
 
-  const fromFundsByCat = fundSpendingByCategory(db, from, to);
+  const fromFundsByCat = fundSpendingByCategory(data, from, to);
   let income = 0,
     spent = 0,
     budgeted = 0,
@@ -62,10 +62,10 @@ export function monthSummary(db, month) {
 }
 
 // Average monthly spending over the `months` complete months before `month`.
-function averageSpending(db, month, months) {
+function averageSpending(data: Data, month, months) {
   const totals = [];
   for (let i = 1; i <= months; i++) {
-    const s = monthSummary(db, shiftMonth(month, -i));
+    const s = monthSummary(data, shiftMonth(month, -i));
     if (s.spent > 0 || s.income > 0) totals.push(s.spent);
   }
   return totals.length ? totals.reduce((a, b) => a + b, 0) / totals.length : 0;
@@ -82,9 +82,9 @@ function monthsUntil(month, date) {
  * month after `month` (month end for November is decided in early December,
  * and the payment goes out in December).
  */
-export function plannedMortgageExtras(db, month) {
+export function plannedMortgageExtras(data: Data, month) {
   const next = shiftMonth(month, 1);
-  const rows = dataFor(db).accounts.mortgage.activePlans();
+  const rows = data.accounts.mortgage.activePlans();
   return rows
     .map((r) => {
       const parts = [];
@@ -117,9 +117,9 @@ export function plannedMortgageExtras(db, month) {
  *  5. Split the rest between investing and savings.
  * Nothing moves money: these are suggestions you accept or edit.
  */
-export function suggestAllocations(db, month, { today }: { today?: string } = {}) {
-  const summary = monthSummary(db, month);
-  const settings = getSettings(db);
+export function suggestAllocations(data: Data, month, { today }: { today?: string } = {}) {
+  const summary = monthSummary(data, month);
+  const settings = getSettings(data);
   const suggestions = [];
   let remaining = Math.floor(summary.leftover);
 
@@ -149,13 +149,13 @@ export function suggestAllocations(db, month, { today }: { today?: string } = {}
   };
 
   // 0. Sinking funds: what each needs set aside for the month after this one.
-  for (const f of fundSuggestions(db, month, today)) {
+  for (const f of fundSuggestions(data, month, today)) {
     const amount = take(f.amount);
     if (amount > 0) suggestions.push({ ...f, amount });
   }
 
   // 1. Categories over budget in at least 2 of the last 3 months (this one included).
-  const history = [0, -1, -2].map((d) => monthSummary(db, shiftMonth(month, d)));
+  const history = [0, -1, -2].map((d) => monthSummary(data, shiftMonth(month, d)));
   for (const cat of summary.categories.filter((c) => c.kind === 'expense' && c.budget > 0)) {
     const overages = history
       .map((h) => h.categories.find((c) => c.id === cat.id))
@@ -177,9 +177,9 @@ export function suggestAllocations(db, month, { today }: { today?: string } = {}
   }
 
   // 2. Emergency fund.
-  const ef = dataFor(db).goals.monthEnd.emergencyFund();
+  const ef = data.goals.monthEnd.emergencyFund();
   if (ef) {
-    const avgSpend = averageSpending(db, month, 3) || summary.spent;
+    const avgSpend = averageSpending(data, month, 3) || summary.spent;
     const target = ef.target_amount ?? Math.round(avgSpend * settings.emergencyFundMonths);
     const gap = target - ef.saved_amount;
     if (gap > 0) {
@@ -197,7 +197,7 @@ export function suggestAllocations(db, month, { today }: { today?: string } = {}
   }
 
   // 3a. Extra mortgage payments you planned on the Debt tab.
-  const planned = plannedMortgageExtras(db, month);
+  const planned = plannedMortgageExtras(data, month);
   for (const p of planned) {
     const amount = take(p.amount);
     if (amount > 0) {
@@ -212,7 +212,7 @@ export function suggestAllocations(db, month, { today }: { today?: string } = {}
   }
 
   // 3b. Debt with a meaningful interest rate (mortgages with a plan already got theirs).
-  const debts = listDebts(db).filter(
+  const debts = listDebts(data).filter(
     (d) => (d.interest_rate ?? 0) >= settings.debtMinRate && !planned.some((p) => p.account_id === d.account_id),
   );
   const focus = focusDebt(debts, settings.debtStrategy);
@@ -234,7 +234,7 @@ export function suggestAllocations(db, month, { today }: { today?: string } = {}
   }
 
   // 4. Goals with a deadline: what it takes each month to get there on time.
-  const goals = dataFor(db).goals.monthEnd.unfinished();
+  const goals = data.goals.monthEnd.unfinished();
   for (const g of goals) {
     const gap = g.target_amount - g.saved_amount;
     const perMonth = g.target_date ? Math.ceil(gap / monthsUntil(month, g.target_date)) : 0;
@@ -288,16 +288,16 @@ export function suggestAllocations(db, month, { today }: { today?: string } = {}
     }
   }
 
-  const applied = dataFor(db).funds.monthEnd.forMonth(month);
+  const applied = data.funds.monthEnd.forMonth(month);
   return { summary, settings, leftover: summary.leftover, suggestions, applied };
 }
 
 // Each fund's set-aside for the month after `month` (the leftover of a
 // finished month goes toward what's coming next), less anything already put in.
-export function fundSuggestions(db, month, today = new Date().toISOString().slice(0, 10)) {
+export function fundSuggestions(data: Data, month, today = new Date().toISOString().slice(0, 10)) {
   const planMonth = shiftMonth(month, 1);
   const asOf = `${planMonth}-01` > today ? `${planMonth}-01` : today;
-  const plan = flatFunds(fundPlan(db, asOf));
+  const plan = flatFunds(fundPlan(data, asOf));
   return plan
     .filter((f) => f.still_this_month > 0)
     .map((f) => ({
@@ -315,9 +315,9 @@ export function fundSuggestions(db, month, today = new Date().toISOString().slic
 }
 
 // Record what you decided. Goals get credited and raised budgets land on next month.
-export function applyAllocations(db, month, allocations) {
+export function applyAllocations(data: Data, month, allocations) {
   monthBounds(month);
-  const { funds, goals, categories } = dataFor(db);
+  const { funds, goals, categories } = data;
   const valid = ['goal', 'raise_budget', 'debt', 'invest', 'savings', 'fund'];
   for (const a of allocations) {
     if (!valid.includes(a.type)) throw badRequest(`Unknown allocation type ${a.type}`);
@@ -331,7 +331,7 @@ export function applyAllocations(db, month, allocations) {
   }
   const next = shiftMonth(month, 1);
   const { monthBudgets } = categories;
-  transaction(db, () => {
+  data.transaction(() => {
     for (const a of allocations) {
       const amount = Number(a.amount);
       const allocationId = funds.monthEnd.record(month, a.type, a.target_id ?? null, a.label || a.type, amount);
@@ -352,10 +352,10 @@ export function applyAllocations(db, month, allocations) {
 }
 
 // Undo a month's applied leftover (e.g. you changed your mind).
-export function undoAllocations(db, month) {
+export function undoAllocations(data: Data, month) {
   const next = shiftMonth(month, 1);
-  const { funds, goals, categories } = dataFor(db);
-  transaction(db, () => {
+  const { funds, goals, categories } = data;
+  data.transaction(() => {
     for (const a of funds.monthEnd.toUndo(month)) {
       if (a.type === 'goal') {
         goals.monthEnd.debit(a.amount, a.target_id);

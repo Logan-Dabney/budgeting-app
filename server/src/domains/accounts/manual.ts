@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { setManualMortgageAnchor, setManualMortgageOptions, updateManualMortgages } from './mortgage.ts';
 import { saveHomeDetails, PROPERTY_TYPES } from '../home/homevalue.ts';
 import { HttpError } from '../../utils/http-errors.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 export const MANUAL_ITEM_ID = 'manual';
 
@@ -32,8 +32,8 @@ export function isDebt(account) {
   return account.type === 'credit' || account.type === 'loan';
 }
 
-function ensureManualItem(db) {
-  dataFor(db).accounts.manual.ensureItem(MANUAL_ITEM_ID);
+function ensureManualItem(data: Data) {
+  data.accounts.manual.ensureItem(MANUAL_ITEM_ID);
 }
 
 const numOrNull = (v) => (v === '' || v == null ? null : Number(v));
@@ -111,16 +111,14 @@ function validate(body, existing) {
   return out;
 }
 
-export function listManualAccounts(db) {
-  return dataFor(db)
-    .accounts.manual.list()
-    .map((a) => ({ ...a, manual_kind: kindOf(a) }));
+export function listManualAccounts(data: Data) {
+  return data.accounts.manual.list().map((a) => ({ ...a, manual_kind: kindOf(a) }));
 }
 
 // A mortgage you add keeps itself current: the balance you enter today is the
 // starting point, and each mortgage payment after today brings it down.
-function afterMortgageSave(db, id, kindKey, v, today, balanceChanged) {
-  const { manual } = dataFor(db).accounts;
+function afterMortgageSave(data: Data, id, kindKey, v, today, balanceChanged) {
+  const { manual } = data.accounts;
   if (kindKey !== 'mortgage') {
     manual.removeMortgageDetails(id);
     return;
@@ -129,19 +127,19 @@ function afterMortgageSave(db, id, kindKey, v, today, balanceChanged) {
   const anchored = manual.anchor(id)?.anchor_date;
   if (balanceChanged || !anchored) {
     const balance = manual.balance(id).balance_current;
-    setManualMortgageAnchor(db, id, balance, today, opts);
+    setManualMortgageAnchor(data, id, balance, today, opts);
   } else {
-    setManualMortgageOptions(db, id, opts);
+    setManualMortgageOptions(data, id, opts);
   }
-  updateManualMortgages(db);
+  updateManualMortgages(data);
 }
 
-function afterHomeSave(db, id, kindKey, v) {
+function afterHomeSave(data: Data, id, kindKey, v) {
   if (kindKey !== 'property') {
-    dataFor(db).home.details.remove(id);
+    data.home.details.remove(id);
     return;
   }
-  saveHomeDetails(db, id, {
+  saveHomeDetails(data, id, {
     address: v.address,
     propertyType: v.propertyType,
     autoUpdate: v.autoUpdate,
@@ -150,12 +148,12 @@ function afterHomeSave(db, id, kindKey, v) {
   });
 }
 
-export function createManualAccount(db, body, today = new Date().toISOString().slice(0, 10)) {
+export function createManualAccount(data: Data, body, today = new Date().toISOString().slice(0, 10)) {
   const v = validate(body, null);
-  ensureManualItem(db);
+  ensureManualItem(data);
   const kind = MANUAL_KINDS[v.kind];
   const id = `manual-${randomUUID()}`;
-  dataFor(db).accounts.manual.insert(id, MANUAL_ITEM_ID, {
+  data.accounts.manual.insert(id, MANUAL_ITEM_ID, {
     name: v.name,
     type: kind.type,
     subtype: kind.subtype,
@@ -165,24 +163,24 @@ export function createManualAccount(db, body, today = new Date().toISOString().s
     min_payment: kind.debt ? (v.min_payment ?? null) : null,
     note: v.note ?? null,
   });
-  afterMortgageSave(db, id, v.kind, v, today, true);
-  afterHomeSave(db, id, v.kind, v);
-  return getManual(db, id);
+  afterMortgageSave(data, id, v.kind, v, today, true);
+  afterHomeSave(data, id, v.kind, v);
+  return getManual(data, id);
 }
 
-function getManual(db, id) {
-  const a = dataFor(db).accounts.manual.get(id);
+function getManual(data: Data, id) {
+  const a = data.accounts.manual.get(id);
   return a ? { ...a, manual_kind: kindOf(a) } : null;
 }
 
-export function updateManualAccount(db, id, body, today = new Date().toISOString().slice(0, 10)) {
-  const existing = getManual(db, id);
+export function updateManualAccount(data: Data, id, body, today = new Date().toISOString().slice(0, 10)) {
+  const existing = getManual(data, id);
   if (!existing) return null;
   const v = validate(body, existing);
   const kindKey = v.kind ?? existing.manual_kind;
   const kind = MANUAL_KINDS[kindKey] ?? { type: existing.type, subtype: existing.subtype };
   const balance = v.balance ?? existing.balance_current;
-  dataFor(db).accounts.manual.update(
+  data.accounts.manual.update(
     {
       name: v.name ?? existing.name,
       type: kind.type,
@@ -196,19 +194,19 @@ export function updateManualAccount(db, id, body, today = new Date().toISOString
     id,
   );
   const balanceChanged = v.balance !== undefined && Math.abs(v.balance - (existing.balance_current ?? 0)) > 0.004;
-  afterMortgageSave(db, id, kindKey, v, today, balanceChanged || existing.manual_kind !== kindKey);
-  afterHomeSave(db, id, kindKey, v);
-  return getManual(db, id);
+  afterMortgageSave(data, id, kindKey, v, today, balanceChanged || existing.manual_kind !== kindKey);
+  afterHomeSave(data, id, kindKey, v);
+  return getManual(data, id);
 }
 
-export function deleteManualAccount(db, id) {
-  return dataFor(db).accounts.manual.remove(id) > 0;
+export function deleteManualAccount(data: Data, id) {
+  return data.accounts.manual.remove(id) > 0;
 }
 
 // Interest rate and minimum payment for any card or loan, linked or manual.
 // Plaid doesn't give these for every account, so you can enter them.
-export function updateDebtTerms(db, id, body) {
-  const { read, manual } = dataFor(db).accounts;
+export function updateDebtTerms(data: Data, id, body) {
+  const { read, manual } = data.accounts;
   const account = read.byId(id);
   if (!account) return null;
   if (!isDebt(account)) throw new HttpError(400, 'Only cards and loans have an interest rate here');
