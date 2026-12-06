@@ -226,7 +226,27 @@ export function readAccessToken(item, encryptionKey) {
 
 const DEFAULT_TIMEZONE = 'America/Denver';
 
-export async function syncItem(db, plaid, encryptionKey, item, { timezone = DEFAULT_TIMEZONE } = {}) {
+// Syncs already running, per database and connection. A second request for
+// the same connection (auto-sync, the Sync button, linking) waits for the
+// running one instead of calling Plaid again.
+const inFlight = new WeakMap();
+
+export function syncItem(db, plaid, encryptionKey, item, options = {}) {
+  let running = inFlight.get(db);
+  if (!running) inFlight.set(db, (running = new Map()));
+  const existing = running.get(item.item_id);
+  if (existing) return existing;
+  const promise = syncItemNow(db, plaid, encryptionKey, item, options)
+    .finally(() => running.delete(item.item_id));
+  running.set(item.item_id, promise);
+  return promise;
+}
+
+async function syncItemNow(db, plaid, encryptionKey, staleItem, { timezone = DEFAULT_TIMEZONE } = {}) {
+  // Read the row again: another sync may have moved the cursor on, or the connection may have been
+  // removed, since the caller read it.
+  const item = db.prepare('SELECT * FROM items WHERE item_id = ?').get(staleItem.item_id);
+  if (!item) return { removed: true };
   const accessToken = readAccessToken(item, encryptionKey);
   if (!accessToken) {
     // Record it on this connection and carry on with the others.

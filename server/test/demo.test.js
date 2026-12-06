@@ -78,5 +78,6 @@ test('health says little without a login; the version is behind the passcode', a
   assert.deepEqual(body, { ok: true, demo: false });
   assert.equal((await fetch(`${base}/info`)).status, 401);
   const info = await (await fetch(`${base}/info`, { headers: { Authorization: `Bearer ${passcode}` } })).json();
-  assert.deepEqual(info, { version: VERSION, plaidEnv: 'sandbox', demo: false });
+  assert.deepEqual({ ...info, today: undefined }, { version: VERSION, plaidEnv: 'sandbox', demo: false, timezone: 'America/Denver', today: undefined });
+  assert.match(info.today, /^\d{4}-\d{2}-\d{2}$/);
 });
