@@ -16,7 +16,8 @@ const DEMO_DEFAULTS = {
   PLAID_CLIENT_ID: 'demo',
   PLAID_SECRET: 'demo',
   APP_PASSCODE: DEMO_PASSCODE,
-  // Only protects the fake "demo" Plaid tokens. A real ENCRYPTION_KEY still wins.
+  // Demo connections store no token, so this only keys what else the server derives from
+  // ENCRYPTION_KEY (signed-in sessions). A real ENCRYPTION_KEY still wins.
   ENCRYPTION_KEY: createHash('sha256').update('budgeting-app demo mode').digest('base64'),
 };
 

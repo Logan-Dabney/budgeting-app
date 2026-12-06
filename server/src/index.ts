@@ -1,6 +1,6 @@
 import { loadConfig } from './config/config.ts';
 import { openDatabase, dataFor } from './db/index.ts';
-import { plaidClientForServer, describePlaidError } from './clients/plaid/plaid-client.ts';
+import { createServerPlaidClient, describePlaidError } from './clients/plaid/plaid-client.ts';
 import { createPushClient, checkVapidKeys } from './clients/web-push/push-client.ts';
 import { createApp } from './app.ts';
 import { syncAll } from './domains/accounts/sync.ts';
@@ -25,8 +25,8 @@ if (config.demo) {
   );
 }
 // The outside services, built from the settings and handed to the parts that use them.
-// Demo mode never calls Plaid, even with real Plaid keys set (plaidClientForServer).
-const plaid = plaidClientForServer(config);
+// Demo mode never calls Plaid, even with real Plaid keys set (createServerPlaidClient).
+const plaid = createServerPlaidClient(config);
 const push = setupWebPush(data, config);
 checkVapidKeys(push.keys);
 const notifier = createNotifier(data, createPushClient(), push.keys);

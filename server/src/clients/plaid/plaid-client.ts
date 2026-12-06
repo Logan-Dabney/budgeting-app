@@ -103,7 +103,7 @@ export function plaidClient(sdk: Partial<PlaidSdk>): IPlaidClient & { scripts: I
  * The client the server runs with. Demo mode gets the offline client even when
  * real Plaid keys are set: its made-up connections have nothing at Plaid.
  */
-export function plaidClientForServer(config: {
+export function createServerPlaidClient(config: {
   demo: boolean;
   plaidClientId: string;
   plaidSecret: string;

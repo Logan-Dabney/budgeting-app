@@ -1,6 +1,6 @@
 // Daily net worth snapshots (net_worth_snapshots), for the history chart and
-// the monthly report. Each kind of caller gets its own part: recording and
-// recording, reading and clearing snapshots. Statements run inside whatever
+// the monthly report. Each kind of caller gets its own part: recording,
+// reading and clearing snapshots. Statements run inside whatever
 // transaction() the caller has open, as before.
 import type { DatabaseSync } from 'node:sqlite';
 import { rows } from '../rows.ts';

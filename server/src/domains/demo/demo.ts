@@ -6,6 +6,7 @@ import { localToday, addDays, daysBetween } from '../../utils/dates.ts';
 import { recordNetWorth } from '../insights/networth.ts';
 import { round2 } from '../../utils/money.ts';
 import type { Data } from '../../db/index.ts';
+import type { ItemKind } from '../../db/data/accounts.ts';
 
 // Everything demo mode adds has an id starting with "demo-". Its connections have
 // no access token, so they are never synced and never sent to Plaid. Demo ids,
@@ -69,7 +70,7 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
     clearDemo(data);
     const { accounts, home } = data;
     // A connection with no access token, shown as synced just now.
-    const item = (itemId: string, institutionName: string, kind: 'bank' | 'investments' | 'liabilities' | 'manual') => {
+    const item = (itemId: string, institutionName: string, kind: ItemKind) => {
       accounts.link.save(itemId, '', null, institutionName, kind);
       accounts.sync.markSynced(itemId);
     };

@@ -10,9 +10,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encrypt } from '../../src/utils/crypto.ts';
+import { localToday, addDays } from '../../src/utils/dates.ts';
 import { syncAll } from '../../src/domains/accounts/sync.ts';
 import { removeConnection } from '../../src/domains/accounts/link.ts';
-import { plaidClientForServer } from '../../src/clients/plaid/plaid-client.ts';
+import { createServerPlaidClient } from '../../src/clients/plaid/plaid-client.ts';
 import { fakePlaid } from '../fakes.ts';
 
 test('DEMO_MODE fills in everything Plaid and the passcode need', () => {
@@ -109,19 +110,25 @@ test('seeding fills in rates, mortgage terms, the brokerage balance and the home
   const db = openDatabase(':memory:');
   const data = dataFor(db);
   seedDemo(data, { timezone: 'America/Denver' });
+  const today = localToday('America/Denver');
+  const thisMonthFirst = `${today.slice(0, 7)}-01`;
+  const [y, m] = today.split('-').map(Number);
+  const nextMonthFirst = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
   const one = (sql) => ({ ...db.prepare(sql).get() });
   const terms = (id) => one(`SELECT interest_rate, min_payment FROM accounts WHERE account_id = '${id}'`);
   assert.deepEqual(terms('demo-credit'), { interest_rate: 24.99, min_payment: null });
   assert.deepEqual(terms('demo-student'), { interest_rate: 5.5, min_payment: 210 });
   assert.deepEqual(
-    one("SELECT interest_rate, min_payment, terms_source FROM accounts WHERE account_id = 'demo-mortgage'"),
-    { interest_rate: 5.875, min_payment: 1650, terms_source: 'plaid' },
+    one(
+      "SELECT interest_rate, min_payment, terms_source, next_payment_due FROM accounts WHERE account_id = 'demo-mortgage'",
+    ),
+    { interest_rate: 5.875, min_payment: 1650, terms_source: 'plaid', next_payment_due: nextMonthFirst },
   );
   assert.deepEqual(
     one(
-      "SELECT source, escrow_balance, origination_principal FROM mortgage_details WHERE account_id = 'demo-mortgage'",
+      "SELECT source, escrow_balance, origination_principal, last_payment_date FROM mortgage_details WHERE account_id = 'demo-mortgage'",
     ),
-    { source: 'plaid', escrow_balance: 2140.18, origination_principal: 255000 },
+    { source: 'plaid', escrow_balance: 2140.18, origination_principal: 255000, last_payment_date: thisMonthFirst },
   );
   const holdings = one("SELECT ROUND(SUM(institution_value), 2) AS v FROM holdings WHERE account_id = 'demo-invest'").v;
   assert.equal(
@@ -139,9 +146,19 @@ test('seeding fills in rates, mortgage terms, the brokerage balance and the home
       home.estimate_high,
       home.bedrooms,
       home.bathrooms,
+      home.square_footage,
       home.comparables,
+      home.estimated_at,
+      JSON.parse(home.rentcast_facts).bedrooms,
     ],
-    ['123 Main St, Denver, CO 80202', 1, 389000, 447000, 4, 2.5, 15],
+    ['123 Main St, Denver, CO 80202', 1, 389000, 447000, 4, 2.5, 2400, 15, addDays(today, -12), 3],
+  );
+  assert.deepEqual(
+    db
+      .prepare("SELECT DISTINCT iso_currency_code FROM transactions WHERE transaction_id LIKE 'demo-%'")
+      .all()
+      .map((r) => r.iso_currency_code),
+    ['USD'],
   );
   // Every demo connection is shown as synced, and none has an access token.
   assert.deepEqual(
@@ -195,7 +212,7 @@ test('seeding moves the two newest Target runs to Groceries by hand', () => {
 test('demo mode never calls Plaid, even with real Plaid keys set', async () => {
   const config = loadConfig({ DEMO_MODE: 'true', PLAID_CLIENT_ID: 'real-id', PLAID_SECRET: 'real-secret' });
   assert.equal(config.plaidClientId, 'real-id');
-  const plaid = plaidClientForServer(config);
+  const plaid = createServerPlaidClient(config);
   await assert.rejects(plaid.sync.transactions('token', { count: 1 }), { code: 'PLAID_OFF' });
   await assert.rejects(plaid.link.removeItem('token'), { code: 'PLAID_OFF' });
 });
