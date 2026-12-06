@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase } from '../src/db.js';
+import { openDatabase } from '../src/db/index.ts';
 import { categorizeAll } from '../src/categories.js';
 import { billCalendar, projectBalance, findLowBalance } from '../src/calendar.js';
 import { checkAlerts } from '../src/alerts.js';

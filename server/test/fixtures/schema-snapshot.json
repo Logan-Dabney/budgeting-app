@@ -1,0 +1,1750 @@
+{
+  "userVersion": 1,
+  "tables": {
+    "accounts": {
+      "sql": "CREATE TABLE accounts (\n  account_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  official_name TEXT,\n  mask TEXT,\n  type TEXT,\n  subtype TEXT,\n  balance_current REAL,\n  balance_available REAL,\n  balance_limit REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, interest_rate REAL, min_payment REAL, note TEXT, next_payment_due TEXT, terms_source TEXT)",
+      "columns": [
+        {
+          "name": "account_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "balance_available",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "balance_current",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "balance_limit",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "interest_rate",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "iso_currency_code",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "item_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "mask",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "min_payment",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "next_payment_due",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "note",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "official_name",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "subtype",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "terms_source",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "type",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "item_id -> items(item_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "sqlite_autoindex_accounts_1 unique=1 origin=pk"
+      ]
+    },
+    "alerts": {
+      "sql": "CREATE TABLE alerts (\n  id INTEGER PRIMARY KEY,\n  key TEXT NOT NULL UNIQUE,\n  kind TEXT NOT NULL,             -- 'budget' | 'large' | 'price' | 'digest'\n  title TEXT NOT NULL,\n  body TEXT NOT NULL,\n  data TEXT,                      -- JSON, e.g. the full weekly digest\n  url TEXT,                       -- where tapping it goes in the app\n  read INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "body",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "data",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "key",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "read",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "url",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        "sqlite_autoindex_alerts_1 unique=1 origin=u"
+      ]
+    },
+    "allocations": {
+      "sql": "CREATE TABLE allocations (\n  id INTEGER PRIMARY KEY,\n  month TEXT NOT NULL,\n  type TEXT NOT NULL,             -- 'goal' | 'raise_budget' | 'debt' | 'invest' | 'savings'\n  target_id INTEGER,              -- goal id, category id, or account id for debt\n  label TEXT NOT NULL,\n  amount REAL NOT NULL,\n  applied_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "amount",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "applied_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "label",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "month",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "target_id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "type",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": []
+    },
+    "categories": {
+      "sql": "CREATE TABLE categories (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL UNIQUE,\n  kind TEXT NOT NULL DEFAULT 'expense' CHECK (kind IN ('expense', 'income', 'transfer')),\n  monthly_budget REAL NOT NULL DEFAULT 0,\n  sort_order INTEGER NOT NULL DEFAULT 0\n)",
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "'expense'",
+          "pk": 0
+        },
+        {
+          "name": "monthly_budget",
+          "type": "REAL",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "sort_order",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        "sqlite_autoindex_categories_1 unique=1 origin=u"
+      ]
+    },
+    "fund_contributions": {
+      "sql": "CREATE TABLE fund_contributions (\n  id INTEGER PRIMARY KEY,\n  fund_id INTEGER NOT NULL REFERENCES funds(id) ON DELETE CASCADE,\n  date TEXT NOT NULL,\n  amount REAL NOT NULL,\n  note TEXT,\n  allocation_id INTEGER REFERENCES allocations(id) ON DELETE CASCADE,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "allocation_id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "amount",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "date",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "fund_id",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "note",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "allocation_id -> allocations(id) on delete CASCADE on update NO ACTION",
+        "fund_id -> funds(id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "idx_fund_contrib_fund unique=0 origin=c"
+      ]
+    },
+    "funds": {
+      "sql": "CREATE TABLE funds (\n  id INTEGER PRIMARY KEY,\n  parent_id INTEGER REFERENCES funds(id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  emoji TEXT,\n  target_amount REAL,             -- what it needs by the due date\n  due_date TEXT,                  -- 'YYYY-MM-DD': first (or only) due date\n  repeat_months INTEGER NOT NULL DEFAULT 0,  -- 0 = once, 12 = every year...\n  monthly_amount REAL,            -- a fixed monthly set-aside instead of working it out\n  starting_balance REAL NOT NULL DEFAULT 0,  -- already set aside when you added it\n  sort_order INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "due_date",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "emoji",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "monthly_amount",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "parent_id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "repeat_months",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "sort_order",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "starting_balance",
+          "type": "REAL",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "target_amount",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "parent_id -> funds(id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": []
+    },
+    "goals": {
+      "sql": "CREATE TABLE goals (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  target_amount REAL,             -- NULL for the emergency fund = work it out from spending\n  saved_amount REAL NOT NULL DEFAULT 0,\n  target_date TEXT,               -- 'YYYY-MM-DD', optional\n  is_emergency_fund INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "is_emergency_fund",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "saved_amount",
+          "type": "REAL",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "target_amount",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "target_date",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": []
+    },
+    "holdings": {
+      "sql": "CREATE TABLE holdings (\n  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,\n  security_id TEXT NOT NULL,\n  ticker TEXT,\n  name TEXT,\n  security_type TEXT,\n  quantity REAL,\n  institution_price REAL,\n  institution_value REAL,\n  cost_basis REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now')),\n  PRIMARY KEY (account_id, security_id)\n)",
+      "columns": [
+        {
+          "name": "account_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "cost_basis",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "institution_price",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "institution_value",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "iso_currency_code",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "quantity",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "security_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 2
+        },
+        {
+          "name": "security_type",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "ticker",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "sqlite_autoindex_holdings_1 unique=1 origin=pk"
+      ]
+    },
+    "home_values": {
+      "sql": "CREATE TABLE home_values (\n  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,\n  address TEXT,                   -- 'Street, City, State ZIP'\n  property_type TEXT,             -- RentCast type, e.g. 'Single Family'\n  auto_update INTEGER NOT NULL DEFAULT 0,\n  mortgage_account_id TEXT,       -- the mortgage on this home, for equity\n  estimate_low REAL,\n  estimate_high REAL,\n  estimated_at TEXT,              -- day of the last good estimate\n  last_attempt_at TEXT,           -- day of the last try, good or not\n  last_error TEXT\n, bedrooms REAL, bathrooms REAL, square_footage REAL, rentcast_facts TEXT, comparables INTEGER)",
+      "columns": [
+        {
+          "name": "account_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "address",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "auto_update",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "bathrooms",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "bedrooms",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "comparables",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "estimate_high",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "estimate_low",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "estimated_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "last_attempt_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "last_error",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "mortgage_account_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "property_type",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "rentcast_facts",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "square_footage",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "sqlite_autoindex_home_values_1 unique=1 origin=pk"
+      ]
+    },
+    "investment_transactions": {
+      "sql": "CREATE TABLE investment_transactions (\n  investment_transaction_id TEXT PRIMARY KEY,\n  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,\n  security_id TEXT,\n  ticker TEXT,\n  date TEXT NOT NULL,\n  name TEXT NOT NULL,\n  type TEXT,                    -- 'buy' | 'sell' | 'cash' | 'fee' | 'transfer' | 'cancel'\n  subtype TEXT,                 -- 'dividend', 'deposit', 'buy', ...\n  quantity REAL,\n  price REAL,\n  amount REAL NOT NULL,\n  fees REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "account_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "amount",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "date",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "fees",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "investment_transaction_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "iso_currency_code",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "price",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "quantity",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "security_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "subtype",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "ticker",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "type",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "idx_inv_txn_date unique=0 origin=c",
+        "sqlite_autoindex_investment_transactions_1 unique=1 origin=pk"
+      ]
+    },
+    "items": {
+      "sql": "CREATE TABLE items (\n  item_id TEXT PRIMARY KEY,\n  access_token_enc TEXT NOT NULL,\n  institution_id TEXT,\n  institution_name TEXT,\n  kind TEXT NOT NULL DEFAULT 'bank',          -- 'bank', 'investments', 'liabilities' or 'manual' (balances you enter)\n  cursor TEXT,                                -- transactions/sync cursor\n  last_synced_at TEXT,\n  last_error TEXT,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "access_token_enc",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "cursor",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "institution_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "institution_name",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "item_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "'bank'",
+          "pk": 0
+        },
+        {
+          "name": "last_error",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "last_synced_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        "sqlite_autoindex_items_1 unique=1 origin=pk"
+      ]
+    },
+    "month_budgets": {
+      "sql": "CREATE TABLE month_budgets (\n  month TEXT NOT NULL,            -- 'YYYY-MM'\n  category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,\n  amount REAL NOT NULL,\n  PRIMARY KEY (month, category_id)\n)",
+      "columns": [
+        {
+          "name": "amount",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "category_id",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 2
+        },
+        {
+          "name": "month",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 1
+        }
+      ],
+      "foreignKeys": [
+        "category_id -> categories(id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "sqlite_autoindex_month_budgets_1 unique=1 origin=pk"
+      ]
+    },
+    "mortgage_details": {
+      "sql": "CREATE TABLE mortgage_details (\n  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,\n  source TEXT NOT NULL DEFAULT 'manual',\n  rate_type TEXT,                 -- 'fixed' | 'variable'\n  loan_type TEXT,                 -- e.g. 'conventional'\n  escrow_balance REAL,\n  escrow_monthly REAL,            -- manual: part of each payment that goes to escrow\n  payment_match TEXT,             -- manual: text the payment shows up with, e.g. 'ROCKET'\n  maturity_date TEXT,\n  origination_date TEXT,\n  origination_principal REAL,\n  ytd_interest_paid REAL,\n  ytd_principal_paid REAL,\n  last_payment_amount REAL,\n  last_payment_date TEXT,\n  past_due_amount REAL,\n  has_pmi INTEGER,\n  anchor_balance REAL,            -- manual: the balance you last entered...\n  anchor_date TEXT,               -- ...and the day you entered it\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "account_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "anchor_balance",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "anchor_date",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "escrow_balance",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "escrow_monthly",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "has_pmi",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "last_payment_amount",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "last_payment_date",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "loan_type",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "maturity_date",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "origination_date",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "origination_principal",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "past_due_amount",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "payment_match",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "rate_type",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "source",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "'manual'",
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "ytd_interest_paid",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "ytd_principal_paid",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "sqlite_autoindex_mortgage_details_1 unique=1 origin=pk"
+      ]
+    },
+    "mortgage_plans": {
+      "sql": "CREATE TABLE mortgage_plans (\n  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,\n  extra_monthly REAL NOT NULL DEFAULT 0,\n  extra_annual REAL NOT NULL DEFAULT 0,\n  annual_month INTEGER NOT NULL DEFAULT 12,  -- 1-12, when the yearly extra goes in\n  one_time TEXT NOT NULL DEFAULT '[]',       -- JSON: [{ month: 'YYYY-MM', amount }]\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "account_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "annual_month",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "12",
+          "pk": 0
+        },
+        {
+          "name": "extra_annual",
+          "type": "REAL",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "extra_monthly",
+          "type": "REAL",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "one_time",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "'[]'",
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "sqlite_autoindex_mortgage_plans_1 unique=1 origin=pk"
+      ]
+    },
+    "net_worth_snapshots": {
+      "sql": "CREATE TABLE net_worth_snapshots (\n  date TEXT PRIMARY KEY,          -- 'YYYY-MM-DD'\n  cash REAL NOT NULL,\n  investments REAL NOT NULL,\n  other_assets REAL NOT NULL,\n  liabilities REAL NOT NULL,\n  net_worth REAL NOT NULL\n)",
+      "columns": [
+        {
+          "name": "cash",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "date",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "investments",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "liabilities",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "net_worth",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "other_assets",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        "sqlite_autoindex_net_worth_snapshots_1 unique=1 origin=pk"
+      ]
+    },
+    "passkeys": {
+      "sql": "CREATE TABLE passkeys (\n  id TEXT PRIMARY KEY,            -- credential ID, base64url\n  public_key TEXT NOT NULL,       -- COSE public key, base64url\n  counter INTEGER NOT NULL DEFAULT 0,\n  transports TEXT,                -- JSON array\n  name TEXT NOT NULL,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  last_used_at TEXT\n)",
+      "columns": [
+        {
+          "name": "counter",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "last_used_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "public_key",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "transports",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        "sqlite_autoindex_passkeys_1 unique=1 origin=pk"
+      ]
+    },
+    "push_subscriptions": {
+      "sql": "CREATE TABLE push_subscriptions (\n  endpoint TEXT PRIMARY KEY,\n  subscription TEXT NOT NULL,     -- JSON from PushManager.subscribe()\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "endpoint",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "subscription",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        "sqlite_autoindex_push_subscriptions_1 unique=1 origin=pk"
+      ]
+    },
+    "receipts": {
+      "sql": "CREATE TABLE receipts (\n  id INTEGER PRIMARY KEY,\n  transaction_id TEXT NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  mime TEXT NOT NULL,\n  bytes INTEGER NOT NULL,\n  data BLOB NOT NULL,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "bytes",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "data",
+          "type": "BLOB",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "mime",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "transaction_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "idx_receipts_txn unique=0 origin=c"
+      ]
+    },
+    "rentcast_usage": {
+      "sql": "CREATE TABLE rentcast_usage (\n  month TEXT PRIMARY KEY,\n  requests INTEGER NOT NULL DEFAULT 0\n)",
+      "columns": [
+        {
+          "name": "month",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "requests",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        "sqlite_autoindex_rentcast_usage_1 unique=1 origin=pk"
+      ]
+    },
+    "rules": {
+      "sql": "CREATE TABLE \"rules\" (\n  id INTEGER PRIMARY KEY,\n  pattern TEXT NOT NULL,\n  category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n, starts_on TEXT, min_amount REAL, max_amount REAL, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL)",
+      "columns": [
+        {
+          "name": "category_id",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "fund_id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "max_amount",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "min_amount",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "pattern",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "starts_on",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "category_id -> categories(id) on delete CASCADE on update NO ACTION",
+        "fund_id -> funds(id) on delete SET NULL on update NO ACTION"
+      ],
+      "indexes": []
+    },
+    "sessions": {
+      "sql": "CREATE TABLE sessions (\n  token_hash TEXT PRIMARY KEY,\n  passkey_id TEXT REFERENCES passkeys(id) ON DELETE CASCADE,\n  created_at INTEGER NOT NULL,\n  last_used_at INTEGER NOT NULL\n, lasting INTEGER NOT NULL DEFAULT 0, passcode_mark TEXT)",
+      "columns": [
+        {
+          "name": "created_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "last_used_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "lasting",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "passcode_mark",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "passkey_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "token_hash",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        }
+      ],
+      "foreignKeys": [
+        "passkey_id -> passkeys(id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "sqlite_autoindex_sessions_1 unique=1 origin=pk"
+      ]
+    },
+    "settings": {
+      "sql": "CREATE TABLE settings (\n  key TEXT PRIMARY KEY,\n  value TEXT NOT NULL\n)",
+      "columns": [
+        {
+          "name": "key",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "value",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        "sqlite_autoindex_settings_1 unique=1 origin=pk"
+      ]
+    },
+    "tax_tags": {
+      "sql": "CREATE TABLE tax_tags (\n  transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  tag TEXT NOT NULL,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "tag",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "transaction_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "sqlite_autoindex_tax_tags_1 unique=1 origin=pk"
+      ]
+    },
+    "transaction_splits": {
+      "sql": "CREATE TABLE \"transaction_splits\" (\n  id INTEGER PRIMARY KEY,\n  transaction_id TEXT NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,\n  amount REAL NOT NULL,\n  note TEXT,\n  tax_tag TEXT,                 -- like tax_tags.tag, for this part only; NULL = the transaction's tag\n  sort_order INTEGER NOT NULL DEFAULT 0\n, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL)",
+      "columns": [
+        {
+          "name": "amount",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "category_id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "fund_id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "note",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "sort_order",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "tax_tag",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "transaction_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "category_id -> categories(id) on delete SET NULL on update NO ACTION",
+        "fund_id -> funds(id) on delete SET NULL on update NO ACTION",
+        "transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "idx_splits_txn unique=0 origin=c"
+      ]
+    },
+    "transactions": {
+      "sql": "CREATE TABLE \"transactions\" (\n  transaction_id TEXT PRIMARY KEY,\n  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,\n  date TEXT NOT NULL,\n  authorized_date TEXT,\n  name TEXT NOT NULL,\n  merchant_name TEXT,\n  amount REAL NOT NULL,\n  iso_currency_code TEXT,\n  pending INTEGER NOT NULL DEFAULT 0,\n  plaid_category_primary TEXT,\n  plaid_category_detailed TEXT,\n  plaid_category_confidence TEXT,\n  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,\n  category_source TEXT,         -- 'plaid' | 'rule' | 'user'\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL, fund_source TEXT)",
+      "columns": [
+        {
+          "name": "account_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "amount",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "authorized_date",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "category_id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "category_source",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "date",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "fund_id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "fund_source",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "iso_currency_code",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "merchant_name",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "pending",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "plaid_category_confidence",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "plaid_category_detailed",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "plaid_category_primary",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "transaction_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "account_id -> accounts(account_id) on delete CASCADE on update NO ACTION",
+        "category_id -> categories(id) on delete SET NULL on update NO ACTION",
+        "fund_id -> funds(id) on delete SET NULL on update NO ACTION"
+      ],
+      "indexes": [
+        "idx_transactions_account unique=0 origin=c",
+        "idx_transactions_date unique=0 origin=c",
+        "sqlite_autoindex_transactions_1 unique=1 origin=pk"
+      ]
+    }
+  },
+  "indexes": [
+    {
+      "name": "idx_fund_contrib_fund",
+      "sql": "CREATE INDEX idx_fund_contrib_fund ON fund_contributions(fund_id)"
+    },
+    {
+      "name": "idx_inv_txn_date",
+      "sql": "CREATE INDEX idx_inv_txn_date ON investment_transactions(date)"
+    },
+    {
+      "name": "idx_receipts_txn",
+      "sql": "CREATE INDEX idx_receipts_txn ON receipts(transaction_id)"
+    },
+    {
+      "name": "idx_splits_txn",
+      "sql": "CREATE INDEX idx_splits_txn ON transaction_splits(transaction_id)"
+    },
+    {
+      "name": "idx_transactions_account",
+      "sql": "CREATE INDEX idx_transactions_account ON transactions(account_id)"
+    },
+    {
+      "name": "idx_transactions_date",
+      "sql": "CREATE INDEX idx_transactions_date ON transactions(date)"
+    }
+  ],
+  "views": [
+    {
+      "name": "transaction_lines",
+      "sql": "CREATE VIEW transaction_lines AS\n      SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.name, t.merchant_name, t.iso_currency_code, t.pending, t.plaid_category_primary, t.plaid_category_detailed, t.plaid_category_confidence, t.updated_at, t.amount, t.category_id, t.category_source, t.fund_id,\n        NULL AS split_id, NULL AS split_note, NULL AS split_tax_tag, t.amount AS total_amount\n      FROM transactions t\n      WHERE NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)\n      UNION ALL\n      SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.name, t.merchant_name, t.iso_currency_code, t.pending, t.plaid_category_primary, t.plaid_category_detailed, t.plaid_category_confidence, t.updated_at, s.amount, s.category_id, 'split', s.fund_id,\n        s.id, s.note, s.tax_tag, t.amount\n      FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.transaction_id"
+    }
+  ],
+  "triggers": []
+}

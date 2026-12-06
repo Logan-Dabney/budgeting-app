@@ -9,7 +9,7 @@
 // own target, due date and balance; the fund shows them added up. Groups are
 // one level deep.
 import { addMonths, isDate, monthOf, monthsBetween } from './dates.js';
-import { transaction } from './db.js';
+import { transaction } from './db/index.ts';
 import { matchRule } from './categories.js';
 import { badRequest, notFound } from './errors.js';
 import { round2 } from './money.js';

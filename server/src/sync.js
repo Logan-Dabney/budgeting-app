@@ -1,4 +1,4 @@
-import { transaction } from './db.js';
+import { transaction } from './db/index.ts';
 import { localToday, addDays } from './dates.js';
 import { carryReceiptsToPosted } from './receipts.js';
 import { categorizeAll } from './categories.js';

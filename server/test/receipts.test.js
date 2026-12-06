@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase } from '../src/db.js';
+import { openDatabase } from '../src/db/index.ts';
 import { createApp } from '../src/app.js';
 import { carryReceiptsToPosted, sniffImageType, MAX_RECEIPT_BYTES } from '../src/receipts.js';
 

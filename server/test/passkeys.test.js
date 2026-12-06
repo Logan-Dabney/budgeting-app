@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { openDatabase } from '../src/db.js';
+import { openDatabase } from '../src/db/index.ts';
 import { createApp } from '../src/app.js';
 import { SESSION_IDLE_MS } from '../src/passkeys.js';
 

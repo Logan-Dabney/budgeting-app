@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase } from '../src/db.js';
+import { openDatabase } from '../src/db/index.ts';
 import { categorizeAll, plaidCategoryName } from '../src/categories.js';
 import { monthSummary, suggestAllocations, applyAllocations, undoAllocations } from '../src/budget.js';
 import { shiftMonth } from '../src/dates.js';
