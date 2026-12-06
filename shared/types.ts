@@ -65,3 +65,20 @@ export interface FundPlan {
     spent_this_month: number;
   };
 }
+
+// GET /api/health (no sign-in needed).
+export interface Health {
+  ok: boolean;
+  demo: boolean;
+  // Only in demo mode with the built-in passcode, for the lock screen.
+  demoPasscode?: string;
+}
+
+// GET /api/info (signed in).
+export interface ServerInfo {
+  version: string;
+  plaidEnv: string;
+  demo: boolean;
+  timezone: string;
+  today: string;
+}

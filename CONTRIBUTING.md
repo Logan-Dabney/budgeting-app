@@ -91,7 +91,8 @@ the code to the folder it belongs in rather than turning the rule off.
 ### The web app's layout
 
 ```
-web/src/main.jsx, App.jsx, styles.css
+web/src/main.tsx  starts the app (index.html loads it); App.tsx: the tabs, sign-in and locking
+web/src/styles.css
 web/src/api/        talking to the server: client.ts (api(), the session token), auth.ts (signing
                  in), faceid.ts, receipts.ts, push.ts
 web/src/screens/    one file per screen

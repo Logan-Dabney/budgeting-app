@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
@@ -10,9 +11,9 @@ import { thisMonth, shiftMonth, monthLabel, shortDate } from '../utils/dates.ts'
 import { fmt, fmt0, signedMoney } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
-const tone = (n) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
-const NOTE_ICON = { over: '!', up: '↑', down: '↓', price: '$' };
-const TYPE_LABEL = {
+const tone = (n: number) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
+const NOTE_ICON: Record<string, string> = { over: '!', up: '↑', down: '↓', price: '$' };
+const TYPE_LABEL: Record<string, string> = {
   raise_budget: 'Raise',
   goal: 'Goal',
   debt: 'Debt',
@@ -22,13 +23,13 @@ const TYPE_LABEL = {
 };
 
 // A look back at one finished month. The 1st-of-the-month notification opens this.
-export default function Report({ params, navigate }) {
+export default function Report({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
   const last = shiftMonth(thisMonth(), -1);
   const asked = params?.get('month');
   const [month, setMonth] = useState(/^\d{4}-\d{2}$/.test(asked || '') && asked <= last ? asked : last);
   const { data: r, error, reload } = useApi(() => api(`/reports/${month}`), [month]);
 
-  const pick = (m) => {
+  const pick = (m: string) => {
     setMonth(m);
     navigate('report', { month: m });
   };
@@ -218,7 +219,33 @@ export default function Report({ params, navigate }) {
   );
 }
 
-function NetWorthCard({ r, navigate }) {
+// The parts of GET /api/reports/:month the cards below show.
+interface ReportParts {
+  net_worth: {
+    start: { date: string; net_worth: number };
+    end: { date: string; net_worth: number };
+    change: number;
+    cash_change: number;
+    investments_change: number;
+    debt_paid_down: number;
+  } | null;
+  investments: {
+    end: number | null;
+    deposits: number;
+    withdrawals: number;
+    dividends: number;
+    market_change: number | null;
+  } | null;
+  home: { value: number; equity: number } | null;
+  leftover: {
+    amount: number;
+    suggestions: { type: string; target_id: number | null; label: string; amount: number; reason: string }[];
+    applied: { id: number; label: string; amount: number }[];
+    shortfall: { message: string } | null;
+  };
+}
+
+function NetWorthCard({ r, navigate }: { r: ReportParts; navigate: Navigate }) {
   const nw = r.net_worth;
   const inv = r.investments;
   if (!nw && !inv && !r.home) return null;
@@ -312,7 +339,7 @@ function NetWorthCard({ r, navigate }) {
   );
 }
 
-function LeftoverCard({ r, month, navigate }) {
+function LeftoverCard({ r, month, navigate }: { r: ReportParts; month: string; navigate: Navigate }) {
   const { amount, suggestions, applied, shortfall } = r.leftover;
   const open = () => navigate('month-end', { month });
   return (

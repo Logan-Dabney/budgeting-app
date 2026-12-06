@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Health, ServerInfo } from '../../shared/types.ts';
 import { api, getToken, setToken, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from './api/client.ts';
 import { upgradeStoredPasscode } from './api/auth.ts';
 import { lockNow, LOCK_AFTER_MS } from './api/faceid.ts';
-import Login from './screens/Login.jsx';
-import Budget from './screens/Budget.jsx';
+import Login from './screens/Login.tsx';
+import Budget from './screens/Budget.tsx';
 import Insights from './screens/Insights.jsx';
-import Activity from './screens/Activity.jsx';
-import MonthEnd from './screens/MonthEnd.jsx';
-import Accounts from './screens/Accounts.jsx';
-import Settings from './screens/Settings.jsx';
-import Report from './screens/Report.jsx';
+import Activity from './screens/Activity.tsx';
+import MonthEnd from './screens/MonthEnd.tsx';
+import Accounts from './screens/Accounts.tsx';
+import Settings from './screens/Settings.tsx';
+import Report from './screens/Report.tsx';
 import { setServerTimeZone } from './utils/dates.ts';
 
 const TABS = [
@@ -27,23 +28,26 @@ const TABS = [
 
 // Screens you reach from a link or notification, not the tab bar, and the tab
 // that stays highlighted while they're open.
-const PAGES = { report: 'month-end' };
+const PAGES: Record<string, string> = { report: 'month-end' };
 
-function readHash() {
+// Opens a tab or page, with its query parameters.
+export type Navigate = (tab: string, params?: Record<string, string | number>) => void;
+
+function readHash(): { tab: string; params: URLSearchParams } {
   const [tab, query] = window.location.hash.replace(/^#\/?/, '').split('?');
   const known = TABS.some((t) => t.id === tab) || tab in PAGES;
   return { tab: known ? tab : 'budget', params: new URLSearchParams(query || '') };
 }
 
 export default function App() {
-  const [authed, setAuthed] = useState(null); // null = checking
+  const [authed, setAuthed] = useState<boolean | null>(null); // null = checking
   const [faceIdLock, setFaceIdLock] = useState(false);
   const [lockCount, setLockCount] = useState(0);
   const [autoFaceId, setAutoFaceId] = useState(true);
   const [route, setRoute] = useState(readHash);
   // Demo mode (and its passcode hint) comes from /health, which doesn't need
   // the passcode; the version comes from /info once unlocked.
-  const [info, setInfo] = useState(null);
+  const [info, setInfo] = useState<Partial<Health & ServerInfo> | null>(null);
   useEffect(() => {
     fetch('/api/health')
       .then((r) => (r.ok ? r.json() : null))
@@ -126,8 +130,8 @@ export default function App() {
     };
   }, []);
 
-  const navigate = (tab, params) => {
-    window.location.hash = `/${tab}${params ? `?${new URLSearchParams(params)}` : ''}`;
+  const navigate: Navigate = (tab, params) => {
+    window.location.hash = `/${tab}${params ? `?${new URLSearchParams(params as Record<string, string>)}` : ''}`;
   };
   const signOut = async () => {
     await lockNow();

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
@@ -12,12 +14,23 @@ import { thisMonth } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
-export default function Budget({ navigate }) {
+// A category's line in GET /api/summary.
+interface BudgetCategory {
+  id: number;
+  name: string;
+  kind: string;
+  budget: number;
+  spent: number;
+  remaining: number;
+  from_funds: number;
+}
+
+export default function Budget({ navigate }: { navigate: Navigate }) {
   const [month, setMonth] = useState(thisMonth());
   const { data, error, reload } = useApi(() => api(`/summary?month=${month}`), [month]);
-  const [editing, setEditing] = useState(null);
+  const [editing, setEditing] = useState<BudgetCategory | null>(null);
 
-  const shown = (c) => c.budget > 0 || c.spent !== 0 || c.from_funds;
+  const shown = (c: BudgetCategory) => c.budget > 0 || c.spent !== 0 || c.from_funds;
   const expenses = data?.categories.filter((c) => c.kind === 'expense' && shown(c)) ?? [];
   const unbudgeted = data?.categories.filter((c) => c.kind === 'expense' && !shown(c)) ?? [];
 
@@ -130,7 +143,7 @@ export default function Budget({ navigate }) {
 }
 
 // How much of the month's budget is spent, as a ring.
-function Ring({ spent, budget }) {
+function Ring({ spent, budget }: { spent: number; budget: number }) {
   const r = 46;
   const c = 2 * Math.PI * r;
   const pct = budget > 0 ? spent / budget : 0;
@@ -168,12 +181,24 @@ function Ring({ spent, budget }) {
   );
 }
 
-function EditBudget({ month, category, onClose, onSaved, onShow }) {
+function EditBudget({
+  month,
+  category,
+  onClose,
+  onSaved,
+  onShow,
+}: {
+  month: string;
+  category: BudgetCategory;
+  onClose: () => void;
+  onSaved: () => void;
+  onShow: () => void;
+}) {
   const [amount, setAmount] = useState(String(category.budget || ''));
   const [everyMonth, setEveryMonth] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<Error | null>(null);
 
-  const save = async (e) => {
+  const save = async (e: FormEvent) => {
     e.preventDefault();
     try {
       const value = Number(amount) || 0;
