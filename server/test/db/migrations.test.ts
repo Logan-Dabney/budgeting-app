@@ -1,0 +1,457 @@
+// The SQL migration files (src/db/migrations/, run by migrate.ts): a new
+// database, databases made by the old code (legacy.ts), restarts, a later file,
+// and the guards (an edited file, a failing file, an old database that doesn't
+// match 0001).
+import { test } from 'node:test';
+import type { TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { openDatabase, dataFor } from '../../src/db/index.ts';
+import { MIGRATIONS_DIR, readMigrations, runMigrations } from '../../src/db/migrate.ts';
+import { SCHEMA, addMissingColumns, upgradeLegacyDatabase } from '../../src/db/legacy.ts';
+import { deleteFund } from '../../src/domains/funds/funds.ts';
+
+function tempDir(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), 'budget-migrate-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+// A folder of migration files: the real ones, plus extra files by name.
+function migrationsDir(t: TestContext, extra: Record<string, string> = {}) {
+  const dir = tempDir(t);
+  for (const m of readMigrations()) {
+    const file = `${String(m.version).padStart(4, '0')}_${m.name}.sql`;
+    copyFileSync(join(MIGRATIONS_DIR, file), join(dir, file));
+  }
+  for (const [file, sql] of Object.entries(extra)) writeFileSync(join(dir, file), sql);
+  return dir;
+}
+
+// Every table's rows, by table, each row with its columns in name order (an
+// old database can have its columns in another order).
+function allRows(db: DatabaseSync) {
+  const tables = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+    .all()
+    .map((r) => String(r.name));
+  const out: Record<string, unknown[]> = {};
+  for (const table of tables) {
+    out[table] = db
+      .prepare(`SELECT * FROM "${table}" ORDER BY rowid`)
+      .all()
+      .map((row) => Object.fromEntries(Object.entries(row).sort(([a], [b]) => (a < b ? -1 : 1))));
+  }
+  return out;
+}
+
+// Tables, indexes, views and triggers exactly as SQLite stores them.
+function storedSchema(db: DatabaseSync) {
+  return db
+    .prepare('SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type, name')
+    .all()
+    .map((r) => ({ ...r }));
+}
+
+const applied = (db: DatabaseSync) =>
+  db
+    .prepare('SELECT version, name, checksum FROM schema_migrations ORDER BY version')
+    .all()
+    .map((r) => ({ ...r }));
+
+const userVersion = (db: DatabaseSync) => db.prepare('PRAGMA user_version').get().user_version;
+
+const fundRef = (db: DatabaseSync, table: string) =>
+  db
+    .prepare(`PRAGMA foreign_key_list(${table})`)
+    .all()
+    .find((f) => f.from === 'fund_id');
+
+const freshSchema = () => {
+  const db = openDatabase(':memory:');
+  const schema = storedSchema(db);
+  db.close();
+  return schema;
+};
+
+// Rows an old database might hold. withFunds: the fund columns are there.
+function addRows(db: DatabaseSync, { withFunds }: { withFunds: boolean }) {
+  db.exec('PRAGMA foreign_keys = OFF'); // for the link that's already broken
+  db.exec(`INSERT INTO categories (id, name, kind) VALUES (1, 'Groceries', 'expense');
+    INSERT INTO goals (name, is_emergency_fund) VALUES ('Emergency fund', 1);
+    INSERT INTO items (item_id, access_token_enc) VALUES ('i', 'x');
+    INSERT INTO accounts (account_id, item_id, name) VALUES ('a', 'i', 'Checking');
+    INSERT INTO funds (id, name) VALUES (1, 'Car');
+    INSERT INTO transaction_splits (transaction_id, amount) VALUES ('t1', 80);
+    INSERT INTO tax_tags (transaction_id, tag) VALUES ('t1', 'medical');
+    INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES ('t1', 'image/jpeg', 1, x'00');
+    INSERT INTO rules (pattern, category_id) VALUES ('SAFEWAY', 1);
+    -- A link that was already broken before the update must not stop it.
+    INSERT INTO tax_tags (transaction_id, tag) VALUES ('gone', 'medical');`);
+  if (withFunds) {
+    db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, category_id, fund_id)
+        VALUES ('t1', 'a', '2026-11-01', 'Oil change', 80, 1, 1), ('t2', 'a', '2026-11-02', 'Old', 5, 1, 99);
+      UPDATE transaction_splits SET fund_id = 1;`);
+  } else {
+    db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, category_id)
+      VALUES ('t1', 'a', '2026-11-01', 'Oil change', 80, 1), ('t2', 'a', '2026-11-02', 'Old', 5, 1)`);
+  }
+}
+
+// The three kinds of database the old code left behind.
+const LEGACY = {
+  // The first release: today's old SCHEMA without the columns added later.
+  firstRelease(path: string) {
+    const db = new DatabaseSync(path);
+    db.exec(SCHEMA);
+    addRows(db, { withFunds: false });
+    db.close();
+  },
+  // 1.0.0: the added columns are there, but fund_id has no foreign key yet.
+  version0(path: string) {
+    const db = new DatabaseSync(path);
+    db.exec(SCHEMA);
+    addMissingColumns(db);
+    addRows(db, { withFunds: true });
+    db.close();
+  },
+  // The last release before the SQL files: migration 1 has run.
+  version1(path: string) {
+    const db = new DatabaseSync(path);
+    db.exec('PRAGMA foreign_keys = ON');
+    upgradeLegacyDatabase(db);
+    addRows(db, { withFunds: true });
+    db.exec('UPDATE transactions SET fund_id = NULL WHERE fund_id = 99');
+    db.close();
+  },
+};
+
+test('a new database runs 0001 and records it', () => {
+  const db = openDatabase(':memory:');
+  const [baseline] = readMigrations();
+  assert.deepEqual(applied(db), [{ version: 1, name: 'baseline', checksum: baseline.checksum }]);
+  assert.equal(userVersion(db), 1);
+  for (const table of ['transactions', 'transaction_splits', 'rules']) {
+    assert.equal(fundRef(db, table)?.table, 'funds');
+    assert.equal(fundRef(db, table)?.on_delete, 'SET NULL');
+  }
+});
+
+for (const [kind, make] of Object.entries(LEGACY)) {
+  test(`an old database (${kind}) gets the same schema as a new one and keeps its rows`, (t) => {
+    const path = join(tempDir(t), 'budget.db');
+    make(path);
+    const raw = new DatabaseSync(path);
+    const before = allRows(raw);
+    raw.close();
+
+    const db = openDatabase(path);
+    assert.deepEqual(storedSchema(db), freshSchema());
+    assert.deepEqual(applied(db), [{ version: 1, name: 'baseline', checksum: readMigrations()[0].checksum }]);
+    assert.equal(userVersion(db), 1);
+
+    const after = allRows(db);
+    delete after.schema_migrations;
+    const expected = structuredClone(before);
+    if (kind === 'firstRelease') {
+      // The old upgrade added the later columns, empty (none of these tables has
+      // a row whose new column has a default): compare the columns the rows had.
+      for (const [table, rows] of Object.entries(after)) {
+        after[table] = rows.map((row, n) => {
+          const had = Object.keys((before[table][n] ?? {}) as object);
+          for (const [column, value] of Object.entries(row as object)) {
+            if (!had.includes(column)) assert.equal(value, null, `${table}.${column}`);
+          }
+          return Object.fromEntries(Object.entries(row as object).filter(([column]) => had.includes(column)));
+        });
+      }
+    }
+    if (kind === 'version0') {
+      // Migration 1 clears a fund_id pointing at a fund that's gone; nothing else changes.
+      expected.transactions = expected.transactions.map((r) =>
+        (r as { fund_id: number }).fund_id === 99 ? { ...(r as object), fund_id: null } : r,
+      );
+    }
+    assert.deepEqual(after, expected);
+
+    // Only the link that was broken beforehand is still broken.
+    assert.deepEqual(
+      db
+        .prepare('PRAGMA foreign_key_check')
+        .all()
+        .map((r) => r.table),
+      ['tax_tags'],
+    );
+    db.close();
+  });
+}
+
+test('after the upgrade, the fund foreign keys work on an old database', (t) => {
+  const path = join(tempDir(t), 'budget.db');
+  LEGACY.version0(path);
+  const db = openDatabase(path);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transaction_lines').get().n, 2);
+  db.exec("DELETE FROM tax_tags WHERE transaction_id = 'gone'");
+  // Deleting the fund clears it everywhere through the foreign key.
+  deleteFund(dataFor(db), 1);
+  assert.equal(db.prepare("SELECT fund_id FROM transactions WHERE transaction_id = 't1'").get().fund_id, null);
+  assert.equal(db.prepare('SELECT fund_id FROM transaction_splits').get().fund_id, null);
+  assert.equal(db.prepare('SELECT fund_id FROM rules').get().fund_id, null);
+  // And deleting a transaction still removes its tax tag and receipt.
+  db.exec("DELETE FROM transactions WHERE transaction_id = 't1'");
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tax_tags').get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM receipts').get().n, 0);
+  db.close();
+});
+
+for (const kind of ['new', 'version1'] as const) {
+  test(`starting again changes nothing (${kind} database)`, (t) => {
+    const path = join(tempDir(t), 'budget.db');
+    if (kind === 'version1') LEGACY.version1(path);
+    openDatabase(path).close();
+    let db = new DatabaseSync(path);
+    const schema = storedSchema(db);
+    const rows = allRows(db);
+    db.close();
+
+    openDatabase(path).close();
+    db = new DatabaseSync(path);
+    assert.deepEqual(storedSchema(db), schema);
+    assert.deepEqual(allRows(db), rows);
+    db.close();
+  });
+}
+
+const ADD_NOTES = `-- A test change: a new table, and a column on transactions by rebuilding it.
+CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL);
+DROP VIEW IF EXISTS transaction_lines;
+CREATE TABLE transactions_new (
+  transaction_id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  authorized_date TEXT,
+  name TEXT NOT NULL,
+  merchant_name TEXT,
+  amount REAL NOT NULL,
+  iso_currency_code TEXT,
+  pending INTEGER NOT NULL DEFAULT 0,
+  plaid_category_primary TEXT,
+  plaid_category_detailed TEXT,
+  plaid_category_confidence TEXT,
+  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+  category_source TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL,
+  fund_source TEXT,
+  note_id INTEGER REFERENCES notes(id) ON DELETE SET NULL
+);
+INSERT INTO transactions_new (transaction_id, account_id, date, authorized_date, name, merchant_name, amount,
+  iso_currency_code, pending, plaid_category_primary, plaid_category_detailed, plaid_category_confidence,
+  category_id, category_source, updated_at, fund_id, fund_source)
+SELECT transaction_id, account_id, date, authorized_date, name, merchant_name, amount,
+  iso_currency_code, pending, plaid_category_primary, plaid_category_detailed, plaid_category_confidence,
+  category_id, category_source, updated_at, fund_id, fund_source FROM transactions;
+DROP TABLE transactions;
+ALTER TABLE transactions_new RENAME TO transactions;
+CREATE INDEX idx_transactions_date ON transactions(date);
+CREATE INDEX idx_transactions_account ON transactions(account_id);
+`;
+
+test('a later file runs once, on new and old databases, and keeps rows pointing at a rebuilt table', (t) => {
+  const dir = migrationsDir(t, { '0002_add_notes.sql': ADD_NOTES });
+  const path = join(tempDir(t), 'budget.db');
+  LEGACY.version1(path);
+  const db = openDatabase(path); // 0001 recorded, 0002 not in the app's own folder
+  runMigrations(db, dir);
+  assert.deepEqual(
+    applied(db).map((m) => m.version),
+    [1, 2],
+  );
+  assert.ok(
+    db
+      .prepare('PRAGMA table_info(transactions)')
+      .all()
+      .some((c) => c.name === 'note_id'),
+  );
+  // CREATE TABLE notes would fail if 0002 ran again.
+  runMigrations(db, dir);
+  assert.equal(applied(db).length, 2);
+  // The rebuild kept the rows and the ones pointing at them (no cascade while it ran).
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions').get().n, 2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tax_tags WHERE transaction_id = 't1'").get().n, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM receipts').get().n, 1);
+  db.close();
+
+  const fresh = new DatabaseSync(':memory:');
+  runMigrations(fresh, dir);
+  assert.deepEqual(
+    applied(fresh).map((m) => m.version),
+    [1, 2],
+  );
+  fresh.close();
+});
+
+test('a file edited after it ran stops the start', (t) => {
+  const dir = migrationsDir(t, { '0002_add_notes.sql': ADD_NOTES });
+  const db = new DatabaseSync(':memory:');
+  runMigrations(db, dir);
+  // Only line endings changed: not an edit.
+  writeFileSync(join(dir, '0002_add_notes.sql'), ADD_NOTES.replace(/\n/g, '\r\n'));
+  runMigrations(db, dir);
+  writeFileSync(join(dir, '0002_add_notes.sql'), ADD_NOTES.replace('body TEXT', 'text TEXT'));
+  assert.throws(() => runMigrations(db, dir), /0002_add_notes\.sql was changed after it ran/);
+  db.close();
+});
+
+test('0001_baseline.sql is never edited', () => {
+  // Every database records this checksum; an edited 0001 would stop them all from
+  // starting. Change the schema with a new file at the end instead.
+  const [baseline] = readMigrations();
+  assert.equal(baseline.checksum, 'b6a3ec8a387b72c8de44d17e0fcc43e55d966b4b5d9c132f9966c8ce5a4d883a');
+});
+
+test('a failing file is undone and the database stays at the previous version', (t) => {
+  const dir = migrationsDir(t, {
+    '0002_add_notes.sql': ADD_NOTES,
+    '0003_broken.sql': "CREATE TABLE tags (id INTEGER PRIMARY KEY);\nINSERT INTO nowhere VALUES ('x');\n",
+  });
+  const path = join(tempDir(t), 'budget.db');
+  openDatabase(path).close();
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA foreign_keys = ON');
+  assert.throws(() => runMigrations(db, dir), /0003_broken\.sql failed and was undone: no such table: nowhere/);
+  assert.deepEqual(
+    applied(db).map((m) => m.version),
+    [1, 2],
+  );
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'tags'").get().n, 0);
+  assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
+  db.close();
+});
+
+test('a file that would break links is undone', (t) => {
+  const dir = migrationsDir(t, {
+    '0002_orphan.sql': "INSERT INTO tax_tags (transaction_id, tag) VALUES ('none', 'medical');\n",
+  });
+  const db = new DatabaseSync(':memory:');
+  assert.throws(() => runMigrations(db, dir), /0002_orphan\.sql failed and was undone: .*would break 1 links/);
+  assert.equal(applied(db).length, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tax_tags').get().n, 0);
+  db.close();
+});
+
+test('a file that ends the transaction itself is refused before anything runs', (t) => {
+  const dir = migrationsDir(t, { '0002_commit.sql': 'CREATE TABLE early (id INTEGER);\nCOMMIT;\n' });
+  const db = new DatabaseSync(':memory:');
+  assert.throws(() => runMigrations(db, dir), /0002_commit\.sql must not begin, commit or roll back/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sqlite_master').get().n, 0);
+  db.close();
+  // A trigger's BEGIN ... END is fine.
+  const trigger = migrationsDir(t, {
+    '0002_trigger.sql':
+      'CREATE TRIGGER goals_touch AFTER UPDATE ON goals BEGIN\n  UPDATE goals SET saved_amount = saved_amount WHERE id = NEW.id;\nEND;\n',
+  });
+  assert.equal(readMigrations(trigger).length, 2);
+});
+
+test('a file that slips an END past the check says it may be partly applied', (t) => {
+  // END is SQLite's other word for COMMIT; a trigger body ends with END too, so
+  // the text check can't refuse it. The runner notices the transaction is gone.
+  const dir = migrationsDir(t, {
+    '0002_end.sql': 'CREATE TABLE early (id INTEGER);\nEND;\nCREATE TABLE late (id INTEGER);\n',
+  });
+  const db = new DatabaseSync(':memory:');
+  runMigrations(db, migrationsDir(t, {}));
+  assert.throws(
+    () => runMigrations(db, dir),
+    (err: Error) =>
+      /0002_end\.sql failed: .*ended the transaction itself, so it may be partly applied\. Restore the backup\./.test(
+        err.message,
+      ) && !/undone/.test(err.message),
+  );
+  assert.equal(applied(db).length, 1);
+  assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
+  db.close();
+});
+
+test('rebuilding a table keeps links that were already broken from counting as new', (t) => {
+  // tax_tags has a TEXT primary key, so a rebuild renumbers its rowids.
+  const dir = migrationsDir(t, {
+    '0002_rebuild_tax_tags.sql': `CREATE TABLE tax_tags_new (
+  transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,
+  tag TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+INSERT INTO tax_tags_new (transaction_id, tag, updated_at) SELECT transaction_id, tag, updated_at FROM tax_tags;
+DROP TABLE tax_tags;
+ALTER TABLE tax_tags_new RENAME TO tax_tags;
+`,
+  });
+  const db = new DatabaseSync(':memory:');
+  runMigrations(db, migrationsDir(t, {}));
+  db.exec('PRAGMA foreign_keys = OFF');
+  // A gap in the rowids (a deleted row) before an orphan that was already there.
+  db.exec("INSERT INTO tax_tags (transaction_id, tag) VALUES ('gone-1', 'medical'), ('gone-2', 'medical')");
+  db.exec("DELETE FROM tax_tags WHERE transaction_id = 'gone-1'");
+  db.exec('PRAGMA foreign_keys = ON');
+  runMigrations(db, dir);
+  assert.equal(applied(db).length, 2);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tax_tags').get().n, 1);
+  db.close();
+});
+
+test('a database with an update this version does not have is refused', (t) => {
+  const dir = migrationsDir(t, { '0002_add_notes.sql': ADD_NOTES });
+  const db = new DatabaseSync(':memory:');
+  runMigrations(db, dir);
+  assert.throws(
+    () => runMigrations(db),
+    /has had update 0002_add_notes\.sql, which this version of the app doesn't have/,
+  );
+  db.close();
+});
+
+test('migration files must be numbered without gaps or repeats', (t) => {
+  assert.throws(() => readMigrations(migrationsDir(t, { '0003_skip.sql': '' })), /without gaps or repeats/);
+  assert.throws(() => readMigrations(migrationsDir(t, { '0001_again.sql': '' })), /without gaps or repeats/);
+  assert.throws(() => readMigrations(migrationsDir(t, { '2_bad name.sql': '' })), /must be named like/);
+});
+
+test('an old database that still differs from 0001 after the old upgrade is refused and left unrecorded', (t) => {
+  const path = join(tempDir(t), 'budget.db');
+  const old = new DatabaseSync(path);
+  old.exec(SCHEMA);
+  old.exec('ALTER TABLE goals ADD COLUMN colour TEXT; CREATE INDEX idx_goal_names ON goals(name)');
+  old.close();
+  assert.throws(
+    () => openDatabase(path),
+    (err: Error) =>
+      /differ from what that file makes/.test(err.message) &&
+      err.message.includes('table goals is different (definitions has extra colour TEXT;') &&
+      err.message.includes("index idx_goal_names shouldn't be there"),
+  );
+  const db = new DatabaseSync(path);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'schema_migrations'").get().n, 0);
+  db.close();
+});
+
+test('comments, spacing, quotes and column order do not count as differences in an old database', (t) => {
+  const path = join(tempDir(t), 'budget.db');
+  const old = new DatabaseSync(path);
+  old.exec(
+    SCHEMA.replace(
+      /CREATE TABLE IF NOT EXISTS settings \([^;]*\);/,
+      `CREATE TABLE IF NOT EXISTS "settings" (
+         value TEXT   NOT NULL, -- an older comment
+         key TEXT PRIMARY KEY
+       );`,
+    ),
+  );
+  old.close();
+  const db = openDatabase(path);
+  assert.equal(applied(db).length, 1);
+  db.close();
+});

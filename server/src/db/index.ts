@@ -1,10 +1,11 @@
-// The database: open it with openDatabase. Tables, columns and migrations are
-// brought up to date on every start, in this order (migration 1 needs the
-// columns added before it, and drops the view that is made after it).
+// The database: open it with openDatabase. On every start the tables are
+// brought up to date from the SQL files in migrations/ (migrate.ts), then the
+// view is made again (a migration may drop it to rebuild a table) and the
+// default rows are added.
 import type { DatabaseSync } from 'node:sqlite';
 import { openConnection, transaction, snapshot } from './connection.ts';
-import { SCHEMA, createViews } from './schema.ts';
-import { addMissingColumns, runMigrations } from './migrations.ts';
+import { createViews } from './schema.ts';
+import { runMigrations } from './migrate.ts';
 import { settingsData } from './data/settings.ts';
 import { transactionsData } from './data/transactions.ts';
 import { categoriesData, DEFAULT_CATEGORIES } from './data/categories.ts';
@@ -33,12 +34,9 @@ import { rulesReads } from './data/reports/rules.ts';
 import { activityReads } from './data/reports/activity.ts';
 
 export { transaction, snapshot } from './connection.ts';
-export { MIGRATIONS, schemaVersion, rebuildTable } from './migrations.ts';
 
 export function openDatabase(path: string): DatabaseSync {
   const db = openConnection(path);
-  db.exec(SCHEMA);
-  addMissingColumns(db);
   runMigrations(db);
   createViews(db);
   seedDefaults(dataFor(db));
