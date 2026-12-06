@@ -529,6 +529,8 @@ test('home: the RentCast cap counts each request and stops at the limit, per mon
   assert.equal(home.rentcast.take('2027-01', 0), false, 'a limit of 0 allows none');
   assert.equal(one("SELECT requests FROM rentcast_usage WHERE month = '2027-01'"), undefined);
   assert.equal(home.rentcast.take('2027-01', 2), true, 'a new month starts again');
+  assert.equal(home.rentcast.take('2027-02', NaN), false, 'a limit that is not a number allows none');
+  assert.equal(home.rentcast.take('2027-02', undefined as never), false);
   assert.deepEqual(one("SELECT requests FROM rentcast_usage WHERE month = '2027-01'"), { requests: 1 });
   assert.deepEqual(one("SELECT requests FROM rentcast_usage WHERE month = '2026-12'"), { requests: 3 });
 });
