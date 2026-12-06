@@ -6,6 +6,7 @@ import { createApp } from '../../src/app.ts';
 import { loadConfig, isDemoMode, DEMO_PASSCODE } from '../../src/config/config.ts';
 import { seedDemo, clearDemo, hasDemoData } from '../../src/domains/demo/demo.ts';
 import { VERSION } from '../../src/config/version.ts';
+import { fakePlaid } from '../fakes.ts';
 
 test('DEMO_MODE fills in everything Plaid and the passcode need', () => {
   assert.equal(isDemoMode({ DEMO_MODE: 'true' }), true);
@@ -43,16 +44,7 @@ test('demo mode: health says so, linking is off, and Sync leaves demo data alone
   const db = openDatabase(':memory:');
   const config = loadConfig({ DEMO_MODE: 'true' });
   seedDemo(db, config);
-  const plaidCalls = [];
-  const plaid = new Proxy(
-    {},
-    {
-      get: (_, name) => async () => {
-        plaidCalls.push(name);
-        throw new Error('no Plaid in demo');
-      },
-    },
-  );
+  const plaid = fakePlaid();
   const app = createApp({ db, plaid, config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
@@ -77,7 +69,7 @@ test('demo mode: health says so, linking is off, and Sync leaves demo data alone
   const removed = await call('DELETE', '/api/items/demo-bank');
   assert.equal(removed.status, 200);
   assert.equal(removed.body.plaid_notified, false);
-  assert.deepEqual(plaidCalls, []);
+  assert.deepEqual(plaid.calls, []);
 });
 
 test('health says little without a login; the version is behind the passcode', async (t) => {
@@ -85,7 +77,7 @@ test('health says little without a login; the version is behind the passcode', a
   const passcode = 'x'.repeat(12);
   const app = createApp({
     db,
-    plaid: {},
+    plaid: fakePlaid(),
     config: { appPasscode: passcode, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' },
   });
   const server = await new Promise((resolve) => {

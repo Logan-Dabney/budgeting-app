@@ -6,13 +6,14 @@ import { createApp } from '../../src/app.ts';
 import { loadConfig, autoSyncHours } from '../../src/config/config.ts';
 import { MAX_AUTO_SYNC_HOURS } from '../../src/config/constants.ts';
 import { isDate } from '../../src/utils/dates.ts';
+import { fakePlaid } from '../fakes.ts';
 
 const PASS = 'test-passcode-123';
 
 async function start(t, { db = openDatabase(':memory:') } = {}) {
   const app = createApp({
     db,
-    plaid: {},
+    plaid: fakePlaid(),
     config: { appPasscode: PASS, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' },
   });
   const server = await new Promise((resolve) => {

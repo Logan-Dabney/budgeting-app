@@ -13,6 +13,8 @@ import { taxSummary, taxCsv } from '../../src/domains/taxes/taxes.ts';
 import { monthlyReport } from '../../src/domains/insights/report.ts';
 import { spendingTrends } from '../../src/domains/insights/trends.ts';
 import { syncItem } from '../../src/domains/accounts/sync.ts';
+import { fakePlaid } from '../fakes.ts';
+import { plaidClient } from '../../src/clients/plaid.ts';
 
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
 
@@ -160,7 +162,7 @@ test('the tax helper counts only the tagged part', () => {
 
 test('API: split, list, filter by category, and un-split by picking one category', async (t) => {
   const { db, cat } = setup();
-  const app = createApp({ db, plaid: {}, config });
+  const app = createApp({ db, plaid: fakePlaid(), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -274,10 +276,10 @@ test('a split survives Plaid updating the charge and the pending charge posting'
     },
   };
   const item = () => db.prepare("SELECT * FROM items WHERE item_id = 'i'").get();
-  await syncItem(db, plaid, config.encryptionKey, item());
+  await syncItem(db, plaidClient(plaid).sync, config.encryptionKey, item());
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM transaction_splits WHERE transaction_id = 'target'").get().n, 2);
 
-  const r = await syncItem(db, plaid, config.encryptionKey, item());
+  const r = await syncItem(db, plaidClient(plaid).sync, config.encryptionKey, item());
   assert.equal(r.error, undefined);
   const parts = db.prepare('SELECT transaction_id, amount FROM transaction_splits ORDER BY sort_order').all();
   assert.deepEqual(

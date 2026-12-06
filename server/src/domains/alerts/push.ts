@@ -1,11 +1,13 @@
 // Web push setup. iPhones get push for web apps added to the home screen
 // (iOS 16.4 or newer). Keys come from the environment, or are made once and
-// kept in the database. Sending goes through clients/webpush.ts, the only code that
-// calls the web-push library.
+// kept in the database. Sending goes through the push client (clients/webpush.ts),
+// the only code that calls the web-push library.
 import { dataFor } from '../../db/index.ts';
-import { createPushSender, generateVapidKeys } from '../../clients/webpush.ts';
+import { generateVapidKeys } from '../../clients/webpush.ts';
+import type { VapidKeys } from '../../types/clients.ts';
 
-export function setupWebPush(db, config) {
+/** The keys notifications are signed with, and the public one the app subscribes with. */
+export function setupWebPush(db, config): { keys: VapidKeys; publicKey: string } {
   let publicKey = config.vapidPublicKey;
   let privateKey = config.vapidPrivateKey;
   if (!publicKey || !privateKey) {
@@ -17,8 +19,7 @@ export function setupWebPush(db, config) {
     }
     ({ publicKey, privateKey } = keys);
   }
-  const sender = createPushSender({ subject: config.vapidSubject, publicKey, privateKey });
-  return { sender, publicKey };
+  return { keys: { subject: config.vapidSubject, publicKey, privateKey }, publicKey };
 }
 
 // The server posts notifications to whatever endpoint a subscription names,

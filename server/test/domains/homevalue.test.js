@@ -10,6 +10,7 @@ import { currentNetWorth } from '../../src/domains/insights/networth.ts';
 import { createManualAccount } from '../../src/domains/accounts/manual.ts';
 import { refreshHomeValues, homeSummary, fetchRentcastValue, rentcastUsage } from '../../src/domains/home/homevalue.ts';
 import { monthlyLimit } from '../../src/config/limits.ts';
+import { fakePlaid } from '../fakes.ts';
 
 const TODAY = '2026-12-15';
 const ADDRESS = '123 Main St, Denver, CO 80202';
@@ -33,7 +34,7 @@ async function start({ apiKey = 'rc-key', rentcast = fakeRentcast(), today = TOD
   const config = { ...baseConfig, rentcastApiKey: apiKey };
   const app = createApp({
     db,
-    plaid: {},
+    plaid: fakePlaid(),
     config,
     now: () => new Date(`${today}T12:00:00Z`),
     fetchImpl: rentcast.fetchImpl,

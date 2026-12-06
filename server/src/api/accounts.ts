@@ -18,7 +18,7 @@ import { addDays } from '../utils/dates.ts';
 import { investmentSummary, investmentHistory } from '../domains/accounts/investments.ts';
 import { dataFor } from '../db/index.ts';
 
-const LINK_PRODUCTS = {
+const LINK_PRODUCTS: Record<string, { products: string[]; optional_products?: string[] }> = {
   // Liabilities is optional: banks that hold your mortgage, card or student
   // loan send its rate, payment and due date; others link just the same.
   bank: { products: ['transactions'], optional_products: ['liabilities'] },
@@ -46,13 +46,9 @@ export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone,
   // Step 1 of linking: the app asks for a link token and opens Plaid Link with it.
   router.post('/link/token', async (req, res) => {
     const kind = linkKind(req.body?.kind);
-    const { data } = await plaid.linkTokenCreate({
-      user: { client_user_id: 'owner' },
-      client_name: 'Budget',
-      language: 'en',
-      country_codes: ['US'],
+    const data = await plaid.link.createLinkToken({
       ...LINK_PRODUCTS[kind],
-      ...(kind === 'bank' ? { transactions: { days_requested: 730 } } : {}),
+      ...(kind === 'bank' ? { days_requested: 730 } : {}),
       ...(config.plaidRedirectUri ? { redirect_uri: config.plaidRedirectUri } : {}),
     });
     res.json({ link_token: data.link_token, expiration: data.expiration });
@@ -64,7 +60,7 @@ export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone,
     const { public_token: publicToken, institution, kind: rawKind } = req.body || {};
     if (!publicToken) return res.status(400).json({ error: 'public_token is required' });
     const kind = linkKind(rawKind);
-    const { data } = await plaid.itemPublicTokenExchange({ public_token: publicToken });
+    const data = await plaid.link.exchangePublicToken(publicToken);
     link.save(
       data.item_id,
       encrypt(data.access_token, config.encryptionKey),
@@ -73,13 +69,13 @@ export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone,
       kind,
     );
     const item = read.item(data.item_id);
-    const sync = await syncItem(db, plaid, config.encryptionKey, item, { timezone });
+    const sync = await syncItem(db, plaid.sync, config.encryptionKey, item, { timezone });
     await runAfterSync();
     res.json({ item_id: data.item_id, sync });
   });
 
   router.post('/sync', async (req, res) => {
-    const result = await syncAll(db, plaid, config.encryptionKey, { timezone });
+    const result = await syncAll(db, plaid.sync, config.encryptionKey, { timezone });
     await runAfterSync();
     res.json(result);
   });
@@ -97,7 +93,7 @@ export default function accountsRoutes({ db, plaid, config, fetchImpl, timezone,
     // disconnected at Plaid through my.plaid.com.
     // Demo connections were never at Plaid.
     const atPlaid = Boolean(accessToken) && !item.item_id.startsWith('demo-');
-    if (atPlaid) await plaid.itemRemove({ access_token: accessToken });
+    if (atPlaid) await plaid.link.removeItem(accessToken);
     link.remove(item.item_id);
     res.json({ removed: item.item_id, plaid_notified: atPlaid });
   });

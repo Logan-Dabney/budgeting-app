@@ -20,17 +20,15 @@ const institutions = [
 ];
 
 for (const inst of institutions) {
-  let data;
+  let publicToken;
   try {
     // Print only Plaid's message: the raw error holds the API secret header.
-    ({ data } = await plaid.sandboxPublicTokenCreate({
-      institution_id: inst.institution_id,
-      initial_products: inst.products,
+    publicToken = await plaid.scripts.sandboxPublicToken(
+      inst.institution_id,
+      inst.products,
       // user_transactions_dynamic gives realistic, recurring sandbox spending.
-      ...(inst.kind === 'bank'
-        ? { options: { override_username: 'user_transactions_dynamic', override_password: 'any' } }
-        : {}),
-    }));
+      inst.kind === 'bank' ? { override_username: 'user_transactions_dynamic', override_password: 'any' } : undefined,
+    );
   } catch (err) {
     console.error(inst.name, describePlaidError(err));
     process.exitCode = 1;
@@ -40,7 +38,7 @@ for (const inst of institutions) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Passcode ${config.appPasscode}` },
     body: JSON.stringify({
-      public_token: data.public_token,
+      public_token: publicToken,
       kind: inst.kind,
       institution: { institution_id: inst.institution_id, name: inst.name },
     }),

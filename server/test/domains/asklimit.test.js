@@ -6,6 +6,7 @@ import { createApp } from '../../src/app.ts';
 import { createAskLimiter } from '../../src/domains/ask/limits.ts';
 import { askLimit } from '../../src/config/limits.ts';
 import { loadConfig } from '../../src/config/config.ts';
+import { fakePlaid } from '../fakes.ts';
 
 test('the Ask limiter counts per hour and per day', () => {
   let t = 0;
@@ -53,7 +54,7 @@ test('POST /api/ask returns 429 once the limit is reached', async (t) => {
   };
   const app = createApp({
     db: openDatabase(':memory:'),
-    plaid: {},
+    plaid: fakePlaid(),
     ask,
     config: {
       appPasscode: passcode,

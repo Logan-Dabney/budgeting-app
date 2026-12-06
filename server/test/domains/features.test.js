@@ -11,6 +11,7 @@ import { suggestAllocations } from '../../src/domains/budget/budget.ts';
 import { saveSettings } from '../../src/domains/budget/settings.ts';
 import { createAsk } from '../../src/domains/ask/ask.ts';
 import { currentNetWorth } from '../../src/domains/insights/networth.ts';
+import { fakePlaid } from '../fakes.ts';
 
 const TODAY = '2026-12-15';
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
@@ -36,7 +37,7 @@ function seed(db) {
 
 async function start({ ask = null } = {}) {
   const db = openDatabase(':memory:');
-  const app = createApp({ db, plaid: { itemRemove: async () => ({}) }, config, now, ask });
+  const app = createApp({ db, plaid: fakePlaid({ link: { removeItem: async () => {} } }), config, now, ask });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

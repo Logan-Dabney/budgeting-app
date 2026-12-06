@@ -5,12 +5,13 @@ import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { createPasscodeGuard } from '../../src/api/middleware/auth.ts';
 import { isPushEndpoint } from '../../src/domains/alerts/push.ts';
+import { fakePlaid } from '../fakes.ts';
 
 const config = { appPasscode: 'correct-horse-battery', encryptionKey: randomBytes(32), plaidEnv: 'sandbox' };
 
 async function start(guardOptions = {}) {
   const db = openDatabase(':memory:');
-  const app = createApp({ db, plaid: {}, config, guardOptions });
+  const app = createApp({ db, plaid: fakePlaid(), config, guardOptions });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });

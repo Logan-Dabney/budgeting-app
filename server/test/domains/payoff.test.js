@@ -8,13 +8,14 @@ import { createApp } from '../../src/app.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { suggestAllocations, plannedMortgageExtras } from '../../src/domains/budget/budget.ts';
 import { amortize, cleanPlan } from '../../src/domains/planning/payoff.ts';
+import { fakePlaid } from '../fakes.ts';
 
 const TODAY = '2026-12-04';
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
 
 async function start() {
   const db = openDatabase(':memory:');
-  const app = createApp({ db, plaid: {}, config, now: () => new Date(`${TODAY}T12:00:00Z`) });
+  const app = createApp({ db, plaid: fakePlaid(), config, now: () => new Date(`${TODAY}T12:00:00Z`) });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
