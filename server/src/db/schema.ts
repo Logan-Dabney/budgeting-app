@@ -1,8 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 // Every table and index. CREATE ... IF NOT EXISTS, so it runs on every start and
-// only creates what an existing database is missing. A column added to a table
-// that already shipped goes in ADDED_COLUMNS (migrations.ts) as well.
+// only creates what an existing database is missing. A new column on a table
+// that already shipped goes only in ADDED_COLUMNS (migrations.ts), not here.
 export const SCHEMA = `
 -- kind: 'expense' counts toward spending, 'income' toward income,
 -- 'transfer' is ignored (moving money between your own accounts).

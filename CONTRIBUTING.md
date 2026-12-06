@@ -99,8 +99,8 @@ side until then. New files are `.ts` (`.tsx` for React components).
 | `index.ts` | `openDatabase()`: import the database from here |
 
 - A new table or index: add it to `SCHEMA` in `schema.ts` with `IF NOT EXISTS`.
-- A new column on an existing table: add it to the table in `SCHEMA` and to `ADDED_COLUMNS` in
-  `migrations.ts`.
+- A new column on an existing table: add it to `ADDED_COLUMNS` in `migrations.ts` only, not to
+  `SCHEMA`. New and old databases then both get it the same way.
 - Anything else (a constraint, a rename, a backfill, changing a column): add a function to the end of
   `MIGRATIONS`. It runs once per database, in a transaction, and `PRAGMA user_version` records it.
   `rebuildTable` changes a table's definition the way SQLite needs. Never edit or reorder a migration

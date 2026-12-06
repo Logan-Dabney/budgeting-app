@@ -3,6 +3,10 @@
 // A new database and an upgraded old one must both match it, so moving code
 // around can't quietly change what's on disk. When a change to the schema is
 // meant, update test/fixtures/schema-snapshot.json in the same PR.
+//
+// The "old" database is today's SCHEMA with the added columns taken away, so a
+// column put in SCHEMA instead of ADDED_COLUMNS slips past it: keep new columns
+// in ADDED_COLUMNS only (CONTRIBUTING.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -22,6 +26,8 @@ export function describeSchema(db: DatabaseSync) {
   const schema: Record<string, unknown> = {};
   for (const table of tables) {
     schema[table] = {
+      // The whole definition, so CHECK, UNIQUE, COLLATE and the like are compared too.
+      sql: db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table).sql,
       // Sorted by name: columns added to an old database land at the end.
       columns: db
         .prepare(`PRAGMA table_info(${table})`)
@@ -31,7 +37,13 @@ export function describeSchema(db: DatabaseSync) {
       foreignKeys: db
         .prepare(`PRAGMA foreign_key_list(${table})`)
         .all()
-        .map((f) => `${f.from} -> ${f.table}(${f.to}) on delete ${f.on_delete}`)
+        .map((f) => `${f.from} -> ${f.table}(${f.to}) on delete ${f.on_delete} on update ${f.on_update}`)
+        .sort(),
+      // Includes the indexes SQLite makes itself for UNIQUE and primary keys.
+      indexes: db
+        .prepare(`PRAGMA index_list(${table})`)
+        .all()
+        .map((i) => `${i.name} unique=${i.unique} origin=${i.origin}`)
         .sort(),
     };
   }
@@ -45,6 +57,7 @@ export function describeSchema(db: DatabaseSync) {
     tables: schema,
     indexes: objects('index'),
     views: objects('view'),
+    triggers: objects('trigger'),
   };
 }
 
