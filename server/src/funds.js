@@ -30,7 +30,7 @@ export function nextDueDate(fund, asOf) {
 
 /** "Car › Registration" for every fund and group, by id. */
 export function fundLabels(db) {
-  const rows = db.prepare('SELECT id, parent_id, name, emoji FROM funds').all();
+  const rows = dataFor(db).funds.read.names();
   const byId = new Map(rows.map((f) => [f.id, f]));
   const out = new Map();
   for (const f of rows) {
@@ -47,13 +47,14 @@ export function fundLabels(db) {
 export function checkFundId(db, id) {
   if (id === null || id === undefined || id === '') return null;
   const n = Number(id);
-  if (!db.prepare('SELECT 1 FROM funds WHERE id = ?').get(n)) throw badRequest('Unknown fund');
+  if (!dataFor(db).funds.read.exists(n)) throw badRequest('Unknown fund');
   return n;
 }
 
 function cleanFund(db, body, existing = {}) {
   const has = (k) => body && Object.prototype.hasOwnProperty.call(body, k);
   const pick = (k) => (has(k) ? body[k] : existing[k]);
+  const { read } = dataFor(db).funds;
   const money = (v, what) => {
     if (v === '' || v == null) return null;
     const n = Number(v);
@@ -71,11 +72,11 @@ function cleanFund(db, body, existing = {}) {
   let parentId = pick('parent_id') ?? null;
   if (parentId !== null && parentId !== '') {
     parentId = Number(parentId);
-    const parent = db.prepare('SELECT id, parent_id FROM funds WHERE id = ?').get(parentId);
+    const parent = read.withParent(parentId);
     if (!parent) throw badRequest('Unknown fund');
     if (parent.parent_id) throw badRequest('Groups can’t have groups of their own');
     if (existing.id && parentId === existing.id) throw badRequest('A fund can’t be its own group');
-    if (existing.id && db.prepare('SELECT 1 FROM funds WHERE parent_id = ?').get(existing.id)) {
+    if (existing.id && read.hasGroups(existing.id)) {
       throw badRequest('This fund has groups, so it can’t become a group itself');
     }
   } else parentId = null;
@@ -94,61 +95,28 @@ function cleanFund(db, body, existing = {}) {
 
 export function createFund(db, body) {
   const f = cleanFund(db, body);
-  const r = db
-    .prepare(
-      `INSERT INTO funds (name, emoji, parent_id, target_amount, due_date, repeat_months, monthly_amount, starting_balance)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      f.name,
-      f.emoji,
-      f.parent_id,
-      f.target_amount,
-      f.due_date,
-      f.repeat_months,
-      f.monthly_amount,
-      f.starting_balance,
-    );
-  return Number(r.lastInsertRowid);
+  return dataFor(db).funds.edit.insert(f);
 }
 
 export function updateFund(db, id, body) {
-  const existing = db.prepare('SELECT * FROM funds WHERE id = ?').get(Number(id));
+  const { read, edit } = dataFor(db).funds;
+  const existing = read.byId(Number(id));
   if (!existing) throw notFound();
   const f = cleanFund(db, body, existing);
-  db.prepare(
-    `UPDATE funds SET name = ?, emoji = ?, parent_id = ?, target_amount = ?, due_date = ?, repeat_months = ?,
-    monthly_amount = ?, starting_balance = ? WHERE id = ?`,
-  ).run(
-    f.name,
-    f.emoji,
-    f.parent_id,
-    f.target_amount,
-    f.due_date,
-    f.repeat_months,
-    f.monthly_amount,
-    f.starting_balance,
-    existing.id,
-  );
+  edit.update(f, existing.id);
   return existing.id;
 }
 
 /** Delete a fund and its groups. Transactions that drew from them go back to no fund (rules may pick them up again). */
 export function deleteFund(db, id) {
-  const fund = db.prepare('SELECT id FROM funds WHERE id = ?').get(Number(id));
+  const { read, edit } = dataFor(db).funds;
+  const fund = read.find(Number(id));
   if (!fund) throw notFound();
-  const ids = [
-    fund.id,
-    ...db
-      .prepare('SELECT id FROM funds WHERE parent_id = ?')
-      .all(fund.id)
-      .map((g) => g.id),
-  ];
+  const ids = [fund.id, ...read.groupIds(fund.id).map((g) => g.id)];
   transaction(db, () => {
-    const list = JSON.stringify(ids);
     dataFor(db).transactions.funds.releaseFrom(ids);
     // fund_id on transactions, splits and rules is cleared by the foreign key.
-    db.prepare('DELETE FROM funds WHERE id IN (SELECT value FROM json_each(?))').run(list);
+    edit.removeAll(ids);
     assignFunds(db);
   });
   return ids;
@@ -160,17 +128,20 @@ export function addContribution(db, fundId, { amount, note, date }, today) {
   const n = round2(Number(amount));
   if (!Number.isFinite(n) || n === 0) throw badRequest('Enter an amount');
   if (date && !isDate(date)) throw badRequest('Date must look like YYYY-MM-DD');
-  const r = db
-    .prepare('INSERT INTO fund_contributions (fund_id, date, amount, note) VALUES (?, ?, ?, ?)')
-    .run(Number(fundId), date || today, n, note ? String(note).trim().slice(0, 120) || null : null);
-  return Number(r.lastInsertRowid);
+  return dataFor(db).funds.contributions.insert(
+    Number(fundId),
+    date || today,
+    n,
+    note ? String(note).trim().slice(0, 120) || null : null,
+  );
 }
 
 export function deleteContribution(db, id) {
-  const c = db.prepare('SELECT * FROM fund_contributions WHERE id = ?').get(Number(id));
+  const { contributions } = dataFor(db).funds;
+  const c = contributions.byId(Number(id));
   if (!c) throw notFound();
   if (c.allocation_id) throw badRequest('This came from a month-end plan. Undo that month in Month end instead.');
-  db.prepare('DELETE FROM fund_contributions WHERE id = ?').run(c.id);
+  contributions.remove(c.id);
 }
 
 // ---- Assigning spending to funds ---------------------------------------------
@@ -239,17 +210,9 @@ export function carryFundsToPosted(db, added = []) {
 export function fundPlan(db, today) {
   const month = monthOf(today);
   const monthStart = `${month}-01`;
-  const rows = db.prepare('SELECT * FROM funds ORDER BY parent_id IS NOT NULL, sort_order, name').all();
-  const put = new Map(
-    db
-      .prepare(
-        `SELECT fund_id, SUM(amount) AS total,
-      SUM(CASE WHEN date >= ? THEN amount ELSE 0 END) AS this_month
-    FROM fund_contributions GROUP BY fund_id`,
-      )
-      .all(monthStart)
-      .map((r) => [r.fund_id, r]),
-  );
+  const { read, contributions } = dataFor(db).funds;
+  const rows = read.all();
+  const put = new Map(contributions.totals(monthStart).map((r) => [r.fund_id, r]));
   const spent = new Map(
     db
       .prepare(
@@ -355,31 +318,21 @@ export function flatFunds(plan) {
 
 /** What went in and out of a fund (and its groups), newest first. */
 export function fundActivity(db, id, limit = 100) {
-  const fund = db.prepare('SELECT id FROM funds WHERE id = ?').get(Number(id));
+  const { read, contributions: contributionStore } = dataFor(db).funds;
+  const fund = read.find(Number(id));
   if (!fund) throw notFound();
-  const ids = JSON.stringify([
-    fund.id,
-    ...db
-      .prepare('SELECT id FROM funds WHERE parent_id = ?')
-      .all(fund.id)
-      .map((g) => g.id),
-  ]);
+  const fundIds = [fund.id, ...read.groupIds(fund.id).map((g) => g.id)];
+  const ids = JSON.stringify(fundIds);
   const labels = fundLabels(db);
-  const contributions = db
-    .prepare(
-      `SELECT id, fund_id, date, amount, note, allocation_id FROM fund_contributions
-    WHERE fund_id IN (SELECT value FROM json_each(?)) ORDER BY date DESC, id DESC LIMIT ?`,
-    )
-    .all(ids, limit)
-    .map((c) => ({
-      kind: c.allocation_id ? 'month_end' : 'manual',
-      id: c.id,
-      fund_id: c.fund_id,
-      fund: labels.get(c.fund_id)?.label,
-      date: c.date,
-      amount: c.amount,
-      note: c.note,
-    }));
+  const contributions = contributionStore.forFunds(fundIds, limit).map((c) => ({
+    kind: c.allocation_id ? 'month_end' : 'manual',
+    id: c.id,
+    fund_id: c.fund_id,
+    fund: labels.get(c.fund_id)?.label,
+    date: c.date,
+    amount: c.amount,
+    note: c.note,
+  }));
   const spending = db
     .prepare(
       `SELECT l.transaction_id, l.split_id, l.fund_id, l.date, l.amount, l.split_note,

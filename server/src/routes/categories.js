@@ -38,7 +38,7 @@ export default function categoriesRoutes({ db, today }) {
     if (!read.exists(f.category_id)) return 'Unknown category';
     if (f.min_amount != null && f.max_amount != null && f.min_amount > f.max_amount)
       return 'The smallest amount is bigger than the largest';
-    if (f.fund_id != null && !db.prepare('SELECT 1 FROM funds WHERE id = ?').get(f.fund_id)) return 'Unknown fund';
+    if (f.fund_id != null && !dataFor(db).funds.read.exists(f.fund_id)) return 'Unknown fund';
     return null;
   };
 

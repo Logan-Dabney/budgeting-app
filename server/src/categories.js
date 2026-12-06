@@ -49,15 +49,12 @@ const PRIMARY_MAP = {
   RENT_AND_UTILITIES: 'Utilities',
 };
 
-// Runs inside openDatabase, after the tables are made (never while modules load).
+// Runs inside openDatabase, after the tables are made (never while modules
+// load). The emergency fund goal is made right after (goals.js).
 export function seedDefaults(db) {
   const { seed } = dataFor(db).categories;
   if (seed.count() === 0) {
     DEFAULT_CATEGORIES.forEach((c, i) => seed.insert(c.name, c.kind, i));
-  }
-  const goals = db.prepare('SELECT COUNT(*) AS n FROM goals WHERE is_emergency_fund = 1').get().n;
-  if (goals === 0) {
-    db.prepare("INSERT INTO goals (name, is_emergency_fund) VALUES ('Emergency fund', 1)").run();
   }
 }
 
