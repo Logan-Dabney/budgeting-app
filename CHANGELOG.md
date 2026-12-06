@@ -28,6 +28,7 @@ All notable changes to this project are listed here. The format follows
 - Versioned database updates (`MIGRATIONS` in db.js, tracked with `PRAGMA user_version`), for changes adding a column can't make (#55).
 
 ### Changed
+- Writes to transactions, split parts, receipt photos and tax tags go through `server/src/db/data/transactions.ts`, which gives each kind of caller (Plaid sync, category sorting, funds, splits, receipts, tax tags, demo data) only the columns it changes, with the lookups that go with them. The SQL is unchanged.
 - Settings are read and written through `server/src/db/data/settings.ts`, which gives each owner (budget settings, push keys, backup status, retirement plan, tax options) access to its own keys only. The budget settings list moved to `constants.js`.
 - The server's database code moved from `db.js` into `server/src/db/` (`connection.ts`, `schema.ts`, `migrations.ts`, `index.ts`), unchanged. A schema snapshot test checks that new and upgraded databases end up with the same table definitions, columns, keys, indexes, view and triggers as before.
 - TypeScript tooling, the first step of moving the code to TypeScript: `tsconfig.json` and `npm run typecheck` (part of `npm run lint`, so CI runs it) in server and web, typescript-eslint, a `shared/` folder for types both apps use, and tests, Prettier and ESLint that pick up `.ts` and `.tsx` files. No code is converted yet. The server now needs **Node.js 22.18 or later**, which runs `.ts` files without a build step.

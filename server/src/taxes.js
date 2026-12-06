@@ -125,14 +125,11 @@ export function effectiveTaxTag(t) {
 /** Tag a transaction yourself. tag: a TAX_TAGS id, 'none', or null to let the app decide again. */
 export function setTaxTag(db, transactionId, tag) {
   if (tag === null || tag === undefined || tag === '') {
-    db.prepare('DELETE FROM tax_tags WHERE transaction_id = ?').run(transactionId);
+    dataFor(db).transactions.taxTags.clear(transactionId);
     return;
   }
   if (tag !== 'none' && !isTaxTag(tag)) throw new HttpError(400, 'Unknown tax tag');
-  db.prepare(
-    `INSERT INTO tax_tags (transaction_id, tag) VALUES (?, ?)
-    ON CONFLICT(transaction_id) DO UPDATE SET tag = excluded.tag, updated_at = datetime('now')`,
-  ).run(transactionId, tag);
+  dataFor(db).transactions.taxTags.set(transactionId, tag);
 }
 
 // ---- Settings you enter: filing status, and numbers from your forms -----------

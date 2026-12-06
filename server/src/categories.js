@@ -1,6 +1,6 @@
 // Turning Plaid's categories into a short list of budget categories, with the
 // user's own rules and fixes taking priority.
-import { transaction } from './db/index.ts';
+import { transaction, dataFor } from './db/index.ts';
 import { assignFunds } from './funds.js';
 import { badRequest, notFound } from './errors.js';
 import { CATEGORY_KINDS } from './constants.js';
@@ -99,15 +99,8 @@ function categorizeAllNow(db) {
   );
   const fallback = byName.get('Uncategorized') ?? null;
   const rules = db.prepare('SELECT * FROM rules ORDER BY id DESC').all();
-  const txns = db
-    .prepare(
-      `
-    SELECT transaction_id, date, amount, name, merchant_name, plaid_category_primary, plaid_category_detailed,
-      category_id, category_source
-    FROM transactions WHERE category_source IS NULL OR category_source != 'user'`,
-    )
-    .all();
-  const update = db.prepare('UPDATE transactions SET category_id = ?, category_source = ? WHERE transaction_id = ?');
+  const { categorize } = dataFor(db).transactions;
+  const txns = categorize.notPicked();
   let changed = 0;
   for (const t of txns) {
     const rule = matchRule(rules, t);
@@ -120,7 +113,7 @@ function categorizeAllNow(db) {
       source = 'plaid';
     }
     if (categoryId !== t.category_id || source !== t.category_source) {
-      update.run(categoryId, source, t.transaction_id);
+      categorize.set(categoryId, source, t.transaction_id);
       changed++;
     }
   }
@@ -200,15 +193,9 @@ export function updateRule(db, id, f) {
 // "Also change ones I picked by hand": hand them back to the rules, but only
 // the ones this rule catches.
 export function releaseHandPicked(db, rule) {
-  const picked = db
-    .prepare(
-      `SELECT transaction_id, date, amount, name, merchant_name FROM transactions
-    WHERE category_source = 'user'`,
-    )
-    .all()
-    .filter((t) => ruleMatches(rule, t));
-  const reset = db.prepare('UPDATE transactions SET category_source = NULL WHERE transaction_id = ?');
-  for (const t of picked) reset.run(t.transaction_id);
+  const { categorize } = dataFor(db).transactions;
+  const picked = categorize.pickedByHand().filter((t) => ruleMatches(rule, t));
+  for (const t of picked) categorize.release(t.transaction_id);
   return picked.length;
 }
 
@@ -336,11 +323,8 @@ export function deleteCategory(db, id) {
   if (cat.name === 'Uncategorized') throw badRequest('Uncategorized cannot be deleted');
   transaction(db, () => {
     db.prepare('DELETE FROM categories WHERE id = ?').run(cat.id);
-    db.prepare('UPDATE transactions SET category_source = NULL WHERE category_id IS NULL').run();
-    db.prepare(
-      `UPDATE transaction_splits SET category_id = (SELECT id FROM categories WHERE name = 'Uncategorized')
-      WHERE category_id IS NULL`,
-    ).run();
+    dataFor(db).transactions.categorize.releaseUncategorized();
+    dataFor(db).transactions.categorize.splitsToUncategorized();
     categorizeAll(db);
   });
   return cat.id;

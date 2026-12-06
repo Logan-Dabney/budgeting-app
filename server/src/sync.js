@@ -1,4 +1,4 @@
-import { transaction } from './db/index.ts';
+import { transaction, dataFor } from './db/index.ts';
 import { localToday, addDays } from './dates.js';
 import { carryReceiptsToPosted } from './receipts.js';
 import { categorizeAll } from './categories.js';
@@ -49,38 +49,25 @@ function upsertAccounts(db, itemId, accounts) {
   }
 }
 
+// Plaid's columns only: a category or fund the user picked is never overwritten by a sync.
 function upsertTransactions(db, txns) {
-  // Keep our own category and its source when Plaid updates a transaction,
-  // so a category the user picked is never overwritten by a sync.
-  const stmt = db.prepare(`
-    INSERT INTO transactions (transaction_id, account_id, date, authorized_date, name, merchant_name,
-      amount, iso_currency_code, pending, plaid_category_primary, plaid_category_detailed,
-      plaid_category_confidence, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-    ON CONFLICT(transaction_id) DO UPDATE SET
-      account_id = excluded.account_id, date = excluded.date, authorized_date = excluded.authorized_date,
-      name = excluded.name, merchant_name = excluded.merchant_name, amount = excluded.amount,
-      iso_currency_code = excluded.iso_currency_code, pending = excluded.pending,
-      plaid_category_primary = excluded.plaid_category_primary,
-      plaid_category_detailed = excluded.plaid_category_detailed,
-      plaid_category_confidence = excluded.plaid_category_confidence,
-      updated_at = excluded.updated_at`);
+  const { sync } = dataFor(db).transactions;
   for (const t of txns) {
     const pfc = t.personal_finance_category || {};
-    stmt.run(
-      t.transaction_id,
-      t.account_id,
-      t.date,
-      t.authorized_date ?? null,
-      t.name,
-      t.merchant_name ?? null,
-      t.amount,
-      t.iso_currency_code ?? null,
-      t.pending ? 1 : 0,
-      pfc.primary ?? null,
-      pfc.detailed ?? null,
-      pfc.confidence_level ?? null,
-    );
+    sync.upsert({
+      transaction_id: t.transaction_id,
+      account_id: t.account_id,
+      date: t.date,
+      authorized_date: t.authorized_date ?? null,
+      name: t.name,
+      merchant_name: t.merchant_name ?? null,
+      amount: t.amount,
+      iso_currency_code: t.iso_currency_code ?? null,
+      pending: t.pending ? 1 : 0,
+      plaid_category_primary: pfc.primary ?? null,
+      plaid_category_detailed: pfc.detailed ?? null,
+      plaid_category_confidence: pfc.confidence_level ?? null,
+    });
   }
 }
 
@@ -126,8 +113,7 @@ async function syncBankItem(db, plaid, item, accessToken) {
     carryReceiptsToPosted(db, changes.added);
     carryOverSplits(db, changes.added);
     carryFundsToPosted(db, changes.added);
-    const del = db.prepare('DELETE FROM transactions WHERE transaction_id = ?');
-    for (const r of changes.removed) del.run(r.transaction_id);
+    for (const r of changes.removed) dataFor(db).transactions.sync.remove(r.transaction_id);
     db.prepare(
       "UPDATE items SET cursor = ?, last_synced_at = datetime('now'), last_error = NULL WHERE item_id = ?",
     ).run(changes.nextCursor, item.item_id);

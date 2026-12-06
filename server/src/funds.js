@@ -9,7 +9,7 @@
 // own target, due date and balance; the fund shows them added up. Groups are
 // one level deep.
 import { addMonths, isDate, monthOf, monthsBetween } from './dates.js';
-import { transaction } from './db/index.ts';
+import { transaction, dataFor } from './db/index.ts';
 import { matchRule } from './categories.js';
 import { badRequest, notFound } from './errors.js';
 import { round2 } from './money.js';
@@ -146,9 +146,7 @@ export function deleteFund(db, id) {
   ];
   transaction(db, () => {
     const list = JSON.stringify(ids);
-    db.prepare('UPDATE transactions SET fund_source = NULL WHERE fund_id IN (SELECT value FROM json_each(?))').run(
-      list,
-    );
+    dataFor(db).transactions.funds.releaseFrom(ids);
     // fund_id on transactions, splits and rules is cleared by the foreign key.
     db.prepare('DELETE FROM funds WHERE id IN (SELECT value FROM json_each(?))').run(list);
     assignFunds(db);
@@ -184,20 +182,15 @@ export function deleteContribution(db, id) {
  */
 export function assignFunds(db) {
   const rules = db.prepare('SELECT * FROM rules WHERE fund_id IS NOT NULL ORDER BY id DESC').all();
-  const txns = db
-    .prepare(
-      `SELECT transaction_id, date, amount, name, merchant_name, fund_id, fund_source
-    FROM transactions WHERE fund_source IS NULL OR fund_source = 'rule'`,
-    )
-    .all();
-  const update = db.prepare('UPDATE transactions SET fund_id = ?, fund_source = ? WHERE transaction_id = ?');
+  const { funds } = dataFor(db).transactions;
+  const txns = funds.notPicked();
   let changed = 0;
   for (const t of txns) {
     const rule = rules.length ? matchRule(rules, t) : null;
     const fundId = rule?.fund_id ?? null;
     const source = rule ? 'rule' : null;
     if (fundId !== t.fund_id || source !== t.fund_source) {
-      update.run(fundId, source, t.transaction_id);
+      funds.set(fundId, source, t.transaction_id);
       changed++;
     }
   }
@@ -209,34 +202,25 @@ export function assignFunds(db) {
  * leave it alone); 'auto' = let the rules decide again.
  */
 export function setTransactionFund(db, transactionId, fundId) {
-  const txn = db.prepare('SELECT transaction_id FROM transactions WHERE transaction_id = ?').get(transactionId);
+  const { read, funds } = dataFor(db).transactions;
+  const txn = read.find(transactionId);
   if (!txn) throw notFound();
   if (fundId === 'auto') {
-    db.prepare('UPDATE transactions SET fund_id = NULL, fund_source = NULL WHERE transaction_id = ?').run(
-      transactionId,
-    );
+    funds.backToRules(transactionId);
     assignFunds(db);
   } else {
-    db.prepare("UPDATE transactions SET fund_id = ?, fund_source = 'user' WHERE transaction_id = ?").run(
-      checkFundId(db, fundId),
-      transactionId,
-    );
+    funds.pick(checkFundId(db, fundId), transactionId);
   }
-  return db.prepare('SELECT fund_id, fund_source FROM transactions WHERE transaction_id = ?').get(transactionId);
+  return funds.fundOf(transactionId);
 }
 
 /** A pending charge posts under a new id: keep the fund you picked for it. */
 export function carryFundsToPosted(db, added = []) {
-  const get = db.prepare(
-    "SELECT fund_id, fund_source FROM transactions WHERE transaction_id = ? AND fund_source = 'user'",
-  );
-  const set = db.prepare(
-    "UPDATE transactions SET fund_id = ?, fund_source = ? WHERE transaction_id = ? AND fund_source IS NOT 'user'",
-  );
+  const { funds } = dataFor(db).transactions;
   for (const t of added) {
     if (!t.pending_transaction_id || t.pending_transaction_id === t.transaction_id) continue;
-    const old = get.get(t.pending_transaction_id);
-    if (old) set.run(old.fund_id, old.fund_source, t.transaction_id);
+    const old = funds.pickedByHand(t.pending_transaction_id);
+    if (old) funds.carry(old.fund_id, old.fund_source, t.transaction_id);
   }
 }
 
