@@ -11,7 +11,8 @@ export const MAX_TRANSACTIONS = 2000;
 
 export function listTransactions(db, query = {}) {
   const { from, to, account_id: accountId } = query;
-  const limit = Math.min(Number(query.limit) || 200, MAX_TRANSACTIONS);
+  // At least 1: SQLite reads LIMIT -1 as no limit at all.
+  const limit = Math.max(1, Math.min(Number(query.limit) || 200, MAX_TRANSACTIONS));
   // A split transaction is in a category if one of its parts is.
   const categoryId = query.category_id ? Number(query.category_id) : null;
   const rows = dataFor(db).reports.activity.list({ from, to, accountId, categoryId, q: query.q }, limit);

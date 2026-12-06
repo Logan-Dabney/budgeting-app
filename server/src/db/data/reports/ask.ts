@@ -110,9 +110,13 @@ export function askReads(db: DatabaseSync) {
       return { n: agg.n as number, total: agg.total as number, rows: rows<AskSearchRow>(found) };
     },
     breakdown(groupBy, from, to, category) {
-      const key = { category: 'c.name', merchant: 'COALESCE(t.merchant_name, t.name)', month: 'substr(t.date, 1, 7)' }[
-        groupBy
-      ];
+      const columns = {
+        category: 'c.name',
+        merchant: 'COALESCE(t.merchant_name, t.name)',
+        month: 'substr(t.date, 1, 7)',
+      };
+      // Own keys only, so a name like "constructor" is refused instead of reaching the SQL.
+      const key = Object.hasOwn(columns, groupBy) ? columns[groupBy] : undefined;
       if (!key) return undefined;
       const params = [from, to];
       let extra = '';
