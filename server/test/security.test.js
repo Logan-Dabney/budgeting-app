@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../src/db/index.ts';
 import { createApp } from '../src/app.js';
-import { createPasscodeGuard, isPushEndpoint } from '../src/security.js';
+import { createPasscodeGuard } from '../src/security.js';
+import { isPushEndpoint } from '../src/push.js';
 
 const config = { appPasscode: 'correct-horse-battery', encryptionKey: randomBytes(32), plaidEnv: 'sandbox' };
 

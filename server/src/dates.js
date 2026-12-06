@@ -71,6 +71,9 @@ export function shiftMonth(month, delta) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
+// The month's number, 1 to 12.
+export const monthNumber = (month) => Number(month.slice(5, 7));
+
 export function currentMonth(now = new Date()) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }

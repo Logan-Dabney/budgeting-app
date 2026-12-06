@@ -44,7 +44,7 @@ export interface GoalsMonthEndStore {
   debit(amount: number, id: number | string): void;
 }
 
-/** The emergency fund made on first start (goals.js seedEmergencyFund). */
+/** The emergency fund made on first start (openDatabase in db/index.ts). */
 export interface GoalSeedStore {
   emergencyFundCount(): number;
   insertEmergencyFund(): void;

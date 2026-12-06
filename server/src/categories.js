@@ -1,25 +1,8 @@
 // Turning Plaid's categories into a short list of budget categories, with the
 // user's own rules and fixes taking priority.
 import { transaction, dataFor } from './db/index.ts';
-import { assignFunds } from './funds.js';
 import { badRequest, notFound } from './errors.js';
 import { CATEGORY_KINDS } from './constants.js';
-
-export const DEFAULT_CATEGORIES = [
-  { name: 'Income', kind: 'income' },
-  { name: 'Housing', kind: 'expense' },
-  { name: 'Utilities', kind: 'expense' },
-  { name: 'Groceries', kind: 'expense' },
-  { name: 'Dining Out', kind: 'expense' },
-  { name: 'Transportation', kind: 'expense' },
-  { name: 'Shopping', kind: 'expense' },
-  { name: 'Health', kind: 'expense' },
-  { name: 'Entertainment', kind: 'expense' },
-  { name: 'Travel', kind: 'expense' },
-  { name: 'Bills & Services', kind: 'expense' },
-  { name: 'Uncategorized', kind: 'expense' },
-  { name: 'Transfers', kind: 'transfer' },
-];
 
 // Plaid "detailed" categories checked first, then "primary" ones.
 const DETAILED_MAP = {
@@ -48,15 +31,6 @@ const PRIMARY_MAP = {
   TRAVEL: 'Travel',
   RENT_AND_UTILITIES: 'Utilities',
 };
-
-// Runs inside openDatabase, after the tables are made (never while modules
-// load). The emergency fund goal is made right after (goals.js).
-export function seedDefaults(db) {
-  const { seed } = dataFor(db).categories;
-  if (seed.count() === 0) {
-    DEFAULT_CATEGORIES.forEach((c, i) => seed.insert(c.name, c.kind, i));
-  }
-}
 
 export function plaidCategoryName(primary, detailed) {
   return DETAILED_MAP[detailed] || PRIMARY_MAP[primary] || 'Uncategorized';
@@ -112,6 +86,28 @@ function categorizeAllNow(db) {
   }
   // Rules can also say which sinking fund pays for what they catch.
   assignFunds(db);
+  return changed;
+}
+
+/**
+ * Let auto-rules choose the sinking fund for every transaction you haven't set by
+ * hand: the newest matching rule that names a fund wins. Split transactions
+ * use each part's own fund instead.
+ */
+export function assignFunds(db) {
+  const rules = dataFor(db).categories.rules.withFundNewestFirst();
+  const { funds } = dataFor(db).transactions;
+  const txns = funds.notPicked();
+  let changed = 0;
+  for (const t of txns) {
+    const rule = rules.length ? matchRule(rules, t) : null;
+    const fundId = rule?.fund_id ?? null;
+    const source = rule ? 'rule' : null;
+    if (fundId !== t.fund_id || source !== t.fund_source) {
+      funds.set(fundId, source, t.transaction_id);
+      changed++;
+    }
+  }
   return changed;
 }
 

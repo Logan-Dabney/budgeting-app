@@ -7,7 +7,8 @@ import { createApp } from '../src/app.js';
 import { categorizeAll } from '../src/categories.js';
 import { simulate, debtPlan } from '../src/debt.js';
 import { spendingTrends } from '../src/trends.js';
-import { suggestAllocations, saveSettings } from '../src/budget.js';
+import { suggestAllocations } from '../src/budget.js';
+import { saveSettings } from '../src/settings.ts';
 import { createAsk } from '../src/ask.js';
 import { currentNetWorth } from '../src/networth.js';
 

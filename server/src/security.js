@@ -1,8 +1,6 @@
 // Small security pieces kept apart from the routes: passcode checks with a
-// lockout, response headers, and which push services the server will call.
+// lockout, and response headers.
 import { timingSafeEqual, createHash } from 'node:crypto';
-
-export const MIN_PASSCODE_LENGTH = 12;
 
 function sameSecret(a, b) {
   const ha = createHash('sha256').update(a).digest();
@@ -83,25 +81,4 @@ export function securityHeaders(req, res, next) {
   });
   if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
   next();
-}
-
-// The server posts notifications to whatever endpoint a subscription names,
-// so only accept the real browser push services (Apple for iPhone).
-const PUSH_HOSTS = [
-  /^web\.push\.apple\.com$/,
-  /^([a-z0-9-]+\.)*push\.apple\.com$/,
-  /^fcm\.googleapis\.com$/,
-  /^updates\.push\.services\.mozilla\.com$/,
-  /^([a-z0-9-]+\.)*notify\.windows\.com$/,
-];
-
-export function isPushEndpoint(endpoint) {
-  let url;
-  try {
-    url = new URL(String(endpoint));
-  } catch {
-    return false;
-  }
-  if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
-  return PUSH_HOSTS.some((re) => re.test(url.hostname));
 }

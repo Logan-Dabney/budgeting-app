@@ -1,5 +1,5 @@
 import express from 'express';
-import { getSettings, saveSettings } from '../budget.js';
+import { getSettings, saveSettings } from '../settings.ts';
 import { backupStatus, backupAndRecord } from '../backup.js';
 
 // Backups and settings.

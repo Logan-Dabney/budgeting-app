@@ -101,7 +101,7 @@ export interface MonthBudgetsStore {
   lower(amount: number, month: string, categoryId: number): void;
 }
 
-/** The default categories made on first start (categories.js seedDefaults). */
+/** The default categories made on first start (openDatabase in db/index.ts). */
 export interface CategorySeedStore {
   count(): number;
   insert(name: string, kind: CategoryKind, sortOrder: number): void;
@@ -115,6 +115,23 @@ export interface DemoCategoriesStore {
   entertainment(): { id: number } | undefined;
   groceries(): { id: number } | undefined;
 }
+
+/** The categories a new database starts with (openDatabase adds them). */
+export const DEFAULT_CATEGORIES: { name: string; kind: CategoryKind }[] = [
+  { name: 'Income', kind: 'income' },
+  { name: 'Housing', kind: 'expense' },
+  { name: 'Utilities', kind: 'expense' },
+  { name: 'Groceries', kind: 'expense' },
+  { name: 'Dining Out', kind: 'expense' },
+  { name: 'Transportation', kind: 'expense' },
+  { name: 'Shopping', kind: 'expense' },
+  { name: 'Health', kind: 'expense' },
+  { name: 'Entertainment', kind: 'expense' },
+  { name: 'Travel', kind: 'expense' },
+  { name: 'Bills & Services', kind: 'expense' },
+  { name: 'Uncategorized', kind: 'expense' },
+  { name: 'Transfers', kind: 'transfer' },
+];
 
 export function categoriesData(db: DatabaseSync) {
   const exists = db.prepare('SELECT 1 FROM categories WHERE id = ?');

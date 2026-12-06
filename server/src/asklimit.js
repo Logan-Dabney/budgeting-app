@@ -1,19 +1,9 @@
 // A cap on how many Ask questions can be sent, since each one can make up to
 // nine paid model calls. Counted in memory, so a restart starts afresh.
+import { DEFAULT_ASK_LIMITS } from './constants.js';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-
-export const DEFAULT_ASK_LIMITS = { perHour: 20, perDay: 100 };
-
-// A whole number of questions, 0 = no limit.
-export function askLimit(value, fallback, name) {
-  if (value == null || String(value).trim() === '') return fallback;
-  const n = Number(value);
-  if (!Number.isInteger(n) || n < 0)
-    throw new Error(`${name} must be a whole number of questions (0 = no limit), got "${value}"`);
-  return n;
-}
 
 export function createAskLimiter(
   { perHour = DEFAULT_ASK_LIMITS.perHour, perDay = DEFAULT_ASK_LIMITS.perDay } = {},

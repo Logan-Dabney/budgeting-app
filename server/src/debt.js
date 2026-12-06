@@ -3,7 +3,7 @@
 //  - Avalanche: highest interest rate first. Pays the least interest.
 //  - Snowball: smallest balance first. Clears whole debts soonest.
 // When a debt is paid off, its minimum rolls into the extra for the next one.
-import { getSettings } from './budget.js';
+import { getSettings } from './settings.ts';
 import { principalAndInterest, monthsUntil } from './mortgage.js';
 import { shiftMonth } from './dates.js';
 import { round2 } from './money.js';

@@ -1,8 +1,9 @@
 // Web push setup. iPhones get push for web apps added to the home screen
 // (iOS 16.4 or newer). Keys come from the environment, or are made once and
-// kept in the database.
-import * as webpush from 'web-push';
+// kept in the database. Sending goes through webpush.ts, the only code that
+// calls the web-push library.
 import { dataFor } from './db/index.ts';
+import { createPushSender, generateVapidKeys } from './webpush.ts';
 
 export function setupWebPush(db, config) {
   let publicKey = config.vapidPublicKey;
@@ -11,11 +12,32 @@ export function setupWebPush(db, config) {
     const saved = dataFor(db).settings.vapid.get();
     let keys = saved ? JSON.parse(saved) : null;
     if (!keys) {
-      keys = webpush.generateVAPIDKeys();
+      keys = generateVapidKeys();
       dataFor(db).settings.vapid.insert(JSON.stringify(keys));
     }
     ({ publicKey, privateKey } = keys);
   }
-  webpush.setVapidDetails(config.vapidSubject, publicKey, privateKey);
-  return { webpush, publicKey };
+  const sender = createPushSender({ subject: config.vapidSubject, publicKey, privateKey });
+  return { sender, publicKey };
+}
+
+// The server posts notifications to whatever endpoint a subscription names,
+// so only accept the real browser push services (Apple for iPhone).
+const PUSH_HOSTS = [
+  /^web\.push\.apple\.com$/,
+  /^([a-z0-9-]+\.)*push\.apple\.com$/,
+  /^fcm\.googleapis\.com$/,
+  /^updates\.push\.services\.mozilla\.com$/,
+  /^([a-z0-9-]+\.)*notify\.windows\.com$/,
+];
+
+export function isPushEndpoint(endpoint) {
+  let url;
+  try {
+    url = new URL(String(endpoint));
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
+  return PUSH_HOSTS.some((re) => re.test(url.hostname));
 }

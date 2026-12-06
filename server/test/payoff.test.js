@@ -6,8 +6,8 @@ import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../src/db/index.ts';
 import { createApp } from '../src/app.js';
 import { categorizeAll } from '../src/categories.js';
-import { suggestAllocations } from '../src/budget.js';
-import { amortize, cleanPlan, plannedMortgageExtras } from '../src/payoff.js';
+import { suggestAllocations, plannedMortgageExtras } from '../src/budget.js';
+import { amortize, cleanPlan } from '../src/payoff.js';
 
 const TODAY = '2026-12-04';
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };

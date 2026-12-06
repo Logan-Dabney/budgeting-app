@@ -5,14 +5,6 @@ import { badRequest, notFound } from './errors.js';
 
 const getGoal = (db, id) => dataFor(db).goals.read.byId(Number(id));
 
-// Runs inside openDatabase after the default categories (never while modules load).
-export function seedEmergencyFund(db) {
-  const { seed } = dataFor(db).goals;
-  if (seed.emergencyFundCount() === 0) {
-    seed.insertEmergencyFund();
-  }
-}
-
 // Each goal with how much it needs per month to hit its date, from `month` (YYYY-MM).
 export function listGoals(db, month) {
   const goals = dataFor(db).goals.read.all();

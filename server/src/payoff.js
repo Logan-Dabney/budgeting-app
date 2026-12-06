@@ -4,18 +4,18 @@
 // a year, or one-time lump sums). Extra payments go straight to principal.
 //
 // The plan you save also feeds month end: its extra monthly payment (and the
-// annual or one-time ones when they come due) shows up as a suggestion.
+// annual or one-time ones when they come due) shows up as a suggestion
+// (plannedMortgageExtras in budget.js).
 import { mortgageSummary } from './mortgage.js';
-import { getSettings, monthSummary } from './budget.js';
+import { monthSummary } from './budget.js';
+import { getSettings } from './settings.ts';
 import { badRequest } from './errors.js';
-import { shiftMonth, monthsBetween } from './dates.js';
+import { shiftMonth, monthsBetween, monthNumber } from './dates.js';
 import { round2 } from './money.js';
 import { dataFor } from './db/index.ts';
 
 const MAX_MONTHS = 720;
 const MAX_ONE_TIME = 12;
-
-const monthNumber = (month) => Number(month.slice(5, 7));
 
 /**
  * Pay a loan down month by month. The first payment is the month after
@@ -261,34 +261,4 @@ export function mortgagePayoff(db, today, { accountId, overrides } = {}) {
       planFor(db, m, startMonth, m.account_id === accountId ? overrides : null, settings, leftover),
     ),
   };
-}
-
-// ---- Month end ---------------------------------------------------------------
-
-/**
- * Extra mortgage payments your saved plan calls for in the month after
- * `month` (month end for November is decided in early December, and the
- * payment goes out in December).
- */
-export function plannedMortgageExtras(db, month) {
-  const next = shiftMonth(month, 1);
-  const rows = dataFor(db).accounts.mortgage.activePlans();
-  return rows
-    .map((r) => {
-      const parts = [];
-      if (r.extra_monthly > 0) parts.push({ amount: r.extra_monthly, what: 'extra each month' });
-      if (r.extra_annual > 0 && r.annual_month === monthNumber(next))
-        parts.push({ amount: r.extra_annual, what: 'yearly extra' });
-      for (const o of JSON.parse(r.one_time || '[]')) {
-        if (o.month === next) parts.push({ amount: o.amount, what: 'one-time payment' });
-      }
-      const amount = round2(
-        Math.min(
-          r.balance_current,
-          parts.reduce((s, p) => s + p.amount, 0),
-        ),
-      );
-      return { account_id: r.account_id, name: r.name, amount, parts };
-    })
-    .filter((x) => x.amount > 0);
 }

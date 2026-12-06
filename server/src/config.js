@@ -1,10 +1,13 @@
 import 'dotenv/config';
-import { MIN_PASSCODE_LENGTH } from './security.js';
-import { monthlyLimit } from './homevalue.js';
-import { backupConfig } from './backup.js';
-import { askLimit, DEFAULT_ASK_LIMITS } from './asklimit.js';
 import { createHash } from 'node:crypto';
-import { DEFAULT_AUTO_SYNC_HOURS, MIN_AUTO_SYNC_HOURS, MAX_AUTO_SYNC_HOURS } from './constants.js';
+import { askLimit, monthlyLimit, backupConfig } from './limits.ts';
+import {
+  DEFAULT_AUTO_SYNC_HOURS,
+  MIN_AUTO_SYNC_HOURS,
+  MAX_AUTO_SYNC_HOURS,
+  MIN_PASSCODE_LENGTH,
+  DEFAULT_ASK_LIMITS,
+} from './constants.js';
 
 // DEMO_MODE=true starts the app with made-up data and no Plaid keys, so people
 // can try it in one command. These stand in for the settings it doesn't need.
