@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase } from '../../src/db/index.ts';
+import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { detectRecurring, loadRecurring } from '../../src/domains/planning/recurring.ts';
 import { cashForecast } from '../../src/domains/planning/forecast.ts';
@@ -48,7 +48,7 @@ function seed({ db, add }) {
     if (inPast(3)) add(on(3), 'King Soopers', 90 + ((m * 13) % 40), 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
     if (inPast(17)) add(on(17), 'King Soopers', 120 + ((m * 29) % 50), 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
   }
-  categorizeAll(db);
+  categorizeAll(dataFor(db));
 }
 
 test('date helpers', () => {
@@ -64,7 +64,7 @@ test('date helpers', () => {
 test('finds subscriptions, bills and paychecks but not grocery runs', () => {
   const ctx = setup();
   seed(ctx);
-  const { bills, income } = loadRecurring(ctx.db, TODAY);
+  const { bills, income } = loadRecurring(dataFor(ctx.db), TODAY);
   const names = bills.map((b) => b.name);
   assert.ok(names.includes('Netflix'));
   assert.ok(names.includes('Maple Court'));
@@ -102,7 +102,7 @@ test('a subscription that stopped is no longer listed', () => {
 test('cash forecast runs to the next paycheck', () => {
   const ctx = setup();
   seed(ctx);
-  const f = cashForecast(ctx.db, TODAY);
+  const f = cashForecast(dataFor(ctx.db), TODAY);
   assert.equal(f.start_balance, 2000);
   assert.deepEqual(f.accounts, ['Checking']);
   assert.equal(f.payday.date, '2026-12-15');
@@ -123,9 +123,9 @@ test('alerts: near budget, large charge, no repeats, rent ignored', () => {
   ctx.db.prepare("UPDATE categories SET monthly_budget = 1500 WHERE name = 'Housing'").run();
   ctx.add('2026-12-08', 'Best Buy', 450, 'GENERAL_MERCHANDISE');
   ctx.add('2026-12-08', 'King Soopers', 40, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
-  categorizeAll(ctx.db);
+  categorizeAll(dataFor(ctx.db));
 
-  const first = checkAlerts(ctx.db, TODAY);
+  const first = checkAlerts(dataFor(ctx.db), TODAY);
   const kinds = first.map((a) => `${a.kind}:${a.title}`);
   assert.ok(
     kinds.some((k) => k.startsWith('budget:Groceries is at')),
@@ -138,11 +138,11 @@ test('alerts: near budget, large charge, no repeats, rent ignored', () => {
   assert.ok(!kinds.some((k) => k.includes('Housing')), 'rent alone should not alert');
   assert.ok(!kinds.some((k) => k.includes('$1,500')), 'rent is not a surprise large charge');
 
-  assert.equal(checkAlerts(ctx.db, TODAY).length, 0, 'same alerts are not raised twice');
+  assert.equal(checkAlerts(dataFor(ctx.db), TODAY).length, 0, 'same alerts are not raised twice');
 
   ctx.add('2026-12-09', 'Trader Joes', 60, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
-  categorizeAll(ctx.db);
-  const second = checkAlerts(ctx.db, TODAY);
+  categorizeAll(dataFor(ctx.db));
+  const second = checkAlerts(dataFor(ctx.db), TODAY);
   assert.deepEqual(
     second.map((a) => a.title),
     ['Groceries is over budget'],
@@ -155,8 +155,8 @@ test('weekly digest compares with a typical week and flags unusual charges', () 
   ctx.db.prepare("UPDATE categories SET monthly_budget = 300 WHERE name = 'Groceries'").run();
   ctx.add('2026-12-08', 'King Soopers', 400, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
   ctx.add('2026-12-09', 'Apple Store', 250, 'GENERAL_MERCHANDISE');
-  categorizeAll(ctx.db);
-  const d = weeklyDigest(ctx.db, '2026-12-13');
+  categorizeAll(dataFor(ctx.db));
+  const d = weeklyDigest(dataFor(ctx.db), '2026-12-13');
   assert.deepEqual(d.week, { from: '2026-12-07', to: '2026-12-13' });
   assert.equal(d.spent, 650);
   assert.deepEqual(d.unusual.map((u) => u.name).sort(), ['Apple Store', 'King Soopers']);
@@ -177,12 +177,12 @@ test('Sunday digest is sent once, only on Sunday evening', async () => {
   };
   const config = { timezone: 'America/Denver' };
   // Saturday evening, then Sunday morning: nothing.
-  await scheduledTick({ db: ctx.db, config, notifier, now: () => new Date('2026-12-13T02:00:00Z') });
-  await scheduledTick({ db: ctx.db, config, notifier, now: () => new Date('2026-12-13T16:00:00Z') });
+  await scheduledTick({ data: dataFor(ctx.db), config, notifier, now: () => new Date('2026-12-13T02:00:00Z') });
+  await scheduledTick({ data: dataFor(ctx.db), config, notifier, now: () => new Date('2026-12-13T16:00:00Z') });
   assert.equal(sent.length, 0);
   // Sunday 6:30 PM Denver.
-  await scheduledTick({ db: ctx.db, config, notifier, now: () => new Date('2026-12-14T01:30:00Z') });
-  await scheduledTick({ db: ctx.db, config, notifier, now: () => new Date('2026-12-14T02:30:00Z') });
+  await scheduledTick({ data: dataFor(ctx.db), config, notifier, now: () => new Date('2026-12-14T01:30:00Z') });
+  await scheduledTick({ data: dataFor(ctx.db), config, notifier, now: () => new Date('2026-12-14T02:30:00Z') });
   assert.equal(sent.length, 1);
   assert.equal(sent[0].kind, 'digest');
   assert.equal(sent[0].data.week.from, '2026-12-07');
@@ -192,10 +192,10 @@ test('Sunday digest is sent once, only on Sunday evening', async () => {
 
 test('net worth adds accounts and subtracts debts', () => {
   const ctx = setup();
-  recordNetWorth(ctx.db, '2026-12-01');
+  recordNetWorth(dataFor(ctx.db), '2026-12-01');
   ctx.db.prepare("UPDATE accounts SET balance_current = 4500 WHERE account_id = 'inv'").run();
-  recordNetWorth(ctx.db, '2026-12-09');
-  const h = netWorthHistory(ctx.db, '2026-11-01');
+  recordNetWorth(dataFor(ctx.db), '2026-12-09');
+  const h = netWorthHistory(dataFor(ctx.db), '2026-11-01');
   assert.equal(h.points.length, 2);
   assert.equal(h.points[0].net_worth, 2000 + 5000 + 4000 - 300);
   assert.equal(h.current.net_worth, 2000 + 5000 + 4500 - 300);
@@ -209,7 +209,7 @@ test('push: sends to every phone and forgets ones that unsubscribed', async () =
   ins.run('https://push/b', JSON.stringify({ endpoint: 'https://push/b', keys: {} }));
   const push = fakePush({ 'https://push/b': 410 });
   const keys = { subject: 'mailto:me@example.com', publicKey: 'pub', privateKey: 'priv' };
-  const result = await createNotifier(ctx.db, push, keys).send([
+  const result = await createNotifier(dataFor(ctx.db), push, keys).send([
     { kind: 'large', title: 'Large charge', body: 'x', url: '#/activity' },
   ]);
   assert.equal(result.sent, 1);

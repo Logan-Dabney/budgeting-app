@@ -2,7 +2,7 @@
 // brought up to date on every start, in this order (migration 1 needs the
 // columns added before it, and drops the view that is made after it).
 import type { DatabaseSync } from 'node:sqlite';
-import { openConnection, transaction } from './connection.ts';
+import { openConnection, transaction, snapshot } from './connection.ts';
 import { SCHEMA, createViews } from './schema.ts';
 import { addMissingColumns, runMigrations } from './migrations.ts';
 import { settingsData } from './data/settings.ts';
@@ -92,6 +92,8 @@ export function createData(db: DatabaseSync) {
     },
     /** Runs fn's writes all together or not at all (see connection.ts). */
     transaction: <T>(fn: () => T): T => transaction(db, fn),
+    /** Copies the whole database to a new file at `path`, for backups (see connection.ts). */
+    snapshot: (path: string): void => snapshot(db, path),
   };
 }
 export type Data = ReturnType<typeof createData>;

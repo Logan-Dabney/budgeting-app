@@ -3,7 +3,7 @@
 import { addDays } from '../../utils/dates.ts';
 import { netWorthHistory } from '../insights/networth.ts';
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 const pct = (part, whole) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
 
@@ -21,8 +21,8 @@ export const ASSET_CLASSES = [
 const CLASS_BY_TYPE = new Map(ASSET_CLASSES.flatMap((c) => c.types.map((t) => [t, c.id])));
 const classOf = (securityType) => CLASS_BY_TYPE.get(securityType) ?? 'other';
 
-export function investmentSummary(db, today) {
-  const reads = dataFor(db).reports.investments;
+export function investmentSummary(data: Data, today) {
+  const reads = data.reports.investments;
   const accounts = reads.accounts();
   const holdings = reads.holdings();
 
@@ -128,8 +128,8 @@ export function investmentSummary(db, today) {
 }
 
 // The investments line from the daily net worth snapshots.
-export function investmentHistory(db, fromDate) {
-  const { points, current } = netWorthHistory(db, fromDate);
+export function investmentHistory(data: Data, fromDate) {
+  const { points, current } = netWorthHistory(data, fromDate);
   const series = points.map((p) => ({ date: p.date, value: p.investments }));
   const first = series[0];
   return {

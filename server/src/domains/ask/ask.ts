@@ -12,7 +12,7 @@ import { spendingTrends } from '../insights/trends.ts';
 import { debtPlan } from '../planning/debt.ts';
 import { monthBounds } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 const MAX_TOOL_ROUNDS = 8;
 const MAX_ROWS = 200;
@@ -119,7 +119,7 @@ const TOOLS = [
 const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const validDate = (d) => (str(d) && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
 
-function searchTransactions(db, input) {
+function searchTransactions(data: Data, input) {
   const filter = {
     from: validDate(input.from),
     to: validDate(input.to),
@@ -129,59 +129,59 @@ function searchTransactions(db, input) {
     maxAmount: Number.isFinite(input.max_amount) ? input.max_amount : null,
   };
   const limit = Math.min(Math.max(1, Number(input.limit) || 25), MAX_ROWS);
-  const { n, total, rows } = dataFor(db).reports.ask.search(filter, limit);
+  const { n, total, rows } = data.reports.ask.search(filter, limit);
   return { match_count: n, sum_of_matches: round2(total), returned: rows.length, transactions: rows };
 }
 
-function spendingBreakdown(db, input) {
+function spendingBreakdown(data: Data, input) {
   const from = validDate(input.from);
   const to = validDate(input.to);
   if (!from || !to) return { error: 'from and to must be YYYY-MM-DD dates' };
-  const rows = dataFor(db).reports.ask.breakdown(input.group_by, from, to, str(input.category));
+  const rows = data.reports.ask.breakdown(input.group_by, from, to, str(input.category));
   if (!rows) return { error: 'group_by must be category, merchant or month' };
   return { from, to, total: round2(rows.reduce((s, r) => s + r.spent, 0)), groups: rows };
 }
 
-function overview(db, today) {
-  const reads = dataFor(db).reports.ask;
+function overview(data: Data, today) {
+  const reads = data.reports.ask;
   const accounts = reads.accounts();
   const goals = reads.goals();
-  const month = monthSummary(db, today.slice(0, 7));
-  return { today, accounts, net_worth: currentNetWorth(db), goals, this_month: month };
+  const month = monthSummary(data, today.slice(0, 7));
+  return { today, accounts, net_worth: currentNetWorth(data), goals, this_month: month };
 }
 
 /** A tool call's input from the model; each tool reads its own fields. */
 type ToolInput = { month?: string; extra_per_month?: number; [field: string]: unknown };
 
-export function runTool(db, today, name, input: ToolInput = {}) {
+export function runTool(data: Data, today, name, input: ToolInput = {}) {
   switch (name) {
     case 'get_overview':
-      return overview(db, today);
+      return overview(data, today);
     case 'get_month': {
       try {
         monthBounds(input.month);
       } catch {
         return { error: 'month must look like YYYY-MM' };
       }
-      return monthSummary(db, input.month);
+      return monthSummary(data, input.month);
     }
     case 'search_transactions':
-      return searchTransactions(db, input);
+      return searchTransactions(data, input);
     case 'spending_breakdown':
-      return spendingBreakdown(db, input);
+      return spendingBreakdown(data, input);
     case 'get_trends':
-      return spendingTrends(db, today);
+      return spendingTrends(data, today);
     case 'get_bills': {
-      const { bills, income } = loadRecurring(db, today);
+      const { bills, income } = loadRecurring(data, today);
       const strip = ({ transaction_ids, ...rest }) => rest;
       return { bills: bills.map(strip), income: income.map(strip) };
     }
     case 'get_cash_forecast': {
-      const { points, ...rest } = cashForecast(db, today);
+      const { points, ...rest } = cashForecast(data, today);
       return rest;
     }
     case 'get_debt_plan': {
-      const plan = debtPlan(db, today, { extra: input.extra_per_month });
+      const plan = debtPlan(data, today, { extra: input.extra_per_month });
       // The month-by-month schedule is long and not needed to answer questions.
       if (plan.plans) for (const p of Object.values(plan.plans) as { schedule?: unknown }[]) delete p.schedule;
       return plan;
@@ -199,7 +199,7 @@ export function friendlyAskError(err) {
 
 /** Make the ask function. `client` is the Claude client (or a stand-in in tests). */
 export function createAsk({ client }: { client: ClaudeClient }) {
-  return async function ask(db, today, question, history = []) {
+  return async function ask(data: Data, today, question, history = []) {
     // Earlier turns of this conversation, as plain text only.
     const messages = [];
     for (const h of history.slice(-6)) {
@@ -240,7 +240,7 @@ export function createAsk({ client }: { client: ClaudeClient }) {
           toolsUsed.push(b.name);
           let result;
           try {
-            result = runTool(db, today, b.name, (b.input ?? {}) as ToolInput);
+            result = runTool(data, today, b.name, (b.input ?? {}) as ToolInput);
           } catch (err) {
             result = { error: err.message };
           }

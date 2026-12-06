@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase } from '../../src/db/index.ts';
+import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { encrypt } from '../../src/utils/crypto.ts';
 import { categorizeAll, saveRule, ruleFields } from '../../src/domains/transactions/categorize.ts';
@@ -52,7 +52,7 @@ function setup() {
   add('pay', '2026-11-01', 'Paycheck', -3000, 'INCOME');
   add('dmv', '2026-11-12', 'STATE DMV REGISTRATION', 150, 'GOVERNMENT_AND_NON_PROFIT');
   add('oil', '2026-11-20', 'JIFFY LUBE 123', 80, 'TRANSPORTATION');
-  categorizeAll(db);
+  categorizeAll(dataFor(db));
   return { db, add, cat };
 }
 
@@ -60,9 +60,9 @@ const byName = (plan, name) => flatFunds(plan).find((f) => f.label === name);
 
 test('the monthly set-aside spreads what is left over the months before it is due', () => {
   const { db } = setup();
-  createFund(db, { name: 'Christmas', target_amount: 600, due_date: '2027-12-15', repeat_months: 12 });
-  createFund(db, { name: 'Insurance', target_amount: 900, due_date: '2027-03-01', starting_balance: 300 });
-  const plan = fundPlan(db, TODAY);
+  createFund(dataFor(db), { name: 'Christmas', target_amount: 600, due_date: '2027-12-15', repeat_months: 12 });
+  createFund(dataFor(db), { name: 'Insurance', target_amount: 900, due_date: '2027-03-01', starting_balance: 300 });
+  const plan = fundPlan(dataFor(db), TODAY);
   const xmas = byName(plan, 'Christmas');
   assert.equal(xmas.months_left, 12);
   assert.equal(xmas.monthly, 50);
@@ -72,8 +72,8 @@ test('the monthly set-aside spreads what is left over the months before it is du
   assert.equal(plan.totals.monthly, 250);
 
   // Money put in this month counts toward this month's set-aside, not next month's rate.
-  addContribution(db, ins.id, { amount: 120 }, TODAY);
-  const after = byName(fundPlan(db, TODAY), 'Insurance');
+  addContribution(dataFor(db), ins.id, { amount: 120 }, TODAY);
+  const after = byName(fundPlan(dataFor(db), TODAY), 'Insurance');
   assert.deepEqual([after.balance, after.monthly, after.still_this_month], [420, 200, 80]);
 });
 
@@ -82,9 +82,9 @@ test('a repeating fund rolls to its next due date; a fixed monthly amount wins',
   assert.equal(nextDueDate({ due_date: '2026-01-31', repeat_months: 1 }, TODAY), '2026-12-31');
   assert.equal(nextDueDate({ due_date: '2026-03-31', repeat_months: 0 }, TODAY), '2026-03-31');
   const { db } = setup();
-  createFund(db, { name: 'Maintenance', monthly_amount: 75 });
-  createFund(db, { name: 'Old', target_amount: 100, due_date: '2026-06-01' });
-  const plan = fundPlan(db, TODAY);
+  createFund(dataFor(db), { name: 'Maintenance', monthly_amount: 75 });
+  createFund(dataFor(db), { name: 'Old', target_amount: 100, due_date: '2026-06-01' });
+  const plan = fundPlan(dataFor(db), TODAY);
   assert.equal(byName(plan, 'Maintenance').monthly, 75);
   const old = byName(plan, 'Old');
   assert.equal(old.past_due, true);
@@ -93,8 +93,8 @@ test('a repeating fund rolls to its next due date; a fixed monthly amount wins',
 
 test('groups sit inside a fund and add up; spending draws a group down', () => {
   const { db } = setup();
-  const car = createFund(db, { name: 'Car', emoji: '🚗' });
-  const reg = createFund(db, {
+  const car = createFund(dataFor(db), { name: 'Car', emoji: '🚗' });
+  const reg = createFund(dataFor(db), {
     name: 'Registration',
     parent_id: car,
     target_amount: 150,
@@ -102,13 +102,18 @@ test('groups sit inside a fund and add up; spending draws a group down', () => {
     repeat_months: 12,
     starting_balance: 150,
   });
-  const maint = createFund(db, { name: 'Maintenance', parent_id: car, monthly_amount: 50, starting_balance: 200 });
-  assert.throws(() => createFund(db, { name: 'Tires', parent_id: maint }), /Groups can’t have groups/);
-  assert.throws(() => updateFund(db, car, { parent_id: reg }), /Groups can’t have groups|has groups/);
+  const maint = createFund(dataFor(db), {
+    name: 'Maintenance',
+    parent_id: car,
+    monthly_amount: 50,
+    starting_balance: 200,
+  });
+  assert.throws(() => createFund(dataFor(db), { name: 'Tires', parent_id: maint }), /Groups can’t have groups/);
+  assert.throws(() => updateFund(dataFor(db), car, { parent_id: reg }), /Groups can’t have groups|has groups/);
 
-  setTransactionFund(db, 'dmv', reg);
-  setTransactionFund(db, 'oil', maint);
-  const plan = fundPlan(db, TODAY);
+  setTransactionFund(dataFor(db), 'dmv', reg);
+  setTransactionFund(dataFor(db), 'oil', maint);
+  const plan = fundPlan(dataFor(db), TODAY);
   const top = plan.funds.find((f) => f.id === car);
   assert.deepEqual(
     top.groups.map((g) => [g.name, g.balance]),
@@ -121,13 +126,13 @@ test('groups sit inside a fund and add up; spending draws a group down', () => {
   assert.equal(top.total.monthly, 50 + Math.ceil(150 / 11));
 
   // Fund spending doesn't count against November's budget.
-  const s = monthSummary(db, '2026-11');
+  const s = monthSummary(dataFor(db), '2026-11');
   assert.equal(s.from_funds, 230);
   assert.equal(s.categories.find((c) => c.name === 'Transportation').spent, 0);
   assert.equal(s.categories.find((c) => c.name === 'Transportation').from_funds, 80);
   assert.equal(s.leftover, 3000);
 
-  const activity = fundActivity(db, car);
+  const activity = fundActivity(dataFor(db), car);
   assert.deepEqual(
     activity.map((a) => [a.kind, a.fund, a.amount]),
     [
@@ -137,87 +142,87 @@ test('groups sit inside a fund and add up; spending draws a group down', () => {
   );
 
   // Deleting the fund frees its transactions.
-  deleteFund(db, car);
+  deleteFund(dataFor(db), car);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM funds').get().n, 0);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS NOT NULL').get().n, 0);
-  assert.equal(monthSummary(db, '2026-11').from_funds, 0);
+  assert.equal(monthSummary(dataFor(db), '2026-11').from_funds, 0);
 });
 
 test('auto-rules pick the fund; one you set by hand stays; "auto" hands it back', () => {
   const { db, cat, add } = setup();
-  const car = createFund(db, { name: 'Car maintenance', monthly_amount: 50 });
-  saveRule(db, ruleFields({ pattern: 'jiffy lube', category_id: cat('Transportation'), fund_id: car }));
-  categorizeAll(db);
+  const car = createFund(dataFor(db), { name: 'Car maintenance', monthly_amount: 50 });
+  saveRule(dataFor(db), ruleFields({ pattern: 'jiffy lube', category_id: cat('Transportation'), fund_id: car }));
+  categorizeAll(dataFor(db));
   const row = (id) => db.prepare('SELECT fund_id, fund_source FROM transactions WHERE transaction_id = ?').get(id);
   assert.deepEqual({ ...row('oil') }, { fund_id: car, fund_source: 'rule' });
 
-  setTransactionFund(db, 'oil', null); // "not from a fund"
+  setTransactionFund(dataFor(db), 'oil', null); // "not from a fund"
   add('oil2', '2026-11-28', 'JIFFY LUBE 123', 40, 'TRANSPORTATION');
-  categorizeAll(db);
+  categorizeAll(dataFor(db));
   assert.deepEqual({ ...row('oil') }, { fund_id: null, fund_source: 'user' });
   assert.deepEqual({ ...row('oil2') }, { fund_id: car, fund_source: 'rule' });
 
-  setTransactionFund(db, 'oil', 'auto');
+  setTransactionFund(dataFor(db), 'oil', 'auto');
   assert.deepEqual({ ...row('oil') }, { fund_id: car, fund_source: 'rule' });
 });
 
 test('each part of a split can come from its own fund', () => {
   const { db, cat } = setup();
-  const gifts = createFund(db, { name: 'Christmas', target_amount: 500, due_date: '2026-12-20' });
+  const gifts = createFund(dataFor(db), { name: 'Christmas', target_amount: 500, due_date: '2026-12-20' });
   db.prepare(
     "INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_primary) VALUES ('target', 'a', '2026-11-25', 'TARGET', 120, 'GENERAL_MERCHANDISE')",
   ).run();
-  saveSplits(db, 'target', [
+  saveSplits(dataFor(db), 'target', [
     { category_id: cat('Shopping'), amount: 90, fund_id: gifts },
     { category_id: cat('Groceries'), amount: 30 },
   ]);
   assert.throws(
     () =>
-      saveSplits(db, 'target', [
+      saveSplits(dataFor(db), 'target', [
         { category_id: cat('Shopping'), amount: 90, fund_id: 999 },
         { category_id: cat('Groceries'), amount: 30 },
       ]),
     /Unknown fund/,
   );
-  const f = byName(fundPlan(db, TODAY), 'Christmas');
+  const f = byName(fundPlan(dataFor(db), TODAY), 'Christmas');
   assert.equal(f.balance, -90);
   assert.equal(f.short, 90);
-  const s = monthSummary(db, '2026-11');
+  const s = monthSummary(dataFor(db), '2026-11');
   assert.equal(s.categories.find((c) => c.name === 'Shopping').spent, 0);
   assert.equal(s.categories.find((c) => c.name === 'Groceries').spent, 30);
 });
 
 test('month end tops up funds first, credits them, and undo takes it back', () => {
   const { db } = setup();
-  const ins = createFund(db, { name: 'Insurance', target_amount: 900, due_date: '2027-03-01' });
-  const { suggestions } = suggestAllocations(db, '2026-11', { today: TODAY });
+  const ins = createFund(dataFor(db), { name: 'Insurance', target_amount: 900, due_date: '2027-03-01' });
+  const { suggestions } = suggestAllocations(dataFor(db), '2026-11', { today: TODAY });
   assert.equal(suggestions[0].type, 'fund');
   assert.equal(suggestions[0].target_id, ins);
   assert.equal(suggestions[0].amount, 300);
   assert.match(suggestions[0].reason, /due Mar 1, 2027/);
 
-  applyAllocations(db, '2026-11', [{ type: 'fund', target_id: ins, label: 'Insurance', amount: 300 }]);
-  let f = byName(fundPlan(db, TODAY), 'Insurance');
+  applyAllocations(dataFor(db), '2026-11', [{ type: 'fund', target_id: ins, label: 'Insurance', amount: 300 }]);
+  let f = byName(fundPlan(dataFor(db), TODAY), 'Insurance');
   assert.deepEqual([f.balance, f.contributed_this_month, f.still_this_month], [300, 300, 0]);
   // Already covered for December: no suggestion now.
   assert.equal(
-    suggestAllocations(db, '2026-11', { today: TODAY }).suggestions.some((x) => x.type === 'fund'),
+    suggestAllocations(dataFor(db), '2026-11', { today: TODAY }).suggestions.some((x) => x.type === 'fund'),
     false,
   );
 
-  undoAllocations(db, '2026-11');
-  f = byName(fundPlan(db, TODAY), 'Insurance');
+  undoAllocations(dataFor(db), '2026-11');
+  f = byName(fundPlan(dataFor(db), TODAY), 'Insurance');
   assert.equal(f.balance, 0);
   assert.throws(
-    () => applyAllocations(db, '2026-11', [{ type: 'fund', target_id: 999, label: 'x', amount: 5 }]),
+    () => applyAllocations(dataFor(db), '2026-11', [{ type: 'fund', target_id: 999, label: 'x', amount: 5 }]),
     /no longer exists/,
   );
 });
 
 test('fund due dates show on the bill calendar without moving the balance', () => {
   const { db } = setup();
-  createFund(db, { name: 'Christmas', target_amount: 600, due_date: '2026-12-20', starting_balance: 450 });
-  const cal = billCalendar(db, TODAY, '2026-12');
+  createFund(dataFor(db), { name: 'Christmas', target_amount: 600, due_date: '2026-12-20', starting_balance: 450 });
+  const cal = billCalendar(dataFor(db), TODAY, '2026-12');
   const day = cal.days.find((d) => d.date === '2026-12-20');
   const item = day.items.find((x) => x.type === 'fund');
   assert.deepEqual([item.name, item.amount, item.saved, item.status], ['Christmas', 600, 450, 'upcoming']);
@@ -227,11 +232,11 @@ test('fund due dates show on the bill calendar without moving the balance', () =
 
 test('a fund picked for a pending charge carries over when it posts', async () => {
   const { db } = setup();
-  const car = createFund(db, { name: 'Car', monthly_amount: 50 });
+  const car = createFund(dataFor(db), { name: 'Car', monthly_amount: 50 });
   db.prepare(
     "INSERT INTO transactions (transaction_id, account_id, date, name, amount, pending) VALUES ('pend', 'a', '2026-12-01', 'TIRE SHOP', 400, 1)",
   ).run();
-  setTransactionFund(db, 'pend', car);
+  setTransactionFund(dataFor(db), 'pend', car);
   const plaid = fakePlaid({
     sync: {
       transactions: async () => ({
@@ -258,7 +263,7 @@ test('a fund picked for a pending charge carries over when it posts', async () =
     },
   });
   const item = db.prepare("SELECT * FROM items WHERE item_id = 'i'").get();
-  const r = await syncItem(db, plaid.sync, config.encryptionKey, item);
+  const r = await syncItem(dataFor(db), plaid.sync, config.encryptionKey, item);
   assert.equal(r.error, undefined);
   const row = db.prepare("SELECT fund_id, fund_source FROM transactions WHERE transaction_id = 'posted'").get();
   assert.deepEqual({ ...row }, { fund_id: car, fund_source: 'user' });

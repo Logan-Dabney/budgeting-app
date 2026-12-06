@@ -6,22 +6,22 @@
 import { isTaxTag } from '../taxes/taxes.ts';
 import { checkFundId } from '../funds/funds.ts';
 import { HttpError } from '../../utils/http-errors.ts';
-import { dataFor } from '../../db/index.ts';
+import type { Data } from '../../db/index.ts';
 
 const cents = (n) => Math.round(Number(n) * 100);
 const fromCents = (c) => c / 100;
 const badRequest = (message) => new HttpError(400, message);
 
 /** The parts of a transaction, in order, with their category names. Empty if it isn't split. */
-export function getSplits(db, transactionId) {
-  return dataFor(db).transactions.splits.forTransaction(transactionId);
+export function getSplits(data: Data, transactionId) {
+  return data.transactions.splits.forTransaction(transactionId);
 }
 
 /** Parts for many transactions at once: Map of transaction_id -> parts. */
-export function splitsFor(db, transactionIds) {
+export function splitsFor(data: Data, transactionIds) {
   const out = new Map();
   if (!transactionIds.length) return out;
-  const rows = dataFor(db).transactions.splits.forTransactions(transactionIds);
+  const rows = data.transactions.splits.forTransactions(transactionIds);
   for (const { transaction_id: id, ...part } of rows) {
     if (!out.has(id)) out.set(id, []);
     out.get(id).push(part);
@@ -34,8 +34,8 @@ export function splitsFor(db, transactionIds) {
  * least two, amounts with the transaction's sign that add up to its amount to
  * the cent. Replaces any earlier split. An empty list removes the split.
  */
-export function saveSplits(db, transactionId, parts) {
-  const { read, splits } = dataFor(db).transactions;
+export function saveSplits(data: Data, transactionId, parts) {
+  const { read, splits } = data.transactions;
   const txn = read.amountOf(transactionId);
   if (!txn) throw new HttpError(404, 'Not found');
   if (!Array.isArray(parts)) throw badRequest('splits must be a list');
@@ -45,7 +45,7 @@ export function saveSplits(db, transactionId, parts) {
   }
   if (parts.length < 2) throw badRequest('A split needs at least two parts');
   if (parts.length > 20) throw badRequest('A split can have at most 20 parts');
-  const categories = dataFor(db).categories.read;
+  const categories = data.categories.read;
   const clean = parts.map((p) => {
     const amount = Number(p?.amount);
     if (!Number.isFinite(amount) || cents(amount) === 0) throw badRequest('Every part needs an amount');
@@ -58,7 +58,7 @@ export function saveSplits(db, transactionId, parts) {
       amount: cents(amount),
       note,
       tax_tag: tag,
-      fund_id: checkFundId(db, p.fund_id),
+      fund_id: checkFundId(data, p.fund_id),
     };
   });
   const total = clean.reduce((s, p) => s + p.amount, 0);
@@ -73,14 +73,14 @@ export function saveSplits(db, transactionId, parts) {
   clean.forEach((p, i) =>
     splits.insert(transactionId, p.category_id, fromCents(p.amount), p.note, p.tax_tag, p.fund_id, i),
   );
-  return getSplits(db, transactionId);
+  return getSplits(data, transactionId);
 }
 
 /** Tag one part for the tax helper: a tag id, 'none', or null to use the transaction's tag. */
-export function setSplitTaxTag(db, transactionId, splitId, tag) {
+export function setSplitTaxTag(data: Data, transactionId, splitId, tag) {
   if (tag !== null && tag !== undefined && tag !== '' && tag !== 'none' && !isTaxTag(tag))
     throw badRequest('Unknown tax tag');
-  const changes = dataFor(db).transactions.splits.setTaxTag(tag || null, Number(splitId), transactionId);
+  const changes = data.transactions.splits.setTaxTag(tag || null, Number(splitId), transactionId);
   if (!changes) throw new HttpError(404, 'Not found');
 }
 
@@ -92,17 +92,17 @@ export function setSplitTaxTag(db, transactionId, splitId, tag) {
  *   parts are scaled to the new amount, keeping their proportions.
  * Call after the new transactions are saved and before removed ones are deleted.
  */
-export function carryOverSplits(db, added = []) {
-  const { splits } = dataFor(db).transactions;
+export function carryOverSplits(data: Data, added = []) {
+  const { splits } = data.transactions;
   for (const t of added) {
     if (t.pending_transaction_id) splits.carryToPosted(t.transaction_id, t.pending_transaction_id);
   }
-  return rebalanceSplits(db);
+  return rebalanceSplits(data);
 }
 
 /** Scale the parts of any split whose total no longer matches its transaction. Returns how many changed. */
-export function rebalanceSplits(db) {
-  const { splits } = dataFor(db).transactions;
+export function rebalanceSplits(data: Data) {
+  const { splits } = data.transactions;
   const off = splits.unbalanced();
   for (const t of off) {
     const parts = splits.amounts(t.transaction_id);

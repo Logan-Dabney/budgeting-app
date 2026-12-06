@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WebPushError } from 'web-push';
 import type { PushSubscription } from 'web-push';
-import { openDatabase, createData } from '../../src/db/index.ts';
+import { openDatabase, createData, dataFor } from '../../src/db/index.ts';
 import { createPushClient, checkVapidKeys, generateVapidKeys, type PushLibrary } from '../../src/clients/webpush.ts';
 import { setupWebPush, isPushEndpoint } from '../../src/domains/alerts/push.ts';
 import { createNotifier } from '../../src/domains/alerts/alerts.ts';
@@ -67,7 +67,7 @@ test('push client with the notifier: a gone subscription is forgotten, others st
   const original = console.error;
   console.error = (...args: unknown[]) => void errors.push(args);
   try {
-    const result = await createNotifier(db, createPushClient(library), KEYS).send([
+    const result = await createNotifier(dataFor(db), createPushClient(library), KEYS).send([
       { kind: 'test', title: 'T', body: 'B' },
     ]);
     assert.equal(result.sent, 1);
@@ -88,16 +88,20 @@ test('push client with the notifier: a gone subscription is forgotten, others st
 test('web push keys: made once and kept in the database, unless the environment gives them', () => {
   const db = openDatabase(':memory:');
   const config = { vapidSubject: 'mailto:me@example.com', vapidPublicKey: '', vapidPrivateKey: '' };
-  const first = setupWebPush(db, config);
+  const first = setupWebPush(dataFor(db), config);
   assert.ok(first.publicKey.length > 40);
   assert.deepEqual(first.keys, {
     subject: 'mailto:me@example.com',
     ...JSON.parse(createData(db).settings.vapid.get()),
   });
-  assert.equal(setupWebPush(db, config).publicKey, first.publicKey, 'the saved keys are reused');
+  assert.equal(setupWebPush(dataFor(db), config).publicKey, first.publicKey, 'the saved keys are reused');
   assert.equal(JSON.parse(createData(db).settings.vapid.get()).publicKey, first.publicKey);
 
-  const fromEnv = setupWebPush(db, { ...config, vapidPublicKey: first.publicKey, vapidPrivateKey: 'x'.repeat(43) });
+  const fromEnv = setupWebPush(dataFor(db), {
+    ...config,
+    vapidPublicKey: first.publicKey,
+    vapidPrivateKey: 'x'.repeat(43),
+  });
   assert.equal(fromEnv.publicKey, first.publicKey);
 });
 

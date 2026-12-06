@@ -1,29 +1,29 @@
 // Six months of made-up accounts and transactions, so the app can be tried
 // before any real account is linked. Used by `npm run demo` and by DEMO_MODE.
-import { transaction, dataFor } from '../../db/index.ts';
 import { categorizeAll, saveRule, ruleFields } from '../transactions/categorize.ts';
 import { createFund, setTransactionFund } from '../funds/funds.ts';
 import { encrypt } from '../../utils/crypto.ts';
 import { localToday, addDays, daysBetween } from '../../utils/dates.ts';
 import { recordNetWorth } from '../insights/networth.ts';
 import { round2 } from '../../utils/money.ts';
+import type { Data } from '../../db/index.ts';
 
 // Demo connections all have ids starting with "demo-". They're never synced with Plaid.
 export const DEMO_PREFIX = 'demo-';
 
-export function clearDemo(db) {
-  const { accounts, history, alerts } = dataFor(db);
+export function clearDemo(data: Data) {
+  const { accounts, history, alerts } = data;
   accounts.demo.clear();
   history.demo.clear();
   alerts.demo.clear();
 }
 
-export function hasDemoData(db) {
-  return dataFor(db).accounts.demo.any();
+export function hasDemoData(data: Data) {
+  return data.accounts.demo.any();
 }
 
 // Returns how many transactions were added.
-export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
+export function seedDemo(data: Data, { encryptionKey, timezone = 'America/Denver' }) {
   const today = localToday(timezone);
   const [ty, tm] = today.split('-').map(Number);
   const ym = (offset) => {
@@ -63,9 +63,9 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
   ];
 
   let n = 0;
-  transaction(db, () => {
-    clearDemo(db);
-    const { accounts, home } = dataFor(db);
+  data.transaction(() => {
+    clearDemo(data);
+    const { accounts, home } = data;
     const item = accounts.demo.insertItem;
     item('demo-bank', encrypt('demo', encryptionKey), 'Demo Bank', 'bank');
     item('demo-brokerage', encrypt('demo', encryptionKey), 'Demo Brokerage', 'investments');
@@ -142,7 +142,7 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
       }
     }
 
-    const { demo } = dataFor(db).transactions;
+    const { demo } = data.transactions;
     const add = (date, name, merchant, amount, primary, detailed, account = 'demo-checking') =>
       demo.insert(`demo-${++n}`, account, date, name, merchant, amount, primary, detailed);
 
@@ -248,18 +248,18 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
       Entertainment: 30,
       'Bills & Services': 330,
     };
-    const demoCategories = dataFor(db).categories.demo;
+    const demoCategories = data.categories.demo;
     for (const [name, amount] of Object.entries(budgets)) demoCategories.setBudget(amount, name);
-    const demoGoals = dataFor(db).goals.demo;
+    const demoGoals = data.goals.demo;
     if (!demoGoals.hasJapanTrip()) {
       const d = day(ym(8), 1);
       demoGoals.insertJapanTrip(d);
     }
     demoGoals.fillEmergencyFund();
     // Sinking funds: a car (with groups), insurance every 6 months, and Christmas.
-    if (!dataFor(db).funds.demo.any()) {
-      const car = createFund(db, { name: 'Car', emoji: '🚗' });
-      createFund(db, {
+    if (!data.funds.demo.any()) {
+      const car = createFund(data, { name: 'Car', emoji: '🚗' });
+      createFund(data, {
         name: 'Registration',
         parent_id: car,
         target_amount: 180,
@@ -267,14 +267,14 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
         repeat_months: 12,
         starting_balance: 90,
       });
-      const maint = createFund(db, {
+      const maint = createFund(data, {
         name: 'Maintenance',
         parent_id: car,
         target_amount: 600,
         monthly_amount: 50,
         starting_balance: 260,
       });
-      createFund(db, {
+      createFund(data, {
         name: 'Insurance',
         emoji: '🛡️',
         target_amount: 1200,
@@ -282,7 +282,7 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
         repeat_months: 6,
         starting_balance: 480,
       });
-      const xmas = createFund(db, {
+      const xmas = createFund(data, {
         name: 'Christmas',
         emoji: '🎄',
         target_amount: 800,
@@ -294,7 +294,7 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
       const transport = demoCategories.transportation();
       add(addDays(today, -40), 'JIFFY LUBE #2211', 'Jiffy Lube', 89.99, 'TRANSPORTATION', 'TRANSPORTATION_AUTOMOTIVE');
       add(addDays(today, -95), 'JIFFY LUBE #2211', 'Jiffy Lube', 84.5, 'TRANSPORTATION', 'TRANSPORTATION_AUTOMOTIVE');
-      if (transport) saveRule(db, ruleFields({ pattern: 'Jiffy Lube', category_id: transport.id, fund_id: maint }));
+      if (transport) saveRule(data, ruleFields({ pattern: 'Jiffy Lube', category_id: transport.id, fund_id: maint }));
       add(
         addDays(today, -2),
         'LEGO STORE',
@@ -304,21 +304,21 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
         'GENERAL_MERCHANDISE_OTHER_GENERAL_MERCHANDISE',
         'demo-credit',
       );
-      setTransactionFund(db, `demo-${n}`, xmas);
+      setTransactionFund(data, `demo-${n}`, xmas);
     }
     // An auto-rule, and two Target runs moved to Groceries by hand (so a rule gets suggested).
     const ent = demoCategories.entertainment();
-    if (ent) saveRule(db, 'Amazon Prime', ent.id);
-    categorizeAll(db);
+    if (ent) saveRule(data, 'Amazon Prime', ent.id);
+    categorizeAll(data);
     const groceries = demoCategories.groceries();
     if (groceries) {
       demo.pickLatestTarget(groceries.id);
     }
 
     // Six months of net worth history, trending up with some wobble.
-    const end = recordNetWorth(db, today);
+    const end = recordNetWorth(data, today);
     const days = 182;
-    const ins = dataFor(db).history.demo.insert;
+    const ins = data.history.demo.insert;
     for (let i = days; i >= 1; i--) {
       const date = addDays(today, -i);
       const f = i / days;

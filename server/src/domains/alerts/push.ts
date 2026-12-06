@@ -2,20 +2,20 @@
 // (iOS 16.4 or newer). Keys come from the environment, or are made once and
 // kept in the database. Sending goes through the push client (clients/webpush.ts),
 // the only code that calls the web-push library.
-import { dataFor } from '../../db/index.ts';
 import { generateVapidKeys } from '../../clients/webpush.ts';
 import type { VapidKeys } from '../../types/clients.ts';
+import type { Data } from '../../db/index.ts';
 
 /** The keys notifications are signed with, and the public one the app subscribes with. */
-export function setupWebPush(db, config): { keys: VapidKeys; publicKey: string } {
+export function setupWebPush(data: Data, config): { keys: VapidKeys; publicKey: string } {
   let publicKey = config.vapidPublicKey;
   let privateKey = config.vapidPrivateKey;
   if (!publicKey || !privateKey) {
-    const saved = dataFor(db).settings.vapid.get();
+    const saved = data.settings.vapid.get();
     let keys = saved ? JSON.parse(saved) : null;
     if (!keys) {
       keys = generateVapidKeys();
-      dataFor(db).settings.vapid.insert(JSON.stringify(keys));
+      data.settings.vapid.insert(JSON.stringify(keys));
     }
     ({ publicKey, privateKey } = keys);
   }
