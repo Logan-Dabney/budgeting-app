@@ -97,6 +97,13 @@ side until then. New files are `.ts` (`.tsx` for React components).
 | `schema.ts` | `SCHEMA` (tables and indexes) and the `transaction_lines` view |
 | `migrations.ts` | `ADDED_COLUMNS`, `MIGRATIONS`, `rebuildTable` |
 | `index.ts` | `openDatabase()`: import the database from here |
+| `data/<area>.ts` | All SQL for one area (settings, ...), returned as narrow parts |
+
+SQL for an area lives in its `data/` file, which prepares its statements once and returns small
+named parts, one per kind of caller (for settings: `budget`, `vapid`, `backupStatus`,
+`retirementPlan`, `tax`). `createData(db)` builds every area. Code that still receives the raw
+database reaches its part through `dataFor(db).<area>.<part>` until it is handed the part directly.
+Don't add SQL outside `src/db/` to an area that has moved.
 
 - A new table or index: add it to `SCHEMA` in `schema.ts` with `IF NOT EXISTS`.
 - A new column on an existing table: add it to `ADDED_COLUMNS` in `migrations.ts` only, not to

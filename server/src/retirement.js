@@ -17,6 +17,7 @@ import { monthSummary } from './budget.js';
 import { badRequest } from './errors.js';
 import { shiftMonth } from './dates.js';
 import { round2 } from './money.js';
+import { dataFor } from './db/index.ts';
 
 const round0 = (n) => Math.round(n);
 const MAX_AGE = 110;
@@ -76,10 +77,10 @@ export function cleanPlan(input = {}, base = PLAN_DEFAULTS) {
 }
 
 export function getPlan(db) {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'retirementPlan'").get();
-  if (!row) return { ...PLAN_DEFAULTS };
+  const saved = dataFor(db).settings.retirementPlan.get();
+  if (!saved) return { ...PLAN_DEFAULTS };
   try {
-    return { ...PLAN_DEFAULTS, ...JSON.parse(row.value) };
+    return { ...PLAN_DEFAULTS, ...JSON.parse(saved) };
   } catch {
     return { ...PLAN_DEFAULTS };
   }
@@ -87,10 +88,7 @@ export function getPlan(db) {
 
 export function savePlan(db, input) {
   const plan = cleanPlan(input, getPlan(db));
-  db.prepare(
-    `INSERT INTO settings (key, value) VALUES ('retirementPlan', ?)
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-  ).run(JSON.stringify(plan));
+  dataFor(db).settings.retirementPlan.put(JSON.stringify(plan));
   return plan;
 }
 
