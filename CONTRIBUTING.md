@@ -98,17 +98,19 @@ side until then. New files are `.ts` (`.tsx` for React components).
 | `migrations.ts` | `ADDED_COLUMNS`, `MIGRATIONS`, `rebuildTable` |
 | `index.ts` | `openDatabase()`: import the database from here |
 | `rows.ts` | `row()` and `rows()`, which name the shape a query returns |
-| `data/<area>.ts` | All SQL for one area (settings, transactions, categories, ...), returned as narrow parts |
+| `data/<area>.ts` | All SQL for one area (settings, transactions, categories, funds, goals, ...), returned as narrow parts |
 
 SQL for an area lives in its `data/` file, which prepares its statements once and returns small
 named parts, one per kind of caller (for settings: `budget`, `vapid`, `backupStatus`,
 `retirementPlan`, `tax`; for transactions, which also covers splits, receipts and tax tags:
 `read`, `sync`, `categorize`, `funds`, `splits`, `receipts`, `taxTags`, `demo`; for categories,
 which also covers rules and month budgets: `read`, `edit`, `rules`, `monthBudgets`, `seed`,
-`demo`; reads that scan transactions for reports, rules and forecasts, and the reads report
-modules such as the budget summary and trends make of categories, haven't moved yet).
-`createData(db)` builds every area. Code that still receives the raw database reaches its part
-through `dataFor(db).<area>.<part>` until it is handed the part directly.
+`demo`; for funds, which also covers contributions and month-end allocations: `read`, `edit`,
+`contributions`, `monthEnd`, `goalAllocations`, `demo`; for goals: `read`, `edit`, `monthEnd`,
+`seed`, `demo`). Reads that scan transactions for reports, rules and forecasts, and the reads
+report modules such as the budget summary, fund spending, trends and Ask make of these tables,
+haven't moved yet. `createData(db)` builds every area. Code that still receives the raw database
+reaches its part through `dataFor(db).<area>.<part>` until it is handed the part directly.
 Don't add SQL outside `src/db/` to an area that has moved.
 
 - A new table or index: add it to `SCHEMA` in `schema.ts` with `IF NOT EXISTS`.

@@ -273,15 +273,14 @@ export function seedDemo(db, { encryptionKey, timezone = 'America/Denver' }) {
     };
     const demoCategories = dataFor(db).categories.demo;
     for (const [name, amount] of Object.entries(budgets)) demoCategories.setBudget(amount, name);
-    if (!db.prepare("SELECT 1 FROM goals WHERE name = 'Japan trip'").get()) {
+    const demoGoals = dataFor(db).goals.demo;
+    if (!demoGoals.hasJapanTrip()) {
       const d = day(ym(8), 1);
-      db.prepare(
-        "INSERT INTO goals (name, target_amount, saved_amount, target_date) VALUES ('Japan trip', 4000, 800, ?)",
-      ).run(d);
+      demoGoals.insertJapanTrip(d);
     }
-    db.prepare('UPDATE goals SET saved_amount = 2500 WHERE is_emergency_fund = 1 AND saved_amount = 0').run();
+    demoGoals.fillEmergencyFund();
     // Sinking funds: a car (with groups), insurance every 6 months, and Christmas.
-    if (!db.prepare('SELECT 1 FROM funds').get()) {
+    if (!dataFor(db).funds.demo.any()) {
       const car = createFund(db, { name: 'Car', emoji: '🚗' });
       createFund(db, {
         name: 'Registration',
