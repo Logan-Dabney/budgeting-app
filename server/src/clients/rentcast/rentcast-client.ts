@@ -4,7 +4,8 @@
 // here: domains/home/home-value-service.ts takes one from the allowance before each call.
 import { errorMessage } from '../../utils/http-errors.ts';
 import { finiteOrNull, isObject } from '../../utils/values.ts';
-import type { HomeEstimate, IRentCastClient } from './interfaces/rentcast-client.ts';
+import type { IRentCastClient } from './interfaces/rentcast-client.ts';
+import type { HomeEstimate } from './types/rentcast-client.ts';
 
 export const RENTCAST_VALUE_URL = 'https://api.rentcast.io/v1/avm/value';
 

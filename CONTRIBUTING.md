@@ -71,7 +71,7 @@ docs/            setup guides and reference
 ### Which folder may import which
 
 ESLint checks these (`npm run lint`), one block per folder in `server/eslint.config.js`. Importing
-only types (`import type`) is always allowed, so any folder may name a type from a client's `interfaces/`,
+only types (`import type`) is always allowed, so any folder may name a type from a client's `interfaces/` or `types/`,
 `db/` (a store's interfaces, row types) or `shared/types/`.
 
 | Folder           | May import                                                                 | Never                                                |
@@ -243,7 +243,8 @@ A contract that code implements and depends on (a store, report, service or clie
 | Its interfaces          | `domains/alerts/interfaces/alert-service.ts` | `IReadonlyAlertService` and `IAlertService extends IReadonlyAlertService`                                                    |
 | Its data shapes         | `domains/alerts/types/alert.ts`              | `type AlertCandidate = { ... }`: what the service takes and returns. Types only, imported with `import type`                 |
 | A client                | `clients/plaid/plaid-client.ts`              | `createPlaidClient(config): IPlaidClient` (clients stay builder functions: each wraps a library and has no stores to inject) |
-| Its interface and types | `clients/plaid/interfaces/plaid-client.ts`   | `IPlaidClient`, and the Plaid-only types it uses                                                                             |
+| Its interfaces          | `clients/plaid/interfaces/plaid-client.ts`   | `IPlaidClient`: interfaces only                                                                                              |
+| Its data shapes         | `clients/plaid/types/plaid-client.ts`        | `type LinkTokenOptions = { ... }`, the SDK stand-in type and Plaid's raw error. Types only, imported with `import type`     |
 
 - Store and service names are singular and name the table or subject: `TransactionStore`,
   `CategoryStore`, `SettingStore`, `AccountService`. A table that is always written together with
