@@ -1,7 +1,7 @@
 // The budget summary (domains/budget/budget.ts monthSummary): every category's budget and
 // what moved through it in one month. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
-import type { CategoryKind } from '../categories.ts';
+import type { CategoryKind } from '../../../../../shared/types/categories.ts';
 import { rows } from '../../rows.ts';
 
 /** One category in one month. */

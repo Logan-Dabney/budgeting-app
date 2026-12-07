@@ -36,7 +36,7 @@ export function spendingTrends(data: Data, today, { months = 6 } = {}) {
   const current = today.slice(0, 7);
   const day = Number(today.slice(8, 10));
   const list = Array.from({ length: months }, (_, i) => shiftMonth(current, i - months + 1));
-  const categories = data.categories.read.expenseNames();
+  const categories = data.categories.getCategoryNamesInDisplayOrder('expense');
 
   const perMonth = list.map((m) => {
     const { from, to } = monthBounds(m);

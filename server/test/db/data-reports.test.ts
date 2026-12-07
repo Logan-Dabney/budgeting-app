@@ -429,7 +429,7 @@ test('areas: the oldest transaction date and the expense category names', () => 
   txn('a', '2026-11-03', 30, food);
   txn('b', '2025-02-01', 30, food);
   assert.equal(data.transactions.read.firstDate(), '2025-02-01');
-  const names = data.categories.read.expenseNames();
+  const names = data.categories.getCategoryNamesInDisplayOrder('expense');
   assert.ok(names.some((c) => c.id === food && c.name === 'T Food'));
   assert.ok(!names.some((c) => c.name === 'T Pay' || c.name === 'T Move'), 'expense categories only');
   assert.deepEqual(

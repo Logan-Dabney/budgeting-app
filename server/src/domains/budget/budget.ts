@@ -317,7 +317,7 @@ export function fundSuggestions(data: Data, month, today = new Date().toISOStrin
 // Record what you decided. Goals get credited and raised budgets land on next month.
 export function applyAllocations(data: Data, month, allocations) {
   monthBounds(month);
-  const { funds, goals, categories } = data;
+  const { funds, goals, categories, monthBudgets } = data;
   const valid = ['goal', 'raise_budget', 'debt', 'invest', 'savings', 'fund'];
   for (const a of allocations) {
     if (!valid.includes(a.type)) throw badRequest(`Unknown allocation type ${a.type}`);
@@ -330,7 +330,6 @@ export function applyAllocations(data: Data, month, allocations) {
     throw new HttpError(409, `Leftover for ${month} was already applied`);
   }
   const next = shiftMonth(month, 1);
-  const { monthBudgets } = categories;
   data.transaction(() => {
     for (const a of allocations) {
       const amount = Number(a.amount);
@@ -341,10 +340,10 @@ export function applyAllocations(data: Data, month, allocations) {
       } else if (a.type === 'goal') {
         goals.monthEnd.credit(amount, a.target_id);
       } else if (a.type === 'raise_budget') {
-        const cat = monthBudgets.usual(a.target_id);
-        const existing = monthBudgets.amount(next, a.target_id);
-        const base = existing ? existing.amount : cat.monthly_budget;
-        monthBudgets.set(next, a.target_id, base + amount);
+        const cat = categories.getCategoryById(a.target_id);
+        const existing = monthBudgets.getMonthBudgetAmount(next, a.target_id);
+        const base = existing !== undefined ? existing : cat.monthly_budget;
+        monthBudgets.upsertMonthBudget(next, a.target_id, base + amount);
       }
     }
   });
@@ -354,13 +353,13 @@ export function applyAllocations(data: Data, month, allocations) {
 // Undo a month's applied leftover (e.g. you changed your mind).
 export function undoAllocations(data: Data, month) {
   const next = shiftMonth(month, 1);
-  const { funds, goals, categories } = data;
+  const { funds, goals, monthBudgets } = data;
   data.transaction(() => {
     for (const a of funds.monthEnd.toUndo(month)) {
       if (a.type === 'goal') {
         goals.monthEnd.debit(a.amount, a.target_id);
       } else if (a.type === 'raise_budget') {
-        categories.monthBudgets.lower(a.amount, next, a.target_id as number);
+        monthBudgets.lowerMonthBudget(next, a.target_id as number, a.amount);
       }
     }
     funds.monthEnd.removeContributions(month);
@@ -370,6 +369,6 @@ export function undoAllocations(data: Data, month) {
 
 // A category's budget for one month; returns the month with it.
 export function setMonthBudget(data: Data, month, categoryId, amount) {
-  data.categories.monthBudgets.set(month, Number(categoryId), amount);
+  data.monthBudgets.upsertMonthBudget(month, Number(categoryId), amount);
   return monthSummary(data, month);
 }

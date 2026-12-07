@@ -18,7 +18,7 @@ export function changeCategory(data: Data, transactionId, body, today) {
   const { category_id: categoryId, remember, apply_past: applyPast } = body || {};
   let rule = null;
   let offer = null;
-  if (categoryId !== null && !data.categories.read.exists(Number(categoryId))) {
+  if (categoryId !== null && !data.categories.hasCategory(Number(categoryId))) {
     throw badRequest('Unknown category');
   }
   // The category, splits, rule and re-sort are saved together or not at all.
@@ -57,7 +57,6 @@ export function changeCategory(data: Data, transactionId, body, today) {
 // rule (or a new one) send future ones to the same fund.
 export function changeFund(data: Data, transactionId, body, today) {
   const { read, funds } = data.transactions;
-  const categories = data.categories;
   const txn = read.byId(transactionId);
   if (!txn) throw notFound();
   const fundId = body?.fund_id === 'auto' ? 'auto' : checkFundId(data, body?.fund_id);
@@ -67,10 +66,10 @@ export function changeFund(data: Data, transactionId, body, today) {
     const saved = setTransactionFund(data, txn.transaction_id, fundId);
     if (body?.remember && fundId != null && fundId !== 'auto' && pattern) {
       // Reuse the merchant's plain rule if there is one, so its category and start day stay.
-      const existing = categories.rules.plainFor(pattern);
+      const existing = data.rules.getPlainRuleForPattern(pattern);
       let id;
       if (existing) {
-        categories.rules.setFund(fundId, existing.id);
+        data.rules.setRuleFund(existing.id, fundId);
         id = existing.id;
       } else {
         id = saveRule(

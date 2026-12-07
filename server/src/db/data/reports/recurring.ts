@@ -1,7 +1,7 @@
 // Recurring bills and paychecks (domains/planning/recurring.ts): the transactions they're
 // spotted in. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
-import type { CategoryKind } from '../categories.ts';
+import type { CategoryKind } from '../../../../../shared/types/categories.ts';
 import { rows } from '../../rows.ts';
 
 export interface RecurringCandidate {

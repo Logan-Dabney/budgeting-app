@@ -355,11 +355,11 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
       Entertainment: 30,
       'Bills & Services': 330,
     };
-    const category = (name: string) => data.categories.read.all().find((c) => c.name === name);
+    const category = (name: string) => data.categories.getCategoryByName(name);
     // Only where you haven't set a budget yourself.
     for (const [name, amount] of Object.entries(budgets)) {
       const c = category(name);
-      if (c && c.monthly_budget === 0) data.categories.edit.update(c.name, c.kind, amount, c.sort_order, c.id);
+      if (c && c.monthly_budget === 0) data.categories.updateCategory({ ...c, monthly_budget: amount });
     }
     if (!data.goals.read.all().some((g) => g.name === 'Japan trip')) {
       data.goals.edit.insert('Japan trip', 4000, day(ym(8), 1), 800);
