@@ -5,21 +5,7 @@ import type { CountryCode, Products } from 'plaid/legacy';
 import { HttpError, errorMessage } from '../../utils/http-errors.ts';
 import { isObject } from '../../utils/values.ts';
 import type { IPlaidClient, IPlaidScripts } from './interfaces/plaid-client.ts';
-
-/** The SDK methods the client uses (tests pass a stand-in shaped like Plaid's SDK). */
-export type PlaidSdk = Pick<
-  PlaidApi,
-  | 'linkTokenCreate'
-  | 'itemPublicTokenExchange'
-  | 'itemRemove'
-  | 'itemGet'
-  | 'transactionsSync'
-  | 'accountsGet'
-  | 'liabilitiesGet'
-  | 'investmentsHoldingsGet'
-  | 'investmentsTransactionsGet'
-  | 'sandboxPublicTokenCreate'
->;
+import type { PlaidSdk, RawPlaidError } from './types/plaid-client.ts';
 
 /** The client for the configured Plaid environment, plus what the offline scripts use. */
 export function createPlaidClient({
@@ -147,9 +133,6 @@ export class PlaidError extends HttpError {
     this.code = code;
   }
 }
-
-/** A raw Plaid (axios) error that reached Plaid: it has Plaid's response, with Plaid's error body. */
-type RawPlaidError = { response: { data?: { error_code?: string; error_message?: string } } };
 
 function isRawPlaidError(err: unknown): err is RawPlaidError {
   return isObject(err) && Boolean(err.response);

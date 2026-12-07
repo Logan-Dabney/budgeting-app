@@ -5,13 +5,9 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { HttpError } from '../../utils/http-errors.ts';
 import type { IClaudeClient } from './interfaces/claude-client.ts';
+import type { AnthropicSdk } from './types/claude-client.ts';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
-
-/** The SDK method the client uses (tests pass a stand-in shaped like Anthropic's SDK). */
-export type AnthropicSdk = {
-  beta: { messages: { create(params: object): Promise<unknown> } };
-};
 
 /** A failed Ask call: the status and message the app shows, and nothing from the request. */
 export class ClaudeError extends HttpError {}

@@ -114,10 +114,10 @@ export default [
   ),
   importRules(['src/domains/**/*.ts'], NO.api, NO.jobs, NO.db, NO.express, NO.sdk),
   importRules(['src/clients/**/*.ts'], NO.api, NO.domains, NO.dbAll, NO.jobs, NO.express),
-  // A client's interfaces/ file holds types only, like utils/: it may name the library's types
-  // (import type) but import no code.
+  // A client's interfaces/ and types/ files hold types only, like utils/: they may name the
+  // library's types (import type) but import no code.
   importRules(
-    ['src/clients/*/interfaces/**/*.ts'],
+    ['src/clients/*/interfaces/**/*.ts', 'src/clients/*/types/**/*.ts'],
     NO.api,
     NO.domains,
     NO.clients,

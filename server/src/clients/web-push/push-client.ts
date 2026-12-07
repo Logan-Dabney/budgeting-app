@@ -4,10 +4,8 @@
 // library's own error, so the caller can read its statusCode (404 or 410: that
 // subscription is gone).
 import * as webpush from 'web-push';
-import type { IPushClient, VapidKeys } from './interfaces/push-client.ts';
-
-/** The parts of the web-push library the client uses (tests pass their own). */
-export type PushLibrary = Pick<typeof webpush, 'setVapidDetails' | 'sendNotification'>;
+import type { IPushClient } from './interfaces/push-client.ts';
+import type { PushLibrary, VapidKeys } from './types/push-client.ts';
 
 // How long a push service keeps a notification for a phone that is off.
 const TTL_SECONDS = 60 * 60 * 24;

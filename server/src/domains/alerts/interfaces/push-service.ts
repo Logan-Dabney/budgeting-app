@@ -1,7 +1,7 @@
 // Web push: the keys notifications are signed with, the phones that subscribed, and sending
 // alerts to them. PushService (../push-service.ts) fills these; the shapes they take are in
 // ../types/push.ts.
-import type { VapidKeys } from '../../../clients/web-push/interfaces/push-client.ts';
+import type { VapidKeys } from '../../../clients/web-push/types/push-client.ts';
 import type { PushAlert } from '../types/push.ts';
 
 export interface IReadonlyPushService {
