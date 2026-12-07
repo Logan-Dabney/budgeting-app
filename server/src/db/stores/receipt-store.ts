@@ -1,9 +1,9 @@
 // The receipts table. Statements run inside whatever transaction the caller has open.
 import type { IReceiptStore } from '../interfaces/receipt-store.ts';
 import type { ReceiptInfo, ReceiptPhoto, NewReceipt } from '../types/receipt.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class ReceiptStore extends UsesDatabase implements IReceiptStore {
+export class ReceiptStore extends BaseStore implements IReceiptStore {
   #forTransaction = this.db.prepare<[transactionId: string], ReceiptInfo>(`
       SELECT id, transaction_id, mime, bytes, created_at FROM receipts
       WHERE transaction_id = ? ORDER BY id`);

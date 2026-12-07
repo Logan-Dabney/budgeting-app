@@ -6,9 +6,9 @@ import type {
   FundContributionSummary,
   FundContributionTotal,
 } from '../types/fund-contribution.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class FundContributionStore extends UsesDatabase implements IFundContributionStore {
+export class FundContributionStore extends BaseStore implements IFundContributionStore {
   #byId = this.db.prepare<[id: number], FundContributionRow>('SELECT * FROM fund_contributions WHERE id = ?');
   #totals = this.db.prepare<[monthStart: string], FundContributionTotal>(`SELECT fund_id, SUM(amount) AS total,
         SUM(CASE WHEN date >= ? THEN amount ELSE 0 END) AS this_month

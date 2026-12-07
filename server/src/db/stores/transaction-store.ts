@@ -11,9 +11,9 @@ import type {
   TransactionFund,
   TransactionDay,
 } from '../types/transaction.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class TransactionStore extends UsesDatabase implements ITransactionStore {
+export class TransactionStore extends BaseStore implements ITransactionStore {
   #exists = this.db.prepare<[transactionId: string]>('SELECT 1 FROM transactions WHERE transaction_id = ?');
   #byId = this.db.prepare<[transactionId: string], TransactionRow>(
     'SELECT * FROM transactions WHERE transaction_id = ?',

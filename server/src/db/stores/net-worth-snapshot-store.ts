@@ -1,9 +1,9 @@
 // The net_worth_snapshots table. Statements run inside whatever transaction the caller has open.
 import type { INetWorthSnapshotStore } from '../interfaces/net-worth-snapshot-store.ts';
 import type { NetWorthSnapshotRow } from '../types/net-worth-snapshot.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class NetWorthSnapshotStore extends UsesDatabase implements INetWorthSnapshotStore {
+export class NetWorthSnapshotStore extends BaseStore implements INetWorthSnapshotStore {
   #from = this.db.prepare<[fromDate: string], NetWorthSnapshotRow>(
     'SELECT * FROM net_worth_snapshots WHERE date >= ? ORDER BY date',
   );

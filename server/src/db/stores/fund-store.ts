@@ -1,9 +1,9 @@
 // The funds table. Statements run inside whatever transaction the caller has open.
 import type { IFundStore } from '../interfaces/fund-store.ts';
 import type { FundRow, FundFields } from '../types/fund.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class FundStore extends UsesDatabase implements IFundStore {
+export class FundStore extends BaseStore implements IFundStore {
   #exists = this.db.prepare<[id: number]>('SELECT 1 FROM funds WHERE id = ?');
   #byId = this.db.prepare<[id: number], FundRow>('SELECT * FROM funds WHERE id = ?');
   #groupIds = this.db.prepare<[id: number], { id: number }>('SELECT id FROM funds WHERE parent_id = ?');

@@ -3,9 +3,9 @@
 // keys, so no caller can write a setting that belongs to another.
 import type { ISettingStore } from '../interfaces/setting-store.ts';
 import type { SettingRow } from '../types/setting.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class SettingStore extends UsesDatabase implements ISettingStore {
+export class SettingStore extends BaseStore implements ISettingStore {
   #value = this.db.prepare<[key: string], { value: string }>('SELECT value FROM settings WHERE key = ?');
   // The keys arrive as one JSON list, so one statement serves any number of them.
   #withKeys = this.db.prepare<[keys: string], SettingRow>(

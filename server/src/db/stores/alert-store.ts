@@ -2,9 +2,9 @@
 import type { StatementResultingChanges } from 'node:sqlite';
 import type { IAlertStore } from '../interfaces/alert-store.ts';
 import type { AlertRow, NewAlert } from '../types/alert.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class AlertStore extends UsesDatabase implements IAlertStore {
+export class AlertStore extends BaseStore implements IAlertStore {
   #newestFirst = this.db.prepare<[limit: number], AlertRow>('SELECT * FROM alerts ORDER BY id DESC LIMIT ?');
   #unreadCount = this.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM alerts WHERE read = 0');
   #withKey = this.db.prepare<[key: string]>('SELECT 1 FROM alerts WHERE key = ?');

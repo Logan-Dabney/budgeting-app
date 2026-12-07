@@ -1,9 +1,9 @@
 // The funds report. Read-only: transaction lines paid from funds.
 import type { IReadonlyFundReport } from '../interfaces/fund-report.ts';
 import type { FundSpentRow, FundSpendingRow, FundCategorySpending } from '../types/fund-report.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseReport } from './base-report.ts';
 
-export class FundReport extends UsesDatabase implements IReadonlyFundReport {
+export class FundReport extends BaseReport implements IReadonlyFundReport {
   #spent = this.db.prepare<[monthStart: string], FundSpentRow>(`
       SELECT fund_id, SUM(amount) AS total, COUNT(*) AS n,
         SUM(CASE WHEN date >= ? THEN amount ELSE 0 END) AS this_month
