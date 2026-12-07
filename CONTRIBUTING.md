@@ -134,6 +134,7 @@ new one, and don't keep a local copy of one that exists:
 | Dates, months, time zones    | `server/src/utils/dates.ts`       | `web/src/utils/dates.ts`                                                              |
 | Money (rounding, formatting) | `server/src/utils/money.ts`       | `web/src/utils/format.ts`                                                             |
 | Fixed values and lists       | `server/src/config/constants.ts`  | `web/src/constants.ts`                                                                |
+| Values of unknown type       | `server/src/utils/values.ts`      |                                                                                       |
 | Errors                       | `server/src/utils/http-errors.ts` |                                                                                       |
 | Talking to the server        |                                   | `web/src/api/client.ts` (token and `api()` only); one file per area in `web/src/api/` |
 | React hooks                  |                                   | `web/src/hooks/`, one file per hook                                                   |

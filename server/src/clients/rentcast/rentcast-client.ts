@@ -3,6 +3,7 @@
 // (interfaces/rentcast-client.ts). Counting requests against the monthly cap is not done
 // here: domains/home/home-value-service.ts takes one from the allowance before each call.
 import { errorMessage } from '../../utils/http-errors.ts';
+import { finiteOrNull, isObject } from '../../utils/values.ts';
 import type { HomeEstimate, IRentCastClient } from './interfaces/rentcast-client.ts';
 
 export const RENTCAST_VALUE_URL = 'https://api.rentcast.io/v1/avm/value';
@@ -16,12 +17,6 @@ export class RentCastError extends Error {
     this.status = status;
   }
 }
-
-const round0 = (n: number): number => Math.round(n);
-// A finite number from RentCast's answer, or null for anything else.
-const finiteOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-// RentCast's answer (and the home in it) as an object whose fields are not yet checked.
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 // Beds, baths and square footage are optional. When given, RentCast uses
 // them instead of its own public records, which can be out of date (an
@@ -70,9 +65,9 @@ export function createRentCastClient({
       const low = finiteOrNull(body.priceRangeLow);
       const high = finiteOrNull(body.priceRangeHigh);
       return {
-        value: round0(price),
-        low: low === null ? null : round0(low),
-        high: high === null ? null : round0(high),
+        value: Math.round(price),
+        low: low === null ? null : Math.round(low),
+        high: high === null ? null : Math.round(high),
         // What RentCast used for the home, to spot records that are off.
         facts: subjectFacts(body.subjectProperty),
         comparables: Array.isArray(body.comparables) ? body.comparables.length : null,

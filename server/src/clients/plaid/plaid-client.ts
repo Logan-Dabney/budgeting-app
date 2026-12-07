@@ -3,6 +3,7 @@
 import { Configuration, PlaidApi, PlaidEnvironments } from 'plaid/legacy';
 import type { CountryCode, Products } from 'plaid/legacy';
 import { HttpError, errorMessage } from '../../utils/http-errors.ts';
+import { isObject } from '../../utils/values.ts';
 import type { IPlaidClient, IPlaidScripts } from './interfaces/plaid-client.ts';
 
 /** The SDK methods the client uses (tests pass a stand-in shaped like Plaid's SDK). */
@@ -151,7 +152,7 @@ export class PlaidError extends HttpError {
 type RawPlaidError = { response: { data?: { error_code?: string; error_message?: string } } };
 
 function isRawPlaidError(err: unknown): err is RawPlaidError {
-  return typeof err === 'object' && err !== null && 'response' in err && Boolean(err.response);
+  return isObject(err) && Boolean(err.response);
 }
 
 // Turns Plaid's raw (axios) error into a PlaidError. Errors that never reached
