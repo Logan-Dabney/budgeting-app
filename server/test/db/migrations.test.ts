@@ -69,7 +69,7 @@ const applied = (db: DatabaseSync) =>
     .all()
     .map((r) => ({ ...r }));
 
-const userVersion = (db: DatabaseSync) => db.prepare('PRAGMA user_version').get().user_version;
+const userVersion = (db: DatabaseSync) => db.prepare('PRAGMA user_version').get()?.user_version;
 
 const fundRef = (db: DatabaseSync, table: string) =>
   db
@@ -199,17 +199,17 @@ test('after the upgrade, the fund foreign keys work on an old database', (t) => 
   const path = join(tempDir(t), 'budget.db');
   LEGACY.version0(path);
   const db = openDatabase(path);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transaction_lines').get().n, 2);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transaction_lines').get()?.n, 2);
   db.exec("DELETE FROM tax_tags WHERE transaction_id = 'gone'");
   // Deleting the fund clears it everywhere through the foreign key.
   buildTestWiring(db).services.fundService.deleteFund(1);
-  assert.equal(db.prepare("SELECT fund_id FROM transactions WHERE transaction_id = 't1'").get().fund_id, null);
-  assert.equal(db.prepare('SELECT fund_id FROM transaction_splits').get().fund_id, null);
-  assert.equal(db.prepare('SELECT fund_id FROM rules').get().fund_id, null);
+  assert.equal(db.prepare("SELECT fund_id FROM transactions WHERE transaction_id = 't1'").get()?.fund_id, null);
+  assert.equal(db.prepare('SELECT fund_id FROM transaction_splits').get()?.fund_id, null);
+  assert.equal(db.prepare('SELECT fund_id FROM rules').get()?.fund_id, null);
   // And deleting a transaction still removes its tax tag and receipt.
   db.exec("DELETE FROM transactions WHERE transaction_id = 't1'");
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tax_tags').get().n, 0);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM receipts').get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tax_tags').get()?.n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM receipts').get()?.n, 0);
   db.close();
 });
 
@@ -286,9 +286,9 @@ test('a later file runs once, on new and old databases, and keeps rows pointing 
   runMigrations(db, dir);
   assert.equal(applied(db).length, NEXT);
   // The rebuild kept the rows and the ones pointing at them (no cascade while it ran).
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions').get().n, 2);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tax_tags WHERE transaction_id = 't1'").get().n, 1);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM receipts').get().n, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions').get()?.n, 2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tax_tags WHERE transaction_id = 't1'").get()?.n, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM receipts').get()?.n, 1);
   db.close();
 
   const fresh = new DatabaseSync(':memory:');
@@ -336,8 +336,8 @@ test('a failing file is undone and the database stays at the previous version', 
     applied(db).map((m) => m.version),
     [...APP_VERSIONS, NEXT],
   );
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'tags'").get().n, 0);
-  assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'tags'").get()?.n, 0);
+  assert.equal(db.prepare('PRAGMA foreign_keys').get()?.foreign_keys, 1);
   db.close();
 });
 
@@ -348,7 +348,7 @@ test('a file that would break links is undone', (t) => {
   const db = new DatabaseSync(':memory:');
   assert.throws(() => runMigrations(db, dir), named(next('orphan'), ' failed and was undone: .*would break 1 links'));
   assert.equal(applied(db).length, APP.length);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tax_tags').get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tax_tags').get()?.n, 0);
   db.close();
 });
 
@@ -356,7 +356,7 @@ test('a file that ends the transaction itself is refused before anything runs', 
   const dir = migrationsDir(t, { [next('commit')]: 'CREATE TABLE early (id INTEGER);\nCOMMIT;\n' });
   const db = new DatabaseSync(':memory:');
   assert.throws(() => runMigrations(db, dir), named(next('commit'), ' must not begin, commit or roll back'));
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sqlite_master').get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sqlite_master').get()?.n, 0);
   db.close();
   // A trigger's BEGIN ... END is fine.
   const trigger = migrationsDir(t, {
@@ -383,7 +383,7 @@ test('a file that slips an END past the check says it may be partly applied', (t
       ).test(err.message) && !/undone/.test(err.message),
   );
   assert.equal(applied(db).length, APP.length);
-  assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
+  assert.equal(db.prepare('PRAGMA foreign_keys').get()?.foreign_keys, 1);
   db.close();
 });
 
@@ -409,7 +409,7 @@ ALTER TABLE tax_tags_new RENAME TO tax_tags;
   db.exec('PRAGMA foreign_keys = ON');
   runMigrations(db, dir);
   assert.equal(applied(db).length, NEXT);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tax_tags').get().n, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tax_tags').get()?.n, 1);
   db.close();
 });
 
@@ -444,7 +444,7 @@ test('an old database that still differs from 0001 after the old upgrade is refu
       err.message.includes("index idx_goal_names shouldn't be there"),
   );
   const db = new DatabaseSync(path);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'schema_migrations'").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'schema_migrations'").get()?.n, 0);
   db.close();
 });
 

@@ -7,7 +7,7 @@ import type { FundFields } from '../../src/db/types/fund.ts';
 function setup() {
   const db = openDatabase(':memory:');
   const stores = buildStores(db);
-  const count = (sql: string, ...args: (string | number)[]) => db.prepare(sql).get(...args).n as number;
+  const count = (sql: string, ...args: (string | number)[]) => db.prepare(sql).get(...args)?.n as number;
   return {
     db,
     funds: stores.funds,
@@ -48,13 +48,14 @@ test('funds: add, look up, change, list and delete with their groups', () => {
 
   assert.equal(funds.hasFund(car), true);
   assert.equal(funds.hasFund(9999), false);
-  assert.equal(funds.getFundById(car).id, car);
+  assert.equal(funds.getFundById(car)?.id, car);
   assert.equal(funds.getFundById(9999), undefined);
-  assert.deepEqual([funds.getFundById(reg).id, funds.getFundById(reg).parent_id], [reg, car]);
+  assert.deepEqual([funds.getFundById(reg)?.id, funds.getFundById(reg)?.parent_id], [reg, car]);
   assert.equal(funds.getFundGroupIds(car).length > 0, true);
   assert.equal(funds.getFundGroupIds(reg).length > 0, false);
   assert.deepEqual(funds.getFundGroupIds(car), [reg]);
   const saved = funds.getFundById(reg);
+  assert.ok(saved);
   assert.deepEqual(
     [saved.name, saved.parent_id, saved.target_amount, saved.due_date, saved.repeat_months, saved.starting_balance],
     ['Registration', car, 180, '2027-04-15', 12, 90],
@@ -116,6 +117,7 @@ test('contributions: add, look up, totals per fund, newest first for a fund and 
   });
 
   const first = contributions.getFundContributionById(a);
+  assert.ok(first);
   assert.deepEqual(
     [first.fund_id, first.date, first.amount, first.note, first.allocation_id],
     [car, '2026-11-15', 100, 'start', null],
@@ -175,7 +177,7 @@ test('month end: record, put money in a fund, credit a goal, then undo', () => {
   );
   assert.equal(allocations.getGoalAllocationTotal(trip), 230);
   assert.equal(allocations.getGoalAllocationTotal(9999), 0);
-  assert.equal(goals.getGoalById(trip).saved_amount, 300);
+  assert.equal(goals.getGoalById(trip)?.saved_amount, 300);
   assert.equal(
     count('SELECT COUNT(*) AS n FROM fund_contributions WHERE allocation_id = ? AND fund_id = ?', toFund, car),
     1,
@@ -186,7 +188,7 @@ test('month end: record, put money in a fund, credit a goal, then undo', () => {
   // Checked before the allocations go, whose foreign key would also remove them.
   assert.equal(count('SELECT COUNT(*) AS n FROM fund_contributions'), 0);
   allocations.deleteAllocationsForMonth('2026-11');
-  assert.equal(goals.getGoalById(trip).saved_amount, 100);
+  assert.equal(goals.getGoalById(trip)?.saved_amount, 100);
   assert.equal(count('SELECT COUNT(*) AS n FROM fund_contributions'), 0);
   assert.equal(count("SELECT COUNT(*) AS n FROM allocations WHERE month = '2026-11'"), 0);
   assert.equal(count("SELECT COUNT(*) AS n FROM allocations WHERE month = '2026-10'"), 1, 'other months stay');
@@ -196,6 +198,7 @@ test('goals: the emergency fund is seeded once, then add, list, change and delet
   const { db, goals } = setup();
   assert.equal(goals.countEmergencyFunds(), 1);
   const ef = goals.getEmergencyFund();
+  assert.ok(ef);
   assert.equal(ef.name, 'Emergency fund');
   assert.equal(ef.is_emergency_fund, 1);
 
@@ -282,5 +285,5 @@ test('updateFund saves every column it is given', () => {
     },
     fund,
   );
-  assert.equal(funds.getFundById(car).name, 'Car', 'only that fund');
+  assert.equal(funds.getFundById(car)?.name, 'Car', 'only that fund');
 });

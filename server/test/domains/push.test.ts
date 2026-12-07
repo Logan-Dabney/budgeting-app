@@ -101,14 +101,17 @@ test('web push keys: made once and kept in the database, unless the environment 
     const push = buildTestWiring(db, { config: vapid }).services.pushService;
     return { keys: push.getVapidKeys(), publicKey: push.getVapidPublicKey() };
   };
+  // The keys saved in the database.
+  const savedKeys = () => {
+    const json = buildTestWiring(db).stores.settings.vapid.getVapidKeys();
+    assert.ok(json, 'the keys are saved');
+    return JSON.parse(json);
+  };
   const first = setupWebPush(config);
   assert.ok(first.publicKey.length > 40);
-  assert.deepEqual(first.keys, {
-    subject: 'mailto:me@example.com',
-    ...JSON.parse(buildTestWiring(db).stores.settings.vapid.getVapidKeys()),
-  });
+  assert.deepEqual(first.keys, { subject: 'mailto:me@example.com', ...savedKeys() });
   assert.equal(setupWebPush(config).publicKey, first.publicKey, 'the saved keys are reused');
-  assert.equal(JSON.parse(buildTestWiring(db).stores.settings.vapid.getVapidKeys()).publicKey, first.publicKey);
+  assert.equal(savedKeys().publicKey, first.publicKey);
 
   const fromEnv = setupWebPush({
     ...config,
@@ -157,14 +160,14 @@ test('alert and push routes: inbox, mark read, check now, key, subscribe, test n
       headers: { 'Content-Type': 'application/json', Authorization: `Passcode ${config.appPasscode}` },
       body: body ? JSON.stringify(body) : undefined,
     });
-    return { status: res.status, body: await res.json() };
+    return { status: res.status, body: (await res.json()) as Answer };
   };
   try {
     const inbox = await call('GET', '/alerts?limit=x');
     assert.equal(inbox.status, 200);
     assert.equal(inbox.body.unread, 1);
     assert.deepEqual(
-      inbox.body.alerts.map(({ key, data, read, url }) => ({ key, data, read, url })),
+      inbox.body.alerts?.map(({ key, data, read, url }) => ({ key, data, read, url })),
       [{ key: 'a', data: { x: 1 }, read: false, url: null }],
     );
     assert.deepEqual((await call('POST', '/alerts/read')).body, { ok: true });

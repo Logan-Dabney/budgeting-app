@@ -29,7 +29,10 @@ test('each settings owner reads and writes only its own keys', () => {
   settings.retirementPlan.setRetirementPlan('{"retire_age":62}');
   assert.equal(settings.retirementPlan.getRetirementPlan(), '{"retire_age":62}');
   settings.backupStatus.setBackupStatus('{"lastSuccess":"x"}');
-  assert.equal(db.prepare("SELECT value FROM settings WHERE key = 'backup.status'").get().value, '{"lastSuccess":"x"}');
+  assert.equal(
+    db.prepare("SELECT value FROM settings WHERE key = 'backup.status'").get()?.value,
+    '{"lastSuccess":"x"}',
+  );
 
   // The push keys are saved once and never overwritten.
   assert.throws(() => settings.vapid.insertVapidKeys('{}'), /UNIQUE|constraint/);

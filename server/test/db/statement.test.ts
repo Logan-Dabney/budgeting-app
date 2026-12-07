@@ -29,7 +29,9 @@ test('a prepared Statement binds ? and named values and returns typed rows', () 
   );
 
   const count = db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM notes');
-  assert.equal(count.get().n, 2);
+  assert.equal(count.getAggregate().n, 2);
+  // getAggregate is for SQL that always returns a row; one that returned none is a mistake.
+  assert.throws(() => db.prepare<[], { n: number }>('SELECT 1 AS n WHERE 0').getAggregate(), /returned no row/);
 
   const remove = db.prepare<[id: number]>('DELETE FROM notes WHERE id = ?');
   assert.equal(remove.run(1).changes, 1);

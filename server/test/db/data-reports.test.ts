@@ -107,6 +107,7 @@ test('budget: every category with its month budget and what moved through it', (
   );
   const oct = reports.budget.getMonthCategoriesInDisplayOrder('2026-10-01', '2026-10-31', '2026-10');
   const octFood = oct.find((c) => c.id === food);
+  assert.ok(octFood);
   assert.deepEqual([octFood.budget, octFood.net], [100, 99], 'no month budget: the usual one');
 });
 
@@ -124,7 +125,7 @@ test('monthly report: net worth snapshots, investment money (investment activity
   snap('2026-11-15', 200);
   snap('2026-11-30', 300);
   snap('2026-12-02', 400);
-  assert.equal(snapshots.getLastNetWorthSnapshotBefore('2026-11-01').net_worth, 100);
+  assert.equal(snapshots.getLastNetWorthSnapshotBefore('2026-11-01')?.net_worth, 100);
   assert.deepEqual(
     { ...snapshots.getFirstNetWorthSnapshotBetween('2026-11-01', '2026-11-30') },
     {
@@ -136,7 +137,7 @@ test('monthly report: net worth snapshots, investment money (investment activity
       net_worth: 200,
     },
   );
-  assert.equal(snapshots.getLastNetWorthSnapshotOnOrBefore('2026-11-30').net_worth, 300);
+  assert.equal(snapshots.getLastNetWorthSnapshotOnOrBefore('2026-11-30')?.net_worth, 300);
   assert.equal(snapshots.getFirstNetWorthSnapshotBetween('2026-09-01', '2026-09-30'), undefined);
 
   assert.equal(stores.accounts.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES).length > 0, false);
@@ -413,15 +414,15 @@ test('ask: search with filters, breakdowns, accounts and goals', async () => {
     ['POS 4411'],
   );
 
-  assert.deepEqual(plain(reports.ask.getSpendingBreakdown('category', '2026-10-01', '2026-11-30', null)), [
+  assert.deepEqual(plain(reports.ask.getSpendingBreakdown('category', '2026-10-01', '2026-11-30', null) ?? []), [
     { name: 'T Food', spent: 50, transactions: 2 },
     { name: 'T Fun', spent: 42, transactions: 2 },
   ]);
-  assert.deepEqual(plain(reports.ask.getSpendingBreakdown('month', '2026-10-01', '2026-11-30', 'T FUN')), [
+  assert.deepEqual(plain(reports.ask.getSpendingBreakdown('month', '2026-10-01', '2026-11-30', 'T FUN') ?? []), [
     { name: '2026-10', spent: 12, transactions: 1 },
     { name: '2026-11', spent: 30, transactions: 1 },
   ]);
-  assert.deepEqual(plain(reports.ask.getSpendingBreakdown('merchant', '2026-11-01', '2026-11-30', null)), [
+  assert.deepEqual(plain(reports.ask.getSpendingBreakdown('merchant', '2026-11-01', '2026-11-30', null) ?? []), [
     { name: 'Costco', spent: 50, transactions: 1 },
     { name: 'Target', spent: 30, transactions: 1 },
   ]);
@@ -443,7 +444,9 @@ test('ask: search with filters, breakdowns, accounts and goals', async () => {
       return { content: [{ type: 'tool_use', id: 'o', name: 'get_overview', input: {} }], stop_reason: 'tool_use' };
     },
   };
-  await buildTestWiring(db, { claude }).services.askService.askQuestion('2026-11-30', 'Overview?');
+  const { askService } = buildTestWiring(db, { claude }).services;
+  assert.ok(askService, 'Ask is on with a Claude client');
+  await askService.askQuestion('2026-11-30', 'Overview?');
   const { accounts } = JSON.parse(overview) as { accounts: Record<string, unknown>[] };
   for (const a of accounts) {
     assert.deepEqual(Object.keys(a), [
@@ -529,7 +532,7 @@ test('funds: what each fund paid for, its spending lines, and fund spending per 
   assert.deepEqual(reports.funds.getFundSpendingNewestFirst([other], 10), []);
   assert.deepEqual(
     plain(reports.funds.getFundSpendingByCategory('2026-11-01', '2026-11-30')).sort(
-      (x, y) => x.category_id - y.category_id,
+      (x, y) => (x.category_id ?? 0) - (y.category_id ?? 0),
     ),
     [
       { category_id: food, amount: 25 },

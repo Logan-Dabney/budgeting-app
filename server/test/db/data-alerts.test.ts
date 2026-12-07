@@ -7,7 +7,7 @@ import type { NetWorthSnapshotRow } from '../../src/db/types/net-worth-snapshot.
 function setup() {
   const db = openDatabase(':memory:');
   const stores = buildStores(db);
-  const count = (sql: string) => db.prepare(sql).get().n as number;
+  const count = (sql: string) => db.prepare(sql).get()?.n as number;
   return {
     db,
     alerts: stores.alerts,

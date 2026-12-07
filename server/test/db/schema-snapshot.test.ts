@@ -19,7 +19,10 @@ import { SCHEMA } from '../../src/db/legacy.ts';
 const snapshot = JSON.parse(readFileSync(new URL('./fixtures/schema-snapshot.json', import.meta.url), 'utf8'));
 
 export function describeSchema(db: DatabaseSync) {
-  const byName = (a: { name: unknown }, b: { name: unknown }) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  const byName = (a: { name: unknown }, b: { name: unknown }) => {
+    const [x, y] = [String(a.name), String(b.name)];
+    return x < y ? -1 : x > y ? 1 : 0;
+  };
   const tables = db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
     .all()
@@ -28,7 +31,7 @@ export function describeSchema(db: DatabaseSync) {
   for (const table of tables) {
     schema[table] = {
       // The whole definition, so CHECK, UNIQUE, COLLATE and the like are compared too.
-      sql: db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table).sql,
+      sql: db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)?.sql,
       // Sorted by name: columns added to an old database land at the end.
       columns: db
         .prepare(`PRAGMA table_info(${table})`)
@@ -54,7 +57,7 @@ export function describeSchema(db: DatabaseSync) {
       .all(type)
       .map((r) => ({ name: r.name, sql: r.sql }));
   return {
-    userVersion: db.prepare('PRAGMA user_version').get().user_version,
+    userVersion: db.prepare('PRAGMA user_version').get()?.user_version,
     tables: schema,
     indexes: objects('index'),
     views: objects('view'),

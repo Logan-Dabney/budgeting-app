@@ -12,7 +12,7 @@ function setup() {
     const found = db.prepare(sql).get(...args);
     return found ? { ...found } : found;
   };
-  const count = (sql: string, ...args: (string | number)[]) => db.prepare(sql).get(...args).n as number;
+  const count = (sql: string, ...args: (string | number)[]) => db.prepare(sql).get(...args)?.n as number;
   return { db, ...stores, one, count };
 }
 
@@ -60,12 +60,14 @@ test('link: save stores the token as given, relinking replaces only the token, l
   const { links, accounts, count } = setup();
   links.upsertLink(newLink('item-1', 'iv.tag.secret', 'ins_1', 'First Bank', 'bank'));
   const saved = links.getLinkById('item-1');
+  assert.ok(saved);
   assert.deepEqual(
     [saved.access_token_enc, saved.institution_id, saved.institution_name, saved.kind, saved.cursor],
     ['iv.tag.secret', 'ins_1', 'First Bank', 'bank', null],
   );
   links.upsertLink(newLink('item-1', 'iv.tag.new', 'ins_other', 'Other name', 'investments'));
   const relinked = links.getLinkById('item-1');
+  assert.ok(relinked);
   assert.deepEqual(
     [relinked.access_token_enc, relinked.institution_id, relinked.institution_name, relinked.kind],
     ['iv.tag.new', 'ins_1', 'First Bank', 'bank'],
@@ -117,15 +119,17 @@ test('sync: accounts upsert keeps what you typed in, cursor, errors and the conn
   });
 
   links.setLinkError('item-1', 'boom');
-  assert.equal(links.getLinkById('item-1').last_error, 'boom');
+  assert.equal(links.getLinkById('item-1')?.last_error, 'boom');
   links.setLinkCursor('item-1', 'cursor-2');
   let item = links.getLinkById('item-1');
+  assert.ok(item);
   assert.deepEqual([item.cursor, item.last_error, item.last_synced_at !== null], ['cursor-2', null, true]);
 
   links.setLinkError('item-1', 'again');
   db.prepare("UPDATE items SET last_synced_at = NULL WHERE item_id = 'item-1'").run();
   links.markLinkSynced('item-1');
   item = links.getLinkById('item-1');
+  assert.ok(item);
   assert.deepEqual([item.cursor, item.last_error, item.last_synced_at !== null], ['cursor-2', null, true]);
 });
 
@@ -269,11 +273,13 @@ test('manual: add, show with mortgage and home details, change, delete only your
     square_footage: 900,
   });
   const loan = reports.accounts.getManualAccountById('manual-loan');
+  assert.ok(loan);
   assert.deepEqual(
     [loan.name, loan.iso_currency_code, loan.interest_rate, loan.balance_as_of, loan.address],
     ['Car loan', 'USD', 6.9, '2026-12-01', null],
   );
   const house = reports.accounts.getManualAccountById('manual-house');
+  assert.ok(house);
   assert.deepEqual(
     [house.address, house.property_type, house.auto_update, house.value_error],
     ['1 Main St', 'Condo', 1, null],
@@ -299,13 +305,14 @@ test('manual: add, show with mortgage and home details, change, delete only your
     balance_current: 9000,
     note: 'paid extra',
   });
-  assert.equal(accounts.getAccountById('manual-loan').balance_current, 9000);
-  assert.equal(mortgageDetails.getMortgageDetails('manual-loan').anchor_date, '2026-12-01');
+  assert.equal(accounts.getAccountById('manual-loan')?.balance_current, 9000);
+  assert.equal(mortgageDetails.getMortgageDetails('manual-loan')?.anchor_date, '2026-12-01');
   mortgageDetails.deleteMortgageDetails('manual-loan');
   assert.equal(mortgageDetails.getMortgageDetails('manual-loan'), undefined);
 
   accounts.setDebtTerms('acc-1', 19.99, 25);
   const linked = accounts.getAccountById('acc-1');
+  assert.ok(linked);
   assert.deepEqual([linked.interest_rate, linked.min_payment], [19.99, 25]);
   assert.equal(accounts.getAccountById('nope'), undefined);
 
@@ -314,7 +321,7 @@ test('manual: add, show with mortgage and home details, change, delete only your
     accounts
       .getAllAccounts()
       .map(({ type, subtype, balance_current }) => ({ type, subtype, balance_current }))
-      .sort((a, b) => a.balance_current - b.balance_current),
+      .sort((a, b) => (a.balance_current ?? 0) - (b.balance_current ?? 0)),
     [
       { type: 'depository', subtype: 'checking', balance_current: 100 },
       { type: 'loan', subtype: 'auto loan', balance_current: 9000 },
@@ -400,6 +407,7 @@ test('mortgage: manual details, the list, payoff plans and estimated balances', 
   });
   mortgagePlans.upsertMortgagePlan('m2', { extra_monthly: 50, extra_annual: 0, annual_month: 12, one_time: '[]' });
   const plan = mortgagePlans.getMortgagePlan('m1');
+  assert.ok(plan);
   assert.deepEqual(
     [plan.extra_monthly, plan.extra_annual, plan.annual_month, plan.one_time],
     [200, 1000, 6, '[{"month":"2027-01","amount":500}]'],
@@ -411,7 +419,7 @@ test('mortgage: manual details, the list, payoff plans and estimated balances', 
   );
 
   accounts.setAccountBalance('m1', 198500);
-  assert.equal(accounts.getAccountById('m1').balance_current, 198500);
+  assert.equal(accounts.getAccountById('m1')?.balance_current, 198500);
 });
 
 test('links: any at all, by id prefix, and removing by prefix with everything under them', () => {
@@ -471,6 +479,7 @@ test('home: details saved and cleared, homes due a refresh, estimates and errors
     comparables: 12,
   });
   let saved = homeValues.getHomeValue('h1');
+  assert.ok(saved);
   assert.deepEqual(
     [
       saved.estimate_low,
@@ -484,6 +493,7 @@ test('home: details saved and cleared, homes due a refresh, estimates and errors
   );
   homeValues.setHomeValueError('h1', '2026-12-02', 'no estimate');
   saved = homeValues.getHomeValue('h1');
+  assert.ok(saved);
   assert.deepEqual(
     [saved.last_attempt_at, saved.last_error, saved.estimated_at],
     ['2026-12-02', 'no estimate', '2026-12-01'],
@@ -496,12 +506,12 @@ test('home: details saved and cleared, homes due a refresh, estimates and errors
     rentcast_facts: null,
     comparables: null,
   });
-  assert.equal(homeValues.getHomeValue('h1').last_error, null, 'a good estimate clears the error');
+  assert.equal(homeValues.getHomeValue('h1')?.last_error, null, 'a good estimate clears the error');
 
   // Saving again keeps the estimate; clearing it forgets it.
   homeValues.upsertHomeDetails('h1', { ...fields, bedrooms: 4 });
   assert.deepEqual(
-    [homeValues.getHomeValue('h1').bedrooms, homeValues.getHomeValue('h1').estimated_at],
+    [homeValues.getHomeValue('h1')?.bedrooms, homeValues.getHomeValue('h1')?.estimated_at],
     [4, '2026-12-03'],
   );
   homeValues.clearHomeEstimate('h1');
@@ -557,8 +567,10 @@ test('home: the RentCast cap counts each request and stops at the limit, per mon
 // is read back whole.
 test('named writes: every column a write names is stored', () => {
   const { links, accounts, holdings, investmentActivity, mortgageDetails, one } = setup();
-  const without = (r: Record<string, unknown>, ...keys: string[]) =>
-    Object.fromEntries(Object.entries(r).filter(([k]) => !keys.includes(k)));
+  const without = (r: Record<string, unknown> | undefined, ...keys: string[]) => {
+    assert.ok(r, 'the row is there');
+    return Object.fromEntries(Object.entries(r).filter(([k]) => !keys.includes(k)));
+  };
 
   links.upsertLink(newLink('item-1', 'enc', 'ins_1', 'Bank', 'bank'));
   accounts.upsertSyncedAccount(

@@ -55,9 +55,9 @@ test('API: a category budget for one month', async (t) => {
   const res = await call<MonthSummary>('PUT', `/api/budgets/2026-11/${dining}`, { amount: 250 });
   assert.equal(res.status, 200);
   assert.equal(res.body.month, '2026-11');
-  assert.equal(res.body.categories.find((c) => c.id === dining).budget, 250);
+  assert.equal(res.body.categories.find((c) => c.id === dining)?.budget, 250);
   const dec = await call<MonthSummary>('GET', '/api/summary?month=2026-12');
-  assert.equal(dec.body.categories.find((c) => c.id === dining).budget, 0);
+  assert.equal(dec.body.categories.find((c) => c.id === dining)?.budget, 0);
 });
 
 test('API: applying and undoing a month end', async (t) => {
@@ -100,6 +100,7 @@ test('API: goals', async (t) => {
   );
   const id = created.body.id;
   const trip = (await call<GoalWithPace[]>('GET', '/api/goals')).body.find((g) => g.id === id);
+  assert.ok(trip);
   assert.deepEqual(
     [trip.remaining, trip.months_left, trip.monthly_needed, trip.from_month_end, trip.done],
     [1200, 6, 200, 0, false],
@@ -108,6 +109,7 @@ test('API: goals', async (t) => {
   assert.equal(changed.body.saved_amount, 1200);
   assert.equal((await call('PUT', '/api/goals/999', { name: 'X' })).status, 404);
   const ef = (await call<GoalWithPace[]>('GET', '/api/goals')).body.find((g) => g.is_emergency_fund);
+  assert.ok(ef);
   assert.equal((await call('DELETE', `/api/goals/${ef.id}`)).status, 400);
   assert.deepEqual(await call('DELETE', `/api/goals/${id}`), { status: 200, body: { deleted: id } });
 });
