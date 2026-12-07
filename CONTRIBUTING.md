@@ -165,7 +165,8 @@ side until then. New files are `.ts` (`.tsx` for React components).
   never checked at run time, so request bodies keep their checks.
 - The server's check is strict (`"strict": true`): no implicit `any`, and a value that may be
   `null` or `undefined` is checked before use. Read parsed JSON and caught errors as `unknown`
-  and narrow them (`errorMessage(err)` for a caught error's message). The web app's isn't strict yet.
+  and narrow them (`errorMessage(err)` for a caught error's message). JSON this server wrote
+  itself (a saved setting) may be typed straight to its shape. The web app's isn't strict yet.
 
 ## Stores, services and names
 

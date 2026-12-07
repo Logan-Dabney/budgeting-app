@@ -4,7 +4,7 @@
 // upgraded exactly as the old code did before 0001 is recorded for it (see
 // migrate.ts). A new schema change is a new file in migrations/, never an edit
 // here.
-// The only change allowed is a type-only edit that Node strips (such as a `!` for strict mode), approved by Logan.
+// One exception, approved by Logan for strict mode: two type-only `!` marks, which Node strips.
 import type { DatabaseSync } from 'node:sqlite';
 import { changeSchema } from './connection.ts';
 
