@@ -1,9 +1,9 @@
 // The budget report. Read-only: categories with their month budgets and transaction lines.
 import type { IReadonlyBudgetReport } from '../interfaces/budget-report.ts';
 import type { CategoryMonthRow } from '../types/budget-report.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseReport } from './base-report.ts';
 
-export class BudgetReport extends UsesDatabase implements IReadonlyBudgetReport {
+export class BudgetReport extends BaseReport implements IReadonlyBudgetReport {
   #monthCategories = this.db.prepare<{ from: string; to: string; month: string }, CategoryMonthRow>(`
       SELECT c.id, c.name, c.kind, c.sort_order,
         COALESCE(mb.amount, c.monthly_budget) AS budget,

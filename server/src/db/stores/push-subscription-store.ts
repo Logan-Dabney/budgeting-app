@@ -1,9 +1,9 @@
 // The push_subscriptions table. Statements run inside whatever transaction the caller has open.
 import type { IPushSubscriptionStore } from '../interfaces/push-subscription-store.ts';
 import type { PushSubscriptionRow } from '../types/push-subscription.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class PushSubscriptionStore extends UsesDatabase implements IPushSubscriptionStore {
+export class PushSubscriptionStore extends BaseStore implements IPushSubscriptionStore {
   #all = this.db.prepare<[], PushSubscriptionRow>('SELECT * FROM push_subscriptions');
   #upsert = this.db.prepare<{
     endpoint: string;

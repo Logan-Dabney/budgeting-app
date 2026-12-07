@@ -1,9 +1,9 @@
 // The home report. Read-only: homes with their accounts and value details.
 import type { IReadonlyHomeReport } from '../interfaces/home-report.ts';
 import type { HomeSummaryRow, HomeToRefresh } from '../types/home-report.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseReport } from './base-report.ts';
 
-export class HomeReport extends UsesDatabase implements IReadonlyHomeReport {
+export class HomeReport extends BaseReport implements IReadonlyHomeReport {
   #homes = this.db.prepare<[], HomeSummaryRow>(`
       SELECT a.account_id, a.name, a.balance_current, a.updated_at, h.address, h.property_type,
         h.auto_update, h.mortgage_account_id, h.bedrooms, h.bathrooms, h.square_footage, h.rentcast_facts, h.comparables,

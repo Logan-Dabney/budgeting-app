@@ -1,9 +1,9 @@
 // The accounts table. Statements run inside whatever transaction the caller has open.
 import type { IAccountStore } from '../interfaces/account-store.ts';
 import type { AccountRow, AccountType, SyncedAccount, LenderTerms, ManualAccountFields } from '../types/account.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class AccountStore extends UsesDatabase implements IAccountStore {
+export class AccountStore extends BaseStore implements IAccountStore {
   #has = this.db.prepare<[accountId: string]>('SELECT 1 FROM accounts WHERE account_id = ?');
   #byId = this.db.prepare<[accountId: string], AccountRow>('SELECT * FROM accounts WHERE account_id = ?');
   #count = this.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM accounts');

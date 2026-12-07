@@ -248,12 +248,12 @@ A contract that code implements and depends on (a store, report, service or clie
 ### Writing a store
 
 ```ts
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 import type { IAlertStore } from '../interfaces/alert-store.ts';
 import type { AlertRow, NewAlert } from '../types/alert.ts';
 
 /** The alerts table. */
-export class AlertStore extends UsesDatabase implements IAlertStore {
+export class AlertStore extends BaseStore implements IAlertStore {
   // Each statement is prepared once, when the store is built, and says on the call what values
   // it takes and what row it returns. The field's type follows from it.
   #unread = this.db.prepare<[], AlertRow>('SELECT * FROM alerts WHERE read = 0 ORDER BY created_at DESC');
@@ -281,8 +281,8 @@ export class AlertStore extends UsesDatabase implements IAlertStore {
   table it writes.
 - A read of one table goes in that table's store, even when only one feature uses it. A query that
   joins tables goes in a report, named for the feature (`TaxReport`). Reports never write.
-- Stores and reports extend `UsesDatabase` (`db/database.ts`), which keeps the `Database` as
-  `this.db`; they never see node:sqlite's connection. `this.db.prepare<V, R>(sql)` returns a
+- Stores extend `BaseStore` (`db/stores/base-store.ts`) and reports extend `BaseReport`
+  (`db/reports/base-report.ts`). Both keep the `Database` (`db/database.ts`) as `this.db`; they never see node:sqlite's connection. `this.db.prepare<V, R>(sql)` returns a
   `Statement<V, R>` (`db/statement.ts`), as a field, or in a method for SQL built per call
   (`this.db.prepare<typeof values, Row>(sql)`). `V` is a tuple
   for `?` values (`[id: number]`, `[]` for none) or an object type for named values; `R` is the

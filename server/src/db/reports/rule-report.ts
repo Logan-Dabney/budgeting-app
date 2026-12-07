@@ -2,9 +2,9 @@
 import type { IReadonlyRuleReport } from '../interfaces/rule-report.ts';
 import type { RuleWithCategory } from '../types/rule.ts';
 import type { HandPickedTarget } from '../types/rule-report.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseReport } from './base-report.ts';
 
-export class RuleReport extends UsesDatabase implements IReadonlyRuleReport {
+export class RuleReport extends BaseReport implements IReadonlyRuleReport {
   #withCategory = this.db.prepare<[], RuleWithCategory>(`
       SELECT r.*, c.name AS category FROM rules r JOIN categories c ON c.id = r.category_id
       ORDER BY r.id DESC`);

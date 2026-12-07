@@ -2,9 +2,9 @@
 import type { CategoryKind } from '../../../../shared/types/categories.ts';
 import type { ICategoryStore } from '../interfaces/category-store.ts';
 import type { CategoryRow, NewCategory, CategoryName } from '../types/category.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class CategoryStore extends UsesDatabase implements ICategoryStore {
+export class CategoryStore extends BaseStore implements ICategoryStore {
   #exists = this.db.prepare<[id: number]>('SELECT 1 FROM categories WHERE id = ?');
   #byId = this.db.prepare<[id: number], CategoryRow>('SELECT * FROM categories WHERE id = ?');
   #byName = this.db.prepare<[name: string], CategoryRow>('SELECT * FROM categories WHERE name = ?');
