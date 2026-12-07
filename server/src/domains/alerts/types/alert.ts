@@ -1,10 +1,10 @@
 // What the alert service takes and returns (domains/alerts/interfaces/alert-service.ts).
-import type { AlertRow } from '../../../db/types/alert.ts';
+import type { AlertKind, AlertRow } from '../../../db/types/alert.ts';
 
 /** An alert to raise. Its key stops the same alert being raised twice. */
 export type AlertCandidate = {
   key: string;
-  kind: string;
+  kind: AlertKind;
   title: string;
   body: string;
   /** Saved as JSON, e.g. the full weekly digest. */

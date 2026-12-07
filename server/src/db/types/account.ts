@@ -24,7 +24,7 @@ export type AccountRow = {
   note: string | null;
   next_payment_due: string | null;
   /** 'plaid' when the rate and payment come from the lender. */
-  terms_source: string | null;
+  terms_source: 'plaid' | null;
 };
 
 /** What Plaid sends for an account, as domains/accounts/sync-service.ts saves it. */

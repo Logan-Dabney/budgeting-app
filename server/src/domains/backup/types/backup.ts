@@ -1,5 +1,6 @@
 // The shapes BackupService takes and returns (../interfaces/backup-service.ts).
 import type { BackupConfig } from '../../../config/limits.ts';
+import type { AlertKind } from '../../../db/types/alert.ts';
 
 /** BACKUP_DIR, BACKUP_PASSPHRASE, the hour and how many to keep; anything missing means backups are off. */
 export type BackupSettings = Partial<BackupConfig>;
@@ -28,4 +29,4 @@ export type BackupStatus = {
 };
 
 /** The alert raised when backups haven't worked for a while. */
-export type BackupAlert = { key: string; kind: string; title: string; body: string; url: string };
+export type BackupAlert = { key: string; kind: AlertKind; title: string; body: string; url: string };

@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
 import { buildTestWiring } from '../wiring.ts';
+import type { NewAlert } from '../../src/db/types/alert.ts';
 
-const alert = { key: 'k1', kind: 'test', title: 'T', body: 'B', data: null, url: null };
+const alert: NewAlert = { key: 'k1', kind: 'budget', title: 'T', body: 'B', data: null, url: null };
 
 test('transaction runner: when fn throws, every write it made to any store is undone', () => {
   const db = openDatabase(':memory:');

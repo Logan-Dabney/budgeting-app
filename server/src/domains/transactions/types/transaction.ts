@@ -29,8 +29,10 @@ export type CategoryChange = Partial<TransactionWithCategory> & {
   offer: { pattern: string; category_id: number; others: number } | null;
 };
 
-/** A transaction's fund after it changed, with the rule made or changed. */
-/** `fund` is the fund's label: null with no fund, undefined (left out of the JSON) when the label isn't found. */
+/**
+ * A transaction's fund after it changed, with the rule made or changed. `fund` is the fund's label:
+ * null with no fund, undefined (left out of the JSON) when the label isn't found.
+ */
 export type FundChange = { transaction_id: string; fund: string | null | undefined } & Partial<TransactionFund> & {
     rule: { id: number; pattern: string; moved: number } | null;
   };
