@@ -1,23 +1,16 @@
 // The holdings table. Statements run inside whatever transaction the caller has open.
 import type { IHoldingStore } from '../interfaces/holding-store.ts';
 import type { HoldingRow, SyncedHolding } from '../types/holding.ts';
-import type { Database } from '../database.ts';
-import type { Statement } from '../statement.ts';
+import { UsesDatabase } from '../database.ts';
 
-export class HoldingStore implements IHoldingStore {
-  #all: Statement<[], HoldingRow>;
-  #deleteOfAccount: Statement<[accountId: string]>;
-  #insert: Statement<SyncedHolding>;
-
-  constructor(db: Database) {
-    this.#all = db.prepare('SELECT * FROM holdings');
-    this.#deleteOfAccount = db.prepare('DELETE FROM holdings WHERE account_id = ?');
-    this.#insert = db.prepare(`
+export class HoldingStore extends UsesDatabase implements IHoldingStore {
+  #all = this.db.prepare<[], HoldingRow>('SELECT * FROM holdings');
+  #deleteOfAccount = this.db.prepare<[accountId: string]>('DELETE FROM holdings WHERE account_id = ?');
+  #insert = this.db.prepare<SyncedHolding>(`
       INSERT INTO holdings (account_id, security_id, ticker, name, security_type, quantity,
         institution_price, institution_value, cost_basis, iso_currency_code)
       VALUES (:account_id, :security_id, :ticker, :name, :security_type, :quantity,
         :institution_price, :institution_value, :cost_basis, :iso_currency_code)`);
-  }
 
   getAllHoldings(): HoldingRow[] {
     return this.#all.all();

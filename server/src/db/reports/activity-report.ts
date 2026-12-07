@@ -2,15 +2,9 @@
 // given; every value is bound by name, never written into the SQL.
 import type { IReadonlyActivityReport } from '../interfaces/activity-report.ts';
 import type { ActivityFilter, ActivityRow } from '../types/activity-report.ts';
-import type { Database } from '../database.ts';
+import { UsesDatabase } from '../database.ts';
 
-export class ActivityReport implements IReadonlyActivityReport {
-  #db: Database;
-
-  constructor(db: Database) {
-    this.#db = db;
-  }
-
+export class ActivityReport extends UsesDatabase implements IReadonlyActivityReport {
   getActivityNewestFirst(filter: ActivityFilter, limit: number): ActivityRow[] {
     const { from, to, accountId, categoryId, q } = filter;
     const where: string[] = [];
@@ -46,6 +40,6 @@ export class ActivityReport implements IReadonlyActivityReport {
     LEFT JOIN tax_tags x ON x.transaction_id = t.transaction_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
     ORDER BY t.date DESC, t.transaction_id LIMIT :limit`;
-    return this.#db.prepare<typeof values, ActivityRow>(sql).all(values);
+    return this.db.prepare<typeof values, ActivityRow>(sql).all(values);
   }
 }

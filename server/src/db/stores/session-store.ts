@@ -1,31 +1,23 @@
 // The sessions table. Statements run inside whatever transaction the caller has open.
 import type { ISessionStore } from '../interfaces/session-store.ts';
 import type { SessionRow, NewSession, SessionCutoffs } from '../types/session.ts';
-import type { Database } from '../database.ts';
-import type { Statement } from '../statement.ts';
+import { UsesDatabase } from '../database.ts';
 
-export class SessionStore implements ISessionStore {
-  #byHash: Statement<[tokenHash: string], SessionRow>;
-  #insert: Statement<NewSession>;
-  #setLastUsedAt: Statement<{ tokenHash: string; lastUsedAt: number }>;
-  #delete: Statement<[tokenHash: string]>;
-  #deleteExpired: Statement<SessionCutoffs>;
-  #deletePasscodeExcept: Statement<[mark: string]>;
-
-  constructor(db: Database) {
-    this.#byHash = db.prepare('SELECT * FROM sessions WHERE token_hash = ?');
-    this.#insert =
-      db.prepare(`INSERT INTO sessions (token_hash, passkey_id, created_at, last_used_at, lasting, passcode_mark)
+export class SessionStore extends UsesDatabase implements ISessionStore {
+  #byHash = this.db.prepare<[tokenHash: string], SessionRow>('SELECT * FROM sessions WHERE token_hash = ?');
+  #insert = this.db
+    .prepare<NewSession>(`INSERT INTO sessions (token_hash, passkey_id, created_at, last_used_at, lasting, passcode_mark)
         VALUES (:token_hash, :passkey_id, :created_at, :last_used_at, :lasting, :passcode_mark)`);
-    this.#setLastUsedAt = db.prepare('UPDATE sessions SET last_used_at = :lastUsedAt WHERE token_hash = :tokenHash');
-    this.#delete = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
-    this.#deleteExpired = db.prepare(`DELETE FROM sessions
+  #setLastUsedAt = this.db.prepare<{ tokenHash: string; lastUsedAt: number }>(
+    'UPDATE sessions SET last_used_at = :lastUsedAt WHERE token_hash = :tokenHash',
+  );
+  #delete = this.db.prepare<[tokenHash: string]>('DELETE FROM sessions WHERE token_hash = ?');
+  #deleteExpired = this.db.prepare<SessionCutoffs>(`DELETE FROM sessions
         WHERE (lasting = 0 AND (last_used_at < :idleBefore OR created_at < :maxBefore))
           OR last_used_at < :lastingIdleBefore OR created_at < :lastingMaxBefore`);
-    this.#deletePasscodeExcept = db.prepare(
-      'DELETE FROM sessions WHERE passcode_mark IS NOT NULL AND passcode_mark <> ?',
-    );
-  }
+  #deletePasscodeExcept = this.db.prepare<[mark: string]>(
+    'DELETE FROM sessions WHERE passcode_mark IS NOT NULL AND passcode_mark <> ?',
+  );
 
   getSessionByHash(tokenHash: string): SessionRow | undefined {
     return this.#byHash.get(tokenHash);

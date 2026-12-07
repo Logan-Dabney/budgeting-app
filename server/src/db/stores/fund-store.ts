@@ -1,34 +1,26 @@
 // The funds table. Statements run inside whatever transaction the caller has open.
 import type { IFundStore } from '../interfaces/fund-store.ts';
 import type { FundRow, FundFields } from '../types/fund.ts';
-import type { Database } from '../database.ts';
-import type { Statement } from '../statement.ts';
+import { UsesDatabase } from '../database.ts';
 
-export class FundStore implements IFundStore {
-  #exists: Statement<[id: number]>;
-  #byId: Statement<[id: number], FundRow>;
-  #groupIds: Statement<[id: number], { id: number }>;
-  #inDisplayOrder: Statement<[], FundRow>;
-  #insert: Statement<FundFields>;
-  #update: Statement<FundFields & { id: number }>;
-  #deleteAll: Statement<[ids: string]>;
-
-  constructor(db: Database) {
-    this.#exists = db.prepare('SELECT 1 FROM funds WHERE id = ?');
-    this.#byId = db.prepare('SELECT * FROM funds WHERE id = ?');
-    this.#groupIds = db.prepare('SELECT id FROM funds WHERE parent_id = ?');
-    this.#inDisplayOrder = db.prepare('SELECT * FROM funds ORDER BY parent_id IS NOT NULL, sort_order, name');
-    this.#insert =
-      db.prepare(`INSERT INTO funds (name, emoji, parent_id, target_amount, due_date, repeat_months, monthly_amount, starting_balance)
+export class FundStore extends UsesDatabase implements IFundStore {
+  #exists = this.db.prepare<[id: number]>('SELECT 1 FROM funds WHERE id = ?');
+  #byId = this.db.prepare<[id: number], FundRow>('SELECT * FROM funds WHERE id = ?');
+  #groupIds = this.db.prepare<[id: number], { id: number }>('SELECT id FROM funds WHERE parent_id = ?');
+  #inDisplayOrder = this.db.prepare<[], FundRow>(
+    'SELECT * FROM funds ORDER BY parent_id IS NOT NULL, sort_order, name',
+  );
+  #insert = this.db
+    .prepare<FundFields>(`INSERT INTO funds (name, emoji, parent_id, target_amount, due_date, repeat_months, monthly_amount, starting_balance)
         VALUES (:name, :emoji, :parent_id, :target_amount, :due_date, :repeat_months, :monthly_amount, :starting_balance)`);
-    this.#update =
-      db.prepare(`UPDATE funds SET name = :name, emoji = :emoji, parent_id = :parent_id, target_amount = :target_amount,
+  #update = this.db.prepare<
+    FundFields & { id: number }
+  >(`UPDATE funds SET name = :name, emoji = :emoji, parent_id = :parent_id, target_amount = :target_amount,
         due_date = :due_date, repeat_months = :repeat_months, monthly_amount = :monthly_amount,
         starting_balance = :starting_balance
         WHERE id = :id`);
-    // The ids arrive as one JSON list, so one statement serves any number of them.
-    this.#deleteAll = db.prepare('DELETE FROM funds WHERE id IN (SELECT value FROM json_each(?))');
-  }
+  // The ids arrive as one JSON list, so one statement serves any number of them.
+  #deleteAll = this.db.prepare<[ids: string]>('DELETE FROM funds WHERE id IN (SELECT value FROM json_each(?))');
 
   hasFund(id: number): boolean {
     return Boolean(this.#exists.get(id));

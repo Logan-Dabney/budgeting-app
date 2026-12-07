@@ -1,38 +1,30 @@
 // The rules table. Statements run inside whatever transaction the caller has open.
 import type { IRuleStore } from '../interfaces/rule-store.ts';
 import type { RuleRow, RuleFields } from '../types/rule.ts';
-import type { Database } from '../database.ts';
-import type { Statement } from '../statement.ts';
+import { UsesDatabase } from '../database.ts';
 
-export class RuleStore implements IRuleStore {
-  #newestFirst: Statement<[], RuleRow>;
-  #withFundNewestFirst: Statement<[], RuleRow>;
-  #byId: Statement<[id: number], RuleRow>;
-  #sameId: Statement<Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount'> & { exceptId: number }, { id: number }>;
-  #plainFor: Statement<[pattern: string], RuleRow>;
-  #insert: Statement<RuleFields>;
-  #update: Statement<RuleFields & { id: number }>;
-  #setFund: Statement<{ id: number; fundId: number }>;
-  #delete: Statement<[id: number]>;
-
-  constructor(db: Database) {
-    this.#newestFirst = db.prepare('SELECT * FROM rules ORDER BY id DESC');
-    this.#withFundNewestFirst = db.prepare('SELECT * FROM rules WHERE fund_id IS NOT NULL ORDER BY id DESC');
-    this.#byId = db.prepare('SELECT * FROM rules WHERE id = ?');
-    this.#sameId = db.prepare(`SELECT id FROM rules WHERE lower(pattern) = lower(:pattern) AND id != :exceptId
+export class RuleStore extends UsesDatabase implements IRuleStore {
+  #newestFirst = this.db.prepare<[], RuleRow>('SELECT * FROM rules ORDER BY id DESC');
+  #withFundNewestFirst = this.db.prepare<[], RuleRow>('SELECT * FROM rules WHERE fund_id IS NOT NULL ORDER BY id DESC');
+  #byId = this.db.prepare<[id: number], RuleRow>('SELECT * FROM rules WHERE id = ?');
+  #sameId = this.db.prepare<
+    Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount'> & { exceptId: number },
+    { id: number }
+  >(`SELECT id FROM rules WHERE lower(pattern) = lower(:pattern) AND id != :exceptId
         AND min_amount IS :min_amount AND max_amount IS :max_amount`);
-    this.#plainFor = db.prepare(
-      'SELECT * FROM rules WHERE lower(pattern) = lower(?) AND min_amount IS NULL AND max_amount IS NULL',
-    );
-    this.#insert = db.prepare(`INSERT INTO rules (pattern, category_id, min_amount, max_amount, starts_on, fund_id)
+  #plainFor = this.db.prepare<[pattern: string], RuleRow>(
+    'SELECT * FROM rules WHERE lower(pattern) = lower(?) AND min_amount IS NULL AND max_amount IS NULL',
+  );
+  #insert = this.db
+    .prepare<RuleFields>(`INSERT INTO rules (pattern, category_id, min_amount, max_amount, starts_on, fund_id)
         VALUES (:pattern, :category_id, :min_amount, :max_amount, :starts_on, :fund_id)`);
-    this.#update =
-      db.prepare(`UPDATE rules SET pattern = :pattern, category_id = :category_id, min_amount = :min_amount,
+  #update = this.db.prepare<
+    RuleFields & { id: number }
+  >(`UPDATE rules SET pattern = :pattern, category_id = :category_id, min_amount = :min_amount,
         max_amount = :max_amount, starts_on = :starts_on, fund_id = :fund_id
         WHERE id = :id`);
-    this.#setFund = db.prepare('UPDATE rules SET fund_id = :fundId WHERE id = :id');
-    this.#delete = db.prepare('DELETE FROM rules WHERE id = ?');
-  }
+  #setFund = this.db.prepare<{ id: number; fundId: number }>('UPDATE rules SET fund_id = :fundId WHERE id = :id');
+  #delete = this.db.prepare<[id: number]>('DELETE FROM rules WHERE id = ?');
 
   getRulesNewestFirst(options: { onlyWithFund?: boolean } = {}): RuleRow[] {
     const statement = options.onlyWithFund ? this.#withFundNewestFirst : this.#newestFirst;
