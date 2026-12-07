@@ -47,7 +47,7 @@ function seed({ db, add }) {
     if (inPast(3)) add(on(3), 'King Soopers', 90 + ((m * 13) % 40), 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
     if (inPast(17)) add(on(17), 'King Soopers', 120 + ((m * 29) % 50), 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
   }
-  buildTestWiring(db).services.rules.categorizeAllTransactions();
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
 }
 
 test('date helpers', () => {
@@ -122,8 +122,8 @@ test('alerts: near budget, large charge, no repeats, rent ignored', () => {
   ctx.db.prepare("UPDATE categories SET monthly_budget = 1500 WHERE name = 'Housing'").run();
   ctx.add('2026-12-08', 'Best Buy', 450, 'GENERAL_MERCHANDISE');
   ctx.add('2026-12-08', 'King Soopers', 40, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
-  buildTestWiring(ctx.db).services.rules.categorizeAllTransactions();
-  const { alerts } = buildTestWiring(ctx.db).services;
+  buildTestWiring(ctx.db).services.ruleService.categorizeAllTransactions();
+  const alerts = buildTestWiring(ctx.db).services.alertService;
 
   const first = alerts.checkAlerts(TODAY);
   const kinds = first.map((a) => `${a.kind}:${a.title}`);
@@ -141,7 +141,7 @@ test('alerts: near budget, large charge, no repeats, rent ignored', () => {
   assert.equal(alerts.checkAlerts(TODAY).length, 0, 'same alerts are not raised twice');
 
   ctx.add('2026-12-09', 'Trader Joes', 60, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
-  buildTestWiring(ctx.db).services.rules.categorizeAllTransactions();
+  buildTestWiring(ctx.db).services.ruleService.categorizeAllTransactions();
   const second = alerts.checkAlerts(TODAY);
   assert.deepEqual(
     second.map((a) => a.title),
@@ -155,8 +155,8 @@ test('weekly digest compares with a typical week and flags unusual charges', () 
   ctx.db.prepare("UPDATE categories SET monthly_budget = 300 WHERE name = 'Groceries'").run();
   ctx.add('2026-12-08', 'King Soopers', 400, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
   ctx.add('2026-12-09', 'Apple Store', 250, 'GENERAL_MERCHANDISE');
-  buildTestWiring(ctx.db).services.rules.categorizeAllTransactions();
-  const d = buildTestWiring(ctx.db).services.alerts.getWeeklyDigest('2026-12-13');
+  buildTestWiring(ctx.db).services.ruleService.categorizeAllTransactions();
+  const d = buildTestWiring(ctx.db).services.alertService.getWeeklyDigest('2026-12-13');
   assert.deepEqual(d.week, { from: '2026-12-07', to: '2026-12-13' });
   assert.equal(d.spent, 650);
   assert.deepEqual(d.unusual.map((u) => u.name).sort(), ['Apple Store', 'King Soopers']);
@@ -181,9 +181,9 @@ test('Sunday digest is sent once, only on Sunday evening', async () => {
   const tick = (now) =>
     scheduledTick({
       data: stores,
-      alerts: services.alerts,
-      push,
-      budgetSettings: services.budgetSettings,
+      alertService: services.alertService,
+      pushService: push,
+      budgetSettingsService: services.budgetSettingsService,
       config,
       now,
     });
@@ -221,7 +221,7 @@ test('push: sends to every phone and forgets ones that unsubscribed', async () =
   const push = fakePush({ 'https://push/b': 410 });
   const keys = { subject: 'mailto:me@example.com', publicKey: 'pub', privateKey: 'priv' };
   const config = { vapidSubject: keys.subject, vapidPublicKey: keys.publicKey, vapidPrivateKey: keys.privateKey };
-  const result = await buildTestWiring(ctx.db, { push, config }).services.push.sendAlerts([
+  const result = await buildTestWiring(ctx.db, { push, config }).services.pushService.sendAlerts([
     { kind: 'large', title: 'Large charge', body: 'x', url: '#/activity' },
   ]);
   assert.equal(result.sent, 1);

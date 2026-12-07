@@ -147,9 +147,9 @@ test('scheduled tick runs the backup and raises one alert when it stops', async 
     const { stores, services } = buildTestWiring(db);
     const wired = {
       data: stores,
-      alerts: services.alerts,
-      push: services.push,
-      budgetSettings: services.budgetSettings,
+      alertService: services.alertService,
+      pushService: services.pushService,
+      budgetSettingsService: services.budgetSettingsService,
     };
     await scheduledTick({ ...wired, config, now: () => new Date('2026-12-04T10:05:00Z') });
     assert.equal(readdirSync(dir).length, 1);

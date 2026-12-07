@@ -34,7 +34,7 @@ function setup() {
   const cat = (name) => db.prepare('SELECT id FROM categories WHERE name = ?').get(name).id;
   add('pay', '2026-11-01', 'Paycheck', -3000, 'INCOME');
   add('target', '2026-11-10', 'TARGET 1234', 120, 'GENERAL_MERCHANDISE');
-  buildTestWiring(db).services.rules.categorizeAllTransactions();
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
   return { db, add, cat };
 }
 
@@ -42,13 +42,13 @@ const spentIn = (summary, name) => summary.categories.find((c) => c.name === nam
 
 test("a split counts toward each part's category, not the whole charge's", () => {
   const { db, cat } = setup();
-  assert.equal(spentIn(buildTestWiring(db).services.budget.getMonthSummary('2026-11'), 'Shopping'), 120);
-  buildTestWiring(db).services.splits.saveSplits('target', [
+  assert.equal(spentIn(buildTestWiring(db).services.budgetService.getMonthSummary('2026-11'), 'Shopping'), 120);
+  buildTestWiring(db).services.splitService.saveSplits('target', [
     { category_id: cat('Groceries'), amount: 70 },
     { category_id: cat('Shopping'), amount: 30.5 },
     { category_id: cat('Health'), amount: 19.5, note: 'Allergy meds' },
   ]);
-  const s = buildTestWiring(db).services.budget.getMonthSummary('2026-11');
+  const s = buildTestWiring(db).services.budgetService.getMonthSummary('2026-11');
   assert.equal(spentIn(s, 'Groceries'), 70);
   assert.equal(spentIn(s, 'Shopping'), 30.5);
   assert.equal(spentIn(s, 'Health'), 19.5);
@@ -67,27 +67,28 @@ test("a split counts toward each part's category, not the whole charge's", () =>
   assert.equal(report.biggest[0].amount, 120);
 
   // A category moved to by hand replaces the split... via the API (below). Un-split here.
-  buildTestWiring(db).services.splits.saveSplits('target', []);
-  assert.equal(spentIn(buildTestWiring(db).services.budget.getMonthSummary('2026-11'), 'Shopping'), 120);
+  buildTestWiring(db).services.splitService.saveSplits('target', []);
+  assert.equal(spentIn(buildTestWiring(db).services.budgetService.getMonthSummary('2026-11'), 'Shopping'), 120);
 });
 
 test('the parts must add up to the charge', () => {
   const { db, cat } = setup();
   assert.throws(
     () =>
-      buildTestWiring(db).services.splits.saveSplits('target', [
+      buildTestWiring(db).services.splitService.saveSplits('target', [
         { category_id: cat('Groceries'), amount: 70 },
         { category_id: cat('Shopping'), amount: 40 },
       ]),
     /add up to \$110\.00, not \$120\.00 \(\$10\.00 left\)/,
   );
   assert.throws(
-    () => buildTestWiring(db).services.splits.saveSplits('target', [{ category_id: cat('Groceries'), amount: 120 }]),
+    () =>
+      buildTestWiring(db).services.splitService.saveSplits('target', [{ category_id: cat('Groceries'), amount: 120 }]),
     /at least two/,
   );
   assert.throws(
     () =>
-      buildTestWiring(db).services.splits.saveSplits('target', [
+      buildTestWiring(db).services.splitService.saveSplits('target', [
         { category_id: 9999, amount: 60 },
         { category_id: cat('Shopping'), amount: 60 },
       ]),
@@ -95,7 +96,7 @@ test('the parts must add up to the charge', () => {
   );
   assert.throws(
     () =>
-      buildTestWiring(db).services.splits.saveSplits('target', [
+      buildTestWiring(db).services.splitService.saveSplits('target', [
         { category_id: cat('Groceries'), amount: 120 },
         { category_id: cat('Shopping'), amount: 0 },
       ]),
@@ -104,7 +105,7 @@ test('the parts must add up to the charge', () => {
   // Floating point: 0.1 + 0.2 is fine.
   db.prepare("UPDATE transactions SET amount = 0.3 WHERE transaction_id = 'target'").run();
   assert.equal(
-    buildTestWiring(db).services.splits.saveSplits('target', [
+    buildTestWiring(db).services.splitService.saveSplits('target', [
       { category_id: cat('Groceries'), amount: 0.1 },
       { category_id: cat('Shopping'), amount: 0.2 },
     ]).length,
@@ -114,12 +115,12 @@ test('the parts must add up to the charge', () => {
 
 test('a changed amount scales the parts', () => {
   const { db, cat } = setup();
-  buildTestWiring(db).services.splits.saveSplits('target', [
+  buildTestWiring(db).services.splitService.saveSplits('target', [
     { category_id: cat('Groceries'), amount: 90 },
     { category_id: cat('Shopping'), amount: 30 },
   ]);
   db.prepare("UPDATE transactions SET amount = 100 WHERE transaction_id = 'target'").run();
-  assert.equal(buildTestWiring(db).services.splits.rebalanceSplits(), 1);
+  assert.equal(buildTestWiring(db).services.splitService.rebalanceSplits(), 1);
   const parts = db
     .prepare("SELECT amount FROM transaction_splits WHERE transaction_id = 'target' ORDER BY sort_order")
     .all();
@@ -129,7 +130,7 @@ test('a changed amount scales the parts', () => {
   );
   // Odd cents go on the biggest part.
   db.prepare("UPDATE transactions SET amount = 100.01 WHERE transaction_id = 'target'").run();
-  buildTestWiring(db).services.splits.rebalanceSplits();
+  buildTestWiring(db).services.splitService.rebalanceSplits();
   const again = db
     .prepare("SELECT amount FROM transaction_splits WHERE transaction_id = 'target' ORDER BY sort_order")
     .all();
@@ -143,14 +144,14 @@ test('the tax helper counts only the tagged part', () => {
   const { db, add, cat } = setup();
   add('cvs', '2026-11-12', 'CVS PHARMACY', 80, 'MEDICAL', 'MEDICAL_PRIMARY_CARE');
   add('church', '2026-11-13', 'GRACE CHURCH', 200, 'GOVERNMENT_AND_NON_PROFIT', 'GOVERNMENT_AND_NON_PROFIT_DONATIONS');
-  buildTestWiring(db).services.rules.categorizeAllTransactions();
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
   // A pharmacy run: $50 of it is a prescription, the rest snacks.
-  buildTestWiring(db).services.splits.saveSplits('cvs', [
+  buildTestWiring(db).services.splitService.saveSplits('cvs', [
     { category_id: cat('Health'), amount: 50, tax_tag: 'medical' },
     { category_id: cat('Groceries'), amount: 30, tax_tag: 'none' },
   ]);
   // A donation split for budgeting only: every part keeps the transaction's tag.
-  buildTestWiring(db).services.splits.saveSplits('church', [
+  buildTestWiring(db).services.splitService.saveSplits('church', [
     { category_id: cat('Bills & Services'), amount: 150 },
     { category_id: cat('Entertainment'), amount: 50 },
   ]);
@@ -236,13 +237,13 @@ test('API: split, list, filter by category, and un-split by picking one category
 
   const picked = await call('PATCH', '/api/transactions/target', { category_id: cat('Travel') });
   assert.deepEqual(picked.body.splits, []);
-  assert.equal(spentIn(buildTestWiring(db).services.budget.getMonthSummary('2026-11'), 'Travel'), 120);
+  assert.equal(spentIn(buildTestWiring(db).services.budgetService.getMonthSummary('2026-11'), 'Travel'), 120);
 });
 
 test('a split survives Plaid updating the charge and the pending charge posting', async () => {
   const { db, cat } = setup();
   db.prepare("UPDATE transactions SET pending = 1 WHERE transaction_id = 'target'").run();
-  buildTestWiring(db).services.splits.saveSplits('target', [
+  buildTestWiring(db).services.splitService.saveSplits('target', [
     { category_id: cat('Groceries'), amount: 80 },
     { category_id: cat('Shopping'), amount: 40 },
   ]);
@@ -290,7 +291,7 @@ test('a split survives Plaid updating the charge and the pending charge posting'
       ['posted', 50],
     ],
   );
-  const s = buildTestWiring(db).services.budget.getMonthSummary('2026-11');
+  const s = buildTestWiring(db).services.budgetService.getMonthSummary('2026-11');
   assert.equal(spentIn(s, 'Groceries'), 100);
   assert.equal(spentIn(s, 'Shopping'), 50);
 });

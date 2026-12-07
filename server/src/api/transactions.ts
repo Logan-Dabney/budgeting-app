@@ -7,41 +7,41 @@ import type { IReadonlyReceiptStore } from '../db/interfaces/receipt-store.ts';
 
 // Transactions: the list, changing a category or fund, splits and receipt photos.
 export default function transactionsRoutes({
-  transactions,
-  splits,
-  receipts,
-  stores,
+  transactionService,
+  splitService,
+  receiptService,
+  readonlyReceiptStore,
   today,
 }: {
-  transactions: ITransactionService;
-  splits: ISplitService;
-  receipts: IReceiptService;
-  stores: { receipts: IReadonlyReceiptStore };
+  transactionService: ITransactionService;
+  splitService: ISplitService;
+  receiptService: IReceiptService;
+  readonlyReceiptStore: IReadonlyReceiptStore;
   today: () => string;
 }) {
   const router = express.Router();
 
-  router.get('/transactions', (req, res) => res.json(transactions.getTransactions(req.query)));
+  router.get('/transactions', (req, res) => res.json(transactionService.getTransactions(req.query)));
 
   // Change one transaction's category, or the fund that paid for it (see
   // domains/transactions/transaction-service.ts).
   router.patch('/transactions/:id', async (req, res) => {
-    res.json(transactions.changeTransactionCategory(req.params.id, req.body, today()));
+    res.json(transactionService.changeTransactionCategory(req.params.id, req.body, today()));
   });
 
   // Split one transaction across categories. splits: [{ category_id, amount,
   // note?, tax_tag? }] adding up to the transaction's amount; [] un-splits it.
   router.put('/transactions/:id/splits', async (req, res) => {
-    const saved = splits.saveSplits(req.params.id, req.body?.splits);
+    const saved = splitService.saveSplits(req.params.id, req.body?.splits);
     res.json({ transaction_id: req.params.id, splits: saved });
   });
 
   router.put('/transactions/:id/fund', async (req, res) => {
-    res.json(transactions.changeTransactionFund(req.params.id, req.body, today()));
+    res.json(transactionService.changeTransactionFund(req.params.id, req.body, today()));
   });
 
   router.put('/transactions/:id/splits/:splitId/tax', async (req, res) => {
-    splits.setSplitTaxTag(req.params.id, req.params.splitId, req.body?.tag ?? null);
+    splitService.setSplitTaxTag(req.params.id, req.params.splitId, req.body?.tag ?? null);
     res.json({ ok: true });
   });
 
@@ -51,19 +51,19 @@ export default function transactionsRoutes({
   // and never cached by the browser on disk.
 
   router.get('/transactions/:id/receipts', (req, res) =>
-    res.json(stores.receipts.getReceiptsForTransaction(req.params.id)),
+    res.json(readonlyReceiptStore.getReceiptsForTransaction(req.params.id)),
   );
 
   router.post(
     '/transactions/:id/receipts',
     express.raw({ type: RECEIPT_TYPES, limit: MAX_RECEIPT_BYTES }),
     async (req, res) => {
-      res.status(201).json(receipts.addReceipt(req.params.id, Buffer.isBuffer(req.body) ? req.body : null));
+      res.status(201).json(receiptService.addReceipt(req.params.id, Buffer.isBuffer(req.body) ? req.body : null));
     },
   );
 
   router.get('/receipts/:id', (req, res) => {
-    const receipt = stores.receipts.getReceiptPhoto(Number(req.params.id));
+    const receipt = readonlyReceiptStore.getReceiptPhoto(Number(req.params.id));
     if (!receipt) return res.status(404).json({ error: 'Not found' });
     res.set({
       'Content-Type': receipt.mime,
@@ -75,7 +75,7 @@ export default function transactionsRoutes({
   });
 
   router.delete('/receipts/:id', (req, res) => {
-    if (!receipts.deleteReceipt(req.params.id)) return res.status(404).json({ error: 'Not found' });
+    if (!receiptService.deleteReceipt(req.params.id)) return res.status(404).json({ error: 'Not found' });
     res.json({ removed: Number(req.params.id) });
   });
 

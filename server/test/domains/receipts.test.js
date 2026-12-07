@@ -103,7 +103,7 @@ test('photos follow a pending transaction to its posted one, and go when the tra
   db.prepare(
     "INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES ('t1-posted', 'acc1', '2026-12-02', 'Costco', 84.12)",
   ).run();
-  buildTestWiring(db).services.receipts.carryReceiptsToPosted([
+  buildTestWiring(db).services.receiptService.carryReceiptsToPosted([
     { transaction_id: 't1-posted', pending_transaction_id: 't1' },
   ]);
   db.prepare("DELETE FROM transactions WHERE transaction_id = 't1'").run();

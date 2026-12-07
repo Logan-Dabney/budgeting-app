@@ -19,7 +19,8 @@ import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.
 import type { IReadonlyBudgetService } from './interfaces/budget-service.ts';
 import type { IReadonlyBudgetSettingsService } from './interfaces/budget-settings-service.ts';
 import type { IReadonlyFundService } from '../funds/interfaces/fund-service.ts';
-import type { IAllocationService, PlannedMortgageExtra, AllocationPlan } from './interfaces/allocation-service.ts';
+import type { IAllocationService } from './interfaces/allocation-service.ts';
+import type { PlannedMortgageExtra, AllocationPlan } from './types/allocation.ts';
 
 const money0 = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
 const niceDate = (d) =>
@@ -37,12 +38,12 @@ function monthsUntil(month, date) {
 }
 
 export class AllocationService implements IAllocationService {
-  #allocations: IAllocationStore;
-  #fundContributions: IFundContributionStore;
-  #goals: IGoalStore;
-  #categories: IReadonlyCategoryStore;
-  #monthBudgets: IMonthBudgetStore;
-  #funds: IReadonlyFundStore;
+  #allocationStore: IAllocationStore;
+  #fundContributionStore: IFundContributionStore;
+  #goalStore: IGoalStore;
+  #readonlyCategoryStore: IReadonlyCategoryStore;
+  #monthBudgetStore: IMonthBudgetStore;
+  #readonlyFundStore: IReadonlyFundStore;
   #mortgageReport: IReadonlyMortgageReport;
   #budgetService: IReadonlyBudgetService;
   #budgetSettingsService: IReadonlyBudgetSettingsService;
@@ -54,12 +55,12 @@ export class AllocationService implements IAllocationService {
   #legacyData: Data;
 
   constructor({
-    allocations,
-    fundContributions,
-    goals,
-    categories,
-    monthBudgets,
-    funds,
+    allocationStore,
+    fundContributionStore,
+    goalStore,
+    readonlyCategoryStore,
+    monthBudgetStore,
+    readonlyFundStore,
     mortgageReport,
     budgetService,
     budgetSettingsService,
@@ -67,12 +68,12 @@ export class AllocationService implements IAllocationService {
     transactionRunner,
     legacyData,
   }: {
-    allocations: IAllocationStore;
-    fundContributions: IFundContributionStore;
-    goals: IGoalStore;
-    categories: IReadonlyCategoryStore;
-    monthBudgets: IMonthBudgetStore;
-    funds: IReadonlyFundStore;
+    allocationStore: IAllocationStore;
+    fundContributionStore: IFundContributionStore;
+    goalStore: IGoalStore;
+    readonlyCategoryStore: IReadonlyCategoryStore;
+    monthBudgetStore: IMonthBudgetStore;
+    readonlyFundStore: IReadonlyFundStore;
     mortgageReport: IReadonlyMortgageReport;
     budgetService: IReadonlyBudgetService;
     budgetSettingsService: IReadonlyBudgetSettingsService;
@@ -81,12 +82,12 @@ export class AllocationService implements IAllocationService {
     /** Temporary, until PR 13: see the field above. */
     legacyData: Data;
   }) {
-    this.#allocations = allocations;
-    this.#fundContributions = fundContributions;
-    this.#goals = goals;
-    this.#categories = categories;
-    this.#monthBudgets = monthBudgets;
-    this.#funds = funds;
+    this.#allocationStore = allocationStore;
+    this.#fundContributionStore = fundContributionStore;
+    this.#goalStore = goalStore;
+    this.#readonlyCategoryStore = readonlyCategoryStore;
+    this.#monthBudgetStore = monthBudgetStore;
+    this.#readonlyFundStore = readonlyFundStore;
     this.#mortgageReport = mortgageReport;
     this.#budgetService = budgetService;
     this.#budgetSettingsService = budgetSettingsService;
@@ -205,7 +206,7 @@ export class AllocationService implements IAllocationService {
     }
 
     // 2. Emergency fund.
-    const ef = this.#goals.getEmergencyFund();
+    const ef = this.#goalStore.getEmergencyFund();
     if (ef) {
       const avgSpend = this.#getAverageSpending(month, 3) || summary.spent;
       const target = ef.target_amount ?? Math.round(avgSpend * settings.emergencyFundMonths);
@@ -262,7 +263,7 @@ export class AllocationService implements IAllocationService {
     }
 
     // 4. Goals with a deadline: what it takes each month to get there on time.
-    const goals = this.#goals.getUnfinishedGoalsByTargetDate();
+    const goals = this.#goalStore.getUnfinishedGoalsByTargetDate();
     for (const g of goals) {
       const gap = g.target_amount - g.saved_amount;
       const perMonth = g.target_date ? Math.ceil(gap / monthsUntil(month, g.target_date)) : 0;
@@ -316,7 +317,7 @@ export class AllocationService implements IAllocationService {
       }
     }
 
-    const applied = this.#allocations.getAllocationsForMonthInAppliedOrder(month);
+    const applied = this.#allocationStore.getAllocationsForMonthInAppliedOrder(month);
     return { summary, settings, leftover: summary.leftover, suggestions, applied };
   }
 
@@ -345,15 +346,15 @@ export class AllocationService implements IAllocationService {
   // Record what you decided. Goals get credited and raised budgets land on next month.
   applyAllocations(month, allocations) {
     monthBounds(month);
-    const fundContributions = this.#fundContributions;
-    const allocationStore = this.#allocations;
-    const goals = this.#goals;
-    const monthBudgets = this.#monthBudgets;
+    const fundContributions = this.#fundContributionStore;
+    const allocationStore = this.#allocationStore;
+    const goals = this.#goalStore;
+    const monthBudgets = this.#monthBudgetStore;
     const valid = ['goal', 'raise_budget', 'debt', 'invest', 'savings', 'fund'];
     for (const a of allocations) {
       if (!valid.includes(a.type)) throw badRequest(`Unknown allocation type ${a.type}`);
       if (!(Number(a.amount) > 0)) throw badRequest('Each amount must be more than 0');
-      if (a.type === 'fund' && !this.#funds.hasFund(Number(a.target_id))) {
+      if (a.type === 'fund' && !this.#readonlyFundStore.hasFund(Number(a.target_id))) {
         throw badRequest('That sinking fund no longer exists');
       }
     }
@@ -383,7 +384,7 @@ export class AllocationService implements IAllocationService {
         } else if (a.type === 'goal') {
           goals.creditGoal(a.target_id, amount);
         } else if (a.type === 'raise_budget') {
-          const cat = this.#categories.getCategoryById(a.target_id);
+          const cat = this.#readonlyCategoryStore.getCategoryById(a.target_id);
           const existing = monthBudgets.getMonthBudgetAmount(next, a.target_id);
           const base = existing !== undefined ? existing : cat.monthly_budget;
           monthBudgets.upsertMonthBudget(next, a.target_id, base + amount);
@@ -396,10 +397,10 @@ export class AllocationService implements IAllocationService {
   // Undo a month's applied leftover (e.g. you changed your mind).
   undoAllocations(month): void {
     const next = shiftMonth(month, 1);
-    const fundContributions = this.#fundContributions;
-    const allocations = this.#allocations;
-    const goals = this.#goals;
-    const monthBudgets = this.#monthBudgets;
+    const fundContributions = this.#fundContributionStore;
+    const allocations = this.#allocationStore;
+    const goals = this.#goalStore;
+    const monthBudgets = this.#monthBudgetStore;
     this.#transactionRunner.runInTransaction(() => {
       for (const a of allocations.getAllocationsForMonthInAppliedOrder(month)) {
         if (a.type === 'goal') {
@@ -421,12 +422,12 @@ export class AllocationService implements IAllocationService {
  */
 export function buildLegacyAllocationService(data: Data): AllocationService {
   return new AllocationService({
-    allocations: data.allocations,
-    fundContributions: data.fundContributions,
-    goals: data.goals,
-    categories: data.categories,
-    monthBudgets: data.monthBudgets,
-    funds: data.funds,
+    allocationStore: data.allocations,
+    fundContributionStore: data.fundContributions,
+    goalStore: data.goals,
+    readonlyCategoryStore: data.categories,
+    monthBudgetStore: data.monthBudgets,
+    readonlyFundStore: data.funds,
     mortgageReport: data.reports.mortgage,
     budgetService: buildLegacyBudgetService(data),
     budgetSettingsService: buildLegacyBudgetSettingsService(data),

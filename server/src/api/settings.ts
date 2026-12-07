@@ -6,14 +6,14 @@ import type { IBudgetSettingsService } from '../domains/budget/interfaces/budget
 // Backups and settings.
 export default function settingsRoutes({
   data,
-  budgetSettings,
+  budgetSettingsService,
   config,
   now,
   timezone,
 }: {
   // Backups still take the whole store bag until follow-up PR 13.
   data: Data;
-  budgetSettings: IBudgetSettingsService;
+  budgetSettingsService: IBudgetSettingsService;
   config;
   now: () => Date;
   timezone: string;
@@ -28,8 +28,8 @@ export default function settingsRoutes({
       .json({ ...backupStatus(data, config.backup, { now: now() }), ok: result.ok, error: result.error });
   });
 
-  router.get('/settings', (req, res) => res.json(budgetSettings.getBudgetSettings()));
-  router.put('/settings', (req, res) => res.json(budgetSettings.saveBudgetSettings(req.body || {})));
+  router.get('/settings', (req, res) => res.json(budgetSettingsService.getBudgetSettings()));
+  router.put('/settings', (req, res) => res.json(budgetSettingsService.saveBudgetSettings(req.body || {})));
 
   return router;
 }

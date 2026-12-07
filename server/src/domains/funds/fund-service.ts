@@ -20,14 +20,9 @@ import type { IReadonlyFundReport } from '../../db/interfaces/fund-report.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { IRuleService } from '../transactions/interfaces/rule-service.ts';
-import type {
-  IFundService,
-  FundPlan,
-  FundPlanItem,
-  FlatFund,
-  FundLabel,
-  FundActivityItem,
-} from './interfaces/fund-service.ts';
+import type { IFundService } from './interfaces/fund-service.ts';
+import type { Fund, FundPlan } from '../../../../shared/types/funds.ts';
+import type { FlatFund, FundLabel, FundActivityItem } from './types/fund.ts';
 
 export const REPEAT_CHOICES = [0, 1, 3, 6, 12, 24];
 
@@ -54,39 +49,39 @@ export function flatFunds(plan: FundPlan): FlatFund[] {
 }
 
 export class FundService implements IFundService {
-  #funds: IFundStore;
-  #fundContributions: IFundContributionStore;
+  #fundStore: IFundStore;
+  #fundContributionStore: IFundContributionStore;
   #fundReport: IReadonlyFundReport;
-  #transactions: ITransactionStore;
+  #transactionStore: ITransactionStore;
   #ruleService: IRuleService;
   #transactionRunner: ITransactionRunner;
 
   constructor({
-    funds,
-    fundContributions,
+    fundStore,
+    fundContributionStore,
     fundReport,
-    transactions,
+    transactionStore,
     ruleService,
     transactionRunner,
   }: {
-    funds: IFundStore;
-    fundContributions: IFundContributionStore;
+    fundStore: IFundStore;
+    fundContributionStore: IFundContributionStore;
     fundReport: IReadonlyFundReport;
-    transactions: ITransactionStore;
+    transactionStore: ITransactionStore;
     ruleService: IRuleService;
     transactionRunner: ITransactionRunner;
   }) {
-    this.#funds = funds;
-    this.#fundContributions = fundContributions;
+    this.#fundStore = fundStore;
+    this.#fundContributionStore = fundContributionStore;
     this.#fundReport = fundReport;
-    this.#transactions = transactions;
+    this.#transactionStore = transactionStore;
     this.#ruleService = ruleService;
     this.#transactionRunner = transactionRunner;
   }
 
   /** "Car › Registration" for every fund and group, by id. */
   getFundLabels(): Map<number, FundLabel> {
-    const rows = this.#funds.getFundsInDisplayOrder();
+    const rows = this.#fundStore.getFundsInDisplayOrder();
     const byId = new Map(rows.map((f) => [f.id, f]));
     const out = new Map();
     for (const f of rows) {
@@ -103,14 +98,14 @@ export class FundService implements IFundService {
   checkFundId(id): number | null {
     if (id === null || id === undefined || id === '') return null;
     const n = Number(id);
-    if (!this.#funds.hasFund(n)) throw badRequest('Unknown fund');
+    if (!this.#fundStore.hasFund(n)) throw badRequest('Unknown fund');
     return n;
   }
 
   #cleanFund(body, existing: Partial<FundRow> = {}) {
     const has = (k) => body && Object.prototype.hasOwnProperty.call(body, k);
     const pick = (k) => (has(k) ? body[k] : existing[k]);
-    const funds = this.#funds;
+    const funds = this.#fundStore;
     const money = (v, what) => {
       if (v === '' || v == null) return null;
       const n = Number(v);
@@ -151,26 +146,26 @@ export class FundService implements IFundService {
 
   createFund(body): number {
     const f = this.#cleanFund(body);
-    return this.#funds.insertFund(f);
+    return this.#fundStore.insertFund(f);
   }
 
   updateFund(id, body): number {
-    const existing = this.#funds.getFundById(Number(id));
+    const existing = this.#fundStore.getFundById(Number(id));
     if (!existing) throw notFound();
     const f = this.#cleanFund(body, existing);
-    this.#funds.updateFund(existing.id, f);
+    this.#fundStore.updateFund(existing.id, f);
     return existing.id;
   }
 
   /** Delete a fund and its groups. Transactions that drew from them go back to no fund (rules may pick them up again). */
   deleteFund(id): number[] {
-    const fund = this.#funds.getFundById(Number(id));
+    const fund = this.#fundStore.getFundById(Number(id));
     if (!fund) throw notFound();
-    const ids = [fund.id, ...this.#funds.getFundGroupIds(fund.id)];
+    const ids = [fund.id, ...this.#fundStore.getFundGroupIds(fund.id)];
     this.#transactionRunner.runInTransaction(() => {
-      this.#transactions.clearFundSourcesForFunds(ids);
+      this.#transactionStore.clearFundSourcesForFunds(ids);
       // fund_id on transactions, splits and rules is cleared by the foreign key.
-      this.#funds.deleteFunds(ids);
+      this.#fundStore.deleteFunds(ids);
       this.#ruleService.assignFundsByRules();
     });
     return ids;
@@ -182,7 +177,7 @@ export class FundService implements IFundService {
     const n = round2(Number(amount));
     if (!Number.isFinite(n) || n === 0) throw badRequest('Enter an amount');
     if (date && !isDate(date)) throw badRequest('Date must look like YYYY-MM-DD');
-    return this.#fundContributions.insertFundContribution({
+    return this.#fundContributionStore.insertFundContribution({
       fund_id: Number(fundId),
       date: date || today,
       amount: n,
@@ -192,10 +187,10 @@ export class FundService implements IFundService {
   }
 
   deleteFundContribution(id): void {
-    const c = this.#fundContributions.getFundContributionById(Number(id));
+    const c = this.#fundContributionStore.getFundContributionById(Number(id));
     if (!c) throw notFound();
     if (c.allocation_id) throw badRequest('This came from a month-end plan. Undo that month in Month end instead.');
-    this.#fundContributions.deleteFundContribution(c.id);
+    this.#fundContributionStore.deleteFundContribution(c.id);
   }
 
   // ---- Assigning spending to funds ---------------------------------------------
@@ -205,7 +200,7 @@ export class FundService implements IFundService {
    * leave it alone); 'auto' = let the rules decide again.
    */
   setTransactionFund(transactionId, fundId) {
-    const transactions = this.#transactions;
+    const transactions = this.#transactionStore;
     if (!transactions.hasTransaction(transactionId)) throw notFound();
     if (fundId === 'auto') {
       // No fund and no source: the rules choose again.
@@ -221,9 +216,9 @@ export class FundService implements IFundService {
   carryFundsToPosted(added = []): void {
     for (const t of added) {
       if (!t.pending_transaction_id || t.pending_transaction_id === t.transaction_id) continue;
-      const old = this.#transactions.getTransactionFund(t.pending_transaction_id);
+      const old = this.#transactionStore.getTransactionFund(t.pending_transaction_id);
       if (old?.fund_source === 'user')
-        this.#transactions.setTransactionFundUnlessPickedByHand(t.transaction_id, old.fund_id, old.fund_source);
+        this.#transactionStore.setTransactionFundUnlessPickedByHand(t.transaction_id, old.fund_id, old.fund_source);
     }
   }
 
@@ -242,11 +237,11 @@ export class FundService implements IFundService {
   getFundPlan(today): FundPlan {
     const month = monthOf(today);
     const monthStart = `${month}-01`;
-    const rows = this.#funds.getFundsInDisplayOrder();
-    const put = new Map(this.#fundContributions.getFundContributionTotals(monthStart).map((r) => [r.fund_id, r]));
+    const rows = this.#fundStore.getFundsInDisplayOrder();
+    const put = new Map(this.#fundContributionStore.getFundContributionTotals(monthStart).map((r) => [r.fund_id, r]));
     const spent = new Map(this.#fundReport.getFundSpentTotals(monthStart).map((r) => [r.fund_id, r]));
 
-    const plan = (f): FundPlanItem => {
+    const plan = (f): Fund => {
       const contributed = put.get(f.id)?.total ?? 0;
       const contributedThisMonth = put.get(f.id)?.this_month ?? 0;
       const spentTotal = spent.get(f.id)?.total ?? 0;
@@ -330,11 +325,11 @@ export class FundService implements IFundService {
 
   /** What went in and out of a fund (and its groups), newest first. */
   getFundActivity(id, limit = 100): FundActivityItem[] {
-    const fund = this.#funds.getFundById(Number(id));
+    const fund = this.#fundStore.getFundById(Number(id));
     if (!fund) throw notFound();
-    const fundIds = [fund.id, ...this.#funds.getFundGroupIds(fund.id)];
+    const fundIds = [fund.id, ...this.#fundStore.getFundGroupIds(fund.id)];
     const labels = this.getFundLabels();
-    const contributions = this.#fundContributions.getFundContributionsNewestFirst(fundIds, limit).map((c) => ({
+    const contributions = this.#fundContributionStore.getFundContributionsNewestFirst(fundIds, limit).map((c) => ({
       kind: c.allocation_id ? 'month_end' : 'manual',
       id: c.id,
       fund_id: c.fund_id,
@@ -384,10 +379,10 @@ export class FundService implements IFundService {
  */
 export function buildLegacyFundService(data: Data): FundService {
   return new FundService({
-    funds: data.funds,
-    fundContributions: data.fundContributions,
+    fundStore: data.funds,
+    fundContributionStore: data.fundContributions,
     fundReport: data.reports.funds,
-    transactions: data.transactions,
+    transactionStore: data.transactions,
     ruleService: buildLegacyRuleService(data),
     transactionRunner: { runInTransaction: (fn) => data.transaction(fn) },
   });

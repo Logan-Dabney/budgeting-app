@@ -19,21 +19,21 @@ type Config = ReturnType<typeof loadConfig>;
 // and the budget settings come from their service.
 export async function afterSync({
   data,
-  alerts,
-  push,
+  alertService,
+  pushService,
   config,
   now = () => new Date(),
 }: {
   data: Data;
-  alerts: IAlertService;
-  push: Pick<IPushService, 'sendAlerts'>;
+  alertService: IAlertService;
+  pushService: Pick<IPushService, 'sendAlerts'>;
   config: Pick<Config, 'timezone'>;
   now?: () => Date;
 }) {
   const { date } = localParts(config.timezone, now());
   recordNetWorth(data, date);
-  const created = alerts.checkAlerts(date, { recurring: loadRecurring(data, date) });
-  await push.sendAlerts(created);
+  const created = alertService.checkAlerts(date, { recurring: loadRecurring(data, date) });
+  await pushService.sendAlerts(created);
   return created;
 }
 
@@ -42,25 +42,25 @@ export async function afterSync({
 // Also checks home values; each home gets a new estimate about once a month.
 export async function scheduledTick({
   data,
-  alerts,
-  push,
-  budgetSettings,
+  alertService,
+  pushService,
+  budgetSettingsService,
   config,
   now = () => new Date(),
-  rentcast = null,
+  rentcastClient = null,
 }: {
   data: Data;
-  alerts: IAlertService;
-  push: Pick<IPushService, 'sendAlerts'>;
-  budgetSettings: IReadonlyBudgetSettingsService;
+  alertService: IAlertService;
+  pushService: Pick<IPushService, 'sendAlerts'>;
+  budgetSettingsService: IReadonlyBudgetSettingsService;
   config: Config;
   now?: () => Date;
-  rentcast?: IRentCastClient | null;
+  rentcastClient?: IRentCastClient | null;
 }) {
   const parts = localParts(config.timezone, now());
-  if (rentcast) {
+  if (rentcastClient) {
     const homes = await refreshHomeValues(data, {
-      rentcast,
+      rentcast: rentcastClient,
       today: parts.date,
       limit: config.rentcastMonthlyLimit,
     });
@@ -69,10 +69,10 @@ export async function scheduledTick({
     if (homes.some((h) => !h.error)) recordNetWorth(data, parts.date);
   }
   if (!data.netWorthSnapshots.hasNetWorthSnapshotOn(parts.date)) recordNetWorth(data, parts.date);
-  const settings = budgetSettings.getBudgetSettings();
+  const settings = budgetSettingsService.getBudgetSettings();
   const created = [];
   if (settings.digestEnabled && parts.weekday === 'Sun' && parts.hour >= settings.digestHour) {
-    created.push(...alerts.createDigestAlert(parts.date));
+    created.push(...alertService.createDigestAlert(parts.date));
   }
   const reportMonth = reportDue(data, parts);
   if (reportMonth) created.push(...createMonthlyReportAlert(data, reportMonth));
@@ -85,8 +85,8 @@ export async function scheduledTick({
           ? `Backup written: ${result.file}${result.deleted.length ? ` (removed ${result.deleted.length} old)` : ''}`
           : `Backup failed: ${result.error}`,
       );
-    created.push(...alerts.addAlerts(backupAlerts(data, config.backup, opts)));
+    created.push(...alertService.addAlerts(backupAlerts(data, config.backup, opts)));
   }
-  await push.sendAlerts(created);
+  await pushService.sendAlerts(created);
   return created;
 }

@@ -33,29 +33,29 @@ export function wholeTransactions(lines) {
 }
 
 export class SplitService implements ISplitService {
-  #transactionSplits: ITransactionSplitStore;
-  #transactions: IReadonlyTransactionStore;
+  #transactionSplitStore: ITransactionSplitStore;
+  #readonlyTransactionStore: IReadonlyTransactionStore;
   #transactionReport: IReadonlyTransactionReport;
-  #categories: IReadonlyCategoryStore;
+  #readonlyCategoryStore: IReadonlyCategoryStore;
   #fundService: IReadonlyFundService;
 
   constructor({
-    transactionSplits,
-    transactions,
+    transactionSplitStore,
+    readonlyTransactionStore,
     transactionReport,
-    categories,
+    readonlyCategoryStore,
     fundService,
   }: {
-    transactionSplits: ITransactionSplitStore;
-    transactions: IReadonlyTransactionStore;
+    transactionSplitStore: ITransactionSplitStore;
+    readonlyTransactionStore: IReadonlyTransactionStore;
     transactionReport: IReadonlyTransactionReport;
-    categories: IReadonlyCategoryStore;
+    readonlyCategoryStore: IReadonlyCategoryStore;
     fundService: IReadonlyFundService;
   }) {
-    this.#transactionSplits = transactionSplits;
-    this.#transactions = transactions;
+    this.#transactionSplitStore = transactionSplitStore;
+    this.#readonlyTransactionStore = readonlyTransactionStore;
     this.#transactionReport = transactionReport;
-    this.#categories = categories;
+    this.#readonlyCategoryStore = readonlyCategoryStore;
     this.#fundService = fundService;
   }
 
@@ -77,8 +77,8 @@ export class SplitService implements ISplitService {
    * the cent. Replaces any earlier split. An empty list removes the split.
    */
   saveSplits(transactionId, parts) {
-    const splits = this.#transactionSplits;
-    const txn = this.#transactions.getTransactionById(transactionId);
+    const splits = this.#transactionSplitStore;
+    const txn = this.#readonlyTransactionStore.getTransactionById(transactionId);
     if (!txn) throw new HttpError(404, 'Not found');
     if (!Array.isArray(parts)) throw badRequest('splits must be a list');
     if (parts.length === 0) {
@@ -87,7 +87,7 @@ export class SplitService implements ISplitService {
     }
     if (parts.length < 2) throw badRequest('A split needs at least two parts');
     if (parts.length > 20) throw badRequest('A split can have at most 20 parts');
-    const categories = this.#categories;
+    const categories = this.#readonlyCategoryStore;
     const clean = parts.map((p) => {
       const amount = Number(p?.amount);
       if (!Number.isFinite(amount) || cents(amount) === 0) throw badRequest('Every part needs an amount');
@@ -130,7 +130,7 @@ export class SplitService implements ISplitService {
   setSplitTaxTag(transactionId, splitId, tag): void {
     if (tag !== null && tag !== undefined && tag !== '' && tag !== 'none' && !isTaxTag(tag))
       throw badRequest('Unknown tax tag');
-    const changes = this.#transactionSplits.setSplitTaxTag(transactionId, Number(splitId), tag || null);
+    const changes = this.#transactionSplitStore.setSplitTaxTag(transactionId, Number(splitId), tag || null);
     if (!changes) throw new HttpError(404, 'Not found');
   }
 
@@ -145,14 +145,14 @@ export class SplitService implements ISplitService {
   carryOverSplits(added = []): number {
     for (const t of added) {
       if (t.pending_transaction_id)
-        this.#transactionSplits.moveSplitsToPosted(t.pending_transaction_id, t.transaction_id);
+        this.#transactionSplitStore.moveSplitsToPosted(t.pending_transaction_id, t.transaction_id);
     }
     return this.rebalanceSplits();
   }
 
   /** Scale the parts of any split whose total no longer matches its transaction. Returns how many changed. */
   rebalanceSplits(): number {
-    const splits = this.#transactionSplits;
+    const splits = this.#transactionSplitStore;
     const off = this.#transactionReport.getUnbalancedSplitTransactions();
     for (const t of off) {
       const parts = splits.getSplitAmountsInOrder(t.transaction_id);
@@ -182,10 +182,10 @@ export class SplitService implements ISplitService {
  */
 export function buildLegacySplitService(data: Data): SplitService {
   return new SplitService({
-    transactionSplits: data.transactionSplits,
-    transactions: data.transactions,
+    transactionSplitStore: data.transactionSplits,
+    readonlyTransactionStore: data.transactions,
     transactionReport: data.reports.transactions,
-    categories: data.categories,
+    readonlyCategoryStore: data.categories,
     fundService: buildLegacyFundService(data),
   });
 }

@@ -28,7 +28,8 @@ import { GoalService } from './domains/funds/goal-service.ts';
 import { BudgetSettingsService } from './domains/budget/budget-settings-service.ts';
 import { BudgetService } from './domains/budget/budget-service.ts';
 import { AllocationService } from './domains/budget/allocation-service.ts';
-import type { IPushService, VapidConfig } from './domains/alerts/interfaces/push-service.ts';
+import type { IPushService } from './domains/alerts/interfaces/push-service.ts';
+import type { VapidConfig } from './domains/alerts/types/push.ts';
 import type { IAlertService } from './domains/alerts/interfaces/alert-service.ts';
 import type { IRuleService } from './domains/transactions/interfaces/rule-service.ts';
 import type { ICategoryService } from './domains/transactions/interfaces/category-service.ts';
@@ -77,123 +78,127 @@ export function buildClients(config: Config): Clients {
   };
 }
 
+/** Keyed by kind, like every dependency (CONTRIBUTING.md, "Names"): `alertService`, not `alerts`. */
 export type Services = {
-  push: IPushService;
-  alerts: IAlertService;
-  budgetSettings: IBudgetSettingsService;
-  budget: IBudgetService;
-  allocations: IAllocationService;
-  rules: IRuleService;
-  categories: ICategoryService;
-  funds: IFundService;
-  goals: IGoalService;
-  splits: ISplitService;
-  receipts: IReceiptService;
-  transactions: ITransactionService;
+  pushService: IPushService;
+  alertService: IAlertService;
+  budgetSettingsService: IBudgetSettingsService;
+  budgetService: IBudgetService;
+  allocationService: IAllocationService;
+  ruleService: IRuleService;
+  categoryService: ICategoryService;
+  fundService: IFundService;
+  goalService: IGoalService;
+  splitService: ISplitService;
+  receiptService: IReceiptService;
+  transactionService: ITransactionService;
 };
 
 /** The services, each handed only the stores, clients and services it uses. */
 export function buildServices(stores: Stores, clients: Pick<Clients, 'push'>, config: VapidConfig): Services {
   const { transactionRunner, reports } = stores;
-  // Makes and saves the web push keys if the environment and the database have none.
-  const push = new PushService({
-    vapidKeys: stores.settings.vapid,
-    pushSubscriptions: stores.pushSubscriptions,
-    client: clients.push,
+  // Makes and saves the web pushService keys if the environment and the database have none.
+  const pushService = new PushService({
+    vapidKeyStore: stores.settings.vapid,
+    pushSubscriptionStore: stores.pushSubscriptions,
+    pushClient: clients.push,
     vapidConfig: config,
   });
 
-  // Sorting transactions by the auto-rules; categories, funds and transactions re-sort through it.
-  const rules = new RuleService({
-    rules: stores.rules,
+  // Sorting transactionService by the auto-ruleService; categoryService, fundService and transactionService re-sort through it.
+  const ruleService = new RuleService({
+    ruleStore: stores.rules,
     ruleReport: reports.rules,
-    transactions: stores.transactions,
-    categories: stores.categories,
-    funds: stores.funds,
+    transactionStore: stores.transactions,
+    readonlyCategoryStore: stores.categories,
+    readonlyFundStore: stores.funds,
     transactionRunner,
   });
-  const categories = new CategoryService({
-    categories: stores.categories,
-    transactions: stores.transactions,
-    transactionSplits: stores.transactionSplits,
-    ruleService: rules,
+  const categoryService = new CategoryService({
+    categoryStore: stores.categories,
+    transactionStore: stores.transactions,
+    transactionSplitStore: stores.transactionSplits,
+    ruleService,
     transactionRunner,
   });
-  const funds = new FundService({
-    funds: stores.funds,
-    fundContributions: stores.fundContributions,
+  const fundService = new FundService({
+    fundStore: stores.funds,
+    fundContributionStore: stores.fundContributions,
     fundReport: reports.funds,
-    transactions: stores.transactions,
-    ruleService: rules,
+    transactionStore: stores.transactions,
+    ruleService,
     transactionRunner,
   });
-  const goals = new GoalService({ goals: stores.goals, allocations: stores.allocations });
-  const splits = new SplitService({
-    transactionSplits: stores.transactionSplits,
-    transactions: stores.transactions,
+  const goalService = new GoalService({ goalStore: stores.goals, readonlyAllocationStore: stores.allocations });
+  const splitService = new SplitService({
+    transactionSplitStore: stores.transactionSplits,
+    readonlyTransactionStore: stores.transactions,
     transactionReport: reports.transactions,
-    categories: stores.categories,
-    fundService: funds,
+    readonlyCategoryStore: stores.categories,
+    fundService,
   });
-  const receipts = new ReceiptService({ receipts: stores.receipts, transactions: stores.transactions });
-  const transactions = new TransactionService({
+  const receiptService = new ReceiptService({
+    receiptStore: stores.receipts,
+    readonlyTransactionStore: stores.transactions,
+  });
+  const transactionService = new TransactionService({
     activityReport: reports.activity,
     transactionReport: reports.transactions,
-    transactions: stores.transactions,
-    transactionSplits: stores.transactionSplits,
-    categories: stores.categories,
-    rules: stores.rules,
-    ruleService: rules,
-    splitService: splits,
-    fundService: funds,
+    transactionStore: stores.transactions,
+    transactionSplitStore: stores.transactionSplits,
+    readonlyCategoryStore: stores.categories,
+    ruleStore: stores.rules,
+    ruleService,
+    splitService,
+    fundService,
     transactionRunner,
   });
 
-  const budgetSettings = new BudgetSettingsService({ budgetSettings: stores.settings.budget });
-  const budget = new BudgetService({
+  const budgetSettingsService = new BudgetSettingsService({ budgetSettingsStore: stores.settings.budget });
+  const budgetService = new BudgetService({
     budgetReport: reports.budget,
     fundReport: reports.funds,
-    monthBudgets: stores.monthBudgets,
+    monthBudgetStore: stores.monthBudgets,
   });
-  const allocations = new AllocationService({
-    allocations: stores.allocations,
-    fundContributions: stores.fundContributions,
-    goals: stores.goals,
-    categories: stores.categories,
-    monthBudgets: stores.monthBudgets,
-    funds: stores.funds,
+  const allocationService = new AllocationService({
+    allocationStore: stores.allocations,
+    fundContributionStore: stores.fundContributions,
+    goalStore: stores.goals,
+    readonlyCategoryStore: stores.categories,
+    monthBudgetStore: stores.monthBudgets,
+    readonlyFundStore: stores.funds,
     mortgageReport: reports.mortgage,
-    budgetService: budget,
-    budgetSettingsService: budgetSettings,
-    fundService: funds,
+    budgetService,
+    budgetSettingsService,
+    fundService,
     transactionRunner,
     // Temporary, until follow-up PR 13 turns planning (the debt list) into a service.
     legacyData: stores,
   });
 
-  const alerts = new AlertService({
-    alerts: stores.alerts,
+  const alertService = new AlertService({
+    alertStore: stores.alerts,
     alertReport: reports.alerts,
     transactionReport: reports.transactions,
-    transactions: stores.transactions,
-    push,
-    budgetService: budget,
-    budgetSettingsService: budgetSettings,
+    readonlyTransactionStore: stores.transactions,
+    pushService,
+    budgetService,
+    budgetSettingsService,
     // Temporary, until follow-up PR 13 turns planning (bills, the balance projection) into services.
     legacyData: stores,
   });
   return {
-    push,
-    alerts,
-    budgetSettings,
-    budget,
-    allocations,
-    rules,
-    categories,
-    funds,
-    goals,
-    splits,
-    receipts,
-    transactions,
+    pushService,
+    alertService,
+    budgetSettingsService,
+    budgetService,
+    allocationService,
+    ruleService,
+    categoryService,
+    fundService,
+    goalService,
+    splitService,
+    receiptService,
+    transactionService,
   };
 }

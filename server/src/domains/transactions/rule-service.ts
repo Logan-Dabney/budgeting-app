@@ -10,7 +10,8 @@ import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts
 import type { IReadonlyCategoryStore } from '../../db/interfaces/category-store.ts';
 import type { IReadonlyFundStore } from '../../db/interfaces/fund-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
-import type { IRuleService, RuleQuery } from './interfaces/rule-service.ts';
+import type { IRuleService } from './interfaces/rule-service.ts';
+import type { RuleQuery } from './types/rule.ts';
 
 // Plaid "detailed" categories checked first, then "primary" ones.
 const DETAILED_MAP = {
@@ -97,33 +98,33 @@ function todayIso() {
 }
 
 export class RuleService implements IRuleService {
-  #rules: IRuleStore;
+  #ruleStore: IRuleStore;
   #ruleReport: IReadonlyRuleReport;
-  #transactions: ITransactionStore;
-  #categories: IReadonlyCategoryStore;
-  #funds: IReadonlyFundStore;
+  #transactionStore: ITransactionStore;
+  #readonlyCategoryStore: IReadonlyCategoryStore;
+  #readonlyFundStore: IReadonlyFundStore;
   #transactionRunner: ITransactionRunner;
 
   constructor({
-    rules,
+    ruleStore,
     ruleReport,
-    transactions,
-    categories,
-    funds,
+    transactionStore,
+    readonlyCategoryStore,
+    readonlyFundStore,
     transactionRunner,
   }: {
-    rules: IRuleStore;
+    ruleStore: IRuleStore;
     ruleReport: IReadonlyRuleReport;
-    transactions: ITransactionStore;
-    categories: IReadonlyCategoryStore;
-    funds: IReadonlyFundStore;
+    transactionStore: ITransactionStore;
+    readonlyCategoryStore: IReadonlyCategoryStore;
+    readonlyFundStore: IReadonlyFundStore;
     transactionRunner: ITransactionRunner;
   }) {
-    this.#rules = rules;
+    this.#ruleStore = ruleStore;
     this.#ruleReport = ruleReport;
-    this.#transactions = transactions;
-    this.#categories = categories;
-    this.#funds = funds;
+    this.#transactionStore = transactionStore;
+    this.#readonlyCategoryStore = readonlyCategoryStore;
+    this.#readonlyFundStore = readonlyFundStore;
     this.#transactionRunner = transactionRunner;
   }
 
@@ -137,10 +138,10 @@ export class RuleService implements IRuleService {
   }
 
   #categorizeAllNow(): number {
-    const byName = new Map(this.#categories.getCategoryNamesInDisplayOrder().map((c) => [c.name, c.id]));
+    const byName = new Map(this.#readonlyCategoryStore.getCategoryNamesInDisplayOrder().map((c) => [c.name, c.id]));
     const fallback = byName.get('Uncategorized') ?? null;
-    const rules = this.#rules.getRulesNewestFirst();
-    const txns = this.#transactions.getTransactionsWithoutHandPickedCategory();
+    const rules = this.#ruleStore.getRulesNewestFirst();
+    const txns = this.#transactionStore.getTransactionsWithoutHandPickedCategory();
     let changed = 0;
     for (const t of txns) {
       const rule = matchRule(rules, t);
@@ -153,7 +154,7 @@ export class RuleService implements IRuleService {
         source = 'plaid';
       }
       if (categoryId !== t.category_id || source !== t.category_source) {
-        this.#transactions.setTransactionCategory(t.transaction_id, categoryId, source);
+        this.#transactionStore.setTransactionCategory(t.transaction_id, categoryId, source);
         changed++;
       }
     }
@@ -168,15 +169,15 @@ export class RuleService implements IRuleService {
    * use each part's own fund instead.
    */
   assignFundsByRules(): number {
-    const rules = this.#rules.getRulesNewestFirst({ onlyWithFund: true });
-    const txns = this.#transactions.getTransactionsWithoutHandPickedFund();
+    const rules = this.#ruleStore.getRulesNewestFirst({ onlyWithFund: true });
+    const txns = this.#transactionStore.getTransactionsWithoutHandPickedFund();
     let changed = 0;
     for (const t of txns) {
       const rule = rules.length ? matchRule(rules, t) : null;
       const fundId = rule?.fund_id ?? null;
       const source = rule ? 'rule' : null;
       if (fundId !== t.fund_id || source !== t.fund_source) {
-        this.#transactions.setTransactionFund(t.transaction_id, fundId, source);
+        this.#transactionStore.setTransactionFund(t.transaction_id, fundId, source);
         changed++;
       }
     }
@@ -190,7 +191,7 @@ export class RuleService implements IRuleService {
   getRulesWithCounts() {
     const rules = this.#ruleReport.getRulesWithCategoryNewestFirst();
     const counts = new Map(rules.map((r) => [r.id, 0]));
-    const txns = this.#transactions.getTransactionsWithoutHandPickedCategory();
+    const txns = this.#transactionStore.getTransactionsWithoutHandPickedCategory();
     for (const t of txns) {
       const rule = matchRule(rules, t);
       if (rule) counts.set(rule.id, counts.get(rule.id) + 1);
@@ -213,7 +214,7 @@ export class RuleService implements IRuleService {
       today,
     );
     if (!f.pattern) return { matches: 0, by_hand: 0, examples: [] };
-    const all = this.#transactions.getAllTransactions().filter((t) => ruleMatches({ ...f, starts_on: null }, t));
+    const all = this.#transactionStore.getAllTransactions().filter((t) => ruleMatches({ ...f, starts_on: null }, t));
     const hits = f.starts_on ? all.filter((t) => t.date >= f.starts_on) : all;
     return {
       matches: hits.length,
@@ -226,7 +227,7 @@ export class RuleService implements IRuleService {
   // Merchants you've moved to the same category by hand at least twice without
   // a rule: good candidates for one.
   getRuleSuggestions() {
-    const rules = this.#rules.getRulesNewestFirst();
+    const rules = this.#ruleStore.getRulesNewestFirst();
     const picks = this.#ruleReport.getHandPickedTransactionsWithCategoryName();
     const groups = new Map();
     for (const t of picks) {
@@ -249,24 +250,24 @@ export class RuleService implements IRuleService {
   // The same words with the same amount range count as the same rule.
   saveRule(pattern, categoryId?, options = {}): number {
     const f = typeof pattern === 'object' ? pattern : ruleFields({ pattern, category_id: categoryId, ...options });
-    const old = this.#rules.getSameRuleId(f, 0);
-    if (old) this.#rules.deleteRule(old);
-    return this.#rules.insertRule({ ...f, fund_id: f.fund_id ?? null });
+    const old = this.#ruleStore.getSameRuleId(f, 0);
+    if (old) this.#ruleStore.deleteRule(old);
+    return this.#ruleStore.insertRule({ ...f, fund_id: f.fund_id ?? null });
   }
 
   // Update a rule in place (keeping its place in line), dropping any other rule
   // it now duplicates.
   #updateRule(id, f) {
-    const clash = this.#rules.getSameRuleId(f, id);
-    if (clash) this.#rules.deleteRule(clash);
-    this.#rules.updateRule(id, { ...f, fund_id: f.fund_id ?? null });
+    const clash = this.#ruleStore.getSameRuleId(f, id);
+    if (clash) this.#ruleStore.deleteRule(clash);
+    this.#ruleStore.updateRule(id, { ...f, fund_id: f.fund_id ?? null });
   }
 
   // "Also change ones I picked by hand": hand them back to the rules, but only
   // the ones this rule catches.
   #releaseHandPicked(rule) {
-    const picked = this.#transactions.getTransactionsWithHandPickedCategory().filter((t) => ruleMatches(rule, t));
-    for (const t of picked) this.#transactions.releaseCategoryPick(t.transaction_id);
+    const picked = this.#transactionStore.getTransactionsWithHandPickedCategory().filter((t) => ruleMatches(rule, t));
+    for (const t of picked) this.#transactionStore.releaseCategoryPick(t.transaction_id);
     return picked.length;
   }
 
@@ -274,17 +275,17 @@ export class RuleService implements IRuleService {
 
   #checkRule(f) {
     if (!f.pattern || !f.category_id) return 'pattern and category_id are required';
-    if (!this.#categories.hasCategory(f.category_id)) return 'Unknown category';
+    if (!this.#readonlyCategoryStore.hasCategory(f.category_id)) return 'Unknown category';
     if (f.min_amount != null && f.max_amount != null && f.min_amount > f.max_amount)
       return 'The smallest amount is bigger than the largest';
-    if (f.fund_id != null && !this.#funds.hasFund(f.fund_id)) return 'Unknown fund';
+    if (f.fund_id != null && !this.#readonlyFundStore.hasFund(f.fund_id)) return 'Unknown fund';
     return null;
   }
 
   // include_by_hand: also re-sort past transactions you categorized yourself
   // that this rule catches.
   #afterRuleSaved(id, body) {
-    const rule = this.#rules.getRuleById(id);
+    const rule = this.#ruleStore.getRuleById(id);
     const released = body?.include_by_hand ? this.#releaseHandPicked(rule) : 0;
     return { id, recategorized: this.categorizeAllTransactions(), released };
   }
@@ -297,7 +298,7 @@ export class RuleService implements IRuleService {
   }
 
   changeRule(id, body, today) {
-    const rule = this.#rules.getRuleById(Number(id));
+    const rule = this.#ruleStore.getRuleById(Number(id));
     if (!rule) throw notFound();
     const f = ruleFields(body, rule, today);
     const problem = this.#checkRule(f);
@@ -310,7 +311,7 @@ export class RuleService implements IRuleService {
 
   deleteRule(id) {
     return this.#transactionRunner.runInTransaction(() => {
-      this.#rules.deleteRule(Number(id));
+      this.#ruleStore.deleteRule(Number(id));
       return { recategorized: this.categorizeAllTransactions() };
     });
   }
@@ -322,11 +323,11 @@ export class RuleService implements IRuleService {
  */
 export function buildLegacyRuleService(data: Data): RuleService {
   return new RuleService({
-    rules: data.rules,
+    ruleStore: data.rules,
     ruleReport: data.reports.rules,
-    transactions: data.transactions,
-    categories: data.categories,
-    funds: data.funds,
+    transactionStore: data.transactions,
+    readonlyCategoryStore: data.categories,
+    readonlyFundStore: data.funds,
     transactionRunner: { runInTransaction: (fn) => data.transaction(fn) },
   });
 }

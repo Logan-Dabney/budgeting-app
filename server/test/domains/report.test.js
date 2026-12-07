@@ -38,7 +38,7 @@ function setup() {
   add('2026-10-12', 'Chipotle', 100, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_RESTAURANT');
   add('2026-11-12', 'Chipotle', 400, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_RESTAURANT');
   add('2026-11-20', 'Apple Store', 900, 'GENERAL_MERCHANDISE');
-  buildTestWiring(db).services.rules.categorizeAllTransactions();
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
 
   // Net worth at the end of October and November.
   const snap =
@@ -110,9 +110,9 @@ test('monthly report goes out once, on the 1st after the report hour', async () 
   const tick = (now) =>
     scheduledTick({
       data: stores,
-      alerts: services.alerts,
-      push,
-      budgetSettings: services.budgetSettings,
+      alertService: services.alertService,
+      pushService: push,
+      budgetSettingsService: services.budgetSettingsService,
       config,
       now,
     });
@@ -145,16 +145,16 @@ test('monthly report is late if the server was off on the 1st, and can be turned
   const tick = (now) =>
     scheduledTick({
       data: stores,
-      alerts: services.alerts,
-      push,
-      budgetSettings: services.budgetSettings,
+      alertService: services.alertService,
+      pushService: push,
+      budgetSettingsService: services.budgetSettingsService,
       config,
       now,
     });
-  buildTestWiring(db).services.budgetSettings.saveBudgetSettings({ reportEnabled: false });
+  buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ reportEnabled: false });
   await tick(() => new Date('2026-12-01T18:00:00Z'));
   assert.equal(sent.length, 0);
-  buildTestWiring(db).services.budgetSettings.saveBudgetSettings({ reportEnabled: true });
+  buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ reportEnabled: true });
   // Dec 2, early morning: the 1st was missed, so it goes now.
   await tick(() => new Date('2026-12-02T08:00:00Z'));
   assert.equal(sent.length, 1);
@@ -164,10 +164,10 @@ test('monthly report is late if the server was off on the 1st, and can be turned
   const wired2 = buildTestWiring(db2);
   await scheduledTick({
     data: wired2.stores,
-    alerts: wired2.services.alerts,
-    budgetSettings: wired2.services.budgetSettings,
+    alertService: wired2.services.alertService,
+    budgetSettingsService: wired2.services.budgetSettingsService,
     config,
-    push: { sendAlerts: async (a) => sent2.push(...a) },
+    pushService: { sendAlerts: async (a) => sent2.push(...a) },
     now: () => new Date('2026-12-04T18:00:00Z'),
   });
   assert.equal(sent2.length, 0);

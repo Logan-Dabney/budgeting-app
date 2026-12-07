@@ -1,9 +1,23 @@
 import express from 'express';
+import type { Data } from '../db/index.ts';
+import type { createAsk } from '../domains/ask/ask.ts';
 import { friendlyAskError } from '../domains/ask/ask.ts';
 import { createAskLimiter } from '../domains/ask/limits.ts';
 
 // "Ask your budget": questions answered by Claude (see domains/ask/ask.ts), with a cap on how many.
-export default function askRoutes({ data, config, ask, now, today }) {
+export default function askRoutes({
+  data,
+  config,
+  ask,
+  now,
+  today,
+}: {
+  data: Data;
+  config;
+  ask: ReturnType<typeof createAsk> | null;
+  now: () => Date;
+  today: () => string;
+}) {
   const router = express.Router();
 
   const askLimiter = createAskLimiter(config.askLimits, () => now().getTime());

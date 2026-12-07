@@ -1,15 +1,7 @@
 // The auto-rules and sorting every transaction by them. RuleService (../rule-service.ts)
 // fills these.
 import type { RuleFields, RuleWithCategory } from '../../../db/types/rule.ts';
-
-/** The rule preview's query string, or just the words. */
-export type RuleQuery = string | { pattern?: string; apply_past?: string | boolean };
-
-/** A merchant you keep moving to the same category by hand, offered as a rule. */
-export type RuleSuggestion = { pattern: string; category_id: number; category: string; count: number };
-
-/** What saving a rule from the app did. */
-export type SavedRule = { id: number; recategorized: number; released: number };
+import type { RuleQuery, RuleSuggestion, SavedRule } from '../types/rule.ts';
 
 export interface IReadonlyRuleService {
   /** Every rule, newest first, with how many transactions it sorts now. */

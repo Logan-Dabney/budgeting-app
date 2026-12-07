@@ -4,23 +4,24 @@
 import { SETTING_DEFAULTS, SETTING_CHOICES } from '../../config/constants.ts';
 import type { Data } from '../../db/index.ts';
 import type { IBudgetSettingsStore } from '../../db/interfaces/budget-settings-store.ts';
-import type { IBudgetSettingsService, BudgetSettings } from './interfaces/budget-settings-service.ts';
+import type { IBudgetSettingsService } from './interfaces/budget-settings-service.ts';
+import type { BudgetSettings } from './types/budget-settings.ts';
 
 export class BudgetSettingsService implements IBudgetSettingsService {
-  #budgetSettings: IBudgetSettingsStore;
+  #budgetSettingsStore: IBudgetSettingsStore;
 
-  constructor({ budgetSettings }: { budgetSettings: IBudgetSettingsStore }) {
-    this.#budgetSettings = budgetSettings;
+  constructor({ budgetSettingsStore }: { budgetSettingsStore: IBudgetSettingsStore }) {
+    this.#budgetSettingsStore = budgetSettingsStore;
   }
 
   getBudgetSettings(): BudgetSettings {
-    const rows = this.#budgetSettings.getSavedBudgetSettings();
+    const rows = this.#budgetSettingsStore.getSavedBudgetSettings();
     const s = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)]));
     return Object.fromEntries(Object.entries(SETTING_DEFAULTS).map(([k, v]) => [k, s[k] ?? v])) as BudgetSettings;
   }
 
   saveBudgetSettings(values: Record<string, unknown>): BudgetSettings {
-    const store = this.#budgetSettings;
+    const store = this.#budgetSettingsStore;
     for (const [key, def] of Object.entries(SETTING_DEFAULTS)) {
       if (values[key] === undefined) continue;
       if (typeof def === 'string') {
@@ -42,5 +43,5 @@ export class BudgetSettingsService implements IBudgetSettingsService {
  * for the call. The services the server runs are built once in wiring.ts.
  */
 export function buildLegacyBudgetSettingsService(data: Data): BudgetSettingsService {
-  return new BudgetSettingsService({ budgetSettings: data.settings.budget });
+  return new BudgetSettingsService({ budgetSettingsStore: data.settings.budget });
 }

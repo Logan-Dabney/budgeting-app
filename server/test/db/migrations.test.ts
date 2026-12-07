@@ -202,7 +202,7 @@ test('after the upgrade, the fund foreign keys work on an old database', (t) => 
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transaction_lines').get().n, 2);
   db.exec("DELETE FROM tax_tags WHERE transaction_id = 'gone'");
   // Deleting the fund clears it everywhere through the foreign key.
-  buildTestWiring(db).services.funds.deleteFund(1);
+  buildTestWiring(db).services.fundService.deleteFund(1);
   assert.equal(db.prepare("SELECT fund_id FROM transactions WHERE transaction_id = 't1'").get().fund_id, null);
   assert.equal(db.prepare('SELECT fund_id FROM transaction_splits').get().fund_id, null);
   assert.equal(db.prepare('SELECT fund_id FROM rules').get().fund_id, null);

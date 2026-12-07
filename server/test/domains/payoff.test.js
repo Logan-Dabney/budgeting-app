@@ -145,21 +145,21 @@ test('the Debt tab shows the payoff date, saves a plan, previews other numbers, 
     // November's month end (decided in December, paid in December): just the monthly extra.
     assert.deepEqual(
       buildTestWiring(db)
-        .services.allocations.getPlannedMortgageExtras('2026-11')
+        .services.allocationService.getPlannedMortgageExtras('2026-11')
         .map((x) => x.amount),
       [250],
     );
     // December's (paid in January): monthly plus the one-time payment.
     assert.deepEqual(
       buildTestWiring(db)
-        .services.allocations.getPlannedMortgageExtras('2026-12')
+        .services.allocationService.getPlannedMortgageExtras('2026-12')
         .map((x) => x.amount),
       [5250],
     );
     // March's (paid in April): monthly plus the yearly extra.
     assert.deepEqual(
       buildTestWiring(db)
-        .services.allocations.getPlannedMortgageExtras('2027-03')
+        .services.allocationService.getPlannedMortgageExtras('2027-03')
         .map((x) => x.amount),
       [3250],
     );
@@ -173,8 +173,8 @@ test('the Debt tab shows the payoff date, saves a plan, previews other numbers, 
       `INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_primary)
       VALUES ('pay', 'chk', '2026-11-15', 'Paycheck', -4000, 'INCOME')`,
     ).run();
-    buildTestWiring(db).services.rules.categorizeAllTransactions();
-    const { suggestions } = buildTestWiring(db).services.allocations.suggestAllocations('2026-11');
+    buildTestWiring(db).services.ruleService.categorizeAllTransactions();
+    const { suggestions } = buildTestWiring(db).services.allocationService.suggestAllocations('2026-11');
     const extra = suggestions.find((s) => s.type === 'debt' && s.target_id === mtg.account_id);
     assert.equal(extra.amount, 250);
     assert.match(extra.reason, /payoff plan/);
