@@ -58,17 +58,16 @@ async function fetchTransactionChanges(
     let next = cursor ?? undefined;
     let accounts: AccountBase[] = [];
     try {
-      let hasMore = true;
-      while (hasMore) {
-        const page = await plaid.transactions(accessToken, { cursor: next, count: 500 });
+      let page: TransactionsSyncResponse;
+      do {
+        page = await plaid.transactions(accessToken, { cursor: next, count: 500 });
         added.push(...page.added);
         modified.push(...page.modified);
         removed.push(...page.removed);
         if (page.accounts?.length) accounts = page.accounts;
-        hasMore = page.has_more;
         next = page.next_cursor;
-      }
-      return { added, modified, removed, accounts, nextCursor: next };
+      } while (page.has_more);
+      return { added, modified, removed, accounts, nextCursor: page.next_cursor };
     } catch (err) {
       if (plaidErrorCode(err) === 'TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION') continue;
       throw err;
@@ -260,7 +259,7 @@ export class SyncService implements ISyncService {
       this.#fundService.carryFundsToPosted(changes.added);
       for (const r of changes.removed) this.#transactionStore.deleteTransaction(r.transaction_id);
       // Plaid always sends a cursor; the store keeps null for none.
-      this.#linkStore.setLinkCursor(item.item_id, changes.nextCursor ?? null);
+      this.#linkStore.setLinkCursor(item.item_id, changes.nextCursor);
       this.#ruleService.categorizeAllTransactions();
       this.#mortgageService.updateManualMortgages();
     });

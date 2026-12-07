@@ -10,6 +10,7 @@ import type { IReadonlyInvestmentActivityStore } from '../../db/interfaces/inves
 import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
 import type { IAlertStore } from '../../db/interfaces/alert-store.ts';
+import type { NewAlert } from '../../db/types/alert.ts';
 import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
 import type { IReadonlyAllocationService } from '../budget/interfaces/allocation-service.ts';
 import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
@@ -273,7 +274,7 @@ export class MonthlyReportService implements IMonthlyReportService {
       extras.push(`${report.over_budget} ${report.over_budget === 1 ? 'category' : 'categories'} over budget`);
     if (report.leftover.suggestions.length && !report.leftover.applied.length)
       extras.push(`ideas for your ${money0(report.leftover.amount)} leftover inside`);
-    const alert = {
+    const alert: Omit<NewAlert, 'data'> = {
       key: `report:${month}`,
       kind: 'report',
       title: `Your ${report.label} report`,

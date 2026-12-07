@@ -102,8 +102,12 @@ function validate(body: Record<string, unknown>, existing: ManualAccount | null)
       throw new HttpError(400, `${key.replace('_', ' ')} doesn't look right`);
     (out.details ??= {})[key] = v;
   }
-  if (body.mortgage_account_id !== undefined)
-    out.mortgageAccountId = body.mortgage_account_id ? String(body.mortgage_account_id) : null;
+  if (body.mortgage_account_id !== undefined) {
+    const id = body.mortgage_account_id;
+    if (id && typeof id !== 'string' && typeof id !== 'number')
+      throw new HttpError(400, 'Pick the mortgage from the list');
+    out.mortgageAccountId = id ? String(id) : null;
+  }
   if (out.autoUpdate && !(out.address ?? existing?.address)) {
     throw new HttpError(400, 'Add the address so the value can update itself');
   }

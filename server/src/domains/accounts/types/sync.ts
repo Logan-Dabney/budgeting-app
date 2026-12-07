@@ -13,5 +13,5 @@ export type TransactionChanges = {
   modified: TransactionsSyncResponse['modified'];
   removed: TransactionsSyncResponse['removed'];
   accounts: AccountBase[];
-  nextCursor: string | undefined;
+  nextCursor: string;
 };
