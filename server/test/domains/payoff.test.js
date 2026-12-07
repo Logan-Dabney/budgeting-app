@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { buildTestWiring } from '../wiring.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { suggestAllocations, plannedMortgageExtras } from '../../src/domains/budget/budget.ts';
 import { amortize, cleanPlan } from '../../src/domains/planning/payoff.ts';
@@ -15,7 +16,12 @@ const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaid
 
 async function start() {
   const db = openDatabase(':memory:');
-  const app = createApp({ db, plaid: fakePlaid(), config, now: () => new Date(`${TODAY}T12:00:00Z`) });
+  const app = createApp({
+    ...buildTestWiring(db),
+    plaid: fakePlaid(),
+    config,
+    now: () => new Date(`${TODAY}T12:00:00Z`),
+  });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

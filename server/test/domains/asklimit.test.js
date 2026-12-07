@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { buildTestWiring } from '../wiring.ts';
 import { createAskLimiter } from '../../src/domains/ask/limits.ts';
 import { askLimit } from '../../src/config/limits.ts';
 import { loadConfig } from '../../src/config/config.ts';
@@ -53,7 +54,7 @@ test('POST /api/ask returns 429 once the limit is reached', async (t) => {
     return { answer: 'ok', tools_used: [] };
   };
   const app = createApp({
-    db: openDatabase(':memory:'),
+    ...buildTestWiring(openDatabase(':memory:')),
     plaid: fakePlaid(),
     ask,
     config: {

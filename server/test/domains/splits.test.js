@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { buildTestWiring } from '../wiring.ts';
 import { encrypt } from '../../src/utils/crypto.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { monthSummary } from '../../src/domains/budget/budget.ts';
@@ -165,7 +166,7 @@ test('the tax helper counts only the tagged part', () => {
 
 test('API: split, list, filter by category, and un-split by picking one category', async (t) => {
   const { db, cat } = setup();
-  const app = createApp({ db, plaid: fakePlaid(), config });
+  const app = createApp({ ...buildTestWiring(db), plaid: fakePlaid(), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

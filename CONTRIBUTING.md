@@ -39,6 +39,7 @@ To try the production build the way Docker runs it: `cd web && npm run build`, t
 
 ```
 server/src/index.ts  starts the server and the jobs
+server/src/wiring.ts builds the stores, the clients and the services, once (see "Stores, services and names")
 server/src/app.ts    builds the Express app: middleware, then the api/ routes
 server/src/config/  settings from the environment (config.ts), fixed values (constants.ts),
                  the limit parsers (limits.ts) and the version (version.ts)
@@ -54,7 +55,7 @@ server/src/domains/ the logic, one folder per area (accounts/, transactions/, bu
 server/src/clients/ the outside services' libraries, wrapped, one folder each (plaid/, web-push/,
                  rentcast/, anthropic/): <name>-client.ts builds the client, and
                  interfaces/<name>-client.ts holds the narrow interface it fills (IPlaidClient,
-                 IPushClient, IRentCastClient, IClaudeClient) and its types; built in index.ts
+                 IPushClient, IRentCastClient, IClaudeClient) and its types; built in wiring.ts
 server/src/db/      all SQL (see "Changing the database")
 server/src/jobs/    scheduler.ts: what runs after each sync and on a timer
 server/src/utils/   helpers every area uses: dates, money, encryption, HTTP errors
@@ -83,7 +84,7 @@ only types (`import type`) is always allowed, so any folder may name a type from
 | `utils/`         | nothing else in the app                                                    |                                                      |
 
 Only `clients/` imports an outside service's library (Plaid, web-push, the Anthropic SDK).
-`index.ts` and `app.ts` (and `wiring.ts`, once it exists; see "Stores, services and names") are
+`index.ts`, `app.ts` and `wiring.ts` (see "Stores, services and names") are
 where everything is built and handed in, so they may import anything. No file in `server/src` may import a file that imports it back, directly or through
 others (`import-x/no-cycle`; type-only imports don't count). When a rule gets in the way, move
 the code to the folder it belongs in rather than turning the rule off.
@@ -175,16 +176,24 @@ an area updates that section.
 | -------- | ------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------- |
 | Stores   | `server/src/db/stores/`         | One class per table: every read and write of that table, and nothing else                          | `buildStores(db)`    |
 | Reports  | `server/src/db/reports/`        | One read-only class per feature for queries that join tables                                       | `buildStores(db)`    |
-| Clients  | `server/src/clients/<service>/` | The wrapper around one outside service's library (Plaid, web push, RentCast, Claude)               | `index.ts`           |
+| Clients  | `server/src/clients/<service>/` | The wrapper around one outside service's library (Plaid, web push, RentCast, Claude)               | `buildClients(config)` |
 | Services | `server/src/domains/<area>/`    | Classes that hold the rules: they check, decide and write through stores and clients               | `buildServices(...)` |
 | Routes   | `server/src/api/`               | Read and check the request, call one service method or one read-only store method, send the result | `app.ts`             |
 
-The stores, reports and services are built once, when the server starts. `server/src/wiring.ts`
-holds `buildStores(db)` and `buildServices(stores, clients, config)`; `index.ts` calls them with
-the real database and clients, and the tests call them with a test database and fakes (through
-one helper, `server/test/wiring.ts`). Nothing else builds a store or a service. Each class gets only
-the stores, clients and services it uses, through its constructor, and never the database or a
-bag of everything.
+The stores, reports, clients and services are built once, when the server starts.
+`server/src/wiring.ts` holds `buildStores(db)`, `buildClients(config)` and
+`buildServices(stores, clients, config)`; `index.ts` calls them with the real database and
+settings, and hands the stores and services to `createApp` and the jobs. The tests call
+`buildStores` and `buildServices` with a test database and fakes, through one helper,
+`buildTestWiring(db)` in `server/test/wiring.ts`, and pass its result to `createApp`. Nothing else
+builds a store or a service. Each class gets only the stores, clients and services it uses,
+through its constructor, and never the database or a bag of everything.
+
+Until the move is done, `buildStores(db)` returns the same store and report instances as the
+`data` bag (`dataFor(db)`, below) plus the `transactionRunner`, so code that still takes `data`
+and the services share them. The services so far are `PushService` and `AlertService`
+(`domains/alerts/`). Where a service still calls a domain function that takes `data`, it gets
+the bag as one constructor argument named `legacyData`, marked temporary, until that area moves.
 
 ### File and type names
 
@@ -306,7 +315,8 @@ export class AlertStore implements IAlertStore {
 ### Transactions
 
 - There is one database connection per process. `buildStores(db)` builds every store and the
-  `ITransactionRunner` over it.
+  `ITransactionRunner` over it (`transactionRunner`, a `TransactionRunner` from
+  `db/transaction-runner.ts`).
 - A service that writes to more than one store gets the `ITransactionRunner` and wraps those
   writes in `runInTransaction(() => { ... })`.
 - The function passed in is synchronous. A write after an `await` would run outside the
@@ -334,6 +344,7 @@ feature (see "Stores, services and names"). This is how it works:
 | `schema.ts`                        | The `transaction_lines` view                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `index.ts`                         | `openDatabase()`: import the database from here                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `statement.ts` | `Statement<V, R>`: a prepared statement typed once with its values and row |
+| `transaction-runner.ts` | `TransactionRunner`: `runInTransaction(fn)` over `transaction()`, built once by `buildStores` |
 | `stores/`, `interfaces/`, `types/` | One store class per table, its interfaces and its row types: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`), sign-in sessions (`SessionStore`), categories (`CategoryStore`), auto-rules (`RuleStore`), month budgets (`MonthBudgetStore`), sinking funds (`FundStore`), fund contributions (`FundContributionStore`), month-end allocations (`AllocationStore`), goals (`GoalStore`), transactions (`TransactionStore`), split parts (`TransactionSplitStore`), receipt photos (`ReceiptStore`), your tax tags (`TaxTagStore`), bank connections (`LinkStore`), accounts (`AccountStore`), holdings (`HoldingStore`), investment activity (`InvestmentActivityStore`), mortgage details (`MortgageDetailsStore`), payoff plans (`MortgagePlanStore`), home values (`HomeValueStore`) and RentCast requests (`RentcastUsageStore`) |
 | `reports/` | One read-only report class per feature that reads across tables (`TaxReport implements IReadonlyTaxReport`), with its interface in `interfaces/` and the shapes it returns in `types/<feature>-report.ts` |
 
@@ -356,9 +367,9 @@ table's store, never in a report. In
 `server/src`, there is no SQL outside `src/db/` (the offline scripts in `server/scripts/` open the
 database themselves). `createData(db)` builds every store and the reports, plus `transaction()`
 and `snapshot()`; its type is `Data`. Domain functions, routes and jobs take these parts (a
-parameter named `data`), never the database itself. Only the composition root (`app.ts`,
-`index.ts`), the tests and `scripts/demo-data.js` turn a database into its parts, with
-`dataFor(db)`, which makes them once per database so every caller shares them. Don't add SQL outside
+parameter named `data`), never the database itself. Only `buildStores` (`wiring.ts`), the tests and
+`scripts/demo-data.js` turn a database into its parts, with `dataFor(db)`, which makes them once
+per database so every caller shares them; `index.ts` and `app.ts` hand the stores on as `data`. Don't add SQL outside
 `src/db/`: ESLint refuses `db.prepare()` and `db.exec()` anywhere else in `server/src` (tests and
 `server/scripts/` are allowed). Backups copy the database with `snapshot()` from `connection.ts`.
 

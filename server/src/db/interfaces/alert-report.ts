@@ -1,4 +1,4 @@
-// Alerts and the weekly digest (domains/alerts/alerts.ts): the transaction scans behind
+// Alerts and the weekly digest (domains/alerts/alert-service.ts): the transaction scans behind
 // budget, large-charge and digest alerts.
 import type { LineCategory, ChargeWithCategory } from '../types/alert-report.ts';
 

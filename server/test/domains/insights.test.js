@@ -4,11 +4,11 @@ import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { detectRecurring, loadRecurring } from '../../src/domains/planning/recurring.ts';
 import { cashForecast } from '../../src/domains/planning/forecast.ts';
-import { checkAlerts, weeklyDigest, createNotifier } from '../../src/domains/alerts/alerts.ts';
 import { recordNetWorth, netWorthHistory } from '../../src/domains/insights/networth.ts';
 import { scheduledTick } from '../../src/jobs/scheduler.ts';
 import { addDays, addMonths, localParts, weekStart } from '../../src/utils/dates.ts';
 import { fakePush } from '../fakes.ts';
+import { buildTestWiring } from '../wiring.ts';
 
 const TODAY = '2026-12-09'; // a Wednesday
 
@@ -124,8 +124,9 @@ test('alerts: near budget, large charge, no repeats, rent ignored', () => {
   ctx.add('2026-12-08', 'Best Buy', 450, 'GENERAL_MERCHANDISE');
   ctx.add('2026-12-08', 'King Soopers', 40, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
   categorizeAll(dataFor(ctx.db));
+  const { alerts } = buildTestWiring(ctx.db).services;
 
-  const first = checkAlerts(dataFor(ctx.db), TODAY);
+  const first = alerts.checkAlerts(TODAY);
   const kinds = first.map((a) => `${a.kind}:${a.title}`);
   assert.ok(
     kinds.some((k) => k.startsWith('budget:Groceries is at')),
@@ -138,11 +139,11 @@ test('alerts: near budget, large charge, no repeats, rent ignored', () => {
   assert.ok(!kinds.some((k) => k.includes('Housing')), 'rent alone should not alert');
   assert.ok(!kinds.some((k) => k.includes('$1,500')), 'rent is not a surprise large charge');
 
-  assert.equal(checkAlerts(dataFor(ctx.db), TODAY).length, 0, 'same alerts are not raised twice');
+  assert.equal(alerts.checkAlerts(TODAY).length, 0, 'same alerts are not raised twice');
 
   ctx.add('2026-12-09', 'Trader Joes', 60, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
   categorizeAll(dataFor(ctx.db));
-  const second = checkAlerts(dataFor(ctx.db), TODAY);
+  const second = alerts.checkAlerts(TODAY);
   assert.deepEqual(
     second.map((a) => a.title),
     ['Groceries is over budget'],
@@ -156,7 +157,7 @@ test('weekly digest compares with a typical week and flags unusual charges', () 
   ctx.add('2026-12-08', 'King Soopers', 400, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
   ctx.add('2026-12-09', 'Apple Store', 250, 'GENERAL_MERCHANDISE');
   categorizeAll(dataFor(ctx.db));
-  const d = weeklyDigest(dataFor(ctx.db), '2026-12-13');
+  const d = buildTestWiring(ctx.db).services.alerts.getWeeklyDigest('2026-12-13');
   assert.deepEqual(d.week, { from: '2026-12-07', to: '2026-12-13' });
   assert.equal(d.spent, 650);
   assert.deepEqual(d.unusual.map((u) => u.name).sort(), ['Apple Store', 'King Soopers']);
@@ -169,20 +170,23 @@ test('Sunday digest is sent once, only on Sunday evening', async () => {
   const ctx = setup();
   seed(ctx);
   const sent = [];
-  const notifier = {
-    send: async (alerts) => {
+  // Stands in for the push service: records what would go to the phones.
+  const push = {
+    sendAlerts: async (alerts) => {
       sent.push(...alerts);
       return { sent: alerts.length };
     },
   };
+  const { stores, services } = buildTestWiring(ctx.db);
   const config = { timezone: 'America/Denver' };
+  const tick = (now) => scheduledTick({ data: stores, alerts: services.alerts, push, config, now });
   // Saturday evening, then Sunday morning: nothing.
-  await scheduledTick({ data: dataFor(ctx.db), config, notifier, now: () => new Date('2026-12-13T02:00:00Z') });
-  await scheduledTick({ data: dataFor(ctx.db), config, notifier, now: () => new Date('2026-12-13T16:00:00Z') });
+  await tick(() => new Date('2026-12-13T02:00:00Z'));
+  await tick(() => new Date('2026-12-13T16:00:00Z'));
   assert.equal(sent.length, 0);
   // Sunday 6:30 PM Denver.
-  await scheduledTick({ data: dataFor(ctx.db), config, notifier, now: () => new Date('2026-12-14T01:30:00Z') });
-  await scheduledTick({ data: dataFor(ctx.db), config, notifier, now: () => new Date('2026-12-14T02:30:00Z') });
+  await tick(() => new Date('2026-12-14T01:30:00Z'));
+  await tick(() => new Date('2026-12-14T02:30:00Z'));
   assert.equal(sent.length, 1);
   assert.equal(sent[0].kind, 'digest');
   assert.equal(sent[0].data.week.from, '2026-12-07');
@@ -209,7 +213,8 @@ test('push: sends to every phone and forgets ones that unsubscribed', async () =
   ins.run('https://push/b', JSON.stringify({ endpoint: 'https://push/b', keys: {} }));
   const push = fakePush({ 'https://push/b': 410 });
   const keys = { subject: 'mailto:me@example.com', publicKey: 'pub', privateKey: 'priv' };
-  const result = await createNotifier(dataFor(ctx.db), push, keys).send([
+  const config = { vapidSubject: keys.subject, vapidPublicKey: keys.publicKey, vapidPrivateKey: keys.privateKey };
+  const result = await buildTestWiring(ctx.db, { push, config }).services.push.sendAlerts([
     { kind: 'large', title: 'Large charge', body: 'x', url: '#/activity' },
   ]);
   assert.equal(result.sent, 1);

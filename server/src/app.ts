@@ -6,7 +6,10 @@ import { VERSION } from './config/version.ts';
 import { securityHeaders } from './api/middleware/headers.ts';
 import { localToday, monthBounds } from './utils/dates.ts';
 import { afterSync } from './jobs/scheduler.ts';
-import { dataFor } from './db/index.ts';
+import type { Stores, Services } from './wiring.ts';
+import type { IPlaidClient } from './clients/plaid/interfaces/plaid-client.ts';
+import type { IRentCastClient } from './clients/rentcast/interfaces/rentcast-client.ts';
+import type { createAsk } from './domains/ask/ask.ts';
 import { apiErrorHandler } from './api/middleware/errors.ts';
 import { authRoutes } from './api/auth.ts';
 import accountsRoutes from './api/accounts.ts';
@@ -21,22 +24,34 @@ import alertsRoutes from './api/alerts.ts';
 import taxesRoutes from './api/taxes.ts';
 import settingsRoutes from './api/settings.ts';
 
+// The stores and services are built once, by the caller (wiring.ts; the tests use test/wiring.ts),
+// and handed in.
 export function createApp({
-  db,
+  stores,
+  services,
   plaid,
   rentcast = null,
   config,
-  notifier = null,
-  pushPublicKey = null,
   ask = null,
   now = () => new Date(),
   guardOptions = {},
+}: {
+  stores: Stores;
+  services: Services;
+  plaid: Pick<IPlaidClient, 'link' | 'sync'>;
+  rentcast?: IRentCastClient | null;
+  config;
+  ask?: ReturnType<typeof createAsk> | null;
+  now?: () => Date;
+  guardOptions?: object;
 }) {
   const timezone = config.timezone || 'America/Denver';
   const today = () => localToday(timezone, now());
-  // Routes and jobs get the database's parts (db/index.ts), never the database itself.
-  const data = dataFor(db);
-  const runAfterSync = () => afterSync({ data, config: { ...config, timezone }, notifier, now });
+  // Routes and jobs get the database's parts, never the database itself. Until follow-up PR 14,
+  // the routes that haven't moved to services take the stores as one bag, `data`.
+  const data = stores;
+  const { alerts, push } = services;
+  const runAfterSync = () => afterSync({ data, alerts, push, config: { ...config, timezone }, now });
   // ?month=YYYY-MM (or :month), this month if not given.
   const monthParam = (req) => {
     const month = req.query.month || req.params.month || today().slice(0, 7);
@@ -97,8 +112,8 @@ export function createApp({
     plaid,
     rentcast,
     config,
-    notifier,
-    pushPublicKey,
+    alerts,
+    push,
     ask,
     now,
     timezone,

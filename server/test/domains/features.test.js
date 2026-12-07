@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { buildTestWiring } from '../wiring.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { simulate, debtPlan } from '../../src/domains/planning/debt.ts';
 import { spendingTrends } from '../../src/domains/insights/trends.ts';
@@ -38,7 +39,13 @@ function seed(db) {
 
 async function start({ ask = null } = {}) {
   const db = openDatabase(':memory:');
-  const app = createApp({ db, plaid: fakePlaid({ link: { removeItem: async () => {} } }), config, now, ask });
+  const app = createApp({
+    ...buildTestWiring(db),
+    plaid: fakePlaid({ link: { removeItem: async () => {} } }),
+    config,
+    now,
+    ask,
+  });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

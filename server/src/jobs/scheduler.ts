@@ -1,7 +1,6 @@
 // Work that runs after each sync and on a timer.
 import { localParts } from '../utils/dates.ts';
 import { loadRecurring } from '../domains/planning/recurring.ts';
-import { checkAlerts, createDigestAlert, addAlerts } from '../domains/alerts/alerts.ts';
 import { recordNetWorth } from '../domains/insights/networth.ts';
 import { getBudgetSettings } from '../domains/budget/settings.ts';
 import { refreshHomeValues } from '../domains/home/homevalue.ts';
@@ -9,18 +8,32 @@ import { reportDue, createMonthlyReportAlert } from '../domains/insights/report.
 import { backupIfDue, backupAlerts } from '../domains/backup/backup.ts';
 import type { Data } from '../db/index.ts';
 import type { loadConfig } from '../config/config.ts';
-import type { createNotifier } from '../domains/alerts/alerts.ts';
+import type { IAlertService } from '../domains/alerts/interfaces/alert-service.ts';
+import type { IPushService } from '../domains/alerts/interfaces/push-service.ts';
 import type { IRentCastClient } from '../clients/rentcast/interfaces/rentcast-client.ts';
 
 type Config = ReturnType<typeof loadConfig>;
-type Notifier = ReturnType<typeof createNotifier>;
 
-export async function afterSync({ data, config, notifier, now = () => new Date() }) {
+// `data` is the whole store bag, for the areas that haven't moved to services yet (until
+// follow-up PR 14); new alerts are raised by the alert service and sent by the push service.
+export async function afterSync({
+  data,
+  alerts,
+  push,
+  config,
+  now = () => new Date(),
+}: {
+  data: Data;
+  alerts: IAlertService;
+  push: Pick<IPushService, 'sendAlerts'>;
+  config: Pick<Config, 'timezone'>;
+  now?: () => Date;
+}) {
   const { date } = localParts(config.timezone, now());
   recordNetWorth(data, date);
-  const alerts = checkAlerts(data, date, { recurring: loadRecurring(data, date) });
-  await notifier?.send(alerts);
-  return alerts;
+  const created = alerts.checkAlerts(date, { recurring: loadRecurring(data, date) });
+  await push.sendAlerts(created);
+  return created;
 }
 
 // Runs every few minutes: daily net worth point, the Sunday digest, and the
@@ -28,14 +41,16 @@ export async function afterSync({ data, config, notifier, now = () => new Date()
 // Also checks home values; each home gets a new estimate about once a month.
 export async function scheduledTick({
   data,
+  alerts,
+  push,
   config,
-  notifier,
   now = () => new Date(),
   rentcast = null,
 }: {
   data: Data;
+  alerts: IAlertService;
+  push: Pick<IPushService, 'sendAlerts'>;
   config: Config;
-  notifier: Notifier;
   now?: () => Date;
   rentcast?: IRentCastClient | null;
 }) {
@@ -54,7 +69,7 @@ export async function scheduledTick({
   const settings = getBudgetSettings(data);
   const created = [];
   if (settings.digestEnabled && parts.weekday === 'Sun' && parts.hour >= settings.digestHour) {
-    created.push(...createDigestAlert(data, parts.date));
+    created.push(...alerts.createDigestAlert(parts.date));
   }
   const reportMonth = reportDue(data, parts);
   if (reportMonth) created.push(...createMonthlyReportAlert(data, reportMonth));
@@ -67,8 +82,8 @@ export async function scheduledTick({
           ? `Backup written: ${result.file}${result.deleted.length ? ` (removed ${result.deleted.length} old)` : ''}`
           : `Backup failed: ${result.error}`,
       );
-    created.push(...addAlerts(data, backupAlerts(data, config.backup, opts)));
+    created.push(...alerts.addAlerts(backupAlerts(data, config.backup, opts)));
   }
-  await notifier?.send(created);
+  await push.sendAlerts(created);
   return created;
 }

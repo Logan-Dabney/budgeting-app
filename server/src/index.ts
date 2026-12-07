@@ -1,21 +1,20 @@
 import { loadConfig } from './config/config.ts';
-import { openDatabase, dataFor } from './db/index.ts';
-import { createServerPlaidClient, describePlaidError } from './clients/plaid/plaid-client.ts';
-import { createPushClient, checkVapidKeys } from './clients/web-push/push-client.ts';
+import { openDatabase } from './db/index.ts';
+import { describePlaidError } from './clients/plaid/plaid-client.ts';
+import { checkVapidKeys } from './clients/web-push/push-client.ts';
 import { createApp } from './app.ts';
+import { buildStores, buildClients, buildServices } from './wiring.ts';
 import { syncAll } from './domains/accounts/sync.ts';
-import { setupWebPush } from './domains/alerts/push.ts';
-import { createNotifier } from './domains/alerts/alerts.ts';
 import { afterSync, scheduledTick } from './jobs/scheduler.ts';
-import { createAnthropicClient } from './clients/anthropic/claude-client.ts';
-import { createRentCastClient } from './clients/rentcast/rentcast-client.ts';
 import { createAsk } from './domains/ask/ask.ts';
 import { seedDemo } from './domains/demo/demo.ts';
 import { VERSION } from './config/version.ts';
 
 const config = loadConfig();
 const db = openDatabase(config.databasePath);
-const data = dataFor(db);
+const stores = buildStores(db);
+// Until follow-up PR 14, the code that hasn't moved to services takes the stores as one bag, `data`.
+const data = stores;
 if (config.demo) {
   // Demo mode: fill an empty database with made-up data on first start.
   const empty = !data.links.hasAnyLink();
@@ -24,24 +23,20 @@ if (config.demo) {
     `Demo mode is on. Linking real accounts is off.${config.demoPasscodeHint ? ` Passcode: ${config.demoPasscodeHint}` : ''}`,
   );
 }
-// The outside services, built from the settings and handed to the parts that use them.
-// Demo mode never calls Plaid, even with real Plaid keys set (createServerPlaidClient).
-const plaid = createServerPlaidClient(config);
-const push = setupWebPush(data, config);
-checkVapidKeys(push.keys);
-const notifier = createNotifier(data, createPushClient(), push.keys);
-// Ask and home values are off without their API keys.
-const ask = config.anthropicApiKey
-  ? createAsk({ client: createAnthropicClient({ apiKey: config.anthropicApiKey, model: config.anthropicModel }) })
-  : null;
-const rentcast = config.rentcastApiKey ? createRentCastClient({ apiKey: config.rentcastApiKey }) : null;
+// The outside services, built from the settings and handed to the parts that use them
+// (wiring.ts), then the services. Building the push service makes the web push keys
+// if there are none yet; bad keys stop the server here, not at the first send.
+const clients = buildClients(config);
+const services = buildServices(stores, clients, config);
+checkVapidKeys(services.push.getVapidKeys());
+const { plaid, rentcast } = clients;
+const ask = clients.claude ? createAsk({ client: clients.claude }) : null;
 const app = createApp({
-  db,
+  stores,
+  services,
   plaid: { link: plaid.link, sync: plaid.sync },
   rentcast,
   config,
-  notifier,
-  pushPublicKey: push.publicKey,
   ask,
 });
 
@@ -59,7 +54,7 @@ if (config.autoSyncHours > 0) {
           'Auto-sync:',
           JSON.stringify(await syncAll(data, plaid.sync, config.encryptionKey, { timezone: config.timezone })),
         );
-        await afterSync({ data, config, notifier });
+        await afterSync({ data, alerts: services.alerts, push: services.push, config });
       } catch (err) {
         console.error('Auto-sync failed:', describePlaidError(err));
       }
@@ -70,7 +65,7 @@ if (config.autoSyncHours > 0) {
 
 // Every 10 minutes: record today's net worth and send the Sunday digest when it's due.
 const tick = () =>
-  scheduledTick({ data, config, notifier, rentcast }).catch((err) =>
+  scheduledTick({ data, alerts: services.alerts, push: services.push, config, rentcast }).catch((err) =>
     console.error('Scheduled job failed:', err.message),
   );
 tick();

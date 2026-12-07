@@ -5,8 +5,8 @@ import tseslint from 'typescript-eslint';
 import { importX, createNodeResolver } from 'eslint-plugin-import-x';
 
 // Which folder of server/src may import which (CONTRIBUTING.md, "Project layout"). One block
-// per top-level folder; importing only types (`import type`) is always allowed. index.ts and
-// app.ts build everything and hand it in, so they have no block.
+// per top-level folder; importing only types (`import type`) is always allowed. index.ts,
+// app.ts and wiring.ts build everything and hand it in, so they have no block.
 const folder = (name) => `(^|/)${name}/`;
 const no = (what, why) => ({ regex: what, allowTypeImports: true, message: why });
 const NO = {
@@ -14,7 +14,7 @@ const NO = {
   domains: no(folder('domains'), 'Only routes, jobs and other domains call the domains.'),
   clients: no(
     folder('clients'),
-    'Outside services are built in index.ts and handed in; import only their interface (`import type`) from clients/<service>/interfaces/.',
+    'Outside services are built in wiring.ts and handed in; import only their interface (`import type`) from clients/<service>/interfaces/.',
   ),
   jobs: no(folder('jobs'), 'Only index.ts and app.ts run the jobs.'),
   db: no(folder('db'), "Take the database's parts (`data`) as a parameter; import only their types."),
