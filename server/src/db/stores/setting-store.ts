@@ -3,24 +3,18 @@
 // keys, so no caller can write a setting that belongs to another.
 import type { ISettingStore } from '../interfaces/setting-store.ts';
 import type { SettingRow } from '../types/setting.ts';
-import type { Database } from '../database.ts';
-import type { Statement } from '../statement.ts';
+import { UsesDatabase } from '../database.ts';
 
-export class SettingStore implements ISettingStore {
-  #value: Statement<[key: string], { value: string }>;
-  #withKeys: Statement<[keys: string], SettingRow>;
-  #upsert: Statement<{ key: string; value: string }>;
-  #insert: Statement<{ key: string; value: string }>;
-
-  constructor(db: Database) {
-    this.#value = db.prepare('SELECT value FROM settings WHERE key = ?');
-    // The keys arrive as one JSON list, so one statement serves any number of them.
-    this.#withKeys = db.prepare('SELECT key, value FROM settings WHERE key IN (SELECT value FROM json_each(?))');
-    this.#upsert = db.prepare(
-      'INSERT INTO settings (key, value) VALUES (:key, :value) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-    );
-    this.#insert = db.prepare('INSERT INTO settings (key, value) VALUES (:key, :value)');
-  }
+export class SettingStore extends UsesDatabase implements ISettingStore {
+  #value = this.db.prepare<[key: string], { value: string }>('SELECT value FROM settings WHERE key = ?');
+  // The keys arrive as one JSON list, so one statement serves any number of them.
+  #withKeys = this.db.prepare<[keys: string], SettingRow>(
+    'SELECT key, value FROM settings WHERE key IN (SELECT value FROM json_each(?))',
+  );
+  #upsert = this.db.prepare<{ key: string; value: string }>(
+    'INSERT INTO settings (key, value) VALUES (:key, :value) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+  );
+  #insert = this.db.prepare<{ key: string; value: string }>('INSERT INTO settings (key, value) VALUES (:key, :value)');
 
   getSettingValue(key: string): string | undefined {
     return this.#value.get(key)?.value;

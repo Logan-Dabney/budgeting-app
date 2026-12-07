@@ -2,8 +2,7 @@
 // mortgage and home details, and holdings.
 import type { IReadonlyAccountReport } from '../interfaces/account-report.ts';
 import type { AccountWithLink, ManualAccountRow, HoldingWithAccountName } from '../types/account-report.ts';
-import type { Database } from '../database.ts';
-import type { Statement } from '../statement.ts';
+import { UsesDatabase } from '../database.ts';
 
 const IS_MANUAL = "a.item_id IN (SELECT item_id FROM items WHERE kind = 'manual')";
 
@@ -11,22 +10,17 @@ const SELECT_MANUAL = `SELECT a.*, m.escrow_monthly, m.payment_match, m.anchor_d
     h.address, h.property_type, h.bedrooms, h.bathrooms, h.square_footage, h.auto_update, h.mortgage_account_id, h.estimated_at, h.last_error AS value_error
   FROM accounts a LEFT JOIN mortgage_details m USING (account_id) LEFT JOIN home_values h USING (account_id)`;
 
-export class AccountReport implements IReadonlyAccountReport {
-  #withLinks: Statement<[], AccountWithLink>;
-  #manualByName: Statement<[], ManualAccountRow>;
-  #manualById: Statement<[accountId: string], ManualAccountRow>;
-  #holdings: Statement<[], HoldingWithAccountName>;
-
-  constructor(db: Database) {
-    this.#withLinks = db.prepare(`
+export class AccountReport extends UsesDatabase implements IReadonlyAccountReport {
+  #withLinks = this.db.prepare<[], AccountWithLink>(`
       SELECT a.*, i.institution_name, i.kind, i.kind = 'manual' AS manual FROM accounts a JOIN items i USING (item_id)
       ORDER BY i.institution_name, a.name`);
-    this.#manualByName = db.prepare(`${SELECT_MANUAL} WHERE ${IS_MANUAL} ORDER BY a.name`);
-    this.#manualById = db.prepare(`${SELECT_MANUAL} WHERE a.account_id = ? AND ${IS_MANUAL}`);
-    this.#holdings = db.prepare(`
+  #manualByName = this.db.prepare<[], ManualAccountRow>(`${SELECT_MANUAL} WHERE ${IS_MANUAL} ORDER BY a.name`);
+  #manualById = this.db.prepare<[accountId: string], ManualAccountRow>(
+    `${SELECT_MANUAL} WHERE a.account_id = ? AND ${IS_MANUAL}`,
+  );
+  #holdings = this.db.prepare<[], HoldingWithAccountName>(`
       SELECT h.*, a.name AS account_name FROM holdings h JOIN accounts a USING (account_id)
       ORDER BY h.institution_value DESC`);
-  }
 
   getAccountsWithLinksByInstitution(): AccountWithLink[] {
     return this.#withLinks.all();

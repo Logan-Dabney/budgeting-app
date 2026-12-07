@@ -248,27 +248,19 @@ A contract that code implements and depends on (a store, report, service or clie
 ### Writing a store
 
 ```ts
-import type { Database } from '../database.ts';
-import type { Statement } from '../statement.ts';
+import { UsesDatabase } from '../database.ts';
 import type { IAlertStore } from '../interfaces/alert-store.ts';
 import type { AlertRow, NewAlert } from '../types/alert.ts';
 
 /** The alerts table. */
-export class AlertStore implements IAlertStore {
-  // Each statement says once what values it takes and what row it returns.
-  #unread: Statement<[], AlertRow>;
-  #withKey: Statement<[key: string], AlertRow>;
-  #insert: Statement<Pick<NewAlert, 'key' | 'kind' | 'title' | 'body'>>;
-
-  constructor(db: Database) {
-    // Statements are prepared here, once, never in a field initializer. prepare takes its
-    // types from the field.
-    this.#unread = db.prepare('SELECT * FROM alerts WHERE read = 0 ORDER BY created_at DESC');
-    this.#withKey = db.prepare('SELECT * FROM alerts WHERE key = ?');
-    this.#insert = db.prepare(
-      'INSERT OR IGNORE INTO alerts (key, kind, title, body) VALUES (:key, :kind, :title, :body)',
-    );
-  }
+export class AlertStore extends UsesDatabase implements IAlertStore {
+  // Each statement is prepared once, when the store is built, and says on the call what values
+  // it takes and what row it returns. The field's type follows from it.
+  #unread = this.db.prepare<[], AlertRow>('SELECT * FROM alerts WHERE read = 0 ORDER BY created_at DESC');
+  #withKey = this.db.prepare<[key: string], AlertRow>('SELECT * FROM alerts WHERE key = ?');
+  #insert = this.db.prepare<Pick<NewAlert, 'key' | 'kind' | 'title' | 'body'>>(
+    'INSERT OR IGNORE INTO alerts (key, kind, title, body) VALUES (:key, :kind, :title, :body)',
+  );
 
   getUnreadAlerts(): AlertRow[] {
     return this.#unread.all();
@@ -289,12 +281,13 @@ export class AlertStore implements IAlertStore {
   table it writes.
 - A read of one table goes in that table's store, even when only one feature uses it. A query that
   joins tables goes in a report, named for the feature (`TaxReport`). Reports never write.
-- Stores and reports get the `Database` from `db/database.ts`, never node:sqlite's connection. Its
-  `prepare` returns a `Statement<V, R>` (`db/statement.ts`), typed by the field it is assigned to
-  (or `db.prepare<typeof values, Row>(sql)` for SQL built per call). `V` is a tuple
+- Stores and reports extend `UsesDatabase` (`db/database.ts`), which keeps the `Database` as
+  `this.db`; they never see node:sqlite's connection. `this.db.prepare<V, R>(sql)` returns a
+  `Statement<V, R>` (`db/statement.ts`), as a field, or in a method for SQL built per call
+  (`this.db.prepare<typeof values, Row>(sql)`). `V` is a tuple
   for `?` values (`[id: number]`, `[]` for none) or an object type for named values; `R` is the
   row a read returns, left out for a write. A row that is one number is still a row:
-  `Statement<[], { n: number }>`, then `.get().n`.
+  `prepare<[], { n: number }>`, then `.get().n`.
 - Fields are private (`#name`). No constructor parameter properties (`constructor(private db)`):
   Node can't run them.
 - Never take a method off a store or service into a variable (`const get = store.getAlerts`): it
