@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase, createData } from '../../src/db/index.ts';
 import { INVESTMENT_ACCOUNT_TYPES } from '../../src/config/constants.ts';
+import { runTool } from '../../src/domains/ask/ask.ts';
 
 // node:sqlite rows have no prototype; copy them to compare with plain objects.
 const plain = <T extends object>(list: T[]) => list.map((r) => ({ ...r }));
@@ -180,7 +181,7 @@ test('monthly report: net worth snapshots, investment money (investment activity
   split('b', fun, 30, 'fun part');
   txn('c', '2026-11-30', -2000, pay);
   txn('d', '2026-12-01', 99, food);
-  const lines = reports.report.getExpenseLinesBetween('2026-11-01', '2026-11-30');
+  const lines = reports.transactions.getExpenseLinesBetween('2026-11-01', '2026-11-30');
   assert.deepEqual(
     lines
       .map((l) => [l.transaction_id, l.split_id === null, l.amount, l.category, l.merchant_name])
@@ -274,7 +275,7 @@ test('alerts: lines with their category, large charges and spending lines', () =
     ],
     'whole transactions, uncategorized ones too, never transfers',
   );
-  const lines = reports.alerts.getExpenseLinesBetween('2026-11-02', '2026-11-30');
+  const lines = reports.transactions.getExpenseLinesBetween('2026-11-02', '2026-11-30');
   assert.deepEqual(
     lines.map((t) => [t.transaction_id, t.amount, t.category, t.split_note, t.total_amount, t.name]).sort(),
     [
@@ -294,8 +295,8 @@ test('taxes: mortgages, investment accounts and holdings (stores), investment ac
     "INSERT INTO mortgage_details (account_id, source, escrow_monthly, anchor_balance, anchor_date) VALUES ('loan', 'manual', 300, 210000, '2026-01-01')",
   );
   assert.deepEqual(
-    reports.taxes
-      .getMortgagesByName()
+    reports.mortgage
+      .getMortgagesWithDetailsByName()
       .map((m) => [m.account_id, m.item_kind, m.source, m.interest_rate, m.escrow_monthly]),
     [
       ['loan2', 'bank', null, null, null],
@@ -428,7 +429,19 @@ test('ask: search with filters, breakdowns, accounts and goals', () => {
     assert.equal(reports.ask.getSpendingBreakdown(name, '2026-10-01', '2026-11-30', null), undefined, name);
   }
 
-  const accounts = reports.ask.getAccountsByInstitution();
+  // Ask's overview sends the model only these fields of each account.
+  const { accounts } = runTool(data, '2026-11-30', 'get_overview') as { accounts: Record<string, unknown>[] };
+  for (const a of accounts) {
+    assert.deepEqual(Object.keys(a), [
+      'name',
+      'type',
+      'subtype',
+      'balance',
+      'interest_rate',
+      'institution',
+      'entered_by_hand',
+    ]);
+  }
   assert.deepEqual(
     accounts.map((a) => [a.institution, a.name, a.entered_by_hand]),
     [

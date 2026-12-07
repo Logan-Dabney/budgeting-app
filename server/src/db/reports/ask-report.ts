@@ -3,13 +3,7 @@
 // the SQL, and the grouping column comes from a fixed list.
 import type { DatabaseSync } from 'node:sqlite';
 import type { IReadonlyAskReport } from '../interfaces/ask-report.ts';
-import type {
-  AskSearchFilter,
-  AskSearchResult,
-  AskSearchRow,
-  AskBreakdownRow,
-  AskAccount,
-} from '../types/ask-report.ts';
+import type { AskSearchFilter, AskSearchResult, AskSearchRow, AskBreakdownRow } from '../types/ask-report.ts';
 import { Statement } from '../statement.ts';
 
 const GROUP_COLUMNS: Record<string, string> = {
@@ -20,16 +14,9 @@ const GROUP_COLUMNS: Record<string, string> = {
 
 export class AskReport implements IReadonlyAskReport {
   #db: DatabaseSync;
-  #accounts: Statement<[], AskAccount>;
 
   constructor(db: DatabaseSync) {
     this.#db = db;
-    this.#accounts = new Statement(
-      db,
-      `SELECT a.name, a.type, a.subtype, a.balance_current AS balance, a.interest_rate,
-        i.institution_name AS institution, i.kind = 'manual' AS entered_by_hand
-      FROM accounts a JOIN items i USING (item_id) ORDER BY i.institution_name, a.name`,
-    );
   }
 
   getMatchingLinesNewestFirst(filter: AskSearchFilter, limit: number): AskSearchResult {
@@ -97,9 +84,5 @@ export class AskReport implements IReadonlyAskReport {
     WHERE c.kind = 'expense' AND t.date BETWEEN :from AND :to${extra}
     GROUP BY 1 ORDER BY ${groupBy === 'month' ? '1' : 'spent DESC'} LIMIT 100`,
     ).all(values);
-  }
-
-  getAccountsByInstitution(): AskAccount[] {
-    return this.#accounts.all();
   }
 }

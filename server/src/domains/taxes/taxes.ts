@@ -195,7 +195,7 @@ export function saveTaxSettings(data: Data, year, body: TaxSettingsBody = {}) {
  * out from each payment: the month's interest on the balance at the time.
  */
 export function mortgageInterest(data: Data, year, today) {
-  const rows = data.reports.taxes.getMortgagesByName();
+  const rows = data.reports.mortgage.getMortgagesWithDetailsByName();
   if (!rows.length) return [];
   const from = `${year}-01-01`,
     to = `${year}-12-31`;

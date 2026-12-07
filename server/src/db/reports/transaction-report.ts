@@ -1,8 +1,13 @@
-// The transactions report. Read-only: a transaction with its category, and
-// split parts with their category names.
+// The transactions report. Read-only: a transaction with its category, split parts with
+// their category names, and spending lines with theirs.
 import type { DatabaseSync } from 'node:sqlite';
 import type { IReadonlyTransactionReport } from '../interfaces/transaction-report.ts';
-import type { TransactionWithCategory, SplitPart, UnbalancedSplit } from '../types/transaction-report.ts';
+import type {
+  TransactionWithCategory,
+  SplitPart,
+  UnbalancedSplit,
+  ExpenseLineWithCategory,
+} from '../types/transaction-report.ts';
 import { Statement } from '../statement.ts';
 
 export class TransactionReport implements IReadonlyTransactionReport {
@@ -10,6 +15,7 @@ export class TransactionReport implements IReadonlyTransactionReport {
   #splitParts: Statement<[transactionId: string], SplitPart>;
   #splitPartsOfMany: Statement<[transactionIds: string], SplitPart & { transaction_id: string }>;
   #unbalanced: Statement<[], UnbalancedSplit>;
+  #expenseLines: Statement<{ from: string; to: string }, ExpenseLineWithCategory>;
 
   constructor(db: DatabaseSync) {
     this.#withCategory = new Statement(
@@ -38,6 +44,12 @@ export class TransactionReport implements IReadonlyTransactionReport {
       SELECT t.transaction_id, t.amount FROM transactions t JOIN transaction_splits s USING (transaction_id)
       GROUP BY t.transaction_id HAVING ROUND(SUM(s.amount) * 100) != ROUND(t.amount * 100)`,
     );
+    this.#expenseLines = new Statement(
+      db,
+      `
+      SELECT t.*, c.name AS category FROM transaction_lines t JOIN categories c ON c.id = t.category_id
+      WHERE c.kind = 'expense' AND t.date BETWEEN :from AND :to`,
+    );
   }
 
   getTransactionWithCategory(transactionId: string): TransactionWithCategory | undefined {
@@ -54,5 +66,9 @@ export class TransactionReport implements IReadonlyTransactionReport {
 
   getUnbalancedSplitTransactions(): UnbalancedSplit[] {
     return this.#unbalanced.all();
+  }
+
+  getExpenseLinesBetween(from: string, to: string): ExpenseLineWithCategory[] {
+    return this.#expenseLines.all({ from, to });
   }
 }

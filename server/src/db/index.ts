@@ -29,7 +29,6 @@ import { TransactionSplitStore } from './stores/transaction-split-store.ts';
 import { ReceiptStore } from './stores/receipt-store.ts';
 import { TaxTagStore } from './stores/tax-tag-store.ts';
 import { BudgetReport } from './reports/budget-report.ts';
-import { MonthlyReport } from './reports/monthly-report.ts';
 import { TrendReport } from './reports/trend-report.ts';
 import { ForecastReport } from './reports/forecast-report.ts';
 import { AlertReport } from './reports/alert-report.ts';
@@ -120,7 +119,6 @@ export function createData(db: DatabaseSync) {
     // One read-only report per feature, for queries that join tables (db/reports/).
     reports: {
       budget: new BudgetReport(db),
-      report: new MonthlyReport(db),
       trends: new TrendReport(db),
       forecast: new ForecastReport(db),
       alerts: new AlertReport(db),

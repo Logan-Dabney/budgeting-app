@@ -1,5 +1,8 @@
 // What the transactions report returns (db/reports/transaction-report.ts).
-import type { TransactionRow } from './transaction.ts';
+import type { TransactionRow, TransactionLineRow } from './transaction.ts';
+
+/** A spending line (a transaction, or one part of a split one) with its category's name. */
+export type ExpenseLineWithCategory = TransactionLineRow & { category: string };
 
 /** A transaction with its category's name. */
 export type TransactionWithCategory = TransactionRow & { category: string | null };
