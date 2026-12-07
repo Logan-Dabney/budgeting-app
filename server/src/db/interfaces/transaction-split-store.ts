@@ -1,5 +1,5 @@
 // The transaction_splits table: the parts of split transactions
-// (domains/transactions/splits.ts). The parts with their category names join
+// (domains/transactions/split-service.ts). The parts with their category names join
 // categories, so they are in the transactions report.
 import type { NewTransactionSplit, TransactionSplitAmount } from '../types/transaction-split.ts';
 

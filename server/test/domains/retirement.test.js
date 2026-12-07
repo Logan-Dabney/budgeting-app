@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
-import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
+import { buildTestWiring } from '../wiring.ts';
 import {
   project,
   simulate,
@@ -13,15 +13,15 @@ import {
   realReturn,
   cleanPlan,
   PLAN_DEFAULTS,
-} from '../../src/domains/planning/retirement.ts';
-import { fakePlaid } from '../fakes.ts';
+} from '../../src/domains/planning/retirement-service.ts';
 
 const TODAY = '2026-12-04';
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
 
 async function start() {
   const db = openDatabase(':memory:');
-  const app = createApp({ db, plaid: fakePlaid(), config, now: () => new Date(`${TODAY}T12:00:00Z`) });
+  const now = () => new Date(`${TODAY}T12:00:00Z`);
+  const app = createApp({ ...buildTestWiring(db, { config, now }), config, now });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -183,7 +183,7 @@ test('the API uses your real balances and savings, and saves a plan', async () =
       t.run(`pay-${m}`, `${m}-15`, 'Paycheck', -6000, 'INCOME');
       t.run(`rent-${m}`, `${m}-01`, 'Groceries', 4000, 'FOOD_AND_DRINK');
     }
-    categorizeAll(dataFor(db));
+    buildTestWiring(db).services.ruleService.categorizeAllTransactions();
 
     let r = (await call('GET', '/api/retirement')).body;
     assert.equal(r.needs_birth_year, true);

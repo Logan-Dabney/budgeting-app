@@ -1,4 +1,4 @@
-// The web push keys made on first start (domains/alerts/push.ts): saved once, never changed. Built
+// The web push keys made on first start (domains/alerts/push-service.ts): saved once, never changed. Built
 // on the settings table's store, limited to its own keys.
 import type { IVapidKeyStore } from '../interfaces/vapid-key-store.ts';
 import { SETTING_KEYS } from '../../config/constants.ts';

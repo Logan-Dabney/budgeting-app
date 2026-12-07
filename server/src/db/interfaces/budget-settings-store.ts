@@ -1,4 +1,4 @@
-// Budget settings from the Settings screen (domains/budget/settings.ts). Only the keys in
+// Budget settings from the Settings screen (domains/budget/budget-settings-service.ts). Only the keys in
 // SETTING_DEFAULTS. Values are JSON text; the owner parses them.
 import type { SettingRow, BudgetSettingKey } from '../types/setting.ts';
 

@@ -1,49 +1,31 @@
 import { loadConfig } from './config/config.ts';
-import { openDatabase, dataFor } from './db/index.ts';
-import { createServerPlaidClient, describePlaidError } from './clients/plaid/plaid-client.ts';
-import { createPushClient, checkVapidKeys } from './clients/web-push/push-client.ts';
+import { openDatabase } from './db/index.ts';
+import { describePlaidError } from './clients/plaid/plaid-client.ts';
+import { checkVapidKeys } from './clients/web-push/push-client.ts';
 import { createApp } from './app.ts';
-import { syncAll } from './domains/accounts/sync.ts';
-import { setupWebPush } from './domains/alerts/push.ts';
-import { createNotifier } from './domains/alerts/alerts.ts';
+import { buildStores, buildClients, buildServices } from './wiring.ts';
 import { afterSync, scheduledTick } from './jobs/scheduler.ts';
-import { createAnthropicClient } from './clients/anthropic/claude-client.ts';
-import { createRentCastClient } from './clients/rentcast/rentcast-client.ts';
-import { createAsk } from './domains/ask/ask.ts';
-import { seedDemo } from './domains/demo/demo.ts';
 import { VERSION } from './config/version.ts';
 
 const config = loadConfig();
 const db = openDatabase(config.databasePath);
-const data = dataFor(db);
+const stores = buildStores(db);
+// The outside services, built from the settings and handed to the parts that use them
+// (wiring.ts), then the services. Building the push service makes the web push keys
+// if there are none yet; bad keys stop the server here, not at the first send.
+const clients = buildClients(config);
+const services = buildServices(stores, clients, config);
 if (config.demo) {
-  // Demo mode: fill an empty database with made-up data on first start.
-  const empty = !data.links.hasAnyLink();
-  if (empty) console.log(`Demo mode: added ${seedDemo(data, config)} made-up transactions.`);
+  // Demo mode: fill an empty database with made-up data on first start. Nothing has called an
+  // outside service yet, and demo mode's Plaid client never does.
+  const empty = !stores.links.hasAnyLink();
+  if (empty) console.log(`Demo mode: added ${services.demoService.seedDemoData(config)} made-up transactions.`);
   console.log(
     `Demo mode is on. Linking real accounts is off.${config.demoPasscodeHint ? ` Passcode: ${config.demoPasscodeHint}` : ''}`,
   );
 }
-// The outside services, built from the settings and handed to the parts that use them.
-// Demo mode never calls Plaid, even with real Plaid keys set (createServerPlaidClient).
-const plaid = createServerPlaidClient(config);
-const push = setupWebPush(data, config);
-checkVapidKeys(push.keys);
-const notifier = createNotifier(data, createPushClient(), push.keys);
-// Ask and home values are off without their API keys.
-const ask = config.anthropicApiKey
-  ? createAsk({ client: createAnthropicClient({ apiKey: config.anthropicApiKey, model: config.anthropicModel }) })
-  : null;
-const rentcast = config.rentcastApiKey ? createRentCastClient({ apiKey: config.rentcastApiKey }) : null;
-const app = createApp({
-  db,
-  plaid: { link: plaid.link, sync: plaid.sync },
-  rentcast,
-  config,
-  notifier,
-  pushPublicKey: push.publicKey,
-  ask,
-});
+checkVapidKeys(services.pushService.getVapidKeys());
+const app = createApp({ stores, services, config });
 
 app.listen(config.port, config.host, () => {
   console.log(
@@ -52,14 +34,19 @@ app.listen(config.port, config.host, () => {
 });
 
 if (config.autoSyncHours > 0) {
+  // The same sync service the routes use, so a sync already running for a connection is waited
+  // for, not repeated.
   setInterval(
     async () => {
       try {
-        console.log(
-          'Auto-sync:',
-          JSON.stringify(await syncAll(data, plaid.sync, config.encryptionKey, { timezone: config.timezone })),
-        );
-        await afterSync({ data, config, notifier });
+        console.log('Auto-sync:', JSON.stringify(await services.syncService.syncAllConnections()));
+        await afterSync({
+          netWorthService: services.netWorthService,
+          recurringService: services.recurringService,
+          alertService: services.alertService,
+          pushService: services.pushService,
+          config,
+        });
       } catch (err) {
         console.error('Auto-sync failed:', describePlaidError(err));
       }
@@ -70,8 +57,16 @@ if (config.autoSyncHours > 0) {
 
 // Every 10 minutes: record today's net worth and send the Sunday digest when it's due.
 const tick = () =>
-  scheduledTick({ data, config, notifier, rentcast }).catch((err) =>
-    console.error('Scheduled job failed:', err.message),
-  );
+  scheduledTick({
+    readonlyNetWorthSnapshotStore: stores.netWorthSnapshots,
+    netWorthService: services.netWorthService,
+    homeValueService: services.homeValueService,
+    monthlyReportService: services.monthlyReportService,
+    backupService: services.backupService,
+    alertService: services.alertService,
+    pushService: services.pushService,
+    budgetSettingsService: services.budgetSettingsService,
+    config,
+  }).catch((err) => console.error('Scheduled job failed:', err.message));
 tick();
 setInterval(tick, 10 * 60 * 1000).unref();

@@ -1,4 +1,4 @@
-// How the last backups went (domains/backup/backup.ts). Values are JSON text; the owner parses
+// How the last backups went (domains/backup/backup-service.ts). Values are JSON text; the owner parses
 // them.
 
 export interface IReadonlyBackupStatusStore {

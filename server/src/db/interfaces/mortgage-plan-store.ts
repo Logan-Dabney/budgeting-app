@@ -1,5 +1,5 @@
 // The mortgage_plans table: the extra payments you plan to make
-// (domains/planning/payoff.ts). Month end reads it through the mortgage report.
+// (domains/planning/mortgage-payoff-service.ts). Month end reads it through the mortgage report.
 import type { MortgagePlanRow, MortgagePlanFields } from '../types/mortgage-plan.ts';
 
 export interface IReadonlyMortgagePlanStore {

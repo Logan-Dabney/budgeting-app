@@ -1,0 +1,98 @@
+// The budget categories themselves: adding, changing and deleting them. The list is read
+// straight from the category store.
+import { badRequest, notFound } from '../../utils/http-errors.ts';
+import { CATEGORY_KINDS } from '../../config/constants.ts';
+import type { CategoryKind } from '../../../../shared/types/categories.ts';
+import type { ICategoryStore } from '../../db/interfaces/category-store.ts';
+import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
+import type { ITransactionSplitStore } from '../../db/interfaces/transaction-split-store.ts';
+import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
+import type { IRuleService } from './interfaces/rule-service.ts';
+import type { ICategoryService } from './interfaces/category-service.ts';
+
+function checkCategory({ name, kind }) {
+  if (typeof name !== 'string' || !name.trim()) throw badRequest('name is required');
+  if (!CATEGORY_KINDS.includes(kind)) throw badRequest(`kind must be one of ${CATEGORY_KINDS.join(', ')}`);
+}
+
+export class CategoryService implements ICategoryService {
+  #categoryStore: ICategoryStore;
+  #transactionStore: ITransactionStore;
+  #transactionSplitStore: ITransactionSplitStore;
+  #ruleService: IRuleService;
+  #transactionRunner: ITransactionRunner;
+
+  constructor({
+    categoryStore,
+    transactionStore,
+    transactionSplitStore,
+    ruleService,
+    transactionRunner,
+  }: {
+    categoryStore: ICategoryStore;
+    transactionStore: ITransactionStore;
+    transactionSplitStore: ITransactionSplitStore;
+    ruleService: IRuleService;
+    transactionRunner: ITransactionRunner;
+  }) {
+    this.#categoryStore = categoryStore;
+    this.#transactionStore = transactionStore;
+    this.#transactionSplitStore = transactionSplitStore;
+    this.#ruleService = ruleService;
+    this.#transactionRunner = transactionRunner;
+  }
+
+  #getCategory(id) {
+    return this.#categoryStore.getCategoryById(Number(id));
+  }
+
+  createCategory({
+    name,
+    kind = 'expense',
+    monthly_budget: budget = 0,
+  }: { name?: string; kind?: CategoryKind; monthly_budget?: number | string } = {}) {
+    checkCategory({ name, kind });
+    const max = this.#categoryStore.getMaxSortOrder();
+    const id = this.#categoryStore.insertCategory({
+      name: name.trim(),
+      kind,
+      monthly_budget: Number(budget) || 0,
+      sort_order: max + 1,
+    });
+    return this.#getCategory(id);
+  }
+
+  // Only name, kind, monthly_budget and sort_order can change.
+  updateCategory(id, body = {}) {
+    const cat = this.#getCategory(id);
+    if (!cat) throw notFound();
+    const next = { ...cat };
+    for (const key of ['name', 'kind', 'monthly_budget', 'sort_order']) {
+      if (body[key] !== undefined) next[key] = body[key];
+    }
+    checkCategory(next);
+    this.#categoryStore.updateCategory({
+      id: cat.id,
+      name: next.name.trim(),
+      kind: next.kind,
+      monthly_budget: Number(next.monthly_budget) || 0,
+      sort_order: Number(next.sort_order) || 0,
+    });
+    return this.#getCategory(cat.id);
+  }
+
+  // Its transactions go back to automatic sorting, and split parts in it move
+  // to Uncategorized. All or nothing.
+  deleteCategory(id) {
+    const cat = this.#getCategory(id);
+    if (!cat) throw notFound();
+    if (cat.name === 'Uncategorized') throw badRequest('Uncategorized cannot be deleted');
+    this.#transactionRunner.runInTransaction(() => {
+      this.#categoryStore.deleteCategory(cat.id);
+      this.#transactionStore.releaseCategoryPicksWithoutCategory();
+      this.#transactionSplitStore.moveSplitsWithoutCategoryToUncategorized();
+      this.#ruleService.categorizeAllTransactions();
+    });
+    return cat.id;
+  }
+}

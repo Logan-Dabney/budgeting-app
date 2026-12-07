@@ -1,4 +1,4 @@
-// The retirement plan you saved (domains/planning/retirement.ts). Built on the settings table's
+// The retirement plan you saved (domains/planning/retirement-service.ts). Built on the settings table's
 // store, limited to its own keys.
 import type { IRetirementPlanStore } from '../interfaces/retirement-plan-store.ts';
 import { SETTING_KEYS } from '../../config/constants.ts';

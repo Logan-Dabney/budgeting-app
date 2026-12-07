@@ -1,7 +1,7 @@
 // The transactions table. Each caller writes only its own columns: a Plaid sync
 // never touches the category or fund you picked, the category sorter never
-// touches funds, and so on. Callers: domains/accounts/sync.ts,
-// domains/transactions/*, domains/funds/funds.ts, domains/taxes/taxes.ts,
+// touches funds, and so on. Callers: domains/accounts/sync-service.ts,
+// domains/transactions/*, domains/funds/fund-service.ts, domains/taxes/tax-service.ts,
 // forecasts, alerts and the bill calendar.
 import type {
   TransactionRow,

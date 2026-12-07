@@ -1,0 +1,109 @@
+// Projects the checking balance from today to the next paycheck: known bills
+// on their expected dates, plus your usual day-to-day spending.
+import { addDays, daysBetween } from '../../utils/dates.ts';
+import { occurrencesBetween } from './recurring-service.ts';
+import { round2 } from '../../utils/money.ts';
+import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
+import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
+import type { IReadonlyForecastReport } from '../../db/interfaces/forecast-report.ts';
+import type { IReadonlyRecurringService } from './interfaces/recurring-service.ts';
+import type { Recurring } from './types/recurring.ts';
+import type { IReadonlyForecastService } from './interfaces/forecast-service.ts';
+import type { CashAccounts, CashForecast } from './types/forecast.ts';
+
+export class ForecastService implements IReadonlyForecastService {
+  #readonlyAccountStore: IReadonlyAccountStore;
+  #readonlyTransactionStore: IReadonlyTransactionStore;
+  #forecastReport: IReadonlyForecastReport;
+  #recurringService: IReadonlyRecurringService;
+
+  constructor({
+    readonlyAccountStore,
+    readonlyTransactionStore,
+    forecastReport,
+    recurringService,
+  }: {
+    readonlyAccountStore: IReadonlyAccountStore;
+    readonlyTransactionStore: IReadonlyTransactionStore;
+    forecastReport: IReadonlyForecastReport;
+    recurringService: IReadonlyRecurringService;
+  }) {
+    this.#readonlyAccountStore = readonlyAccountStore;
+    this.#readonlyTransactionStore = readonlyTransactionStore;
+    this.#forecastReport = forecastReport;
+    this.#recurringService = recurringService;
+  }
+
+  // The checking accounts the forecast follows (or everyday cash accounts when
+  // none is labelled checking) and their combined spendable balance.
+  getCashAccounts(): CashAccounts {
+    const depository = this.#readonlyAccountStore.getAccountsOfType('depository');
+    let cash = depository.filter((a) => a.subtype === 'checking');
+    if (cash.length === 0) cash = depository.filter((a) => a.subtype !== 'savings' && a.subtype !== 'cd');
+    const balance = cash.reduce((s, a) => s + (a.balance_available ?? a.balance_current ?? 0), 0);
+    return { accounts: cash, balance };
+  }
+
+  // Usual everyday spending per day: the last 90 days of spending that isn't a known bill.
+  getEverydaySpendPerDay(today, bills): number {
+    const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
+    const recent = this.#forecastReport.getExpenseLinesAfter(addDays(today, -90), today);
+    const everyday = recent.filter((t) => !billTxnIds.has(t.transaction_id)).reduce((s, t) => s + t.amount, 0);
+    const oldest = this.#readonlyTransactionStore.getFirstTransactionDate();
+    const spanDays = Math.min(90, Math.max(1, oldest ? daysBetween(oldest, today) : 90));
+    return Math.max(0, everyday / spanDays);
+  }
+
+  getCashForecast(today, { recurring }: { recurring?: Recurring } = {}): CashForecast {
+    const { accounts: cash, balance: startBalance } = this.getCashAccounts();
+    const { bills, income } = recurring ?? this.#recurringService.getRecurring(today);
+
+    // The next paycheck on or after today.
+    let payday = null;
+    for (const inc of income) {
+      const date = occurrencesBetween(inc, today, addDays(today, 45))[0];
+      if (date && (!payday || date < payday.date)) payday = { date, name: inc.name, amount: inc.amount };
+    }
+    const endDate = payday?.date ?? addDays(today, 14);
+
+    const dailySpend = this.getEverydaySpendPerDay(today, bills);
+
+    const events = [];
+    for (const bill of bills) {
+      // Bills due on payday are counted after the paycheck arrives.
+      for (const date of occurrencesBetween(bill, today, endDate)) {
+        if (date === endDate && payday) continue;
+        events.push({ date, name: bill.name, amount: -bill.amount, type: 'bill' });
+      }
+    }
+    if (payday) events.push({ date: payday.date, name: payday.name, amount: payday.amount, type: 'income' });
+    events.sort((a, b) => a.date.localeCompare(b.date) || a.amount - b.amount);
+
+    const points = [];
+    let balance = startBalance;
+    let low = { date: today, balance };
+    const days = daysBetween(today, endDate);
+    for (let i = 0; i <= days; i++) {
+      const date = addDays(today, i);
+      if (i > 0) balance -= dailySpend;
+      for (const e of events) if (e.date === date && e.type === 'bill') balance += e.amount;
+      if (balance < low.balance) low = { date, balance };
+      for (const e of events) if (e.date === date && e.type === 'income') balance += e.amount;
+      points.push({ date, balance: round2(balance) });
+    }
+
+    return {
+      today,
+      accounts: cash.map((a) => a.name),
+      start_balance: round2(startBalance),
+      payday,
+      end_date: endDate,
+      daily_spend: round2(dailySpend),
+      bills_total: round2(-events.filter((e) => e.type === 'bill').reduce((s, e) => s + e.amount, 0)),
+      events: events.map((e) => ({ ...e, amount: round2(e.amount) })),
+      points,
+      low: { date: low.date, balance: round2(low.balance) },
+      end_balance: round2(balance),
+    };
+  }
+}

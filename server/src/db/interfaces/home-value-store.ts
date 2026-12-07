@@ -1,5 +1,5 @@
 // The home_values table: a home's address, options and last value estimate
-// (domains/home/homevalue.ts, domains/accounts/manual.ts). A home's value
+// (domains/home/home-value-service.ts, domains/accounts/manual-account-service.ts). A home's value
 // itself is its account's balance, written through the account store.
 import type { HomeValueRow, HomeDetailFields, HomeEstimate } from '../types/home-value.ts';
 

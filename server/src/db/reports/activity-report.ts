@@ -1,17 +1,10 @@
 // The Activity report. Read-only. The SQL is built per call from the filters
 // given; every value is bound by name, never written into the SQL.
-import type { DatabaseSync } from 'node:sqlite';
 import type { IReadonlyActivityReport } from '../interfaces/activity-report.ts';
 import type { ActivityFilter, ActivityRow } from '../types/activity-report.ts';
-import { rows } from '../rows.ts';
+import { BaseReport } from './base-report.ts';
 
-export class ActivityReport implements IReadonlyActivityReport {
-  #db: DatabaseSync;
-
-  constructor(db: DatabaseSync) {
-    this.#db = db;
-  }
-
+export class ActivityReport extends BaseReport implements IReadonlyActivityReport {
   getActivityNewestFirst(filter: ActivityFilter, limit: number): ActivityRow[] {
     const { from, to, accountId, categoryId, q } = filter;
     const where: string[] = [];
@@ -47,6 +40,6 @@ export class ActivityReport implements IReadonlyActivityReport {
     LEFT JOIN tax_tags x ON x.transaction_id = t.transaction_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
     ORDER BY t.date DESC, t.transaction_id LIMIT :limit`;
-    return rows<ActivityRow>(this.#db.prepare(sql).all(values));
+    return this.db.prepare<typeof values, ActivityRow>(sql).all(values);
   }
 }

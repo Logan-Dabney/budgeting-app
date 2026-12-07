@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
-import { investmentSummary, investmentHistory } from '../../src/domains/accounts/investments.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { buildTestWiring } from '../wiring.ts';
+
+const investments = (db) => buildTestWiring(db).services.investmentService;
 
 function setup() {
   const db = openDatabase(':memory:');
@@ -30,7 +32,7 @@ function setup() {
 
 test('investment summary totals, gains and allocation', () => {
   const db = setup();
-  const s = investmentSummary(dataFor(db), '2026-12-04');
+  const s = investments(db).getInvestmentSummary('2026-12-04');
   assert.equal(s.total, 2600); // checking isn't counted
   assert.equal(s.cost_basis, 800); // only holdings that have one
   assert.equal(s.gain, 200);
@@ -67,7 +69,7 @@ test('dividends and deposits come from investment activity', () => {
   t.run('d3', '2025-06-01', 'Old dividend', 'cash', 'dividend', -50); // too old
   t.run('dep', '2026-02-01', 'Deposit', 'cash', 'deposit', -300);
   t.run('buy', '2026-02-02', 'Buy AAPL', 'buy', 'buy', 300);
-  const s = investmentSummary(dataFor(db), '2026-12-04');
+  const s = investments(db).getInvestmentSummary('2026-12-04');
   assert.equal(s.income.dividends_ytd, 4);
   assert.equal(s.income.dividends_12m, 7);
   assert.equal(s.income.deposits_12m, 300);
@@ -76,9 +78,9 @@ test('dividends and deposits come from investment activity', () => {
 
 test('no investment accounts gives an empty summary', () => {
   const db = openDatabase(':memory:');
-  const s = investmentSummary(dataFor(db), '2026-12-04');
+  const s = investments(db).getInvestmentSummary('2026-12-04');
   assert.equal(s.total, 0);
   assert.equal(s.gain_pct, null);
   assert.deepEqual(s.allocation, []);
-  assert.deepEqual(investmentHistory(dataFor(db), '2026-06-01').points, []);
+  assert.deepEqual(investments(db).getInvestmentHistory('2026-06-01').points, []);
 });

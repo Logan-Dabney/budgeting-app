@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, createData } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { buildStores } from '../wiring.ts';
 import type { SyncedTransaction } from '../../src/db/types/transaction.ts';
 
 function setup() {
@@ -9,14 +10,14 @@ function setup() {
   db.prepare("INSERT INTO accounts (account_id, item_id, name) VALUES ('acc1', 'item1', 'Checking')").run();
   const row = (id: string) => db.prepare('SELECT * FROM transactions WHERE transaction_id = ?').get(id);
   const categoryId = (name: string) => db.prepare('SELECT id FROM categories WHERE name = ?').get(name).id as number;
-  const data = createData(db);
+  const stores = buildStores(db);
   return {
     db,
-    transactions: data.transactions,
-    splits: data.transactionSplits,
-    receipts: data.receipts,
-    taxTags: data.taxTags,
-    reports: data.reports.transactions,
+    transactions: stores.transactions,
+    splits: stores.transactionSplits,
+    receipts: stores.receipts,
+    taxTags: stores.taxTags,
+    reports: stores.reports.transactions,
     row,
     categoryId,
   };

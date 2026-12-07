@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { buildTestWiring } from '../wiring.ts';
 import { createAskLimiter } from '../../src/domains/ask/limits.ts';
 import { askLimit } from '../../src/config/limits.ts';
 import { loadConfig } from '../../src/config/config.ts';
-import { fakePlaid } from '../fakes.ts';
 
 test('the Ask limiter counts per hour and per day', () => {
   let t = 0;
@@ -48,21 +48,20 @@ test('Ask limits come from the environment', () => {
 test('POST /api/ask returns 429 once the limit is reached', async (t) => {
   const passcode = 'test-passcode-123';
   let asked = 0;
-  const ask = async () => {
-    asked++;
-    return { answer: 'ok', tools_used: [] };
-  };
-  const app = createApp({
-    db: openDatabase(':memory:'),
-    plaid: fakePlaid(),
-    ask,
-    config: {
-      appPasscode: passcode,
-      encryptionKey: randomBytes(32),
-      plaidEnv: 'sandbox',
-      askLimits: { perHour: 2, perDay: 10 },
+  // A Claude that answers at once, counting the questions that reach it.
+  const claude = {
+    reply: async () => {
+      asked++;
+      return { content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' };
     },
-  });
+  };
+  const config = {
+    appPasscode: passcode,
+    encryptionKey: randomBytes(32),
+    plaidEnv: 'sandbox',
+    askLimits: { perHour: 2, perDay: 10 },
+  };
+  const app = createApp({ ...buildTestWiring(openDatabase(':memory:'), { claude, config }), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

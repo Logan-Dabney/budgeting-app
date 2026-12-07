@@ -3,18 +3,19 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
-import { fakePlaid } from '../fakes.ts';
+import { buildTestWiring } from '../wiring.ts';
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
 
 async function start(t, { passcode = 'right-passcode-1', db = openDatabase(':memory:'), key = randomBytes(32) } = {}) {
   let clock = Date.UTC(2026, 11, 6, 18);
+  const config = { appPasscode: passcode, encryptionKey: key, plaidEnv: 'sandbox' };
+  const now = () => new Date(clock);
   const app = createApp({
-    db,
-    plaid: fakePlaid(),
-    config: { appPasscode: passcode, encryptionKey: key, plaidEnv: 'sandbox' },
-    now: () => new Date(clock),
+    ...buildTestWiring(db, { config, now }),
+    config,
+    now,
     guardOptions: { log: () => {} },
   });
   const server = await new Promise((resolve) => {

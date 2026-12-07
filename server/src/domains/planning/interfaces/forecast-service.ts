@@ -1,0 +1,13 @@
+// The checking balance from today to the next paycheck. ForecastService (../forecast-service.ts)
+// fills these; the bill calendar uses the same checking accounts and everyday spending.
+import type { Recurring, RecurringItem } from '../types/recurring.ts';
+import type { CashAccounts, CashForecast } from '../types/forecast.ts';
+
+export interface IReadonlyForecastService {
+  /** The checking accounts (or everyday cash accounts when none is labelled checking). */
+  getCashAccounts(): CashAccounts;
+  /** Usual everyday spending per day: the last 90 days of spending that isn't one of `bills`. */
+  getEverydaySpendPerDay(today: string, bills: RecurringItem[]): number;
+  /** Pass `recurring` when it's already been worked out for today. */
+  getCashForecast(today: string, options?: { recurring?: Recurring }): CashForecast;
+}

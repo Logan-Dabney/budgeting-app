@@ -1,5 +1,5 @@
 // The allocations table: applying and undoing a month's leftover
-// (domains/budget/budget.ts), and what month ends put toward each goal (domains/funds/goals.ts).
+// (domains/budget/allocation-service.ts), and what month ends put toward each goal (domains/funds/goal-service.ts).
 import type { AllocationRow, NewAllocation } from '../types/allocation.ts';
 
 export interface IReadonlyAllocationStore {

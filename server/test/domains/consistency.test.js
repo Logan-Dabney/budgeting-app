@@ -1,10 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase, transaction, dataFor } from '../../src/db/index.ts';
-import { syncItem, syncAll } from '../../src/domains/accounts/sync.ts';
+import { openDatabase, transaction } from '../../src/db/index.ts';
+import { createApp } from '../../src/app.ts';
 import { encrypt } from '../../src/utils/crypto.ts';
 import { plaidClient } from '../../src/clients/plaid/plaid-client.ts';
+import { buildTestWiring } from '../wiring.ts';
+
+// The one sync service, with Plaid answering from `plaid` and tokens read with `key`.
+const syncService = (db, plaid, key) =>
+  buildTestWiring(db, { plaid: plaidClient(plaid), config: { encryptionKey: key } }).services.syncService;
 
 test('transactions nest: an inner failure rolls back only its own part', () => {
   const db = openDatabase(':memory:');
@@ -67,15 +72,55 @@ test('two syncs of the same connection share one Plaid run', async () => {
     },
     accountsGet: async () => ({ data: { accounts: [] } }),
   };
-  const a = syncItem(dataFor(db), plaidClient(plaid).sync, key, item);
-  const b = syncAll(dataFor(db), plaidClient(plaid).sync, key);
+  const sync = syncService(db, plaid, key);
+  const a = sync.syncConnection(item);
+  const b = sync.syncAllConnections();
   release();
   const [first, all] = await Promise.all([a, b]);
   assert.equal(calls, 1);
   assert.deepEqual(all.i1, first);
   // Once finished, a new sync runs again.
-  await syncItem(dataFor(db), plaidClient(plaid).sync, key, item);
+  await sync.syncConnection(item);
   assert.equal(calls, 2);
+});
+
+test('the Sync button and the auto-sync timer share one Plaid run', async (t) => {
+  const db = openDatabase(':memory:');
+  const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
+  db.prepare("INSERT INTO items (item_id, access_token_enc, kind) VALUES ('i1', ?, 'bank')").run(
+    encrypt('tok', config.encryptionKey),
+  );
+  let calls = 0;
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const plaid = {
+    transactionsSync: async () => {
+      calls++;
+      await gate;
+      return { data: { added: [], modified: [], removed: [], has_more: false, next_cursor: 'c1', accounts: [] } };
+    },
+    accountsGet: async () => ({ data: { accounts: [] } }),
+  };
+  // As index.ts wires it: the routes and the timer get the same services.
+  const { stores, services } = buildTestWiring(db, { plaid: plaidClient(plaid), config });
+  const app = createApp({ stores, services, config });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  t.after(() => server.close());
+  const button = fetch(`http://127.0.0.1:${server.address().port}/api/sync`, {
+    method: 'POST',
+    headers: { Authorization: 'Passcode test-pass' },
+  });
+  while (calls === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+  const timer = services.syncService.syncAllConnections(); // what the auto-sync timer runs
+  release();
+  const [res, fromTimer] = await Promise.all([button, timer]);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), fromTimer);
+  assert.equal(calls, 1);
 });
 
 test('a sync reads the connection afresh: newest cursor, and nothing for a removed one', async () => {
@@ -91,11 +136,12 @@ test('a sync reads the connection afresh: newest cursor, and nothing for a remov
     },
     accountsGet: async () => ({ data: { accounts: [] } }),
   };
-  await syncItem(dataFor(db), plaidClient(plaid).sync, key, stale);
-  await syncItem(dataFor(db), plaidClient(plaid).sync, key, stale);
+  const sync = syncService(db, plaid, key);
+  await sync.syncConnection(stale);
+  await sync.syncConnection(stale);
   assert.deepEqual(cursors, [null, 'c1']);
   db.prepare("DELETE FROM items WHERE item_id = 'i1'").run();
-  assert.deepEqual(await syncItem(dataFor(db), plaidClient(plaid).sync, key, stale), { removed: true });
+  assert.deepEqual(await sync.syncConnection(stale), { removed: true });
   assert.equal(cursors.length, 2);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM items').get().n, 0);
 });

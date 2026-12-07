@@ -1,0 +1,140 @@
+// Web push. iPhones get push for web apps added to the home screen (iOS 16.4 or newer).
+// Keys come from the environment, or are made once and kept in the database. Sending goes
+// through the push client (clients/web-push/push-client.ts), the only code that calls the
+// web-push library.
+import { generateVapidKeys } from '../../clients/web-push/push-client.ts';
+import { badRequest } from '../../utils/http-errors.ts';
+import type { IPushClient, VapidKeys } from '../../clients/web-push/interfaces/push-client.ts';
+import type { IVapidKeyStore } from '../../db/interfaces/vapid-key-store.ts';
+import type { IPushSubscriptionStore } from '../../db/interfaces/push-subscription-store.ts';
+import type { IPushService } from './interfaces/push-service.ts';
+import type { PushAlert, VapidConfig } from './types/push.ts';
+
+// The server posts notifications to whatever endpoint a subscription names,
+// so only accept the real browser push services (Apple for iPhone).
+const PUSH_HOSTS = [
+  /^web\.push\.apple\.com$/,
+  /^([a-z0-9-]+\.)*push\.apple\.com$/,
+  /^fcm\.googleapis\.com$/,
+  /^updates\.push\.services\.mozilla\.com$/,
+  /^([a-z0-9-]+\.)*notify\.windows\.com$/,
+];
+
+/** True only for an https address on a known push service, with nothing extra in it. */
+export function isPushEndpoint(endpoint: unknown): boolean {
+  let url: URL;
+  try {
+    url = new URL(String(endpoint));
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
+  return PUSH_HOSTS.some((re) => re.test(url.hostname));
+}
+
+export class PushService implements IPushService {
+  #pushSubscriptionStore: IPushSubscriptionStore;
+  #pushClient: IPushClient | null;
+  #keys: VapidKeys;
+
+  /**
+   * Settles the keys straight away: the environment's, else the saved ones, else a new pair
+   * saved for next time. It is built once at startup (src/wiring.ts), so that is when a new
+   * server makes its keys.
+   */
+  constructor({
+    vapidKeyStore,
+    pushSubscriptionStore,
+    pushClient,
+    vapidConfig,
+  }: {
+    vapidKeyStore: IVapidKeyStore;
+    pushSubscriptionStore: IPushSubscriptionStore;
+    pushClient: IPushClient | null;
+    vapidConfig: VapidConfig;
+  }) {
+    this.#pushSubscriptionStore = pushSubscriptionStore;
+    this.#pushClient = pushClient;
+    this.#keys = settleVapidKeys(vapidKeyStore, vapidConfig);
+  }
+
+  getVapidKeys(): VapidKeys {
+    return this.#keys;
+  }
+
+  getVapidPublicKey(): string {
+    return this.#keys.publicKey;
+  }
+
+  subscribePush(sub): void {
+    if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
+      throw badRequest('A push subscription is required');
+    }
+    if (!isPushEndpoint(sub.endpoint)) {
+      throw badRequest('That is not a known push service');
+    }
+    const clean = {
+      endpoint: String(sub.endpoint),
+      expirationTime: sub.expirationTime ?? null,
+      keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
+    };
+    this.#pushSubscriptionStore.upsertPushSubscription(clean.endpoint, JSON.stringify(clean));
+  }
+
+  unsubscribePush(endpoint): void {
+    if (endpoint) this.#pushSubscriptionStore.deletePushSubscription(endpoint);
+  }
+
+  async sendAlerts(alerts: PushAlert[]): Promise<{ sent: number }> {
+    if (!alerts.length || !this.#pushClient) return { sent: 0 };
+    const subs = this.#pushSubscriptionStore.getPushSubscriptions();
+    let sent = 0;
+    for (const sub of subs) {
+      for (const a of alerts) {
+        try {
+          await this.#pushClient.send(
+            JSON.parse(sub.subscription),
+            JSON.stringify({
+              title: a.title,
+              body: a.body,
+              url: a.url || '/',
+              tag: a.kind === 'budget' ? a.key : undefined,
+            }),
+            this.#keys,
+          );
+          sent++;
+        } catch (err) {
+          // The phone unsubscribed or the app was removed from the home screen.
+          if (err.statusCode === 404 || err.statusCode === 410) {
+            this.#pushSubscriptionStore.deletePushSubscription(sub.endpoint);
+            break;
+          }
+          console.error('Push failed:', err.statusCode || err.message);
+        }
+      }
+    }
+    return { sent };
+  }
+
+  sendTestNotification(): Promise<{ sent: number }> {
+    return this.sendAlerts([
+      { kind: 'test', title: 'Notifications are on', body: "You'll hear from Budget here.", url: '#/insights' },
+    ]);
+  }
+}
+
+// The environment's keys when both are set; otherwise the saved pair, made and saved the first time.
+function settleVapidKeys(vapidKeyStore: IVapidKeyStore, config: VapidConfig): VapidKeys {
+  let publicKey = config.vapidPublicKey;
+  let privateKey = config.vapidPrivateKey;
+  if (!publicKey || !privateKey) {
+    const saved = vapidKeyStore.getVapidKeys();
+    let keys = saved ? JSON.parse(saved) : null;
+    if (!keys) {
+      keys = generateVapidKeys();
+      vapidKeyStore.insertVapidKeys(JSON.stringify(keys));
+    }
+    ({ publicKey, privateKey } = keys);
+  }
+  return { subject: config.vapidSubject, publicKey, privateKey };
+}

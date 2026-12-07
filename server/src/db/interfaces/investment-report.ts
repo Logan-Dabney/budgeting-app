@@ -1,4 +1,4 @@
-// The investments screen (domains/accounts/investments.ts investmentSummary): investment
+// The investments screen (domains/accounts/investment-service.ts investmentSummary): investment
 // accounts and their holdings, and recent activity. Money in and out comes
 // from the investment activity store.
 import type { HoldingWithAccountName } from '../types/account-report.ts';

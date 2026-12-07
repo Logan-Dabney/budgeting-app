@@ -9,10 +9,10 @@ import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
 import { MIGRATIONS_DIR, readMigrations, runMigrations } from '../../src/db/migrate.ts';
 import { SCHEMA, addMissingColumns, upgradeLegacyDatabase } from '../../src/db/legacy.ts';
-import { deleteFund } from '../../src/domains/funds/funds.ts';
+import { buildTestWiring } from '../wiring.ts';
 
 // The app's own files, and the numbers a test's extra files take after them.
 const APP = readMigrations().map(({ version, name, checksum }) => ({ version, name, checksum }));
@@ -202,7 +202,7 @@ test('after the upgrade, the fund foreign keys work on an old database', (t) => 
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transaction_lines').get().n, 2);
   db.exec("DELETE FROM tax_tags WHERE transaction_id = 'gone'");
   // Deleting the fund clears it everywhere through the foreign key.
-  deleteFund(dataFor(db), 1);
+  buildTestWiring(db).services.fundService.deleteFund(1);
   assert.equal(db.prepare("SELECT fund_id FROM transactions WHERE transaction_id = 't1'").get().fund_id, null);
   assert.equal(db.prepare('SELECT fund_id FROM transaction_splits').get().fund_id, null);
   assert.equal(db.prepare('SELECT fund_id FROM rules').get().fund_id, null);

@@ -1,34 +1,42 @@
 import express from 'express';
-import { subscribePush, unsubscribePush } from '../domains/alerts/push.ts';
-import { listAlerts, markAlertsRead, checkAlertsNow, sendTestNotification } from '../domains/alerts/alerts.ts';
+import type { IAlertService } from '../domains/alerts/interfaces/alert-service.ts';
+import type { IPushService } from '../domains/alerts/interfaces/push-service.ts';
 
 // Alerts and web push.
-export default function alertsRoutes({ data, notifier, pushPublicKey, today }) {
+export default function alertsRoutes({
+  alertService,
+  pushService,
+  today,
+}: {
+  alertService: IAlertService;
+  pushService: IPushService;
+  today: () => string;
+}) {
   const router = express.Router();
 
-  router.get('/alerts', (req, res) => res.json(listAlerts(data, req.query.limit)));
+  router.get('/alerts', (req, res) => res.json(alertService.getAlertInbox(req.query.limit)));
 
   router.post('/alerts/read', (req, res) => {
-    markAlertsRead(data);
+    alertService.markAllAlertsRead();
     res.json({ ok: true });
   });
 
   // Re-check alerts now (they also run after every sync).
-  router.post('/alerts/check', async (req, res) => res.json(await checkAlertsNow(data, today(), notifier)));
+  router.post('/alerts/check', async (req, res) => res.json(await alertService.checkAlertsNow(today())));
 
-  router.get('/push/key', (req, res) => res.json({ publicKey: pushPublicKey }));
+  router.get('/push/key', (req, res) => res.json({ publicKey: pushService.getVapidPublicKey() }));
 
   router.post('/push/subscribe', (req, res) => {
-    subscribePush(data, req.body?.subscription);
+    pushService.subscribePush(req.body?.subscription);
     res.json({ subscribed: true });
   });
 
   router.post('/push/unsubscribe', (req, res) => {
-    unsubscribePush(data, req.body?.endpoint);
+    pushService.unsubscribePush(req.body?.endpoint);
     res.json({ subscribed: false });
   });
 
-  router.post('/push/test', async (req, res) => res.json(await sendTestNotification(notifier)));
+  router.post('/push/test', async (req, res) => res.json(await pushService.sendTestNotification()));
 
   return router;
 }

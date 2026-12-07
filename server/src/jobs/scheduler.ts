@@ -1,74 +1,94 @@
 // Work that runs after each sync and on a timer.
 import { localParts } from '../utils/dates.ts';
-import { loadRecurring } from '../domains/planning/recurring.ts';
-import { checkAlerts, createDigestAlert, addAlerts } from '../domains/alerts/alerts.ts';
-import { recordNetWorth } from '../domains/insights/networth.ts';
-import { getBudgetSettings } from '../domains/budget/settings.ts';
-import { refreshHomeValues } from '../domains/home/homevalue.ts';
-import { reportDue, createMonthlyReportAlert } from '../domains/insights/report.ts';
-import { backupIfDue, backupAlerts } from '../domains/backup/backup.ts';
-import type { Data } from '../db/index.ts';
 import type { loadConfig } from '../config/config.ts';
-import type { createNotifier } from '../domains/alerts/alerts.ts';
-import type { IRentCastClient } from '../clients/rentcast/interfaces/rentcast-client.ts';
+import type { IReadonlyNetWorthSnapshotStore } from '../db/interfaces/net-worth-snapshot-store.ts';
+import type { IAlertService } from '../domains/alerts/interfaces/alert-service.ts';
+import type { IPushService } from '../domains/alerts/interfaces/push-service.ts';
+import type { IReadonlyBudgetSettingsService } from '../domains/budget/interfaces/budget-settings-service.ts';
+import type { INetWorthService } from '../domains/insights/interfaces/net-worth-service.ts';
+import type { IReadonlyRecurringService } from '../domains/planning/interfaces/recurring-service.ts';
+import type { IHomeValueService } from '../domains/home/interfaces/home-value-service.ts';
+import type { IMonthlyReportService } from '../domains/insights/interfaces/monthly-report-service.ts';
+import type { IBackupService } from '../domains/backup/interfaces/backup-service.ts';
 
 type Config = ReturnType<typeof loadConfig>;
-type Notifier = ReturnType<typeof createNotifier>;
 
-export async function afterSync({ data, config, notifier, now = () => new Date() }) {
+// Today's net worth point, then new alerts, raised by the alert service and sent by the push
+// service.
+export async function afterSync({
+  netWorthService,
+  recurringService,
+  alertService,
+  pushService,
+  config,
+  now = () => new Date(),
+}: {
+  netWorthService: INetWorthService;
+  recurringService: IReadonlyRecurringService;
+  alertService: IAlertService;
+  pushService: Pick<IPushService, 'sendAlerts'>;
+  config: Pick<Config, 'timezone'>;
+  now?: () => Date;
+}) {
   const { date } = localParts(config.timezone, now());
-  recordNetWorth(data, date);
-  const alerts = checkAlerts(data, date, { recurring: loadRecurring(data, date) });
-  await notifier?.send(alerts);
-  return alerts;
+  netWorthService.recordNetWorth(date);
+  const created = alertService.checkAlerts(date, { recurring: recurringService.getRecurring(date) });
+  await pushService.sendAlerts(created);
+  return created;
 }
 
 // Runs every few minutes: daily net worth point, the Sunday digest, and the
 // monthly report on the 1st, and the nightly backup.
 // Also checks home values; each home gets a new estimate about once a month.
 export async function scheduledTick({
-  data,
+  readonlyNetWorthSnapshotStore,
+  netWorthService,
+  homeValueService,
+  monthlyReportService,
+  backupService,
+  alertService,
+  pushService,
+  budgetSettingsService,
   config,
-  notifier,
   now = () => new Date(),
-  rentcast = null,
 }: {
-  data: Data;
+  readonlyNetWorthSnapshotStore: IReadonlyNetWorthSnapshotStore;
+  netWorthService: INetWorthService;
+  homeValueService: IHomeValueService;
+  monthlyReportService: IMonthlyReportService;
+  backupService: IBackupService;
+  alertService: IAlertService;
+  pushService: Pick<IPushService, 'sendAlerts'>;
+  budgetSettingsService: IReadonlyBudgetSettingsService;
   config: Config;
-  notifier: Notifier;
   now?: () => Date;
-  rentcast?: IRentCastClient | null;
 }) {
   const parts = localParts(config.timezone, now());
-  if (rentcast) {
-    const homes = await refreshHomeValues(data, {
-      rentcast,
-      today: parts.date,
-      limit: config.rentcastMonthlyLimit,
-    });
+  if (homeValueService.hasHomeValueLookups()) {
+    const homes = await homeValueService.refreshHomeValues(parts.date);
     for (const h of homes.filter((x) => !x.limited))
       console.log(h.error ? `Home value for ${h.name} failed: ${h.error}` : `Home value for ${h.name}: ${h.value}`);
-    if (homes.some((h) => !h.error)) recordNetWorth(data, parts.date);
+    if (homes.some((h) => !h.error)) netWorthService.recordNetWorth(parts.date);
   }
-  if (!data.netWorthSnapshots.hasNetWorthSnapshotOn(parts.date)) recordNetWorth(data, parts.date);
-  const settings = getBudgetSettings(data);
+  if (!readonlyNetWorthSnapshotStore.hasNetWorthSnapshotOn(parts.date)) netWorthService.recordNetWorth(parts.date);
+  const settings = budgetSettingsService.getBudgetSettings();
   const created = [];
   if (settings.digestEnabled && parts.weekday === 'Sun' && parts.hour >= settings.digestHour) {
-    created.push(...createDigestAlert(data, parts.date));
+    created.push(...alertService.createDigestAlert(parts.date));
   }
-  const reportMonth = reportDue(data, parts);
-  if (reportMonth) created.push(...createMonthlyReportAlert(data, reportMonth));
+  const reportMonth = monthlyReportService.getDueReportMonth(parts);
+  if (reportMonth) created.push(...monthlyReportService.createMonthlyReportAlert(reportMonth));
   if (config.backup) {
     const opts = { now: now(), timezone: config.timezone };
-    const result = backupIfDue(data, config.backup, opts);
+    const result = backupService.runBackupIfDue(config.backup, opts);
     if (result)
       console.log(
         result.ok
           ? `Backup written: ${result.file}${result.deleted.length ? ` (removed ${result.deleted.length} old)` : ''}`
           : `Backup failed: ${result.error}`,
       );
-    created.push(...addAlerts(data, backupAlerts(data, config.backup, opts)));
+    created.push(...alertService.addAlerts(backupService.getBackupAlerts(config.backup, opts)));
   }
-  await notifier?.send(created);
+  await pushService.sendAlerts(created);
   return created;
 }

@@ -1,22 +1,5 @@
 // What the tax report returns (db/reports/tax-report.ts).
-import type { LinkKind } from './link.ts';
 import type { InvestmentActivityRow } from './investment-activity.ts';
-
-/** A mortgage with what the interest estimate needs. */
-export type TaxMortgageRow = {
-  account_id: string;
-  name: string;
-  interest_rate: number | null;
-  balance_current: number | null;
-  item_kind: LinkKind;
-  /** null when it has no mortgage_details row. */
-  source: string | null;
-  ytd_interest_paid: number | null;
-  escrow_monthly: number | null;
-  payment_match: string | null;
-  anchor_balance: number | null;
-  anchor_date: string | null;
-};
 
 /** Investment activity with its account's name. */
 export type TaxInvestmentActivity = InvestmentActivityRow & { account_name: string };

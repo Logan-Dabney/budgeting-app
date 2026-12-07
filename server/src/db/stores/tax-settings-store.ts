@@ -1,4 +1,4 @@
-// Filing status and the numbers entered from tax forms, per year (domains/taxes/taxes.ts). Built on
+// Filing status and the numbers entered from tax forms, per year (domains/taxes/tax-service.ts). Built on
 // the settings table's store, limited to its own keys.
 import type { ITaxSettingsStore } from '../interfaces/tax-settings-store.ts';
 import type { ISettingStore } from '../interfaces/setting-store.ts';

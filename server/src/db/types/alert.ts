@@ -21,9 +21,3 @@ export type AlertRow = {
 
 /** A new alert: the columns the caller fills in (id, read and created_at are the table's). */
 export type NewAlert = Pick<AlertRow, 'key' | 'kind' | 'title' | 'body' | 'data' | 'url'>;
-
-/** An alert a check wants to raise, before it is saved: data is any value (saved as JSON). */
-export type AlertCandidate = Pick<NewAlert, 'key' | 'kind' | 'title' | 'body'> & {
-  data?: unknown;
-  url?: string | null;
-};

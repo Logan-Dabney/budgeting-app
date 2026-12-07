@@ -1,6 +1,6 @@
 // The items table: your connections to banks through Plaid, and the one that
-// holds the accounts you enter yourself. Callers: domains/accounts/link.ts,
-// domains/accounts/sync.ts, domains/accounts/manual.ts, api/accounts.ts, the
+// holds the accounts you enter yourself. Callers: domains/accounts/link-service.ts,
+// domains/accounts/sync-service.ts, domains/accounts/manual-account-service.ts, api/accounts.ts, the
 // sample data and its first-start check in index.ts.
 //
 // Plaid access tokens: this store saves and returns access_token_enc as it is

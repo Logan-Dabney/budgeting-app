@@ -1,19 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, createData } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { buildStores } from '../wiring.ts';
 
 function setup() {
   const db = openDatabase(':memory:');
   const categoryId = (name: string) => db.prepare('SELECT id FROM categories WHERE name = ?').get(name).id as number;
   const rule = (id: number) => db.prepare('SELECT * FROM rules WHERE id = ?').get(id);
-  const data = createData(db);
+  const stores = buildStores(db);
   return {
     db,
-    data,
-    categories: data.categories,
-    rules: data.rules,
-    monthBudgets: data.monthBudgets,
-    reports: data.reports,
+    stores,
+    categories: stores.categories,
+    rules: stores.rules,
+    monthBudgets: stores.monthBudgets,
+    reports: stores.reports,
     categoryId,
     rule,
   };

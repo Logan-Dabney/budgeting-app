@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
-import { carryReceiptsToPosted, sniffImageType, MAX_RECEIPT_BYTES } from '../../src/domains/transactions/receipts.ts';
-import { fakePlaid } from '../fakes.ts';
+import { buildTestWiring } from '../wiring.ts';
+import { sniffImageType, MAX_RECEIPT_BYTES } from '../../src/domains/transactions/receipt-service.ts';
 
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox' };
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(2000), Buffer.from([0xff, 0xd9])]);
@@ -23,7 +23,7 @@ function seed(db) {
 async function start() {
   const db = openDatabase(':memory:');
   seed(db);
-  const app = createApp({ db, plaid: fakePlaid(), config });
+  const app = createApp({ ...buildTestWiring(db, { config }), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -102,7 +102,9 @@ test('photos follow a pending transaction to its posted one, and go when the tra
   db.prepare(
     "INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES ('t1-posted', 'acc1', '2026-12-02', 'Costco', 84.12)",
   ).run();
-  carryReceiptsToPosted(dataFor(db), [{ transaction_id: 't1-posted', pending_transaction_id: 't1' }]);
+  buildTestWiring(db).services.receiptService.carryReceiptsToPosted([
+    { transaction_id: 't1-posted', pending_transaction_id: 't1' },
+  ]);
   db.prepare("DELETE FROM transactions WHERE transaction_id = 't1'").run();
   assert.deepEqual(
     db

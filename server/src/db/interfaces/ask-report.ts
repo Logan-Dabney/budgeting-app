@@ -1,6 +1,6 @@
-// Ask (domains/ask/ask.ts): the reads behind the tools Claude can call, a transaction
-// search, a spending breakdown and an overview of your accounts.
-import type { AskSearchFilter, AskSearchResult, AskBreakdownRow, AskAccount } from '../types/ask-report.ts';
+// Ask (domains/ask/ask-service.ts): the reads behind the tools Claude can call, a transaction
+// search, and a spending breakdown.
+import type { AskSearchFilter, AskSearchResult, AskBreakdownRow } from '../types/ask-report.ts';
 
 export interface IReadonlyAskReport {
   /** How many lines match and their sum, and the newest `limit` of them. */
@@ -15,6 +15,4 @@ export interface IReadonlyAskReport {
     to: string,
     category: string | null,
   ): AskBreakdownRow[] | undefined;
-  /** Every account with its institution, by institution then name. */
-  getAccountsByInstitution(): AskAccount[];
 }

@@ -27,7 +27,7 @@ export type AccountRow = {
   terms_source: 'plaid' | null;
 };
 
-/** What Plaid sends for an account, as domains/accounts/sync.ts saves it. */
+/** What Plaid sends for an account, as domains/accounts/sync-service.ts saves it. */
 export type SyncedAccount = Pick<
   AccountRow,
   | 'account_id'

@@ -1,6 +1,12 @@
 // One transaction as the app shows it after an edit (Activity), and the parts
-// of split transactions with their category names (domains/transactions/splits.ts).
-import type { TransactionWithCategory, SplitPart, UnbalancedSplit } from '../types/transaction-report.ts';
+// of split transactions with their category names (domains/transactions/split-service.ts),
+// and spending lines with their category (the weekly digest and the monthly report).
+import type {
+  TransactionWithCategory,
+  SplitPart,
+  UnbalancedSplit,
+  ExpenseLineWithCategory,
+} from '../types/transaction-report.ts';
 
 export interface IReadonlyTransactionReport {
   /** The row with its category's name. */
@@ -11,4 +17,6 @@ export interface IReadonlyTransactionReport {
   getSplitPartsOfTransactionsInOrder(transactionIds: string[]): (SplitPart & { transaction_id: string })[];
   /** Split transactions whose parts don't add up to their amount any more. */
   getUnbalancedSplitTransactions(): UnbalancedSplit[];
+  /** Spending lines between two days (inclusive), with their category's name. */
+  getExpenseLinesBetween(from: string, to: string): ExpenseLineWithCategory[];
 }

@@ -1,7 +1,7 @@
 // RentCast's value estimate (AVM): the only code that calls RentCast. The API
 // key stays in here; the rest of the server gets the IRentCastClient
 // (interfaces/rentcast-client.ts). Counting requests against the monthly cap is not done
-// here: domains/home/homevalue.ts takes one from the allowance before each call.
+// here: domains/home/home-value-service.ts takes one from the allowance before each call.
 import type { HomeEstimate, IRentCastClient } from './interfaces/rentcast-client.ts';
 
 export const RENTCAST_VALUE_URL = 'https://api.rentcast.io/v1/avm/value';
