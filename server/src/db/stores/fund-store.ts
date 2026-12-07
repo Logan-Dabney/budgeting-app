@@ -1,8 +1,8 @@
 // The funds table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync } from 'node:sqlite';
 import type { IFundStore } from '../interfaces/fund-store.ts';
 import type { FundRow, FundFields } from '../types/fund.ts';
-import { Statement } from '../statement.ts';
+import type { Database } from '../database.ts';
+import type { Statement } from '../statement.ts';
 
 export class FundStore implements IFundStore {
   #exists: Statement<[id: number]>;
@@ -13,25 +13,21 @@ export class FundStore implements IFundStore {
   #update: Statement<FundFields & { id: number }>;
   #deleteAll: Statement<[ids: string]>;
 
-  constructor(db: DatabaseSync) {
-    this.#exists = new Statement(db, 'SELECT 1 FROM funds WHERE id = ?');
-    this.#byId = new Statement(db, 'SELECT * FROM funds WHERE id = ?');
-    this.#groupIds = new Statement(db, 'SELECT id FROM funds WHERE parent_id = ?');
-    this.#inDisplayOrder = new Statement(db, 'SELECT * FROM funds ORDER BY parent_id IS NOT NULL, sort_order, name');
-    this.#insert = new Statement(
-      db,
-      `INSERT INTO funds (name, emoji, parent_id, target_amount, due_date, repeat_months, monthly_amount, starting_balance)
-        VALUES (:name, :emoji, :parent_id, :target_amount, :due_date, :repeat_months, :monthly_amount, :starting_balance)`,
-    );
-    this.#update = new Statement(
-      db,
-      `UPDATE funds SET name = :name, emoji = :emoji, parent_id = :parent_id, target_amount = :target_amount,
+  constructor(db: Database) {
+    this.#exists = db.prepare('SELECT 1 FROM funds WHERE id = ?');
+    this.#byId = db.prepare('SELECT * FROM funds WHERE id = ?');
+    this.#groupIds = db.prepare('SELECT id FROM funds WHERE parent_id = ?');
+    this.#inDisplayOrder = db.prepare('SELECT * FROM funds ORDER BY parent_id IS NOT NULL, sort_order, name');
+    this.#insert =
+      db.prepare(`INSERT INTO funds (name, emoji, parent_id, target_amount, due_date, repeat_months, monthly_amount, starting_balance)
+        VALUES (:name, :emoji, :parent_id, :target_amount, :due_date, :repeat_months, :monthly_amount, :starting_balance)`);
+    this.#update =
+      db.prepare(`UPDATE funds SET name = :name, emoji = :emoji, parent_id = :parent_id, target_amount = :target_amount,
         due_date = :due_date, repeat_months = :repeat_months, monthly_amount = :monthly_amount,
         starting_balance = :starting_balance
-        WHERE id = :id`,
-    );
+        WHERE id = :id`);
     // The ids arrive as one JSON list, so one statement serves any number of them.
-    this.#deleteAll = new Statement(db, 'DELETE FROM funds WHERE id IN (SELECT value FROM json_each(?))');
+    this.#deleteAll = db.prepare('DELETE FROM funds WHERE id IN (SELECT value FROM json_each(?))');
   }
 
   hasFund(id: number): boolean {

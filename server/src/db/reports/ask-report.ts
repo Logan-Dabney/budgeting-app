@@ -1,7 +1,6 @@
 // The Ask report. Read-only. The search and breakdown build their SQL on each
 // call from the filters given; every value is bound by name, never written into
 // the SQL, and the grouping column comes from a fixed list.
-import type { DatabaseSync } from 'node:sqlite';
 import type { IReadonlyAskReport } from '../interfaces/ask-report.ts';
 import type {
   AskSearchFilter,
@@ -10,7 +9,8 @@ import type {
   AskBreakdownRow,
   AskAccount,
 } from '../types/ask-report.ts';
-import { Statement } from '../statement.ts';
+import type { Database } from '../database.ts';
+import type { Statement } from '../statement.ts';
 
 const GROUP_COLUMNS: Record<string, string> = {
   category: 'c.name',
@@ -19,17 +19,14 @@ const GROUP_COLUMNS: Record<string, string> = {
 };
 
 export class AskReport implements IReadonlyAskReport {
-  #db: DatabaseSync;
+  #db: Database;
   #accounts: Statement<[], AskAccount>;
 
-  constructor(db: DatabaseSync) {
+  constructor(db: Database) {
     this.#db = db;
-    this.#accounts = new Statement(
-      db,
-      `SELECT a.name, a.type, a.subtype, a.balance_current AS balance, a.interest_rate,
+    this.#accounts = db.prepare(`SELECT a.name, a.type, a.subtype, a.balance_current AS balance, a.interest_rate,
         i.institution_name AS institution, i.kind = 'manual' AS entered_by_hand
-      FROM accounts a JOIN items i USING (item_id) ORDER BY i.institution_name, a.name`,
-    );
+      FROM accounts a JOIN items i USING (item_id) ORDER BY i.institution_name, a.name`);
   }
 
   getMatchingLinesNewestFirst(filter: AskSearchFilter, limit: number): AskSearchResult {
@@ -61,17 +58,19 @@ export class AskReport implements IReadonlyAskReport {
     }
     const base = `FROM transaction_lines t JOIN accounts a USING (account_id) LEFT JOIN categories c ON c.id = t.category_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`;
-    const agg = new Statement<typeof values, { n: number; total: number }>(
-      this.#db,
-      `SELECT COUNT(*) AS n, COALESCE(SUM(t.amount), 0) AS total ${base}`,
-    ).get(values);
-    const found = new Statement<typeof values, AskSearchRow>(
-      this.#db,
-      `SELECT t.date, COALESCE(t.merchant_name, t.name) AS merchant, t.name AS description, t.amount,
+    const agg = this.#db
+      .prepare<typeof values, { n: number; total: number }>(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(t.amount), 0) AS total ${base}`,
+      )
+      .get(values);
+    const found = this.#db
+      .prepare<typeof values, AskSearchRow>(
+        `SELECT t.date, COALESCE(t.merchant_name, t.name) AS merchant, t.name AS description, t.amount,
       c.name AS category, a.name AS account, t.pending,
       CASE WHEN t.split_id IS NULL THEN NULL ELSE t.total_amount END AS part_of_split_totaling
     ${base} ORDER BY t.date DESC, t.transaction_id LIMIT :limit`,
-    ).all({ ...values, limit });
+      )
+      .all({ ...values, limit });
     return { n: agg.n, total: agg.total, rows: found };
   }
 
@@ -90,13 +89,14 @@ export class AskReport implements IReadonlyAskReport {
       extra = ' AND c.name = :category COLLATE NOCASE';
       values.category = category;
     }
-    return new Statement<typeof values, AskBreakdownRow>(
-      this.#db,
-      `SELECT ${key} AS name, ROUND(SUM(t.amount), 2) AS spent, COUNT(DISTINCT t.transaction_id) AS transactions
+    return this.#db
+      .prepare<typeof values, AskBreakdownRow>(
+        `SELECT ${key} AS name, ROUND(SUM(t.amount), 2) AS spent, COUNT(DISTINCT t.transaction_id) AS transactions
     FROM transaction_lines t JOIN categories c ON c.id = t.category_id
     WHERE c.kind = 'expense' AND t.date BETWEEN :from AND :to${extra}
     GROUP BY 1 ORDER BY ${groupBy === 'month' ? '1' : 'spent DESC'} LIMIT 100`,
-    ).all(values);
+      )
+      .all(values);
   }
 
   getAccountsByInstitution(): AskAccount[] {

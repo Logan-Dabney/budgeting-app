@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase, createData } from '../../src/db/index.ts';
 import { SettingStore } from '../../src/db/stores/setting-store.ts';
+import { Database } from '../../src/db/database.ts';
 
 test('each settings owner reads and writes only its own keys', () => {
   const db = openDatabase(':memory:');
@@ -42,7 +43,7 @@ test('each settings owner reads and writes only its own keys', () => {
 
 test('the settings store: named values land under the right key, any number of keys read at once', () => {
   const db = openDatabase(':memory:');
-  const store = new SettingStore(db);
+  const store = new SettingStore(new Database(db));
   store.upsertSetting('a', '1');
   store.upsertSetting('b', '"two"');
   store.upsertSetting('a', '3');
