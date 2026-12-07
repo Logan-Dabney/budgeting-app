@@ -35,7 +35,7 @@ export function isDebt(account) {
 }
 
 function ensureManualItem(data: Data) {
-  data.accounts.manual.ensureItem(MANUAL_ITEM_ID);
+  data.links.insertManualLinkIfMissing(MANUAL_ITEM_ID);
 }
 
 const numOrNull = (v) => (v === '' || v == null ? null : Number(v));
@@ -114,21 +114,20 @@ function validate(body, existing) {
 }
 
 export function listManualAccounts(data: Data) {
-  return data.accounts.manual.list().map((a) => ({ ...a, manual_kind: kindOf(a) }));
+  return data.reports.accounts.getManualAccountsByName().map((a) => ({ ...a, manual_kind: kindOf(a) }));
 }
 
 // A mortgage you add keeps itself current: the balance you enter today is the
 // starting point, and each mortgage payment after today brings it down.
 function afterMortgageSave(data: Data, id, kindKey, v, today, balanceChanged) {
-  const { manual } = data.accounts;
   if (kindKey !== 'mortgage') {
-    manual.removeMortgageDetails(id);
+    data.mortgageDetails.deleteMortgageDetails(id);
     return;
   }
   const opts = { escrowMonthly: v.escrowMonthly, paymentMatch: v.paymentMatch };
-  const anchored = manual.anchor(id)?.anchor_date;
+  const anchored = data.mortgageDetails.getMortgageDetails(id)?.anchor_date;
   if (balanceChanged || !anchored) {
-    const balance = manual.balance(id).balance_current;
+    const balance = data.accounts.getAccountById(id).balance_current;
     setManualMortgageAnchor(data, id, balance, today, opts);
   } else {
     setManualMortgageOptions(data, id, opts);
@@ -138,7 +137,7 @@ function afterMortgageSave(data: Data, id, kindKey, v, today, balanceChanged) {
 
 function afterHomeSave(data: Data, id, kindKey, v) {
   if (kindKey !== 'property') {
-    data.home.details.remove(id);
+    data.homeValues.deleteHomeValue(id);
     return;
   }
   saveHomeDetails(data, id, {
@@ -155,7 +154,7 @@ export function createManualAccount(data: Data, body, today = new Date().toISOSt
   ensureManualItem(data);
   const kind = MANUAL_KINDS[v.kind];
   const id = `manual-${randomUUID()}`;
-  data.accounts.manual.insert(id, MANUAL_ITEM_ID, {
+  data.accounts.insertManualAccount(id, MANUAL_ITEM_ID, {
     name: v.name,
     type: kind.type,
     subtype: kind.subtype,
@@ -171,7 +170,7 @@ export function createManualAccount(data: Data, body, today = new Date().toISOSt
 }
 
 function getManual(data: Data, id) {
-  const a = data.accounts.manual.get(id);
+  const a = data.reports.accounts.getManualAccountById(id);
   return a ? { ...a, manual_kind: kindOf(a) } : null;
 }
 
@@ -182,19 +181,16 @@ export function updateManualAccount(data: Data, id, body, today = new Date().toI
   const kindKey = v.kind ?? existing.manual_kind;
   const kind = MANUAL_KINDS[kindKey] ?? { type: existing.type, subtype: existing.subtype };
   const balance = v.balance ?? existing.balance_current;
-  data.accounts.manual.update(
-    {
-      name: v.name ?? existing.name,
-      type: kind.type,
-      subtype: kind.subtype,
-      balance_current: balance,
-      balance_available: kind.type === 'depository' ? balance : null,
-      interest_rate: kind.debt ? (v.interest_rate !== undefined ? v.interest_rate : existing.interest_rate) : null,
-      min_payment: kind.debt ? (v.min_payment !== undefined ? v.min_payment : existing.min_payment) : null,
-      note: v.note !== undefined ? v.note : existing.note,
-    },
-    id,
-  );
+  data.accounts.updateManualAccount(id, {
+    name: v.name ?? existing.name,
+    type: kind.type,
+    subtype: kind.subtype,
+    balance_current: balance,
+    balance_available: kind.type === 'depository' ? balance : null,
+    interest_rate: kind.debt ? (v.interest_rate !== undefined ? v.interest_rate : existing.interest_rate) : null,
+    min_payment: kind.debt ? (v.min_payment !== undefined ? v.min_payment : existing.min_payment) : null,
+    note: v.note !== undefined ? v.note : existing.note,
+  });
   const balanceChanged = v.balance !== undefined && Math.abs(v.balance - (existing.balance_current ?? 0)) > 0.004;
   afterMortgageSave(data, id, kindKey, v, today, balanceChanged || existing.manual_kind !== kindKey);
   afterHomeSave(data, id, kindKey, v);
@@ -202,14 +198,14 @@ export function updateManualAccount(data: Data, id, body, today = new Date().toI
 }
 
 export function deleteManualAccount(data: Data, id) {
-  return data.accounts.manual.remove(id) > 0;
+  return data.accounts.deleteManualAccount(id) > 0;
 }
 
 // Interest rate and minimum payment for any card or loan, linked or manual.
 // Plaid doesn't give these for every account, so you can enter them.
 export function updateDebtTerms(data: Data, id, body) {
-  const { read, manual } = data.accounts;
-  const account = read.byId(id);
+  const { accounts } = data;
+  const account = accounts.getAccountById(id);
   if (!account) return null;
   if (!isDebt(account)) throw new HttpError(400, 'Only cards and loans have an interest rate here');
   const rate = body.interest_rate !== undefined ? numOrNull(body.interest_rate) : account.interest_rate;
@@ -217,8 +213,8 @@ export function updateDebtTerms(data: Data, id, body) {
   for (const v of [rate, min]) {
     if (v !== null && (!Number.isFinite(v) || v < 0)) throw new HttpError(400, 'Values must be 0 or more');
   }
-  manual.setDebtTerms(rate, min, id);
-  return read.byId(id);
+  accounts.setDebtTerms(id, rate, min);
+  return accounts.getAccountById(id);
 }
 
 // ---- What the Accounts screen does --------------------------------------------

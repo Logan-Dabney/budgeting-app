@@ -29,8 +29,14 @@ import { TransactionSplitStore } from './stores/transaction-split-store.ts';
 import { ReceiptStore } from './stores/receipt-store.ts';
 import { TaxTagStore } from './stores/tax-tag-store.ts';
 import { DEFAULT_CATEGORIES } from '../config/constants.ts';
-import { accountsData } from './data/accounts.ts';
-import { homeData } from './data/home.ts';
+import { LinkStore } from './stores/link-store.ts';
+import { AccountStore } from './stores/account-store.ts';
+import { HoldingStore } from './stores/holding-store.ts';
+import { InvestmentActivityStore } from './stores/investment-activity-store.ts';
+import { MortgageDetailsStore } from './stores/mortgage-details-store.ts';
+import { MortgagePlanStore } from './stores/mortgage-plan-store.ts';
+import { HomeValueStore } from './stores/home-value-store.ts';
+import { RentcastUsageStore } from './stores/rentcast-usage-store.ts';
 import { budgetReads } from './data/reports/budget.ts';
 import { monthlyReportReads } from './data/reports/report.ts';
 import { trendsReads } from './data/reports/trends.ts';
@@ -47,6 +53,7 @@ import { debtReads } from './data/reports/debt.ts';
 import { investmentsReads } from './data/reports/investments.ts';
 import { rulesReads } from './data/reports/rules.ts';
 import { activityReads } from './data/reports/activity.ts';
+import { accountsReads } from './data/reports/accounts.ts';
 
 export { transaction, snapshot } from './connection.ts';
 
@@ -71,8 +78,9 @@ function seedDefaults({ categories, goals }: Data) {
   }
 }
 
-// All database work goes through these areas (one file each in data/), each
-// split into narrow parts so a caller can be handed only what it needs.
+// All database work goes through these: one store per table (stores/), each
+// with a read-only and a full interface (interfaces/), and the read-only
+// reports for features that read across tables (data/reports/).
 export function createData(db: DatabaseSync) {
   const settings = new SettingStore(db);
   return {
@@ -101,8 +109,14 @@ export function createData(db: DatabaseSync) {
     transactionSplits: new TransactionSplitStore(db),
     receipts: new ReceiptStore(db),
     taxTags: new TaxTagStore(db),
-    accounts: accountsData(db),
-    home: homeData(db),
+    links: new LinkStore(db),
+    accounts: new AccountStore(db),
+    holdings: new HoldingStore(db),
+    investmentActivity: new InvestmentActivityStore(db),
+    mortgageDetails: new MortgageDetailsStore(db),
+    mortgagePlans: new MortgagePlanStore(db),
+    homeValues: new HomeValueStore(db),
+    rentcastUsage: new RentcastUsageStore(db),
     // Read-only queries for features that read across tables (one file each
     // in data/reports/).
     reports: {
@@ -122,6 +136,7 @@ export function createData(db: DatabaseSync) {
       investments: investmentsReads(db),
       rules: rulesReads(db),
       activity: activityReads(db),
+      accounts: accountsReads(db),
     },
     /** Runs fn's writes all together or not at all (see connection.ts). */
     transaction: <T>(fn: () => T): T => transaction(db, fn),

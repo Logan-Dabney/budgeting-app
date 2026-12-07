@@ -60,35 +60,32 @@ export function monthsUntil(today, date) {
  * (escrow adjustments, variable rates). Fields Plaid leaves empty are kept.
  */
 export function applyLiabilities(data: Data, liabilities: Partial<LiabilitiesObject> = {}) {
-  const { read, sync } = data.accounts;
+  const { accounts, mortgageDetails } = data;
   for (const c of liabilities.credit ?? []) {
     const apr = (c.aprs ?? []).find((a) => a.apr_type === 'purchase_apr') ?? c.aprs?.[0];
-    sync.setTerms(
-      apr?.apr_percentage ?? null,
-      c.minimum_payment_amount ?? null,
-      c.next_payment_due_date ?? null,
-      c.account_id,
-    );
+    accounts.setLenderTerms(c.account_id, {
+      interest_rate: apr?.apr_percentage ?? null,
+      min_payment: c.minimum_payment_amount ?? null,
+      next_payment_due: c.next_payment_due_date ?? null,
+    });
   }
   for (const s of liabilities.student ?? []) {
-    sync.setTerms(
-      s.interest_rate_percentage ?? null,
-      s.minimum_payment_amount ?? null,
-      s.next_payment_due_date ?? null,
-      s.account_id,
-    );
+    accounts.setLenderTerms(s.account_id, {
+      interest_rate: s.interest_rate_percentage ?? null,
+      min_payment: s.minimum_payment_amount ?? null,
+      next_payment_due: s.next_payment_due_date ?? null,
+    });
   }
   for (const m of liabilities.mortgage ?? []) {
-    if (!read.exists(m.account_id)) continue;
-    sync.setTerms(
-      m.interest_rate?.percentage ?? null,
-      m.next_monthly_payment ?? null,
-      m.next_payment_due_date ?? null,
-      m.account_id,
-    );
+    if (!accounts.hasAccount(m.account_id)) continue;
+    accounts.setLenderTerms(m.account_id, {
+      interest_rate: m.interest_rate?.percentage ?? null,
+      min_payment: m.next_monthly_payment ?? null,
+      next_payment_due: m.next_payment_due_date ?? null,
+    });
     // Some lenders report a mortgage as a generic loan; make sure it shows as one.
-    sync.markMortgage(m.account_id);
-    sync.saveMortgageDetails({
+    accounts.markAccountAsMortgage(m.account_id);
+    mortgageDetails.upsertLenderMortgageDetails({
       account_id: m.account_id,
       rate_type: m.interest_rate?.type ?? null,
       loan_type: m.loan_type_description ?? null,
@@ -149,7 +146,7 @@ export function assignPayments(mortgages, payments) {
 }
 
 function mortgageRows(data: Data) {
-  return data.accounts.mortgage.all();
+  return data.reports.mortgage.getMortgagesWithDetailsByName();
 }
 
 // ---- Added by you: keep the balance moving with each payment -----------------
@@ -165,19 +162,19 @@ export function setManualMortgageAnchor(
   date,
   { escrowMonthly, paymentMatch }: MortgageOptions = {},
 ) {
-  data.accounts.mortgage.setAnchor(accountId, balance, date);
+  data.mortgageDetails.upsertMortgageAnchor(accountId, balance, date);
   setManualMortgageOptions(data, accountId, { escrowMonthly, paymentMatch });
 }
 
 export function setManualMortgageOptions(data: Data, accountId, { escrowMonthly, paymentMatch }: MortgageOptions = {}) {
-  const { mortgage } = data.accounts;
-  mortgage.ensureDetails(accountId);
+  const { mortgageDetails } = data;
+  mortgageDetails.insertManualMortgageDetailsIfMissing(accountId);
   if (escrowMonthly !== undefined) {
-    mortgage.setEscrow(escrowMonthly, accountId);
+    mortgageDetails.setMortgageEscrow(accountId, escrowMonthly);
   }
   if (paymentMatch !== undefined) {
     const text = paymentMatch ? String(paymentMatch).trim().slice(0, 60) || null : null;
-    mortgage.setPaymentMatch(text, accountId);
+    mortgageDetails.setMortgagePaymentMatch(accountId, text);
   }
 }
 
@@ -213,13 +210,13 @@ export function updateManualMortgages(data: Data) {
   const all = mortgageRows(data).filter((m) => m.item_kind === 'manual');
   const earliest = mortgages.reduce((d, m) => (m.anchor_date < d ? m.anchor_date : d), '9999-12-31');
   const byAccount = assignPayments(all, findMortgagePayments(data, { since: earliest }));
-  const { estimates } = data.accounts;
+  const { accounts } = data;
   const changed = [];
   for (const m of mortgages) {
     const payments = byAccount.get(m.account_id).filter((p) => p.date > m.anchor_date);
     const { balance } = rollForward(m.anchor_balance, m.interest_rate, m.escrow_monthly, payments);
     if (Math.abs(balance - (m.balance_current ?? 0)) > 0.004) {
-      estimates.setBalance(balance, m.account_id);
+      accounts.setAccountBalance(m.account_id, balance);
       changed.push({ account_id: m.account_id, balance });
     }
   }

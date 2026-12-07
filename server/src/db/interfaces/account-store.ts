@@ -1,0 +1,34 @@
+// The accounts table: linked accounts and the ones you enter yourself. Plaid
+// sync writes Plaid's columns only, so the rate, payment and note you typed in
+// stay. Callers: domains/accounts/*, the sample data, net worth, the
+// cash forecast, the home summary, the monthly report and taxes.
+import type { AccountRow, AccountType, SyncedAccount, LenderTerms, ManualAccountFields } from '../types/account.ts';
+
+export interface IReadonlyAccountStore {
+  hasAccount(accountId: string): boolean;
+  getAccountById(accountId: string): AccountRow | undefined;
+  countAccounts(): number;
+  /** Every account, in no set order (net worth). */
+  getAllAccounts(): AccountRow[];
+  /** The ids of a connection's accounts. */
+  getAccountIdsForLink(itemId: string): string[];
+  /** Accounts of one type or any of several, and of one subtype when given, in no set order. */
+  getAccountsOfType(type: AccountType | readonly AccountType[], subtype?: string): AccountRow[];
+}
+
+export interface IAccountStore extends IReadonlyAccountStore {
+  /** Plaid's columns only: the rate, payment and note you typed in stay. */
+  upsertSyncedAccount(itemId: string, account: SyncedAccount): void;
+  /** The lender's rate, minimum and due date (marked as from Plaid); null leaves what's there. */
+  setLenderTerms(accountId: string, terms: LenderTerms): void;
+  /** Some lenders report a mortgage as a generic loan. */
+  markAccountAsMortgage(accountId: string): void;
+  insertManualAccount(accountId: string, itemId: string, account: ManualAccountFields): void;
+  updateManualAccount(accountId: string, account: ManualAccountFields): void;
+  /** Manual accounts only: a linked account is left alone. Returns how many rows went (0 or 1). */
+  deleteManualAccount(accountId: string): number;
+  /** The rate and minimum you typed in, for any card or loan, linked or manual. */
+  setDebtTerms(accountId: string, interestRate: number | null, minPayment: number | null): void;
+  /** A balance the app keeps current for you: manual mortgages from payments, homes from RentCast. */
+  setAccountBalance(accountId: string, balance: number): void;
+}

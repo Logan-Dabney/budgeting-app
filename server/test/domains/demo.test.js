@@ -132,12 +132,12 @@ test('seeding fills in rates, mortgage terms, the brokerage balance and the home
   );
   const holdings = one("SELECT ROUND(SUM(institution_value), 2) AS v FROM holdings WHERE account_id = 'demo-invest'").v;
   assert.equal(
-    data.accounts.read.byId('demo-invest').balance_current,
+    data.accounts.getAccountById('demo-invest').balance_current,
     holdings,
     'the balance is what the holdings are worth',
   );
-  assert.equal(data.accounts.read.byId('demo-car').item_id, 'demo-manual');
-  const home = data.home.details.get('demo-home');
+  assert.equal(data.accounts.getAccountById('demo-car').item_id, 'demo-manual');
+  const home = data.homeValues.getHomeValue('demo-home');
   assert.deepEqual(
     [
       home.address,
@@ -235,7 +235,7 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
   db.prepare('DELETE FROM schema_migrations WHERE version = 2').run();
   assert.deepEqual(
     dataFor(db)
-      .accounts.sync.syncable()
+      .links.getSyncableLinks()
       .map((i) => i.item_id)
       .sort(),
     ['demo-bank', 'demo-brokerage', 'demo-lender', 'real'],
@@ -245,8 +245,8 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
 
   db = openDatabase(path);
   const data = dataFor(db);
-  assert.equal(data.accounts.read.item('demo-bank').access_token_enc, '');
-  assert.notEqual(data.accounts.read.item('real').access_token_enc, '', 'a real connection keeps its token');
+  assert.equal(data.links.getLinkById('demo-bank').access_token_enc, '');
+  assert.notEqual(data.links.getLinkById('real').access_token_enc, '', 'a real connection keeps its token');
   // Record the access token of every call that reaches Plaid.
   const tokens = [];
   const seen = (answer) => async (token) => {

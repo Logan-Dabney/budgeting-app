@@ -1,0 +1,19 @@
+// The investment_transactions table: buys, sells, dividends and deposits from
+// brokerage syncs (domains/accounts/sync.ts). Totals for the investments
+// screen and the monthly report.
+import type { SyncedActivity, InvestmentCashKind } from '../types/investment-activity.ts';
+
+export interface IReadonlyInvestmentActivityStore {
+  /** Whether any activity was saved for these accounts. */
+  hasActivityForAccounts(accountIds: string[]): boolean;
+  /**
+   * Cash of one kind from `from` up to and including `to` (no end when left out), as a
+   * positive number; null when there is none.
+   */
+  getInvestmentCashTotal(kind: InvestmentCashKind, from: string, to?: string): number | null;
+}
+
+export interface IInvestmentActivityStore extends IReadonlyInvestmentActivityStore {
+  /** Plaid can revise recent entries, so a known one is replaced. */
+  upsertInvestmentActivity(activity: SyncedActivity): void;
+}

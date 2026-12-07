@@ -6,7 +6,7 @@ import { localToday, addDays, daysBetween } from '../../utils/dates.ts';
 import { recordNetWorth } from '../insights/networth.ts';
 import { round2 } from '../../utils/money.ts';
 import type { Data } from '../../db/index.ts';
-import type { ItemKind } from '../../db/data/accounts.ts';
+import type { LinkKind } from '../../db/types/link.ts';
 
 // Everything demo mode adds has an id starting with "demo-". Its connections have
 // no access token, so they are never synced and never sent to Plaid. Demo ids,
@@ -16,13 +16,13 @@ export const DEMO_PREFIX = 'demo-';
 // Removes the demo connections and everything under them, the net worth
 // history and the alerts.
 export function clearDemo(data: Data) {
-  data.accounts.link.deleteLinksByIdPrefix(DEMO_PREFIX);
+  data.links.deleteLinksByIdPrefix(DEMO_PREFIX);
   data.netWorthSnapshots.deleteAllNetWorthSnapshots();
   data.alerts.deleteAllAlerts();
 }
 
 export function hasDemoData(data: Data) {
-  return data.accounts.read.hasLinkWithIdPrefix(DEMO_PREFIX);
+  return data.links.hasLinkWithIdPrefix(DEMO_PREFIX);
 }
 
 // Returns how many transactions were added.
@@ -68,41 +68,48 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
   let n = 0;
   data.transaction(() => {
     clearDemo(data);
-    const { accounts, home } = data;
+    const { links, accounts, holdings, investmentActivity, mortgageDetails, homeValues } = data;
     // A connection with no access token, shown as synced just now.
-    const item = (itemId: string, institutionName: string, kind: ItemKind) => {
-      accounts.link.save(itemId, '', null, institutionName, kind);
-      accounts.sync.markSynced(itemId);
+    const item = (itemId: string, institutionName: string, kind: LinkKind) => {
+      links.upsertLink({
+        item_id: itemId,
+        access_token_enc: '',
+        institution_id: null,
+        institution_name: institutionName,
+        kind,
+      });
+      links.markLinkSynced(itemId);
     };
     item('demo-bank', 'Demo Bank', 'bank');
     item('demo-brokerage', 'Demo Brokerage', 'investments');
     const acct = (accountId, itemId, name, mask, type, subtype, balanceCurrent, balanceAvailable) =>
-      accounts.sync.upsert(
-        {
-          account_id: accountId,
-          name,
-          official_name: null,
-          mask,
-          type,
-          subtype,
-          balance_current: balanceCurrent,
-          balance_available: balanceAvailable,
-          balance_limit: null,
-          iso_currency_code: null,
-        },
-        itemId,
-      );
+      accounts.upsertSyncedAccount(itemId, {
+        account_id: accountId,
+        name,
+        official_name: null,
+        mask,
+        type,
+        subtype,
+        balance_current: balanceCurrent,
+        balance_available: balanceAvailable,
+        balance_limit: null,
+        iso_currency_code: null,
+      });
     acct('demo-checking', 'demo-bank', 'Everyday Checking', '4821', 'depository', 'checking', 3240.18, 3240.18);
     acct('demo-savings', 'demo-bank', 'High Yield Savings', '9902', 'depository', 'savings', 8150, 8150);
     acct('demo-credit', 'demo-bank', 'Rewards Card', '1177', 'credit', 'credit card', 2860.55, null);
     acct('demo-student', 'demo-bank', 'Student Loan', '3310', 'loan', 'student', 18400, null);
-    accounts.manual.setDebtTerms(24.99, null, 'demo-credit');
-    accounts.manual.setDebtTerms(5.5, 210, 'demo-student');
+    accounts.setDebtTerms('demo-credit', 24.99, null);
+    accounts.setDebtTerms('demo-student', 5.5, 210);
     // A mortgage lender linked through Plaid Liabilities: everything filled in for you.
     item('demo-lender', 'Rocket Mortgage', 'liabilities');
     acct('demo-mortgage', 'demo-lender', 'Home Loan', '7788', 'loan', 'mortgage', 241870.44, null);
-    accounts.sync.setTerms(5.875, 1650, day(ym(1), 1), 'demo-mortgage');
-    accounts.sync.saveMortgageDetails({
+    accounts.setLenderTerms('demo-mortgage', {
+      interest_rate: 5.875,
+      min_payment: 1650,
+      next_payment_due: day(ym(1), 1),
+    });
+    mortgageDetails.upsertLenderMortgageDetails({
       account_id: 'demo-mortgage',
       rate_type: 'fixed',
       loan_type: 'conventional',
@@ -120,7 +127,7 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
     // Things you can't link, entered by hand.
     item('demo-manual', 'Added by you', 'manual');
     const manual = (accountId, name, type, subtype, balanceCurrent, balanceAvailable, interestRate, minPayment) =>
-      accounts.manual.insert(accountId, 'demo-manual', {
+      accounts.insertManualAccount(accountId, 'demo-manual', {
         name,
         type,
         subtype,
@@ -136,7 +143,7 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
     manual('demo-cash', 'Cash', 'depository', 'cash', 140, 140, null, null);
     // A home valued by a RentCast estimate last month.
     manual('demo-home', 'House', 'other', 'property', 418000, null, null, null);
-    home.details.save('demo-home', {
+    homeValues.upsertHomeDetails('demo-home', {
       address: '123 Main St, Denver, CO 80202',
       property_type: 'Single Family',
       auto_update: 1,
@@ -145,12 +152,12 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
       bathrooms: 2.5,
       square_footage: 2400,
     });
-    home.refresh.saveEstimate(
-      389000,
-      447000,
-      addDays(today, -12),
-      addDays(today, -12),
-      JSON.stringify({
+    homeValues.setHomeEstimate('demo-home', {
+      estimate_low: 389000,
+      estimate_high: 447000,
+      estimated_at: addDays(today, -12),
+      last_attempt_at: addDays(today, -12),
+      rentcast_facts: JSON.stringify({
         bedrooms: 3,
         bathrooms: 2,
         square_footage: 1650,
@@ -160,13 +167,12 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
         last_sale_price: 380000,
         last_sale_date: '2019-05-02',
       }),
-      15,
-      'demo-home',
-    );
+      comparables: 15,
+    });
     acct('demo-invest', 'demo-brokerage', 'Individual Investing', '0042', 'investment', 'brokerage', 6420.9, null);
     let holdingsValue = 0;
     const hold = (securityId, ticker, name, securityType, quantity, price, value, costBasis) => {
-      accounts.investments.insertHolding({
+      holdings.insertHolding({
         account_id: 'demo-invest',
         security_id: securityId,
         ticker,
@@ -187,10 +193,10 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
     hold('demo-btc', 'BTC', 'Bitcoin', 'cryptocurrency', 0.0061, 97500, 594.75, 410);
     hold('demo-cash', null, 'Cash', 'cash', 314, 1, 314, null);
     // Keep the balance equal to the holdings, like a real brokerage.
-    accounts.estimates.setBalance(round2(holdingsValue), 'demo-invest');
+    accounts.setAccountBalance('demo-invest', round2(holdingsValue));
     // A year of investing activity: a deposit and a buy each month, dividends each quarter.
     const itxn = (id, securityId, ticker, date, name, type, subtype, quantity, price, amount) =>
-      accounts.investments.upsertActivity({
+      investmentActivity.upsertInvestmentActivity({
         investment_transaction_id: id,
         account_id: 'demo-invest',
         security_id: securityId,

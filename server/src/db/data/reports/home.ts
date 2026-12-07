@@ -1,7 +1,8 @@
 // The home summary (domains/home/homevalue.ts homeSummary): each home with its value
-// details, and the mortgages that count against it. Read-only.
+// details, and the homes due a RentCast refresh. Read-only. The mortgages that
+// count against a home come from the account store.
 import type { DatabaseSync } from 'node:sqlite';
-import type { HomeRow } from '../home.ts';
+import type { HomeValueRow } from '../../types/home-value.ts';
 import { rows } from '../../rows.ts';
 
 const isProperty = "a.type = 'other' AND a.subtype = 'property'";
@@ -12,12 +13,13 @@ export type HomeSummaryRow = {
   name: string;
   balance_current: number | null;
   updated_at: string;
-} & { [K in Exclude<keyof HomeRow, 'account_id' | 'last_attempt_at'>]: HomeRow[K] | null };
+} & { [K in Exclude<keyof HomeValueRow, 'account_id' | 'last_attempt_at'>]: HomeValueRow[K] | null };
 
 export interface HomeReads {
   /** Every home, by name. */
   homes(): HomeSummaryRow[];
-  mortgages(): { account_id: string; name: string; balance_current: number | null }[];
+  /** Homes with automatic updates on and an address, with the account's name. */
+  getHomesToRefresh(): (HomeValueRow & { name: string })[];
 }
 
 export function homeReads(db: DatabaseSync) {
@@ -27,13 +29,13 @@ export function homeReads(db: DatabaseSync) {
       h.estimate_low, h.estimate_high, h.estimated_at, h.last_error
     FROM accounts a LEFT JOIN home_values h USING (account_id) WHERE ${isProperty} ORDER BY a.name`,
   );
-  const mortgages = db.prepare(
-    `SELECT account_id, name, balance_current FROM accounts
-    WHERE type = 'loan' AND subtype = 'mortgage'`,
+  const toRefresh = db.prepare(
+    `SELECT h.*, a.name FROM home_values h JOIN accounts a USING (account_id)
+    WHERE h.auto_update = 1 AND h.address IS NOT NULL AND h.address != ''`,
   );
 
   return {
     homes: () => rows<HomeSummaryRow>(homes.all()),
-    mortgages: () => rows<{ account_id: string; name: string; balance_current: number | null }>(mortgages.all()),
+    getHomesToRefresh: () => rows<HomeValueRow & { name: string }>(toRefresh.all()),
   } satisfies HomeReads;
 }

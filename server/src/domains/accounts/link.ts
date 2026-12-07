@@ -34,16 +34,16 @@ export async function linkConnection(
   { publicToken, institution, kind },
   { encryptionKey, timezone }: { encryptionKey: Buffer; timezone?: string },
 ) {
-  const { read, link } = data.accounts;
+  const { links } = data;
   const linked = await plaid.link.exchangePublicToken(publicToken);
-  link.save(
-    linked.item_id,
-    encrypt(linked.access_token, encryptionKey),
-    institution?.institution_id ?? null,
-    institution?.name ?? null,
-    linkKind(kind),
-  );
-  const item = read.item(linked.item_id);
+  links.upsertLink({
+    item_id: linked.item_id,
+    access_token_enc: encrypt(linked.access_token, encryptionKey),
+    institution_id: institution?.institution_id ?? null,
+    institution_name: institution?.name ?? null,
+    kind: linkKind(kind),
+  });
+  const item = links.getLinkById(linked.item_id);
   const sync = await syncItem(data, plaid.sync, encryptionKey, item, { timezone });
   return { item_id: linked.item_id, sync };
 }
@@ -51,7 +51,7 @@ export async function linkConnection(
 // Removes a linked connection and tells Plaid, when it can. Returns null when
 // there is no such connection (accounts you enter yourself aren't one).
 export async function removeConnection(data: Data, link: IPlaidLink, encryptionKey: Buffer, itemId) {
-  const item = data.accounts.read.item(itemId);
+  const item = data.links.getLinkById(itemId);
   if (!item || item.kind === 'manual') return null;
   const accessToken = readAccessToken(item, encryptionKey);
   // A connection saved under an old ENCRYPTION_KEY can't be read, so Plaid can't
@@ -60,6 +60,6 @@ export async function removeConnection(data: Data, link: IPlaidLink, encryptionK
   // A connection with no token (made up by demo mode) was never at Plaid.
   const atPlaid = Boolean(accessToken);
   if (atPlaid) await link.removeItem(accessToken);
-  data.accounts.link.remove(item.item_id);
+  data.links.deleteLink(item.item_id);
   return { removed: item.item_id, plaid_notified: atPlaid };
 }

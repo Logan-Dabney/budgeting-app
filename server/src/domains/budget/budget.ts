@@ -84,7 +84,7 @@ function monthsUntil(month, date) {
  */
 export function plannedMortgageExtras(data: Data, month) {
   const next = shiftMonth(month, 1);
-  const rows = data.accounts.mortgage.activePlans();
+  const rows = data.reports.mortgage.getActiveMortgagePlans();
   return rows
     .map((r) => {
       const parts = [];

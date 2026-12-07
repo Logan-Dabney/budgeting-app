@@ -192,3 +192,19 @@ test('a mortgage without a rate asks for it instead of guessing', async () => {
     server.close();
   }
 });
+
+test('a payoff plan is only saved for a mortgage', async () => {
+  const { db, server, call } = await start();
+  try {
+    const car = (await call('POST', '/api/manual-accounts', { name: 'Car loan', kind: 'auto_loan', balance: 9000 }))
+      .body;
+    let res = await call('PUT', `/api/mortgages/${car.account_id}/plan`, { extra_monthly: 100 });
+    assert.equal(res.status, 404, 'a car loan is not a mortgage');
+    res = await call('PUT', '/api/mortgages/nope/plan', { extra_monthly: 100 });
+    assert.equal(res.status, 404, 'no such account');
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM mortgage_plans').get().n, 0);
+  } finally {
+    server.close();
+    db.close();
+  }
+});

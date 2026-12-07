@@ -23,23 +23,19 @@ async function fetchLiabilities(plaid: IPlaidSync, accessToken, { required = fal
 }
 
 function upsertAccounts(data: Data, itemId, accounts) {
-  const { sync } = data.accounts;
   for (const a of accounts) {
-    sync.upsert(
-      {
-        account_id: a.account_id,
-        name: a.name,
-        official_name: a.official_name ?? null,
-        mask: a.mask ?? null,
-        type: a.type ?? null,
-        subtype: a.subtype ?? null,
-        balance_current: a.balances?.current ?? null,
-        balance_available: a.balances?.available ?? null,
-        balance_limit: a.balances?.limit ?? null,
-        iso_currency_code: a.balances?.iso_currency_code ?? null,
-      },
-      itemId,
-    );
+    data.accounts.upsertSyncedAccount(itemId, {
+      account_id: a.account_id,
+      name: a.name,
+      official_name: a.official_name ?? null,
+      mask: a.mask ?? null,
+      type: a.type ?? null,
+      subtype: a.subtype ?? null,
+      balance_current: a.balances?.current ?? null,
+      balance_available: a.balances?.available ?? null,
+      balance_limit: a.balances?.limit ?? null,
+      iso_currency_code: a.balances?.iso_currency_code ?? null,
+    });
   }
 }
 
@@ -107,7 +103,7 @@ async function syncBankItem(data: Data, plaid: IPlaidSync, item, accessToken) {
     carryOverSplits(data, changes.added);
     carryFundsToPosted(data, changes.added);
     for (const r of changes.removed) data.transactions.deleteTransaction(r.transaction_id);
-    data.accounts.sync.saveCursor(changes.nextCursor, item.item_id);
+    data.links.setLinkCursor(item.item_id, changes.nextCursor);
     categorizeAll(data);
     updateManualMortgages(data);
   });
@@ -128,7 +124,7 @@ async function syncLiabilitiesItem(data: Data, plaid: IPlaidSync, item, accessTo
   data.transaction(() => {
     upsertAccounts(data, item.item_id, accounts);
     if (liab) counts = applyLiabilities(data, liab.liabilities);
-    data.accounts.sync.markSynced(item.item_id);
+    data.links.markLinkSynced(item.item_id);
   });
   return { accounts: accounts.length, liabilities: counts };
 }
@@ -136,14 +132,14 @@ async function syncLiabilitiesItem(data: Data, plaid: IPlaidSync, item, accessTo
 async function syncInvestmentItem(data: Data, plaid: IPlaidSync, item, accessToken, timezone) {
   const inv = await plaid.holdings(accessToken);
   const securities = new Map<string, Security>(inv.securities.map((s) => [s.security_id, s]));
-  const { investments, sync } = data.accounts;
+  const { holdings, links } = data;
   data.transaction(() => {
     upsertAccounts(data, item.item_id, inv.accounts);
     const accountIds = inv.accounts.map((a) => a.account_id);
-    for (const id of accountIds) investments.clearHoldings(id);
+    for (const id of accountIds) holdings.deleteHoldingsOfAccount(id);
     for (const h of inv.holdings) {
       const s: Partial<Security> = securities.get(h.security_id) || {};
-      investments.insertHolding({
+      holdings.insertHolding({
         account_id: h.account_id,
         security_id: h.security_id,
         ticker: s.ticker_symbol ?? null,
@@ -156,7 +152,7 @@ async function syncInvestmentItem(data: Data, plaid: IPlaidSync, item, accessTok
         iso_currency_code: h.iso_currency_code ?? null,
       });
     }
-    sync.markSynced(item.item_id);
+    links.markLinkSynced(item.item_id);
   });
   const activity = await syncInvestmentTransactions(data, plaid, item, accessToken, securities, timezone);
   return { holdings: inv.holdings.length, ...activity };
@@ -166,8 +162,8 @@ async function syncInvestmentItem(data: Data, plaid: IPlaidSync, item, accessTok
 // last 30 days on each sync (Plaid can revise recent entries). Holdings are the
 // important part, so a failure here is noted but doesn't fail the sync.
 async function syncInvestmentTransactions(data: Data, plaid: IPlaidSync, item, accessToken, securities, timezone) {
-  const { investments } = data.accounts;
-  const hasAny = investments.hasActivity(item.item_id);
+  const { accounts, investmentActivity } = data;
+  const hasAny = investmentActivity.hasActivityForAccounts(accounts.getAccountIdsForLink(item.item_id));
   // "Today" in the owner's time zone, like the rest of the server.
   const end = localToday(timezone);
   const start = addDays(end, -(hasAny ? 30 : 730));
@@ -187,12 +183,12 @@ async function syncInvestmentTransactions(data: Data, plaid: IPlaidSync, item, a
       total = page.total_investment_transactions ?? txns.length;
       if (!page.investment_transactions.length) break;
     }
-    const accountIds = new Set(investments.accountIds(item.item_id).map((a) => a.account_id));
+    const accountIds = new Set(accounts.getAccountIdsForLink(item.item_id));
     data.transaction(() => {
       for (const t of txns) {
         if (!accountIds.has(t.account_id)) continue;
         const s: Partial<Security> = known.get(t.security_id) || {};
-        investments.upsertActivity({
+        investmentActivity.upsertInvestmentActivity({
           investment_transaction_id: t.investment_transaction_id,
           account_id: t.account_id,
           security_id: t.security_id ?? null,
@@ -258,13 +254,13 @@ async function syncItemNow(
 ) {
   // Read the row again: another sync may have moved the cursor on, or the connection may have been
   // removed, since the caller read it.
-  const { read, sync } = data.accounts;
-  const item = read.item(staleItem.item_id);
+  const { links } = data;
+  const item = links.getLinkById(staleItem.item_id);
   if (!item) return { removed: true };
   const accessToken = readAccessToken(item, encryptionKey);
   if (!accessToken) {
     // Record it on this connection and carry on with the others.
-    sync.setError(UNREADABLE_TOKEN, item.item_id);
+    links.setLinkError(item.item_id, UNREADABLE_TOKEN);
     return { error: UNREADABLE_TOKEN };
   }
   try {
@@ -273,14 +269,14 @@ async function syncItemNow(
     return await syncBankItem(data, plaid, item, accessToken);
   } catch (err) {
     const message = describePlaidError(err);
-    sync.setError(message, item.item_id);
+    links.setLinkError(item.item_id, message);
     return { error: message };
   }
 }
 
 export async function syncAll(data: Data, plaid: IPlaidSync, encryptionKey, options = {}) {
   // Only connections with a stored token: manual accounts and made-up demo ones have none.
-  const items = data.accounts.sync.syncable();
+  const items = data.links.getSyncableLinks();
   const results = {};
   for (const item of items) {
     results[item.institution_name || item.item_id] = await syncItem(data, plaid, encryptionKey, item, options);

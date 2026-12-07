@@ -1,0 +1,29 @@
+// Rows of the items table: your connections to banks through Plaid, and the
+// one connection that holds the accounts you enter yourself.
+
+/** 'manual' holds the accounts you enter yourself (one connection for all of them). */
+export type LinkKind = 'bank' | 'investments' | 'liabilities' | 'manual';
+
+/** An items row: one connection to a bank through Plaid (or the manual one). */
+export type LinkRow = {
+  item_id: string;
+  /** The Plaid access token, encrypted (utils/crypto.ts). '' for a connection with no token (manual accounts): never synced, never sent to Plaid. */
+  access_token_enc: string;
+  institution_id: string | null;
+  institution_name: string | null;
+  kind: LinkKind;
+  /** Where /transactions/sync left off. */
+  cursor: string | null;
+  last_synced_at: string | null;
+  last_error: string | null;
+  created_at: string;
+};
+
+/** A connection as the Accounts screen lists it: never the token or the cursor. */
+export type LinkSummary = Pick<
+  LinkRow,
+  'item_id' | 'institution_name' | 'kind' | 'last_synced_at' | 'last_error' | 'created_at'
+>;
+
+/** What linking a connection saves. access_token_enc is already encrypted ('' for none). */
+export type NewLink = Pick<LinkRow, 'item_id' | 'access_token_enc' | 'institution_id' | 'institution_name' | 'kind'>;

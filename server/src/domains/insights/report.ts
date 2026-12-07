@@ -9,6 +9,7 @@ import { homeSummary } from '../home/homevalue.ts';
 import { wholeTransactions } from '../transactions/splits.ts';
 import { shiftMonth, monthBounds } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
+import { INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
 import type { Data } from '../../db/index.ts';
 
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
@@ -50,11 +51,11 @@ function netWorthChange(data: Data, from, to) {
 }
 
 function investmentMonth(data: Data, from, to, nw) {
-  const reads = data.reports.report;
-  const dividends = round2(reads.dividends(from, to) ?? 0);
-  const deposits = round2(reads.deposits(from, to) ?? 0);
-  const withdrawals = round2(reads.withdrawals(from, to) ?? 0);
-  const hasAccounts = reads.hasInvestmentAccounts();
+  const { investmentActivity } = data;
+  const dividends = round2(investmentActivity.getInvestmentCashTotal('dividends', from, to) ?? 0);
+  const deposits = round2(investmentActivity.getInvestmentCashTotal('deposits', from, to) ?? 0);
+  const withdrawals = round2(investmentActivity.getInvestmentCashTotal('withdrawals', from, to) ?? 0);
+  const hasAccounts = data.accounts.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES).length > 0;
   if (!hasAccounts) return null;
   const change = nw ? nw.investments_change : null;
   return {

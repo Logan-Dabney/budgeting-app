@@ -244,6 +244,11 @@ test('investment activity failing does not fail the holdings sync', async (t) =>
   assert.match(linked.body.sync.activity_error, /PRODUCT_NOT_READY/);
   const items = (await call('GET', '/api/items')).body;
   assert.equal(items[0].last_error, null);
+  // The encrypted token and the sync cursor never leave the server.
+  for (const item of items) assert.ok(!('access_token_enc' in item) && !('cursor' in item));
+  for (const account of (await call('GET', '/api/accounts')).body) {
+    assert.ok(!('access_token_enc' in account) && !('cursor' in account));
+  }
 });
 
 test("a failed Plaid call answers 502 with Plaid's message", async (t) => {

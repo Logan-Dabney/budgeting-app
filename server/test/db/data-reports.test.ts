@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase, createData } from '../../src/db/index.ts';
+import { INVESTMENT_ACCOUNT_TYPES } from '../../src/config/constants.ts';
 
 // node:sqlite rows have no prototype; copy them to compare with plain objects.
 const plain = <T extends object>(list: T[]) => list.map((r) => ({ ...r }));
@@ -107,7 +108,7 @@ test('budget: every category with its month budget and what moved through it', (
   assert.deepEqual([octFood.budget, octFood.net], [100, 99], 'no month budget: the usual one');
 });
 
-test('monthly report: net worth snapshots, investment money and spending lines', () => {
+test('monthly report: net worth snapshots, investment money (investment activity store) and spending lines', () => {
   const { data, reports, run, account, txn, split, food, fun, pay } = setup();
   const snapshots = data.netWorthSnapshots;
   const snap = (date: string, netWorth: number) =>
@@ -136,10 +137,14 @@ test('monthly report: net worth snapshots, investment money and spending lines',
   assert.equal(snapshots.getLastNetWorthSnapshotOnOrBefore('2026-11-30').net_worth, 300);
   assert.equal(snapshots.getFirstNetWorthSnapshotBetween('2026-09-01', '2026-09-30'), undefined);
 
-  assert.equal(reports.report.hasInvestmentAccounts(), false);
-  assert.equal(reports.report.dividends('2026-11-01', '2026-11-30'), null, 'nothing yet');
+  assert.equal(data.accounts.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES).length > 0, false);
+  assert.equal(
+    data.investmentActivity.getInvestmentCashTotal('dividends', '2026-11-01', '2026-11-30'),
+    null,
+    'nothing yet',
+  );
   account('ira', 'bank', 'IRA', 'investment', 'ira', 5000);
-  assert.equal(reports.report.hasInvestmentAccounts(), true);
+  assert.equal(data.accounts.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES).length > 0, true);
   const inv = (id: string, date: string, type: string, subtype: string, amount: number) =>
     run(
       `INSERT INTO investment_transactions (investment_transaction_id, account_id, date, name, type, subtype, amount)
@@ -157,9 +162,17 @@ test('monthly report: net worth snapshots, investment money and spending lines',
   inv('out', '2026-11-08', 'cash', 'distribution', 200);
   inv('buy', '2026-11-09', 'buy', 'buy', 400);
   inv('old', '2026-10-09', 'cash', 'dividend', -99);
-  assert.equal(reports.report.dividends('2026-11-01', '2026-11-30'), 15);
-  assert.equal(reports.report.deposits('2026-11-01', '2026-11-30'), 500);
-  assert.equal(reports.report.withdrawals('2026-11-01', '2026-11-30'), 200);
+  inv('next', '2026-12-01', 'cash', 'dividend', -1000);
+  inv('nextdep', '2026-12-01', 'cash', 'deposit', -1000);
+  inv('nextout', '2026-12-01', 'cash', 'withdrawal', 1000);
+  assert.equal(data.investmentActivity.getInvestmentCashTotal('dividends', '2026-11-01', '2026-11-30'), 15);
+  assert.equal(data.investmentActivity.getInvestmentCashTotal('deposits', '2026-11-01', '2026-11-30'), 500);
+  assert.equal(data.investmentActivity.getInvestmentCashTotal('withdrawals', '2026-11-01', '2026-11-30'), 200);
+  assert.equal(
+    data.investmentActivity.getInvestmentCashTotal('dividends', '2026-11-01'),
+    1015,
+    'no end date: up to now',
+  );
 
   txn('a', '2026-11-03', 30, food, 'Grocer', { merchant_name: 'Grocer Inc' });
   txn('b', '2026-11-20', 50, food);
@@ -199,11 +212,11 @@ test('trends: spending per expense category in a range', () => {
   );
 });
 
-test('forecast: the bank accounts and recent spending lines', () => {
-  const { reports, txn, food, pay } = setup();
+test('forecast: the bank accounts (account store) and recent spending lines', () => {
+  const { data, reports, txn, food, pay } = setup();
   assert.deepEqual(
-    reports.forecast
-      .depositoryAccounts()
+    data.accounts
+      .getAccountsOfType('depository')
       .map((a) => [a.account_id, a.subtype, a.balance_current])
       .sort(),
     [
@@ -272,8 +285,8 @@ test('alerts: lines with their category, large charges and spending lines', () =
   );
 });
 
-test('taxes: mortgages, investment income, holdings and tagged lines', () => {
-  const { reports, run, account, txn, split, food } = setup();
+test('taxes: mortgages, investment accounts and holdings (stores), investment activity and tagged lines', () => {
+  const { data, reports, run, account, txn, split, food } = setup();
   account('loan', 'hand', 'House loan', 'loan', 'mortgage', 200000);
   account('loan2', 'bank', 'A lender loan', 'loan', 'mortgage', 100000);
   run("UPDATE accounts SET interest_rate = 6.5 WHERE account_id = 'loan'");
@@ -292,8 +305,8 @@ test('taxes: mortgages, investment income, holdings and tagged lines', () => {
   account('brk', 'bank', 'Brokerage', 'brokerage', 'brokerage', 1000);
   account('roth', 'bank', 'Roth', 'investment', 'roth', 2000);
   assert.deepEqual(
-    reports.taxes
-      .investmentAccounts()
+    data.accounts
+      .getAccountsOfType(INVESTMENT_ACCOUNT_TYPES)
       .map((a) => [a.account_id, a.name, a.subtype])
       .sort(),
     [
@@ -324,9 +337,12 @@ test('taxes: mortgages, investment income, holdings and tagged lines', () => {
   run(
     "INSERT INTO holdings (account_id, security_id, quantity, cost_basis, institution_value) VALUES ('brk', 'voo', 3, 900, 1200)",
   );
-  assert.deepEqual(plain(reports.taxes.holdings()), [
-    { account_id: 'brk', security_id: 'voo', quantity: 3, cost_basis: 900 },
-  ]);
+  assert.deepEqual(
+    data.holdings
+      .getAllHoldings()
+      .map(({ account_id, security_id, quantity, cost_basis }) => ({ account_id, security_id, quantity, cost_basis })),
+    [{ account_id: 'brk', security_id: 'voo', quantity: 3, cost_basis: 900 }],
+  );
 
   txn('a', '2026-05-01', 40, food, 'Pharmacy');
   run("INSERT INTO tax_tags (transaction_id, tag) VALUES ('a', 'medical')");
@@ -522,8 +538,8 @@ test('mortgage: posted money out of accounts other than loans, oldest first', ()
   );
 });
 
-test('home: homes with their details, and mortgages', () => {
-  const { reports, run, account } = setup();
+test('home: homes with their details, and mortgages (account store)', () => {
+  const { data, reports, run, account } = setup();
   run("INSERT INTO items (item_id, access_token_enc, kind) VALUES ('m', '', 'manual')");
   account('h2', 'm', 'Lake house', 'other', 'property', 300000);
   account('h1', 'm', 'Home', 'other', 'property', 500000);
@@ -541,9 +557,12 @@ test('home: homes with their details, and mortgages', () => {
     ],
     'property accounts only, by name',
   );
-  assert.deepEqual(plain(reports.home.mortgages()), [
-    { account_id: 'loan', name: 'Home loan', balance_current: 200000 },
-  ]);
+  assert.deepEqual(
+    data.accounts
+      .getAccountsOfType('loan', 'mortgage')
+      .map(({ account_id, name, balance_current }) => ({ account_id, name, balance_current })),
+    [{ account_id: 'loan', name: 'Home loan', balance_current: 200000 }],
+  );
 });
 
 // The bill calendar's and the rules' one-table reads are TransactionStore methods; they are
@@ -592,8 +611,8 @@ test('debt: cards and loans with a balance, by name', () => {
   );
 });
 
-test('investments: accounts, holdings, money in and out, recent activity', () => {
-  const { reports, run, account } = setup();
+test('investments: accounts, holdings, money in and out (investment activity store), recent activity', () => {
+  const { data, reports, run, account } = setup();
   account('ira', 'bank', 'IRA', 'investment', 'ira', 5000);
   account('brk', 'hand', 'Brokerage', 'brokerage', 'brokerage', 9000);
   assert.deepEqual(
@@ -611,7 +630,7 @@ test('investments: accounts, holdings, money in and out, recent activity', () =>
     [['ira', 'VOO', 4000, 'IRA']],
     'investment accounts only',
   );
-  assert.equal(reports.investments.dividendsSince('2026-01-01'), null);
+  assert.equal(data.investmentActivity.getInvestmentCashTotal('dividends', '2026-01-01'), null);
   const inv = (id: string, date: string, type: string, subtype: string, amount: number) =>
     run(
       `INSERT INTO investment_transactions (investment_transaction_id, account_id, date, name, type, subtype, amount)
@@ -629,10 +648,10 @@ test('investments: accounts, holdings, money in and out, recent activity', () =>
   inv('dep', '2026-02-01', 'cash', 'deposit', -500);
   inv('out', '2026-04-01', 'cash', 'withdrawal', 200);
   inv('buy', '2026-05-01', 'buy', 'buy', 400);
-  assert.equal(reports.investments.dividendsSince('2026-01-01'), 15);
-  assert.equal(reports.investments.dividendsSince('2025-01-01'), 115);
-  assert.equal(reports.investments.depositsSince('2026-01-01'), 500);
-  assert.equal(reports.investments.withdrawalsSince('2026-01-01'), 200);
+  assert.equal(data.investmentActivity.getInvestmentCashTotal('dividends', '2026-01-01'), 15);
+  assert.equal(data.investmentActivity.getInvestmentCashTotal('dividends', '2025-01-01'), 115);
+  assert.equal(data.investmentActivity.getInvestmentCashTotal('deposits', '2026-01-01'), 500);
+  assert.equal(data.investmentActivity.getInvestmentCashTotal('withdrawals', '2026-01-01'), 200);
   const recent = reports.investments.recentActivity();
   assert.deepEqual(
     recent.map((t) => [t.id, t.account_name]),

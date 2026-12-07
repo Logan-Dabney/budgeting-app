@@ -1,18 +1,14 @@
-// The cash forecast (domains/planning/forecast.ts): the everyday cash accounts it follows and
-// recent spending. Read-only.
+// The cash forecast (domains/planning/forecast.ts): recent spending. Read-only.
+// The cash accounts it follows come from the account store.
 import type { DatabaseSync } from 'node:sqlite';
-import type { AccountRow } from '../accounts.ts';
 import { rows } from '../../rows.ts';
 
 export interface ForecastReads {
-  /** Every bank (depository) account. */
-  depositoryAccounts(): AccountRow[];
   /** Spending lines after one day, up to and including another. */
   expenseLinesAfter(after: string, to: string): { transaction_id: string; amount: number }[];
 }
 
 export function forecastReads(db: DatabaseSync) {
-  const depositoryAccounts = db.prepare("SELECT * FROM accounts WHERE type = 'depository'");
   const expenseLinesAfter = db.prepare(
     `
     SELECT t.transaction_id, t.amount FROM transaction_lines t JOIN categories c ON c.id = t.category_id
@@ -20,7 +16,6 @@ export function forecastReads(db: DatabaseSync) {
   );
 
   return {
-    depositoryAccounts: () => rows<AccountRow>(depositoryAccounts.all()),
     expenseLinesAfter: (after, to) =>
       rows<{ transaction_id: string; amount: number }>(expenseLinesAfter.all(after, to)),
   } satisfies ForecastReads;

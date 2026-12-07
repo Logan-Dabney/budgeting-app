@@ -105,10 +105,10 @@ export function investmentSummary(data: Data, today) {
   const yearStart = `${today.slice(0, 4)}-01-01`;
   const yearAgo = addDays(today, -365);
   const income = {
-    dividends_ytd: round2(reads.dividendsSince(yearStart) ?? 0),
-    dividends_12m: round2(reads.dividendsSince(yearAgo) ?? 0),
-    deposits_12m: round2(reads.depositsSince(yearAgo) ?? 0),
-    withdrawals_12m: round2(reads.withdrawalsSince(yearAgo) ?? 0),
+    dividends_ytd: round2(data.investmentActivity.getInvestmentCashTotal('dividends', yearStart) ?? 0),
+    dividends_12m: round2(data.investmentActivity.getInvestmentCashTotal('dividends', yearAgo) ?? 0),
+    deposits_12m: round2(data.investmentActivity.getInvestmentCashTotal('deposits', yearAgo) ?? 0),
+    withdrawals_12m: round2(data.investmentActivity.getInvestmentCashTotal('withdrawals', yearAgo) ?? 0),
   };
 
   const activity = reads.recentActivity();

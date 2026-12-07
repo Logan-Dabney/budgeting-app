@@ -11,7 +11,7 @@
 import { addDays } from '../../utils/dates.ts';
 import { DEFAULT_RENTCAST_MONTHLY_LIMIT } from '../../config/constants.ts';
 import { monthlyLimit } from '../../config/limits.ts';
-import type { HomeDetailFields } from '../../db/data/home.ts';
+import type { HomeDetailFields } from '../../db/types/home-value.ts';
 import type { IRentCastClient } from '../../clients/rentcast/interfaces/rentcast-client.ts';
 import type { Data } from '../../db/index.ts';
 import { recordNetWorth } from '../insights/networth.ts';
@@ -23,14 +23,14 @@ export const REFRESH_DAYS = 30;
 
 export function rentcastUsage(data: Data, today, limit = DEFAULT_RENTCAST_MONTHLY_LIMIT) {
   const month = today.slice(0, 7);
-  const used = data.home.rentcast.used(month);
+  const used = data.rentcastUsage.getRentcastRequestsUsed(month);
   return { month, used, limit: monthlyLimit(limit), left: Math.max(0, monthlyLimit(limit) - used) };
 }
 
 // Takes one request from this month's allowance, or returns false when none
 // are left. Runs before the request is sent, so nothing can slip past it.
 function takeRequest(data: Data, today, limit) {
-  return data.home.rentcast.take(today.slice(0, 7), monthlyLimit(limit));
+  return data.rentcastUsage.takeRentcastRequest(today.slice(0, 7), monthlyLimit(limit));
 }
 
 // RentCast's property types. 'Single Family' is the default when you don't pick one.
@@ -39,7 +39,7 @@ export const PROPERTY_TYPES = ['Single Family', 'Condo', 'Townhouse', 'Manufactu
 const round0 = (n) => Math.round(n);
 
 export function getHomeDetails(data: Data, accountId) {
-  return data.home.details.get(accountId) ?? null;
+  return data.homeValues.getHomeValue(accountId) ?? null;
 }
 
 // Save the address and options for a home. A new or changed address clears
@@ -67,10 +67,9 @@ export function saveHomeDetails(
     existing.address !== next.address ||
     existing.property_type !== next.property_type ||
     DETAIL_KEYS.some((k) => existing[k] !== next[k]);
-  const store = data.home.details;
-  store.save(accountId, next);
+  data.homeValues.upsertHomeDetails(accountId, next);
   if (moved) {
-    store.clearEstimate(accountId);
+    data.homeValues.clearHomeEstimate(accountId);
   }
   return getHomeDetails(data, accountId);
 }
@@ -79,7 +78,7 @@ export function saveHomeDetails(
 // in the last 30 days, and not already tried today (so a bad address or an
 // outage costs one try a day, and failed requests aren't billed anyway).
 function dueHomes(data: Data, today, { accountId, force }) {
-  const rows = data.home.refresh.candidates();
+  const rows = data.reports.home.getHomesToRefresh();
   return rows.filter((h) => {
     if (accountId) return h.account_id === accountId;
     if (force) return true;
@@ -108,8 +107,7 @@ export async function refreshHomeValues(
 ) {
   if (!rentcast) return [];
   const results = [];
-  const { refresh } = data.home;
-  const { estimates } = data.accounts;
+  const { homeValues, accounts } = data;
   for (const home of dueHomes(data, today, { accountId, force })) {
     if (!takeRequest(data, today, limit)) {
       const { limit: max } = rentcastUsage(data, today, limit);
@@ -129,19 +127,18 @@ export async function refreshHomeValues(
         bathrooms: home.bathrooms,
         squareFootage: home.square_footage,
       });
-      estimates.setBalance(est.value, home.account_id);
-      refresh.saveEstimate(
-        est.low,
-        est.high,
-        today,
-        today,
-        est.facts ? JSON.stringify(est.facts) : null,
-        est.comparables,
-        home.account_id,
-      );
+      accounts.setAccountBalance(home.account_id, est.value);
+      homeValues.setHomeEstimate(home.account_id, {
+        estimate_low: est.low,
+        estimate_high: est.high,
+        estimated_at: today,
+        last_attempt_at: today,
+        rentcast_facts: est.facts ? JSON.stringify(est.facts) : null,
+        comparables: est.comparables,
+      });
       results.push({ account_id: home.account_id, name: home.name, value: est.value, low: est.low, high: est.high });
     } catch (err) {
-      refresh.saveError(today, err.message, home.account_id);
+      homeValues.setHomeValueError(home.account_id, today, err.message);
       results.push({ account_id: home.account_id, name: home.name, error: err.message, status: err.status });
     }
   }
@@ -171,7 +168,7 @@ export function homeSummary(
 ) {
   const reads = data.reports.home;
   const homes = reads.homes();
-  const mortgages = reads.mortgages();
+  const mortgages = data.accounts.getAccountsOfType('loan', 'mortgage');
   const out = homes.map((h) => {
     const tied = h.mortgage_account_id ? mortgages.filter((m) => m.account_id === h.mortgage_account_id) : [];
     const loans = tied.length ? tied : homes.length === 1 ? mortgages : [];
