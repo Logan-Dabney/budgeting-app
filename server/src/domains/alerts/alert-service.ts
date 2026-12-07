@@ -73,7 +73,7 @@ export class AlertService implements IAlertService {
     return { unread: this.#alerts.getUnreadAlertCount(), alerts: rows };
   }
 
-  // Routes only get read-only stores, so the inbox's one write comes through here.
+  // Routes will only get read-only stores (PR 14), so the inbox's one write comes through here.
   markAllAlertsRead(): void {
     this.#alerts.markAllAlertsRead();
   }

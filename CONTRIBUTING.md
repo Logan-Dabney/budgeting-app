@@ -242,7 +242,8 @@ A contract that code implements and depends on (a store, report, service or clie
   (`getRulesNewestFirst`).
 - **No forwards**: a service method exists only when it checks or decides something. A plain
   list or get goes straight from the route to a read-only store (`IReadonlyReceiptStore`), with no
-  service method in between.
+  service method in between. A write always goes through the service that owns the table, even a
+  plain one (`markAllAlertsRead`), because routes never get a store they can write to.
 
 ### Writing a store
 
