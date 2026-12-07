@@ -9,13 +9,13 @@ import { buildStores, buildClients, buildServices } from '../src/wiring.ts';
 const config = loadConfig();
 // The same stores and services the server runs with (src/wiring.ts). Seeding calls no outside service.
 const stores = buildStores(openDatabase(config.databasePath));
-const { demo } = buildServices(stores, buildClients(config), config);
+const { demoService } = buildServices(stores, buildClients(config), config);
 
 if (process.argv.includes('--clear')) {
-  demo.clearDemoData();
+  demoService.clearDemoData();
   console.log('Demo data removed.');
   process.exit(0);
 }
 
-const n = demo.seedDemoData(config);
+const n = demoService.seedDemoData(config);
 console.log(`Demo data added: ${n} transactions. Start the server with npm start.`);
