@@ -3,12 +3,8 @@
 import { addDays, addMonths, daysBetween } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IReadonlyRecurringReport } from '../../db/interfaces/recurring-report.ts';
-import type {
-  IReadonlyRecurringService,
-  Recurring,
-  RecurringItem,
-  RecurringSummary,
-} from './interfaces/recurring-service.ts';
+import type { IReadonlyRecurringService } from './interfaces/recurring-service.ts';
+import type { Recurring, RecurringItem, RecurringSummary } from './types/recurring.ts';
 
 const CADENCES = [
   { id: 'weekly', label: 'Weekly', min: 6, max: 8, days: 7 },

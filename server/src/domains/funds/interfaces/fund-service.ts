@@ -2,63 +2,8 @@
 // and out, and choosing which fund paid for a transaction. FundService (../fund-service.ts)
 // fills these.
 import type { TransactionFund } from '../../../db/types/transaction.ts';
-
-/** A fund or group in the plan, with its balance and this month's set-aside. */
-export type FundPlanItem = {
-  id: number;
-  parent_id: number | null;
-  name: string;
-  emoji: string | null;
-  target_amount: number | null;
-  due_date: string | null;
-  repeat_months: number;
-  monthly_amount: number | null;
-  starting_balance: number;
-  next_due: string | null;
-  past_due: boolean;
-  months_left: number | null;
-  balance: number;
-  contributed: number;
-  spent: number;
-  spent_this_month: number;
-  transactions: number;
-  need: number;
-  funded: boolean;
-  short: number;
-  monthly: number;
-  contributed_this_month: number;
-  still_this_month: number;
-  /** A fund's groups (funds only). */
-  groups?: FundPlanItem[];
-  /** The fund and its groups added up (funds only). */
-  total?: {
-    balance: number;
-    target: number;
-    monthly: number;
-    still_this_month: number;
-    spent_this_month: number;
-    next_due: string | null;
-  };
-};
-
-/** Every fund, groups nested under their fund, for one month. */
-export type FundPlan = {
-  month: string;
-  funds: FundPlanItem[];
-  totals: { balance: number; monthly: number; still_this_month: number; spent_this_month: number };
-};
-
-/** A fund or group from the flat list, with its full label ("Car › Registration"). */
-export type FlatFund = FundPlanItem & { label: string };
-
-/** A fund's label and the emoji it shows with (a group shows its fund's). */
-export type FundLabel = { label: string; emoji: string };
-
-/** A line of a fund's activity: money put in (by hand or at month end) or spending it paid for. */
-export type FundActivityItem = { kind: string; date: string; amount: number; fund_id: number } & Record<
-  string,
-  unknown
->;
+import type { FundPlan } from '../../../../../shared/types/funds.ts';
+import type { FlatFund, FundLabel, FundActivityItem } from '../types/fund.ts';
 
 export interface IReadonlyFundService {
   /** The label of every fund and group, by id. */

@@ -18,13 +18,8 @@ import { round2 } from '../../utils/money.ts';
 import type { IRetirementPlanStore } from '../../db/interfaces/retirement-plan-store.ts';
 import type { IReadonlyNetWorthService } from '../insights/interfaces/net-worth-service.ts';
 import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
-import type {
-  IRetirementService,
-  RetirementPlan,
-  SavingsHistory,
-  RetirementActuals,
-  RetirementSummary,
-} from './interfaces/retirement-service.ts';
+import type { IRetirementService } from './interfaces/retirement-service.ts';
+import type { RetirementPlan, SavingsHistory, RetirementActuals, RetirementSummary } from './types/retirement.ts';
 
 const round0 = (n) => Math.round(n);
 const MAX_AGE = 110;
@@ -217,26 +212,26 @@ export function project(inputs) {
 }
 
 export class RetirementService implements IRetirementService {
-  #retirementPlan: IRetirementPlanStore;
+  #retirementPlanStore: IRetirementPlanStore;
   #netWorthService: IReadonlyNetWorthService;
   #budgetService: IReadonlyBudgetService;
 
   constructor({
-    retirementPlan,
+    retirementPlanStore,
     netWorthService,
     budgetService,
   }: {
-    retirementPlan: IRetirementPlanStore;
+    retirementPlanStore: IRetirementPlanStore;
     netWorthService: IReadonlyNetWorthService;
     budgetService: IReadonlyBudgetService;
   }) {
-    this.#retirementPlan = retirementPlan;
+    this.#retirementPlanStore = retirementPlanStore;
     this.#netWorthService = netWorthService;
     this.#budgetService = budgetService;
   }
 
   getRetirementPlan(): RetirementPlan {
-    const saved = this.#retirementPlan.getRetirementPlan();
+    const saved = this.#retirementPlanStore.getRetirementPlan();
     if (!saved) return { ...PLAN_DEFAULTS };
     try {
       return { ...PLAN_DEFAULTS, ...JSON.parse(saved) };
@@ -247,7 +242,7 @@ export class RetirementService implements IRetirementService {
 
   saveRetirementPlan(input): RetirementPlan {
     const plan = cleanPlan(input, this.getRetirementPlan());
-    this.#retirementPlan.setRetirementPlan(JSON.stringify(plan));
+    this.#retirementPlanStore.setRetirementPlan(JSON.stringify(plan));
     return plan;
   }
 

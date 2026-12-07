@@ -5,11 +5,8 @@ import { round2 } from '../../utils/money.ts';
 import type { IReadonlyInvestmentReport } from '../../db/interfaces/investment-report.ts';
 import type { IReadonlyInvestmentActivityStore } from '../../db/interfaces/investment-activity-store.ts';
 import type { IReadonlyNetWorthService } from '../insights/interfaces/net-worth-service.ts';
-import type {
-  IReadonlyInvestmentService,
-  InvestmentSummary,
-  InvestmentHistory,
-} from './interfaces/investment-service.ts';
+import type { IReadonlyInvestmentService } from './interfaces/investment-service.ts';
+import type { InvestmentSummary, InvestmentHistory } from './types/investment.ts';
 
 const pct = (part, whole) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
 
@@ -29,20 +26,20 @@ const classOf = (securityType) => CLASS_BY_TYPE.get(securityType) ?? 'other';
 
 export class InvestmentService implements IReadonlyInvestmentService {
   #investmentReport: IReadonlyInvestmentReport;
-  #investmentActivity: IReadonlyInvestmentActivityStore;
+  #readonlyInvestmentActivityStore: IReadonlyInvestmentActivityStore;
   #netWorthService: IReadonlyNetWorthService;
 
   constructor({
     investmentReport,
-    investmentActivity,
+    readonlyInvestmentActivityStore,
     netWorthService,
   }: {
     investmentReport: IReadonlyInvestmentReport;
-    investmentActivity: IReadonlyInvestmentActivityStore;
+    readonlyInvestmentActivityStore: IReadonlyInvestmentActivityStore;
     netWorthService: IReadonlyNetWorthService;
   }) {
     this.#investmentReport = investmentReport;
-    this.#investmentActivity = investmentActivity;
+    this.#readonlyInvestmentActivityStore = readonlyInvestmentActivityStore;
     this.#netWorthService = netWorthService;
   }
 
@@ -130,10 +127,12 @@ export class InvestmentService implements IReadonlyInvestmentService {
     const yearStart = `${today.slice(0, 4)}-01-01`;
     const yearAgo = addDays(today, -365);
     const income = {
-      dividends_ytd: round2(this.#investmentActivity.getInvestmentCashTotal('dividends', yearStart) ?? 0),
-      dividends_12m: round2(this.#investmentActivity.getInvestmentCashTotal('dividends', yearAgo) ?? 0),
-      deposits_12m: round2(this.#investmentActivity.getInvestmentCashTotal('deposits', yearAgo) ?? 0),
-      withdrawals_12m: round2(this.#investmentActivity.getInvestmentCashTotal('withdrawals', yearAgo) ?? 0),
+      dividends_ytd: round2(this.#readonlyInvestmentActivityStore.getInvestmentCashTotal('dividends', yearStart) ?? 0),
+      dividends_12m: round2(this.#readonlyInvestmentActivityStore.getInvestmentCashTotal('dividends', yearAgo) ?? 0),
+      deposits_12m: round2(this.#readonlyInvestmentActivityStore.getInvestmentCashTotal('deposits', yearAgo) ?? 0),
+      withdrawals_12m: round2(
+        this.#readonlyInvestmentActivityStore.getInvestmentCashTotal('withdrawals', yearAgo) ?? 0,
+      ),
     };
 
     const activity = reads.getRecentInvestmentActivity();

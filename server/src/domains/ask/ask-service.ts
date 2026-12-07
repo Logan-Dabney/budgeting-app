@@ -15,7 +15,8 @@ import type { IReadonlyRecurringService } from '../planning/interfaces/recurring
 import type { IReadonlyForecastService } from '../planning/interfaces/forecast-service.ts';
 import type { IReadonlyTrendService } from '../insights/interfaces/trend-service.ts';
 import type { IReadonlyDebtService } from '../planning/interfaces/debt-service.ts';
-import type { IReadonlyAskService, AskAnswer, AskTurn } from './interfaces/ask-service.ts';
+import type { IReadonlyAskService } from './interfaces/ask-service.ts';
+import type { AskAnswer, AskTurn } from './types/ask.ts';
 
 const MAX_TOOL_ROUNDS = 8;
 const MAX_ROWS = 200;
@@ -132,10 +133,10 @@ export function friendlyAskError(err) {
 type ToolInput = { month?: string; extra_per_month?: number; [field: string]: unknown };
 
 export class AskService implements IReadonlyAskService {
-  #client: IClaudeClient;
+  #claudeClient: IClaudeClient;
   #askReport: IReadonlyAskReport;
   #accountReport: IReadonlyAccountReport;
-  #goals: IReadonlyGoalStore;
+  #readonlyGoalStore: IReadonlyGoalStore;
   #budgetService: IReadonlyBudgetService;
   #netWorthService: IReadonlyNetWorthService;
   #recurringService: IReadonlyRecurringService;
@@ -144,10 +145,10 @@ export class AskService implements IReadonlyAskService {
   #debtService: IReadonlyDebtService;
 
   constructor({
-    client,
+    claudeClient,
     askReport,
     accountReport,
-    goals,
+    readonlyGoalStore,
     budgetService,
     netWorthService,
     recurringService,
@@ -156,10 +157,10 @@ export class AskService implements IReadonlyAskService {
     debtService,
   }: {
     /** The Claude client (a stand-in in tests). */
-    client: IClaudeClient;
+    claudeClient: IClaudeClient;
     askReport: IReadonlyAskReport;
     accountReport: IReadonlyAccountReport;
-    goals: IReadonlyGoalStore;
+    readonlyGoalStore: IReadonlyGoalStore;
     budgetService: IReadonlyBudgetService;
     netWorthService: IReadonlyNetWorthService;
     recurringService: IReadonlyRecurringService;
@@ -167,10 +168,10 @@ export class AskService implements IReadonlyAskService {
     trendService: IReadonlyTrendService;
     debtService: IReadonlyDebtService;
   }) {
-    this.#client = client;
+    this.#claudeClient = claudeClient;
     this.#askReport = askReport;
     this.#accountReport = accountReport;
-    this.#goals = goals;
+    this.#readonlyGoalStore = readonlyGoalStore;
     this.#budgetService = budgetService;
     this.#netWorthService = netWorthService;
     this.#recurringService = recurringService;
@@ -194,7 +195,7 @@ export class AskService implements IReadonlyAskService {
 
     const toolsUsed = [];
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const response = await this.#client.reply({ system: SYSTEM, tools: TOOLS, messages });
+      const response = await this.#claudeClient.reply({ system: SYSTEM, tools: TOOLS, messages });
       const text = response.content
         .filter((b) => b.type === 'text')
         .map((b) => b.text)
@@ -309,7 +310,7 @@ export class AskService implements IReadonlyAskService {
       entered_by_hand: a.manual,
     }));
     // Only what the model needs about each goal.
-    const goals = this.#goals.getGoalsInDisplayOrder().map((g) => ({
+    const goals = this.#readonlyGoalStore.getGoalsInDisplayOrder().map((g) => ({
       name: g.name,
       target_amount: g.target_amount,
       saved_amount: g.saved_amount,

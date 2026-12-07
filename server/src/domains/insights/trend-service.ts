@@ -4,7 +4,8 @@ import { monthBounds, shiftMonth } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IReadonlyCategoryStore } from '../../db/interfaces/category-store.ts';
 import type { IReadonlyTrendReport } from '../../db/interfaces/trend-report.ts';
-import type { IReadonlyTrendService, SpendingTrends } from './interfaces/trend-service.ts';
+import type { IReadonlyTrendService } from './interfaces/trend-service.ts';
+import type { SpendingTrends } from './types/trend.ts';
 
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 const monthName = (month) => {
@@ -30,11 +31,17 @@ function phrase(c) {
 
 export class TrendService implements IReadonlyTrendService {
   #trendReport: IReadonlyTrendReport;
-  #categories: IReadonlyCategoryStore;
+  #readonlyCategoryStore: IReadonlyCategoryStore;
 
-  constructor({ trendReport, categories }: { trendReport: IReadonlyTrendReport; categories: IReadonlyCategoryStore }) {
+  constructor({
+    trendReport,
+    readonlyCategoryStore,
+  }: {
+    trendReport: IReadonlyTrendReport;
+    readonlyCategoryStore: IReadonlyCategoryStore;
+  }) {
     this.#trendReport = trendReport;
-    this.#categories = categories;
+    this.#readonlyCategoryStore = readonlyCategoryStore;
   }
 
   // Spending per expense category between two dates (inclusive).
@@ -47,7 +54,7 @@ export class TrendService implements IReadonlyTrendService {
     const current = today.slice(0, 7);
     const day = Number(today.slice(8, 10));
     const list = Array.from({ length: months }, (_, i) => shiftMonth(current, i - months + 1));
-    const categories = this.#categories.getCategoryNamesInDisplayOrder('expense');
+    const categories = this.#readonlyCategoryStore.getCategoryNamesInDisplayOrder('expense');
 
     const perMonth = list.map((m) => {
       const { from, to } = monthBounds(m);

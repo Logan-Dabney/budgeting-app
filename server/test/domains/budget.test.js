@@ -34,7 +34,7 @@ test('rules beat Plaid, and hand-picked categories beat rules', () => {
   const { db, add, cat } = setup();
   add('2026-11-02', 'KROGER #123', 80, 'GENERAL_MERCHANDISE', null, 'Kroger');
   add('2026-11-03', 'Kroger fuel', 40, 'TRANSPORTATION', null, 'Kroger');
-  buildTestWiring(db).services.rules.categorizeAllTransactions();
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
   const get = (id) =>
     db.prepare('SELECT category_id, category_source FROM transactions WHERE transaction_id = ?').get(id);
   assert.equal(get('t1').category_id, cat('Shopping').id);
@@ -43,7 +43,7 @@ test('rules beat Plaid, and hand-picked categories beat rules', () => {
     cat('Transportation').id,
   );
   db.prepare('INSERT INTO rules (pattern, category_id) VALUES (?, ?)').run('kroger', cat('Groceries').id);
-  buildTestWiring(db).services.rules.categorizeAllTransactions();
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
   assert.deepEqual({ ...get('t1') }, { category_id: cat('Groceries').id, category_source: 'rule' });
   assert.deepEqual({ ...get('t2') }, { category_id: cat('Transportation').id, category_source: 'user' });
 });
@@ -56,8 +56,8 @@ test('month summary counts income and spending but not transfers', () => {
   add('2026-11-06', 'Refund', -50, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
   add('2026-11-07', 'Card payment', 900, 'LOAN_PAYMENTS', 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT');
   add('2026-12-01', 'Next month', 99, 'FOOD_AND_DRINK');
-  buildTestWiring(db).services.rules.categorizeAllTransactions();
-  const s = buildTestWiring(db).services.budget.getMonthSummary('2026-11');
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
+  const s = buildTestWiring(db).services.budgetService.getMonthSummary('2026-11');
   assert.equal(s.income, 3000);
   assert.equal(s.spent, 400);
   assert.equal(s.leftover, 2600);
@@ -73,10 +73,10 @@ test('suggestions: chronic overspend, emergency fund, dated goal, then invest an
     add(`${m}-10`, 'Restaurants', 300, 'FOOD_AND_DRINK');
     add(`${m}-12`, 'Rent', 1700, 'RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_RENT');
   }
-  buildTestWiring(db).services.rules.categorizeAllTransactions();
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
   db.prepare("INSERT INTO goals (name, target_amount, target_date) VALUES ('Vacation', 1200, '2027-05-01')").run();
 
-  const r = buildTestWiring(db).services.allocations.suggestAllocations('2026-11');
+  const r = buildTestWiring(db).services.allocationService.suggestAllocations('2026-11');
   assert.equal(r.leftover, 2000);
   const byType = Object.fromEntries(r.suggestions.map((s) => [s.label, s]));
 
@@ -91,23 +91,23 @@ test('suggestions: chronic overspend, emergency fund, dated goal, then invest an
   assert.ok(byType['Savings'].amount > 0);
 
   // Applying credits goals and raises next month's budget; undo reverses it.
-  buildTestWiring(db).services.allocations.applyAllocations('2026-11', r.suggestions);
+  buildTestWiring(db).services.allocationService.applyAllocations('2026-11', r.suggestions);
   const ef = db.prepare('SELECT saved_amount FROM goals WHERE is_emergency_fund = 1').get();
   assert.equal(ef.saved_amount, 950);
   const dec = buildTestWiring(db)
-    .services.budget.getMonthSummary(shiftMonth('2026-11', 1))
+    .services.budgetService.getMonthSummary(shiftMonth('2026-11', 1))
     .categories.find((c) => c.name === 'Dining Out');
   assert.equal(dec.budget, 300);
   assert.throws(
-    () => buildTestWiring(db).services.allocations.applyAllocations('2026-11', r.suggestions),
+    () => buildTestWiring(db).services.allocationService.applyAllocations('2026-11', r.suggestions),
     /already applied/,
   );
 
-  buildTestWiring(db).services.allocations.undoAllocations('2026-11');
+  buildTestWiring(db).services.allocationService.undoAllocations('2026-11');
   assert.equal(db.prepare('SELECT saved_amount FROM goals WHERE is_emergency_fund = 1').get().saved_amount, 0);
   assert.equal(
     buildTestWiring(db)
-      .services.budget.getMonthSummary('2026-12')
+      .services.budgetService.getMonthSummary('2026-12')
       .categories.find((c) => c.id === cat('Dining Out').id).budget,
     200,
   );
@@ -117,8 +117,8 @@ test('a month with more spending than income gets a shortfall, not suggestions',
   const { db, add } = setup();
   add('2026-11-01', 'Paycheck', -1000, 'INCOME');
   add('2026-11-02', 'Laptop', 1500, 'GENERAL_MERCHANDISE');
-  buildTestWiring(db).services.rules.categorizeAllTransactions();
-  const r = buildTestWiring(db).services.allocations.suggestAllocations('2026-11');
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
+  const r = buildTestWiring(db).services.allocationService.suggestAllocations('2026-11');
   assert.equal(r.suggestions.length, 0);
   assert.equal(r.shortfall.amount, 500);
 });

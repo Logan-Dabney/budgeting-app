@@ -16,7 +16,8 @@ import type { IReceiptService } from '../transactions/interfaces/receipt-service
 import type { ISplitService } from '../transactions/interfaces/split-service.ts';
 import type { IFundService } from '../funds/interfaces/fund-service.ts';
 import type { IRuleService } from '../transactions/interfaces/rule-service.ts';
-import type { ISyncService, SyncResult } from './interfaces/sync-service.ts';
+import type { ISyncService } from './interfaces/sync-service.ts';
+import type { SyncResult } from './types/sync.ts';
 
 // Mortgage, card and student loan details, for banks that have them. Most
 // checking-only banks don't, and that's not an error. For a bank, a
@@ -77,14 +78,14 @@ export function readAccessToken(item, encryptionKey) {
 const DEFAULT_TIMEZONE = 'America/Denver';
 
 export class SyncService implements ISyncService {
-  #plaid: IPlaidSync;
+  #plaidClient: IPlaidSync;
   #encryptionKey: Buffer;
   #timezone: string | undefined;
-  #links: ILinkStore;
-  #accounts: IAccountStore;
-  #transactions: ITransactionStore;
-  #holdings: IHoldingStore;
-  #investmentActivity: IInvestmentActivityStore;
+  #linkStore: ILinkStore;
+  #accountStore: IAccountStore;
+  #transactionStore: ITransactionStore;
+  #holdingStore: IHoldingStore;
+  #investmentActivityStore: IInvestmentActivityStore;
   #mortgageService: IMortgageService;
   #receiptService: IReceiptService;
   #splitService: ISplitService;
@@ -96,14 +97,14 @@ export class SyncService implements ISyncService {
   #inFlight = new Map<string, Promise<SyncResult>>();
 
   constructor({
-    plaid,
+    plaidClient,
     encryptionKey,
     timezone,
-    links,
-    accounts,
-    transactions,
-    holdings,
-    investmentActivity,
+    linkStore,
+    accountStore,
+    transactionStore,
+    holdingStore,
+    investmentActivityStore,
     mortgageService,
     receiptService,
     splitService,
@@ -111,15 +112,15 @@ export class SyncService implements ISyncService {
     ruleService,
     transactionRunner,
   }: {
-    plaid: IPlaidSync;
+    plaidClient: IPlaidSync;
     encryptionKey: Buffer;
     /** "Today" for investment activity, in the owner's time zone; America/Denver when not set. */
     timezone?: string;
-    links: ILinkStore;
-    accounts: IAccountStore;
-    transactions: ITransactionStore;
-    holdings: IHoldingStore;
-    investmentActivity: IInvestmentActivityStore;
+    linkStore: ILinkStore;
+    accountStore: IAccountStore;
+    transactionStore: ITransactionStore;
+    holdingStore: IHoldingStore;
+    investmentActivityStore: IInvestmentActivityStore;
     mortgageService: IMortgageService;
     receiptService: IReceiptService;
     splitService: ISplitService;
@@ -127,14 +128,14 @@ export class SyncService implements ISyncService {
     ruleService: IRuleService;
     transactionRunner: ITransactionRunner;
   }) {
-    this.#plaid = plaid;
+    this.#plaidClient = plaidClient;
     this.#encryptionKey = encryptionKey;
     this.#timezone = timezone;
-    this.#links = links;
-    this.#accounts = accounts;
-    this.#transactions = transactions;
-    this.#holdings = holdings;
-    this.#investmentActivity = investmentActivity;
+    this.#linkStore = linkStore;
+    this.#accountStore = accountStore;
+    this.#transactionStore = transactionStore;
+    this.#holdingStore = holdingStore;
+    this.#investmentActivityStore = investmentActivityStore;
     this.#mortgageService = mortgageService;
     this.#receiptService = receiptService;
     this.#splitService = splitService;
@@ -158,7 +159,7 @@ export class SyncService implements ISyncService {
     const timezone = this.#timezone || DEFAULT_TIMEZONE;
     // Read the row again: another sync may have moved the cursor on, or the connection may have been
     // removed, since the caller read it.
-    const links = this.#links;
+    const links = this.#linkStore;
     const item = links.getLinkById(staleItem.item_id);
     if (!item) return { removed: true };
     const accessToken = readAccessToken(item, this.#encryptionKey);
@@ -180,7 +181,7 @@ export class SyncService implements ISyncService {
 
   async syncAllConnections(): Promise<Record<string, SyncResult>> {
     // Only connections with a stored token: manual accounts and made-up demo ones have none.
-    const items = this.#links.getSyncableLinks();
+    const items = this.#linkStore.getSyncableLinks();
     const results = {};
     for (const item of items) {
       results[item.institution_name || item.item_id] = await this.syncConnection(item);
@@ -190,7 +191,7 @@ export class SyncService implements ISyncService {
 
   #upsertAccounts(itemId, accounts) {
     for (const a of accounts) {
-      this.#accounts.upsertSyncedAccount(itemId, {
+      this.#accountStore.upsertSyncedAccount(itemId, {
         account_id: a.account_id,
         name: a.name,
         official_name: a.official_name ?? null,
@@ -209,7 +210,7 @@ export class SyncService implements ISyncService {
   #upsertTransactions(txns) {
     for (const t of txns) {
       const pfc = t.personal_finance_category || {};
-      this.#transactions.upsertSyncedTransaction({
+      this.#transactionStore.upsertSyncedTransaction({
         transaction_id: t.transaction_id,
         account_id: t.account_id,
         date: t.date,
@@ -227,7 +228,7 @@ export class SyncService implements ISyncService {
   }
 
   async #syncBankItem(item, accessToken) {
-    const plaid = this.#plaid;
+    const plaid = this.#plaidClient;
     const changes = await fetchTransactionChanges(plaid, accessToken, item.cursor);
     // /transactions/sync only returns accounts on some responses; fetch them
     // explicitly so balances are always fresh.
@@ -240,8 +241,8 @@ export class SyncService implements ISyncService {
       this.#receiptService.carryReceiptsToPosted(changes.added);
       this.#splitService.carryOverSplits(changes.added);
       this.#fundService.carryFundsToPosted(changes.added);
-      for (const r of changes.removed) this.#transactions.deleteTransaction(r.transaction_id);
-      this.#links.setLinkCursor(item.item_id, changes.nextCursor);
+      for (const r of changes.removed) this.#transactionStore.deleteTransaction(r.transaction_id);
+      this.#linkStore.setLinkCursor(item.item_id, changes.nextCursor);
       this.#ruleService.categorizeAllTransactions();
       this.#mortgageService.updateManualMortgages();
     });
@@ -256,23 +257,23 @@ export class SyncService implements ISyncService {
   // Mortgage lenders and loan servicers that only offer balances and loan
   // details (no spending to categorize).
   async #syncLiabilitiesItem(item, accessToken) {
-    const plaid = this.#plaid;
+    const plaid = this.#plaidClient;
     const liab = await fetchLiabilities(plaid, accessToken, { required: true });
     const accounts = liab?.accounts ?? (await plaid.balances(accessToken));
     let counts = null;
     this.#transactionRunner.runInTransaction(() => {
       this.#upsertAccounts(item.item_id, accounts);
       if (liab) counts = this.#mortgageService.applyLiabilities(liab.liabilities);
-      this.#links.markLinkSynced(item.item_id);
+      this.#linkStore.markLinkSynced(item.item_id);
     });
     return { accounts: accounts.length, liabilities: counts };
   }
 
   async #syncInvestmentItem(item, accessToken, timezone) {
-    const inv = await this.#plaid.holdings(accessToken);
+    const inv = await this.#plaidClient.holdings(accessToken);
     const securities = new Map<string, Security>(inv.securities.map((s) => [s.security_id, s]));
-    const holdings = this.#holdings;
-    const links = this.#links;
+    const holdings = this.#holdingStore;
+    const links = this.#linkStore;
     this.#transactionRunner.runInTransaction(() => {
       this.#upsertAccounts(item.item_id, inv.accounts);
       const accountIds = inv.accounts.map((a) => a.account_id);
@@ -302,9 +303,9 @@ export class SyncService implements ISyncService {
   // last 30 days on each sync (Plaid can revise recent entries). Holdings are the
   // important part, so a failure here is noted but doesn't fail the sync.
   async #syncInvestmentTransactions(item, accessToken, securities, timezone) {
-    const plaid = this.#plaid;
-    const accounts = this.#accounts;
-    const investmentActivity = this.#investmentActivity;
+    const plaid = this.#plaidClient;
+    const accounts = this.#accountStore;
+    const investmentActivity = this.#investmentActivityStore;
     const hasAny = investmentActivity.hasActivityForAccounts(accounts.getAccountIdsForLink(item.item_id));
     // "Today" in the owner's time zone, like the rest of the server.
     const end = localToday(timezone);

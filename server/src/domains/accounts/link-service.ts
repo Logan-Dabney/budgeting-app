@@ -4,7 +4,8 @@ import { readAccessToken } from './sync-service.ts';
 import type { IPlaidLink } from '../../clients/plaid/interfaces/plaid-client.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
-import type { ILinkService, LinkedConnection, RemovedConnection } from './interfaces/link-service.ts';
+import type { ILinkService } from './interfaces/link-service.ts';
+import type { LinkedConnection, RemovedConnection } from './types/link.ts';
 
 const LINK_PRODUCTS: Record<string, { products: string[]; optional_products?: string[] }> = {
   // Liabilities is optional: banks that hold your mortgage, card or student
@@ -18,28 +19,28 @@ const LINK_PRODUCTS: Record<string, { products: string[]; optional_products?: st
 const linkKind = (k) => (Object.hasOwn(LINK_PRODUCTS, k) ? k : 'bank');
 
 export class LinkService implements ILinkService {
-  #plaid: IPlaidLink;
-  #links: ILinkStore;
+  #plaidClient: IPlaidLink;
+  #linkStore: ILinkStore;
   #syncService: ISyncService;
   #encryptionKey: Buffer;
   #redirectUri: string | undefined;
 
   constructor({
-    plaid,
-    links,
+    plaidClient,
+    linkStore,
     syncService,
     encryptionKey,
     redirectUri,
   }: {
-    plaid: IPlaidLink;
-    links: ILinkStore;
+    plaidClient: IPlaidLink;
+    linkStore: ILinkStore;
     syncService: ISyncService;
     encryptionKey: Buffer;
     /** PLAID_REDIRECT_URI, for banks that sign in through their own app. */
     redirectUri?: string;
   }) {
-    this.#plaid = plaid;
-    this.#links = links;
+    this.#plaidClient = plaidClient;
+    this.#linkStore = linkStore;
     this.#syncService = syncService;
     this.#encryptionKey = encryptionKey;
     this.#redirectUri = redirectUri;
@@ -50,7 +51,7 @@ export class LinkService implements ILinkService {
   createLinkToken(kind) {
     const redirectUri = this.#redirectUri;
     const k = linkKind(kind);
-    return this.#plaid.createLinkToken({
+    return this.#plaidClient.createLinkToken({
       ...LINK_PRODUCTS[k],
       ...(k === 'bank' ? { days_requested: 730 } : {}),
       ...(redirectUri ? { redirect_uri: redirectUri } : {}),
@@ -60,8 +61,8 @@ export class LinkService implements ILinkService {
   // Step 2 of linking: Plaid Link hands back a public token, which is swapped
   // for a long-lived access token, stored encrypted, and synced right away.
   async linkConnection({ publicToken, institution, kind }): Promise<LinkedConnection> {
-    const links = this.#links;
-    const linked = await this.#plaid.exchangePublicToken(publicToken);
+    const links = this.#linkStore;
+    const linked = await this.#plaidClient.exchangePublicToken(publicToken);
     links.upsertLink({
       item_id: linked.item_id,
       access_token_enc: encrypt(linked.access_token, this.#encryptionKey),
@@ -77,7 +78,7 @@ export class LinkService implements ILinkService {
   // Removes a linked connection and tells Plaid, when it can. Returns null when
   // there is no such connection (accounts you enter yourself aren't one).
   async removeConnection(itemId): Promise<RemovedConnection | null> {
-    const item = this.#links.getLinkById(itemId);
+    const item = this.#linkStore.getLinkById(itemId);
     if (!item || item.kind === 'manual') return null;
     const accessToken = readAccessToken(item, this.#encryptionKey);
     // A connection saved under an old ENCRYPTION_KEY can't be read, so Plaid can't
@@ -85,8 +86,8 @@ export class LinkService implements ILinkService {
     // disconnected at Plaid through my.plaid.com.
     // A connection with no token (made up by demo mode) was never at Plaid.
     const atPlaid = Boolean(accessToken);
-    if (atPlaid) await this.#plaid.removeItem(accessToken);
-    this.#links.deleteLink(item.item_id);
+    if (atPlaid) await this.#plaidClient.removeItem(accessToken);
+    this.#linkStore.deleteLink(item.item_id);
     return { removed: item.item_id, plaid_notified: atPlaid };
   }
 }

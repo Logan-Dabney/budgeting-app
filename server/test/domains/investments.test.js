@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
 import { buildTestWiring } from '../wiring.ts';
 
-const investments = (db) => buildTestWiring(db).services.investments;
+const investments = (db) => buildTestWiring(db).services.investmentService;
 
 function setup() {
   const db = openDatabase(':memory:');

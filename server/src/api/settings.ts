@@ -4,30 +4,30 @@ import type { IBudgetSettingsService } from '../domains/budget/interfaces/budget
 
 // Backups and settings.
 export default function settingsRoutes({
-  backups,
-  budgetSettings,
+  backupService,
+  budgetSettingsService,
   config,
   now,
   timezone,
 }: {
-  backups: IBackupService;
-  budgetSettings: IBudgetSettingsService;
+  backupService: IBackupService;
+  budgetSettingsService: IBudgetSettingsService;
   config;
   now: () => Date;
   timezone: string;
 }) {
   const router = express.Router();
 
-  router.get('/backup', (req, res) => res.json(backups.getBackupStatus(config.backup, { now: now() })));
+  router.get('/backup', (req, res) => res.json(backupService.getBackupStatus(config.backup, { now: now() })));
   router.post('/backup', async (req, res) => {
-    const result = backups.runBackupAndRecord(config.backup || {}, { now: now(), timezone });
+    const result = backupService.runBackupAndRecord(config.backup || {}, { now: now(), timezone });
     res
       .status(result.ok ? 200 : 400)
-      .json({ ...backups.getBackupStatus(config.backup, { now: now() }), ok: result.ok, error: result.error });
+      .json({ ...backupService.getBackupStatus(config.backup, { now: now() }), ok: result.ok, error: result.error });
   });
 
-  router.get('/settings', (req, res) => res.json(budgetSettings.getBudgetSettings()));
-  router.put('/settings', (req, res) => res.json(budgetSettings.saveBudgetSettings(req.body || {})));
+  router.get('/settings', (req, res) => res.json(budgetSettingsService.getBudgetSettings()));
+  router.put('/settings', (req, res) => res.json(budgetSettingsService.saveBudgetSettings(req.body || {})));
 
   return router;
 }

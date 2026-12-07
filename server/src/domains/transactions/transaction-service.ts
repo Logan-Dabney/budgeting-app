@@ -14,17 +14,18 @@ import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.
 import type { IRuleService } from './interfaces/rule-service.ts';
 import type { IReadonlySplitService } from './interfaces/split-service.ts';
 import type { IFundService } from '../funds/interfaces/fund-service.ts';
-import type { ITransactionService, ActivityQuery, ActivityItem } from './interfaces/transaction-service.ts';
+import type { ITransactionService } from './interfaces/transaction-service.ts';
+import type { ActivityQuery, ActivityItem } from './types/transaction.ts';
 
 export const MAX_TRANSACTIONS = 2000;
 
 export class TransactionService implements ITransactionService {
   #activityReport: IReadonlyActivityReport;
   #transactionReport: IReadonlyTransactionReport;
-  #transactions: ITransactionStore;
-  #transactionSplits: ITransactionSplitStore;
-  #categories: IReadonlyCategoryStore;
-  #rules: IRuleStore;
+  #transactionStore: ITransactionStore;
+  #transactionSplitStore: ITransactionSplitStore;
+  #readonlyCategoryStore: IReadonlyCategoryStore;
+  #ruleStore: IRuleStore;
   #ruleService: IRuleService;
   #splitService: IReadonlySplitService;
   #fundService: IFundService;
@@ -33,10 +34,10 @@ export class TransactionService implements ITransactionService {
   constructor({
     activityReport,
     transactionReport,
-    transactions,
-    transactionSplits,
-    categories,
-    rules,
+    transactionStore,
+    transactionSplitStore,
+    readonlyCategoryStore,
+    ruleStore,
     ruleService,
     splitService,
     fundService,
@@ -44,10 +45,10 @@ export class TransactionService implements ITransactionService {
   }: {
     activityReport: IReadonlyActivityReport;
     transactionReport: IReadonlyTransactionReport;
-    transactions: ITransactionStore;
-    transactionSplits: ITransactionSplitStore;
-    categories: IReadonlyCategoryStore;
-    rules: IRuleStore;
+    transactionStore: ITransactionStore;
+    transactionSplitStore: ITransactionSplitStore;
+    readonlyCategoryStore: IReadonlyCategoryStore;
+    ruleStore: IRuleStore;
     ruleService: IRuleService;
     splitService: IReadonlySplitService;
     fundService: IFundService;
@@ -55,10 +56,10 @@ export class TransactionService implements ITransactionService {
   }) {
     this.#activityReport = activityReport;
     this.#transactionReport = transactionReport;
-    this.#transactions = transactions;
-    this.#transactionSplits = transactionSplits;
-    this.#categories = categories;
-    this.#rules = rules;
+    this.#transactionStore = transactionStore;
+    this.#transactionSplitStore = transactionSplitStore;
+    this.#readonlyCategoryStore = readonlyCategoryStore;
+    this.#ruleStore = ruleStore;
     this.#ruleService = ruleService;
     this.#splitService = splitService;
     this.#fundService = fundService;
@@ -108,24 +109,24 @@ export class TransactionService implements ITransactionService {
   // reply says how many other transactions from the merchant sit elsewhere, so
   // the app can offer a rule.
   changeTransactionCategory(transactionId, body, today) {
-    const txn = this.#transactions.getTransactionById(transactionId);
+    const txn = this.#transactionStore.getTransactionById(transactionId);
     if (!txn) throw notFound();
     const { category_id: categoryId, remember, apply_past: applyPast } = body || {};
     let rule = null;
     let offer = null;
-    if (categoryId !== null && !this.#categories.hasCategory(Number(categoryId))) {
+    if (categoryId !== null && !this.#readonlyCategoryStore.hasCategory(Number(categoryId))) {
       throw badRequest('Unknown category');
     }
     // The category, splits, rule and re-sort are saved together or not at all.
     this.#transactionRunner.runInTransaction(() => {
       if (categoryId === null) {
         // Back to automatic.
-        this.#transactions.releaseCategoryPick(txn.transaction_id);
+        this.#transactionStore.releaseCategoryPick(txn.transaction_id);
         this.#ruleService.categorizeAllTransactions();
       } else {
-        this.#transactions.setTransactionCategory(txn.transaction_id, Number(categoryId), 'user');
+        this.#transactionStore.setTransactionCategory(txn.transaction_id, Number(categoryId), 'user');
         // One category for the whole thing replaces a split.
-        this.#transactionSplits.deleteSplitsOfTransaction(txn.transaction_id);
+        this.#transactionSplitStore.deleteSplitsOfTransaction(txn.transaction_id);
         const pattern = rulePatternFor(txn);
         if (remember && pattern) {
           const id = this.#ruleService.saveRule(
@@ -133,7 +134,7 @@ export class TransactionService implements ITransactionService {
           );
           rule = { id, pattern, recategorized: this.#ruleService.categorizeAllTransactions() };
         } else if (pattern) {
-          const others = this.#transactions.countOtherMatchingTransactions(
+          const others = this.#transactionStore.countOtherMatchingTransactions(
             txn.transaction_id,
             Number(categoryId),
             pattern,
@@ -154,7 +155,7 @@ export class TransactionService implements ITransactionService {
   // 'auto' = let auto-rules decide. remember: true also makes the merchant's
   // rule (or a new one) send future ones to the same fund.
   changeTransactionFund(transactionId, body, today) {
-    const txn = this.#transactions.getTransactionById(transactionId);
+    const txn = this.#transactionStore.getTransactionById(transactionId);
     if (!txn) throw notFound();
     const fundId = body?.fund_id === 'auto' ? 'auto' : this.#fundService.checkFundId(body?.fund_id);
     let rule = null;
@@ -163,10 +164,10 @@ export class TransactionService implements ITransactionService {
       const saved = this.#fundService.setTransactionFund(txn.transaction_id, fundId);
       if (body?.remember && fundId != null && fundId !== 'auto' && pattern) {
         // Reuse the merchant's plain rule if there is one, so its category and start day stay.
-        const existing = this.#rules.getPlainRuleForPattern(pattern);
+        const existing = this.#ruleStore.getPlainRuleForPattern(pattern);
         let id;
         if (existing) {
-          this.#rules.setRuleFund(existing.id, fundId);
+          this.#ruleStore.setRuleFund(existing.id, fundId);
           id = existing.id;
         } else {
           id = this.#ruleService.saveRule(
@@ -177,12 +178,12 @@ export class TransactionService implements ITransactionService {
             ),
           );
         }
-        const before = this.#transactions.countTransactionsInFund(fundId);
+        const before = this.#transactionStore.countTransactionsInFund(fundId);
         this.#ruleService.categorizeAllTransactions();
         rule = {
           id,
           pattern,
-          moved: this.#transactions.countTransactionsInFund(fundId) - before,
+          moved: this.#transactionStore.countTransactionsInFund(fundId) - before,
         };
       }
       return saved;

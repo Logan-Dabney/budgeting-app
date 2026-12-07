@@ -158,7 +158,7 @@ test('link tokens ask banks for liabilities when they have them, and lenders for
 test('a linked mortgage lender syncs balance, rate, payment, due date and escrow with no typing', async () => {
   const db = openDatabase(':memory:');
   const item = addItem(db, 'lender', 'liabilities');
-  const result = await servicesFor(db).sync.syncConnection(item);
+  const result = await servicesFor(db).syncService.syncConnection(item);
   assert.equal(result.error, undefined);
   assert.equal(result.liabilities.mortgage, 1);
 
@@ -169,7 +169,7 @@ test('a linked mortgage lender syncs balance, rate, payment, due date and escrow
   assert.equal(a.next_payment_due, '2027-01-01');
   assert.equal(a.terms_source, 'plaid');
 
-  const { mortgages } = servicesFor(db).mortgages.getMortgageSummary(TODAY);
+  const { mortgages } = servicesFor(db).mortgageService.getMortgageSummary(TODAY);
   assert.equal(mortgages.length, 1);
   const m = mortgages[0];
   assert.equal(m.source, 'plaid');
@@ -181,16 +181,16 @@ test('a linked mortgage lender syncs balance, rate, payment, due date and escrow
   assert.ok(m.principal_and_interest > 1800 && m.principal_and_interest < 2450, m.principal_and_interest);
 
   // Counts against net worth, and the payoff plan uses principal and interest only.
-  assert.equal(servicesFor(db).netWorth.getCurrentNetWorth().liabilities, 312450.12);
+  assert.equal(servicesFor(db).netWorthService.getCurrentNetWorth().liabilities, 312450.12);
   const debt = servicesFor(db)
-    .debts.getDebtPlan(TODAY)
+    .debtService.getDebtPlan(TODAY)
     .debts.find((d) => d.account_id === 'mtg1');
   assert.equal(debt.plan_minimum, m.principal_and_interest);
   assert.equal(debt.excludes_escrow, true);
   assert.equal(debt.from_lender, true);
 
   // A second sync doesn't duplicate anything.
-  await servicesFor(db).sync.syncConnection(item);
+  await servicesFor(db).syncService.syncConnection(item);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM mortgage_details').get().n, 1);
 });
 
@@ -201,7 +201,7 @@ test('a bank sync fills card APRs from liabilities, and still syncs when the ban
     "INSERT INTO accounts (account_id, item_id, name, type, subtype) VALUES ('cc1', 'bank', 'Card', 'credit', 'credit card')",
   ).run();
   db.prepare("UPDATE accounts SET interest_rate = 19.99 WHERE account_id = 'cc1'").run();
-  const ok = await servicesFor(db).sync.syncConnection(item);
+  const ok = await servicesFor(db).syncService.syncConnection(item);
   assert.equal(ok.liabilities, true);
   const cc = db.prepare("SELECT * FROM accounts WHERE account_id = 'cc1'").get();
   assert.equal(cc.interest_rate, 22.49, 'purchase APR from the bank replaces the typed one');
@@ -216,7 +216,7 @@ test('a bank sync fills card APRs from liabilities, and still syncs when the ban
           throw failure;
         },
       }),
-    ).sync.syncConnection(item);
+    ).syncService.syncConnection(item);
     assert.equal(res.error, undefined, `bank sync survives ${failure.message}`);
   }
   // A lender link that can't give liabilities says why.
@@ -228,7 +228,7 @@ test('a bank sync fills card APRs from liabilities, and still syncs when the ban
         throw plaidError('ITEM_LOGIN_REQUIRED');
       },
     }),
-  ).sync.syncConnection(lender);
+  ).syncService.syncConnection(lender);
   assert.match(bad.error, /ITEM_LOGIN_REQUIRED/);
 });
 
@@ -267,11 +267,11 @@ test('a mortgage you add brings its own balance down as payments show up', async
     // After: spotted by Plaid's category, or by the lender's name.
     payment(db, '2027-01-01', 'ONLINE PMT 8812', 2198.65, 'LOAN_PAYMENTS_MORTGAGE_PAYMENT');
     payment(db, '2027-02-01', 'ROCKET MORTGAGE PMT', 2198.65);
-    servicesFor(db).mortgages.updateManualMortgages();
+    servicesFor(db).mortgageService.updateManualMortgages();
     const expected = rollForward(300000, 6, 400, [{ amount: 2198.65 }, { amount: 2198.65 }]).balance;
     const after = () => db.prepare('SELECT balance_current FROM accounts WHERE account_id = ?').get(id).balance_current;
     assert.equal(after(), expected);
-    servicesFor(db).mortgages.updateManualMortgages();
+    servicesFor(db).mortgageService.updateManualMortgages();
     assert.equal(after(), expected, 'running again never counts a payment twice');
 
     const summary = (await call('GET', '/api/mortgages')).body;
@@ -285,7 +285,7 @@ test('a mortgage you add brings its own balance down as payments show up', async
     // Debt plan uses principal and interest, not the escrow part.
     assert.equal(
       servicesFor(db)
-        .debts.getDebtPlan(TODAY)
+        .debtService.getDebtPlan(TODAY)
         .debts.find((d) => d.account_id === id).plan_minimum,
       1798.65,
     );
@@ -338,7 +338,7 @@ test('with two mortgages, "payment shows up as" decides which one a payment pays
     ).body;
     payment(db, '2027-01-01', 'ROCKET MORTGAGE PMT', 1500);
     payment(db, '2027-01-02', 'MR COOPER MTG', 900);
-    servicesFor(db).mortgages.updateManualMortgages();
+    servicesFor(db).mortgageService.updateManualMortgages();
     const bal = (id) => db.prepare('SELECT balance_current FROM accounts WHERE account_id = ?').get(id).balance_current;
     assert.equal(bal(home.account_id), rollForward(200000, 6, 0, [{ amount: 1500 }]).balance);
     assert.equal(bal(cabin.account_id), rollForward(100000, 6, 0, [{ amount: 900 }]).balance);

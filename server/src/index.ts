@@ -19,12 +19,12 @@ if (config.demo) {
   // Demo mode: fill an empty database with made-up data on first start. Nothing has called an
   // outside service yet, and demo mode's Plaid client never does.
   const empty = !stores.links.hasAnyLink();
-  if (empty) console.log(`Demo mode: added ${services.demo.seedDemoData(config)} made-up transactions.`);
+  if (empty) console.log(`Demo mode: added ${services.demoService.seedDemoData(config)} made-up transactions.`);
   console.log(
     `Demo mode is on. Linking real accounts is off.${config.demoPasscodeHint ? ` Passcode: ${config.demoPasscodeHint}` : ''}`,
   );
 }
-checkVapidKeys(services.push.getVapidKeys());
+checkVapidKeys(services.pushService.getVapidKeys());
 const app = createApp({ stores, services, config });
 
 app.listen(config.port, config.host, () => {
@@ -39,12 +39,12 @@ if (config.autoSyncHours > 0) {
   setInterval(
     async () => {
       try {
-        console.log('Auto-sync:', JSON.stringify(await services.sync.syncAllConnections()));
+        console.log('Auto-sync:', JSON.stringify(await services.syncService.syncAllConnections()));
         await afterSync({
-          netWorth: services.netWorth,
-          recurring: services.recurring,
-          alerts: services.alerts,
-          push: services.push,
+          netWorthService: services.netWorthService,
+          recurringService: services.recurringService,
+          alertService: services.alertService,
+          pushService: services.pushService,
           config,
         });
       } catch (err) {
@@ -58,14 +58,14 @@ if (config.autoSyncHours > 0) {
 // Every 10 minutes: record today's net worth and send the Sunday digest when it's due.
 const tick = () =>
   scheduledTick({
-    netWorthSnapshots: stores.netWorthSnapshots,
-    netWorth: services.netWorth,
-    homeValues: services.homeValues,
-    monthlyReports: services.monthlyReports,
-    backups: services.backups,
-    alerts: services.alerts,
-    push: services.push,
-    budgetSettings: services.budgetSettings,
+    readonlyNetWorthSnapshotStore: stores.netWorthSnapshots,
+    netWorthService: services.netWorthService,
+    homeValueService: services.homeValueService,
+    monthlyReportService: services.monthlyReportService,
+    backupService: services.backupService,
+    alertService: services.alertService,
+    pushService: services.pushService,
+    budgetSettingsService: services.budgetSettingsService,
     config,
   }).catch((err) => console.error('Scheduled job failed:', err.message));
 tick();

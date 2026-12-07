@@ -17,12 +17,8 @@ import type { LiabilitiesObject } from 'plaid/legacy';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IMortgageDetailsStore } from '../../db/interfaces/mortgage-details-store.ts';
 import type { IReadonlyMortgageReport } from '../../db/interfaces/mortgage-report.ts';
-import type {
-  IMortgageService,
-  MortgageOptions,
-  AppliedLiabilities,
-  MortgageSummary,
-} from './interfaces/mortgage-service.ts';
+import type { IMortgageService } from './interfaces/mortgage-service.ts';
+import type { MortgageOptions, AppliedLiabilities, MortgageSummary } from './types/mortgage.ts';
 
 // Plaid errors meaning "this bank has no liabilities data for this link".
 // They're normal (most checking-only banks), so they never fail a sync.
@@ -110,21 +106,21 @@ export function rollForward(balance, rate, escrow, payments) {
 }
 
 export class MortgageService implements IMortgageService {
-  #accounts: IAccountStore;
-  #mortgageDetails: IMortgageDetailsStore;
+  #accountStore: IAccountStore;
+  #mortgageDetailsStore: IMortgageDetailsStore;
   #mortgageReport: IReadonlyMortgageReport;
 
   constructor({
-    accounts,
-    mortgageDetails,
+    accountStore,
+    mortgageDetailsStore,
     mortgageReport,
   }: {
-    accounts: IAccountStore;
-    mortgageDetails: IMortgageDetailsStore;
+    accountStore: IAccountStore;
+    mortgageDetailsStore: IMortgageDetailsStore;
     mortgageReport: IReadonlyMortgageReport;
   }) {
-    this.#accounts = accounts;
-    this.#mortgageDetails = mortgageDetails;
+    this.#accountStore = accountStore;
+    this.#mortgageDetailsStore = mortgageDetailsStore;
     this.#mortgageReport = mortgageReport;
   }
 
@@ -136,8 +132,8 @@ export class MortgageService implements IMortgageService {
    * (escrow adjustments, variable rates). Fields Plaid leaves empty are kept.
    */
   applyLiabilities(liabilities: Partial<LiabilitiesObject> = {}): AppliedLiabilities {
-    const accounts = this.#accounts;
-    const mortgageDetails = this.#mortgageDetails;
+    const accounts = this.#accountStore;
+    const mortgageDetails = this.#mortgageDetailsStore;
     for (const c of liabilities.credit ?? []) {
       const apr = (c.aprs ?? []).find((a) => a.apr_type === 'purchase_apr') ?? c.aprs?.[0];
       accounts.setLenderTerms(c.account_id, {
@@ -206,12 +202,12 @@ export class MortgageService implements IMortgageService {
 
   /** Remember the balance you entered and the day, as the starting point for estimates. */
   setManualMortgageAnchor(accountId, balance, date, { escrowMonthly, paymentMatch }: MortgageOptions = {}) {
-    this.#mortgageDetails.upsertMortgageAnchor(accountId, balance, date);
+    this.#mortgageDetailsStore.upsertMortgageAnchor(accountId, balance, date);
     this.setManualMortgageOptions(accountId, { escrowMonthly, paymentMatch });
   }
 
   setManualMortgageOptions(accountId, { escrowMonthly, paymentMatch }: MortgageOptions = {}) {
-    const mortgageDetails = this.#mortgageDetails;
+    const mortgageDetails = this.#mortgageDetailsStore;
     mortgageDetails.insertManualMortgageDetailsIfMissing(accountId);
     if (escrowMonthly !== undefined) {
       mortgageDetails.setMortgageEscrow(accountId, escrowMonthly);
@@ -233,7 +229,7 @@ export class MortgageService implements IMortgageService {
     const all = this.#getMortgageRows().filter((m) => m.item_kind === 'manual');
     const earliest = mortgages.reduce((d, m) => (m.anchor_date < d ? m.anchor_date : d), '9999-12-31');
     const byAccount = assignPayments(all, this.getMortgagePayments({ since: earliest }));
-    const accounts = this.#accounts;
+    const accounts = this.#accountStore;
     const changed = [];
     for (const m of mortgages) {
       const payments = byAccount.get(m.account_id).filter((p) => p.date > m.anchor_date);

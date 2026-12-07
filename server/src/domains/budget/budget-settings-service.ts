@@ -3,23 +3,24 @@
 // mortgage payoff, calendar, alerts) don't need the month-end code that uses them.
 import { SETTING_DEFAULTS, SETTING_CHOICES } from '../../config/constants.ts';
 import type { IBudgetSettingsStore } from '../../db/interfaces/budget-settings-store.ts';
-import type { IBudgetSettingsService, BudgetSettings } from './interfaces/budget-settings-service.ts';
+import type { IBudgetSettingsService } from './interfaces/budget-settings-service.ts';
+import type { BudgetSettings } from './types/budget-settings.ts';
 
 export class BudgetSettingsService implements IBudgetSettingsService {
-  #budgetSettings: IBudgetSettingsStore;
+  #budgetSettingsStore: IBudgetSettingsStore;
 
-  constructor({ budgetSettings }: { budgetSettings: IBudgetSettingsStore }) {
-    this.#budgetSettings = budgetSettings;
+  constructor({ budgetSettingsStore }: { budgetSettingsStore: IBudgetSettingsStore }) {
+    this.#budgetSettingsStore = budgetSettingsStore;
   }
 
   getBudgetSettings(): BudgetSettings {
-    const rows = this.#budgetSettings.getSavedBudgetSettings();
+    const rows = this.#budgetSettingsStore.getSavedBudgetSettings();
     const s = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)]));
     return Object.fromEntries(Object.entries(SETTING_DEFAULTS).map(([k, v]) => [k, s[k] ?? v])) as BudgetSettings;
   }
 
   saveBudgetSettings(values: Record<string, unknown>): BudgetSettings {
-    const store = this.#budgetSettings;
+    const store = this.#budgetSettingsStore;
     for (const [key, def] of Object.entries(SETTING_DEFAULTS)) {
       if (values[key] === undefined) continue;
       if (typeof def === 'string') {

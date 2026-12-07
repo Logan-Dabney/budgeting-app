@@ -8,7 +8,8 @@ import { shiftMonth } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IReadonlyDebtReport } from '../../db/interfaces/debt-report.ts';
 import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
-import type { IReadonlyDebtService, Debt, DebtPlan } from './interfaces/debt-service.ts';
+import type { IReadonlyDebtService } from './interfaces/debt-service.ts';
+import type { Debt, DebtPlan } from './types/debt.ts';
 
 const MAX_MONTHS = 600;
 

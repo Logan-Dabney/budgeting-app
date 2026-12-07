@@ -22,18 +22,24 @@ export function sniffImageType(buf) {
 }
 
 export class ReceiptService implements IReceiptService {
-  #receipts: IReceiptStore;
-  #transactions: IReadonlyTransactionStore;
+  #receiptStore: IReceiptStore;
+  #readonlyTransactionStore: IReadonlyTransactionStore;
 
-  constructor({ receipts, transactions }: { receipts: IReceiptStore; transactions: IReadonlyTransactionStore }) {
-    this.#receipts = receipts;
-    this.#transactions = transactions;
+  constructor({
+    receiptStore,
+    readonlyTransactionStore,
+  }: {
+    receiptStore: IReceiptStore;
+    readonlyTransactionStore: IReadonlyTransactionStore;
+  }) {
+    this.#receiptStore = receiptStore;
+    this.#readonlyTransactionStore = readonlyTransactionStore;
   }
 
   addReceipt(transactionId, buf) {
     const fail = (status, message) => new HttpError(status, message);
-    const receipts = this.#receipts;
-    if (!this.#transactions.hasTransaction(transactionId)) {
+    const receipts = this.#receiptStore;
+    if (!this.#readonlyTransactionStore.hasTransaction(transactionId)) {
       throw fail(404, 'Transaction not found');
     }
     if (!Buffer.isBuffer(buf) || buf.length === 0) throw fail(400, 'No photo was sent');
@@ -50,7 +56,7 @@ export class ReceiptService implements IReceiptService {
 
   // Routes will only get read-only stores (PR 14), so this plain delete comes through here.
   deleteReceipt(id) {
-    return this.#receipts.deleteReceipt(Number(id));
+    return this.#receiptStore.deleteReceipt(Number(id));
   }
 
   // Plaid replaces a pending transaction with a new, posted one (new id, with
@@ -59,7 +65,7 @@ export class ReceiptService implements IReceiptService {
   carryReceiptsToPosted(plaidTransactions): void {
     for (const t of plaidTransactions) {
       if (t.pending_transaction_id && t.pending_transaction_id !== t.transaction_id) {
-        this.#receipts.moveReceipts(t.pending_transaction_id, t.transaction_id);
+        this.#receiptStore.moveReceipts(t.pending_transaction_id, t.transaction_id);
       }
     }
   }

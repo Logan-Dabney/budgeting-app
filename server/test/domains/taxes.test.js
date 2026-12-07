@@ -8,7 +8,7 @@ import { buildTestWiring } from '../wiring.ts';
 import { autoTaxTag, realizedGains, taxCsv } from '../../src/domains/taxes/tax-service.ts';
 
 const TODAY = '2026-12-15';
-const taxes = (db) => buildTestWiring(db).services.taxes;
+const taxes = (db) => buildTestWiring(db).services.taxService;
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
 
 function seed() {

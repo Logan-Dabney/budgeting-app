@@ -4,25 +4,26 @@ import { round2 } from '../../utils/money.ts';
 import type { IReadonlyBudgetReport } from '../../db/interfaces/budget-report.ts';
 import type { IReadonlyFundReport } from '../../db/interfaces/fund-report.ts';
 import type { IMonthBudgetStore } from '../../db/interfaces/month-budget-store.ts';
-import type { IBudgetService, MonthSummary } from './interfaces/budget-service.ts';
+import type { IBudgetService } from './interfaces/budget-service.ts';
+import type { MonthSummary } from './types/budget.ts';
 
 export class BudgetService implements IBudgetService {
   #budgetReport: IReadonlyBudgetReport;
   #fundReport: IReadonlyFundReport;
-  #monthBudgets: IMonthBudgetStore;
+  #monthBudgetStore: IMonthBudgetStore;
 
   constructor({
     budgetReport,
     fundReport,
-    monthBudgets,
+    monthBudgetStore,
   }: {
     budgetReport: IReadonlyBudgetReport;
     fundReport: IReadonlyFundReport;
-    monthBudgets: IMonthBudgetStore;
+    monthBudgetStore: IMonthBudgetStore;
   }) {
     this.#budgetReport = budgetReport;
     this.#fundReport = fundReport;
-    this.#monthBudgets = monthBudgets;
+    this.#monthBudgetStore = monthBudgetStore;
   }
 
   // Budget, spending and what's left for every category in one month.
@@ -75,7 +76,7 @@ export class BudgetService implements IBudgetService {
 
   // A category's budget for one month; returns the month with it.
   setMonthBudget(month, categoryId, amount): MonthSummary {
-    this.#monthBudgets.upsertMonthBudget(month, Number(categoryId), amount);
+    this.#monthBudgetStore.upsertMonthBudget(month, Number(categoryId), amount);
     return this.getMonthSummary(month);
   }
 }

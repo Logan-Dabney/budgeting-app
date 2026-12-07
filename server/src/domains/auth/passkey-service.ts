@@ -19,7 +19,8 @@ import {
 import { HttpError } from '../../utils/http-errors.ts';
 import type { IPasskeyStore } from '../../db/interfaces/passkey-store.ts';
 import type { ISessionStore } from '../../db/interfaces/session-store.ts';
-import type { IPasskeyService, PasskeyConfig, NewSession } from './interfaces/passkey-service.ts';
+import type { IPasskeyService } from './interfaces/passkey-service.ts';
+import type { PasskeyConfig, NewSession } from './types/passkey.ts';
 
 export const SESSION_PREFIX = 's_';
 // Exactly the shape createSession makes: the prefix and 32 random bytes in base64url.
@@ -68,26 +69,26 @@ export function relyingParty(requestOrigin, configuredOrigin) {
 }
 
 export class PasskeyService implements IPasskeyService {
-  #passkeys: IPasskeyStore;
-  #sessions: ISessionStore;
+  #passkeyStore: IPasskeyStore;
+  #sessionStore: ISessionStore;
   #config: PasskeyConfig;
   #now: () => number;
   // challenge -> { kind: 'register' | 'login', expires }
   #challenges = new Map();
 
   constructor({
-    passkeys,
-    sessions,
+    passkeyStore,
+    sessionStore,
     config,
     now = () => Date.now(),
   }: {
-    passkeys: IPasskeyStore;
-    sessions: ISessionStore;
+    passkeyStore: IPasskeyStore;
+    sessionStore: ISessionStore;
     config: PasskeyConfig;
     now?: () => number;
   }) {
-    this.#passkeys = passkeys;
-    this.#sessions = sessions;
+    this.#passkeyStore = passkeyStore;
+    this.#sessionStore = sessionStore;
     this.#config = config;
     this.#now = now;
     this.#endOldPasscodeSessions();
@@ -112,11 +113,11 @@ export class PasskeyService implements IPasskeyService {
   // Sessions signed in with an earlier passcode end for good, so going back to
   // that passcode later doesn't bring them back.
   #endOldPasscodeSessions() {
-    this.#sessions.deletePasscodeSessionsExcept(passcodeMark(this.#config));
+    this.#sessionStore.deletePasscodeSessionsExcept(passcodeMark(this.#config));
   }
 
   #listKeys() {
-    return this.#passkeys.getPasskeysOldestFirst();
+    return this.#passkeyStore.getPasskeysOldestFirst();
   }
 
   /**
@@ -124,7 +125,7 @@ export class PasskeyService implements IPasskeyService {
    * pass `passcode: true`, and `lasting: true` when the device keeps it.
    */
   createSession(passkeyId, { passcode = false, lasting = false } = {}): NewSession {
-    const sessions = this.#sessions;
+    const sessions = this.#sessionStore;
     const token = SESSION_PREFIX + randomBytes(32).toString('base64url');
     const t = this.#now();
     sessions.insertSession({
@@ -149,7 +150,7 @@ export class PasskeyService implements IPasskeyService {
 
   /** True when `token` is a live session token; also keeps it alive. */
   checkSession(token): boolean {
-    const sessions = this.#sessions;
+    const sessions = this.#sessionStore;
     if (!token || !token.startsWith(SESSION_PREFIX)) return false;
     const hash = hashToken(token);
     const row = sessions.getSessionByHash(hash);
@@ -167,7 +168,7 @@ export class PasskeyService implements IPasskeyService {
   }
 
   endSession(token): void {
-    if (token?.startsWith(SESSION_PREFIX)) this.#sessions.deleteSession(hashToken(token));
+    if (token?.startsWith(SESSION_PREFIX)) this.#sessionStore.deleteSession(hashToken(token));
   }
 
   // A failed check from the WebAuthn library becomes a plain 400 for the app;
@@ -185,7 +186,7 @@ export class PasskeyService implements IPasskeyService {
   // ---- Anyone may call these: they only ever hand out a session for a valid signature.
 
   getPasskeyStatus(): { enabled: boolean } {
-    return { enabled: this.#passkeys.countPasskeys() > 0 };
+    return { enabled: this.#passkeyStore.countPasskeys() > 0 };
   }
 
   /** A challenge for Face ID to sign, for the keys that are set up. */
@@ -210,7 +211,7 @@ export class PasskeyService implements IPasskeyService {
   /** Checks Face ID's signed `response`; a new session when it checks out. */
   verifyLogin(requestOrigin, response): Promise<NewSession> {
     return this.#faceIdCheck(async () => {
-      const passkeys = this.#passkeys;
+      const passkeys = this.#passkeyStore;
       const { origin, rpID } = relyingParty(requestOrigin, this.#config.appOrigin);
       const key = response?.id && passkeys.getPasskeyById(String(response.id));
       if (!key) throw new HttpError(401, "This Face ID key isn't registered. Use your passcode.");
@@ -270,7 +271,7 @@ export class PasskeyService implements IPasskeyService {
       if (!verified) throw new HttpError(400, "Face ID couldn't be set up");
       const { credential } = registrationInfo;
       const keyName = String(name || 'This device').slice(0, 60);
-      this.#passkeys.insertPasskey({
+      this.#passkeyStore.insertPasskey({
         id: credential.id,
         public_key: Buffer.from(credential.publicKey).toString('base64url'),
         counter: credential.counter,
@@ -282,11 +283,11 @@ export class PasskeyService implements IPasskeyService {
   }
 
   getPasskeys() {
-    return this.#passkeys.getPasskeySummariesOldestFirst();
+    return this.#passkeyStore.getPasskeySummariesOldestFirst();
   }
 
   /** Removes a Face ID key; false when there was none. Sessions opened with it end too (sessions.passkey_id cascades). */
   deletePasskey(id): boolean {
-    return Boolean(this.#passkeys.deletePasskey(id));
+    return Boolean(this.#passkeyStore.deletePasskey(id));
   }
 }

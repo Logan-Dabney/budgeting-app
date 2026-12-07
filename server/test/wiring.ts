@@ -58,13 +58,13 @@ export function buildTestWiring(
 /** The stores and services the scheduled tick (jobs/scheduler.ts) is handed, as index.ts hands them. */
 export function tickDeps({ stores, services }: ReturnType<typeof buildTestWiring>) {
   return {
-    netWorthSnapshots: stores.netWorthSnapshots,
-    netWorth: services.netWorth,
-    homeValues: services.homeValues,
-    monthlyReports: services.monthlyReports,
-    backups: services.backups,
-    alerts: services.alerts,
-    push: services.push,
-    budgetSettings: services.budgetSettings,
+    readonlyNetWorthSnapshotStore: stores.netWorthSnapshots,
+    netWorthService: services.netWorthService,
+    homeValueService: services.homeValueService,
+    monthlyReportService: services.monthlyReportService,
+    backupService: services.backupService,
+    alertService: services.alertService,
+    pushService: services.pushService,
+    budgetSettingsService: services.budgetSettingsService,
   };
 }

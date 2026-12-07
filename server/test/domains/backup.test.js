@@ -76,7 +76,7 @@ test('runBackup writes an encrypted, restorable file and prunes old ones', () =>
   const dir = tempDir();
   try {
     const db = seededDb();
-    const { backups } = buildTestWiring(db).services;
+    const { backupService: backups } = buildTestWiring(db).services;
     // An old backup that should go, and a stranger file that must never be touched.
     writeFileSync(join(dir, 'budget-2020-01-01-0300.db.gz.enc'), 'old');
     writeFileSync(join(dir, 'my-notes.txt'), 'keep me');
@@ -105,7 +105,7 @@ test('nightly schedule: once a day after the hour, hourly retry, alert when stal
   const dir = tempDir();
   try {
     const db = seededDb();
-    const { backups } = buildTestWiring(db).services;
+    const { backupService: backups } = buildTestWiring(db).services;
     const cfg = { dir, passphrase: PASS, hour: 3, keepDaily: 14, keepMonthly: 12 };
     const at = (iso) => ({ now: new Date(iso), timezone: tz });
     assert.equal(backups.runBackupIfDue(cfg, at('2026-12-04T09:50:00Z')), null); // 2:50 AM Denver

@@ -17,7 +17,7 @@ test('the Activity list never returns more than asked, even for a negative limit
     );
   }
   // SQLite reads LIMIT -1 as no limit at all.
-  assert.equal(buildTestWiring(db).services.transactions.getTransactions({ limit: -1 }).length, 1);
-  assert.equal(buildTestWiring(db).services.transactions.getTransactions({ limit: 2 }).length, 2);
-  assert.equal(buildTestWiring(db).services.transactions.getTransactions({}).length, 3);
+  assert.equal(buildTestWiring(db).services.transactionService.getTransactions({ limit: -1 }).length, 1);
+  assert.equal(buildTestWiring(db).services.transactionService.getTransactions({ limit: 2 }).length, 2);
+  assert.equal(buildTestWiring(db).services.transactionService.getTransactions({}).length, 3);
 });

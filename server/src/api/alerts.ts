@@ -4,39 +4,39 @@ import type { IPushService } from '../domains/alerts/interfaces/push-service.ts'
 
 // Alerts and web push.
 export default function alertsRoutes({
-  alerts,
-  push,
+  alertService,
+  pushService,
   today,
 }: {
-  alerts: IAlertService;
-  push: IPushService;
+  alertService: IAlertService;
+  pushService: IPushService;
   today: () => string;
 }) {
   const router = express.Router();
 
-  router.get('/alerts', (req, res) => res.json(alerts.getAlertInbox(req.query.limit)));
+  router.get('/alerts', (req, res) => res.json(alertService.getAlertInbox(req.query.limit)));
 
   router.post('/alerts/read', (req, res) => {
-    alerts.markAllAlertsRead();
+    alertService.markAllAlertsRead();
     res.json({ ok: true });
   });
 
   // Re-check alerts now (they also run after every sync).
-  router.post('/alerts/check', async (req, res) => res.json(await alerts.checkAlertsNow(today())));
+  router.post('/alerts/check', async (req, res) => res.json(await alertService.checkAlertsNow(today())));
 
-  router.get('/push/key', (req, res) => res.json({ publicKey: push.getVapidPublicKey() }));
+  router.get('/push/key', (req, res) => res.json({ publicKey: pushService.getVapidPublicKey() }));
 
   router.post('/push/subscribe', (req, res) => {
-    push.subscribePush(req.body?.subscription);
+    pushService.subscribePush(req.body?.subscription);
     res.json({ subscribed: true });
   });
 
   router.post('/push/unsubscribe', (req, res) => {
-    push.unsubscribePush(req.body?.endpoint);
+    pushService.unsubscribePush(req.body?.endpoint);
     res.json({ subscribed: false });
   });
 
-  router.post('/push/test', async (req, res) => res.json(await push.sendTestNotification()));
+  router.post('/push/test', async (req, res) => res.json(await pushService.sendTestNotification()));
 
   return router;
 }

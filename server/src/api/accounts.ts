@@ -13,28 +13,30 @@ import type { IReadonlyAccountReport } from '../db/interfaces/account-report.ts'
 
 // Linking and syncing with Plaid, accounts you enter yourself, homes, debts, mortgages and investments.
 export default function accountsRoutes({
-  sync,
-  links,
-  manualAccounts,
-  homeValues,
-  debts,
-  mortgages,
-  mortgagePayoff,
-  investments,
-  stores,
+  syncService,
+  linkService,
+  manualAccountService,
+  homeValueService,
+  debtService,
+  mortgageService,
+  mortgagePayoffService,
+  investmentService,
+  readonlyLinkStore,
+  accountReport,
   config,
   today,
   runAfterSync,
 }: {
-  sync: ISyncService;
-  links: ILinkService;
-  manualAccounts: IManualAccountService;
-  homeValues: IHomeValueService;
-  debts: IReadonlyDebtService;
-  mortgages: IReadonlyMortgageService;
-  mortgagePayoff: IMortgagePayoffService;
-  investments: IReadonlyInvestmentService;
-  stores: { links: IReadonlyLinkStore; reports: { accounts: IReadonlyAccountReport } };
+  syncService: ISyncService;
+  linkService: ILinkService;
+  manualAccountService: IManualAccountService;
+  homeValueService: IHomeValueService;
+  debtService: IReadonlyDebtService;
+  mortgageService: IReadonlyMortgageService;
+  mortgagePayoffService: IMortgagePayoffService;
+  investmentService: IReadonlyInvestmentService;
+  readonlyLinkStore: IReadonlyLinkStore;
+  accountReport: IReadonlyAccountReport;
   config: { demo?: boolean };
   today: () => string;
   runAfterSync: () => Promise<unknown>;
@@ -52,7 +54,7 @@ export default function accountsRoutes({
 
   // Step 1 of linking: the app asks for a link token and opens Plaid Link with it.
   router.post('/link/token', async (req, res) => {
-    const token = await links.createLinkToken(req.body?.kind);
+    const token = await linkService.createLinkToken(req.body?.kind);
     res.json({ link_token: token.link_token, expiration: token.expiration });
   });
 
@@ -60,61 +62,61 @@ export default function accountsRoutes({
   router.post('/link/exchange', async (req, res) => {
     const { public_token: publicToken, institution, kind } = req.body || {};
     if (!publicToken) return res.status(400).json({ error: 'public_token is required' });
-    const linked = await links.linkConnection({ publicToken, institution, kind });
+    const linked = await linkService.linkConnection({ publicToken, institution, kind });
     await runAfterSync();
     res.json(linked);
   });
 
   router.post('/sync', async (req, res) => {
-    const result = await sync.syncAllConnections();
+    const result = await syncService.syncAllConnections();
     await runAfterSync();
     res.json(result);
   });
 
   router.get('/items', (req, res) => {
-    res.json(stores.links.getPlaidLinksOldestFirst());
+    res.json(readonlyLinkStore.getPlaidLinksOldestFirst());
   });
 
   router.delete('/items/:itemId', async (req, res) => {
-    const removed = await links.removeConnection(req.params.itemId);
+    const removed = await linkService.removeConnection(req.params.itemId);
     if (!removed) return res.status(404).json({ error: 'Not found' });
     res.json(removed);
   });
 
   router.get('/accounts', (req, res) => {
-    res.json(stores.reports.accounts.getAccountsWithLinksByInstitution());
+    res.json(accountReport.getAccountsWithLinksByInstitution());
   });
 
   // ---- Accounts you enter yourself (cash, car, home, crypto, loans) -------------
 
   router.get('/manual-accounts', (req, res) => {
-    res.json(manualAccounts.getManualAccountsOverview());
+    res.json(manualAccountService.getManualAccountsOverview());
   });
 
   router.post('/manual-accounts', async (req, res) => {
-    res.status(201).json(await manualAccounts.addManualAccount(req.body || {}, today()));
+    res.status(201).json(await manualAccountService.addManualAccount(req.body || {}, today()));
   });
 
   router.put('/manual-accounts/:id', async (req, res) => {
-    const account = await manualAccounts.changeManualAccount(req.params.id, req.body || {}, today());
+    const account = await manualAccountService.changeManualAccount(req.params.id, req.body || {}, today());
     if (!account) return res.status(404).json({ error: 'Not found' });
     res.json(account);
   });
 
   // ---- Home value and equity ----------------------------------------------------
 
-  const homesNow = () => homeValues.getHomeSummary(today());
+  const homesNow = () => homeValueService.getHomeSummary(today());
 
   router.get('/homes', (req, res) => res.json(homesNow()));
 
   // Get a new estimate now instead of waiting for the monthly one. Uses one request.
   router.post('/homes/:id/refresh', async (req, res) => {
-    if (!homeValues.hasHomeValueLookups()) {
+    if (!homeValueService.hasHomeValueLookups()) {
       return res
         .status(400)
         .json({ error: 'Add RENTCAST_API_KEY to the server .env to update home values automatically.' });
     }
-    const result = await homeValues.refreshHome(req.params.id, today());
+    const result = await homeValueService.refreshHome(req.params.id, today());
     if (!result) return res.status(404).json({ error: 'No home with an address and automatic updates on' });
     if (result.limited) return res.status(429).json({ error: result.error });
     if (result.error)
@@ -123,7 +125,7 @@ export default function accountsRoutes({
   });
 
   router.delete('/manual-accounts/:id', async (req, res) => {
-    if (!manualAccounts.removeManualAccount(req.params.id, today()))
+    if (!manualAccountService.removeManualAccount(req.params.id, today()))
       return res.status(404).json({ error: 'Not found' });
     res.json({ deleted: req.params.id });
   });
@@ -131,19 +133,21 @@ export default function accountsRoutes({
   // ---- Debt payoff planner ------------------------------------------------------
 
   router.get('/debt-plan', async (req, res) => {
-    res.json(debts.getDebtPlan(today(), { extra: req.query.extra as string, strategy: req.query.strategy as string }));
+    res.json(
+      debtService.getDebtPlan(today(), { extra: req.query.extra as string, strategy: req.query.strategy as string }),
+    );
   });
 
   // Interest rate and minimum payment for any card or loan (linked or yours).
   router.put('/accounts/:id/debt', async (req, res) => {
-    const account = manualAccounts.updateDebtTerms(req.params.id, req.body || {});
+    const account = manualAccountService.updateDebtTerms(req.params.id, req.body || {});
     if (!account) return res.status(404).json({ error: 'Not found' });
     res.json(account);
   });
 
   // ---- Mortgages ---------------------------------------------------------------
 
-  router.get('/mortgages', (req, res) => res.json(mortgages.getMortgageSummary(today())));
+  router.get('/mortgages', (req, res) => res.json(mortgageService.getMortgageSummary(today())));
 
   // Payoff date and interest, with your saved extra payments. Pass account_id
   // plus extra_monthly / extra_annual / annual_month / one_time to try other
@@ -153,7 +157,7 @@ export default function accountsRoutes({
     const keys = ['extra_monthly', 'extra_annual', 'annual_month', 'one_time'];
     const overrides = Object.fromEntries(keys.filter((k) => rest[k] !== undefined).map((k) => [k, rest[k]]));
     res.json(
-      mortgagePayoff.getMortgagePayoff(today(), {
+      mortgagePayoffService.getMortgagePayoff(today(), {
         accountId: accountId as string,
         overrides: accountId && Object.keys(overrides).length ? overrides : null,
       }),
@@ -161,20 +165,20 @@ export default function accountsRoutes({
   });
 
   router.put('/mortgages/:id/plan', async (req, res) => {
-    const plan = mortgagePayoff.saveMortgagePlan(req.params.id, req.body || {});
+    const plan = mortgagePayoffService.saveMortgagePlan(req.params.id, req.body || {});
     if (!plan) return res.status(404).json({ error: 'Not found' });
     res.json(plan);
   });
 
   router.get('/holdings', (req, res) => {
-    res.json(stores.reports.accounts.getHoldingsWithAccountNameLargestFirst());
+    res.json(accountReport.getHoldingsWithAccountNameLargestFirst());
   });
 
-  router.get('/investments', (req, res) => res.json(investments.getInvestmentSummary(today())));
+  router.get('/investments', (req, res) => res.json(investmentService.getInvestmentSummary(today())));
 
   router.get('/investments/history', (req, res) => {
     const days = Math.min(Number(req.query.days) || 180, 3650);
-    res.json(investments.getInvestmentHistory(addDays(today(), -days)));
+    res.json(investmentService.getInvestmentHistory(addDays(today(), -days)));
   });
 
   return router;

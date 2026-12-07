@@ -5,11 +5,13 @@ import { addDays, addMonths, daysBetween, lastDayOfMonth } from '../../utils/dat
 import { occurrencesBetween } from './recurring-service.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
-import type { IReadonlyRecurringService, Recurring } from './interfaces/recurring-service.ts';
+import type { IReadonlyRecurringService } from './interfaces/recurring-service.ts';
+import type { Recurring } from './types/recurring.ts';
 import type { IReadonlyForecastService } from './interfaces/forecast-service.ts';
 import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
 import type { IReadonlyFundService } from '../funds/interfaces/fund-service.ts';
-import type { IReadonlyCalendarService, BalanceProjection, BillCalendar } from './interfaces/calendar-service.ts';
+import type { IReadonlyCalendarService } from './interfaces/calendar-service.ts';
+import type { BalanceProjection, BillCalendar } from './types/calendar.ts';
 
 // How far ahead the calendar projects balances.
 export const MAX_MONTHS_AHEAD = 3;
@@ -39,26 +41,26 @@ export function findLowBalance(projection, threshold) {
 }
 
 export class CalendarService implements IReadonlyCalendarService {
-  #transactions: IReadonlyTransactionStore;
+  #readonlyTransactionStore: IReadonlyTransactionStore;
   #recurringService: IReadonlyRecurringService;
   #forecastService: IReadonlyForecastService;
   #budgetSettingsService: IReadonlyBudgetSettingsService;
   #fundService: IReadonlyFundService;
 
   constructor({
-    transactions,
+    readonlyTransactionStore,
     recurringService,
     forecastService,
     budgetSettingsService,
     fundService,
   }: {
-    transactions: IReadonlyTransactionStore;
+    readonlyTransactionStore: IReadonlyTransactionStore;
     recurringService: IReadonlyRecurringService;
     forecastService: IReadonlyForecastService;
     budgetSettingsService: IReadonlyBudgetSettingsService;
     fundService: IReadonlyFundService;
   }) {
-    this.#transactions = transactions;
+    this.#readonlyTransactionStore = readonlyTransactionStore;
     this.#recurringService = recurringService;
     this.#forecastService = forecastService;
     this.#budgetSettingsService = budgetSettingsService;
@@ -126,7 +128,7 @@ export class CalendarService implements IReadonlyCalendarService {
     for (const b of rec.bills) for (const id of b.transaction_ids) known.set(id, { item: b, type: 'bill' });
     for (const inc of rec.income) for (const id of inc.transaction_ids) known.set(id, { item: inc, type: 'income' });
     if (from <= today) {
-      const rows = this.#transactions.getTransactionsBetween(from, to < today ? to : today);
+      const rows = this.#readonlyTransactionStore.getTransactionsBetween(from, to < today ? to : today);
       for (const t of rows) {
         const k = known.get(t.transaction_id);
         if (!k) continue;

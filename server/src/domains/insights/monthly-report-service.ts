@@ -16,7 +16,8 @@ import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget
 import type { IReadonlyTrendService } from './interfaces/trend-service.ts';
 import type { IReadonlyRecurringService } from '../planning/interfaces/recurring-service.ts';
 import type { IReadonlyHomeValueService } from '../home/interfaces/home-value-service.ts';
-import type { IMonthlyReportService, MonthlyReport, ReportAlert } from './interfaces/monthly-report-service.ts';
+import type { IMonthlyReportService } from './interfaces/monthly-report-service.ts';
+import type { MonthlyReport, ReportAlert } from './types/monthly-report.ts';
 
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 
@@ -26,11 +27,11 @@ export const monthName = (month) => {
 };
 
 export class MonthlyReportService implements IMonthlyReportService {
-  #netWorthSnapshots: IReadonlyNetWorthSnapshotStore;
-  #investmentActivity: IReadonlyInvestmentActivityStore;
-  #accounts: IReadonlyAccountStore;
+  #readonlyNetWorthSnapshotStore: IReadonlyNetWorthSnapshotStore;
+  #readonlyInvestmentActivityStore: IReadonlyInvestmentActivityStore;
+  #readonlyAccountStore: IReadonlyAccountStore;
   #transactionReport: IReadonlyTransactionReport;
-  #alerts: IAlertStore;
+  #alertStore: IAlertStore;
   #budgetService: IReadonlyBudgetService;
   #allocationService: IReadonlyAllocationService;
   #budgetSettingsService: IReadonlyBudgetSettingsService;
@@ -39,11 +40,11 @@ export class MonthlyReportService implements IMonthlyReportService {
   #homeValueService: IReadonlyHomeValueService;
 
   constructor({
-    netWorthSnapshots,
-    investmentActivity,
-    accounts,
+    readonlyNetWorthSnapshotStore,
+    readonlyInvestmentActivityStore,
+    readonlyAccountStore,
     transactionReport,
-    alerts,
+    alertStore,
     budgetService,
     allocationService,
     budgetSettingsService,
@@ -51,12 +52,12 @@ export class MonthlyReportService implements IMonthlyReportService {
     recurringService,
     homeValueService,
   }: {
-    netWorthSnapshots: IReadonlyNetWorthSnapshotStore;
-    investmentActivity: IReadonlyInvestmentActivityStore;
-    accounts: IReadonlyAccountStore;
+    readonlyNetWorthSnapshotStore: IReadonlyNetWorthSnapshotStore;
+    readonlyInvestmentActivityStore: IReadonlyInvestmentActivityStore;
+    readonlyAccountStore: IReadonlyAccountStore;
     transactionReport: IReadonlyTransactionReport;
     /** The report's own alert is saved straight to the alerts table, as before. */
-    alerts: IAlertStore;
+    alertStore: IAlertStore;
     budgetService: IReadonlyBudgetService;
     allocationService: IReadonlyAllocationService;
     budgetSettingsService: IReadonlyBudgetSettingsService;
@@ -64,11 +65,11 @@ export class MonthlyReportService implements IMonthlyReportService {
     recurringService: IReadonlyRecurringService;
     homeValueService: IReadonlyHomeValueService;
   }) {
-    this.#netWorthSnapshots = netWorthSnapshots;
-    this.#investmentActivity = investmentActivity;
-    this.#accounts = accounts;
+    this.#readonlyNetWorthSnapshotStore = readonlyNetWorthSnapshotStore;
+    this.#readonlyInvestmentActivityStore = readonlyInvestmentActivityStore;
+    this.#readonlyAccountStore = readonlyAccountStore;
     this.#transactionReport = transactionReport;
-    this.#alerts = alerts;
+    this.#alertStore = alertStore;
     this.#budgetService = budgetService;
     this.#allocationService = allocationService;
     this.#budgetSettingsService = budgetSettingsService;
@@ -81,7 +82,7 @@ export class MonthlyReportService implements IMonthlyReportService {
   // start is the last snapshot before the 1st (or the first one in the month,
   // for the first month of history); the end is the last one in the month.
   #getNetWorthChange(from, to) {
-    const snapshots = this.#netWorthSnapshots;
+    const snapshots = this.#readonlyNetWorthSnapshotStore;
     const before = snapshots.getLastNetWorthSnapshotBefore(from) ?? snapshots.getFirstNetWorthSnapshotBetween(from, to);
     const after = snapshots.getLastNetWorthSnapshotOnOrBefore(to);
     if (!before || !after || after.date <= before.date) return null;
@@ -109,11 +110,11 @@ export class MonthlyReportService implements IMonthlyReportService {
   }
 
   #getInvestmentMonth(from, to, nw) {
-    const investmentActivity = this.#investmentActivity;
+    const investmentActivity = this.#readonlyInvestmentActivityStore;
     const dividends = round2(investmentActivity.getInvestmentCashTotal('dividends', from, to) ?? 0);
     const deposits = round2(investmentActivity.getInvestmentCashTotal('deposits', from, to) ?? 0);
     const withdrawals = round2(investmentActivity.getInvestmentCashTotal('withdrawals', from, to) ?? 0);
-    const hasAccounts = this.#accounts.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES).length > 0;
+    const hasAccounts = this.#readonlyAccountStore.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES).length > 0;
     if (!hasAccounts) return null;
     const change = nw ? nw.investments_change : null;
     return {
@@ -279,7 +280,7 @@ export class MonthlyReportService implements IMonthlyReportService {
       body: report.headline + (extras.length ? ` ${extras.join(', ').replace(/^./, (c) => c.toUpperCase())}.` : ''),
       url: `#/report?month=${month}`,
     };
-    const r = this.#alerts.insertAlert({
+    const r = this.#alertStore.insertAlert({
       ...alert,
       data: JSON.stringify({ month, totals: report.totals, net_worth_change: report.net_worth?.change ?? null }),
     });
@@ -294,7 +295,7 @@ export class MonthlyReportService implements IMonthlyReportService {
     if (!settings.reportEnabled || day > 3 || (day === 1 && parts.hour < settings.reportHour)) return null;
     const month = shiftMonth(parts.date.slice(0, 7), -1);
     // Only once: don't re-create it if it was turned off and back on.
-    if (this.#alerts.hasAlertWithKey(`report:${month}`)) return null;
+    if (this.#alertStore.hasAlertWithKey(`report:${month}`)) return null;
     return month;
   }
 }

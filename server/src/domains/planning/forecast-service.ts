@@ -6,28 +6,30 @@ import { round2 } from '../../utils/money.ts';
 import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IReadonlyForecastReport } from '../../db/interfaces/forecast-report.ts';
-import type { IReadonlyRecurringService, Recurring } from './interfaces/recurring-service.ts';
-import type { IReadonlyForecastService, CashAccounts, CashForecast } from './interfaces/forecast-service.ts';
+import type { IReadonlyRecurringService } from './interfaces/recurring-service.ts';
+import type { Recurring } from './types/recurring.ts';
+import type { IReadonlyForecastService } from './interfaces/forecast-service.ts';
+import type { CashAccounts, CashForecast } from './types/forecast.ts';
 
 export class ForecastService implements IReadonlyForecastService {
-  #accounts: IReadonlyAccountStore;
-  #transactions: IReadonlyTransactionStore;
+  #readonlyAccountStore: IReadonlyAccountStore;
+  #readonlyTransactionStore: IReadonlyTransactionStore;
   #forecastReport: IReadonlyForecastReport;
   #recurringService: IReadonlyRecurringService;
 
   constructor({
-    accounts,
-    transactions,
+    readonlyAccountStore,
+    readonlyTransactionStore,
     forecastReport,
     recurringService,
   }: {
-    accounts: IReadonlyAccountStore;
-    transactions: IReadonlyTransactionStore;
+    readonlyAccountStore: IReadonlyAccountStore;
+    readonlyTransactionStore: IReadonlyTransactionStore;
     forecastReport: IReadonlyForecastReport;
     recurringService: IReadonlyRecurringService;
   }) {
-    this.#accounts = accounts;
-    this.#transactions = transactions;
+    this.#readonlyAccountStore = readonlyAccountStore;
+    this.#readonlyTransactionStore = readonlyTransactionStore;
     this.#forecastReport = forecastReport;
     this.#recurringService = recurringService;
   }
@@ -35,7 +37,7 @@ export class ForecastService implements IReadonlyForecastService {
   // The checking accounts the forecast follows (or everyday cash accounts when
   // none is labelled checking) and their combined spendable balance.
   getCashAccounts(): CashAccounts {
-    const depository = this.#accounts.getAccountsOfType('depository');
+    const depository = this.#readonlyAccountStore.getAccountsOfType('depository');
     let cash = depository.filter((a) => a.subtype === 'checking');
     if (cash.length === 0) cash = depository.filter((a) => a.subtype !== 'savings' && a.subtype !== 'cd');
     const balance = cash.reduce((s, a) => s + (a.balance_available ?? a.balance_current ?? 0), 0);
@@ -47,7 +49,7 @@ export class ForecastService implements IReadonlyForecastService {
     const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
     const recent = this.#forecastReport.getExpenseLinesAfter(addDays(today, -90), today);
     const everyday = recent.filter((t) => !billTxnIds.has(t.transaction_id)).reduce((s, t) => s + t.amount, 0);
-    const oldest = this.#transactions.getFirstTransactionDate();
+    const oldest = this.#readonlyTransactionStore.getFirstTransactionDate();
     const spanDays = Math.min(90, Math.max(1, oldest ? daysBetween(oldest, today) : 90));
     return Math.max(0, everyday / spanDays);
   }

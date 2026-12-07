@@ -9,7 +9,7 @@ import { buildTestWiring } from '../wiring.ts';
 
 // The one sync service, with Plaid answering from `plaid` and tokens read with `key`.
 const syncService = (db, plaid, key) =>
-  buildTestWiring(db, { plaid: plaidClient(plaid), config: { encryptionKey: key } }).services.sync;
+  buildTestWiring(db, { plaid: plaidClient(plaid), config: { encryptionKey: key } }).services.syncService;
 
 test('transactions nest: an inner failure rolls back only its own part', () => {
   const db = openDatabase(':memory:');
@@ -115,7 +115,7 @@ test('the Sync button and the auto-sync timer share one Plaid run', async (t) =>
     headers: { Authorization: 'Passcode test-pass' },
   });
   while (calls === 0) await new Promise((resolve) => setTimeout(resolve, 5));
-  const timer = services.sync.syncAllConnections(); // what the auto-sync timer runs
+  const timer = services.syncService.syncAllConnections(); // what the auto-sync timer runs
   release();
   const [res, fromTimer] = await Promise.all([button, timer]);
   assert.equal(res.status, 200);

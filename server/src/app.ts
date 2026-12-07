@@ -39,8 +39,9 @@ export function createApp({
   const timezone = config.timezone || 'America/Denver';
   const today = () => localToday(timezone, now());
   // Routes and jobs get the services and read-only stores, never the database itself.
-  const { alerts, push, netWorth, recurring } = services;
-  const runAfterSync = () => afterSync({ netWorth, recurring, alerts, push, config: { ...config, timezone }, now });
+  const { alertService, pushService, netWorthService, recurringService } = services;
+  const runAfterSync = () =>
+    afterSync({ netWorthService, recurringService, alertService, pushService, config: { ...config, timezone }, now });
   // ?month=YYYY-MM (or :month), this month if not given.
   const monthParam = (req) => {
     const month = req.query.month || req.params.month || today().slice(0, 7);
@@ -76,7 +77,7 @@ export function createApp({
   // Signing in: the passcode (POST /api/login) or a Face ID signature is traded
   // for a session token, which every other route needs (api/auth.ts; the check is in api/middleware/auth.ts).
   // Repeated wrong passcodes lock sign-in and the API for a while (see domains/auth/lockout.ts).
-  const auth = authRoutes({ passkeys: services.passkeys, config, guardOptions });
+  const auth = authRoutes({ passkeyService: services.passkeyService, config, guardOptions });
   auth.signInRoutes(app);
   app.use('/api', auth.requireSignIn);
 
@@ -95,30 +96,86 @@ export function createApp({
   // Face ID setup (which asks for the passcode again) and removal, and signing out.
   auth.signedInRoutes(app);
 
-  // The routes, one file per area (src/api/). All need the passcode.
-  // Plain reads go straight to a read-only store (each route names the ones it reads), and
-  // everything else to the services.
-  const ctx = {
-    stores,
-    ...services,
-    config,
-    now,
-    timezone,
-    today,
-    runAfterSync,
-    monthParam,
-  };
-  app.use('/api', accountsRoutes(ctx));
-  app.use('/api', planningRoutes(ctx));
-  app.use('/api', askRoutes(ctx));
-  app.use('/api', transactionsRoutes(ctx));
-  app.use('/api', categoriesRoutes(ctx));
-  app.use('/api', budgetsRoutes(ctx));
-  app.use('/api', fundsRoutes(ctx));
-  app.use('/api', insightsRoutes(ctx));
-  app.use('/api', alertsRoutes(ctx));
-  app.use('/api', taxesRoutes(ctx));
-  app.use('/api', settingsRoutes(ctx));
+  // The routes, one file per area (src/api/). All need the passcode. Each gets exactly the parts
+  // it uses, named for their kind (CONTRIBUTING.md, "Names of what is handed in"): plain reads go
+  // straight to a read-only store or report, everything else to the services.
+  const {
+    syncService,
+    linkService,
+    manualAccountService,
+    homeValueService,
+    debtService,
+    mortgageService,
+    mortgagePayoffService,
+    investmentService,
+    retirementService,
+    trendService,
+    askService,
+    transactionService,
+    splitService,
+    receiptService,
+    categoryService,
+    ruleService,
+    budgetService,
+    allocationService,
+    goalService,
+    fundService,
+    forecastService,
+    calendarService,
+    monthlyReportService,
+    taxService,
+    backupService,
+    budgetSettingsService,
+  } = services;
+  app.use(
+    '/api',
+    accountsRoutes({
+      syncService,
+      linkService,
+      manualAccountService,
+      homeValueService,
+      debtService,
+      mortgageService,
+      mortgagePayoffService,
+      investmentService,
+      readonlyLinkStore: stores.links,
+      accountReport: stores.reports.accounts,
+      config,
+      today,
+      runAfterSync,
+    }),
+  );
+  app.use('/api', planningRoutes({ retirementService, trendService, today }));
+  app.use('/api', askRoutes({ askService, config, now, today }));
+  app.use(
+    '/api',
+    transactionsRoutes({
+      transactionService,
+      splitService,
+      receiptService,
+      readonlyReceiptStore: stores.receipts,
+      today,
+    }),
+  );
+  app.use('/api', categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, today }));
+  app.use('/api', budgetsRoutes({ budgetService, allocationService, goalService, today, monthParam }));
+  app.use('/api', fundsRoutes({ fundService, today }));
+  app.use(
+    '/api',
+    insightsRoutes({
+      recurringService,
+      forecastService,
+      calendarService,
+      netWorthService,
+      monthlyReportService,
+      alertService,
+      today,
+      monthParam,
+    }),
+  );
+  app.use('/api', alertsRoutes({ alertService, pushService, today }));
+  app.use('/api', taxesRoutes({ taxService, today }));
+  app.use('/api', settingsRoutes({ backupService, budgetSettingsService, config, now, timezone }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   // Every error from an /api route ends up here (see api/middleware/errors.ts).

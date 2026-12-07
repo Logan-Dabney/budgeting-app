@@ -37,7 +37,7 @@ function setup() {
   add('2026-10-12', 'Chipotle', 100, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_RESTAURANT');
   add('2026-11-12', 'Chipotle', 400, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_RESTAURANT');
   add('2026-11-20', 'Apple Store', 900, 'GENERAL_MERCHANDISE');
-  buildTestWiring(db).services.rules.categorizeAllTransactions();
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
 
   // Net worth at the end of October and November.
   const snap =
@@ -56,7 +56,7 @@ function setup() {
 
 test('monthly report sums up a finished month', () => {
   const db = setup();
-  const r = buildTestWiring(db).services.monthlyReports.getMonthlyReport('2026-11');
+  const r = buildTestWiring(db).services.monthlyReportService.getMonthlyReport('2026-11');
   assert.equal(r.label, 'November');
   assert.equal(r.totals.income, 5000);
   assert.equal(r.totals.spent, 1500 + 17.99 + 200 + 400 + 900);
@@ -106,7 +106,7 @@ test('monthly report goes out once, on the 1st after the report hour', async () 
   };
   const config = { timezone: 'America/Denver' };
   const wiring = buildTestWiring(db);
-  const tick = (now) => scheduledTick({ ...tickDeps(wiring), push, config, now });
+  const tick = (now) => scheduledTick({ ...tickDeps(wiring), pushService: push, config, now });
   // Dec 1, 7 AM Denver: too early. (Dec 1 2026 is a Tuesday, so no digest either.)
   await tick(() => new Date('2026-12-01T14:00:00Z'));
   assert.equal(sent.length, 0);
@@ -133,11 +133,11 @@ test('monthly report is late if the server was off on the 1st, and can be turned
   };
   const config = { timezone: 'America/Denver' };
   const wiring = buildTestWiring(db);
-  const tick = (now) => scheduledTick({ ...tickDeps(wiring), push, config, now });
-  buildTestWiring(db).services.budgetSettings.saveBudgetSettings({ reportEnabled: false });
+  const tick = (now) => scheduledTick({ ...tickDeps(wiring), pushService: push, config, now });
+  buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ reportEnabled: false });
   await tick(() => new Date('2026-12-01T18:00:00Z'));
   assert.equal(sent.length, 0);
-  buildTestWiring(db).services.budgetSettings.saveBudgetSettings({ reportEnabled: true });
+  buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ reportEnabled: true });
   // Dec 2, early morning: the 1st was missed, so it goes now.
   await tick(() => new Date('2026-12-02T08:00:00Z'));
   assert.equal(sent.length, 1);
@@ -148,7 +148,7 @@ test('monthly report is late if the server was off on the 1st, and can be turned
   await scheduledTick({
     ...tickDeps(wired2),
     config,
-    push: { sendAlerts: async (a) => sent2.push(...a) },
+    pushService: { sendAlerts: async (a) => sent2.push(...a) },
     now: () => new Date('2026-12-04T18:00:00Z'),
   });
   assert.equal(sent2.length, 0);
@@ -156,5 +156,5 @@ test('monthly report is late if the server was off on the 1st, and can be turned
 
 test('no report for a month with nothing in it', () => {
   const db = openDatabase(':memory:');
-  assert.deepEqual(buildTestWiring(db).services.monthlyReports.createMonthlyReportAlert('2026-11'), []);
+  assert.deepEqual(buildTestWiring(db).services.monthlyReportService.createMonthlyReportAlert('2026-11'), []);
 });

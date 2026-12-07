@@ -5,7 +5,7 @@ import { findLowBalance } from '../../src/domains/planning/calendar-service.ts';
 import { addDays, addMonths } from '../../src/utils/dates.ts';
 import { buildTestWiring } from '../wiring.ts';
 
-const calendar = (db) => buildTestWiring(db).services.calendar;
+const calendar = (db) => buildTestWiring(db).services.calendarService;
 
 const TODAY = '2026-12-09';
 
@@ -38,7 +38,7 @@ function setup(checking = 2000) {
     if (past(12)) add(on(12), 'Ford Credit', 400, 'LOAN_PAYMENTS');
     if (past(20)) add(on(20), 'Corner Cafe', 30 + m, 'FOOD_AND_DRINK');
   }
-  buildTestWiring(db).services.rules.categorizeAllTransactions();
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
   return db;
 }
 
@@ -119,7 +119,7 @@ test('a low balance before payday is found and explained', () => {
 
 test('low balance alert is raised once per dip and respects the setting', () => {
   const db = setup(300);
-  const { alerts } = buildTestWiring(db).services;
+  const alerts = buildTestWiring(db).services.alertService;
   const first = alerts.checkAlerts(TODAY).filter((a) => a.kind === 'lowbalance');
   assert.equal(first.length, 1);
   assert.match(first[0].title, /^Checking could go \$\d+ negative around Dec 15$/);
@@ -132,8 +132,8 @@ test('low balance alert is raised once per dip and respects the setting', () => 
   );
 
   const db2 = setup(2000);
-  const alerts2 = buildTestWiring(db2).services.alerts;
+  const alerts2 = buildTestWiring(db2).services.alertService;
   assert.equal(alerts2.checkAlerts(TODAY).filter((a) => a.kind === 'lowbalance').length, 0);
-  buildTestWiring(db2).services.budgetSettings.saveBudgetSettings({ lowBalanceAmount: 1700 });
+  buildTestWiring(db2).services.budgetSettingsService.saveBudgetSettings({ lowBalanceAmount: 1700 });
   assert.equal(alerts2.checkAlerts(TODAY).filter((a) => a.kind === 'lowbalance').length, 1);
 });

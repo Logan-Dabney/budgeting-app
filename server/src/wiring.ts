@@ -47,7 +47,8 @@ import { AskService } from './domains/ask/ask-service.ts';
 import { BackupService } from './domains/backup/backup-service.ts';
 import { PasskeyService } from './domains/auth/passkey-service.ts';
 import { DemoService } from './domains/demo/demo-service.ts';
-import type { IPushService, VapidConfig } from './domains/alerts/interfaces/push-service.ts';
+import type { IPushService } from './domains/alerts/interfaces/push-service.ts';
+import type { VapidConfig } from './domains/alerts/types/push.ts';
 import type { IAlertService } from './domains/alerts/interfaces/alert-service.ts';
 import type { IRuleService } from './domains/transactions/interfaces/rule-service.ts';
 import type { ICategoryService } from './domains/transactions/interfaces/category-service.ts';
@@ -77,7 +78,8 @@ import type { IHomeValueService } from './domains/home/interfaces/home-value-ser
 import type { ITaxService } from './domains/taxes/interfaces/tax-service.ts';
 import type { IReadonlyAskService } from './domains/ask/interfaces/ask-service.ts';
 import type { IBackupService } from './domains/backup/interfaces/backup-service.ts';
-import type { IPasskeyService, PasskeyConfig } from './domains/auth/interfaces/passkey-service.ts';
+import type { IPasskeyService } from './domains/auth/interfaces/passkey-service.ts';
+import type { PasskeyConfig } from './domains/auth/types/passkey.ts';
 import type { IDemoService } from './domains/demo/interfaces/demo-service.ts';
 import type { loadConfig } from './config/config.ts';
 
@@ -116,41 +118,42 @@ export function buildClients(config: Config): Clients {
   };
 }
 
+/** Keyed by kind, like every dependency (CONTRIBUTING.md, "Names of what is handed in"): `alertService`, not `alerts`. */
 export type Services = {
-  push: IPushService;
-  alerts: IAlertService;
-  budgetSettings: IBudgetSettingsService;
-  budget: IBudgetService;
-  allocations: IAllocationService;
-  rules: IRuleService;
-  categories: ICategoryService;
-  funds: IFundService;
-  goals: IGoalService;
-  splits: ISplitService;
-  receipts: IReceiptService;
-  transactions: ITransactionService;
-  netWorth: INetWorthService;
-  trends: IReadonlyTrendService;
-  monthlyReports: IMonthlyReportService;
-  recurring: IReadonlyRecurringService;
-  forecast: IReadonlyForecastService;
-  calendar: IReadonlyCalendarService;
-  debts: IReadonlyDebtService;
-  mortgagePayoff: IMortgagePayoffService;
-  retirement: IRetirementService;
-  mortgages: IMortgageService;
-  investments: IReadonlyInvestmentService;
-  manualAccounts: IManualAccountService;
-  homeValues: IHomeValueService;
+  pushService: IPushService;
+  alertService: IAlertService;
+  budgetSettingsService: IBudgetSettingsService;
+  budgetService: IBudgetService;
+  allocationService: IAllocationService;
+  ruleService: IRuleService;
+  categoryService: ICategoryService;
+  fundService: IFundService;
+  goalService: IGoalService;
+  splitService: ISplitService;
+  receiptService: IReceiptService;
+  transactionService: ITransactionService;
+  netWorthService: INetWorthService;
+  trendService: IReadonlyTrendService;
+  monthlyReportService: IMonthlyReportService;
+  recurringService: IReadonlyRecurringService;
+  forecastService: IReadonlyForecastService;
+  calendarService: IReadonlyCalendarService;
+  debtService: IReadonlyDebtService;
+  mortgagePayoffService: IMortgagePayoffService;
+  retirementService: IRetirementService;
+  mortgageService: IMortgageService;
+  investmentService: IReadonlyInvestmentService;
+  manualAccountService: IManualAccountService;
+  homeValueService: IHomeValueService;
   /** One per server: the routes, linking and the auto-sync timer share its running syncs. */
-  sync: ISyncService;
-  links: ILinkService;
-  taxes: ITaxService;
+  syncService: ISyncService;
+  linkService: ILinkService;
+  taxService: ITaxService;
   /** Null without ANTHROPIC_API_KEY: Ask is off. */
-  ask: IReadonlyAskService | null;
-  backups: IBackupService;
-  passkeys: IPasskeyService;
-  demo: IDemoService;
+  askService: IReadonlyAskService | null;
+  backupService: IBackupService;
+  passkeyService: IPasskeyService;
+  demoService: IDemoService;
 };
 
 /** The settings the services read: push keys, sign-in, sync, home value lookups. */
@@ -174,275 +177,284 @@ export function buildServices(
 ): Services {
   const { transactionRunner, reports } = stores;
   // Makes and saves the web push keys if the environment and the database have none.
-  const push = new PushService({
-    vapidKeys: stores.settings.vapid,
-    pushSubscriptions: stores.pushSubscriptions,
-    client: clients.push,
+  const pushService = new PushService({
+    vapidKeyStore: stores.settings.vapid,
+    pushSubscriptionStore: stores.pushSubscriptions,
+    pushClient: clients.push,
     vapidConfig: config,
   });
 
   // Sorting transactions by the auto-rules; categories, funds and transactions re-sort through it.
-  const rules = new RuleService({
-    rules: stores.rules,
+  const ruleService = new RuleService({
+    ruleStore: stores.rules,
     ruleReport: reports.rules,
-    transactions: stores.transactions,
-    categories: stores.categories,
-    funds: stores.funds,
+    transactionStore: stores.transactions,
+    readonlyCategoryStore: stores.categories,
+    readonlyFundStore: stores.funds,
     transactionRunner,
   });
-  const categories = new CategoryService({
-    categories: stores.categories,
-    transactions: stores.transactions,
-    transactionSplits: stores.transactionSplits,
-    ruleService: rules,
+  const categoryService = new CategoryService({
+    categoryStore: stores.categories,
+    transactionStore: stores.transactions,
+    transactionSplitStore: stores.transactionSplits,
+    ruleService,
     transactionRunner,
   });
-  const funds = new FundService({
-    funds: stores.funds,
-    fundContributions: stores.fundContributions,
+  const fundService = new FundService({
+    fundStore: stores.funds,
+    fundContributionStore: stores.fundContributions,
     fundReport: reports.funds,
-    transactions: stores.transactions,
-    ruleService: rules,
+    transactionStore: stores.transactions,
+    ruleService,
     transactionRunner,
   });
-  const goals = new GoalService({ goals: stores.goals, allocations: stores.allocations });
-  const splits = new SplitService({
-    transactionSplits: stores.transactionSplits,
-    transactions: stores.transactions,
+  const goalService = new GoalService({ goalStore: stores.goals, readonlyAllocationStore: stores.allocations });
+  const splitService = new SplitService({
+    transactionSplitStore: stores.transactionSplits,
+    readonlyTransactionStore: stores.transactions,
     transactionReport: reports.transactions,
-    categories: stores.categories,
-    fundService: funds,
+    readonlyCategoryStore: stores.categories,
+    fundService,
   });
-  const receipts = new ReceiptService({ receipts: stores.receipts, transactions: stores.transactions });
-  const transactions = new TransactionService({
+  const receiptService = new ReceiptService({
+    receiptStore: stores.receipts,
+    readonlyTransactionStore: stores.transactions,
+  });
+  const transactionService = new TransactionService({
     activityReport: reports.activity,
     transactionReport: reports.transactions,
-    transactions: stores.transactions,
-    transactionSplits: stores.transactionSplits,
-    categories: stores.categories,
-    rules: stores.rules,
-    ruleService: rules,
-    splitService: splits,
-    fundService: funds,
+    transactionStore: stores.transactions,
+    transactionSplitStore: stores.transactionSplits,
+    readonlyCategoryStore: stores.categories,
+    ruleStore: stores.rules,
+    ruleService,
+    splitService,
+    fundService,
     transactionRunner,
   });
 
-  const budgetSettings = new BudgetSettingsService({ budgetSettings: stores.settings.budget });
-  const budget = new BudgetService({
+  const budgetSettingsService = new BudgetSettingsService({ budgetSettingsStore: stores.settings.budget });
+  const budgetService = new BudgetService({
     budgetReport: reports.budget,
     fundReport: reports.funds,
-    monthBudgets: stores.monthBudgets,
+    monthBudgetStore: stores.monthBudgets,
   });
 
   // Net worth, bills and the planners.
-  const netWorth = new NetWorthService({ accounts: stores.accounts, netWorthSnapshots: stores.netWorthSnapshots });
-  const recurring = new RecurringService({ recurringReport: reports.recurring });
-  const forecast = new ForecastService({
-    accounts: stores.accounts,
-    transactions: stores.transactions,
+  const netWorthService = new NetWorthService({
+    readonlyAccountStore: stores.accounts,
+    netWorthSnapshotStore: stores.netWorthSnapshots,
+  });
+  const recurringService = new RecurringService({ recurringReport: reports.recurring });
+  const forecastService = new ForecastService({
+    readonlyAccountStore: stores.accounts,
+    readonlyTransactionStore: stores.transactions,
     forecastReport: reports.forecast,
-    recurringService: recurring,
+    recurringService,
   });
-  const calendar = new CalendarService({
-    transactions: stores.transactions,
-    recurringService: recurring,
-    forecastService: forecast,
-    budgetSettingsService: budgetSettings,
-    fundService: funds,
+  const calendarService = new CalendarService({
+    readonlyTransactionStore: stores.transactions,
+    recurringService,
+    forecastService,
+    budgetSettingsService,
+    fundService,
   });
-  const debts = new DebtService({ debtReport: reports.debt, budgetSettingsService: budgetSettings });
-  const mortgages = new MortgageService({
-    accounts: stores.accounts,
-    mortgageDetails: stores.mortgageDetails,
+  const debtService = new DebtService({ debtReport: reports.debt, budgetSettingsService });
+  const mortgageService = new MortgageService({
+    accountStore: stores.accounts,
+    mortgageDetailsStore: stores.mortgageDetails,
     mortgageReport: reports.mortgage,
   });
-  const mortgagePayoff = new MortgagePayoffService({
-    mortgagePlans: stores.mortgagePlans,
-    accounts: stores.accounts,
-    mortgageService: mortgages,
-    budgetService: budget,
-    budgetSettingsService: budgetSettings,
+  const mortgagePayoffService = new MortgagePayoffService({
+    mortgagePlanStore: stores.mortgagePlans,
+    readonlyAccountStore: stores.accounts,
+    mortgageService,
+    budgetService,
+    budgetSettingsService,
   });
-  const retirement = new RetirementService({
-    retirementPlan: stores.settings.retirementPlan,
-    netWorthService: netWorth,
-    budgetService: budget,
+  const retirementService = new RetirementService({
+    retirementPlanStore: stores.settings.retirementPlan,
+    netWorthService,
+    budgetService,
   });
-  const trends = new TrendService({ trendReport: reports.trends, categories: stores.categories });
+  const trendService = new TrendService({ trendReport: reports.trends, readonlyCategoryStore: stores.categories });
 
-  const allocations = new AllocationService({
-    allocations: stores.allocations,
-    fundContributions: stores.fundContributions,
-    goals: stores.goals,
-    categories: stores.categories,
-    monthBudgets: stores.monthBudgets,
-    funds: stores.funds,
+  const allocationService = new AllocationService({
+    allocationStore: stores.allocations,
+    fundContributionStore: stores.fundContributions,
+    goalStore: stores.goals,
+    readonlyCategoryStore: stores.categories,
+    monthBudgetStore: stores.monthBudgets,
+    readonlyFundStore: stores.funds,
     mortgageReport: reports.mortgage,
-    budgetService: budget,
-    budgetSettingsService: budgetSettings,
-    fundService: funds,
-    debtService: debts,
+    budgetService,
+    budgetSettingsService,
+    fundService,
+    debtService,
     transactionRunner,
   });
 
-  const alerts = new AlertService({
-    alerts: stores.alerts,
+  const alertService = new AlertService({
+    alertStore: stores.alerts,
     alertReport: reports.alerts,
     transactionReport: reports.transactions,
-    transactions: stores.transactions,
-    push,
-    budgetService: budget,
-    budgetSettingsService: budgetSettings,
-    recurringService: recurring,
-    calendarService: calendar,
+    readonlyTransactionStore: stores.transactions,
+    pushService,
+    budgetService,
+    budgetSettingsService,
+    recurringService,
+    calendarService,
   });
 
   // Accounts: homes, the ones you enter, investments, and syncing and linking with Plaid.
-  const homeValues = new HomeValueService({
-    homeValues: stores.homeValues,
-    accounts: stores.accounts,
+  const homeValueService = new HomeValueService({
+    homeValueStore: stores.homeValues,
+    accountStore: stores.accounts,
     homeReport: reports.home,
-    rentcastUsage: stores.rentcastUsage,
-    netWorthService: netWorth,
-    rentcast: clients.rentcast,
+    rentcastUsageStore: stores.rentcastUsage,
+    netWorthService,
+    rentcastClient: clients.rentcast,
     monthlyLimit: config.rentcastMonthlyLimit,
   });
-  const manualAccounts = new ManualAccountService({
-    links: stores.links,
-    accounts: stores.accounts,
+  const manualAccountService = new ManualAccountService({
+    linkStore: stores.links,
+    accountStore: stores.accounts,
     accountReport: reports.accounts,
-    mortgageDetails: stores.mortgageDetails,
-    homeValues: stores.homeValues,
-    mortgageService: mortgages,
-    homeValueService: homeValues,
-    netWorthService: netWorth,
+    mortgageDetailsStore: stores.mortgageDetails,
+    homeValueStore: stores.homeValues,
+    mortgageService,
+    homeValueService,
+    netWorthService,
   });
-  const investments = new InvestmentService({
+  const investmentService = new InvestmentService({
     investmentReport: reports.investments,
-    investmentActivity: stores.investmentActivity,
-    netWorthService: netWorth,
+    readonlyInvestmentActivityStore: stores.investmentActivity,
+    netWorthService,
   });
   // Demo mode never calls Plaid: its client is the offline one (buildClients).
-  const sync = new SyncService({
-    plaid: clients.plaid.sync,
+  const syncService = new SyncService({
+    plaidClient: clients.plaid.sync,
     encryptionKey: config.encryptionKey,
     timezone: config.timezone,
-    links: stores.links,
-    accounts: stores.accounts,
-    transactions: stores.transactions,
-    holdings: stores.holdings,
-    investmentActivity: stores.investmentActivity,
-    mortgageService: mortgages,
-    receiptService: receipts,
-    splitService: splits,
-    fundService: funds,
-    ruleService: rules,
+    linkStore: stores.links,
+    accountStore: stores.accounts,
+    transactionStore: stores.transactions,
+    holdingStore: stores.holdings,
+    investmentActivityStore: stores.investmentActivity,
+    mortgageService,
+    receiptService,
+    splitService,
+    fundService,
+    ruleService,
     transactionRunner,
   });
-  const links = new LinkService({
-    plaid: clients.plaid.link,
-    links: stores.links,
-    syncService: sync,
+  const linkService = new LinkService({
+    plaidClient: clients.plaid.link,
+    linkStore: stores.links,
+    syncService,
     encryptionKey: config.encryptionKey,
     redirectUri: config.plaidRedirectUri,
   });
 
-  const taxes = new TaxService({
-    taxTags: stores.taxTags,
-    taxSettings: stores.settings.tax,
+  const taxService = new TaxService({
+    taxTagStore: stores.taxTags,
+    taxSettingsStore: stores.settings.tax,
     taxReport: reports.taxes,
     mortgageReport: reports.mortgage,
-    accounts: stores.accounts,
-    holdings: stores.holdings,
-    transactions: stores.transactions,
-    mortgageService: mortgages,
+    readonlyAccountStore: stores.accounts,
+    readonlyHoldingStore: stores.holdings,
+    readonlyTransactionStore: stores.transactions,
+    mortgageService,
   });
-  const monthlyReports = new MonthlyReportService({
-    netWorthSnapshots: stores.netWorthSnapshots,
-    investmentActivity: stores.investmentActivity,
-    accounts: stores.accounts,
+  const monthlyReportService = new MonthlyReportService({
+    readonlyNetWorthSnapshotStore: stores.netWorthSnapshots,
+    readonlyInvestmentActivityStore: stores.investmentActivity,
+    readonlyAccountStore: stores.accounts,
     transactionReport: reports.transactions,
-    alerts: stores.alerts,
-    budgetService: budget,
-    allocationService: allocations,
-    budgetSettingsService: budgetSettings,
-    trendService: trends,
-    recurringService: recurring,
-    homeValueService: homeValues,
+    alertStore: stores.alerts,
+    budgetService,
+    allocationService,
+    budgetSettingsService,
+    trendService,
+    recurringService,
+    homeValueService,
   });
-  const ask = clients.claude
+  const askService = clients.claude
     ? new AskService({
-        client: clients.claude,
+        claudeClient: clients.claude,
         askReport: reports.ask,
         accountReport: reports.accounts,
-        goals: stores.goals,
-        budgetService: budget,
-        netWorthService: netWorth,
-        recurringService: recurring,
-        forecastService: forecast,
-        trendService: trends,
-        debtService: debts,
+        readonlyGoalStore: stores.goals,
+        budgetService,
+        netWorthService,
+        recurringService,
+        forecastService,
+        trendService,
+        debtService,
       })
     : null;
-  const backups = new BackupService({ backupStatus: stores.settings.backupStatus, snapshot: stores.snapshot });
+  const backupService = new BackupService({
+    backupStatusStore: stores.settings.backupStatus,
+    snapshot: stores.snapshot,
+  });
   // Ends the sessions signed in with an earlier passcode.
-  const passkeys = new PasskeyService({
-    passkeys: stores.passkeys,
-    sessions: stores.sessions,
+  const passkeyService = new PasskeyService({
+    passkeyStore: stores.passkeys,
+    sessionStore: stores.sessions,
     config: { encryptionKey: config.encryptionKey, appPasscode: config.appPasscode, appOrigin: config.appOrigin },
     now: () => now().getTime(),
   });
-  const demo = new DemoService({
-    links: stores.links,
-    accounts: stores.accounts,
-    holdings: stores.holdings,
-    investmentActivity: stores.investmentActivity,
-    mortgageDetails: stores.mortgageDetails,
-    homeValues: stores.homeValues,
-    transactions: stores.transactions,
-    categories: stores.categories,
-    goals: stores.goals,
-    funds: stores.funds,
-    netWorthSnapshots: stores.netWorthSnapshots,
-    alerts: stores.alerts,
-    ruleService: rules,
-    fundService: funds,
-    netWorthService: netWorth,
+  const demoService = new DemoService({
+    linkStore: stores.links,
+    accountStore: stores.accounts,
+    holdingStore: stores.holdings,
+    investmentActivityStore: stores.investmentActivity,
+    mortgageDetailsStore: stores.mortgageDetails,
+    homeValueStore: stores.homeValues,
+    transactionStore: stores.transactions,
+    categoryStore: stores.categories,
+    goalStore: stores.goals,
+    readonlyFundStore: stores.funds,
+    netWorthSnapshotStore: stores.netWorthSnapshots,
+    alertStore: stores.alerts,
+    ruleService,
+    fundService,
+    netWorthService,
     transactionRunner,
   });
 
   return {
-    push,
-    alerts,
-    budgetSettings,
-    budget,
-    allocations,
-    rules,
-    categories,
-    funds,
-    goals,
-    splits,
-    receipts,
-    transactions,
-    netWorth,
-    trends,
-    monthlyReports,
-    recurring,
-    forecast,
-    calendar,
-    debts,
-    mortgagePayoff,
-    retirement,
-    mortgages,
-    investments,
-    manualAccounts,
-    homeValues,
-    sync,
-    links,
-    taxes,
-    ask,
-    backups,
-    passkeys,
-    demo,
+    pushService,
+    alertService,
+    budgetSettingsService,
+    budgetService,
+    allocationService,
+    ruleService,
+    categoryService,
+    fundService,
+    goalService,
+    splitService,
+    receiptService,
+    transactionService,
+    netWorthService,
+    trendService,
+    monthlyReportService,
+    recurringService,
+    forecastService,
+    calendarService,
+    debtService,
+    mortgagePayoffService,
+    retirementService,
+    mortgageService,
+    investmentService,
+    manualAccountService,
+    homeValueService,
+    syncService,
+    linkService,
+    taxService,
+    askService,
+    backupService,
+    passkeyService,
+    demoService,
   };
 }

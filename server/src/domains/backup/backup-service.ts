@@ -26,14 +26,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { localParts, daysBetween } from '../../utils/dates.ts';
 import type { IBackupStatusStore } from '../../db/interfaces/backup-status-store.ts';
-import type {
-  IBackupService,
-  BackupSettings,
-  BackupResult,
-  BackupOutcome,
-  BackupStatus,
-  BackupAlert,
-} from './interfaces/backup-service.ts';
+import type { IBackupService } from './interfaces/backup-service.ts';
+import type { BackupSettings, BackupResult, BackupOutcome, BackupStatus, BackupAlert } from './types/backup.ts';
 
 const MAGIC = Buffer.from('BUDGETBK');
 const VERSION = 1;
@@ -128,28 +122,28 @@ export function pickExpired(files, { keepDaily, keepMonthly }: { keepDaily?: num
 }
 
 export class BackupService implements IBackupService {
-  #backupStatus: IBackupStatusStore;
+  #backupStatusStore: IBackupStatusStore;
   #snapshot: (path: string) => void;
 
   constructor({
-    backupStatus,
+    backupStatusStore,
     snapshot,
   }: {
-    backupStatus: IBackupStatusStore;
+    backupStatusStore: IBackupStatusStore;
     /** Copies the whole database to a new file at `path` (snapshot() in db/connection.ts). */
     snapshot: (path: string) => void;
   }) {
-    this.#backupStatus = backupStatus;
+    this.#backupStatusStore = backupStatusStore;
     this.#snapshot = snapshot;
   }
 
   getSavedBackupStatus() {
-    const saved = this.#backupStatus.getBackupStatus();
+    const saved = this.#backupStatusStore.getBackupStatus();
     return saved ? JSON.parse(saved) : {};
   }
 
   #writeStatus(status) {
-    this.#backupStatus.setBackupStatus(JSON.stringify(status));
+    this.#backupStatusStore.setBackupStatus(JSON.stringify(status));
   }
 
   // Make one backup now. Returns { file, size, deleted }.

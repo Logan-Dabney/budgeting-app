@@ -67,7 +67,7 @@ test('relyingParty: from the Origin header or APP_ORIGIN, https only away from l
 test('sessions: made, checked and ended with plain tokens, on the clock given', () => {
   let clock = 1_000_000;
   const db = openDatabase(':memory:');
-  const passkeys = buildTestWiring(db, { config, now: () => new Date(clock) }).services.passkeys;
+  const passkeys = buildTestWiring(db, { config, now: () => new Date(clock) }).services.passkeyService;
   const short = passkeys.createSession(null, { passcode: true });
   assert.equal(short.expiresInSeconds, SESSION_IDLE_MS / 1000);
   const lasting = passkeys.createSession(null, { passcode: true, lasting: true });
@@ -86,13 +86,13 @@ test('sessions: made, checked and ended with plain tokens, on the clock given', 
   const changed = buildTestWiring(db, {
     config: { ...config, appPasscode: 'another-passcode' },
     now: () => new Date(clock),
-  }).services.passkeys;
+  }).services.passkeyService;
   assert.equal(changed.checkSession(before.token), false, 'a new APP_PASSCODE ends passcode sessions');
 });
 
 test('Face ID steps: plain origin and response in, options or an HttpError out', async () => {
   const db = openDatabase(':memory:');
-  const passkeys = buildTestWiring(db, { config, now: () => new Date(1_000_000) }).services.passkeys;
+  const passkeys = buildTestWiring(db, { config, now: () => new Date(1_000_000) }).services.passkeyService;
   assert.deepEqual(passkeys.getPasskeyStatus(), { enabled: false });
   assert.deepEqual(passkeys.getPasskeys(), []);
   assert.equal(passkeys.deletePasskey('nope'), false);

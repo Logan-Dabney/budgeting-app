@@ -14,11 +14,8 @@ import type { IHomeValueStore } from '../../db/interfaces/home-value-store.ts';
 import type { IMortgageService } from './interfaces/mortgage-service.ts';
 import type { IHomeValueService } from '../home/interfaces/home-value-service.ts';
 import type { INetWorthService } from '../insights/interfaces/net-worth-service.ts';
-import type {
-  IManualAccountService,
-  ManualAccount,
-  ManualAccountsOverview,
-} from './interfaces/manual-account-service.ts';
+import type { IManualAccountService } from './interfaces/manual-account-service.ts';
+import type { ManualAccount, ManualAccountsOverview } from './types/manual-account.ts';
 
 export const MANUAL_ITEM_ID = 'manual';
 
@@ -120,46 +117,46 @@ function validate(body, existing) {
 }
 
 export class ManualAccountService implements IManualAccountService {
-  #links: ILinkStore;
-  #accounts: IAccountStore;
+  #linkStore: ILinkStore;
+  #accountStore: IAccountStore;
   #accountReport: IReadonlyAccountReport;
-  #mortgageDetails: IMortgageDetailsStore;
-  #homeValues: IHomeValueStore;
+  #mortgageDetailsStore: IMortgageDetailsStore;
+  #homeValueStore: IHomeValueStore;
   #mortgageService: IMortgageService;
   #homeValueService: IHomeValueService;
   #netWorthService: INetWorthService;
 
   constructor({
-    links,
-    accounts,
+    linkStore,
+    accountStore,
     accountReport,
-    mortgageDetails,
-    homeValues,
+    mortgageDetailsStore,
+    homeValueStore,
     mortgageService,
     homeValueService,
     netWorthService,
   }: {
-    links: ILinkStore;
-    accounts: IAccountStore;
+    linkStore: ILinkStore;
+    accountStore: IAccountStore;
     accountReport: IReadonlyAccountReport;
-    mortgageDetails: IMortgageDetailsStore;
-    homeValues: IHomeValueStore;
+    mortgageDetailsStore: IMortgageDetailsStore;
+    homeValueStore: IHomeValueStore;
     mortgageService: IMortgageService;
     homeValueService: IHomeValueService;
     netWorthService: INetWorthService;
   }) {
-    this.#links = links;
-    this.#accounts = accounts;
+    this.#linkStore = linkStore;
+    this.#accountStore = accountStore;
     this.#accountReport = accountReport;
-    this.#mortgageDetails = mortgageDetails;
-    this.#homeValues = homeValues;
+    this.#mortgageDetailsStore = mortgageDetailsStore;
+    this.#homeValueStore = homeValueStore;
     this.#mortgageService = mortgageService;
     this.#homeValueService = homeValueService;
     this.#netWorthService = netWorthService;
   }
 
   #ensureManualItem() {
-    this.#links.insertManualLinkIfMissing(MANUAL_ITEM_ID);
+    this.#linkStore.insertManualLinkIfMissing(MANUAL_ITEM_ID);
   }
 
   getManualAccounts(): ManualAccount[] {
@@ -170,13 +167,13 @@ export class ManualAccountService implements IManualAccountService {
   // starting point, and each mortgage payment after today brings it down.
   #afterMortgageSave(id, kindKey, v, today, balanceChanged) {
     if (kindKey !== 'mortgage') {
-      this.#mortgageDetails.deleteMortgageDetails(id);
+      this.#mortgageDetailsStore.deleteMortgageDetails(id);
       return;
     }
     const opts = { escrowMonthly: v.escrowMonthly, paymentMatch: v.paymentMatch };
-    const anchored = this.#mortgageDetails.getMortgageDetails(id)?.anchor_date;
+    const anchored = this.#mortgageDetailsStore.getMortgageDetails(id)?.anchor_date;
     if (balanceChanged || !anchored) {
-      const balance = this.#accounts.getAccountById(id).balance_current;
+      const balance = this.#accountStore.getAccountById(id).balance_current;
       this.#mortgageService.setManualMortgageAnchor(id, balance, today, opts);
     } else {
       this.#mortgageService.setManualMortgageOptions(id, opts);
@@ -186,7 +183,7 @@ export class ManualAccountService implements IManualAccountService {
 
   #afterHomeSave(id, kindKey, v) {
     if (kindKey !== 'property') {
-      this.#homeValues.deleteHomeValue(id);
+      this.#homeValueStore.deleteHomeValue(id);
       return;
     }
     this.#homeValueService.saveHomeDetails(id, {
@@ -203,7 +200,7 @@ export class ManualAccountService implements IManualAccountService {
     this.#ensureManualItem();
     const kind = MANUAL_KINDS[v.kind];
     const id = `manual-${randomUUID()}`;
-    this.#accounts.insertManualAccount(id, MANUAL_ITEM_ID, {
+    this.#accountStore.insertManualAccount(id, MANUAL_ITEM_ID, {
       name: v.name,
       type: kind.type,
       subtype: kind.subtype,
@@ -230,7 +227,7 @@ export class ManualAccountService implements IManualAccountService {
     const kindKey = v.kind ?? existing.manual_kind;
     const kind = MANUAL_KINDS[kindKey] ?? { type: existing.type, subtype: existing.subtype };
     const balance = v.balance ?? existing.balance_current;
-    this.#accounts.updateManualAccount(id, {
+    this.#accountStore.updateManualAccount(id, {
       name: v.name ?? existing.name,
       type: kind.type,
       subtype: kind.subtype,
@@ -247,13 +244,13 @@ export class ManualAccountService implements IManualAccountService {
   }
 
   deleteManualAccount(id): boolean {
-    return this.#accounts.deleteManualAccount(id) > 0;
+    return this.#accountStore.deleteManualAccount(id) > 0;
   }
 
   // Interest rate and minimum payment for any card or loan, linked or manual.
   // Plaid doesn't give these for every account, so you can enter them.
   updateDebtTerms(id, body): AccountRow | null {
-    const accounts = this.#accounts;
+    const accounts = this.#accountStore;
     const account = accounts.getAccountById(id);
     if (!account) return null;
     if (!isDebt(account)) throw new HttpError(400, 'Only cards and loans have an interest rate here');

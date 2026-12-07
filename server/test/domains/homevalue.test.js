@@ -73,7 +73,7 @@ test('adding a home with an address gets its value right away and counts it in n
     assert.equal(res.body.balance_current, 512346);
     assert.equal(res.body.estimated_at, TODAY);
     assert.equal(rentcast.calls.length, 1);
-    assert.equal(buildTestWiring(db).services.netWorth.getCurrentNetWorth().home_value, 512346);
+    assert.equal(buildTestWiring(db).services.netWorthService.getCurrentNetWorth().home_value, 512346);
 
     // Saving again (e.g. renaming) doesn't spend another request.
     await call('PUT', `/api/manual-accounts/${res.body.account_id}`, { name: 'Our house' });
@@ -97,7 +97,7 @@ test('the scheduled job re-checks a home only after 30 days, and retries a failu
   );
   const config = { ...baseConfig, rentcastApiKey: 'k' };
   const wiring = buildTestWiring(db, { rentcast: rc.client, config });
-  wiring.services.manualAccounts.createManualAccount(
+  wiring.services.manualAccountService.createManualAccount(
     { name: 'House', kind: 'property', balance: 450000, address: ADDRESS, auto_update: true },
     TODAY,
   );
@@ -117,7 +117,7 @@ test('the scheduled job re-checks a home only after 30 days, and retries a failu
   await tick('2027-01-14');
   assert.equal(rc.calls.length, 2, 'one try per day when it fails');
   assert.equal(value(), 500000, 'a failure keeps the last value');
-  assert.match(wiring.services.homeValues.getHomeSummary().homes[0].last_error, /no estimate/);
+  assert.match(wiring.services.homeValueService.getHomeSummary().homes[0].last_error, /no estimate/);
 
   fail = false;
   await tick('2027-01-15');
@@ -148,11 +148,11 @@ test('without an API key, or with automatic updates off, the value you type stay
 
     // The same database with a RentCast client.
     const withKey = buildTestWiring(db, { rentcast: rc.client }).services;
-    withKey.manualAccounts.createManualAccount(
+    withKey.manualAccountService.createManualAccount(
       { name: 'Cabin', kind: 'property', balance: 200000, auto_update: false },
       TODAY,
     );
-    await withKey.homeValues.refreshHomeValues(TODAY);
+    await withKey.homeValueService.refreshHomeValues(TODAY);
     assert.equal(rc.calls.length, 1, 'only the home with automatic updates on is checked');
     assert.equal(db.prepare("SELECT balance_current FROM accounts WHERE name = 'Cabin'").get().balance_current, 200000);
   } finally {
@@ -230,7 +230,7 @@ test('equity is the home value minus its mortgage', async () => {
     assert.equal(homes[0].owed, 312346);
     assert.equal(equity, 200000);
     assert.equal(homes[0].equity_percent, 39);
-    assert.equal(buildTestWiring(db).services.netWorth.getCurrentNetWorth().home_equity, 200000);
+    assert.equal(buildTestWiring(db).services.netWorthService.getCurrentNetWorth().home_equity, 200000);
 
     // With two homes, a mortgage counts against the home it's tied to.
     const mtg = db.prepare("SELECT account_id FROM accounts WHERE subtype = 'mortgage'").get().account_id;
@@ -256,7 +256,7 @@ test('never more than the monthly cap of RentCast requests, failures included, e
   const rc = fakeRentcast(() => ({ status: 404, body: {} }));
   const config = { ...baseConfig, rentcastApiKey: 'k', rentcastMonthlyLimit: 2 };
   const wiring = buildTestWiring(db, { rentcast: rc.client, config });
-  const { manualAccounts, homeValues } = wiring.services;
+  const { manualAccountService: manualAccounts, homeValueService: homeValues } = wiring.services;
   manualAccounts.createManualAccount(
     { name: 'House', kind: 'property', balance: 450000, address: ADDRESS, auto_update: true },
     TODAY,

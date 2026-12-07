@@ -4,24 +4,31 @@ import { badRequest, notFound } from '../../utils/http-errors.ts';
 import type { GoalRow } from '../../db/types/goal.ts';
 import type { IGoalStore } from '../../db/interfaces/goal-store.ts';
 import type { IReadonlyAllocationStore } from '../../db/interfaces/allocation-store.ts';
-import type { IGoalService, GoalBody, GoalWithPace } from './interfaces/goal-service.ts';
+import type { IGoalService } from './interfaces/goal-service.ts';
+import type { GoalBody, GoalWithPace } from './types/goal.ts';
 
 export class GoalService implements IGoalService {
-  #goals: IGoalStore;
-  #allocations: IReadonlyAllocationStore;
+  #goalStore: IGoalStore;
+  #readonlyAllocationStore: IReadonlyAllocationStore;
 
-  constructor({ goals, allocations }: { goals: IGoalStore; allocations: IReadonlyAllocationStore }) {
-    this.#goals = goals;
-    this.#allocations = allocations;
+  constructor({
+    goalStore,
+    readonlyAllocationStore,
+  }: {
+    goalStore: IGoalStore;
+    readonlyAllocationStore: IReadonlyAllocationStore;
+  }) {
+    this.#goalStore = goalStore;
+    this.#readonlyAllocationStore = readonlyAllocationStore;
   }
 
   #getGoal(id) {
-    return this.#goals.getGoalById(Number(id));
+    return this.#goalStore.getGoalById(Number(id));
   }
 
   // Each goal with how much it needs per month to hit its date, from `month` (YYYY-MM).
   getGoals(month): GoalWithPace[] {
-    const goals = this.#goals.getGoalsInDisplayOrder();
+    const goals = this.#goalStore.getGoalsInDisplayOrder();
     const [y1, m1] = month.split('-').map(Number);
     return goals.map((g) => {
       const gap = g.target_amount ? Math.max(0, g.target_amount - g.saved_amount) : null;
@@ -37,7 +44,7 @@ export class GoalService implements IGoalService {
         remaining: gap,
         months_left: monthsLeft,
         monthly_needed: monthly,
-        from_month_end: this.#allocations.getGoalAllocationTotal(g.id),
+        from_month_end: this.#readonlyAllocationStore.getGoalAllocationTotal(g.id),
         done: g.target_amount ? g.saved_amount >= g.target_amount : false,
       };
     });
@@ -46,7 +53,7 @@ export class GoalService implements IGoalService {
   createGoal(body: GoalBody = {}) {
     const { name, target_amount: target, target_date: date, saved_amount: saved = 0 } = body;
     if (typeof name !== 'string' || !name.trim()) throw badRequest('name is required');
-    const id = this.#goals.insertGoal({
+    const id = this.#goalStore.insertGoal({
       name: name.trim(),
       target_amount: target ? Number(target) : null,
       target_date: date || null,
@@ -63,7 +70,7 @@ export class GoalService implements IGoalService {
     for (const key of ['name', 'target_amount', 'target_date', 'saved_amount']) {
       if (body[key] !== undefined) g[key] = body[key];
     }
-    this.#goals.updateGoal(goal.id, {
+    this.#goalStore.updateGoal(goal.id, {
       name: String(g.name).trim(),
       target_amount: g.target_amount === '' || g.target_amount == null ? null : Number(g.target_amount),
       target_date: g.target_date || null,
@@ -75,7 +82,7 @@ export class GoalService implements IGoalService {
   deleteGoal(id): number {
     const goal = this.#getGoal(id);
     if (goal?.is_emergency_fund) throw badRequest('The emergency fund cannot be deleted');
-    this.#goals.deleteGoal(Number(id));
+    this.#goalStore.deleteGoal(Number(id));
     return Number(id);
   }
 }

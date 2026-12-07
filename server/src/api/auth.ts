@@ -13,12 +13,12 @@ import type { PasscodeLockOptions } from './middleware/auth.ts';
 
 interface AuthContext {
   /** Sessions and Face ID, built once (wiring.ts). */
-  passkeys: IPasskeyService;
+  passkeyService: IPasskeyService;
   config: { appPasscode: string };
   guardOptions?: PasscodeLockOptions;
 }
 
-export function authRoutes({ passkeys, config, guardOptions = {} }: AuthContext) {
+export function authRoutes({ passkeyService, config, guardOptions = {} }: AuthContext) {
   const passcodeGuard = createPasscodeGuard(config.appPasscode, guardOptions);
   const origin = (req: Request) => req.get('origin');
 
@@ -26,15 +26,15 @@ export function authRoutes({ passkeys, config, guardOptions = {} }: AuthContext)
   // for a session token. Anyone may call these.
   function signInRoutes(app: Express) {
     app.get('/api/passkey/status', (req, res) => {
-      res.json(passkeys.getPasskeyStatus());
+      res.json(passkeyService.getPasskeyStatus());
     });
 
     app.post('/api/passkey/login/options', async (req, res) => {
-      res.json(await passkeys.getLoginOptions(origin(req)));
+      res.json(await passkeyService.getLoginOptions(origin(req)));
     });
 
     app.post('/api/passkey/login/verify', async (req, res) => {
-      res.json(await passkeys.verifyLogin(origin(req), req.body?.response));
+      res.json(await passkeyService.verifyLogin(origin(req), req.body?.response));
     });
 
     app.post('/api/login', (req, res) => {
@@ -42,12 +42,12 @@ export function authRoutes({ passkeys, config, guardOptions = {} }: AuthContext)
       // Not a guess (a passcode is never empty), so it doesn't count toward the lockout.
       if (!passcode) return res.status(400).json({ error: 'passcode is required' });
       passcodeGuard(passcode, res, () =>
-        res.json(passkeys.createSession(null, { passcode: true, lasting: req.body?.remember === true })),
+        res.json(passkeyService.createSession(null, { passcode: true, lasting: req.body?.remember === true })),
       );
     });
   }
 
-  const requireSignIn = createRequireSignIn(passkeys, passcodeGuard);
+  const requireSignIn = createRequireSignIn(passkeyService, passcodeGuard);
 
   // Face ID setup and removal, and signing out. Add after requireSignIn.
   function signedInRoutes(app: Express) {
@@ -60,19 +60,19 @@ export function authRoutes({ passkeys, config, guardOptions = {} }: AuthContext)
     });
 
     app.post('/api/passkey/register/options', async (req, res) => {
-      res.json(await passkeys.getRegistrationOptions(origin(req)));
+      res.json(await passkeyService.getRegistrationOptions(origin(req)));
     });
 
     app.post('/api/passkey/register/verify', async (req, res) => {
-      res.json(await passkeys.verifyRegistration(origin(req), req.body?.response, req.body?.name));
+      res.json(await passkeyService.verifyRegistration(origin(req), req.body?.response, req.body?.name));
     });
 
     app.get('/api/passkeys', (req, res) => {
-      res.json(passkeys.getPasskeys());
+      res.json(passkeyService.getPasskeys());
     });
 
     app.delete('/api/passkeys/:id', (req, res) => {
-      if (!passkeys.deletePasskey(req.params.id)) return res.status(404).json({ error: 'Not found' });
+      if (!passkeyService.deletePasskey(req.params.id)) return res.status(404).json({ error: 'Not found' });
       res.json({ removed: req.params.id });
     });
 
@@ -80,7 +80,7 @@ export function authRoutes({ passkeys, config, guardOptions = {} }: AuthContext)
     // /api/passkey/logout path is what app versions before 1.1 call.
     for (const path of ['/api/logout', '/api/passkey/logout']) {
       app.post(path, (req, res) => {
-        passkeys.endSession(readCredentials(req).value);
+        passkeyService.endSession(readCredentials(req).value);
         res.json({ locked: true });
       });
     }

@@ -4,25 +4,26 @@ import { round2 } from '../../utils/money.ts';
 import { INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
 import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
 import type { INetWorthSnapshotStore } from '../../db/interfaces/net-worth-snapshot-store.ts';
-import type { INetWorthService, NetWorth, NetWorthHistory, RecordedNetWorth } from './interfaces/net-worth-service.ts';
+import type { INetWorthService } from './interfaces/net-worth-service.ts';
+import type { NetWorth, NetWorthHistory, RecordedNetWorth } from './types/net-worth.ts';
 
 export class NetWorthService implements INetWorthService {
-  #accounts: IReadonlyAccountStore;
-  #netWorthSnapshots: INetWorthSnapshotStore;
+  #readonlyAccountStore: IReadonlyAccountStore;
+  #netWorthSnapshotStore: INetWorthSnapshotStore;
 
   constructor({
-    accounts,
-    netWorthSnapshots,
+    readonlyAccountStore,
+    netWorthSnapshotStore,
   }: {
-    accounts: IReadonlyAccountStore;
-    netWorthSnapshots: INetWorthSnapshotStore;
+    readonlyAccountStore: IReadonlyAccountStore;
+    netWorthSnapshotStore: INetWorthSnapshotStore;
   }) {
-    this.#accounts = accounts;
-    this.#netWorthSnapshots = netWorthSnapshots;
+    this.#readonlyAccountStore = readonlyAccountStore;
+    this.#netWorthSnapshotStore = netWorthSnapshotStore;
   }
 
   getCurrentNetWorth(): NetWorth {
-    const accounts = this.#accounts.getAllAccounts();
+    const accounts = this.#readonlyAccountStore.getAllAccounts();
     let cash = 0,
       investments = 0,
       other = 0,
@@ -51,9 +52,9 @@ export class NetWorthService implements INetWorthService {
   }
 
   recordNetWorth(date: string): RecordedNetWorth | null {
-    if (this.#accounts.countAccounts() === 0) return null;
+    if (this.#readonlyAccountStore.countAccounts() === 0) return null;
     const { home_value: _h, home_equity: _e, ...nw } = this.getCurrentNetWorth();
-    this.#netWorthSnapshots.upsertNetWorthSnapshot({
+    this.#netWorthSnapshotStore.upsertNetWorthSnapshot({
       date,
       cash: nw.cash,
       investments: nw.investments,
@@ -65,7 +66,7 @@ export class NetWorthService implements INetWorthService {
   }
 
   getNetWorthHistory(fromDate: string): NetWorthHistory {
-    const points = this.#netWorthSnapshots.getNetWorthSnapshotsFrom(fromDate);
+    const points = this.#netWorthSnapshotStore.getNetWorthSnapshotsFrom(fromDate);
     const current = this.getCurrentNetWorth();
     const first = points[0];
     return {

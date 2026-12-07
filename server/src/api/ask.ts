@@ -5,13 +5,13 @@ import type { IReadonlyAskService } from '../domains/ask/interfaces/ask-service.
 
 // "Ask your budget": questions answered by Claude (see domains/ask/ask-service.ts), with a cap on how many.
 export default function askRoutes({
-  ask,
+  askService,
   config,
   now,
   today,
 }: {
   /** Null without ANTHROPIC_API_KEY. */
-  ask: IReadonlyAskService | null;
+  askService: IReadonlyAskService | null;
   config: { askLimits?: { perHour?: number; perDay?: number } };
   now: () => Date;
   today: () => string;
@@ -19,10 +19,10 @@ export default function askRoutes({
   const router = express.Router();
 
   const askLimiter = createAskLimiter(config.askLimits, () => now().getTime());
-  router.get('/ask', (req, res) => res.json({ enabled: Boolean(ask) }));
+  router.get('/ask', (req, res) => res.json({ enabled: Boolean(askService) }));
 
   router.post('/ask', async (req, res) => {
-    if (!ask) {
+    if (!askService) {
       return res.status(503).json({
         error: 'Asking questions needs an Anthropic API key. Add ANTHROPIC_API_KEY to the server .env and restart it.',
       });
@@ -37,7 +37,7 @@ export default function askRoutes({
     }
     const history = Array.isArray(req.body?.history) ? req.body.history : [];
     try {
-      res.json(await ask.askQuestion(today(), question, history));
+      res.json(await askService.askQuestion(today(), question, history));
     } catch (err) {
       const friendly = friendlyAskError(err);
       // Log the kind of failure only, never request contents (they hold your financial data).

@@ -16,34 +16,34 @@ function checkCategory({ name, kind }) {
 }
 
 export class CategoryService implements ICategoryService {
-  #categories: ICategoryStore;
-  #transactions: ITransactionStore;
-  #transactionSplits: ITransactionSplitStore;
+  #categoryStore: ICategoryStore;
+  #transactionStore: ITransactionStore;
+  #transactionSplitStore: ITransactionSplitStore;
   #ruleService: IRuleService;
   #transactionRunner: ITransactionRunner;
 
   constructor({
-    categories,
-    transactions,
-    transactionSplits,
+    categoryStore,
+    transactionStore,
+    transactionSplitStore,
     ruleService,
     transactionRunner,
   }: {
-    categories: ICategoryStore;
-    transactions: ITransactionStore;
-    transactionSplits: ITransactionSplitStore;
+    categoryStore: ICategoryStore;
+    transactionStore: ITransactionStore;
+    transactionSplitStore: ITransactionSplitStore;
     ruleService: IRuleService;
     transactionRunner: ITransactionRunner;
   }) {
-    this.#categories = categories;
-    this.#transactions = transactions;
-    this.#transactionSplits = transactionSplits;
+    this.#categoryStore = categoryStore;
+    this.#transactionStore = transactionStore;
+    this.#transactionSplitStore = transactionSplitStore;
     this.#ruleService = ruleService;
     this.#transactionRunner = transactionRunner;
   }
 
   #getCategory(id) {
-    return this.#categories.getCategoryById(Number(id));
+    return this.#categoryStore.getCategoryById(Number(id));
   }
 
   createCategory({
@@ -52,8 +52,8 @@ export class CategoryService implements ICategoryService {
     monthly_budget: budget = 0,
   }: { name?: string; kind?: CategoryKind; monthly_budget?: number | string } = {}) {
     checkCategory({ name, kind });
-    const max = this.#categories.getMaxSortOrder();
-    const id = this.#categories.insertCategory({
+    const max = this.#categoryStore.getMaxSortOrder();
+    const id = this.#categoryStore.insertCategory({
       name: name.trim(),
       kind,
       monthly_budget: Number(budget) || 0,
@@ -71,7 +71,7 @@ export class CategoryService implements ICategoryService {
       if (body[key] !== undefined) next[key] = body[key];
     }
     checkCategory(next);
-    this.#categories.updateCategory({
+    this.#categoryStore.updateCategory({
       id: cat.id,
       name: next.name.trim(),
       kind: next.kind,
@@ -88,9 +88,9 @@ export class CategoryService implements ICategoryService {
     if (!cat) throw notFound();
     if (cat.name === 'Uncategorized') throw badRequest('Uncategorized cannot be deleted');
     this.#transactionRunner.runInTransaction(() => {
-      this.#categories.deleteCategory(cat.id);
-      this.#transactions.releaseCategoryPicksWithoutCategory();
-      this.#transactionSplits.moveSplitsWithoutCategoryToUncategorized();
+      this.#categoryStore.deleteCategory(cat.id);
+      this.#transactionStore.releaseCategoryPicksWithoutCategory();
+      this.#transactionSplitStore.moveSplitsWithoutCategoryToUncategorized();
       this.#ruleService.categorizeAllTransactions();
     });
     return cat.id;

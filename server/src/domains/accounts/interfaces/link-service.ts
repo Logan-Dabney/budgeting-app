@@ -1,12 +1,6 @@
 // Linking a bank, brokerage or lender through Plaid, and removing a link. LinkService
 // (../link-service.ts) fills these.
-import type { SyncResult } from './sync-service.ts';
-
-/** The new connection and its first sync. */
-export type LinkedConnection = { item_id: string; sync: SyncResult };
-
-/** The connection removed, and whether Plaid was told. */
-export type RemovedConnection = { removed: string; plaid_notified: boolean };
+import type { LinkedConnection, RemovedConnection } from '../types/link.ts';
 
 export interface ILinkService {
   /** Step 1: a link token for Plaid Link. `kind` is bank, investments or liabilities (bank otherwise). */

@@ -15,13 +15,8 @@ import type { IMortgagePlanStore } from '../../db/interfaces/mortgage-plan-store
 import type { IReadonlyMortgageService } from '../accounts/interfaces/mortgage-service.ts';
 import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
 import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
-import type {
-  IMortgagePayoffService,
-  MortgagePlan,
-  PlanInput,
-  PayoffPlan,
-  MortgagePayoff,
-} from './interfaces/mortgage-payoff-service.ts';
+import type { IMortgagePayoffService } from './interfaces/mortgage-payoff-service.ts';
+import type { MortgagePlan, PlanInput, PayoffPlan, MortgagePayoff } from './types/mortgage-payoff.ts';
 
 const MAX_MONTHS = 720;
 const MAX_ONE_TIME = 12;
@@ -173,27 +168,27 @@ const compare = (base, plan) =>
     : null;
 
 export class MortgagePayoffService implements IMortgagePayoffService {
-  #mortgagePlans: IMortgagePlanStore;
-  #accounts: IReadonlyAccountStore;
+  #mortgagePlanStore: IMortgagePlanStore;
+  #readonlyAccountStore: IReadonlyAccountStore;
   #mortgageService: IReadonlyMortgageService;
   #budgetService: IReadonlyBudgetService;
   #budgetSettingsService: IReadonlyBudgetSettingsService;
 
   constructor({
-    mortgagePlans,
-    accounts,
+    mortgagePlanStore,
+    readonlyAccountStore,
     mortgageService,
     budgetService,
     budgetSettingsService,
   }: {
-    mortgagePlans: IMortgagePlanStore;
-    accounts: IReadonlyAccountStore;
+    mortgagePlanStore: IMortgagePlanStore;
+    readonlyAccountStore: IReadonlyAccountStore;
     mortgageService: IReadonlyMortgageService;
     budgetService: IReadonlyBudgetService;
     budgetSettingsService: IReadonlyBudgetSettingsService;
   }) {
-    this.#mortgagePlans = mortgagePlans;
-    this.#accounts = accounts;
+    this.#mortgagePlanStore = mortgagePlanStore;
+    this.#readonlyAccountStore = readonlyAccountStore;
     this.#mortgageService = mortgageService;
     this.#budgetService = budgetService;
     this.#budgetSettingsService = budgetSettingsService;
@@ -202,7 +197,7 @@ export class MortgagePayoffService implements IMortgagePayoffService {
   // ---- Your saved plan ---------------------------------------------------------
 
   getMortgagePlan(accountId): MortgagePlan {
-    const row = this.#mortgagePlans.getMortgagePlan(accountId);
+    const row = this.#mortgagePlanStore.getMortgagePlan(accountId);
     if (!row) return { ...EMPTY_PLAN };
     return {
       extra_monthly: row.extra_monthly,
@@ -213,10 +208,10 @@ export class MortgagePayoffService implements IMortgagePayoffService {
   }
 
   saveMortgagePlan(accountId, input): MortgagePlan | null {
-    const account = this.#accounts.getAccountById(accountId);
+    const account = this.#readonlyAccountStore.getAccountById(accountId);
     if (!account || !isMortgage(account)) return null;
     const plan = cleanPlan(input, this.getMortgagePlan(accountId));
-    this.#mortgagePlans.upsertMortgagePlan(accountId, {
+    this.#mortgagePlanStore.upsertMortgagePlan(accountId, {
       extra_monthly: plan.extra_monthly,
       extra_annual: plan.extra_annual,
       annual_month: plan.annual_month,

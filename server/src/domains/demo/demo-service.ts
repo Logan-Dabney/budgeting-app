@@ -30,70 +30,70 @@ export const DEMO_PREFIX = 'demo-';
 // Demo mode's seeding step (DEMO_MODE and `npm run demo`). It writes through the ordinary stores
 // and services, built once in wiring.ts.
 export class DemoService implements IDemoService {
-  #links: ILinkStore;
-  #accounts: IAccountStore;
-  #holdings: IHoldingStore;
-  #investmentActivity: IInvestmentActivityStore;
-  #mortgageDetails: IMortgageDetailsStore;
-  #homeValues: IHomeValueStore;
-  #transactions: ITransactionStore;
-  #categories: ICategoryStore;
-  #goals: IGoalStore;
-  #funds: IReadonlyFundStore;
-  #netWorthSnapshots: INetWorthSnapshotStore;
-  #alerts: IAlertStore;
+  #linkStore: ILinkStore;
+  #accountStore: IAccountStore;
+  #holdingStore: IHoldingStore;
+  #investmentActivityStore: IInvestmentActivityStore;
+  #mortgageDetailsStore: IMortgageDetailsStore;
+  #homeValueStore: IHomeValueStore;
+  #transactionStore: ITransactionStore;
+  #categoryStore: ICategoryStore;
+  #goalStore: IGoalStore;
+  #readonlyFundStore: IReadonlyFundStore;
+  #netWorthSnapshotStore: INetWorthSnapshotStore;
+  #alertStore: IAlertStore;
   #ruleService: IRuleService;
   #fundService: IFundService;
   #netWorthService: INetWorthService;
   #transactionRunner: ITransactionRunner;
 
   constructor({
-    links,
-    accounts,
-    holdings,
-    investmentActivity,
-    mortgageDetails,
-    homeValues,
-    transactions,
-    categories,
-    goals,
-    funds,
-    netWorthSnapshots,
-    alerts,
+    linkStore,
+    accountStore,
+    holdingStore,
+    investmentActivityStore,
+    mortgageDetailsStore,
+    homeValueStore,
+    transactionStore,
+    categoryStore,
+    goalStore,
+    readonlyFundStore,
+    netWorthSnapshotStore,
+    alertStore,
     ruleService,
     fundService,
     netWorthService,
     transactionRunner,
   }: {
-    links: ILinkStore;
-    accounts: IAccountStore;
-    holdings: IHoldingStore;
-    investmentActivity: IInvestmentActivityStore;
-    mortgageDetails: IMortgageDetailsStore;
-    homeValues: IHomeValueStore;
-    transactions: ITransactionStore;
-    categories: ICategoryStore;
-    goals: IGoalStore;
-    funds: IReadonlyFundStore;
-    netWorthSnapshots: INetWorthSnapshotStore;
-    alerts: IAlertStore;
+    linkStore: ILinkStore;
+    accountStore: IAccountStore;
+    holdingStore: IHoldingStore;
+    investmentActivityStore: IInvestmentActivityStore;
+    mortgageDetailsStore: IMortgageDetailsStore;
+    homeValueStore: IHomeValueStore;
+    transactionStore: ITransactionStore;
+    categoryStore: ICategoryStore;
+    goalStore: IGoalStore;
+    readonlyFundStore: IReadonlyFundStore;
+    netWorthSnapshotStore: INetWorthSnapshotStore;
+    alertStore: IAlertStore;
     ruleService: IRuleService;
     fundService: IFundService;
     netWorthService: INetWorthService;
     transactionRunner: ITransactionRunner;
   }) {
-    this.#links = links;
-    this.#accounts = accounts;
-    this.#holdings = holdings;
-    this.#investmentActivity = investmentActivity;
-    this.#mortgageDetails = mortgageDetails;
-    this.#homeValues = homeValues;
-    this.#transactions = transactions;
-    this.#categories = categories;
-    this.#goals = goals;
-    this.#funds = funds;
-    this.#netWorthSnapshots = netWorthSnapshots;
-    this.#alerts = alerts;
+    this.#linkStore = linkStore;
+    this.#accountStore = accountStore;
+    this.#holdingStore = holdingStore;
+    this.#investmentActivityStore = investmentActivityStore;
+    this.#mortgageDetailsStore = mortgageDetailsStore;
+    this.#homeValueStore = homeValueStore;
+    this.#transactionStore = transactionStore;
+    this.#categoryStore = categoryStore;
+    this.#goalStore = goalStore;
+    this.#readonlyFundStore = readonlyFundStore;
+    this.#netWorthSnapshotStore = netWorthSnapshotStore;
+    this.#alertStore = alertStore;
     this.#ruleService = ruleService;
     this.#fundService = fundService;
     this.#netWorthService = netWorthService;
@@ -103,13 +103,13 @@ export class DemoService implements IDemoService {
   // Removes the demo connections and everything under them, the net worth
   // history and the alerts.
   clearDemoData(): void {
-    this.#links.deleteLinksByIdPrefix(DEMO_PREFIX);
-    this.#netWorthSnapshots.deleteAllNetWorthSnapshots();
-    this.#alerts.deleteAllAlerts();
+    this.#linkStore.deleteLinksByIdPrefix(DEMO_PREFIX);
+    this.#netWorthSnapshotStore.deleteAllNetWorthSnapshots();
+    this.#alertStore.deleteAllAlerts();
   }
 
   hasDemoData(): boolean {
-    return this.#links.hasLinkWithIdPrefix(DEMO_PREFIX);
+    return this.#linkStore.hasLinkWithIdPrefix(DEMO_PREFIX);
   }
 
   // Returns how many transactions were added.
@@ -157,12 +157,12 @@ export class DemoService implements IDemoService {
     let n = 0;
     this.#transactionRunner.runInTransaction(() => {
       this.clearDemoData();
-      const links = this.#links;
-      const accounts = this.#accounts;
-      const holdings = this.#holdings;
-      const investmentActivity = this.#investmentActivity;
-      const mortgageDetails = this.#mortgageDetails;
-      const homeValues = this.#homeValues;
+      const links = this.#linkStore;
+      const accounts = this.#accountStore;
+      const holdings = this.#holdingStore;
+      const investmentActivity = this.#investmentActivityStore;
+      const mortgageDetails = this.#mortgageDetailsStore;
+      const homeValues = this.#homeValueStore;
       // A connection with no access token, shown as synced just now.
       const item = (itemId: string, institutionName: string, kind: LinkKind) => {
         links.upsertLink({
@@ -336,7 +336,7 @@ export class DemoService implements IDemoService {
       const targetRuns: { id: string; date: string }[] = [];
       const add = (date, name, merchant, amount, primary, detailed, account = 'demo-checking') => {
         const id = `demo-${++n}`;
-        this.#transactions.upsertSyncedTransaction({
+        this.#transactionStore.upsertSyncedTransaction({
           transaction_id: id,
           account_id: account,
           date,
@@ -463,14 +463,14 @@ export class DemoService implements IDemoService {
         Entertainment: 30,
         'Bills & Services': 330,
       };
-      const category = (name: string) => this.#categories.getCategoryByName(name);
+      const category = (name: string) => this.#categoryStore.getCategoryByName(name);
       // Only where you haven't set a budget yourself.
       for (const [name, amount] of Object.entries(budgets)) {
         const c = category(name);
-        if (c && c.monthly_budget === 0) this.#categories.updateCategory({ ...c, monthly_budget: amount });
+        if (c && c.monthly_budget === 0) this.#categoryStore.updateCategory({ ...c, monthly_budget: amount });
       }
-      if (!this.#goals.getGoalsInDisplayOrder().some((g) => g.name === 'Japan trip')) {
-        this.#goals.insertGoal({
+      if (!this.#goalStore.getGoalsInDisplayOrder().some((g) => g.name === 'Japan trip')) {
+        this.#goalStore.insertGoal({
           name: 'Japan trip',
           target_amount: 4000,
           target_date: day(ym(8), 1),
@@ -478,10 +478,10 @@ export class DemoService implements IDemoService {
         });
       }
       // Only an emergency fund with nothing in it yet.
-      const emergencyFund = this.#goals.getEmergencyFund();
-      if (emergencyFund && emergencyFund.saved_amount === 0) this.#goals.creditGoal(emergencyFund.id, 2500);
+      const emergencyFund = this.#goalStore.getEmergencyFund();
+      if (emergencyFund && emergencyFund.saved_amount === 0) this.#goalStore.creditGoal(emergencyFund.id, 2500);
       // Sinking funds: a car (with groups), insurance every 6 months, and Christmas.
-      if (this.#funds.getFundsInDisplayOrder().length === 0) {
+      if (this.#readonlyFundStore.getFundsInDisplayOrder().length === 0) {
         const car = fundService.createFund({ name: 'Car', emoji: '🚗' });
         fundService.createFund({
           name: 'Registration',
@@ -545,14 +545,14 @@ export class DemoService implements IDemoService {
       const groceries = category('Groceries');
       if (groceries) {
         const latest = [...targetRuns].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 2);
-        for (const run of latest) this.#transactions.setTransactionCategory(run.id, groceries.id, 'user');
+        for (const run of latest) this.#transactionStore.setTransactionCategory(run.id, groceries.id, 'user');
       }
 
       // Six months of net worth history, trending up with some wobble.
       const end = this.#netWorthService.recordNetWorth(today);
       const days = 182;
       const ins = (date, cash, investments, liabilities, netWorth) =>
-        this.#netWorthSnapshots.upsertNetWorthSnapshot({
+        this.#netWorthSnapshotStore.upsertNetWorthSnapshot({
           date,
           cash,
           investments,

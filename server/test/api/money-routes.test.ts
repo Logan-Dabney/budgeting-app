@@ -8,10 +8,10 @@ import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
-import type { MonthSummary } from '../../src/domains/budget/interfaces/budget-service.ts';
-import type { BudgetSettings } from '../../src/domains/budget/interfaces/budget-settings-service.ts';
-import type { GoalWithPace } from '../../src/domains/funds/interfaces/goal-service.ts';
-import type { FundPlan } from '../../src/domains/funds/interfaces/fund-service.ts';
+import type { MonthSummary } from '../../src/domains/budget/types/budget.ts';
+import type { BudgetSettings } from '../../src/domains/budget/types/budget-settings.ts';
+import type { GoalWithPace } from '../../src/domains/funds/types/goal.ts';
+import type { FundPlan } from '../../../shared/types/funds.ts';
 import type { AllocationRow } from '../../src/db/types/allocation.ts';
 
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };

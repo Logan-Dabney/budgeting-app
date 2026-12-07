@@ -443,7 +443,7 @@ test('ask: search with filters, breakdowns, accounts and goals', async () => {
       return { content: [{ type: 'tool_use', id: 'o', name: 'get_overview', input: {} }], stop_reason: 'tool_use' };
     },
   };
-  await buildTestWiring(db, { claude }).services.ask.askQuestion('2026-11-30', 'Overview?');
+  await buildTestWiring(db, { claude }).services.askService.askQuestion('2026-11-30', 'Overview?');
   const { accounts } = JSON.parse(overview) as { accounts: Record<string, unknown>[] };
   for (const a of accounts) {
     assert.deepEqual(Object.keys(a), [

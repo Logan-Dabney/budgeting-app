@@ -17,13 +17,8 @@ import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IReadonlyHomeReport } from '../../db/interfaces/home-report.ts';
 import type { IRentcastUsageStore } from '../../db/interfaces/rentcast-usage-store.ts';
 import type { INetWorthService } from '../insights/interfaces/net-worth-service.ts';
-import type {
-  IHomeValueService,
-  HomeDetailsInput,
-  HomeRefreshResult,
-  HomeSummary,
-  RentcastUsage,
-} from './interfaces/home-value-service.ts';
+import type { IHomeValueService } from './interfaces/home-value-service.ts';
+import type { HomeDetailsInput, HomeRefreshResult, HomeSummary, RentcastUsage } from './types/home-value.ts';
 
 export const REFRESH_DAYS = 30;
 // RentCast requests this month against a hard cap that counts every try
@@ -38,62 +33,62 @@ const round0 = (n) => Math.round(n);
 const DETAIL_KEYS = ['bedrooms', 'bathrooms', 'square_footage'];
 
 export class HomeValueService implements IHomeValueService {
-  #homeValues: IHomeValueStore;
-  #accounts: IAccountStore;
+  #homeValueStore: IHomeValueStore;
+  #accountStore: IAccountStore;
   #homeReport: IReadonlyHomeReport;
-  #rentcastUsage: IRentcastUsageStore;
+  #rentcastUsageStore: IRentcastUsageStore;
   #netWorthService: INetWorthService;
-  #rentcast: IRentCastClient | null;
+  #rentcastClient: IRentCastClient | null;
   #monthlyLimit: number | undefined;
 
   constructor({
-    homeValues,
-    accounts,
+    homeValueStore,
+    accountStore,
     homeReport,
-    rentcastUsage,
+    rentcastUsageStore,
     netWorthService,
-    rentcast,
+    rentcastClient,
     monthlyLimit,
   }: {
-    homeValues: IHomeValueStore;
-    accounts: IAccountStore;
+    homeValueStore: IHomeValueStore;
+    accountStore: IAccountStore;
     homeReport: IReadonlyHomeReport;
-    rentcastUsage: IRentcastUsageStore;
+    rentcastUsageStore: IRentcastUsageStore;
     netWorthService: INetWorthService;
     /** Null without RENTCAST_API_KEY: then nothing is ever asked. */
-    rentcast: IRentCastClient | null;
+    rentcastClient: IRentCastClient | null;
     /** RENTCAST_MONTHLY_LIMIT; the default when not set. */
     monthlyLimit?: number;
   }) {
-    this.#homeValues = homeValues;
-    this.#accounts = accounts;
+    this.#homeValueStore = homeValueStore;
+    this.#accountStore = accountStore;
     this.#homeReport = homeReport;
-    this.#rentcastUsage = rentcastUsage;
+    this.#rentcastUsageStore = rentcastUsageStore;
     this.#netWorthService = netWorthService;
-    this.#rentcast = rentcast;
+    this.#rentcastClient = rentcastClient;
     this.#monthlyLimit = monthlyLimit;
   }
 
   /** True when home values can update themselves (a RentCast API key is set). */
   hasHomeValueLookups(): boolean {
-    return Boolean(this.#rentcast);
+    return Boolean(this.#rentcastClient);
   }
 
   getRentcastUsage(today): RentcastUsage {
     const limit = this.#monthlyLimit;
     const month = today.slice(0, 7);
-    const used = this.#rentcastUsage.getRentcastRequestsUsed(month);
+    const used = this.#rentcastUsageStore.getRentcastRequestsUsed(month);
     return { month, used, limit: monthlyLimit(limit), left: Math.max(0, monthlyLimit(limit) - used) };
   }
 
   // Takes one request from this month's allowance, or returns false when none
   // are left. Runs before the request is sent, so nothing can slip past it.
   #takeRequest(today) {
-    return this.#rentcastUsage.takeRentcastRequest(today.slice(0, 7), monthlyLimit(this.#monthlyLimit));
+    return this.#rentcastUsageStore.takeRentcastRequest(today.slice(0, 7), monthlyLimit(this.#monthlyLimit));
   }
 
   getHomeDetails(accountId): HomeValueRow | null {
-    return this.#homeValues.getHomeValue(accountId) ?? null;
+    return this.#homeValueStore.getHomeValue(accountId) ?? null;
   }
 
   // Save the address and options for a home. A new or changed address clears
@@ -119,9 +114,9 @@ export class HomeValueService implements IHomeValueService {
       existing.address !== next.address ||
       existing.property_type !== next.property_type ||
       DETAIL_KEYS.some((k) => existing[k] !== next[k]);
-    this.#homeValues.upsertHomeDetails(accountId, next);
+    this.#homeValueStore.upsertHomeDetails(accountId, next);
     if (moved) {
-      this.#homeValues.clearHomeEstimate(accountId);
+      this.#homeValueStore.clearHomeEstimate(accountId);
     }
     return this.getHomeDetails(accountId);
   }
@@ -145,11 +140,11 @@ export class HomeValueService implements IHomeValueService {
     today,
     { accountId, force = false }: { accountId?: string; force?: boolean } = {},
   ): Promise<HomeRefreshResult[]> {
-    const rentcast = this.#rentcast;
+    const rentcast = this.#rentcastClient;
     if (!rentcast) return [];
     const results = [];
-    const homeValues = this.#homeValues;
-    const accounts = this.#accounts;
+    const homeValues = this.#homeValueStore;
+    const accounts = this.#accountStore;
     for (const home of this.#getDueHomes(today, { accountId, force })) {
       if (!this.#takeRequest(today)) {
         const { limit: max } = this.getRentcastUsage(today);
@@ -204,7 +199,7 @@ export class HomeValueService implements IHomeValueService {
     const autoAvailable = this.hasHomeValueLookups();
     const reads = this.#homeReport;
     const homes = reads.getHomesByName();
-    const mortgages = this.#accounts.getAccountsOfType('loan', 'mortgage');
+    const mortgages = this.#accountStore.getAccountsOfType('loan', 'mortgage');
     const out = homes.map((h) => {
       const tied = h.mortgage_account_id ? mortgages.filter((m) => m.account_id === h.mortgage_account_id) : [];
       const loans = tied.length ? tied : homes.length === 1 ? mortgages : [];

@@ -17,13 +17,8 @@ import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts
 import type { IReadonlyHoldingStore } from '../../db/interfaces/holding-store.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IReadonlyMortgageService } from '../accounts/interfaces/mortgage-service.ts';
-import type {
-  ITaxService,
-  TaxSettings,
-  TaxSettingsBody,
-  MortgageInterest,
-  TaxSummary,
-} from './interfaces/tax-service.ts';
+import type { ITaxService } from './interfaces/tax-service.ts';
+import type { TaxSettings, TaxSettingsBody, MortgageInterest, TaxSummary } from './types/tax.ts';
 
 const sum = (rows, f = (r) => r.amount) => round2(rows.reduce((s, r) => s + (f(r) ?? 0), 0));
 
@@ -364,64 +359,64 @@ export function taxCsv(summary) {
 }
 
 export class TaxService implements ITaxService {
-  #taxTags: ITaxTagStore;
-  #taxSettings: ITaxSettingsStore;
+  #taxTagStore: ITaxTagStore;
+  #taxSettingsStore: ITaxSettingsStore;
   #taxReport: IReadonlyTaxReport;
   #mortgageReport: IReadonlyMortgageReport;
-  #accounts: IReadonlyAccountStore;
-  #holdings: IReadonlyHoldingStore;
-  #transactions: IReadonlyTransactionStore;
+  #readonlyAccountStore: IReadonlyAccountStore;
+  #readonlyHoldingStore: IReadonlyHoldingStore;
+  #readonlyTransactionStore: IReadonlyTransactionStore;
   #mortgageService: IReadonlyMortgageService;
 
   constructor({
-    taxTags,
-    taxSettings,
+    taxTagStore,
+    taxSettingsStore,
     taxReport,
     mortgageReport,
-    accounts,
-    holdings,
-    transactions,
+    readonlyAccountStore,
+    readonlyHoldingStore,
+    readonlyTransactionStore,
     mortgageService,
   }: {
-    taxTags: ITaxTagStore;
-    taxSettings: ITaxSettingsStore;
+    taxTagStore: ITaxTagStore;
+    taxSettingsStore: ITaxSettingsStore;
     taxReport: IReadonlyTaxReport;
     mortgageReport: IReadonlyMortgageReport;
-    accounts: IReadonlyAccountStore;
-    holdings: IReadonlyHoldingStore;
-    transactions: IReadonlyTransactionStore;
+    readonlyAccountStore: IReadonlyAccountStore;
+    readonlyHoldingStore: IReadonlyHoldingStore;
+    readonlyTransactionStore: IReadonlyTransactionStore;
     mortgageService: IReadonlyMortgageService;
   }) {
-    this.#taxTags = taxTags;
-    this.#taxSettings = taxSettings;
+    this.#taxTagStore = taxTagStore;
+    this.#taxSettingsStore = taxSettingsStore;
     this.#taxReport = taxReport;
     this.#mortgageReport = mortgageReport;
-    this.#accounts = accounts;
-    this.#holdings = holdings;
-    this.#transactions = transactions;
+    this.#readonlyAccountStore = readonlyAccountStore;
+    this.#readonlyHoldingStore = readonlyHoldingStore;
+    this.#readonlyTransactionStore = readonlyTransactionStore;
     this.#mortgageService = mortgageService;
   }
 
   /** Tag a transaction yourself. tag: a TAX_TAGS id, 'none', or null to let the app decide again. */
   setTaxTag(transactionId, tag): void {
     if (tag === null || tag === undefined || tag === '') {
-      this.#taxTags.deleteTaxTag(transactionId);
+      this.#taxTagStore.deleteTaxTag(transactionId);
       return;
     }
     if (tag !== 'none' && !isTaxTag(tag)) throw new HttpError(400, 'Unknown tax tag');
-    this.#taxTags.upsertTaxTag(transactionId, tag);
+    this.#taxTagStore.upsertTaxTag(transactionId, tag);
   }
 
   // Tags one transaction from the app; a transaction that doesn't exist is a 404.
   tagTransaction(transactionId, tag): void {
-    if (!this.#transactions.hasTransaction(transactionId)) throw notFound();
+    if (!this.#readonlyTransactionStore.hasTransaction(transactionId)) throw notFound();
     this.setTaxTag(transactionId, tag);
   }
 
   // ---- Settings you enter: filing status, and numbers from your forms -----------
 
   #readSetting(key, fallback) {
-    const saved = this.#taxSettings.getTaxSetting(key);
+    const saved = this.#taxSettingsStore.getTaxSetting(key);
     try {
       return saved ? JSON.parse(saved) : fallback;
     } catch {
@@ -430,7 +425,7 @@ export class TaxService implements ITaxService {
   }
 
   #writeSetting(key, value) {
-    this.#taxSettings.setTaxSetting(key, JSON.stringify(value));
+    this.#taxSettingsStore.setTaxSetting(key, JSON.stringify(value));
   }
 
   getTaxSettings(year): TaxSettings {
@@ -516,7 +511,7 @@ export class TaxService implements ITaxService {
     const from = `${year}-01-01`,
       to = `${year}-12-31`;
     const reads = this.#taxReport;
-    const accounts = this.#accounts.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES);
+    const accounts = this.#readonlyAccountStore.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES);
     const taxable = new Set(accounts.filter((a) => !isTaxAdvantaged(a.subtype)).map((a) => a.account_id));
     const sheltered = accounts.filter((a) => isTaxAdvantaged(a.subtype)).map((a) => a.name);
     const txns = reads.getInvestmentActivityOldestFirst().filter((t) => taxable.has(t.account_id));
@@ -541,7 +536,7 @@ export class TaxService implements ITaxService {
     const distributions = inYear
       .filter((t) => GAIN_DISTRIBUTIONS.has(t.subtype))
       .map((t) => ({ ...row(t), term: t.subtype.startsWith('long') ? 'long' : 'short' }));
-    const holdings = this.#holdings.getAllHoldings().filter((h) => taxable.has(h.account_id));
+    const holdings = this.#readonlyHoldingStore.getAllHoldings().filter((h) => taxable.has(h.account_id));
     const sales = realizedGains(txns, holdings, year);
 
     const known = sales.filter((s) => s.gain != null);

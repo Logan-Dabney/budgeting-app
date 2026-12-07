@@ -7,7 +7,8 @@ import { badRequest } from '../../utils/http-errors.ts';
 import type { IPushClient, VapidKeys } from '../../clients/web-push/interfaces/push-client.ts';
 import type { IVapidKeyStore } from '../../db/interfaces/vapid-key-store.ts';
 import type { IPushSubscriptionStore } from '../../db/interfaces/push-subscription-store.ts';
-import type { IPushService, PushAlert, VapidConfig } from './interfaces/push-service.ts';
+import type { IPushService } from './interfaces/push-service.ts';
+import type { PushAlert, VapidConfig } from './types/push.ts';
 
 // The server posts notifications to whatever endpoint a subscription names,
 // so only accept the real browser push services (Apple for iPhone).
@@ -32,8 +33,8 @@ export function isPushEndpoint(endpoint: unknown): boolean {
 }
 
 export class PushService implements IPushService {
-  #subscriptions: IPushSubscriptionStore;
-  #client: IPushClient | null;
+  #pushSubscriptionStore: IPushSubscriptionStore;
+  #pushClient: IPushClient | null;
   #keys: VapidKeys;
 
   /**
@@ -42,19 +43,19 @@ export class PushService implements IPushService {
    * server makes its keys.
    */
   constructor({
-    vapidKeys,
-    pushSubscriptions,
-    client,
+    vapidKeyStore,
+    pushSubscriptionStore,
+    pushClient,
     vapidConfig,
   }: {
-    vapidKeys: IVapidKeyStore;
-    pushSubscriptions: IPushSubscriptionStore;
-    client: IPushClient | null;
+    vapidKeyStore: IVapidKeyStore;
+    pushSubscriptionStore: IPushSubscriptionStore;
+    pushClient: IPushClient | null;
     vapidConfig: VapidConfig;
   }) {
-    this.#subscriptions = pushSubscriptions;
-    this.#client = client;
-    this.#keys = settleVapidKeys(vapidKeys, vapidConfig);
+    this.#pushSubscriptionStore = pushSubscriptionStore;
+    this.#pushClient = pushClient;
+    this.#keys = settleVapidKeys(vapidKeyStore, vapidConfig);
   }
 
   getVapidKeys(): VapidKeys {
@@ -77,21 +78,21 @@ export class PushService implements IPushService {
       expirationTime: sub.expirationTime ?? null,
       keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
     };
-    this.#subscriptions.upsertPushSubscription(clean.endpoint, JSON.stringify(clean));
+    this.#pushSubscriptionStore.upsertPushSubscription(clean.endpoint, JSON.stringify(clean));
   }
 
   unsubscribePush(endpoint): void {
-    if (endpoint) this.#subscriptions.deletePushSubscription(endpoint);
+    if (endpoint) this.#pushSubscriptionStore.deletePushSubscription(endpoint);
   }
 
   async sendAlerts(alerts: PushAlert[]): Promise<{ sent: number }> {
-    if (!alerts.length || !this.#client) return { sent: 0 };
-    const subs = this.#subscriptions.getPushSubscriptions();
+    if (!alerts.length || !this.#pushClient) return { sent: 0 };
+    const subs = this.#pushSubscriptionStore.getPushSubscriptions();
     let sent = 0;
     for (const sub of subs) {
       for (const a of alerts) {
         try {
-          await this.#client.send(
+          await this.#pushClient.send(
             JSON.parse(sub.subscription),
             JSON.stringify({
               title: a.title,
@@ -105,7 +106,7 @@ export class PushService implements IPushService {
         } catch (err) {
           // The phone unsubscribed or the app was removed from the home screen.
           if (err.statusCode === 404 || err.statusCode === 410) {
-            this.#subscriptions.deletePushSubscription(sub.endpoint);
+            this.#pushSubscriptionStore.deletePushSubscription(sub.endpoint);
             break;
           }
           console.error('Push failed:', err.statusCode || err.message);
@@ -123,15 +124,15 @@ export class PushService implements IPushService {
 }
 
 // The environment's keys when both are set; otherwise the saved pair, made and saved the first time.
-function settleVapidKeys(store: IVapidKeyStore, config: VapidConfig): VapidKeys {
+function settleVapidKeys(vapidKeyStore: IVapidKeyStore, config: VapidConfig): VapidKeys {
   let publicKey = config.vapidPublicKey;
   let privateKey = config.vapidPrivateKey;
   if (!publicKey || !privateKey) {
-    const saved = store.getVapidKeys();
+    const saved = vapidKeyStore.getVapidKeys();
     let keys = saved ? JSON.parse(saved) : null;
     if (!keys) {
       keys = generateVapidKeys();
-      store.insertVapidKeys(JSON.stringify(keys));
+      vapidKeyStore.insertVapidKeys(JSON.stringify(keys));
     }
     ({ publicKey, privateKey } = keys);
   }

@@ -5,12 +5,7 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/server';
 import type { PasskeySummary } from '../../../db/types/passkey.ts';
-
-/** What sessions and Face ID need from the settings. */
-export type PasskeyConfig = { encryptionKey: Buffer; appPasscode: string; appOrigin?: string | null };
-
-/** A new session token, and how long it lasts without use. */
-export type NewSession = { token: string; expiresInSeconds: number };
+import type { NewSession } from '../types/passkey.ts';
 
 export interface IReadonlyPasskeyService {
   /** Whether Face ID is set up (any key saved). */

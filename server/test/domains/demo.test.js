@@ -14,7 +14,7 @@ import { localToday, addDays } from '../../src/utils/dates.ts';
 import { createServerPlaidClient } from '../../src/clients/plaid/plaid-client.ts';
 import { fakePlaid } from '../fakes.ts';
 
-const demoFor = (db) => buildTestWiring(db).services.demo;
+const demoFor = (db) => buildTestWiring(db).services.demoService;
 
 test('DEMO_MODE fills in everything Plaid and the passcode need', () => {
   assert.equal(isDemoMode({ DEMO_MODE: 'true' }), true);
@@ -54,7 +54,7 @@ test('demo mode: health says so, linking is off, and Sync leaves demo data alone
   const config = loadConfig({ DEMO_MODE: 'true' });
   const plaid = fakePlaid();
   const wiring = buildTestWiring(db, { plaid, config });
-  wiring.services.demo.seedDemoData(config);
+  wiring.services.demoService.seedDemoData(config);
   const app = createApp({ ...wiring, config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
@@ -108,7 +108,7 @@ test('health says little without a login; the version is behind the passcode', a
 test('seeding fills in rates, mortgage terms, the brokerage balance and the home', () => {
   const db = openDatabase(':memory:');
   const { stores, services } = buildTestWiring(db);
-  services.demo.seedDemoData({ timezone: 'America/Denver' });
+  services.demoService.seedDemoData({ timezone: 'America/Denver' });
   const today = localToday('America/Denver');
   const thisMonthFirst = `${today.slice(0, 7)}-01`;
   const [y, m] = today.split('-').map(Number);
@@ -261,8 +261,8 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
     link: { removeItem: seen(undefined) },
   });
   const { services } = buildTestWiring(db, { plaid, config: { encryptionKey: key } });
-  await services.sync.syncAllConnections();
-  const removed = await services.links.removeConnection('demo-bank');
+  await services.syncService.syncAllConnections();
+  const removed = await services.linkService.removeConnection('demo-bank');
   assert.equal(removed.plaid_notified, false);
   assert.ok(tokens.length > 0, 'the real connection was synced');
   assert.deepEqual([...new Set(tokens)], ['real-token'], 'only the real connection reached Plaid');
