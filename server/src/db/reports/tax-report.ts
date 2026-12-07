@@ -1,15 +1,10 @@
-// The tax report. Read-only: mortgages with details, investment activity with
-// account names, and transaction lines with their account and tax tag.
+// The tax report. Read-only: investment activity with account names, and
+// transaction lines with their account and tax tag.
 import type { IReadonlyTaxReport } from '../interfaces/tax-report.ts';
-import type { TaxMortgageRow, TaxInvestmentActivity, TaxLineRow } from '../types/tax-report.ts';
+import type { TaxInvestmentActivity, TaxLineRow } from '../types/tax-report.ts';
 import { BaseReport } from './base-report.ts';
 
 export class TaxReport extends BaseReport implements IReadonlyTaxReport {
-  #mortgages = this.db.prepare<[], TaxMortgageRow>(`
-      SELECT a.account_id, a.name, a.interest_rate, a.balance_current, i.kind AS item_kind, m.source, m.ytd_interest_paid,
-        m.escrow_monthly, m.payment_match, m.anchor_balance, m.anchor_date
-      FROM accounts a JOIN items i USING (item_id) LEFT JOIN mortgage_details m USING (account_id)
-      WHERE a.type = 'loan' AND a.subtype = 'mortgage' ORDER BY a.name`);
   #investmentActivity = this.db.prepare<[], TaxInvestmentActivity>(`
       SELECT t.*, a.name AS account_name FROM investment_transactions t JOIN accounts a USING (account_id)
       ORDER BY t.date, t.investment_transaction_id`);
@@ -19,10 +14,6 @@ export class TaxReport extends BaseReport implements IReadonlyTaxReport {
         a.subtype AS account_subtype, COALESCE(t.split_tax_tag, x.tag) AS tax_tag
       FROM transaction_lines t JOIN accounts a USING (account_id) LEFT JOIN tax_tags x USING (transaction_id)
       WHERE t.date BETWEEN :from AND :to ORDER BY t.date DESC, t.transaction_id, t.split_id`);
-
-  getMortgagesByName(): TaxMortgageRow[] {
-    return this.#mortgages.all();
-  }
 
   getInvestmentActivityOldestFirst(): TaxInvestmentActivity[] {
     return this.#investmentActivity.all();

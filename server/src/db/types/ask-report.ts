@@ -32,14 +32,3 @@ export type AskBreakdownRow = {
   spent: number;
   transactions: number;
 };
-
-/** An account as Ask describes it. */
-export type AskAccount = {
-  name: string;
-  type: string | null;
-  subtype: string | null;
-  balance: number | null;
-  interest_rate: number | null;
-  institution: string | null;
-  entered_by_hand: number;
-};

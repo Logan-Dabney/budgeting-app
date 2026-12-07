@@ -1,7 +1,12 @@
-// The transactions report. Read-only: a transaction with its category, and
-// split parts with their category names.
+// The transactions report. Read-only: a transaction with its category, split parts with
+// their category names, and spending lines with theirs.
 import type { IReadonlyTransactionReport } from '../interfaces/transaction-report.ts';
-import type { TransactionWithCategory, SplitPart, UnbalancedSplit } from '../types/transaction-report.ts';
+import type {
+  TransactionWithCategory,
+  SplitPart,
+  UnbalancedSplit,
+  ExpenseLineWithCategory,
+} from '../types/transaction-report.ts';
 import { BaseReport } from './base-report.ts';
 
 export class TransactionReport extends BaseReport implements IReadonlyTransactionReport {
@@ -19,6 +24,9 @@ export class TransactionReport extends BaseReport implements IReadonlyTransactio
   #unbalanced = this.db.prepare<[], UnbalancedSplit>(`
       SELECT t.transaction_id, t.amount FROM transactions t JOIN transaction_splits s USING (transaction_id)
       GROUP BY t.transaction_id HAVING ROUND(SUM(s.amount) * 100) != ROUND(t.amount * 100)`);
+  #expenseLines = this.db.prepare<{ from: string; to: string }, ExpenseLineWithCategory>(`
+      SELECT t.*, c.name AS category FROM transaction_lines t JOIN categories c ON c.id = t.category_id
+      WHERE c.kind = 'expense' AND t.date BETWEEN :from AND :to`);
 
   getTransactionWithCategory(transactionId: string): TransactionWithCategory | undefined {
     return this.#withCategory.get(transactionId);
@@ -34,5 +42,9 @@ export class TransactionReport extends BaseReport implements IReadonlyTransactio
 
   getUnbalancedSplitTransactions(): UnbalancedSplit[] {
     return this.#unbalanced.all();
+  }
+
+  getExpenseLinesBetween(from: string, to: string): ExpenseLineWithCategory[] {
+    return this.#expenseLines.all({ from, to });
   }
 }

@@ -131,7 +131,7 @@ export function weeklyDigest(data: Data, today, { recurring }: { recurring?: Rec
   const from = weekStart(today);
   const to = addDays(from, 6);
   const month = today.slice(0, 7);
-  const expenseRows = (a, b) => data.reports.alerts.getExpenseLinesBetween(a, b);
+  const expenseRows = (a, b) => data.reports.transactions.getExpenseLinesBetween(a, b);
 
   // Fixed bills (rent, subscriptions) are listed separately so they don't make
   // one week look expensive and the next cheap.

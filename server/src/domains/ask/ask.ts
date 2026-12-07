@@ -143,8 +143,16 @@ function spendingBreakdown(data: Data, input) {
 }
 
 function overview(data: Data, today) {
-  const reads = data.reports.ask;
-  const accounts = reads.getAccountsByInstitution();
+  // Only what the model needs about each account (never the connection or its token).
+  const accounts = data.reports.accounts.getAccountsWithLinksByInstitution().map((a) => ({
+    name: a.name,
+    type: a.type,
+    subtype: a.subtype,
+    balance: a.balance_current,
+    interest_rate: a.interest_rate,
+    institution: a.institution_name,
+    entered_by_hand: a.manual,
+  }));
   // Only what the model needs about each goal.
   const goals = data.goals.getGoalsInDisplayOrder().map((g) => ({
     name: g.name,
