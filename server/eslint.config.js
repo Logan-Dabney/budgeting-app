@@ -17,12 +17,25 @@ const NO = {
     'Outside services are built in wiring.ts and handed in; import only their interface (`import type`) from clients/<service>/interfaces/.',
   ),
   jobs: no(folder('jobs'), 'Only index.ts and app.ts run the jobs.'),
-  db: no(folder('db'), "Take the database's parts (`data`) as a parameter; import only their types."),
+  db: no(folder('db'), 'The database parts you use are handed in (wiring.ts); import only their types.'),
   dbAll: no(folder('db'), 'The database code is reached through its parts, handed in.'),
   config: no(folder('config'), 'Pass settings in instead.'),
   express: no('^express$', 'Express stays in api/, app.ts and index.ts.'),
   sdk: no('^(plaid|web-push|@anthropic-ai/sdk)(/|$)', "Outside services' libraries are used only in clients/."),
 };
+// The bag of every store (`createData`, `dataFor`, type `Data`) is gone for good: buildStores in
+// wiring.ts builds each store once, and each part is handed in by name.
+const NO_DATA_BAG = [
+  {
+    selector: 'Identifier[name=/^(createData|dataFor)$/]',
+    message: 'The data bag is gone: buildStores (wiring.ts) builds the stores; hand in the ones you use.',
+  },
+  {
+    selector:
+      ':matches(TSTypeReference, TSTypeAliasDeclaration, ImportSpecifier) > Identifier[name="Data"]:not(.local)',
+    message: 'The data bag is gone: name the stores you use by their interfaces (db/interfaces/).',
+  },
+];
 const importRules = (files, ...patterns) => ({
   files,
   rules: { '@typescript-eslint/no-restricted-imports': ['error', { patterns }] },
@@ -43,6 +56,9 @@ export default [
       ],
     },
   },
+  // No data bag anywhere (src, tests, scripts). The block below repeats these for src/, as a
+  // later block's no-restricted-syntax replaces this one's.
+  { rules: { 'no-restricted-syntax': ['error', ...NO_DATA_BAG] } },
   // All SQL lives in src/db/ (CONTRIBUTING.md, "Changing the database"): anywhere else in
   // src/, calling prepare() or exec() on the database is refused. Tests and the offline
   // scripts may still use SQL directly.
@@ -52,6 +68,7 @@ export default [
     rules: {
       'no-restricted-syntax': [
         'error',
+        ...NO_DATA_BAG,
         {
           selector: 'CallExpression[callee.property.name=/^(prepare|exec)$/][callee.object.name=/^(db|database)$/]',
           message:

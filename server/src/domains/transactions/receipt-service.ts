@@ -54,7 +54,7 @@ export class ReceiptService implements IReceiptService {
     return receipts.getReceiptById(id);
   }
 
-  // Routes will only get read-only stores (PR 14), so this plain delete comes through here.
+  // Routes get only read-only stores, so this plain delete comes through here.
   deleteReceipt(id) {
     return this.#receiptStore.deleteReceipt(Number(id));
   }

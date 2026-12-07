@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, createData } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { buildStores } from '../wiring.ts';
 import { SettingStore } from '../../src/db/stores/setting-store.ts';
 import { Database } from '../../src/db/database.ts';
 
 test('each settings owner reads and writes only its own keys', () => {
   const db = openDatabase(':memory:');
-  const { settings } = createData(db);
+  const { settings } = buildStores(db);
 
   settings.vapid.insertVapidKeys('{"publicKey":"p","privateKey":"secret"}');
   settings.budget.setBudgetSetting('investShare', '0.25');

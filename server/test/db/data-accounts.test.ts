@@ -1,18 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, createData } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { buildStores } from '../wiring.ts';
 import type { SyncedAccount, ManualAccountFields } from '../../src/db/types/account.ts';
 import type { NewLink } from '../../src/db/types/link.ts';
 
 function setup() {
   const db = openDatabase(':memory:');
-  const data = createData(db);
+  const stores = buildStores(db);
   const one = (sql: string, ...args: (string | number)[]) => {
     const found = db.prepare(sql).get(...args);
     return found ? { ...found } : found;
   };
   const count = (sql: string, ...args: (string | number)[]) => db.prepare(sql).get(...args).n as number;
-  return { db, ...data, one, count };
+  return { db, ...stores, one, count };
 }
 
 const plaidAccount = (over: Partial<SyncedAccount> = {}): SyncedAccount => ({
