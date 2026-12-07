@@ -1,8 +1,8 @@
 // The passkeys table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync } from 'node:sqlite';
 import type { IPasskeyStore } from '../interfaces/passkey-store.ts';
 import type { PasskeyRow, PasskeySummary, NewPasskey } from '../types/passkey.ts';
-import { Statement } from '../statement.ts';
+import type { Database } from '../database.ts';
+import type { Statement } from '../statement.ts';
 
 export class PasskeyStore implements IPasskeyStore {
   #all: Statement<[], PasskeyRow>;
@@ -13,22 +13,18 @@ export class PasskeyStore implements IPasskeyStore {
   #markUsed: Statement<{ id: string; counter: number }>;
   #delete: Statement<[id: string]>;
 
-  constructor(db: DatabaseSync) {
-    this.#all = new Statement(db, 'SELECT * FROM passkeys ORDER BY created_at');
-    this.#summaries = new Statement(db, 'SELECT id, name, created_at, last_used_at FROM passkeys ORDER BY created_at');
-    this.#byId = new Statement(db, 'SELECT * FROM passkeys WHERE id = ?');
-    this.#count = new Statement(db, 'SELECT COUNT(*) AS n FROM passkeys');
-    this.#insert = new Statement(
-      db,
-      `INSERT INTO passkeys (id, public_key, counter, transports, name)
+  constructor(db: Database) {
+    this.#all = db.prepare('SELECT * FROM passkeys ORDER BY created_at');
+    this.#summaries = db.prepare('SELECT id, name, created_at, last_used_at FROM passkeys ORDER BY created_at');
+    this.#byId = db.prepare('SELECT * FROM passkeys WHERE id = ?');
+    this.#count = db.prepare('SELECT COUNT(*) AS n FROM passkeys');
+    this.#insert = db.prepare(`INSERT INTO passkeys (id, public_key, counter, transports, name)
         VALUES (:id, :public_key, :counter, :transports, :name)
-        ON CONFLICT(id) DO NOTHING`,
-    );
-    this.#markUsed = new Statement(
-      db,
+        ON CONFLICT(id) DO NOTHING`);
+    this.#markUsed = db.prepare(
       "UPDATE passkeys SET counter = :counter, last_used_at = datetime('now') WHERE id = :id",
     );
-    this.#delete = new Statement(db, 'DELETE FROM passkeys WHERE id = ?');
+    this.#delete = db.prepare('DELETE FROM passkeys WHERE id = ?');
   }
 
   getPasskeysOldestFirst(): PasskeyRow[] {

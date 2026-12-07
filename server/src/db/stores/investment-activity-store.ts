@@ -1,6 +1,6 @@
 // The investment_transactions table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync } from 'node:sqlite';
-import { Statement } from '../statement.ts';
+import type { Database } from '../database.ts';
+import type { Statement } from '../statement.ts';
 import type { IInvestmentActivityStore } from '../interfaces/investment-activity-store.ts';
 import type { SyncedActivity, InvestmentCashKind } from '../types/investment-activity.ts';
 
@@ -19,20 +19,16 @@ export class InvestmentActivityStore implements IInvestmentActivityStore {
   #cashTotal: Record<InvestmentCashKind, Statement<{ from: string; to: string | null }, { n: number | null }>>;
   #upsert: Statement<SyncedActivity>;
 
-  constructor(db: DatabaseSync) {
-    this.#anyForAccounts = new Statement(
-      db,
+  constructor(db: Database) {
+    this.#anyForAccounts = db.prepare(
       'SELECT 1 FROM investment_transactions WHERE account_id IN (SELECT value FROM json_each(?)) LIMIT 1',
     );
     const total = (kind: InvestmentCashKind) =>
-      new Statement<{ from: string; to: string | null }, { n: number | null }>(
-        db,
+      db.prepare<{ from: string; to: string | null }, { n: number | null }>(
         `SELECT ${CASH_TOTALS[kind]} AND date >= :from AND (:to IS NULL OR date <= :to)`,
       );
     this.#cashTotal = { dividends: total('dividends'), deposits: total('deposits'), withdrawals: total('withdrawals') };
-    this.#upsert = new Statement(
-      db,
-      `
+    this.#upsert = db.prepare(`
       INSERT INTO investment_transactions (investment_transaction_id, account_id, security_id, ticker, date, name,
         type, subtype, quantity, price, amount, fees, iso_currency_code, updated_at)
       VALUES (:investment_transaction_id, :account_id, :security_id, :ticker, :date, :name,
@@ -41,8 +37,7 @@ export class InvestmentActivityStore implements IInvestmentActivityStore {
         account_id = excluded.account_id, security_id = excluded.security_id, ticker = excluded.ticker,
         date = excluded.date, name = excluded.name, type = excluded.type, subtype = excluded.subtype,
         quantity = excluded.quantity, price = excluded.price, amount = excluded.amount, fees = excluded.fees,
-        iso_currency_code = excluded.iso_currency_code, updated_at = excluded.updated_at`,
-    );
+        iso_currency_code = excluded.iso_currency_code, updated_at = excluded.updated_at`);
   }
 
   hasActivityForAccounts(accountIds: string[]): boolean {

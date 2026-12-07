@@ -247,10 +247,10 @@ A contract that code implements and depends on (a store, report, service or clie
 ### Writing a store
 
 ```ts
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../database.ts';
+import type { Statement } from '../statement.ts';
 import type { IAlertStore } from '../interfaces/alert-store.ts';
 import type { AlertRow, NewAlert } from '../types/alert.ts';
-import { Statement } from '../statement.ts';
 
 /** The alerts table. */
 export class AlertStore implements IAlertStore {
@@ -259,12 +259,12 @@ export class AlertStore implements IAlertStore {
   #withKey: Statement<[key: string], AlertRow>;
   #insert: Statement<Pick<NewAlert, 'key' | 'kind' | 'title' | 'body'>>;
 
-  constructor(db: DatabaseSync) {
-    // Statements are prepared here, once, never in a field initializer.
-    this.#unread = new Statement(db, 'SELECT * FROM alerts WHERE read = 0 ORDER BY created_at DESC');
-    this.#withKey = new Statement(db, 'SELECT * FROM alerts WHERE key = ?');
-    this.#insert = new Statement(
-      db,
+  constructor(db: Database) {
+    // Statements are prepared here, once, never in a field initializer. prepare takes its
+    // types from the field.
+    this.#unread = db.prepare('SELECT * FROM alerts WHERE read = 0 ORDER BY created_at DESC');
+    this.#withKey = db.prepare('SELECT * FROM alerts WHERE key = ?');
+    this.#insert = db.prepare(
       'INSERT OR IGNORE INTO alerts (key, kind, title, body) VALUES (:key, :kind, :title, :body)',
     );
   }
@@ -288,7 +288,9 @@ export class AlertStore implements IAlertStore {
   table it writes.
 - A read of one table goes in that table's store, even when only one feature uses it. A query that
   joins tables goes in a report, named for the feature (`TaxReport`). Reports never write.
-- Statements are `Statement<V, R>` (`db/statement.ts`), never a bare `db.prepare`. `V` is a tuple
+- Stores and reports get the `Database` from `db/database.ts`, never node:sqlite's connection. Its
+  `prepare` returns a `Statement<V, R>` (`db/statement.ts`), typed by the field it is assigned to
+  (or `db.prepare<typeof values, Row>(sql)` for SQL built per call). `V` is a tuple
   for `?` values (`[id: number]`, `[]` for none) or an object type for named values; `R` is the
   row a read returns, left out for a write. A row that is one number is still a row:
   `Statement<[], { n: number }>`, then `.get().n`.
@@ -343,6 +345,7 @@ feature (see "Stores, services and names"). This is how it works:
 | `legacy.ts`                        | Frozen: how databases made before the SQL files were upgraded. Never changed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `schema.ts`                        | The `transaction_lines` view                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `index.ts`                         | `openDatabase()`: import the database from here                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `database.ts` | `Database`: what stores and reports get; its `prepare` returns a typed `Statement` |
 | `statement.ts` | `Statement<V, R>`: a prepared statement typed once with its values and row |
 | `transaction-runner.ts` | `TransactionRunner`: `runInTransaction(fn)` over `transaction()`, built once by `buildStores` |
 | `stores/`, `interfaces/`, `types/` | One store class per table, its interfaces and its row types: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`), sign-in sessions (`SessionStore`), categories (`CategoryStore`), auto-rules (`RuleStore`), month budgets (`MonthBudgetStore`), sinking funds (`FundStore`), fund contributions (`FundContributionStore`), month-end allocations (`AllocationStore`), goals (`GoalStore`), transactions (`TransactionStore`), split parts (`TransactionSplitStore`), receipt photos (`ReceiptStore`), your tax tags (`TaxTagStore`), bank connections (`LinkStore`), accounts (`AccountStore`), holdings (`HoldingStore`), investment activity (`InvestmentActivityStore`), mortgage details (`MortgageDetailsStore`), payoff plans (`MortgagePlanStore`), home values (`HomeValueStore`) and RentCast requests (`RentcastUsageStore`) |

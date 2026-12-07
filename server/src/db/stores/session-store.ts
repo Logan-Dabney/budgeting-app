@@ -1,8 +1,8 @@
 // The sessions table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync } from 'node:sqlite';
 import type { ISessionStore } from '../interfaces/session-store.ts';
 import type { SessionRow, NewSession, SessionCutoffs } from '../types/session.ts';
-import { Statement } from '../statement.ts';
+import type { Database } from '../database.ts';
+import type { Statement } from '../statement.ts';
 
 export class SessionStore implements ISessionStore {
   #byHash: Statement<[tokenHash: string], SessionRow>;
@@ -12,26 +12,17 @@ export class SessionStore implements ISessionStore {
   #deleteExpired: Statement<SessionCutoffs>;
   #deletePasscodeExcept: Statement<[mark: string]>;
 
-  constructor(db: DatabaseSync) {
-    this.#byHash = new Statement(db, 'SELECT * FROM sessions WHERE token_hash = ?');
-    this.#insert = new Statement(
-      db,
-      `INSERT INTO sessions (token_hash, passkey_id, created_at, last_used_at, lasting, passcode_mark)
-        VALUES (:token_hash, :passkey_id, :created_at, :last_used_at, :lasting, :passcode_mark)`,
-    );
-    this.#setLastUsedAt = new Statement(
-      db,
-      'UPDATE sessions SET last_used_at = :lastUsedAt WHERE token_hash = :tokenHash',
-    );
-    this.#delete = new Statement(db, 'DELETE FROM sessions WHERE token_hash = ?');
-    this.#deleteExpired = new Statement(
-      db,
-      `DELETE FROM sessions
+  constructor(db: Database) {
+    this.#byHash = db.prepare('SELECT * FROM sessions WHERE token_hash = ?');
+    this.#insert =
+      db.prepare(`INSERT INTO sessions (token_hash, passkey_id, created_at, last_used_at, lasting, passcode_mark)
+        VALUES (:token_hash, :passkey_id, :created_at, :last_used_at, :lasting, :passcode_mark)`);
+    this.#setLastUsedAt = db.prepare('UPDATE sessions SET last_used_at = :lastUsedAt WHERE token_hash = :tokenHash');
+    this.#delete = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
+    this.#deleteExpired = db.prepare(`DELETE FROM sessions
         WHERE (lasting = 0 AND (last_used_at < :idleBefore OR created_at < :maxBefore))
-          OR last_used_at < :lastingIdleBefore OR created_at < :lastingMaxBefore`,
-    );
-    this.#deletePasscodeExcept = new Statement(
-      db,
+          OR last_used_at < :lastingIdleBefore OR created_at < :lastingMaxBefore`);
+    this.#deletePasscodeExcept = db.prepare(
       'DELETE FROM sessions WHERE passcode_mark IS NOT NULL AND passcode_mark <> ?',
     );
   }

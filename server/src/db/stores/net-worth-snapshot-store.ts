@@ -1,8 +1,8 @@
 // The net_worth_snapshots table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync } from 'node:sqlite';
 import type { INetWorthSnapshotStore } from '../interfaces/net-worth-snapshot-store.ts';
 import type { NetWorthSnapshotRow } from '../types/net-worth-snapshot.ts';
-import { Statement } from '../statement.ts';
+import type { Database } from '../database.ts';
+import type { Statement } from '../statement.ts';
 
 export class NetWorthSnapshotStore implements INetWorthSnapshotStore {
   #from: Statement<[fromDate: string], NetWorthSnapshotRow>;
@@ -13,26 +13,20 @@ export class NetWorthSnapshotStore implements INetWorthSnapshotStore {
   #upsert: Statement<NetWorthSnapshotRow>;
   #deleteAll: Statement;
 
-  constructor(db: DatabaseSync) {
-    this.#from = new Statement(db, 'SELECT * FROM net_worth_snapshots WHERE date >= ? ORDER BY date');
-    this.#lastBefore = new Statement(db, 'SELECT * FROM net_worth_snapshots WHERE date < ? ORDER BY date DESC LIMIT 1');
-    this.#lastOnOrBefore = new Statement(
-      db,
-      'SELECT * FROM net_worth_snapshots WHERE date <= ? ORDER BY date DESC LIMIT 1',
-    );
-    this.#firstBetween = new Statement(
-      db,
+  constructor(db: Database) {
+    this.#from = db.prepare('SELECT * FROM net_worth_snapshots WHERE date >= ? ORDER BY date');
+    this.#lastBefore = db.prepare('SELECT * FROM net_worth_snapshots WHERE date < ? ORDER BY date DESC LIMIT 1');
+    this.#lastOnOrBefore = db.prepare('SELECT * FROM net_worth_snapshots WHERE date <= ? ORDER BY date DESC LIMIT 1');
+    this.#firstBetween = db.prepare(
       'SELECT * FROM net_worth_snapshots WHERE date BETWEEN :from AND :to ORDER BY date LIMIT 1',
     );
-    this.#on = new Statement(db, 'SELECT 1 FROM net_worth_snapshots WHERE date = ?');
-    this.#upsert = new Statement(
-      db,
-      `INSERT INTO net_worth_snapshots (date, cash, investments, other_assets, liabilities, net_worth)
+    this.#on = db.prepare('SELECT 1 FROM net_worth_snapshots WHERE date = ?');
+    this.#upsert =
+      db.prepare(`INSERT INTO net_worth_snapshots (date, cash, investments, other_assets, liabilities, net_worth)
         VALUES (:date, :cash, :investments, :other_assets, :liabilities, :net_worth)
         ON CONFLICT(date) DO UPDATE SET cash = excluded.cash, investments = excluded.investments,
-          other_assets = excluded.other_assets, liabilities = excluded.liabilities, net_worth = excluded.net_worth`,
-    );
-    this.#deleteAll = new Statement(db, 'DELETE FROM net_worth_snapshots');
+          other_assets = excluded.other_assets, liabilities = excluded.liabilities, net_worth = excluded.net_worth`);
+    this.#deleteAll = db.prepare('DELETE FROM net_worth_snapshots');
   }
 
   getNetWorthSnapshotsFrom(fromDate: string): NetWorthSnapshotRow[] {
