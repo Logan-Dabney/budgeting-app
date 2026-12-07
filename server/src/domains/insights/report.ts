@@ -11,6 +11,7 @@ import { shiftMonth, monthBounds } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import { INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
 import type { Data } from '../../db/index.ts';
+import type { NewAlert } from '../../db/types/alert.ts';
 
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 
@@ -210,7 +211,7 @@ export function createMonthlyReportAlert(data: Data, month) {
     extras.push(`${report.over_budget} ${report.over_budget === 1 ? 'category' : 'categories'} over budget`);
   if (report.leftover.suggestions.length && !report.leftover.applied.length)
     extras.push(`ideas for your ${money0(report.leftover.amount)} leftover inside`);
-  const alert = {
+  const alert: Omit<NewAlert, 'data'> = {
     key: `report:${month}`,
     kind: 'report',
     title: `Your ${report.label} report`,

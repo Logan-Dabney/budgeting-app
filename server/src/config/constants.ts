@@ -57,6 +57,19 @@ export const SETTING_DEFAULTS = {
 
 export const SETTING_CHOICES = { debtStrategy: ['avalanche', 'snowball'] };
 
+// The other keys in the settings table, one per owner (db/stores/*-store.ts built
+// on the setting store). The budget settings use the keys of SETTING_DEFAULTS, and
+// the tax settings use tax_filing_status and tax_entered_<year>. A new key goes here
+// so two owners can't pick the same one.
+export const SETTING_KEYS = {
+  backupStatus: 'backup.status',
+  retirementPlan: 'retirementPlan',
+  vapidKeys: 'vapid',
+} as const;
+
+// Kinds of alert saved in the alerts table (kind column).
+export const ALERT_KINDS = ['budget', 'large', 'price', 'lowbalance', 'digest', 'report', 'backup'] as const;
+
 // The shortest APP_PASSCODE the server starts with (config.ts).
 export const MIN_PASSCODE_LENGTH = 12;
 

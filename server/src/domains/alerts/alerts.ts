@@ -10,12 +10,13 @@ import { projectBalance, findLowBalance } from '../planning/calendar.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IPushClient, VapidKeys } from '../../clients/web-push/interfaces/push-client.ts';
 import type { Data } from '../../db/index.ts';
+import type { AlertCandidate } from '../../db/types/alert.ts';
 
 const money = (n) => `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 
 // Insert alerts we haven't raised before; returns only the new ones.
-export function addAlerts(data: Data, candidates) {
+export function addAlerts(data: Data, candidates: AlertCandidate[]) {
   const created = [];
   for (const a of candidates) {
     const r = data.alerts.insertAlert({
@@ -34,7 +35,7 @@ export function addAlerts(data: Data, candidates) {
 export function checkAlerts(data: Data, today, { recurring }: { recurring?: Recurring } = {}) {
   const settings = getBudgetSettings(data);
   const month = today.slice(0, 7);
-  const candidates = [];
+  const candidates: AlertCandidate[] = [];
 
   const rec = recurring ?? loadRecurring(data, today);
   const { bills } = rec;
@@ -101,7 +102,7 @@ export function lowBalanceWarning(
   today,
   { recurring }: { recurring?: Recurring } = {},
   settings = getBudgetSettings(data),
-) {
+): AlertCandidate | null {
   const projection = projectBalance(data, today, addDays(today, LOW_BALANCE_DAYS), { recurring });
   if (projection.accounts.length === 0) return null;
   const low = findLowBalance(projection, settings.lowBalanceAmount);

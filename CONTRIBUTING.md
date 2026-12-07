@@ -215,6 +215,10 @@ A contract that code implements and depends on (a store, report, service or clie
 - Fixed sets of values are a string union with a constant list beside it in
   `config/constants.ts`: `export const ACCOUNT_TYPES = ['depository', 'credit', ...] as const;`
   and `type AccountType = (typeof ACCOUNT_TYPES)[number];`. Never `enum` (see "TypeScript").
+  Type the row field as that union (`kind: AlertKind`, not `kind: string`), so a misspelt value
+  fails the type check. A value only one statement uses, inside its SQL, can stay a literal.
+- Keys in the settings table are named once, in `SETTING_KEYS` in `config/constants.ts` (budget
+  settings use the keys of `SETTING_DEFAULTS`), so two stores never share a key by accident.
 - Types the web app also uses go in `shared/types/<area>.ts`, one file per area, the same way
   `db/types/` has one file per table.
 

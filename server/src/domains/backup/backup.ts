@@ -26,6 +26,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { localParts, daysBetween } from '../../utils/dates.ts';
 import type { Data } from '../../db/index.ts';
+import type { AlertCandidate } from '../../db/types/alert.ts';
 
 const MAGIC = Buffer.from('BUDGETBK');
 const VERSION = 1;
@@ -241,7 +242,11 @@ export function backupStatus(data: Data, cfg, { now = new Date() } = {}) {
 
 // An alert when backups are set up but haven't worked for a while. One per
 // stretch without a backup (keyed by the last good one).
-export function backupAlerts(data: Data, cfg, { now = new Date(), timezone = 'America/Denver' } = {}) {
+export function backupAlerts(
+  data: Data,
+  cfg,
+  { now = new Date(), timezone = 'America/Denver' } = {},
+): AlertCandidate[] {
   const s = backupStatus(data, cfg, { now });
   if (!s.stale) return [];
   const since = s.lastSuccess ? localParts(timezone, new Date(s.lastSuccess)).date : null;
