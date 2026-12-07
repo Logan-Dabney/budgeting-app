@@ -180,7 +180,7 @@ export function occurrencesBetween(item, from, to) {
 }
 
 export function loadRecurring(data: Data, today) {
-  const txns = data.reports.recurring.transactionsSince(addDays(today, -760));
+  const txns = data.reports.recurring.getTransactionsSince(addDays(today, -760));
   return detectRecurring(txns, today);
 }
 

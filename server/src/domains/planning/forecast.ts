@@ -19,7 +19,7 @@ export function cashAccounts(data: Data) {
 // Usual everyday spending per day: the last 90 days of spending that isn't a known bill.
 export function everydaySpendPerDay(data: Data, today, bills) {
   const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
-  const recent = data.reports.forecast.expenseLinesAfter(addDays(today, -90), today);
+  const recent = data.reports.forecast.getExpenseLinesAfter(addDays(today, -90), today);
   const everyday = recent.filter((t) => !billTxnIds.has(t.transaction_id)).reduce((s, t) => s + t.amount, 0);
   const oldest = data.transactions.getFirstTransactionDate();
   const spanDays = Math.min(90, Math.max(1, oldest ? daysBetween(oldest, today) : 90));

@@ -4,7 +4,6 @@
 **/.env.*
 !**/.env.example
 **/data
-!server/src/db/data
 **/*.db
 **/*.db-*
 .git

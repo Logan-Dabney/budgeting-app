@@ -220,7 +220,7 @@ export function previewRule(
 // a rule: good candidates for one.
 export function ruleSuggestions(data: Data) {
   const rules = data.rules.getRulesNewestFirst();
-  const picks = data.reports.rules.pickedByHand();
+  const picks = data.reports.rules.getHandPickedTransactionsWithCategoryName();
   const groups = new Map();
   for (const t of picks) {
     const pattern = rulePatternFor(t);

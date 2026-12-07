@@ -129,7 +129,7 @@ function searchTransactions(data: Data, input) {
     maxAmount: Number.isFinite(input.max_amount) ? input.max_amount : null,
   };
   const limit = Math.min(Math.max(1, Number(input.limit) || 25), MAX_ROWS);
-  const { n, total, rows } = data.reports.ask.search(filter, limit);
+  const { n, total, rows } = data.reports.ask.getMatchingLinesNewestFirst(filter, limit);
   return { match_count: n, sum_of_matches: round2(total), returned: rows.length, transactions: rows };
 }
 
@@ -137,14 +137,14 @@ function spendingBreakdown(data: Data, input) {
   const from = validDate(input.from);
   const to = validDate(input.to);
   if (!from || !to) return { error: 'from and to must be YYYY-MM-DD dates' };
-  const rows = data.reports.ask.breakdown(input.group_by, from, to, str(input.category));
+  const rows = data.reports.ask.getSpendingBreakdown(input.group_by, from, to, str(input.category));
   if (!rows) return { error: 'group_by must be category, merchant or month' };
   return { from, to, total: round2(rows.reduce((s, r) => s + r.spent, 0)), groups: rows };
 }
 
 function overview(data: Data, today) {
   const reads = data.reports.ask;
-  const accounts = reads.accounts();
+  const accounts = reads.getAccountsByInstitution();
   // Only what the model needs about each goal.
   const goals = data.goals.getGoalsInDisplayOrder().map((g) => ({
     name: g.name,

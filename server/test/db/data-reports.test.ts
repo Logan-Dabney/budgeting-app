@@ -86,7 +86,7 @@ test('budget: every category with its month budget and what moved through it', (
   txn('d', '2026-12-01', 99, food);
   txn('e', '2026-10-31', 99, food);
 
-  const nov = reports.budget.monthCategories('2026-11-01', '2026-11-30', '2026-11');
+  const nov = reports.budget.getMonthCategoriesInDisplayOrder('2026-11-01', '2026-11-30', '2026-11');
   const mine = nov.filter((c) => c.name.startsWith('T '));
   assert.deepEqual(
     mine.map((c) => [c.name, c.kind, c.budget, c.net]),
@@ -103,7 +103,7 @@ test('budget: every category with its month budget and what moved through it', (
     sorted.map((c) => c.id),
     'in sort order',
   );
-  const oct = reports.budget.monthCategories('2026-10-01', '2026-10-31', '2026-10');
+  const oct = reports.budget.getMonthCategoriesInDisplayOrder('2026-10-01', '2026-10-31', '2026-10');
   const octFood = oct.find((c) => c.id === food);
   assert.deepEqual([octFood.budget, octFood.net], [100, 99], 'no month budget: the usual one');
 });
@@ -180,7 +180,7 @@ test('monthly report: net worth snapshots, investment money (investment activity
   split('b', fun, 30, 'fun part');
   txn('c', '2026-11-30', -2000, pay);
   txn('d', '2026-12-01', 99, food);
-  const lines = reports.report.expenseLines('2026-11-01', '2026-11-30');
+  const lines = reports.report.getExpenseLinesBetween('2026-11-01', '2026-11-30');
   assert.deepEqual(
     lines
       .map((l) => [l.transaction_id, l.split_id === null, l.amount, l.category, l.merchant_name])
@@ -202,7 +202,7 @@ test('trends: spending per expense category in a range', () => {
   txn('c', '2026-11-10', -900, pay);
   txn('d', '2026-11-10', 300, move);
   txn('e', '2026-12-01', 99, food);
-  const got = reports.trends.spendByCategory('2026-11-01', '2026-11-30');
+  const got = reports.trends.getSpendingByCategory('2026-11-01', '2026-11-30');
   assert.deepEqual(
     got.map((r) => [r.id, r.name, r.amount]).sort((x, y) => Number(x[0]) - Number(y[0])),
     [
@@ -231,7 +231,7 @@ test('forecast: the bank accounts (account store) and recent spending lines', ()
   txn('pay', '2026-11-01', -500, pay);
   assert.deepEqual(
     reports.forecast
-      .expenseLinesAfter('2026-09-07', '2026-12-06')
+      .getExpenseLinesAfter('2026-09-07', '2026-12-06')
       .map((t) => [t.transaction_id, t.amount])
       .sort(),
     [
@@ -253,7 +253,7 @@ test('alerts: lines with their category, large charges and spending lines', () =
   txn('e', '2026-11-01', 700, food, 'Too old');
   assert.deepEqual(
     reports.alerts
-      .lineCategories('2026-11-01', '2026-11-31')
+      .getLineCategoriesBetween('2026-11-01', '2026-11-31')
       .map((t) => [t.transaction_id, t.category_id])
       .sort((x, y) => String(x).localeCompare(String(y))),
     [
@@ -265,7 +265,7 @@ test('alerts: lines with their category, large charges and spending lines', () =
       ['e', food],
     ],
   );
-  const large = reports.alerts.largeCharges(400, '2026-11-02');
+  const large = reports.alerts.getLargeChargesSince(400, '2026-11-02');
   assert.deepEqual(
     large.map((t) => [t.transaction_id, t.amount, t.category, t.pending]).sort(),
     [
@@ -274,7 +274,7 @@ test('alerts: lines with their category, large charges and spending lines', () =
     ],
     'whole transactions, uncategorized ones too, never transfers',
   );
-  const lines = reports.alerts.expenseLines('2026-11-02', '2026-11-30');
+  const lines = reports.alerts.getExpenseLinesBetween('2026-11-02', '2026-11-30');
   assert.deepEqual(
     lines.map((t) => [t.transaction_id, t.amount, t.category, t.split_note, t.total_amount, t.name]).sort(),
     [
@@ -294,7 +294,9 @@ test('taxes: mortgages, investment accounts and holdings (stores), investment ac
     "INSERT INTO mortgage_details (account_id, source, escrow_monthly, anchor_balance, anchor_date) VALUES ('loan', 'manual', 300, 210000, '2026-01-01')",
   );
   assert.deepEqual(
-    reports.taxes.mortgages().map((m) => [m.account_id, m.item_kind, m.source, m.interest_rate, m.escrow_monthly]),
+    reports.taxes
+      .getMortgagesByName()
+      .map((m) => [m.account_id, m.item_kind, m.source, m.interest_rate, m.escrow_monthly]),
     [
       ['loan2', 'bank', null, null, null],
       ['loan', 'manual', 'manual', 6.5, 300],
@@ -326,7 +328,7 @@ test('taxes: mortgages, investment accounts and holdings (stores), investment ac
   inv('i1', 'roth', '2026-03-01');
   inv('i0', 'brk', '2026-01-01');
   assert.deepEqual(
-    reports.taxes.investmentActivity().map((t) => [t.investment_transaction_id, t.account_name]),
+    reports.taxes.getInvestmentActivityOldestFirst().map((t) => [t.investment_transaction_id, t.account_name]),
     [
       ['i0', 'Brokerage'],
       ['i1', 'Roth'],
@@ -351,7 +353,7 @@ test('taxes: mortgages, investment accounts and holdings (stores), investment ac
   txn('b', '2026-06-01', 100, food, 'Gift', { account_id: 'card' });
   run("INSERT INTO tax_tags (transaction_id, tag) VALUES ('b', 'charity')");
   txn('c', '2025-12-31', 10, food);
-  const lines = reports.taxes.taggedLines('2026-01-01', '2026-12-31');
+  const lines = reports.taxes.getTaggedLinesNewestFirst('2026-01-01', '2026-12-31');
   assert.deepEqual(
     lines.map((t) => [t.transaction_id, t.split_note, t.amount, t.total_amount, t.account_name, t.tax_tag]),
     [
@@ -373,7 +375,7 @@ test('ask: search with filters, breakdowns, accounts and goals', () => {
   txn('d', '2026-11-30', -2000, pay, 'Payroll');
   const none = { from: null, to: null, text: null, category: null, minAmount: null, maxAmount: null };
 
-  const all = reports.ask.search(none, 25);
+  const all = reports.ask.getMatchingLinesNewestFirst(none, 25);
   assert.equal(all.n, 5, 'every line, split parts each');
   assert.equal(all.total, 30 + 20 + 30 + 12 - 2000);
   assert.deepEqual(
@@ -386,10 +388,10 @@ test('ask: search with filters, breakdowns, accounts and goals', () => {
       ['2026-10-05', 'Cinema', 12, 'T Fun', 'Checking', null],
     ],
   );
-  const limited = reports.ask.search(none, 2);
+  const limited = reports.ask.getMatchingLinesNewestFirst(none, 2);
   assert.deepEqual([limited.n, limited.rows.length], [5, 2], 'the count ignores the limit');
 
-  const filtered = reports.ask.search(
+  const filtered = reports.ask.getMatchingLinesNewestFirst(
     { from: '2026-11-01', to: '2026-11-25', text: null, category: 't food', minAmount: 10, maxAmount: 25 },
     25,
   );
@@ -397,30 +399,36 @@ test('ask: search with filters, breakdowns, accounts and goals', () => {
     filtered.rows.map((r) => [r.merchant, r.amount]),
     [['Costco', 20]],
   );
-  const byText = reports.ask.search({ ...none, text: 'targ' }, 25);
+  const byText = reports.ask.getMatchingLinesNewestFirst({ ...none, text: 'targ' }, 25);
   assert.deepEqual(
     byText.rows.map((r) => r.description),
     ['TARGET 123'],
   );
+  // The words can match the merchant alone.
+  txn('m', '2025-01-01', 9, food, 'POS 4411', { merchant_name: 'Corner Bakery' });
+  assert.deepEqual(
+    reports.ask.getMatchingLinesNewestFirst({ ...none, text: 'bakery' }, 25).rows.map((r) => r.description),
+    ['POS 4411'],
+  );
 
-  assert.deepEqual(plain(reports.ask.breakdown('category', '2026-10-01', '2026-11-30', null)), [
+  assert.deepEqual(plain(reports.ask.getSpendingBreakdown('category', '2026-10-01', '2026-11-30', null)), [
     { name: 'T Food', spent: 50, transactions: 2 },
     { name: 'T Fun', spent: 42, transactions: 2 },
   ]);
-  assert.deepEqual(plain(reports.ask.breakdown('month', '2026-10-01', '2026-11-30', 'T FUN')), [
+  assert.deepEqual(plain(reports.ask.getSpendingBreakdown('month', '2026-10-01', '2026-11-30', 'T FUN')), [
     { name: '2026-10', spent: 12, transactions: 1 },
     { name: '2026-11', spent: 30, transactions: 1 },
   ]);
-  assert.deepEqual(plain(reports.ask.breakdown('merchant', '2026-11-01', '2026-11-30', null)), [
+  assert.deepEqual(plain(reports.ask.getSpendingBreakdown('merchant', '2026-11-01', '2026-11-30', null)), [
     { name: 'Costco', spent: 50, transactions: 1 },
     { name: 'Target', spent: 30, transactions: 1 },
   ]);
-  assert.equal(reports.ask.breakdown('week', '2026-10-01', '2026-11-30', null), undefined);
+  assert.equal(reports.ask.getSpendingBreakdown('week', '2026-10-01', '2026-11-30', null), undefined);
   for (const name of ['constructor', '__proto__', 'toString']) {
-    assert.equal(reports.ask.breakdown(name, '2026-10-01', '2026-11-30', null), undefined, name);
+    assert.equal(reports.ask.getSpendingBreakdown(name, '2026-10-01', '2026-11-30', null), undefined, name);
   }
 
-  const accounts = reports.ask.accounts();
+  const accounts = reports.ask.getAccountsByInstitution();
   assert.deepEqual(
     accounts.map((a) => [a.institution, a.name, a.entered_by_hand]),
     [
@@ -470,7 +478,7 @@ test('funds: what each fund paid for, its spending lines, and fund spending per 
   run("UPDATE transaction_splits SET fund_id = ? WHERE note = 'gift part'", gifts);
 
   assert.deepEqual(
-    plain(reports.funds.spent('2026-11-01')).sort((x, y) => x.fund_id - y.fund_id),
+    plain(reports.funds.getFundSpentTotals('2026-11-01')).sort((x, y) => x.fund_id - y.fund_id),
     [
       { fund_id: car, total: 125, n: 2, this_month: 25 },
       { fund_id: gifts, total: 40, n: 1, this_month: 40 },
@@ -478,7 +486,7 @@ test('funds: what each fund paid for, its spending lines, and fund spending per 
   );
   assert.deepEqual(
     reports.funds
-      .spending([car, gifts], 10)
+      .getFundSpendingNewestFirst([car, gifts], 10)
       .map((t) => [t.transaction_id, t.split_id === null, t.fund_id, t.amount, t.name, t.category, t.split_note]),
     [
       ['c', true, car, 25, 'Oil', 'T Food', null],
@@ -488,12 +496,14 @@ test('funds: what each fund paid for, its spending lines, and fund spending per 
     'newest first, merchant over description',
   );
   assert.deepEqual(
-    reports.funds.spending([car, gifts], 1).map((t) => t.transaction_id),
+    reports.funds.getFundSpendingNewestFirst([car, gifts], 1).map((t) => t.transaction_id),
     ['c'],
   );
-  assert.deepEqual(reports.funds.spending([other], 10), []);
+  assert.deepEqual(reports.funds.getFundSpendingNewestFirst([other], 10), []);
   assert.deepEqual(
-    plain(reports.funds.spendingByCategory('2026-11-01', '2026-11-30')).sort((x, y) => x.category_id - y.category_id),
+    plain(reports.funds.getFundSpendingByCategory('2026-11-01', '2026-11-30')).sort(
+      (x, y) => x.category_id - y.category_id,
+    ),
     [
       { category_id: food, amount: 25 },
       { category_id: fun, amount: 40 },
@@ -509,7 +519,7 @@ test('recurring: whole transactions from a day on, with their category', () => {
   split('a', fun, 15.99, 'whole');
   assert.deepEqual(
     reports.recurring
-      .transactionsSince('2025-06-01')
+      .getTransactionsSince('2025-06-01')
       .map((t) => [t.transaction_id, t.account_id, t.amount, t.merchant_name, t.pending, t.category, t.category_kind])
       .sort(),
     [
@@ -530,7 +540,7 @@ test('mortgage: posted money out of accounts other than loans, oldest first', ()
   txn('onloan', '2026-11-04', 1800, null, 'Payment', { account_id: 'loan' });
   txn('before', '2026-09-01', 1800, null, 'ROCKET MORTGAGE');
   assert.deepEqual(
-    reports.mortgage.paymentCandidates('2026-09-01').map((t) => [t.transaction_id, t.account_name]),
+    reports.mortgage.getPaymentCandidatesAfterOldestFirst('2026-09-01').map((t) => [t.transaction_id, t.account_name]),
     [
       ['p1', 'Savings'],
       ['p2', 'Checking'],
@@ -548,7 +558,7 @@ test('home: homes with their details, and mortgages (account store)', () => {
   run(
     "INSERT INTO home_values (account_id, address, auto_update, mortgage_account_id, bedrooms) VALUES ('h1', '1 Main St', 1, 'loan', 3)",
   );
-  const homes = reports.home.homes();
+  const homes = reports.home.getHomesByName();
   assert.deepEqual(
     homes.map((h) => [h.account_id, h.balance_current, h.address, h.auto_update, h.mortgage_account_id, h.bedrooms]),
     [
@@ -593,7 +603,7 @@ test('debt: cards and loans with a balance, by name', () => {
   run("INSERT INTO mortgage_details (account_id, maturity_date, escrow_monthly) VALUES ('loan', '2050-01-01', 300)");
   assert.deepEqual(
     reports.debt
-      .debts()
+      .getDebtsByName()
       .map((d) => [
         d.account_id,
         d.balance_current,
@@ -616,7 +626,7 @@ test('investments: accounts, holdings, money in and out (investment activity sto
   account('ira', 'bank', 'IRA', 'investment', 'ira', 5000);
   account('brk', 'hand', 'Brokerage', 'brokerage', 'brokerage', 9000);
   assert.deepEqual(
-    reports.investments.accounts().map((a) => [a.account_id, a.institution_name, a.kind]),
+    reports.investments.getInvestmentAccountsLargestFirst().map((a) => [a.account_id, a.institution_name, a.kind]),
     [
       ['brk', 'Manual', 'manual'],
       ['ira', 'Bank', 'bank'],
@@ -626,7 +636,9 @@ test('investments: accounts, holdings, money in and out (investment activity sto
   run("INSERT INTO holdings (account_id, security_id, ticker, institution_value) VALUES ('ira', 'voo', 'VOO', 4000)");
   run("INSERT INTO holdings (account_id, security_id, ticker, institution_value) VALUES ('chk', 'odd', 'ODD', 1)");
   assert.deepEqual(
-    reports.investments.holdings().map((h) => [h.account_id, h.ticker, h.institution_value, h.account_name]),
+    reports.investments
+      .getInvestmentHoldings()
+      .map((h) => [h.account_id, h.ticker, h.institution_value, h.account_name]),
     [['ira', 'VOO', 4000, 'IRA']],
     'investment accounts only',
   );
@@ -652,7 +664,7 @@ test('investments: accounts, holdings, money in and out (investment activity sto
   assert.equal(data.investmentActivity.getInvestmentCashTotal('dividends', '2025-01-01'), 115);
   assert.equal(data.investmentActivity.getInvestmentCashTotal('deposits', '2026-01-01'), 500);
   assert.equal(data.investmentActivity.getInvestmentCashTotal('withdrawals', '2026-01-01'), 200);
-  const recent = reports.investments.recentActivity();
+  const recent = reports.investments.getRecentInvestmentActivity();
   assert.deepEqual(
     recent.map((t) => [t.id, t.account_name]),
     [
@@ -665,7 +677,7 @@ test('investments: accounts, holdings, money in and out (investment activity sto
     ],
   );
   for (let i = 0; i < 30; i++) inv(`x${String(i).padStart(2, '0')}`, '2026-07-01', 'buy', 'buy', 1);
-  assert.equal(reports.investments.recentActivity().length, 25);
+  assert.equal(reports.investments.getRecentInvestmentActivity().length, 25);
 });
 
 test('transaction store and rules report: transactions not picked by hand, all of them, and the hand-picked ones', () => {
@@ -696,7 +708,7 @@ test('transaction store and rules report: transactions not picked by hand, all o
       ['c', null],
     ],
   );
-  assert.deepEqual(plain(reports.rules.pickedByHand()), [
+  assert.deepEqual(plain(reports.rules.getHandPickedTransactionsWithCategoryName()), [
     { date: '2026-11-01', amount: 10, name: 'TARGET', merchant_name: 'Target', category_id: food, category: 'T Food' },
   ]);
 });
@@ -711,9 +723,10 @@ test('activity: the transaction list with its filters', () => {
   run("INSERT INTO tax_tags (transaction_id, tag) VALUES ('a', 'medical')");
   run("INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES ('a', 'image/png', 1, x'00')");
   run("INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES ('a', 'image/png', 1, x'00')");
-  const ids = (filter: object, limit = 200) => reports.activity.list(filter, limit).map((t) => t.transaction_id);
+  const ids = (filter: object, limit = 200) =>
+    reports.activity.getActivityNewestFirst(filter, limit).map((t) => t.transaction_id);
 
-  const all = reports.activity.list({}, 200);
+  const all = reports.activity.getActivityNewestFirst({}, 200);
   assert.deepEqual(
     all.map((t) => [
       t.transaction_id,
@@ -743,4 +756,6 @@ test('activity: the transaction list with its filters', () => {
     ['c', 'b', 'a', 'd'],
     'empty filters are left out',
   );
+  txn('m', '2026-09-01', 9, food, 'POS 4411', { merchant_name: 'Corner Bakery' });
+  assert.deepEqual(ids({ q: 'bakery' }), ['m'], 'the words can match the merchant alone');
 });

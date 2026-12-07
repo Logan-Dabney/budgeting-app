@@ -1,0 +1,11 @@
+// Auto-rules (domains/transactions/categorize.ts): the rules list with category
+// names, and the hand-picked transactions rules are suggested from.
+import type { RuleWithCategory } from '../types/rule.ts';
+import type { HandPickedTarget } from '../types/rule-report.ts';
+
+export interface IReadonlyRuleReport {
+  /** Every rule with its category's name, newest first. */
+  getRulesWithCategoryNewestFirst(): RuleWithCategory[];
+  /** Every transaction whose category you picked by hand, with the category's name. */
+  getHandPickedTransactionsWithCategoryName(): HandPickedTarget[];
+}

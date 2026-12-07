@@ -23,8 +23,8 @@ const classOf = (securityType) => CLASS_BY_TYPE.get(securityType) ?? 'other';
 
 export function investmentSummary(data: Data, today) {
   const reads = data.reports.investments;
-  const accounts = reads.accounts();
-  const holdings = reads.holdings();
+  const accounts = reads.getInvestmentAccountsLargestFirst();
+  const holdings = reads.getInvestmentHoldings();
 
   const byAccount = new Map(accounts.map((a) => [a.account_id, []]));
   for (const h of holdings) byAccount.get(h.account_id)?.push(h);
@@ -111,7 +111,7 @@ export function investmentSummary(data: Data, today) {
     withdrawals_12m: round2(data.investmentActivity.getInvestmentCashTotal('withdrawals', yearAgo) ?? 0),
   };
 
-  const activity = reads.recentActivity();
+  const activity = reads.getRecentInvestmentActivity();
 
   return {
     total: round2(total),

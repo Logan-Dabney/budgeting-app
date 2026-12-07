@@ -184,7 +184,7 @@ test('a split round-trip: insert, read, tag, carry to the posted charge, rebalan
     fund_id: null,
     sort_order: 1,
   });
-  const parts = reports.getSplitParts('t1');
+  const parts = reports.getSplitPartsInOrder('t1');
   assert.deepEqual(
     parts.map((p) => [p.category, p.amount, p.note, p.tax_tag]),
     [
@@ -194,12 +194,12 @@ test('a split round-trip: insert, read, tag, carry to the posted charge, rebalan
   );
   assert.equal(splits.setSplitTaxTag('t1', parts[0].id, 'medical'), 1);
   assert.equal(splits.setSplitTaxTag('t2', parts[0].id, 'medical'), 0);
-  assert.equal(reports.getSplitPartsOfTransactions(['t1', 't2'])[0].tax_tag, 'medical');
+  assert.equal(reports.getSplitPartsOfTransactionsInOrder(['t1', 't2'])[0].tax_tag, 'medical');
 
   splits.moveSplitsToPosted('t1', 't2');
-  assert.deepEqual(reports.getSplitParts('t1'), []);
+  assert.deepEqual(reports.getSplitPartsInOrder('t1'), []);
   assert.deepEqual(
-    reports.getSplitPartsOfTransactions(['t1', 't2']).map((p) => p.transaction_id),
+    reports.getSplitPartsOfTransactionsInOrder(['t1', 't2']).map((p) => p.transaction_id),
     ['t2', 't2'],
   );
   assert.deepEqual(

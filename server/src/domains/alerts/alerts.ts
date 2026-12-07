@@ -43,7 +43,7 @@ export function checkAlerts(data: Data, today, { recurring }: { recurring?: Recu
   // Categories near or over their budget this month. Categories that only hold
   // a fixed bill so far (rent on the 1st) aren't worth an alert.
   const summary = monthSummary(data, month);
-  const monthTxns = data.reports.alerts.lineCategories(`${month}-01`, `${month}-31`);
+  const monthTxns = data.reports.alerts.getLineCategoriesBetween(`${month}-01`, `${month}-31`);
   const daysLeft = daysInMonth(month) - Number(today.slice(8));
   const threshold = settings.budgetAlertPercent / 100;
   for (const c of summary.categories) {
@@ -62,7 +62,7 @@ export function checkAlerts(data: Data, today, { recurring }: { recurring?: Recu
   }
 
   // Large charges in the last 3 days (older ones were already seen, or came in with the first sync).
-  const large = data.reports.alerts.largeCharges(settings.largeChargeAmount, addDays(today, -3));
+  const large = data.reports.alerts.getLargeChargesSince(settings.largeChargeAmount, addDays(today, -3));
   for (const t of large) {
     if (billTxnIds.has(t.transaction_id)) continue; // expected bills like rent
     candidates.push({
@@ -131,7 +131,7 @@ export function weeklyDigest(data: Data, today, { recurring }: { recurring?: Rec
   const from = weekStart(today);
   const to = addDays(from, 6);
   const month = today.slice(0, 7);
-  const expenseRows = (a, b) => data.reports.alerts.expenseLines(a, b);
+  const expenseRows = (a, b) => data.reports.alerts.getExpenseLinesBetween(a, b);
 
   // Fixed bills (rent, subscriptions) are listed separately so they don't make
   // one week look expensive and the next cheap.
@@ -167,7 +167,7 @@ export function weeklyDigest(data: Data, today, { recurring }: { recurring?: Rec
   const summary = monthSummary(data, month);
   const dayOfMonth = Number(today.slice(8));
   const monthShare = dayOfMonth / daysInMonth(month);
-  const monthTxns = data.reports.alerts.lineCategories(`${month}-01`, `${month}-31`);
+  const monthTxns = data.reports.alerts.getLineCategoriesBetween(`${month}-01`, `${month}-31`);
   const onlyBills = (catId) =>
     monthTxns.filter((t) => t.category_id === catId).every((t) => billTxnIds.has(t.transaction_id));
   const aheadOfPace = summary.categories

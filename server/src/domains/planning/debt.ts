@@ -50,7 +50,7 @@ type Debt = {
 };
 
 export function listDebts(data: Data, today = new Date().toISOString().slice(0, 10)) {
-  return data.reports.debt.debts().map((a) => {
+  return data.reports.debt.getDebtsByName().map((a) => {
     const d: Debt = {
       account_id: a.account_id,
       name: a.name,

@@ -54,12 +54,14 @@ export default [
         'error',
         {
           selector: 'CallExpression[callee.property.name=/^(prepare|exec)$/][callee.object.name=/^(db|database)$/]',
-          message: 'SQL belongs in server/src/db/: add a method to the area (db/data/) or report (db/data/reports/).',
+          message:
+            'SQL belongs in server/src/db/: add a method to the store for that table (db/stores/) or a report (db/reports/).',
         },
         {
           selector:
             'CallExpression[callee.property.name=/^(prepare|exec)$/][callee.object.property.name=/^(db|database)$/]',
-          message: 'SQL belongs in server/src/db/: add a method to the area (db/data/) or report (db/data/reports/).',
+          message:
+            'SQL belongs in server/src/db/: add a method to the store for that table (db/stores/) or a report (db/reports/).',
         },
       ],
     },

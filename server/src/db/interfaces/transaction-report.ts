@@ -1,0 +1,14 @@
+// One transaction as the app shows it after an edit (Activity), and the parts
+// of split transactions with their category names (domains/transactions/splits.ts).
+import type { TransactionWithCategory, SplitPart, UnbalancedSplit } from '../types/transaction-report.ts';
+
+export interface IReadonlyTransactionReport {
+  /** The row with its category's name. */
+  getTransactionWithCategory(transactionId: string): TransactionWithCategory | undefined;
+  /** The parts of one transaction, in order. */
+  getSplitPartsInOrder(transactionId: string): SplitPart[];
+  /** The parts of many transactions, in order, each with its transaction_id. */
+  getSplitPartsOfTransactionsInOrder(transactionIds: string[]): (SplitPart & { transaction_id: string })[];
+  /** Split transactions whose parts don't add up to their amount any more. */
+  getUnbalancedSplitTransactions(): UnbalancedSplit[];
+}

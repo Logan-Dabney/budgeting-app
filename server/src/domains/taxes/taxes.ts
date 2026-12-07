@@ -195,7 +195,7 @@ export function saveTaxSettings(data: Data, year, body: TaxSettingsBody = {}) {
  * out from each payment: the month's interest on the balance at the time.
  */
 export function mortgageInterest(data: Data, year, today) {
-  const rows = data.reports.taxes.mortgages();
+  const rows = data.reports.taxes.getMortgagesByName();
   if (!rows.length) return [];
   const from = `${year}-01-01`,
     to = `${year}-12-31`;
@@ -323,7 +323,7 @@ function investmentIncome(data: Data, year) {
   const accounts = data.accounts.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES);
   const taxable = new Set(accounts.filter((a) => !isTaxAdvantaged(a.subtype)).map((a) => a.account_id));
   const sheltered = accounts.filter((a) => isTaxAdvantaged(a.subtype)).map((a) => a.name);
-  const txns = reads.investmentActivity().filter((t) => taxable.has(t.account_id));
+  const txns = reads.getInvestmentActivityOldestFirst().filter((t) => taxable.has(t.account_id));
   const inYear = txns.filter((t) => t.date >= from && t.date <= to);
   const cashIn = (t) => -t.amount; // Plaid: negative = cash into the account
   const row = (t) => ({
@@ -371,7 +371,9 @@ function investmentIncome(data: Data, year) {
 // One row per transaction, or per part of a split one: a part can have its own
 // tag (the medicine in a Target run), else it takes the transaction's.
 function taggedTransactions(data: Data, year) {
-  return data.reports.taxes.taggedLines(`${year}-01-01`, `${year}-12-31`).map((t) => ({ ...t, ...effectiveTaxTag(t) }));
+  return data.reports.taxes
+    .getTaggedLinesNewestFirst(`${year}-01-01`, `${year}-12-31`)
+    .map((t) => ({ ...t, ...effectiveTaxTag(t) }));
 }
 
 export function taxSummary(data: Data, year, today) {
