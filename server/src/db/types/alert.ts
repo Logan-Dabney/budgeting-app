@@ -1,11 +1,14 @@
 // Rows of the alerts table: what the app shows in its alert list (and pushes to the phone).
+import type { ALERT_KINDS } from '../../config/constants.ts';
+
+/** What raised the alert (config/constants.ts ALERT_KINDS). */
+export type AlertKind = (typeof ALERT_KINDS)[number];
 
 /** An alerts row. key stops the same alert being raised twice. */
 export type AlertRow = {
   id: number;
   key: string;
-  /** 'budget' | 'large' | 'price' | 'digest' | 'report' | ... */
-  kind: string;
+  kind: AlertKind;
   title: string;
   body: string;
   /** JSON, e.g. the full weekly digest. */

@@ -11,7 +11,7 @@ export type DebtRow = {
   interest_rate: number | null;
   min_payment: number | null;
   next_payment_due: string | null;
-  terms_source: string | null;
+  terms_source: 'plaid' | null;
   item_id: string;
   institution_name: string | null;
   item_kind: LinkKind;

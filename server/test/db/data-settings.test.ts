@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
 import { buildStores } from '../wiring.ts';
 import { SettingStore } from '../../src/db/stores/setting-store.ts';
+import { SETTING_DEFAULTS, SETTING_KEYS } from '../../src/config/constants.ts';
 import { Database } from '../../src/db/database.ts';
 
 test('each settings owner reads and writes only its own keys', () => {
@@ -72,4 +73,16 @@ test('the settings store: named values land under the right key, any number of k
   );
   assert.deepEqual(store.getSettingsWithKeys([]), []);
   assert.throws(() => store.insertSetting('c', 'false'), /UNIQUE|constraint/);
+});
+
+test('settings keys are fixed and never shared between owners', () => {
+  // Saved databases hold these keys, so they never change.
+  assert.deepEqual(SETTING_KEYS, {
+    backupStatus: 'backup.status',
+    retirementPlan: 'retirementPlan',
+    vapidKeys: 'vapid',
+  });
+  const keys = [...Object.values(SETTING_KEYS), ...Object.keys(SETTING_DEFAULTS)];
+  assert.equal(new Set(keys).size, keys.length);
+  assert.ok(keys.every((k) => !k.startsWith('tax_')));
 });

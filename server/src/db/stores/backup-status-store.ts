@@ -1,6 +1,7 @@
 // How the last backups went (domains/backup/backup-service.ts). Built on the settings table's store,
 // limited to its own keys.
 import type { IBackupStatusStore } from '../interfaces/backup-status-store.ts';
+import { SETTING_KEYS } from '../../config/constants.ts';
 import type { ISettingStore } from '../interfaces/setting-store.ts';
 
 export class BackupStatusStore implements IBackupStatusStore {
@@ -11,10 +12,10 @@ export class BackupStatusStore implements IBackupStatusStore {
   }
 
   getBackupStatus(): string | undefined {
-    return this.#settings.getSettingValue('backup.status');
+    return this.#settings.getSettingValue(SETTING_KEYS.backupStatus);
   }
 
   setBackupStatus(json: string): void {
-    this.#settings.upsertSetting('backup.status', json);
+    this.#settings.upsertSetting(SETTING_KEYS.backupStatus, json);
   }
 }
