@@ -1,6 +1,7 @@
 // Net worth = bank and brokerage balances, plus things you own like your home,
 // minus credit cards and loans.
 import { round2 } from '../../utils/money.ts';
+import { INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
 import type { Data } from '../../db/index.ts';
 
 export function currentNetWorth(data: Data) {
@@ -16,7 +17,7 @@ export function currentNetWorth(data: Data) {
     if (a.type === 'other' && a.subtype === 'property') home += bal;
     if (a.type === 'loan' && a.subtype === 'mortgage') mortgage += bal;
     if (a.type === 'depository') cash += bal;
-    else if (a.type === 'investment' || a.type === 'brokerage') investments += bal;
+    else if ((INVESTMENT_ACCOUNT_TYPES as readonly string[]).includes(a.type)) investments += bal;
     else if (a.type === 'credit' || a.type === 'loan') liabilities += bal;
     else other += bal;
   }

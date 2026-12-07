@@ -13,7 +13,6 @@
 import { daysBetween } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import type { PaymentCandidate } from '../../db/data/reports/mortgage.ts';
-import type { LenderTerms } from '../../db/types/account.ts';
 import type { LiabilitiesObject } from 'plaid/legacy';
 import type { Data } from '../../db/index.ts';
 
@@ -62,30 +61,28 @@ export function monthsUntil(today, date) {
  */
 export function applyLiabilities(data: Data, liabilities: Partial<LiabilitiesObject> = {}) {
   const { accounts, mortgageDetails } = data;
-  const terms = (interestRate: number | null, minPayment: number | null, nextDue: string | null): LenderTerms => ({
-    interest_rate: interestRate,
-    min_payment: minPayment,
-    next_payment_due: nextDue,
-  });
   for (const c of liabilities.credit ?? []) {
     const apr = (c.aprs ?? []).find((a) => a.apr_type === 'purchase_apr') ?? c.aprs?.[0];
-    accounts.setLenderTerms(
-      c.account_id,
-      terms(apr?.apr_percentage ?? null, c.minimum_payment_amount ?? null, c.next_payment_due_date ?? null),
-    );
+    accounts.setLenderTerms(c.account_id, {
+      interest_rate: apr?.apr_percentage ?? null,
+      min_payment: c.minimum_payment_amount ?? null,
+      next_payment_due: c.next_payment_due_date ?? null,
+    });
   }
   for (const s of liabilities.student ?? []) {
-    accounts.setLenderTerms(
-      s.account_id,
-      terms(s.interest_rate_percentage ?? null, s.minimum_payment_amount ?? null, s.next_payment_due_date ?? null),
-    );
+    accounts.setLenderTerms(s.account_id, {
+      interest_rate: s.interest_rate_percentage ?? null,
+      min_payment: s.minimum_payment_amount ?? null,
+      next_payment_due: s.next_payment_due_date ?? null,
+    });
   }
   for (const m of liabilities.mortgage ?? []) {
     if (!accounts.hasAccount(m.account_id)) continue;
-    accounts.setLenderTerms(
-      m.account_id,
-      terms(m.interest_rate?.percentage ?? null, m.next_monthly_payment ?? null, m.next_payment_due_date ?? null),
-    );
+    accounts.setLenderTerms(m.account_id, {
+      interest_rate: m.interest_rate?.percentage ?? null,
+      min_payment: m.next_monthly_payment ?? null,
+      next_payment_due: m.next_payment_due_date ?? null,
+    });
     // Some lenders report a mortgage as a generic loan; make sure it shows as one.
     accounts.markAccountAsMortgage(m.account_id);
     mortgageDetails.upsertLenderMortgageDetails({
@@ -149,7 +146,7 @@ export function assignPayments(mortgages, payments) {
 }
 
 function mortgageRows(data: Data) {
-  return data.reports.mortgage.getMortgagesWithDetails();
+  return data.reports.mortgage.getMortgagesWithDetailsByName();
 }
 
 // ---- Added by you: keep the balance moving with each payment -----------------

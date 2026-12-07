@@ -61,7 +61,7 @@ export default function accountsRoutes({ data, plaid, rentcast, config, timezone
   });
 
   router.get('/accounts', (req, res) => {
-    res.json(data.reports.accounts.getAccountsWithLinks());
+    res.json(data.reports.accounts.getAccountsWithLinksByInstitution());
   });
 
   // ---- Accounts you enter yourself (cash, car, home, crypto, loans) -------------

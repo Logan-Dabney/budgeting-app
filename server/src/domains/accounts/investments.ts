@@ -4,7 +4,6 @@ import { addDays } from '../../utils/dates.ts';
 import { netWorthHistory } from '../insights/networth.ts';
 import { round2 } from '../../utils/money.ts';
 import type { Data } from '../../db/index.ts';
-import type { InvestmentCashKind } from '../../db/types/investment-activity.ts';
 
 const pct = (part, whole) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
 
@@ -104,14 +103,12 @@ export function investmentSummary(data: Data, today) {
 
   const gain = round2(gainValue - costBasis);
   const yearStart = `${today.slice(0, 4)}-01-01`;
-  const cashTotal = (kind: InvestmentCashKind, from: string) =>
-    data.investmentActivity.getInvestmentCashTotal(kind, from);
   const yearAgo = addDays(today, -365);
   const income = {
-    dividends_ytd: round2(cashTotal('dividends', yearStart) ?? 0),
-    dividends_12m: round2(cashTotal('dividends', yearAgo) ?? 0),
-    deposits_12m: round2(cashTotal('deposits', yearAgo) ?? 0),
-    withdrawals_12m: round2(cashTotal('withdrawals', yearAgo) ?? 0),
+    dividends_ytd: round2(data.investmentActivity.getInvestmentCashTotal('dividends', yearStart) ?? 0),
+    dividends_12m: round2(data.investmentActivity.getInvestmentCashTotal('dividends', yearAgo) ?? 0),
+    deposits_12m: round2(data.investmentActivity.getInvestmentCashTotal('deposits', yearAgo) ?? 0),
+    withdrawals_12m: round2(data.investmentActivity.getInvestmentCashTotal('withdrawals', yearAgo) ?? 0),
   };
 
   const activity = reads.recentActivity();

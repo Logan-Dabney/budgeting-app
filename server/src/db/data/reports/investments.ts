@@ -18,7 +18,7 @@ export interface InvestmentAccountRow {
   kind: LinkKind;
 }
 
-export interface RecentInvestmentActivity {
+export type RecentInvestmentActivity = {
   id: string;
   date: string;
   name: string;
@@ -29,7 +29,7 @@ export interface RecentInvestmentActivity {
   amount: number;
   ticker: string | null;
   account_name: string;
-}
+};
 
 export interface InvestmentsReads {
   /** Investment accounts, biggest balance first. */

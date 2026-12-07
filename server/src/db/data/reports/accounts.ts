@@ -28,7 +28,7 @@ export type ManualAccountRow = AccountRow & {
 
 export interface AccountsReads {
   /** Every account with its connection, by institution then name. */
-  getAccountsWithLinks(): AccountWithLink[];
+  getAccountsWithLinksByInstitution(): AccountWithLink[];
   /** Accounts you entered yourself, by name. */
   getManualAccountsByName(): ManualAccountRow[];
   /** One account you entered yourself; undefined for a linked one. */
@@ -54,7 +54,7 @@ export function accountsReads(db: DatabaseSync) {
     ORDER BY h.institution_value DESC`);
 
   return {
-    getAccountsWithLinks: () => rows<AccountWithLink>(withLinks.all()),
+    getAccountsWithLinksByInstitution: () => rows<AccountWithLink>(withLinks.all()),
     getManualAccountsByName: () => rows<ManualAccountRow>(manualByName.all()),
     getManualAccountById: (accountId) => row<ManualAccountRow>(manualById.get(accountId)),
     getHoldingsWithAccountNameLargestFirst: () => rows<HoldingRow & { account_name: string }>(holdings.all()),

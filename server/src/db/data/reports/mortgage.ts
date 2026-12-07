@@ -31,7 +31,7 @@ export interface PaymentCandidate {
 
 export interface MortgageReads {
   /** Every mortgage with its connection and details, by name. */
-  getMortgagesWithDetails(): MortgageRow[];
+  getMortgagesWithDetailsByName(): MortgageRow[];
   /** Plans on mortgages with a balance left. */
   getActiveMortgagePlans(): ActiveMortgagePlan[];
   /** Posted money out of accounts other than loans after that day, oldest first. */
@@ -60,7 +60,7 @@ export function mortgageReads(db: DatabaseSync) {
   );
 
   return {
-    getMortgagesWithDetails: () => rows<MortgageRow>(withDetails.all()),
+    getMortgagesWithDetailsByName: () => rows<MortgageRow>(withDetails.all()),
     getActiveMortgagePlans: () => rows<ActiveMortgagePlan>(activePlans.all()),
     paymentCandidates: (after) => rows<PaymentCandidate>(paymentCandidates.all(after)),
   } satisfies MortgageReads;

@@ -321,7 +321,7 @@ test('manual: add, show with mortgage and home details, change, delete only your
     ],
   );
   assert.deepEqual(
-    reports.accounts.getAccountsWithLinks().map((a) => [a.account_id, a.institution_name, a.manual]),
+    reports.accounts.getAccountsWithLinksByInstitution().map((a) => [a.account_id, a.institution_name, a.manual]),
     [
       ['manual-house', 'Added by you', 1],
       ['manual-loan', 'Added by you', 1],
@@ -365,7 +365,7 @@ test('mortgage: manual details, the list, payoff plans and estimated balances', 
       anchor_date: '2026-11-01',
     },
   );
-  const list = reports.mortgage.getMortgagesWithDetails();
+  const list = reports.mortgage.getMortgagesWithDetailsByName();
   assert.deepEqual(
     list.map((m) => [m.account_id, m.item_kind, m.institution_name, m.escrow_monthly]),
     [
@@ -375,13 +375,18 @@ test('mortgage: manual details, the list, payoff plans and estimated balances', 
   );
 
   assert.deepEqual(
-    accounts.getAccountsOfType('loan', 'mortgage').map((a) => a.account_id),
-    ['m2', 'm1'],
-    'by name',
+    accounts
+      .getAccountsOfType('loan', 'mortgage')
+      .map((a) => a.account_id)
+      .sort(),
+    ['m1', 'm2'],
   );
   assert.deepEqual(
-    accounts.getAccountsOfType('loan').map((a) => a.account_id),
-    ['m2', 'car', 'm1'],
+    accounts
+      .getAccountsOfType('loan')
+      .map((a) => a.account_id)
+      .sort(),
+    ['car', 'm1', 'm2'],
   );
   assert.deepEqual(accounts.getAccountsOfType(['depository', 'investment']), []);
   assert.equal(mortgagePlans.getMortgagePlan('m1'), undefined);
@@ -545,4 +550,130 @@ test('home: the RentCast cap counts each request and stops at the limit, per mon
   assert.equal(rentcastUsage.takeRentcastRequest('2027-02', undefined as never), false);
   assert.deepEqual(one("SELECT requests FROM rentcast_usage WHERE month = '2027-01'"), { requests: 1 });
   assert.deepEqual(one("SELECT requests FROM rentcast_usage WHERE month = '2026-12'"), { requests: 3 });
+});
+
+// A named value left out of a write binds NULL without an error, so each write
+// is read back whole.
+test('named writes: every column a write names is stored', () => {
+  const { links, accounts, holdings, investmentActivity, mortgageDetails, one } = setup();
+  const without = (r: Record<string, unknown>, ...keys: string[]) =>
+    Object.fromEntries(Object.entries(r).filter(([k]) => !keys.includes(k)));
+
+  links.upsertLink(newLink('item-1', 'enc', 'ins_1', 'Bank', 'bank'));
+  accounts.upsertSyncedAccount(
+    'item-1',
+    plaidAccount({ balance_limit: 5000, iso_currency_code: 'CAD', official_name: 'Official' }),
+  );
+  assert.deepEqual(without(one("SELECT * FROM accounts WHERE account_id = 'acc-1'"), 'updated_at'), {
+    account_id: 'acc-1',
+    item_id: 'item-1',
+    name: 'Checking',
+    official_name: 'Official',
+    mask: '1234',
+    type: 'depository',
+    subtype: 'checking',
+    balance_current: 100,
+    balance_available: 90,
+    balance_limit: 5000,
+    iso_currency_code: 'CAD',
+    interest_rate: null,
+    min_payment: null,
+    note: null,
+    next_payment_due: null,
+    terms_source: null,
+  });
+
+  links.insertManualLinkIfMissing('manual');
+  accounts.insertManualAccount('m', 'manual', manualFields());
+  accounts.updateManualAccount(
+    'm',
+    manualFields({
+      name: 'Card',
+      type: 'credit',
+      subtype: 'credit card',
+      balance_current: 1,
+      balance_available: 2,
+      interest_rate: 3,
+      min_payment: 4,
+      note: 'n',
+    }),
+  );
+  assert.deepEqual(
+    one(
+      "SELECT name, type, subtype, balance_current, balance_available, interest_rate, min_payment, note, iso_currency_code FROM accounts WHERE account_id = 'm'",
+    ),
+    {
+      name: 'Card',
+      type: 'credit',
+      subtype: 'credit card',
+      balance_current: 1,
+      balance_available: 2,
+      interest_rate: 3,
+      min_payment: 4,
+      note: 'n',
+      iso_currency_code: 'USD',
+    },
+  );
+
+  const holding = {
+    account_id: 'acc-1',
+    security_id: 'voo',
+    ticker: 'VOO',
+    name: 'Vanguard',
+    security_type: 'etf',
+    quantity: 2,
+    institution_price: 500,
+    institution_value: 1000,
+    cost_basis: 900,
+    iso_currency_code: 'USD',
+  };
+  holdings.insertHolding(holding);
+  assert.deepEqual(without(one('SELECT * FROM holdings'), 'updated_at'), holding);
+  assert.deepEqual(
+    holdings.getAllHoldings().map((h) => without({ ...h }, 'updated_at')),
+    [holding],
+  );
+
+  const activity = {
+    investment_transaction_id: 't1',
+    account_id: 'acc-1',
+    security_id: 'voo',
+    ticker: 'VOO',
+    date: '2026-11-03',
+    name: 'Buy VOO',
+    type: 'buy',
+    subtype: 'buy',
+    quantity: 1,
+    price: 500,
+    amount: 501,
+    fees: 1,
+    iso_currency_code: 'USD',
+  };
+  investmentActivity.upsertInvestmentActivity(activity);
+  assert.deepEqual(without(one('SELECT * FROM investment_transactions'), 'updated_at'), activity);
+
+  const details = {
+    account_id: 'acc-1',
+    rate_type: 'fixed',
+    loan_type: 'conventional',
+    escrow_balance: 2000,
+    maturity_date: '2053-04-01',
+    origination_date: '2023-04-01',
+    origination_principal: 255000,
+    ytd_interest_paid: 100,
+    ytd_principal_paid: 50,
+    last_payment_amount: 1650,
+    last_payment_date: '2026-12-01',
+    past_due_amount: 7,
+    has_pmi: 1 as const,
+  };
+  mortgageDetails.upsertLenderMortgageDetails(details);
+  assert.deepEqual(without({ ...mortgageDetails.getMortgageDetails('acc-1') }, 'updated_at'), {
+    ...details,
+    source: 'plaid',
+    escrow_monthly: null,
+    payment_match: null,
+    anchor_balance: null,
+    anchor_date: null,
+  });
 });

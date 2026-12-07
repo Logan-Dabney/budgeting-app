@@ -28,8 +28,7 @@ export class AccountStore implements IAccountStore {
     this.#idsForLink = db.prepare('SELECT account_id FROM accounts WHERE item_id = ?');
     this.#ofType = db.prepare(`
       SELECT * FROM accounts
-      WHERE type IN (SELECT value FROM json_each(:types)) AND (:subtype IS NULL OR subtype = :subtype)
-      ORDER BY name, account_id`);
+      WHERE type IN (SELECT value FROM json_each(:types)) AND (:subtype IS NULL OR subtype = :subtype)`);
     this.#upsertSynced = db.prepare(`
       INSERT INTO accounts (account_id, item_id, name, official_name, mask, type, subtype,
         balance_current, balance_available, balance_limit, iso_currency_code, updated_at)

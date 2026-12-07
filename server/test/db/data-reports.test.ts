@@ -162,9 +162,17 @@ test('monthly report: net worth snapshots, investment money (investment activity
   inv('out', '2026-11-08', 'cash', 'distribution', 200);
   inv('buy', '2026-11-09', 'buy', 'buy', 400);
   inv('old', '2026-10-09', 'cash', 'dividend', -99);
+  inv('next', '2026-12-01', 'cash', 'dividend', -1000);
+  inv('nextdep', '2026-12-01', 'cash', 'deposit', -1000);
+  inv('nextout', '2026-12-01', 'cash', 'withdrawal', 1000);
   assert.equal(data.investmentActivity.getInvestmentCashTotal('dividends', '2026-11-01', '2026-11-30'), 15);
   assert.equal(data.investmentActivity.getInvestmentCashTotal('deposits', '2026-11-01', '2026-11-30'), 500);
   assert.equal(data.investmentActivity.getInvestmentCashTotal('withdrawals', '2026-11-01', '2026-11-30'), 200);
+  assert.equal(
+    data.investmentActivity.getInvestmentCashTotal('dividends', '2026-11-01'),
+    1015,
+    'no end date: up to now',
+  );
 
   txn('a', '2026-11-03', 30, food, 'Grocer', { merchant_name: 'Grocer Inc' });
   txn('b', '2026-11-20', 50, food);

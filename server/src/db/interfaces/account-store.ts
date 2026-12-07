@@ -12,7 +12,7 @@ export interface IReadonlyAccountStore {
   getAllAccounts(): AccountRow[];
   /** The ids of a connection's accounts. */
   getAccountIdsForLink(itemId: string): string[];
-  /** Accounts of one type or any of several, and of one subtype when given, by name. */
+  /** Accounts of one type or any of several, and of one subtype when given, in no set order. */
   getAccountsOfType(type: AccountType | readonly AccountType[], subtype?: string): AccountRow[];
 }
 
