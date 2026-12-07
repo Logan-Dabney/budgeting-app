@@ -1,13 +1,7 @@
 // What the server asks of the web-push library: the interface push-client.ts
-// fills. Types only.
+// fills. Interfaces only; the shapes are in ../types/.
 import type { PushSubscription } from 'web-push';
-
-/** The VAPID keys every notification is signed with; `subject` is the contact address push services see. */
-export type VapidKeys = {
-  subject: string;
-  publicKey: string;
-  privateKey: string;
-};
+import type { VapidKeys } from '../types/push-client.ts';
 
 export interface IPushClient {
   /**

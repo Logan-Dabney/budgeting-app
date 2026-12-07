@@ -1,7 +1,8 @@
 // What the server asks of Plaid: the narrow interfaces plaid-client.ts fills.
 // Routes, jobs and domains name the client by these types, so they never
 // import the client (or Plaid's SDK) to do so, and tests and demo mode can hand
-// in a fake that fits. Types only.
+// in a fake that fits. Interfaces only; the shapes they use are in ../types/.
+import type { LinkTokenOptions } from '../types/plaid-client.ts';
 import type {
   AccountBase,
   InvestmentsHoldingsGetResponse,
@@ -14,15 +15,6 @@ import type {
 // Plaid's code and message, never the request. A call that never reached Plaid
 // (network, timeout) rejects with the raw error, whose request config still holds
 // the PLAID-SECRET header: log only its message, never the error object.
-
-/** What Plaid Link asks for: the products a connection needs and may have. */
-export type LinkTokenOptions = {
-  products: string[];
-  optional_products?: string[];
-  /** How far back to fetch transactions on the first sync. */
-  days_requested?: number;
-  redirect_uri?: string;
-};
 
 /** Linking a bank: the app opens Plaid Link, then the public token is traded for an access token. */
 export interface IPlaidLink {
