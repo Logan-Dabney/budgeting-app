@@ -1,25 +1,19 @@
 // The push_subscriptions table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { IPushSubscriptionStore } from '../interfaces/push-subscription-store.ts';
 import type { PushSubscriptionRow } from '../types/push-subscription.ts';
-import { rows } from '../rows.ts';
+import { BaseStore } from './base-store.ts';
 
-export class PushSubscriptionStore implements IPushSubscriptionStore {
-  #all: StatementSync;
-  #upsert: StatementSync;
-  #delete: StatementSync;
-
-  constructor(db: DatabaseSync) {
-    this.#all = db.prepare('SELECT * FROM push_subscriptions');
-    this.#upsert = db.prepare(
-      `INSERT INTO push_subscriptions (endpoint, subscription) VALUES (:endpoint, :subscription)
-        ON CONFLICT(endpoint) DO UPDATE SET subscription = excluded.subscription`,
-    );
-    this.#delete = db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?');
-  }
+export class PushSubscriptionStore extends BaseStore implements IPushSubscriptionStore {
+  #all = this.db.prepare<[], PushSubscriptionRow>('SELECT * FROM push_subscriptions');
+  #upsert = this.db.prepare<{
+    endpoint: string;
+    subscription: string;
+  }>(`INSERT INTO push_subscriptions (endpoint, subscription) VALUES (:endpoint, :subscription)
+        ON CONFLICT(endpoint) DO UPDATE SET subscription = excluded.subscription`);
+  #delete = this.db.prepare<[endpoint: string]>('DELETE FROM push_subscriptions WHERE endpoint = ?');
 
   getPushSubscriptions(): PushSubscriptionRow[] {
-    return rows<PushSubscriptionRow>(this.#all.all());
+    return this.#all.all();
   }
 
   upsertPushSubscription(endpoint: string, subscription: string): void {

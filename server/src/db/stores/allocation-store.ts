@@ -1,39 +1,30 @@
 // The allocations table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { IAllocationStore } from '../interfaces/allocation-store.ts';
 import type { AllocationRow, NewAllocation } from '../types/allocation.ts';
-import { rows } from '../rows.ts';
+import { BaseStore } from './base-store.ts';
 
-export class AllocationStore implements IAllocationStore {
-  #forMonth: StatementSync;
-  #countForMonth: StatementSync;
-  #goalTotal: StatementSync;
-  #insert: StatementSync;
-  #deleteForMonth: StatementSync;
-
-  constructor(db: DatabaseSync) {
-    this.#forMonth = db.prepare('SELECT * FROM allocations WHERE month = ? ORDER BY id');
-    this.#countForMonth = db.prepare('SELECT COUNT(*) AS n FROM allocations WHERE month = ?');
-    this.#goalTotal = db.prepare(
-      "SELECT COALESCE(SUM(amount), 0) AS s FROM allocations WHERE type = 'goal' AND target_id = ?",
-    );
-    this.#insert = db.prepare(
-      `INSERT INTO allocations (month, type, target_id, label, amount)
-        VALUES (:month, :type, :target_id, :label, :amount)`,
-    );
-    this.#deleteForMonth = db.prepare('DELETE FROM allocations WHERE month = ?');
-  }
+export class AllocationStore extends BaseStore implements IAllocationStore {
+  #forMonth = this.db.prepare<[month: string], AllocationRow>('SELECT * FROM allocations WHERE month = ? ORDER BY id');
+  #countForMonth = this.db.prepare<[month: string], { n: number }>(
+    'SELECT COUNT(*) AS n FROM allocations WHERE month = ?',
+  );
+  #goalTotal = this.db.prepare<[goalId: number], { s: number }>(
+    "SELECT COALESCE(SUM(amount), 0) AS s FROM allocations WHERE type = 'goal' AND target_id = ?",
+  );
+  #insert = this.db.prepare<NewAllocation>(`INSERT INTO allocations (month, type, target_id, label, amount)
+        VALUES (:month, :type, :target_id, :label, :amount)`);
+  #deleteForMonth = this.db.prepare<[month: string]>('DELETE FROM allocations WHERE month = ?');
 
   getAllocationsForMonthInAppliedOrder(month: string): AllocationRow[] {
-    return rows<AllocationRow>(this.#forMonth.all(month));
+    return this.#forMonth.all(month);
   }
 
   countAllocationsForMonth(month: string): number {
-    return this.#countForMonth.get(month).n as number;
+    return this.#countForMonth.get(month).n;
   }
 
   getGoalAllocationTotal(goalId: number): number {
-    return this.#goalTotal.get(goalId).s as number;
+    return this.#goalTotal.get(goalId).s;
   }
 
   insertAllocation(allocation: NewAllocation): number {

@@ -1,5 +1,5 @@
 // The investment_transactions table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import { BaseStore } from './base-store.ts';
 import type { IInvestmentActivityStore } from '../interfaces/investment-activity-store.ts';
 import type { SyncedActivity, InvestmentCashKind } from '../types/investment-activity.ts';
 
@@ -13,19 +13,16 @@ const CASH_TOTALS: Record<InvestmentCashKind, string> = {
     WHERE type = 'cash' AND subtype IN ('withdrawal', 'distribution')`,
 };
 
-export class InvestmentActivityStore implements IInvestmentActivityStore {
-  #anyForAccounts: StatementSync;
-  #cashTotal: Record<InvestmentCashKind, StatementSync>;
-  #upsert: StatementSync;
-
-  constructor(db: DatabaseSync) {
-    this.#anyForAccounts = db.prepare(
-      'SELECT 1 FROM investment_transactions WHERE account_id IN (SELECT value FROM json_each(?)) LIMIT 1',
-    );
-    const total = (kind: InvestmentCashKind) =>
-      db.prepare(`SELECT ${CASH_TOTALS[kind]} AND date >= :from AND (:to IS NULL OR date <= :to)`);
-    this.#cashTotal = { dividends: total('dividends'), deposits: total('deposits'), withdrawals: total('withdrawals') };
-    this.#upsert = db.prepare(`
+export class InvestmentActivityStore extends BaseStore implements IInvestmentActivityStore {
+  #anyForAccounts = this.db.prepare<[accountIds: string]>(
+    'SELECT 1 FROM investment_transactions WHERE account_id IN (SELECT value FROM json_each(?)) LIMIT 1',
+  );
+  #cashTotal = {
+    dividends: this.#prepareCashTotal('dividends'),
+    deposits: this.#prepareCashTotal('deposits'),
+    withdrawals: this.#prepareCashTotal('withdrawals'),
+  };
+  #upsert = this.db.prepare<SyncedActivity>(`
       INSERT INTO investment_transactions (investment_transaction_id, account_id, security_id, ticker, date, name,
         type, subtype, quantity, price, amount, fees, iso_currency_code, updated_at)
       VALUES (:investment_transaction_id, :account_id, :security_id, :ticker, :date, :name,
@@ -35,6 +32,11 @@ export class InvestmentActivityStore implements IInvestmentActivityStore {
         date = excluded.date, name = excluded.name, type = excluded.type, subtype = excluded.subtype,
         quantity = excluded.quantity, price = excluded.price, amount = excluded.amount, fees = excluded.fees,
         iso_currency_code = excluded.iso_currency_code, updated_at = excluded.updated_at`);
+
+  #prepareCashTotal(kind: InvestmentCashKind) {
+    return this.db.prepare<{ from: string; to: string | null }, { n: number | null }>(
+      `SELECT ${CASH_TOTALS[kind]} AND date >= :from AND (:to IS NULL OR date <= :to)`,
+    );
   }
 
   hasActivityForAccounts(accountIds: string[]): boolean {
@@ -44,7 +46,7 @@ export class InvestmentActivityStore implements IInvestmentActivityStore {
   getInvestmentCashTotal(kind: InvestmentCashKind, from: string, to?: string): number | null {
     const statement = this.#cashTotal[kind];
     if (!statement) throw new Error(`Unknown investment cash kind: ${kind}`);
-    return statement.get({ from, to: to ?? null }).n as number | null;
+    return statement.get({ from, to: to ?? null }).n;
   }
 
   upsertInvestmentActivity(activity: SyncedActivity): void {

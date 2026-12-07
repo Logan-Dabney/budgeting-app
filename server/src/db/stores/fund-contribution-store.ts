@@ -1,5 +1,4 @@
 // The fund_contributions table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { IFundContributionStore } from '../interfaces/fund-contribution-store.ts';
 import type {
   FundContributionRow,
@@ -7,49 +6,38 @@ import type {
   FundContributionSummary,
   FundContributionTotal,
 } from '../types/fund-contribution.ts';
-import { row, rows } from '../rows.ts';
+import { BaseStore } from './base-store.ts';
 
-export class FundContributionStore implements IFundContributionStore {
-  #byId: StatementSync;
-  #totals: StatementSync;
-  #newestFirst: StatementSync;
-  #insert: StatementSync;
-  #delete: StatementSync;
-  #deleteMonthEnd: StatementSync;
-
-  constructor(db: DatabaseSync) {
-    this.#byId = db.prepare('SELECT * FROM fund_contributions WHERE id = ?');
-    this.#totals = db.prepare(
-      `SELECT fund_id, SUM(amount) AS total,
+export class FundContributionStore extends BaseStore implements IFundContributionStore {
+  #byId = this.db.prepare<[id: number], FundContributionRow>('SELECT * FROM fund_contributions WHERE id = ?');
+  #totals = this.db.prepare<[monthStart: string], FundContributionTotal>(`SELECT fund_id, SUM(amount) AS total,
         SUM(CASE WHEN date >= ? THEN amount ELSE 0 END) AS this_month
-      FROM fund_contributions GROUP BY fund_id`,
-    );
-    // The fund ids arrive as one JSON list.
-    this.#newestFirst = db.prepare(
-      `SELECT id, fund_id, date, amount, note, allocation_id FROM fund_contributions
-      WHERE fund_id IN (SELECT value FROM json_each(:fundIds)) ORDER BY date DESC, id DESC LIMIT :limit`,
-    );
-    this.#insert = db.prepare(
-      `INSERT INTO fund_contributions (fund_id, date, amount, note, allocation_id)
-        VALUES (:fund_id, :date, :amount, :note, :allocation_id)`,
-    );
-    this.#delete = db.prepare('DELETE FROM fund_contributions WHERE id = ?');
-    // Writes this table, so it lives here although it reads allocations.
-    this.#deleteMonthEnd = db.prepare(
-      'DELETE FROM fund_contributions WHERE allocation_id IN (SELECT id FROM allocations WHERE month = ?)',
-    );
-  }
+      FROM fund_contributions GROUP BY fund_id`);
+  // The fund ids arrive as one JSON list.
+  #newestFirst = this.db.prepare<
+    { fundIds: string; limit: number },
+    FundContributionSummary
+  >(`SELECT id, fund_id, date, amount, note, allocation_id FROM fund_contributions
+      WHERE fund_id IN (SELECT value FROM json_each(:fundIds)) ORDER BY date DESC, id DESC LIMIT :limit`);
+  #insert = this.db
+    .prepare<NewFundContribution>(`INSERT INTO fund_contributions (fund_id, date, amount, note, allocation_id)
+        VALUES (:fund_id, :date, :amount, :note, :allocation_id)`);
+  #delete = this.db.prepare<[id: number]>('DELETE FROM fund_contributions WHERE id = ?');
+  // Writes this table, so it lives here although it reads allocations.
+  #deleteMonthEnd = this.db.prepare<[month: string]>(
+    'DELETE FROM fund_contributions WHERE allocation_id IN (SELECT id FROM allocations WHERE month = ?)',
+  );
 
   getFundContributionById(id: number): FundContributionRow | undefined {
-    return row<FundContributionRow>(this.#byId.get(id));
+    return this.#byId.get(id);
   }
 
   getFundContributionTotals(monthStart: string): FundContributionTotal[] {
-    return rows<FundContributionTotal>(this.#totals.all(monthStart));
+    return this.#totals.all(monthStart);
   }
 
   getFundContributionsNewestFirst(fundIds: number[], limit: number): FundContributionSummary[] {
-    return rows<FundContributionSummary>(this.#newestFirst.all({ fundIds: JSON.stringify(fundIds), limit }));
+    return this.#newestFirst.all({ fundIds: JSON.stringify(fundIds), limit });
   }
 
   insertFundContribution(contribution: NewFundContribution): number {

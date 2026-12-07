@@ -1,46 +1,41 @@
 // The receipts table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { IReceiptStore } from '../interfaces/receipt-store.ts';
 import type { ReceiptInfo, ReceiptPhoto, NewReceipt } from '../types/receipt.ts';
-import { row, rows } from '../rows.ts';
+import { BaseStore } from './base-store.ts';
 
-export class ReceiptStore implements IReceiptStore {
-  #forTransaction: StatementSync;
-  #countForTransaction: StatementSync;
-  #byId: StatementSync;
-  #photo: StatementSync;
-  #insert: StatementSync;
-  #delete: StatementSync;
-  #move: StatementSync;
-
-  constructor(db: DatabaseSync) {
-    this.#forTransaction = db.prepare(`
+export class ReceiptStore extends BaseStore implements IReceiptStore {
+  #forTransaction = this.db.prepare<[transactionId: string], ReceiptInfo>(`
       SELECT id, transaction_id, mime, bytes, created_at FROM receipts
       WHERE transaction_id = ? ORDER BY id`);
-    this.#countForTransaction = db.prepare('SELECT COUNT(*) AS n FROM receipts WHERE transaction_id = ?');
-    this.#byId = db.prepare('SELECT id, transaction_id, mime, bytes, created_at FROM receipts WHERE id = ?');
-    this.#photo = db.prepare('SELECT id, mime, data FROM receipts WHERE id = ?');
-    this.#insert = db.prepare(`
+  #countForTransaction = this.db.prepare<[transactionId: string], { n: number }>(
+    'SELECT COUNT(*) AS n FROM receipts WHERE transaction_id = ?',
+  );
+  #byId = this.db.prepare<[id: number], ReceiptInfo>(
+    'SELECT id, transaction_id, mime, bytes, created_at FROM receipts WHERE id = ?',
+  );
+  #photo = this.db.prepare<[id: number], ReceiptPhoto>('SELECT id, mime, data FROM receipts WHERE id = ?');
+  #insert = this.db.prepare<NewReceipt, { id: number }>(`
       INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES (:transaction_id, :mime, :bytes, :data)
       RETURNING id`);
-    this.#delete = db.prepare('DELETE FROM receipts WHERE id = ?');
-    this.#move = db.prepare('UPDATE receipts SET transaction_id = :toId WHERE transaction_id = :fromId');
-  }
+  #delete = this.db.prepare<[id: number]>('DELETE FROM receipts WHERE id = ?');
+  #move = this.db.prepare<{ fromId: string; toId: string }>(
+    'UPDATE receipts SET transaction_id = :toId WHERE transaction_id = :fromId',
+  );
 
   getReceiptsForTransaction(transactionId: string): ReceiptInfo[] {
-    return rows<ReceiptInfo>(this.#forTransaction.all(transactionId));
+    return this.#forTransaction.all(transactionId);
   }
 
   countReceiptsForTransaction(transactionId: string): number {
-    return this.#countForTransaction.get(transactionId).n as number;
+    return this.#countForTransaction.get(transactionId).n;
   }
 
   getReceiptById(id: number): ReceiptInfo | undefined {
-    return row<ReceiptInfo>(this.#byId.get(id));
+    return this.#byId.get(id);
   }
 
   getReceiptPhoto(id: number): ReceiptPhoto | undefined {
-    return row<ReceiptPhoto>(this.#photo.get(id));
+    return this.#photo.get(id);
   }
 
   insertReceipt(receipt: NewReceipt): number {
@@ -49,7 +44,7 @@ export class ReceiptStore implements IReceiptStore {
       mime: receipt.mime,
       bytes: receipt.bytes,
       data: receipt.data,
-    }).id as number;
+    }).id;
   }
 
   deleteReceipt(id: number): boolean {

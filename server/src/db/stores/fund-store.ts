@@ -1,51 +1,41 @@
 // The funds table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { IFundStore } from '../interfaces/fund-store.ts';
 import type { FundRow, FundFields } from '../types/fund.ts';
-import { row, rows } from '../rows.ts';
+import { BaseStore } from './base-store.ts';
 
-export class FundStore implements IFundStore {
-  #exists: StatementSync;
-  #byId: StatementSync;
-  #groupIds: StatementSync;
-  #inDisplayOrder: StatementSync;
-  #insert: StatementSync;
-  #update: StatementSync;
-  #deleteAll: StatementSync;
-
-  constructor(db: DatabaseSync) {
-    this.#exists = db.prepare('SELECT 1 FROM funds WHERE id = ?');
-    this.#byId = db.prepare('SELECT * FROM funds WHERE id = ?');
-    this.#groupIds = db.prepare('SELECT id FROM funds WHERE parent_id = ?');
-    this.#inDisplayOrder = db.prepare('SELECT * FROM funds ORDER BY parent_id IS NOT NULL, sort_order, name');
-    this.#insert = db.prepare(
-      `INSERT INTO funds (name, emoji, parent_id, target_amount, due_date, repeat_months, monthly_amount, starting_balance)
-        VALUES (:name, :emoji, :parent_id, :target_amount, :due_date, :repeat_months, :monthly_amount, :starting_balance)`,
-    );
-    this.#update = db.prepare(
-      `UPDATE funds SET name = :name, emoji = :emoji, parent_id = :parent_id, target_amount = :target_amount,
+export class FundStore extends BaseStore implements IFundStore {
+  #exists = this.db.prepare<[id: number]>('SELECT 1 FROM funds WHERE id = ?');
+  #byId = this.db.prepare<[id: number], FundRow>('SELECT * FROM funds WHERE id = ?');
+  #groupIds = this.db.prepare<[id: number], { id: number }>('SELECT id FROM funds WHERE parent_id = ?');
+  #inDisplayOrder = this.db.prepare<[], FundRow>(
+    'SELECT * FROM funds ORDER BY parent_id IS NOT NULL, sort_order, name',
+  );
+  #insert = this.db
+    .prepare<FundFields>(`INSERT INTO funds (name, emoji, parent_id, target_amount, due_date, repeat_months, monthly_amount, starting_balance)
+        VALUES (:name, :emoji, :parent_id, :target_amount, :due_date, :repeat_months, :monthly_amount, :starting_balance)`);
+  #update = this.db.prepare<
+    FundFields & { id: number }
+  >(`UPDATE funds SET name = :name, emoji = :emoji, parent_id = :parent_id, target_amount = :target_amount,
         due_date = :due_date, repeat_months = :repeat_months, monthly_amount = :monthly_amount,
         starting_balance = :starting_balance
-        WHERE id = :id`,
-    );
-    // The ids arrive as one JSON list, so one statement serves any number of them.
-    this.#deleteAll = db.prepare('DELETE FROM funds WHERE id IN (SELECT value FROM json_each(?))');
-  }
+        WHERE id = :id`);
+  // The ids arrive as one JSON list, so one statement serves any number of them.
+  #deleteAll = this.db.prepare<[ids: string]>('DELETE FROM funds WHERE id IN (SELECT value FROM json_each(?))');
 
   hasFund(id: number): boolean {
     return Boolean(this.#exists.get(id));
   }
 
   getFundById(id: number): FundRow | undefined {
-    return row<FundRow>(this.#byId.get(id));
+    return this.#byId.get(id);
   }
 
   getFundGroupIds(id: number): number[] {
-    return rows<{ id: number }>(this.#groupIds.all(id)).map((g) => g.id);
+    return this.#groupIds.all(id).map((g) => g.id);
   }
 
   getFundsInDisplayOrder(): FundRow[] {
-    return rows<FundRow>(this.#inDisplayOrder.all());
+    return this.#inDisplayOrder.all();
   }
 
   insertFund(fund: FundFields): number {

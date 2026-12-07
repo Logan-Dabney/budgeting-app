@@ -1,26 +1,23 @@
 // The month_budgets table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { IMonthBudgetStore } from '../interfaces/month-budget-store.ts';
-import { row } from '../rows.ts';
+import { BaseStore } from './base-store.ts';
 
-export class MonthBudgetStore implements IMonthBudgetStore {
-  #amount: StatementSync;
-  #upsert: StatementSync;
-  #lower: StatementSync;
-
-  constructor(db: DatabaseSync) {
-    this.#amount = db.prepare('SELECT amount FROM month_budgets WHERE month = :month AND category_id = :categoryId');
-    this.#upsert = db.prepare(
-      `INSERT INTO month_budgets (month, category_id, amount) VALUES (:month, :categoryId, :amount)
-        ON CONFLICT(month, category_id) DO UPDATE SET amount = excluded.amount`,
-    );
-    this.#lower = db.prepare(
-      'UPDATE month_budgets SET amount = amount - :amount WHERE month = :month AND category_id = :categoryId',
-    );
-  }
+export class MonthBudgetStore extends BaseStore implements IMonthBudgetStore {
+  #amount = this.db.prepare<{ month: string; categoryId: number }, { amount: number }>(
+    'SELECT amount FROM month_budgets WHERE month = :month AND category_id = :categoryId',
+  );
+  #upsert = this.db.prepare<{
+    month: string;
+    categoryId: number;
+    amount: number;
+  }>(`INSERT INTO month_budgets (month, category_id, amount) VALUES (:month, :categoryId, :amount)
+        ON CONFLICT(month, category_id) DO UPDATE SET amount = excluded.amount`);
+  #lower = this.db.prepare<{ month: string; categoryId: number; amount: number }>(
+    'UPDATE month_budgets SET amount = amount - :amount WHERE month = :month AND category_id = :categoryId',
+  );
 
   getMonthBudgetAmount(month: string, categoryId: number): number | undefined {
-    return row<{ amount: number }>(this.#amount.get({ month, categoryId }))?.amount;
+    return this.#amount.get({ month, categoryId })?.amount;
   }
 
   upsertMonthBudget(month: string, categoryId: number, amount: number): void {
