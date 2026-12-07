@@ -1,7 +1,7 @@
 // The debt planner (domains/planning/debt.ts listDebts): cards and loans with a balance, with
 // their connection and mortgage details. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
-import type { ItemKind } from '../accounts.ts';
+import type { LinkKind } from '../../types/link.ts';
 import { rows } from '../../rows.ts';
 
 export interface DebtRow {
@@ -17,7 +17,7 @@ export interface DebtRow {
   terms_source: string | null;
   item_id: string;
   institution_name: string | null;
-  item_kind: ItemKind;
+  item_kind: LinkKind;
   /** Mortgages only. */
   maturity_date: string | null;
   escrow_monthly: number | null;

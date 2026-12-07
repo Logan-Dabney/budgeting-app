@@ -18,7 +18,6 @@ import { investmentSummary, investmentHistory } from '../domains/accounts/invest
 // Linking and syncing with Plaid, accounts you enter yourself, homes, debts, mortgages and investments.
 export default function accountsRoutes({ data, plaid, rentcast, config, timezone, today, runAfterSync }) {
   const router = express.Router();
-  const { read, link } = data.accounts;
   const { encryptionKey } = config;
 
   // Demo mode never talks to Plaid, so linking is off.
@@ -52,7 +51,7 @@ export default function accountsRoutes({ data, plaid, rentcast, config, timezone
   });
 
   router.get('/items', (req, res) => {
-    res.json(link.list());
+    res.json(data.links.getPlaidLinksOldestFirst());
   });
 
   router.delete('/items/:itemId', async (req, res) => {
@@ -62,7 +61,7 @@ export default function accountsRoutes({ data, plaid, rentcast, config, timezone
   });
 
   router.get('/accounts', (req, res) => {
-    res.json(read.all());
+    res.json(data.reports.accounts.getAccountsWithLinks());
   });
 
   // ---- Accounts you enter yourself (cash, car, home, crypto, loans) -------------
@@ -149,7 +148,7 @@ export default function accountsRoutes({ data, plaid, rentcast, config, timezone
   });
 
   router.get('/holdings', (req, res) => {
-    res.json(read.holdings());
+    res.json(data.reports.accounts.getHoldingsWithAccountNameLargestFirst());
   });
 
   router.get('/investments', (req, res) => res.json(investmentSummary(data, today())));

@@ -18,7 +18,7 @@ const db = openDatabase(config.databasePath);
 const data = dataFor(db);
 if (config.demo) {
   // Demo mode: fill an empty database with made-up data on first start.
-  const empty = !data.accounts.read.hasAnyLink();
+  const empty = !data.links.hasAnyLink();
   if (empty) console.log(`Demo mode: added ${seedDemo(data, config)} made-up transactions.`);
   console.log(
     `Demo mode is on. Linking real accounts is off.${config.demoPasscodeHint ? ` Passcode: ${config.demoPasscodeHint}` : ''}`,

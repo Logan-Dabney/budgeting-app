@@ -9,7 +9,7 @@ import type { Data } from '../../db/index.ts';
 // The checking accounts the forecast follows (or everyday cash accounts when
 // none is labelled checking) and their combined spendable balance.
 export function cashAccounts(data: Data) {
-  const depository = data.reports.forecast.depositoryAccounts();
+  const depository = data.accounts.getAccountsOfType('depository');
   let cash = depository.filter((a) => a.subtype === 'checking');
   if (cash.length === 0) cash = depository.filter((a) => a.subtype !== 'savings' && a.subtype !== 'cd');
   const balance = cash.reduce((s, a) => s + (a.balance_available ?? a.balance_current ?? 0), 0);

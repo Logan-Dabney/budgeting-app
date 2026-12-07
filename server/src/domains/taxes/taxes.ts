@@ -8,6 +8,7 @@
 import { findMortgagePayments, assignPayments, rollForward } from '../accounts/mortgage.ts';
 import { HttpError, notFound } from '../../utils/http-errors.ts';
 import { round2 } from '../../utils/money.ts';
+import { INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
 import type { Data } from '../../db/index.ts';
 
 const sum = (rows, f = (r) => r.amount) => round2(rows.reduce((s, r) => s + (f(r) ?? 0), 0));
@@ -319,7 +320,7 @@ function investmentIncome(data: Data, year) {
   const from = `${year}-01-01`,
     to = `${year}-12-31`;
   const reads = data.reports.taxes;
-  const accounts = reads.investmentAccounts();
+  const accounts = data.accounts.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES);
   const taxable = new Set(accounts.filter((a) => !isTaxAdvantaged(a.subtype)).map((a) => a.account_id));
   const sheltered = accounts.filter((a) => isTaxAdvantaged(a.subtype)).map((a) => a.name);
   const txns = reads.investmentActivity().filter((t) => taxable.has(t.account_id));
@@ -344,7 +345,7 @@ function investmentIncome(data: Data, year) {
   const distributions = inYear
     .filter((t) => GAIN_DISTRIBUTIONS.has(t.subtype))
     .map((t) => ({ ...row(t), term: t.subtype.startsWith('long') ? 'long' : 'short' }));
-  const holdings = reads.holdings().filter((h) => taxable.has(h.account_id));
+  const holdings = data.holdings.getAllHoldings().filter((h) => taxable.has(h.account_id));
   const sales = realizedGains(txns, holdings, year);
 
   const known = sales.filter((s) => s.gain != null);

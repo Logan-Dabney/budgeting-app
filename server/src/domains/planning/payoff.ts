@@ -6,7 +6,7 @@
 // The plan you save also feeds month end: its extra monthly payment (and the
 // annual or one-time ones when they come due) shows up as a suggestion
 // (plannedMortgageExtras in domains/budget/budget.ts).
-import { mortgageSummary } from '../accounts/mortgage.ts';
+import { mortgageSummary, isMortgage } from '../accounts/mortgage.ts';
 import { monthSummary } from '../budget/budget.ts';
 import { getBudgetSettings } from '../budget/settings.ts';
 import { badRequest } from '../../utils/http-errors.ts';
@@ -102,7 +102,7 @@ export function amortize({
 const EMPTY_PLAN = { extra_monthly: 0, extra_annual: 0, annual_month: 12, one_time: [] };
 
 export function getPlan(data: Data, accountId) {
-  const row = data.accounts.mortgage.plan(accountId);
+  const row = data.mortgagePlans.getMortgagePlan(accountId);
   if (!row) return { ...EMPTY_PLAN };
   return {
     extra_monthly: row.extra_monthly,
@@ -163,11 +163,15 @@ export function cleanPlan(input: PlanInput = {}, base = EMPTY_PLAN) {
 }
 
 export function savePlan(data: Data, accountId, input) {
-  const { mortgage } = data.accounts;
-  const exists = mortgage.isMortgage(accountId);
-  if (!exists) return null;
+  const account = data.accounts.getAccountById(accountId);
+  if (!account || !isMortgage(account)) return null;
   const plan = cleanPlan(input, getPlan(data, accountId));
-  mortgage.savePlan(accountId, plan.extra_monthly, plan.extra_annual, plan.annual_month, JSON.stringify(plan.one_time));
+  data.mortgagePlans.upsertMortgagePlan(accountId, {
+    extra_monthly: plan.extra_monthly,
+    extra_annual: plan.extra_annual,
+    annual_month: plan.annual_month,
+    one_time: JSON.stringify(plan.one_time),
+  });
   return plan;
 }
 

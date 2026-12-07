@@ -24,6 +24,11 @@ export const DEFAULT_CATEGORIES: { name: string; kind: CategoryKind }[] = [
   { name: 'Transfers', kind: 'transfer' },
 ];
 
+// Account types, as Plaid names them; accounts you enter yourself use the same
+// ones. Investment accounts are 'investment' or, at some brokerages, 'brokerage'.
+export const ACCOUNT_TYPES = ['depository', 'credit', 'loan', 'investment', 'brokerage', 'other'] as const;
+export const INVESTMENT_ACCOUNT_TYPES = ['investment', 'brokerage'] as const;
+
 // Automatic sync (AUTO_SYNC_HOURS). 0 turns it off. The most is a week, because
 // setInterval can't wait longer than about 24.8 days and fires nonstop if asked
 // to. The least is 15 minutes, so a typo like 0.001 doesn't hammer Plaid.
