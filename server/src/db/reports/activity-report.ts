@@ -3,7 +3,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { IReadonlyActivityReport } from '../interfaces/activity-report.ts';
 import type { ActivityFilter, ActivityRow } from '../types/activity-report.ts';
-import { rows } from '../rows.ts';
+import { Statement } from '../statement.ts';
 
 export class ActivityReport implements IReadonlyActivityReport {
   #db: DatabaseSync;
@@ -47,6 +47,6 @@ export class ActivityReport implements IReadonlyActivityReport {
     LEFT JOIN tax_tags x ON x.transaction_id = t.transaction_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
     ORDER BY t.date DESC, t.transaction_id LIMIT :limit`;
-    return rows<ActivityRow>(this.#db.prepare(sql).all(values));
+    return new Statement<typeof values, ActivityRow>(this.#db, sql).all(values);
   }
 }

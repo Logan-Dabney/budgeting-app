@@ -1,26 +1,29 @@
 // The holdings table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import type { IHoldingStore } from '../interfaces/holding-store.ts';
 import type { HoldingRow, SyncedHolding } from '../types/holding.ts';
-import { rows } from '../rows.ts';
+import { Statement } from '../statement.ts';
 
 export class HoldingStore implements IHoldingStore {
-  #all: StatementSync;
-  #deleteOfAccount: StatementSync;
-  #insert: StatementSync;
+  #all: Statement<[], HoldingRow>;
+  #deleteOfAccount: Statement<[accountId: string]>;
+  #insert: Statement<SyncedHolding>;
 
   constructor(db: DatabaseSync) {
-    this.#all = db.prepare('SELECT * FROM holdings');
-    this.#deleteOfAccount = db.prepare('DELETE FROM holdings WHERE account_id = ?');
-    this.#insert = db.prepare(`
+    this.#all = new Statement(db, 'SELECT * FROM holdings');
+    this.#deleteOfAccount = new Statement(db, 'DELETE FROM holdings WHERE account_id = ?');
+    this.#insert = new Statement(
+      db,
+      `
       INSERT INTO holdings (account_id, security_id, ticker, name, security_type, quantity,
         institution_price, institution_value, cost_basis, iso_currency_code)
       VALUES (:account_id, :security_id, :ticker, :name, :security_type, :quantity,
-        :institution_price, :institution_value, :cost_basis, :iso_currency_code)`);
+        :institution_price, :institution_value, :cost_basis, :iso_currency_code)`,
+    );
   }
 
   getAllHoldings(): HoldingRow[] {
-    return rows<HoldingRow>(this.#all.all());
+    return this.#all.all();
   }
 
   deleteHoldingsOfAccount(accountId: string): void {

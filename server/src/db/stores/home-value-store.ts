@@ -1,43 +1,53 @@
 // The home_values table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import type { IHomeValueStore } from '../interfaces/home-value-store.ts';
 import type { HomeValueRow, HomeDetailFields, HomeEstimate } from '../types/home-value.ts';
-import { row } from '../rows.ts';
+import { Statement } from '../statement.ts';
 
 export class HomeValueStore implements IHomeValueStore {
-  #byAccount: StatementSync;
-  #upsertDetails: StatementSync;
-  #clearEstimate: StatementSync;
-  #setEstimate: StatementSync;
-  #setError: StatementSync;
-  #delete: StatementSync;
+  #byAccount: Statement<[accountId: string], HomeValueRow>;
+  #upsertDetails: Statement<HomeDetailFields & { account_id: string }>;
+  #clearEstimate: Statement<[accountId: string]>;
+  #setEstimate: Statement<HomeEstimate & { account_id: string }>;
+  #setError: Statement<{ account_id: string; attempted_at: string; error: string }>;
+  #delete: Statement<[accountId: string]>;
 
   constructor(db: DatabaseSync) {
-    this.#byAccount = db.prepare('SELECT * FROM home_values WHERE account_id = ?');
-    this.#upsertDetails = db.prepare(`
+    this.#byAccount = new Statement(db, 'SELECT * FROM home_values WHERE account_id = ?');
+    this.#upsertDetails = new Statement(
+      db,
+      `
       INSERT INTO home_values (account_id, address, property_type, auto_update, mortgage_account_id,
         bedrooms, bathrooms, square_footage)
       VALUES (:account_id, :address, :property_type, :auto_update, :mortgage_account_id,
         :bedrooms, :bathrooms, :square_footage)
       ON CONFLICT(account_id) DO UPDATE SET address = excluded.address, property_type = excluded.property_type,
         auto_update = excluded.auto_update, mortgage_account_id = excluded.mortgage_account_id,
-        bedrooms = excluded.bedrooms, bathrooms = excluded.bathrooms, square_footage = excluded.square_footage`);
-    this.#clearEstimate = db.prepare(`
+        bedrooms = excluded.bedrooms, bathrooms = excluded.bathrooms, square_footage = excluded.square_footage`,
+    );
+    this.#clearEstimate = new Statement(
+      db,
+      `
       UPDATE home_values SET estimate_low = NULL, estimate_high = NULL, estimated_at = NULL,
-        last_attempt_at = NULL, last_error = NULL WHERE account_id = ?`);
-    this.#setEstimate = db.prepare(`
+        last_attempt_at = NULL, last_error = NULL WHERE account_id = ?`,
+    );
+    this.#setEstimate = new Statement(
+      db,
+      `
       UPDATE home_values SET estimate_low = :estimate_low, estimate_high = :estimate_high,
         estimated_at = :estimated_at, last_attempt_at = :last_attempt_at, last_error = NULL,
         rentcast_facts = :rentcast_facts, comparables = :comparables
-      WHERE account_id = :account_id`);
-    this.#setError = db.prepare(
+      WHERE account_id = :account_id`,
+    );
+    this.#setError = new Statement(
+      db,
       'UPDATE home_values SET last_attempt_at = :attempted_at, last_error = :error WHERE account_id = :account_id',
     );
-    this.#delete = db.prepare('DELETE FROM home_values WHERE account_id = ?');
+    this.#delete = new Statement(db, 'DELETE FROM home_values WHERE account_id = ?');
   }
 
   getHomeValue(accountId: string): HomeValueRow | undefined {
-    return row<HomeValueRow>(this.#byAccount.get(accountId));
+    return this.#byAccount.get(accountId);
   }
 
   upsertHomeDetails(accountId: string, details: HomeDetailFields): void {

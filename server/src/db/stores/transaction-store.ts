@@ -1,5 +1,5 @@
 // The transactions table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import type { ITransactionStore } from '../interfaces/transaction-store.ts';
 import type {
   TransactionRow,
@@ -12,57 +12,72 @@ import type {
   TransactionFund,
   TransactionDay,
 } from '../types/transaction.ts';
-import { row, rows } from '../rows.ts';
+import { Statement } from '../statement.ts';
 
 export class TransactionStore implements ITransactionStore {
-  #exists: StatementSync;
-  #byId: StatementSync;
-  #firstDate: StatementSync;
-  #between: StatementSync;
-  #all: StatementSync;
-  #notCategorizedByHand: StatementSync;
-  #categorizedByHand: StatementSync;
-  #countOthers: StatementSync;
-  #withoutHandPickedFund: StatementSync;
-  #fundOf: StatementSync;
-  #countInFund: StatementSync;
-  #upsertSynced: StatementSync;
-  #delete: StatementSync;
-  #setCategory: StatementSync;
-  #releaseCategory: StatementSync;
-  #releaseWithoutCategory: StatementSync;
-  #releaseFundsFrom: StatementSync;
-  #setFund: StatementSync;
-  #setFundUnlessPicked: StatementSync;
+  #exists: Statement<[transactionId: string]>;
+  #byId: Statement<[transactionId: string], TransactionRow>;
+  #firstDate: Statement<[], { d: string | null }>;
+  #between: Statement<{ from: string; to: string }, TransactionDay>;
+  #all: Statement<[], TransactionRow>;
+  #notCategorizedByHand: Statement<[], CategorizeCandidate>;
+  #categorizedByHand: Statement<[], HandPicked>;
+  #countOthers: Statement<{ transactionId: string; categoryId: number; pattern: string }, { n: number }>;
+  #withoutHandPickedFund: Statement<[], FundCandidate>;
+  #fundOf: Statement<[transactionId: string], TransactionFund>;
+  #countInFund: Statement<[fundId: number | null], { n: number }>;
+  #upsertSynced: Statement<SyncedTransaction>;
+  #delete: Statement<[transactionId: string]>;
+  #setCategory: Statement<{ transactionId: string; categoryId: number | null; source: CategorySource }>;
+  #releaseCategory: Statement<[transactionId: string]>;
+  #releaseWithoutCategory: Statement;
+  #releaseFundsFrom: Statement<[fundIds: string]>;
+  #setFund: Statement<{ transactionId: string; fundId: number | null; source: FundSource | null }>;
+  #setFundUnlessPicked: Statement<{ transactionId: string; fundId: number | null; source: FundSource | null }>;
 
   constructor(db: DatabaseSync) {
-    this.#exists = db.prepare('SELECT 1 FROM transactions WHERE transaction_id = ?');
-    this.#byId = db.prepare('SELECT * FROM transactions WHERE transaction_id = ?');
-    this.#firstDate = db.prepare('SELECT MIN(date) AS d FROM transactions');
-    this.#between = db.prepare(
+    this.#exists = new Statement(db, 'SELECT 1 FROM transactions WHERE transaction_id = ?');
+    this.#byId = new Statement(db, 'SELECT * FROM transactions WHERE transaction_id = ?');
+    this.#firstDate = new Statement(db, 'SELECT MIN(date) AS d FROM transactions');
+    this.#between = new Statement(
+      db,
       'SELECT transaction_id, date, amount, pending FROM transactions WHERE date BETWEEN :from AND :to',
     );
-    this.#all = db.prepare('SELECT * FROM transactions');
-    this.#notCategorizedByHand = db.prepare(`
+    this.#all = new Statement(db, 'SELECT * FROM transactions');
+    this.#notCategorizedByHand = new Statement(
+      db,
+      `
       SELECT transaction_id, date, amount, name, merchant_name, plaid_category_primary, plaid_category_detailed,
         category_id, category_source
-      FROM transactions WHERE category_source IS NULL OR category_source != 'user'`);
-    this.#categorizedByHand = db.prepare(`
+      FROM transactions WHERE category_source IS NULL OR category_source != 'user'`,
+    );
+    this.#categorizedByHand = new Statement(
+      db,
+      `
       SELECT transaction_id, date, amount, name, merchant_name FROM transactions
-      WHERE category_source = 'user'`);
-    this.#countOthers = db.prepare(`
+      WHERE category_source = 'user'`,
+    );
+    this.#countOthers = new Statement(
+      db,
+      `
       SELECT COUNT(*) AS n FROM transactions
       WHERE transaction_id != :transactionId AND category_source IS NOT 'user' AND (category_id IS NOT :categoryId)
-        AND instr(lower(COALESCE(merchant_name, '') || ' ' || name), lower(:pattern)) > 0`);
-    this.#withoutHandPickedFund = db.prepare(`
+        AND instr(lower(COALESCE(merchant_name, '') || ' ' || name), lower(:pattern)) > 0`,
+    );
+    this.#withoutHandPickedFund = new Statement(
+      db,
+      `
       SELECT transaction_id, date, amount, name, merchant_name, fund_id, fund_source
-      FROM transactions WHERE fund_source IS NULL OR fund_source = 'rule'`);
-    this.#fundOf = db.prepare('SELECT fund_id, fund_source FROM transactions WHERE transaction_id = ?');
-    this.#countInFund = db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?');
+      FROM transactions WHERE fund_source IS NULL OR fund_source = 'rule'`,
+    );
+    this.#fundOf = new Statement(db, 'SELECT fund_id, fund_source FROM transactions WHERE transaction_id = ?');
+    this.#countInFund = new Statement(db, 'SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?');
 
     // Keep our own category, fund and their sources when Plaid updates a
     // transaction, so a category the user picked is never overwritten by a sync.
-    this.#upsertSynced = db.prepare(`
+    this.#upsertSynced = new Statement(
+      db,
+      `
       INSERT INTO transactions (transaction_id, account_id, date, authorized_date, name, merchant_name,
         amount, iso_currency_code, pending, plaid_category_primary, plaid_category_detailed,
         plaid_category_confidence, updated_at)
@@ -76,23 +91,32 @@ export class TransactionStore implements ITransactionStore {
         plaid_category_primary = excluded.plaid_category_primary,
         plaid_category_detailed = excluded.plaid_category_detailed,
         plaid_category_confidence = excluded.plaid_category_confidence,
-        updated_at = excluded.updated_at`);
-    this.#delete = db.prepare('DELETE FROM transactions WHERE transaction_id = ?');
-    this.#setCategory = db.prepare(
+        updated_at = excluded.updated_at`,
+    );
+    this.#delete = new Statement(db, 'DELETE FROM transactions WHERE transaction_id = ?');
+    this.#setCategory = new Statement(
+      db,
       'UPDATE transactions SET category_id = :categoryId, category_source = :source WHERE transaction_id = :transactionId',
     );
-    this.#releaseCategory = db.prepare('UPDATE transactions SET category_source = NULL WHERE transaction_id = ?');
-    this.#releaseWithoutCategory = db.prepare(
+    this.#releaseCategory = new Statement(
+      db,
+      'UPDATE transactions SET category_source = NULL WHERE transaction_id = ?',
+    );
+    this.#releaseWithoutCategory = new Statement(
+      db,
       'UPDATE transactions SET category_source = NULL WHERE category_id IS NULL',
     );
     // The fund ids arrive as one JSON list.
-    this.#releaseFundsFrom = db.prepare(
+    this.#releaseFundsFrom = new Statement(
+      db,
       'UPDATE transactions SET fund_source = NULL WHERE fund_id IN (SELECT value FROM json_each(?))',
     );
-    this.#setFund = db.prepare(
+    this.#setFund = new Statement(
+      db,
       'UPDATE transactions SET fund_id = :fundId, fund_source = :source WHERE transaction_id = :transactionId',
     );
-    this.#setFundUnlessPicked = db.prepare(
+    this.#setFundUnlessPicked = new Statement(
+      db,
       `UPDATE transactions SET fund_id = :fundId, fund_source = :source
         WHERE transaction_id = :transactionId AND fund_source IS NOT 'user'`,
     );
@@ -103,43 +127,43 @@ export class TransactionStore implements ITransactionStore {
   }
 
   getTransactionById(transactionId: string): TransactionRow | undefined {
-    return row<TransactionRow>(this.#byId.get(transactionId));
+    return this.#byId.get(transactionId);
   }
 
   getFirstTransactionDate(): string | null {
-    return this.#firstDate.get().d as string | null;
+    return this.#firstDate.get().d;
   }
 
   getTransactionsBetween(from: string, to: string): TransactionDay[] {
-    return rows<TransactionDay>(this.#between.all({ from, to }));
+    return this.#between.all({ from, to });
   }
 
   getAllTransactions(): TransactionRow[] {
-    return rows<TransactionRow>(this.#all.all());
+    return this.#all.all();
   }
 
   getTransactionsWithoutHandPickedCategory(): CategorizeCandidate[] {
-    return rows<CategorizeCandidate>(this.#notCategorizedByHand.all());
+    return this.#notCategorizedByHand.all();
   }
 
   getTransactionsWithHandPickedCategory(): HandPicked[] {
-    return rows<HandPicked>(this.#categorizedByHand.all());
+    return this.#categorizedByHand.all();
   }
 
   countOtherMatchingTransactions(transactionId: string, categoryId: number, pattern: string): number {
-    return this.#countOthers.get({ transactionId, categoryId, pattern }).n as number;
+    return this.#countOthers.get({ transactionId, categoryId, pattern }).n;
   }
 
   getTransactionsWithoutHandPickedFund(): FundCandidate[] {
-    return rows<FundCandidate>(this.#withoutHandPickedFund.all());
+    return this.#withoutHandPickedFund.all();
   }
 
   getTransactionFund(transactionId: string): TransactionFund | undefined {
-    return row<TransactionFund>(this.#fundOf.get(transactionId));
+    return this.#fundOf.get(transactionId);
   }
 
   countTransactionsInFund(fundId: number | null): number {
-    return this.#countInFund.get(fundId).n as number;
+    return this.#countInFund.get(fundId).n;
   }
 
   upsertSyncedTransaction(transaction: SyncedTransaction): void {

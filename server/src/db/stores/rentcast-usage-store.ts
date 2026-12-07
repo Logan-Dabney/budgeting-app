@@ -1,21 +1,24 @@
 // The rentcast_usage table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import type { IRentcastUsageStore } from '../interfaces/rentcast-usage-store.ts';
-import { row } from '../rows.ts';
+import { Statement } from '../statement.ts';
 
 export class RentcastUsageStore implements IRentcastUsageStore {
-  #used: StatementSync;
-  #count: StatementSync;
+  #used: Statement<[month: string], { requests: number }>;
+  #count: Statement<[month: string]>;
 
   constructor(db: DatabaseSync) {
-    this.#used = db.prepare('SELECT requests FROM rentcast_usage WHERE month = ?');
-    this.#count = db.prepare(`
+    this.#used = new Statement(db, 'SELECT requests FROM rentcast_usage WHERE month = ?');
+    this.#count = new Statement(
+      db,
+      `
       INSERT INTO rentcast_usage (month, requests) VALUES (?, 1)
-      ON CONFLICT(month) DO UPDATE SET requests = requests + 1`);
+      ON CONFLICT(month) DO UPDATE SET requests = requests + 1`,
+    );
   }
 
   getRentcastRequestsUsed(month: string): number {
-    return row<{ requests: number }>(this.#used.get(month))?.requests ?? 0;
+    return this.#used.get(month)?.requests ?? 0;
   }
 
   takeRentcastRequest(month: string, limit: number): boolean {

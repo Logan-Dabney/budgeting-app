@@ -1,26 +1,31 @@
 // The month_budgets table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import type { IMonthBudgetStore } from '../interfaces/month-budget-store.ts';
-import { row } from '../rows.ts';
+import { Statement } from '../statement.ts';
 
 export class MonthBudgetStore implements IMonthBudgetStore {
-  #amount: StatementSync;
-  #upsert: StatementSync;
-  #lower: StatementSync;
+  #amount: Statement<{ month: string; categoryId: number }, { amount: number }>;
+  #upsert: Statement<{ month: string; categoryId: number; amount: number }>;
+  #lower: Statement<{ month: string; categoryId: number; amount: number }>;
 
   constructor(db: DatabaseSync) {
-    this.#amount = db.prepare('SELECT amount FROM month_budgets WHERE month = :month AND category_id = :categoryId');
-    this.#upsert = db.prepare(
+    this.#amount = new Statement(
+      db,
+      'SELECT amount FROM month_budgets WHERE month = :month AND category_id = :categoryId',
+    );
+    this.#upsert = new Statement(
+      db,
       `INSERT INTO month_budgets (month, category_id, amount) VALUES (:month, :categoryId, :amount)
         ON CONFLICT(month, category_id) DO UPDATE SET amount = excluded.amount`,
     );
-    this.#lower = db.prepare(
+    this.#lower = new Statement(
+      db,
       'UPDATE month_budgets SET amount = amount - :amount WHERE month = :month AND category_id = :categoryId',
     );
   }
 
   getMonthBudgetAmount(month: string, categoryId: number): number | undefined {
-    return row<{ amount: number }>(this.#amount.get({ month, categoryId }))?.amount;
+    return this.#amount.get({ month, categoryId })?.amount;
   }
 
   upsertMonthBudget(month: string, categoryId: number, amount: number): void {

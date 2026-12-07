@@ -1,65 +1,74 @@
 // The goals table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import type { IGoalStore } from '../interfaces/goal-store.ts';
 import type { GoalRow, GoalFields } from '../types/goal.ts';
-import { row, rows } from '../rows.ts';
+import { Statement } from '../statement.ts';
 
 export class GoalStore implements IGoalStore {
-  #byId: StatementSync;
-  #inDisplayOrder: StatementSync;
-  #emergencyFund: StatementSync;
-  #countEmergencyFunds: StatementSync;
-  #unfinished: StatementSync;
-  #insert: StatementSync;
-  #update: StatementSync;
-  #delete: StatementSync;
-  #credit: StatementSync;
-  #debit: StatementSync;
-  #insertEmergencyFund: StatementSync;
+  #byId: Statement<[id: number], GoalRow>;
+  #inDisplayOrder: Statement<[], GoalRow>;
+  #emergencyFund: Statement<[], GoalRow>;
+  #countEmergencyFunds: Statement<[], { n: number }>;
+  #unfinished: Statement<[], GoalRow>;
+  #insert: Statement<GoalFields>;
+  #update: Statement<GoalFields & { id: number }>;
+  #delete: Statement<[id: number]>;
+  #credit: Statement<{ id: number | string; amount: number }>;
+  #debit: Statement<{ id: number | string; amount: number }>;
+  #insertEmergencyFund: Statement;
 
   constructor(db: DatabaseSync) {
-    this.#byId = db.prepare('SELECT * FROM goals WHERE id = ?');
-    this.#inDisplayOrder = db.prepare(
+    this.#byId = new Statement(db, 'SELECT * FROM goals WHERE id = ?');
+    this.#inDisplayOrder = new Statement(
+      db,
       'SELECT * FROM goals ORDER BY is_emergency_fund DESC, target_date IS NULL, target_date, id',
     );
-    this.#emergencyFund = db.prepare('SELECT * FROM goals WHERE is_emergency_fund = 1');
-    this.#countEmergencyFunds = db.prepare('SELECT COUNT(*) AS n FROM goals WHERE is_emergency_fund = 1');
-    this.#unfinished = db.prepare(`
+    this.#emergencyFund = new Statement(db, 'SELECT * FROM goals WHERE is_emergency_fund = 1');
+    this.#countEmergencyFunds = new Statement(db, 'SELECT COUNT(*) AS n FROM goals WHERE is_emergency_fund = 1');
+    this.#unfinished = new Statement(
+      db,
+      `
       SELECT * FROM goals WHERE is_emergency_fund = 0 AND target_amount > saved_amount
-      ORDER BY target_date IS NULL, target_date`);
-    this.#insert = db.prepare(
+      ORDER BY target_date IS NULL, target_date`,
+    );
+    this.#insert = new Statement(
+      db,
       `INSERT INTO goals (name, target_amount, target_date, saved_amount)
         VALUES (:name, :target_amount, :target_date, :saved_amount)`,
     );
-    this.#update = db.prepare(
+    this.#update = new Statement(
+      db,
       `UPDATE goals SET name = :name, target_amount = :target_amount, target_date = :target_date,
         saved_amount = :saved_amount
         WHERE id = :id`,
     );
-    this.#delete = db.prepare('DELETE FROM goals WHERE id = ?');
-    this.#credit = db.prepare('UPDATE goals SET saved_amount = saved_amount + :amount WHERE id = :id');
-    this.#debit = db.prepare('UPDATE goals SET saved_amount = saved_amount - :amount WHERE id = :id');
-    this.#insertEmergencyFund = db.prepare("INSERT INTO goals (name, is_emergency_fund) VALUES ('Emergency fund', 1)");
+    this.#delete = new Statement(db, 'DELETE FROM goals WHERE id = ?');
+    this.#credit = new Statement(db, 'UPDATE goals SET saved_amount = saved_amount + :amount WHERE id = :id');
+    this.#debit = new Statement(db, 'UPDATE goals SET saved_amount = saved_amount - :amount WHERE id = :id');
+    this.#insertEmergencyFund = new Statement(
+      db,
+      "INSERT INTO goals (name, is_emergency_fund) VALUES ('Emergency fund', 1)",
+    );
   }
 
   getGoalById(id: number): GoalRow | undefined {
-    return row<GoalRow>(this.#byId.get(id));
+    return this.#byId.get(id);
   }
 
   getGoalsInDisplayOrder(): GoalRow[] {
-    return rows<GoalRow>(this.#inDisplayOrder.all());
+    return this.#inDisplayOrder.all();
   }
 
   getEmergencyFund(): GoalRow | undefined {
-    return row<GoalRow>(this.#emergencyFund.get());
+    return this.#emergencyFund.get();
   }
 
   countEmergencyFunds(): number {
-    return this.#countEmergencyFunds.get().n as number;
+    return this.#countEmergencyFunds.get().n;
   }
 
   getUnfinishedGoalsByTargetDate(): GoalRow[] {
-    return rows<GoalRow>(this.#unfinished.all());
+    return this.#unfinished.all();
   }
 
   insertGoal(goal: GoalFields): number {
