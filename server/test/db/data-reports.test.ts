@@ -86,7 +86,7 @@ test('budget: every category with its month budget and what moved through it', (
   txn('d', '2026-12-01', 99, food);
   txn('e', '2026-10-31', 99, food);
 
-  const nov = reports.budget.getMonthCategories('2026-11-01', '2026-11-30', '2026-11');
+  const nov = reports.budget.getMonthCategoriesInDisplayOrder('2026-11-01', '2026-11-30', '2026-11');
   const mine = nov.filter((c) => c.name.startsWith('T '));
   assert.deepEqual(
     mine.map((c) => [c.name, c.kind, c.budget, c.net]),
@@ -103,7 +103,7 @@ test('budget: every category with its month budget and what moved through it', (
     sorted.map((c) => c.id),
     'in sort order',
   );
-  const oct = reports.budget.getMonthCategories('2026-10-01', '2026-10-31', '2026-10');
+  const oct = reports.budget.getMonthCategoriesInDisplayOrder('2026-10-01', '2026-10-31', '2026-10');
   const octFood = oct.find((c) => c.id === food);
   assert.deepEqual([octFood.budget, octFood.net], [100, 99], 'no month budget: the usual one');
 });
@@ -375,7 +375,7 @@ test('ask: search with filters, breakdowns, accounts and goals', () => {
   txn('d', '2026-11-30', -2000, pay, 'Payroll');
   const none = { from: null, to: null, text: null, category: null, minAmount: null, maxAmount: null };
 
-  const all = reports.ask.searchLines(none, 25);
+  const all = reports.ask.getMatchingLinesNewestFirst(none, 25);
   assert.equal(all.n, 5, 'every line, split parts each');
   assert.equal(all.total, 30 + 20 + 30 + 12 - 2000);
   assert.deepEqual(
@@ -388,10 +388,10 @@ test('ask: search with filters, breakdowns, accounts and goals', () => {
       ['2026-10-05', 'Cinema', 12, 'T Fun', 'Checking', null],
     ],
   );
-  const limited = reports.ask.searchLines(none, 2);
+  const limited = reports.ask.getMatchingLinesNewestFirst(none, 2);
   assert.deepEqual([limited.n, limited.rows.length], [5, 2], 'the count ignores the limit');
 
-  const filtered = reports.ask.searchLines(
+  const filtered = reports.ask.getMatchingLinesNewestFirst(
     { from: '2026-11-01', to: '2026-11-25', text: null, category: 't food', minAmount: 10, maxAmount: 25 },
     25,
   );
@@ -399,10 +399,16 @@ test('ask: search with filters, breakdowns, accounts and goals', () => {
     filtered.rows.map((r) => [r.merchant, r.amount]),
     [['Costco', 20]],
   );
-  const byText = reports.ask.searchLines({ ...none, text: 'targ' }, 25);
+  const byText = reports.ask.getMatchingLinesNewestFirst({ ...none, text: 'targ' }, 25);
   assert.deepEqual(
     byText.rows.map((r) => r.description),
     ['TARGET 123'],
+  );
+  // The words can match the merchant alone.
+  txn('m', '2025-01-01', 9, food, 'POS 4411', { merchant_name: 'Corner Bakery' });
+  assert.deepEqual(
+    reports.ask.getMatchingLinesNewestFirst({ ...none, text: 'bakery' }, 25).rows.map((r) => r.description),
+    ['POS 4411'],
   );
 
   assert.deepEqual(plain(reports.ask.getSpendingBreakdown('category', '2026-10-01', '2026-11-30', null)), [
@@ -534,7 +540,7 @@ test('mortgage: posted money out of accounts other than loans, oldest first', ()
   txn('onloan', '2026-11-04', 1800, null, 'Payment', { account_id: 'loan' });
   txn('before', '2026-09-01', 1800, null, 'ROCKET MORTGAGE');
   assert.deepEqual(
-    reports.mortgage.getPaymentCandidatesAfter('2026-09-01').map((t) => [t.transaction_id, t.account_name]),
+    reports.mortgage.getPaymentCandidatesAfterOldestFirst('2026-09-01').map((t) => [t.transaction_id, t.account_name]),
     [
       ['p1', 'Savings'],
       ['p2', 'Checking'],
@@ -702,7 +708,7 @@ test('transaction store and rules report: transactions not picked by hand, all o
       ['c', null],
     ],
   );
-  assert.deepEqual(plain(reports.rules.getHandPickedTransactionsWithCategory()), [
+  assert.deepEqual(plain(reports.rules.getHandPickedTransactionsWithCategoryName()), [
     { date: '2026-11-01', amount: 10, name: 'TARGET', merchant_name: 'Target', category_id: food, category: 'T Food' },
   ]);
 });
@@ -750,4 +756,6 @@ test('activity: the transaction list with its filters', () => {
     ['c', 'b', 'a', 'd'],
     'empty filters are left out',
   );
+  txn('m', '2026-09-01', 9, food, 'POS 4411', { merchant_name: 'Corner Bakery' });
+  assert.deepEqual(ids({ q: 'bakery' }), ['m'], 'the words can match the merchant alone');
 });

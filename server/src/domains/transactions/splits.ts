@@ -14,14 +14,14 @@ const badRequest = (message) => new HttpError(400, message);
 
 /** The parts of a transaction, in order, with their category names. Empty if it isn't split. */
 export function getSplits(data: Data, transactionId) {
-  return data.reports.transactions.getSplitParts(transactionId);
+  return data.reports.transactions.getSplitPartsInOrder(transactionId);
 }
 
 /** Parts for many transactions at once: Map of transaction_id -> parts. */
 export function splitsFor(data: Data, transactionIds) {
   const out = new Map();
   if (!transactionIds.length) return out;
-  const rows = data.reports.transactions.getSplitPartsOfTransactions(transactionIds);
+  const rows = data.reports.transactions.getSplitPartsOfTransactionsInOrder(transactionIds);
   for (const { transaction_id: id, ...part } of rows) {
     if (!out.has(id)) out.set(id, []);
     out.get(id).push(part);

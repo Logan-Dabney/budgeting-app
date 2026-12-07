@@ -22,7 +22,7 @@ export class RuleReport implements IReadonlyRuleReport {
     return rows<RuleWithCategory>(this.#withCategory.all());
   }
 
-  getHandPickedTransactionsWithCategory(): HandPickedTarget[] {
+  getHandPickedTransactionsWithCategoryName(): HandPickedTarget[] {
     return rows<HandPickedTarget>(this.#handPicked.all());
   }
 }

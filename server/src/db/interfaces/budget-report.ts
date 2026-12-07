@@ -4,5 +4,5 @@ import type { CategoryMonthRow } from '../types/budget-report.ts';
 
 export interface IReadonlyBudgetReport {
   /** Every category, in the order the app shows them. from and to are the month's first and last day. */
-  getMonthCategories(from: string, to: string, month: string): CategoryMonthRow[];
+  getMonthCategoriesInDisplayOrder(from: string, to: string, month: string): CategoryMonthRow[];
 }

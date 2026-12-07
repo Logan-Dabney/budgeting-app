@@ -9,5 +9,5 @@ export interface IReadonlyMortgageReport {
   /** Plans on mortgages with a balance left. */
   getActiveMortgagePlans(): ActiveMortgagePlan[];
   /** Posted money out of accounts other than loans after that day, oldest first. */
-  getPaymentCandidatesAfter(after: string): PaymentCandidate[];
+  getPaymentCandidatesAfterOldestFirst(after: string): PaymentCandidate[];
 }

@@ -113,7 +113,7 @@ export function applyLiabilities(data: Data, liabilities: Partial<LiabilitiesObj
 /** Mortgage payments leaving your own accounts (not the loan account itself), oldest first. */
 export function findMortgagePayments(data: Data, { since = '0000-00-00' } = {}) {
   return data.reports.mortgage
-    .getPaymentCandidatesAfter(since)
+    .getPaymentCandidatesAfterOldestFirst(since)
     .filter(
       (t) =>
         t.plaid_category_detailed === 'LOAN_PAYMENTS_MORTGAGE_PAYMENT' ||

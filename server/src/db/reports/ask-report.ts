@@ -31,7 +31,7 @@ export class AskReport implements IReadonlyAskReport {
     );
   }
 
-  searchLines(filter: AskSearchFilter, limit: number): AskSearchResult {
+  getMatchingLinesNewestFirst(filter: AskSearchFilter, limit: number): AskSearchResult {
     const where: string[] = [];
     const values: Record<string, string | number> = {};
     if (filter.from != null) {

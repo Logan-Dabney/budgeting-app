@@ -4,7 +4,7 @@ import type { AskSearchFilter, AskSearchResult, AskBreakdownRow, AskAccount } fr
 
 export interface IReadonlyAskReport {
   /** How many lines match and their sum, and the newest `limit` of them. */
-  searchLines(filter: AskSearchFilter, limit: number): AskSearchResult;
+  getMatchingLinesNewestFirst(filter: AskSearchFilter, limit: number): AskSearchResult;
   /**
    * Spending between two days grouped by 'category', 'merchant' or 'month', optionally in one
    * category (a name, any case); undefined for any other grouping.

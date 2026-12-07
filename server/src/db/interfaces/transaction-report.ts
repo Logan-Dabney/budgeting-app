@@ -6,9 +6,9 @@ export interface IReadonlyTransactionReport {
   /** The row with its category's name. */
   getTransactionWithCategory(transactionId: string): TransactionWithCategory | undefined;
   /** The parts of one transaction, in order. */
-  getSplitParts(transactionId: string): SplitPart[];
+  getSplitPartsInOrder(transactionId: string): SplitPart[];
   /** The parts of many transactions, in order, each with its transaction_id. */
-  getSplitPartsOfTransactions(transactionIds: string[]): (SplitPart & { transaction_id: string })[];
+  getSplitPartsOfTransactionsInOrder(transactionIds: string[]): (SplitPart & { transaction_id: string })[];
   /** Split transactions whose parts don't add up to their amount any more. */
   getUnbalancedSplitTransactions(): UnbalancedSplit[];
 }

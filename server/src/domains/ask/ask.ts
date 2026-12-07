@@ -129,7 +129,7 @@ function searchTransactions(data: Data, input) {
     maxAmount: Number.isFinite(input.max_amount) ? input.max_amount : null,
   };
   const limit = Math.min(Math.max(1, Number(input.limit) || 25), MAX_ROWS);
-  const { n, total, rows } = data.reports.ask.searchLines(filter, limit);
+  const { n, total, rows } = data.reports.ask.getMatchingLinesNewestFirst(filter, limit);
   return { match_count: n, sum_of_matches: round2(total), returned: rows.length, transactions: rows };
 }
 

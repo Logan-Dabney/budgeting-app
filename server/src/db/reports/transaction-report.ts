@@ -32,11 +32,11 @@ export class TransactionReport implements IReadonlyTransactionReport {
     return row<TransactionWithCategory>(this.#withCategory.get(transactionId));
   }
 
-  getSplitParts(transactionId: string): SplitPart[] {
+  getSplitPartsInOrder(transactionId: string): SplitPart[] {
     return rows<SplitPart>(this.#splitParts.all(transactionId));
   }
 
-  getSplitPartsOfTransactions(transactionIds: string[]): (SplitPart & { transaction_id: string })[] {
+  getSplitPartsOfTransactionsInOrder(transactionIds: string[]): (SplitPart & { transaction_id: string })[] {
     return rows<SplitPart & { transaction_id: string }>(this.#splitPartsOfMany.all(JSON.stringify(transactionIds)));
   }
 

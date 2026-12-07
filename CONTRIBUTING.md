@@ -327,7 +327,7 @@ tokens itself).
 
 A feature that reads across tables (anything reading the `transaction_lines` view among them)
 keeps its queries in a report, `reports/<feature>-report.ts`: read-only, prepared once, and
-reached under `reports` (`data.reports.budget.getMonthCategories(...)`). A query built from
+reached under `reports` (`data.reports.budget.getMonthCategoriesInDisplayOrder(...)`). A query built from
 filters on each call (Ask's search, the Activity list) is built inside the report, with every
 value bound by name, never in the caller. The reports: budget (the month summary), report (the monthly report), trends,
 forecast, alerts (the transaction scans behind alerts and the weekly digest), taxes, ask, funds

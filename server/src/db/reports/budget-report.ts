@@ -18,7 +18,7 @@ export class BudgetReport implements IReadonlyBudgetReport {
       ORDER BY c.sort_order, c.name`);
   }
 
-  getMonthCategories(from: string, to: string, month: string): CategoryMonthRow[] {
+  getMonthCategoriesInDisplayOrder(from: string, to: string, month: string): CategoryMonthRow[] {
     return rows<CategoryMonthRow>(this.#monthCategories.all({ from, to, month }));
   }
 }

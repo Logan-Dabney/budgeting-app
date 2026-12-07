@@ -7,5 +7,5 @@ export interface IReadonlyRuleReport {
   /** Every rule with its category's name, newest first. */
   getRulesWithCategoryNewestFirst(): RuleWithCategory[];
   /** Every transaction whose category you picked by hand, with the category's name. */
-  getHandPickedTransactionsWithCategory(): HandPickedTarget[];
+  getHandPickedTransactionsWithCategoryName(): HandPickedTarget[];
 }

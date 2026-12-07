@@ -38,7 +38,7 @@ export class MortgageReport implements IReadonlyMortgageReport {
     return rows<ActiveMortgagePlan>(this.#activePlans.all());
   }
 
-  getPaymentCandidatesAfter(after: string): PaymentCandidate[] {
+  getPaymentCandidatesAfterOldestFirst(after: string): PaymentCandidate[] {
     return rows<PaymentCandidate>(this.#paymentCandidates.all(after));
   }
 }
