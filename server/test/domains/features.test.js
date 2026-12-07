@@ -5,11 +5,8 @@ import { randomBytes } from 'node:crypto';
 import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
-import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { simulate, debtPlan } from '../../src/domains/planning/debt.ts';
 import { spendingTrends } from '../../src/domains/insights/trends.ts';
-import { suggestAllocations } from '../../src/domains/budget/budget.ts';
-import { saveBudgetSettings } from '../../src/domains/budget/settings.ts';
 import { createAsk } from '../../src/domains/ask/ask.ts';
 import { currentNetWorth } from '../../src/domains/insights/networth.ts';
 import { fakePlaid } from '../fakes.ts';
@@ -112,7 +109,7 @@ test('rules: editing, no duplicates, match counts and suggestions', async () => 
     add('2026-12-05', 'Costco', 80, 'GENERAL_MERCHANDISE');
     add('2026-12-06', 'Joe Coffee', 6, 'FOOD_AND_DRINK');
     add('2026-12-07', 'Joe Coffee', 7, 'FOOD_AND_DRINK');
-    categorizeAll(dataFor(db));
+    buildTestWiring(db).services.ruleService.categorizeAllTransactions();
     const cats = Object.fromEntries((await call('GET', '/api/categories')).body.map((c) => [c.name, c.id]));
 
     const r = await call('POST', '/api/rules', { pattern: 'costco', category_id: cats.Shopping });
@@ -196,22 +193,24 @@ test('debt plan uses saved terms, estimates missing minimums, and feeds month en
   // November: $5000 in, $1000 out, so $4000 left over.
   add('2026-11-01', 'Payroll', -5000, 'INCOME');
   add('2026-11-03', 'Grocer', 1000, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
-  categorizeAll(dataFor(db));
-  const s = suggestAllocations(dataFor(db), '2026-11');
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
+  const s = buildTestWiring(db).services.allocationService.suggestAllocations('2026-11');
   const debt = s.suggestions.find((x) => x.type === 'debt');
   assert.ok(debt, 'suggests paying down the card');
   assert.equal(debt.target_id, 'cc');
   assert.match(debt.reason, /24\.99% APR/);
 
   // Below the minimum rate it's left to regular payments.
-  saveBudgetSettings(dataFor(db), { debtMinRate: 30 });
+  buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ debtMinRate: 30 });
   assert.equal(
-    suggestAllocations(dataFor(db), '2026-11').suggestions.find((x) => x.type === 'debt'),
+    buildTestWiring(db)
+      .services.allocationService.suggestAllocations('2026-11')
+      .suggestions.find((x) => x.type === 'debt'),
     undefined,
   );
-  saveBudgetSettings(dataFor(db), { debtStrategy: 'snowball' });
+  buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ debtStrategy: 'snowball' });
   assert.equal(debtPlan(dataFor(db), TODAY).strategy, 'snowball');
-  saveBudgetSettings(dataFor(db), { debtStrategy: 'bogus' });
+  buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ debtStrategy: 'bogus' });
   assert.equal(debtPlan(dataFor(db), TODAY).strategy, 'snowball');
 });
 
@@ -224,7 +223,7 @@ test('trends compare months and call out big changes', () => {
   add('2026-11-12', 'Grocer', 410, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
   add('2026-11-05', 'Target', 90, 'GENERAL_MERCHANDISE');
   add('2026-12-05', 'Target', 20, 'GENERAL_MERCHANDISE');
-  categorizeAll(dataFor(db));
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
   const t = spendingTrends(dataFor(db), TODAY);
   assert.deepEqual(t.months, ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
   const dining = t.categories.find((c) => c.name === 'Dining Out');
@@ -281,7 +280,7 @@ test('ask: uses tools against the data and returns the answer', async () => {
   try {
     const add = seed(db);
     add('2026-11-10', 'Sushi', 130, 'FOOD_AND_DRINK');
-    categorizeAll(dataFor(db));
+    buildTestWiring(db).services.ruleService.categorizeAllTransactions();
     assert.deepEqual((await call('GET', '/api/ask')).body, { enabled: true });
     const res = await call('POST', '/api/ask', {
       question: 'How much did I spend eating out last month?',
@@ -344,7 +343,7 @@ test('rules: amount ranges, forward-only rules, hand-picked overrides and the of
     add('2026-12-04', 'Kroger', 45, 'FOOD_AND_DRINK'); // t4
     add('2026-12-20', 'Kroger', 30, 'FOOD_AND_DRINK'); // t5: after "today"
     add('2026-12-05', 'Shell', 50, 'TRANSPORTATION'); // t6
-    categorizeAll(dataFor(db));
+    buildTestWiring(db).services.ruleService.categorizeAllTransactions();
     const cats = Object.fromEntries((await call('GET', '/api/categories')).body.map((c) => [c.name, c.id]));
     const catOf = (id) =>
       db.prepare('SELECT category_id, category_source FROM transactions WHERE transaction_id = ?').get(id);
@@ -371,7 +370,7 @@ test('rules: amount ranges, forward-only rules, hand-picked overrides and the of
     assert.equal(catOf('t3').category_id, cats['Dining Out']);
     assert.equal(catOf('t5').category_id, cats.Groceries);
     add('2026-12-21', 'Kroger', 20, 'FOOD_AND_DRINK');
-    categorizeAll(dataFor(db));
+    buildTestWiring(db).services.ruleService.categorizeAllTransactions();
     assert.equal(catOf('t7').category_id, cats.Groceries);
 
     // Switching it to "past ones too" moves the rest, but not ones picked by hand...
@@ -391,7 +390,7 @@ test('rules: amount ranges, forward-only rules, hand-picked overrides and the of
     assert.equal(moved.rule, null);
     assert.deepEqual(moved.offer, { pattern: 'Shell', category_id: cats.Travel, others: 0 });
     add('2026-12-06', 'Shell', 40, 'TRANSPORTATION');
-    categorizeAll(dataFor(db));
+    buildTestWiring(db).services.ruleService.categorizeAllTransactions();
     const again = (await call('PATCH', '/api/transactions/t6', { category_id: cats.Travel })).body;
     assert.equal(again.offer.others, 1);
     // With "always", only future ones if asked.

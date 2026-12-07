@@ -1,5 +1,6 @@
 // The month_budgets table: a category's budget for one month, set on the Budget
-// tab or raised at month end (domains/budget/budget.ts).
+// tab (domains/budget/budget-service.ts) or raised at month end
+// (domains/budget/allocation-service.ts).
 
 export interface IReadonlyMonthBudgetStore {
   /** The month's budget for the category, or undefined when the month has none (the usual one applies). */

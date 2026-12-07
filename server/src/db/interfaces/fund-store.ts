@@ -1,4 +1,4 @@
-// The funds table: sinking funds and their groups (domains/funds/funds.ts, month
+// The funds table: sinking funds and their groups (domains/funds/fund-service.ts, month
 // end, the rule editor).
 import type { FundRow, FundFields } from '../types/fund.ts';
 

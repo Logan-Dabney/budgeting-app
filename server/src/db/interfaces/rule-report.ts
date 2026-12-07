@@ -1,4 +1,4 @@
-// Auto-rules (domains/transactions/categorize.ts): the rules list with category
+// Auto-rules (domains/transactions/rule-service.ts): the rules list with category
 // names, and the hand-picked transactions rules are suggested from.
 import type { RuleWithCategory } from '../types/rule.ts';
 import type { HandPickedTarget } from '../types/rule-report.ts';

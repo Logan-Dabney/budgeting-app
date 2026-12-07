@@ -5,10 +5,12 @@
 //
 // The plan you save also feeds month end: its extra monthly payment (and the
 // annual or one-time ones when they come due) shows up as a suggestion
-// (plannedMortgageExtras in domains/budget/budget.ts).
+// (getPlannedMortgageExtras in domains/budget/allocation-service.ts).
 import { mortgageSummary, isMortgage } from '../accounts/mortgage.ts';
-import { monthSummary } from '../budget/budget.ts';
-import { getBudgetSettings } from '../budget/settings.ts';
+// Temporary, until follow-up PR 13 turns this area into services: the money services are built
+// from `data` for each call (the server's own are built once in wiring.ts).
+import { buildLegacyBudgetService } from '../budget/budget-service.ts';
+import { buildLegacyBudgetSettingsService } from '../budget/budget-settings-service.ts';
 import { badRequest } from '../../utils/http-errors.ts';
 import { shiftMonth, monthsBetween, monthNumber } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
@@ -193,8 +195,9 @@ function paymentFor(m) {
 // Average leftover over the last 3 finished months that had any activity.
 function typicalLeftover(data: Data, month) {
   const values = [];
+  const budget = buildLegacyBudgetService(data);
   for (let i = 1; i <= 3; i++) {
-    const s = monthSummary(data, shiftMonth(month, -i));
+    const s = budget.getMonthSummary(shiftMonth(month, -i));
     if (s.income > 0 || s.spent > 0) values.push(s.leftover);
   }
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
@@ -299,7 +302,7 @@ export function mortgagePayoff(
   { accountId, overrides }: { accountId?: string; overrides?: PlanInput | null } = {},
 ) {
   const startMonth = today.slice(0, 7);
-  const settings = getBudgetSettings(data);
+  const settings = buildLegacyBudgetSettingsService(data).getBudgetSettings();
   const leftover = typicalLeftover(data, startMonth);
   const mortgages = mortgageSummary(data, today).mortgages.filter((m) => m.balance > 0);
   return {

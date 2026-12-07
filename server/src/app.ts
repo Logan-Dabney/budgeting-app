@@ -106,32 +106,53 @@ export function createApp({
   // Face ID setup (which asks for the passcode again) and removal, and signing out.
   auth.signedInRoutes(app);
 
-  // The routes, one file per area (src/api/). All need the passcode.
-  const ctx = {
-    data,
-    plaid,
-    rentcast,
-    config,
-    alertService,
-    pushService,
-    ask,
-    now,
-    timezone,
-    today,
-    runAfterSync,
-    monthParam,
-  };
-  app.use('/api', accountsRoutes(ctx));
-  app.use('/api', planningRoutes(ctx));
-  app.use('/api', askRoutes(ctx));
-  app.use('/api', transactionsRoutes(ctx));
-  app.use('/api', categoriesRoutes(ctx));
-  app.use('/api', budgetsRoutes(ctx));
-  app.use('/api', fundsRoutes(ctx));
-  app.use('/api', insightsRoutes(ctx));
-  app.use('/api', alertsRoutes(ctx));
-  app.use('/api', taxesRoutes(ctx));
-  app.use('/api', settingsRoutes(ctx));
+  // The routes, one file per area (src/api/). All need the passcode. Each gets exactly the parts
+  // it uses, named for their kind (CONTRIBUTING.md, "Names of what is handed in"): plain reads go
+  // straight to a read-only store, everything else to the services. The areas that haven't moved
+  // to services yet still take `data`, until follow-up PR 13.
+  const {
+    ruleService,
+    categoryService,
+    transactionService,
+    splitService,
+    receiptService,
+    fundService,
+    goalService,
+    budgetService,
+    allocationService,
+    budgetSettingsService,
+  } = services;
+  app.use(
+    '/api',
+    accountsRoutes({
+      data,
+      plaidClient: plaid,
+      rentcastClient: rentcast,
+      config,
+      timezone,
+      today,
+      runAfterSync,
+    }),
+  );
+  app.use('/api', planningRoutes({ data, today }));
+  app.use('/api', askRoutes({ data, config, ask, now, today }));
+  app.use(
+    '/api',
+    transactionsRoutes({
+      transactionService,
+      splitService,
+      receiptService,
+      readonlyReceiptStore: stores.receipts,
+      today,
+    }),
+  );
+  app.use('/api', categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, today }));
+  app.use('/api', budgetsRoutes({ budgetService, allocationService, goalService, today, monthParam }));
+  app.use('/api', fundsRoutes({ fundService, today }));
+  app.use('/api', insightsRoutes({ data, alertService, today, monthParam }));
+  app.use('/api', alertsRoutes({ alertService, pushService, today }));
+  app.use('/api', taxesRoutes({ data, today }));
+  app.use('/api', settingsRoutes({ data, budgetSettingsService, config, now, timezone }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   // Every error from an /api route ends up here (see api/middleware/errors.ts).

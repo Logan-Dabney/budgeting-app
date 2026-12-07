@@ -2,7 +2,6 @@
 import { localParts } from '../utils/dates.ts';
 import { loadRecurring } from '../domains/planning/recurring.ts';
 import { recordNetWorth } from '../domains/insights/networth.ts';
-import { getBudgetSettings } from '../domains/budget/settings.ts';
 import { refreshHomeValues } from '../domains/home/homevalue.ts';
 import { reportDue, createMonthlyReportAlert } from '../domains/insights/report.ts';
 import { backupIfDue, backupAlerts } from '../domains/backup/backup.ts';
@@ -10,12 +9,14 @@ import type { Data } from '../db/index.ts';
 import type { loadConfig } from '../config/config.ts';
 import type { IAlertService } from '../domains/alerts/interfaces/alert-service.ts';
 import type { IPushService } from '../domains/alerts/interfaces/push-service.ts';
+import type { IReadonlyBudgetSettingsService } from '../domains/budget/interfaces/budget-settings-service.ts';
 import type { IRentCastClient } from '../clients/rentcast/interfaces/rentcast-client.ts';
 
 type Config = ReturnType<typeof loadConfig>;
 
 // `data` is the whole store bag, for the areas that haven't moved to services yet (until
-// follow-up PR 14); new alerts are raised by the alert service and sent by the push service.
+// follow-up PR 14); new alerts are raised by the alert service and sent by the push service,
+// and the budget settings come from their service.
 export async function afterSync({
   data,
   alertService,
@@ -43,21 +44,23 @@ export async function scheduledTick({
   data,
   alertService,
   pushService,
+  budgetSettingsService,
   config,
   now = () => new Date(),
-  rentcast = null,
+  rentcastClient = null,
 }: {
   data: Data;
   alertService: IAlertService;
   pushService: Pick<IPushService, 'sendAlerts'>;
+  budgetSettingsService: IReadonlyBudgetSettingsService;
   config: Config;
   now?: () => Date;
-  rentcast?: IRentCastClient | null;
+  rentcastClient?: IRentCastClient | null;
 }) {
   const parts = localParts(config.timezone, now());
-  if (rentcast) {
+  if (rentcastClient) {
     const homes = await refreshHomeValues(data, {
-      rentcast,
+      rentcast: rentcastClient,
       today: parts.date,
       limit: config.rentcastMonthlyLimit,
     });
@@ -66,7 +69,7 @@ export async function scheduledTick({
     if (homes.some((h) => !h.error)) recordNetWorth(data, parts.date);
   }
   if (!data.netWorthSnapshots.hasNetWorthSnapshotOn(parts.date)) recordNetWorth(data, parts.date);
-  const settings = getBudgetSettings(data);
+  const settings = budgetSettingsService.getBudgetSettings();
   const created = [];
   if (settings.digestEnabled && parts.weekday === 'Sun' && parts.hour >= settings.digestHour) {
     created.push(...alertService.createDigestAlert(parts.date));

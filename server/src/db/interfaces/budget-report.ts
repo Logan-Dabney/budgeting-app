@@ -1,4 +1,4 @@
-// The budget summary (domains/budget/budget.ts monthSummary): every category's budget and
+// The budget summary (domains/budget/budget-service.ts getMonthSummary): every category's budget and
 // what moved through it in one month.
 import type { CategoryMonthRow } from '../types/budget-report.ts';
 

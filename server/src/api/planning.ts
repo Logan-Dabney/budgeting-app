@@ -1,4 +1,5 @@
 import express from 'express';
+import type { Data } from '../db/index.ts';
 import { spendingTrends } from '../domains/insights/trends.ts';
 import {
   retirementSummary,
@@ -7,7 +8,7 @@ import {
 } from '../domains/planning/retirement.ts';
 
 // The retirement projection and spending trends.
-export default function planningRoutes({ data, today }) {
+export default function planningRoutes({ data, today }: { data: Data; today: () => string }) {
   const router = express.Router();
 
   // Your saved plan and the projection. Pass any plan field in the query to

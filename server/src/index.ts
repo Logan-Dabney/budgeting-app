@@ -69,8 +69,9 @@ const tick = () =>
     data,
     alertService: services.alertService,
     pushService: services.pushService,
+    budgetSettingsService: services.budgetSettingsService,
     config,
-    rentcast,
+    rentcastClient: rentcast,
   }).catch((err) => console.error('Scheduled job failed:', err.message));
 tick();
 setInterval(tick, 10 * 60 * 1000).unref();

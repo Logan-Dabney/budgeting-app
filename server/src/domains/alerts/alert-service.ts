@@ -1,12 +1,9 @@
 // Alerts (category near its limit, large charges, price increases, low balance ahead), the
 // weekly digest, and the alerts inbox. New alerts go to the phones through the push service.
 import { addDays, weekStart, daysInMonth, shortDate } from '../../utils/dates.ts';
-import { monthSummary } from '../budget/budget.ts';
-import { getBudgetSettings } from '../budget/settings.ts';
-import type { BudgetSettings } from '../budget/settings.ts';
 import { loadRecurring, merchantKey } from '../planning/recurring.ts';
 import type { Recurring } from '../planning/recurring.ts';
-import { wholeTransactions } from '../transactions/splits.ts';
+import { wholeTransactions } from '../transactions/split-service.ts';
 import { projectBalance, findLowBalance } from '../planning/calendar.ts';
 import { round2 } from '../../utils/money.ts';
 import type { Data } from '../../db/index.ts';
@@ -15,6 +12,9 @@ import type { IReadonlyAlertReport } from '../../db/interfaces/alert-report.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IPushService } from './interfaces/push-service.ts';
+import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
+import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
+import type { BudgetSettings } from '../budget/types/budget-settings.ts';
 import type { IAlertService } from './interfaces/alert-service.ts';
 import type { AlertCandidate, RaisedAlert, InboxAlert, WeeklyDigest } from './types/alert.ts';
 
@@ -30,9 +30,11 @@ export class AlertService implements IAlertService {
   #transactionReport: IReadonlyTransactionReport;
   #readonlyTransactionStore: IReadonlyTransactionStore;
   #pushService: IPushService;
-  // Temporary: the budget, planning and settings functions this uses (monthSummary,
-  // getBudgetSettings, loadRecurring, projectBalance) still take the whole `data` bag. It goes
-  // when follow-up PRs 12-13 turn those areas into services; nothing else here reads it.
+  #budgetService: IReadonlyBudgetService;
+  #budgetSettingsService: IReadonlyBudgetSettingsService;
+  // Temporary: the planning functions this uses (loadRecurring, projectBalance) still take the
+  // whole `data` bag. It goes when follow-up PR 13 turns planning into services; nothing else
+  // here reads it.
   #legacyData: Data;
 
   constructor({
@@ -41,6 +43,8 @@ export class AlertService implements IAlertService {
     transactionReport,
     readonlyTransactionStore,
     pushService,
+    budgetService,
+    budgetSettingsService,
     legacyData,
   }: {
     alertStore: IAlertStore;
@@ -48,7 +52,9 @@ export class AlertService implements IAlertService {
     transactionReport: IReadonlyTransactionReport;
     readonlyTransactionStore: IReadonlyTransactionStore;
     pushService: IPushService;
-    /** Temporary, until PRs 12-13: see the field above. */
+    budgetService: IReadonlyBudgetService;
+    budgetSettingsService: IReadonlyBudgetSettingsService;
+    /** Temporary, until PR 13: see the field above. */
     legacyData: Data;
   }) {
     this.#alertStore = alertStore;
@@ -56,6 +62,8 @@ export class AlertService implements IAlertService {
     this.#transactionReport = transactionReport;
     this.#readonlyTransactionStore = readonlyTransactionStore;
     this.#pushService = pushService;
+    this.#budgetService = budgetService;
+    this.#budgetSettingsService = budgetSettingsService;
     this.#legacyData = legacyData;
   }
 
@@ -93,7 +101,7 @@ export class AlertService implements IAlertService {
 
   checkAlerts(today: string, { recurring }: { recurring?: Recurring } = {}): RaisedAlert[] {
     const data = this.#legacyData;
-    const settings = getBudgetSettings(data);
+    const settings = this.#budgetSettingsService.getBudgetSettings();
     const month = today.slice(0, 7);
     const candidates = [];
 
@@ -103,7 +111,7 @@ export class AlertService implements IAlertService {
 
     // Categories near or over their budget this month. Categories that only hold
     // a fixed bill so far (rent on the 1st) aren't worth an alert.
-    const summary = monthSummary(data, month);
+    const summary = this.#budgetService.getMonthSummary(month);
     const monthTxns = this.#alertReport.getLineCategoriesBetween(`${month}-01`, `${month}-31`);
     const daysLeft = daysInMonth(month) - Number(today.slice(8));
     const threshold = settings.budgetAlertPercent / 100;
@@ -226,7 +234,7 @@ export class AlertService implements IAlertService {
       .map(([name, amount]) => ({ name, amount: round2(amount) }));
 
     // Month so far against budget, and categories spending faster than the month is passing.
-    const summary = monthSummary(data, month);
+    const summary = this.#budgetService.getMonthSummary(month);
     const dayOfMonth = Number(today.slice(8));
     const monthShare = dayOfMonth / daysInMonth(month);
     const monthTxns = this.#alertReport.getLineCategoriesBetween(`${month}-01`, `${month}-31`);

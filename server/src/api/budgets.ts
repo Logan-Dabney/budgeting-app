@@ -1,46 +1,53 @@
 import express from 'express';
-import {
-  monthSummary,
-  setMonthBudget,
-  suggestAllocations,
-  applyAllocations,
-  undoAllocations,
-} from '../domains/budget/budget.ts';
-import { listGoals, createGoal, updateGoal, deleteGoal } from '../domains/funds/goals.ts';
+import type { IBudgetService } from '../domains/budget/interfaces/budget-service.ts';
+import type { IAllocationService } from '../domains/budget/interfaces/allocation-service.ts';
+import type { IGoalService } from '../domains/funds/interfaces/goal-service.ts';
 
 // Monthly budgets, month-end leftovers and goals.
-export default function budgetsRoutes({ data, today, monthParam }) {
+export default function budgetsRoutes({
+  budgetService,
+  allocationService,
+  goalService,
+  today,
+  monthParam,
+}: {
+  budgetService: IBudgetService;
+  allocationService: IAllocationService;
+  goalService: IGoalService;
+  today: () => string;
+  monthParam: (req: express.Request) => string;
+}) {
   const router = express.Router();
 
-  router.get('/summary', async (req, res) => res.json(monthSummary(data, monthParam(req))));
+  router.get('/summary', async (req, res) => res.json(budgetService.getMonthSummary(monthParam(req))));
 
   router.put('/budgets/:month/:categoryId', async (req, res) => {
     const month = monthParam(req);
     const amount = Number(req.body?.amount);
     if (!(amount >= 0)) return res.status(400).json({ error: 'amount must be 0 or more' });
-    res.json(setMonthBudget(data, month, req.params.categoryId, amount));
+    res.json(budgetService.setMonthBudget(month, req.params.categoryId, amount));
   });
 
   router.get('/months/:month/suggestions', async (req, res) => {
-    res.json(suggestAllocations(data, monthParam(req), { today: today() }));
+    res.json(allocationService.suggestAllocations(monthParam(req), { today: today() }));
   });
 
   router.post('/months/:month/apply', async (req, res) => {
     const allocations = req.body?.allocations;
     if (!Array.isArray(allocations)) return res.status(400).json({ error: 'allocations must be a list' });
-    res.json({ applied: applyAllocations(data, monthParam(req), allocations) });
+    res.json({ applied: allocationService.applyAllocations(monthParam(req), allocations) });
   });
 
   router.delete('/months/:month/apply', async (req, res) => {
-    undoAllocations(data, monthParam(req));
+    allocationService.undoAllocations(monthParam(req));
     res.json({ undone: true });
   });
 
   // Each goal with how much it needs per month to hit its date.
-  router.get('/goals', (req, res) => res.json(listGoals(data, today().slice(0, 7))));
-  router.post('/goals', (req, res) => res.status(201).json(createGoal(data, req.body || {})));
-  router.put('/goals/:id', (req, res) => res.json(updateGoal(data, req.params.id, req.body || {})));
-  router.delete('/goals/:id', (req, res) => res.json({ deleted: deleteGoal(data, req.params.id) }));
+  router.get('/goals', (req, res) => res.json(goalService.getGoals(today().slice(0, 7))));
+  router.post('/goals', (req, res) => res.status(201).json(goalService.createGoal(req.body || {})));
+  router.put('/goals/:id', (req, res) => res.json(goalService.updateGoal(req.params.id, req.body || {})));
+  router.delete('/goals/:id', (req, res) => res.json({ deleted: goalService.deleteGoal(req.params.id) }));
 
   return router;
 }

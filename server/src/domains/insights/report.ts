@@ -1,12 +1,15 @@
 // The monthly report: one look back at a finished month. Spending against the
 // budget, income, how net worth and investments moved, what changed from the
 // month before, and where the leftover could go (from month end).
-import { monthSummary, suggestAllocations } from '../budget/budget.ts';
-import { getBudgetSettings } from '../budget/settings.ts';
+// Temporary, until follow-up PR 13 turns this area into services: the money services are built
+// from `data` for each call (the server's own are built once in wiring.ts).
+import { buildLegacyBudgetService } from '../budget/budget-service.ts';
+import { buildLegacyAllocationService } from '../budget/allocation-service.ts';
+import { buildLegacyBudgetSettingsService } from '../budget/budget-settings-service.ts';
 import { spendingTrends } from './trends.ts';
 import { loadRecurring } from '../planning/recurring.ts';
 import { homeSummary } from '../home/homevalue.ts';
-import { wholeTransactions } from '../transactions/splits.ts';
+import { wholeTransactions } from '../transactions/split-service.ts';
 import { shiftMonth, monthBounds } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import { INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
@@ -73,8 +76,9 @@ function investmentMonth(data: Data, from, to, nw) {
 export function monthlyReport(data: Data, month) {
   const { from, to } = monthBounds(month);
   const prev = shiftMonth(month, -1);
-  const summary = monthSummary(data, month);
-  const before = monthSummary(data, prev);
+  const budget = buildLegacyBudgetService(data);
+  const summary = budget.getMonthSummary(month);
+  const before = budget.getMonthSummary(prev);
   const savedPct = summary.income > 0 ? Math.round((summary.leftover / summary.income) * 100) : null;
 
   // Categories against their budgets, biggest spend first.
@@ -147,7 +151,7 @@ export function monthlyReport(data: Data, month) {
   const homes = homeSummary(data);
   const home = homes.homes.length ? { value: homes.total_value, equity: homes.total_equity, as_of: 'today' } : null;
 
-  const plan = suggestAllocations(data, month);
+  const plan = buildLegacyAllocationService(data).suggestAllocations(month);
   const leftover = {
     amount: plan.leftover,
     suggestions: plan.suggestions,
@@ -227,7 +231,7 @@ export function createMonthlyReportAlert(data: Data, month) {
 // On the first days of a month, after the report hour: last month's report.
 // Days 2 and 3 catch a server that was off on the 1st; the key stops repeats.
 export function reportDue(data: Data, parts) {
-  const settings = getBudgetSettings(data);
+  const settings = buildLegacyBudgetSettingsService(data).getBudgetSettings();
   const day = Number(parts.date.slice(8));
   if (!settings.reportEnabled || day > 3 || (day === 1 && parts.hour < settings.reportHour)) return null;
   const month = shiftMonth(parts.date.slice(0, 7), -1);

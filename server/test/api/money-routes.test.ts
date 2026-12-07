@@ -1,0 +1,142 @@
+// The money routes no other test calls over HTTP: a month's budget, applying and undoing a
+// month end, goals, settings and deleting a fund contribution. Their answers and status codes.
+import { test } from 'node:test';
+import type { TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import { randomBytes } from 'node:crypto';
+import { openDatabase } from '../../src/db/index.ts';
+import { createApp } from '../../src/app.ts';
+import { buildTestWiring } from '../wiring.ts';
+import { fakePlaid } from '../fakes.ts';
+import type { MonthSummary } from '../../src/domains/budget/types/budget.ts';
+import type { BudgetSettings } from '../../src/domains/budget/types/budget-settings.ts';
+import type { GoalWithPace } from '../../src/domains/funds/types/goal.ts';
+import type { FundPlan } from '../../../shared/types/funds.ts';
+import type { AllocationRow } from '../../src/db/types/allocation.ts';
+
+const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
+const TODAY = '2026-12-04';
+
+async function start(t: TestContext) {
+  const db = openDatabase(':memory:');
+  db.exec("INSERT INTO items (item_id, access_token_enc) VALUES ('i', 'x')");
+  db.exec("INSERT INTO accounts (account_id, item_id, name) VALUES ('a', 'i', 'Checking')");
+  db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_primary)
+    VALUES ('pay', 'a', '2026-11-01', 'Paycheck', -3000, 'INCOME'),
+           ('food', 'a', '2026-11-05', 'Grocer', 200, 'FOOD_AND_DRINK')`);
+  const app = createApp({
+    ...buildTestWiring(db),
+    plaid: fakePlaid(),
+    config,
+    now: () => new Date(`${TODAY}T12:00:00Z`),
+  });
+  const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  t.after(() => server.close());
+  // Each test reads the answer as the shape it expects.
+  const call = async <T = Record<string, unknown>>(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<{ status: number; body: T }> => {
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Passcode test-pass' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, body: (await res.json()) as T };
+  };
+  const categoryId = (name: string) =>
+    (db.prepare('SELECT id FROM categories WHERE name = ?').get(name) as { id: number }).id;
+  return { db, call, categoryId };
+}
+
+test('API: a category budget for one month', async (t) => {
+  const { call, categoryId } = await start(t);
+  const dining = categoryId('Dining Out');
+  assert.equal((await call('PUT', `/api/budgets/2026-11/${dining}`, { amount: -1 })).status, 400);
+  const res = await call<MonthSummary>('PUT', `/api/budgets/2026-11/${dining}`, { amount: 250 });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.month, '2026-11');
+  assert.equal(res.body.categories.find((c) => c.id === dining).budget, 250);
+  const dec = await call<MonthSummary>('GET', '/api/summary?month=2026-12');
+  assert.equal(dec.body.categories.find((c) => c.id === dining).budget, 0);
+});
+
+test('API: applying and undoing a month end', async (t) => {
+  const { db, call } = await start(t);
+  const ef = () =>
+    db.prepare('SELECT id, saved_amount FROM goals WHERE is_emergency_fund = 1').get() as {
+      id: number;
+      saved_amount: number;
+    };
+  assert.equal((await call('POST', '/api/months/2026-11/apply', { allocations: 'x' })).status, 400);
+  assert.equal(
+    (await call('POST', '/api/months/2026-11/apply', { allocations: [{ type: 'bogus', amount: 5 }] })).status,
+    400,
+  );
+  const allocations = [{ type: 'goal', target_id: ef().id, label: 'Emergency fund', amount: 300 }];
+  const applied = await call<{ applied: AllocationRow[] }>('POST', '/api/months/2026-11/apply', { allocations });
+  assert.equal(applied.status, 200);
+  assert.deepEqual(
+    applied.body.applied.map((a) => [a.month, a.type, a.target_id, a.label, a.amount]),
+    [['2026-11', 'goal', ef().id, 'Emergency fund', 300]],
+  );
+  assert.equal(ef().saved_amount, 300);
+  assert.equal((await call('POST', '/api/months/2026-11/apply', { allocations })).status, 409);
+  assert.deepEqual(await call('DELETE', '/api/months/2026-11/apply'), { status: 200, body: { undone: true } });
+  assert.equal(ef().saved_amount, 0);
+});
+
+test('API: goals', async (t) => {
+  const { call } = await start(t);
+  assert.equal((await call('POST', '/api/goals', { name: ' ' })).status, 400);
+  const created = await call<GoalWithPace>('POST', '/api/goals', {
+    name: ' Trip ',
+    target_amount: '1200',
+    target_date: '2027-06-01',
+  });
+  assert.equal(created.status, 201);
+  assert.deepEqual(
+    [created.body.name, created.body.target_amount, created.body.target_date, created.body.saved_amount],
+    ['Trip', 1200, '2027-06-01', 0],
+  );
+  const id = created.body.id;
+  const trip = (await call<GoalWithPace[]>('GET', '/api/goals')).body.find((g) => g.id === id);
+  assert.deepEqual(
+    [trip.remaining, trip.months_left, trip.monthly_needed, trip.from_month_end, trip.done],
+    [1200, 6, 200, 0, false],
+  );
+  const changed = await call<GoalWithPace>('PUT', `/api/goals/${id}`, { saved_amount: '1200' });
+  assert.equal(changed.body.saved_amount, 1200);
+  assert.equal((await call('PUT', '/api/goals/999', { name: 'X' })).status, 404);
+  const ef = (await call<GoalWithPace[]>('GET', '/api/goals')).body.find((g) => g.is_emergency_fund);
+  assert.equal((await call('DELETE', `/api/goals/${ef.id}`)).status, 400);
+  assert.deepEqual(await call('DELETE', `/api/goals/${id}`), { status: 200, body: { deleted: id } });
+});
+
+test('API: budget settings', async (t) => {
+  const { call } = await start(t);
+  const before = (await call<BudgetSettings>('GET', '/api/settings')).body;
+  assert.equal(before.debtStrategy, 'avalanche');
+  const saved = await call<BudgetSettings>('PUT', '/api/settings', {
+    debtStrategy: 'snowball',
+    debtMinRate: 'x',
+    unknown: 1,
+  });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.body, { ...before, debtStrategy: 'snowball' });
+  assert.deepEqual((await call('GET', '/api/settings')).body, saved.body);
+});
+
+test('API: deleting a fund contribution', async (t) => {
+  const { call } = await start(t);
+  const fund = (await call<{ id: number }>('POST', '/api/funds', { name: 'Car' })).body.id;
+  const put = (await call<{ id: number }>('POST', `/api/funds/${fund}/contributions`, { amount: 100 })).body.id;
+  const res = await call<FundPlan>('DELETE', `/api/fund-contributions/${put}`);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.funds[0].balance, 0);
+  assert.equal((await call('DELETE', `/api/fund-contributions/${put}`)).status, 404);
+});

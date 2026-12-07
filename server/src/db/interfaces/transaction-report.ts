@@ -1,5 +1,5 @@
 // One transaction as the app shows it after an edit (Activity), and the parts
-// of split transactions with their category names (domains/transactions/splits.ts),
+// of split transactions with their category names (domains/transactions/split-service.ts),
 // and spending lines with their category (the weekly digest and the monthly report).
 import type {
   TransactionWithCategory,

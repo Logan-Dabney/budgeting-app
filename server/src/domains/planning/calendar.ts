@@ -5,8 +5,10 @@ import { addDays, addMonths, daysBetween, lastDayOfMonth } from '../../utils/dat
 import { loadRecurring, occurrencesBetween } from './recurring.ts';
 import type { Recurring } from './recurring.ts';
 import { cashAccounts, everydaySpendPerDay } from './forecast.ts';
-import { getBudgetSettings } from '../budget/settings.ts';
-import { fundDueDates } from '../funds/funds.ts';
+// Temporary, until follow-up PR 13 turns this area into services: the money services are built
+// from `data` for each call (the server's own are built once in wiring.ts).
+import { buildLegacyBudgetSettingsService } from '../budget/budget-settings-service.ts';
+import { buildLegacyFundService } from '../funds/fund-service.ts';
 import { round2 } from '../../utils/money.ts';
 import type { Data } from '../../db/index.ts';
 
@@ -83,7 +85,7 @@ export function findLowBalance(projection, threshold) {
 
 /** Everything the calendar screen shows for one month ('YYYY-MM'). */
 export function billCalendar(data: Data, today, month, { recurring }: { recurring?: Recurring } = {}) {
-  const settings = getBudgetSettings(data);
+  const settings = buildLegacyBudgetSettingsService(data).getBudgetSettings();
   const threshold = settings.lowBalanceAmount;
   const rec = recurring ?? loadRecurring(data, today);
   const from = `${month}-01`;
@@ -147,7 +149,7 @@ export function billCalendar(data: Data, today, month, { recurring }: { recurrin
 
   // Sinking fund due dates: a reminder of what's coming and how much is saved.
   // They don't change the projected balance (the money is already set aside).
-  for (const { date, fund } of fundDueDates(data, from, to, today)) {
+  for (const { date, fund } of buildLegacyFundService(data).getFundDueDates(from, to, today)) {
     days.get(date)?.items.push({
       key: `fund-${fund.id}`,
       name: fund.label,

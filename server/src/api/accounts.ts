@@ -1,4 +1,7 @@
 import express from 'express';
+import type { Data } from '../db/index.ts';
+import type { IPlaidClient } from '../clients/plaid/interfaces/plaid-client.ts';
+import type { IRentCastClient } from '../clients/rentcast/interfaces/rentcast-client.ts';
 import { syncAll } from '../domains/accounts/sync.ts';
 import { createLinkToken, linkConnection, removeConnection } from '../domains/accounts/link.ts';
 import {
@@ -16,7 +19,23 @@ import { addDays } from '../utils/dates.ts';
 import { investmentSummary, investmentHistory } from '../domains/accounts/investments.ts';
 
 // Linking and syncing with Plaid, accounts you enter yourself, homes, debts, mortgages and investments.
-export default function accountsRoutes({ data, plaid, rentcast, config, timezone, today, runAfterSync }) {
+export default function accountsRoutes({
+  data,
+  plaidClient,
+  rentcastClient,
+  config,
+  timezone,
+  today,
+  runAfterSync,
+}: {
+  data: Data;
+  plaidClient: Pick<IPlaidClient, 'link' | 'sync'>;
+  rentcastClient: IRentCastClient | null;
+  config;
+  timezone: string;
+  today: () => string;
+  runAfterSync: () => Promise<unknown>;
+}) {
   const router = express.Router();
   const { encryptionKey } = config;
 
@@ -31,7 +50,7 @@ export default function accountsRoutes({ data, plaid, rentcast, config, timezone
 
   // Step 1 of linking: the app asks for a link token and opens Plaid Link with it.
   router.post('/link/token', async (req, res) => {
-    const token = await createLinkToken(plaid.link, req.body?.kind, { redirectUri: config.plaidRedirectUri });
+    const token = await createLinkToken(plaidClient.link, req.body?.kind, { redirectUri: config.plaidRedirectUri });
     res.json({ link_token: token.link_token, expiration: token.expiration });
   });
 
@@ -39,13 +58,18 @@ export default function accountsRoutes({ data, plaid, rentcast, config, timezone
   router.post('/link/exchange', async (req, res) => {
     const { public_token: publicToken, institution, kind } = req.body || {};
     if (!publicToken) return res.status(400).json({ error: 'public_token is required' });
-    const linked = await linkConnection(data, plaid, { publicToken, institution, kind }, { encryptionKey, timezone });
+    const linked = await linkConnection(
+      data,
+      plaidClient,
+      { publicToken, institution, kind },
+      { encryptionKey, timezone },
+    );
     await runAfterSync();
     res.json(linked);
   });
 
   router.post('/sync', async (req, res) => {
-    const result = await syncAll(data, plaid.sync, encryptionKey, { timezone });
+    const result = await syncAll(data, plaidClient.sync, encryptionKey, { timezone });
     await runAfterSync();
     res.json(result);
   });
@@ -55,7 +79,7 @@ export default function accountsRoutes({ data, plaid, rentcast, config, timezone
   });
 
   router.delete('/items/:itemId', async (req, res) => {
-    const removed = await removeConnection(data, plaid.link, encryptionKey, req.params.itemId);
+    const removed = await removeConnection(data, plaidClient.link, encryptionKey, req.params.itemId);
     if (!removed) return res.status(404).json({ error: 'Not found' });
     res.json(removed);
   });
@@ -66,10 +90,10 @@ export default function accountsRoutes({ data, plaid, rentcast, config, timezone
 
   // ---- Accounts you enter yourself (cash, car, home, crypto, loans) -------------
 
-  const homeValues = () => ({ rentcast, today: today(), limit: config.rentcastMonthlyLimit });
+  const homeValues = () => ({ rentcast: rentcastClient, today: today(), limit: config.rentcastMonthlyLimit });
 
   router.get('/manual-accounts', (req, res) => {
-    res.json(manualAccountsOverview(data, { homeValueAuto: Boolean(rentcast) }));
+    res.json(manualAccountsOverview(data, { homeValueAuto: Boolean(rentcastClient) }));
   });
 
   router.post('/manual-accounts', async (req, res) => {
@@ -85,13 +109,13 @@ export default function accountsRoutes({ data, plaid, rentcast, config, timezone
   // ---- Home value and equity ----------------------------------------------------
 
   const homesNow = () =>
-    homeSummary(data, { autoAvailable: Boolean(rentcast), today: today(), limit: config.rentcastMonthlyLimit });
+    homeSummary(data, { autoAvailable: Boolean(rentcastClient), today: today(), limit: config.rentcastMonthlyLimit });
 
   router.get('/homes', (req, res) => res.json(homesNow()));
 
   // Get a new estimate now instead of waiting for the monthly one. Uses one request.
   router.post('/homes/:id/refresh', async (req, res) => {
-    if (!rentcast) {
+    if (!rentcastClient) {
       return res
         .status(400)
         .json({ error: 'Add RENTCAST_API_KEY to the server .env to update home values automatically.' });

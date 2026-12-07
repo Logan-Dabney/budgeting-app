@@ -110,9 +110,14 @@ test('the scheduled job re-checks a home only after 30 days, and retries a failu
     TODAY,
   );
   const { stores, services } = buildTestWiring(db);
-  const wired = { data: stores, alertService: services.alertService, pushService: services.pushService };
+  const wired = {
+    data: stores,
+    alertService: services.alertService,
+    pushService: services.pushService,
+    budgetSettingsService: services.budgetSettingsService,
+  };
   const tick = (date) =>
-    scheduledTick({ ...wired, config, now: () => new Date(`${date}T12:00:00Z`), rentcast: rc.client });
+    scheduledTick({ ...wired, config, now: () => new Date(`${date}T12:00:00Z`), rentcastClient: rc.client });
   const value = () =>
     db.prepare("SELECT balance_current FROM accounts WHERE subtype = 'property'").get().balance_current;
 
@@ -272,9 +277,14 @@ test('never more than the monthly cap of RentCast requests, failures included, e
     TODAY,
   );
   const { stores, services } = buildTestWiring(db);
-  const wired = { data: stores, alertService: services.alertService, pushService: services.pushService };
+  const wired = {
+    data: stores,
+    alertService: services.alertService,
+    pushService: services.pushService,
+    budgetSettingsService: services.budgetSettingsService,
+  };
   const tick = (date) =>
-    scheduledTick({ ...wired, config, now: () => new Date(`${date}T12:00:00Z`), rentcast: rc.client });
+    scheduledTick({ ...wired, config, now: () => new Date(`${date}T12:00:00Z`), rentcastClient: rc.client });
 
   for (const d of ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-20', '2026-12-31']) await tick(d);
   assert.equal(rc.calls.length, 2, 'two homes failing daily still stop at 2');

@@ -1,4 +1,4 @@
-// The receipts table: receipt photos (domains/transactions/receipts.ts).
+// The receipts table: receipt photos (domains/transactions/receipt-service.ts).
 import type { ReceiptInfo, ReceiptPhoto, NewReceipt } from '../types/receipt.ts';
 
 export interface IReadonlyReceiptStore {

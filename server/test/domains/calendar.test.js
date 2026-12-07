@@ -1,9 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase, dataFor } from '../../src/db/index.ts';
-import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { billCalendar, projectBalance, findLowBalance } from '../../src/domains/planning/calendar.ts';
-import { saveBudgetSettings } from '../../src/domains/budget/settings.ts';
 import { addDays, addMonths } from '../../src/utils/dates.ts';
 import { buildTestWiring } from '../wiring.ts';
 
@@ -38,7 +36,7 @@ function setup(checking = 2000) {
     if (past(12)) add(on(12), 'Ford Credit', 400, 'LOAN_PAYMENTS');
     if (past(20)) add(on(20), 'Corner Cafe', 30 + m, 'FOOD_AND_DRINK');
   }
-  categorizeAll(dataFor(db));
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
   return db;
 }
 
@@ -134,6 +132,6 @@ test('low balance alert is raised once per dip and respects the setting', () => 
   const db2 = setup(2000);
   const alerts2 = buildTestWiring(db2).services.alertService;
   assert.equal(alerts2.checkAlerts(TODAY).filter((a) => a.kind === 'lowbalance').length, 0);
-  saveBudgetSettings(dataFor(db2), { lowBalanceAmount: 1700 });
+  buildTestWiring(db2).services.budgetSettingsService.saveBudgetSettings({ lowBalanceAmount: 1700 });
   assert.equal(alerts2.checkAlerts(TODAY).filter((a) => a.kind === 'lowbalance').length, 1);
 });

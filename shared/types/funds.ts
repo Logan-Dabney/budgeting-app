@@ -1,8 +1,8 @@
 // Sinking funds, as GET /api/funds sends them. Shared by the server and the web app. Types only, no values: import
 // them with `import type`, so neither app needs this folder when it runs.
 
-// A sinking fund or one of its groups, as GET /api/funds sends it (fundPlan in
-// server/src/domains/funds/funds.ts). A top-level fund also has its groups and
+// A sinking fund or one of its groups, as GET /api/funds sends it (getFundPlan in
+// server/src/domains/funds/fund-service.ts). A top-level fund also has its groups and
 // the totals over itself and them.
 export type Fund = {
   id: number;

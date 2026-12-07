@@ -1,9 +1,10 @@
 import express from 'express';
+import type { Data } from '../db/index.ts';
 import { taxSummary, saveTaxSettings, tagTransaction, taxCsv } from '../domains/taxes/taxes.ts';
 import { badRequest } from '../utils/http-errors.ts';
 
 // The tax helper.
-export default function taxesRoutes({ data, today }) {
+export default function taxesRoutes({ data, today }: { data: Data; today: () => string }) {
   const router = express.Router();
 
   const taxYear = (req) => {

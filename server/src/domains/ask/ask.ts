@@ -4,7 +4,9 @@
 // Claude itself is called through the IClaudeClient (clients/anthropic/claude-client.ts).
 import { ClaudeError } from '../../clients/anthropic/claude-client.ts';
 import type { IClaudeClient } from '../../clients/anthropic/interfaces/claude-client.ts';
-import { monthSummary } from '../budget/budget.ts';
+// Temporary, until follow-up PR 13 turns this area into services: the money services are built
+// from `data` for each call (the server's own are built once in wiring.ts).
+import { buildLegacyBudgetService } from '../budget/budget-service.ts';
 import { currentNetWorth } from '../insights/networth.ts';
 import { loadRecurring } from '../planning/recurring.ts';
 import { cashForecast } from '../planning/forecast.ts';
@@ -161,7 +163,7 @@ function overview(data: Data, today) {
     target_date: g.target_date,
     is_emergency_fund: g.is_emergency_fund,
   }));
-  const month = monthSummary(data, today.slice(0, 7));
+  const month = buildLegacyBudgetService(data).getMonthSummary(today.slice(0, 7));
   return { today, accounts, net_worth: currentNetWorth(data), goals, this_month: month };
 }
 
@@ -178,7 +180,7 @@ export function runTool(data: Data, today, name, input: ToolInput = {}) {
       } catch {
         return { error: 'month must look like YYYY-MM' };
       }
-      return monthSummary(data, input.month);
+      return buildLegacyBudgetService(data).getMonthSummary(input.month);
     }
     case 'search_transactions':
       return searchTransactions(data, input);

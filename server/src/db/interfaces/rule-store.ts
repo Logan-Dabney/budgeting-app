@@ -1,5 +1,5 @@
 // The rules table: the auto-rules that sort transactions, the rule editor and
-// "remember this" (domains/transactions/categorize.ts, domains/transactions/edit.ts).
+// "remember this" (domains/transactions/rule-service.ts, domains/transactions/transaction-service.ts).
 // The rules list with category names joins categories, so it is in the rules report.
 import type { RuleRow, RuleFields } from '../types/rule.ts';
 

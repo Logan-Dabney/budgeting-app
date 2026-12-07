@@ -1,4 +1,6 @@
 import express from 'express';
+import type { Data } from '../db/index.ts';
+import type { IReadonlyAlertService } from '../domains/alerts/interfaces/alert-service.ts';
 import { addDays, isDate } from '../utils/dates.ts';
 import { recurringSummary } from '../domains/planning/recurring.ts';
 import { cashForecast } from '../domains/planning/forecast.ts';
@@ -7,7 +9,17 @@ import { netWorthHistory } from '../domains/insights/networth.ts';
 import { monthlyReport } from '../domains/insights/report.ts';
 
 // Bills, the cash forecast, bill calendar, net worth, monthly report and weekly digest.
-export default function insightsRoutes({ data, alertService, today, monthParam }) {
+export default function insightsRoutes({
+  data,
+  alertService,
+  today,
+  monthParam,
+}: {
+  data: Data;
+  alertService: IReadonlyAlertService;
+  today: () => string;
+  monthParam: (req: express.Request) => string;
+}) {
   const router = express.Router();
 
   router.get('/recurring', (req, res) => res.json(recurringSummary(data, today())));
@@ -32,7 +44,7 @@ export default function insightsRoutes({ data, alertService, today, monthParam }
   router.get('/digest', (req, res) => {
     const { date } = req.query;
     if (date !== undefined && !isDate(date)) return res.status(400).json({ error: 'date must look like YYYY-MM-DD' });
-    res.json(alertService.getWeeklyDigest(date || today()));
+    res.json(alertService.getWeeklyDigest((date as string | undefined) || today()));
   });
 
   return router;
