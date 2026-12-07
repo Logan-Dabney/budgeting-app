@@ -2,7 +2,7 @@
 // answers the request. (The response headers are in api/middleware/headers.ts.)
 import { timingSafeEqual, createHash } from 'node:crypto';
 
-function sameSecret(a, b) {
+function sameSecret(a: string, b: string): boolean {
   const ha = createHash('sha256').update(a).digest();
   const hb = createHash('sha256').update(b).digest();
   return timingSafeEqual(ha, hb);
@@ -19,16 +19,23 @@ function sameSecret(a, b) {
  * Restarting the server clears it.
  */
 export function createPasscodeLock(
-  passcode,
+  passcode: string,
   {
     freeTries = 5,
     baseLockMs = 60 * 1000,
     maxLockMs = 60 * 60 * 1000,
     forgetAfterMs = 60 * 60 * 1000,
     now = () => Date.now(),
-    log = (msg) => console.warn(msg),
+    log = (msg: string) => console.warn(msg),
+  }: {
+    freeTries?: number;
+    baseLockMs?: number;
+    maxLockMs?: number;
+    forgetAfterMs?: number;
+    now?: () => number;
+    log?: (msg: string) => void;
   } = {},
-) {
+): (candidate: string) => { ok: boolean; retryAfter?: number } {
   let failures = 0;
   let lastFailure = 0;
   let lockedUntil = 0;
@@ -36,7 +43,7 @@ export function createPasscodeLock(
   // `candidate` is what the caller sent as the passcode. Returns { ok: true }
   // when it's right; otherwise { ok: false }, counted as a wrong guess, or,
   // while locked, { ok: false, retryAfter } in seconds, not counted.
-  return function check(candidate) {
+  return function check(candidate: string) {
     const t = now();
     if (t < lockedUntil) return { ok: false, retryAfter: Math.ceil((lockedUntil - t) / 1000) };
     if (candidate && sameSecret(candidate, passcode)) {

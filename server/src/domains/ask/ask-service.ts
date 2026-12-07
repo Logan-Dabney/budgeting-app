@@ -5,6 +5,7 @@
 import { ClaudeError } from '../../clients/anthropic/claude-client.ts';
 import type { IClaudeClient } from '../../clients/anthropic/interfaces/claude-client.ts';
 import { monthBounds } from '../../utils/dates.ts';
+import { errorMessage } from '../../utils/http-errors.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IReadonlyAskReport } from '../../db/interfaces/ask-report.ts';
 import type { IReadonlyAccountReport } from '../../db/interfaces/account-report.ts';
@@ -17,6 +18,8 @@ import type { IReadonlyTrendService } from '../insights/interfaces/trend-service
 import type { IReadonlyDebtService } from '../planning/interfaces/debt-service.ts';
 import type { IReadonlyAskService } from './interfaces/ask-service.ts';
 import type { AskAnswer, AskTurn } from './types/ask.ts';
+import type { AskSearchFilter } from '../../db/types/ask-report.ts';
+import type { RecurringItem } from '../planning/types/recurring.ts';
 
 const MAX_TOOL_ROUNDS = 8;
 const MAX_ROWS = 200;
@@ -120,17 +123,21 @@ const TOOLS = [
   },
 ];
 
-const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
-const validDate = (d) => (str(d) && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+// Only a string can match (and one that matches has no spaces to trim).
+const validDate = (d: unknown): string | null => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
 
 // The status and message for a failed Ask call (a ClaudeError from the
 // client), or null for anything else.
-export function friendlyAskError(err) {
+export function friendlyAskError(err: unknown): { status: number; message: string } | null {
   return err instanceof ClaudeError ? { status: err.status, message: err.message } : null;
 }
 
 /** A tool call's input from the model; each tool reads its own fields. */
 type ToolInput = { month?: string; extra_per_month?: number; [field: string]: unknown };
+
+/** A turn of the conversation sent to Claude: text, Claude's own blocks, or tool results. */
+type AskMessage = { role: 'user' | 'assistant'; content: string | object[] };
 
 export class AskService implements IReadonlyAskService {
   #claudeClient: IClaudeClient;
@@ -180,9 +187,9 @@ export class AskService implements IReadonlyAskService {
     this.#debtService = debtService;
   }
 
-  async askQuestion(today, question, history: AskTurn[] = []): Promise<AskAnswer> {
+  async askQuestion(today: string, question: string, history: AskTurn[] = []): Promise<AskAnswer> {
     // Earlier turns of this conversation, as plain text only.
-    const messages = [];
+    const messages: AskMessage[] = [];
     for (const h of history.slice(-6)) {
       if ((h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string' && h.content.trim()) {
         messages.push({ role: h.role, content: h.content.slice(0, 4000) });
@@ -193,7 +200,7 @@ export class AskService implements IReadonlyAskService {
     if (messages.length && messages[messages.length - 1].role === 'user') messages.pop();
     messages.push({ role: 'user', content: `Today is ${today}.\n\n${question}` });
 
-    const toolsUsed = [];
+    const toolsUsed: string[] = [];
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
       const response = await this.#claudeClient.reply({ system: SYSTEM, tools: TOOLS, messages });
       const text = response.content
@@ -218,18 +225,20 @@ export class AskService implements IReadonlyAskService {
       const results = response.content
         .filter((b) => b.type === 'tool_use')
         .map((b) => {
-          toolsUsed.push(b.name);
-          let result;
+          // Anthropic's API always names the tool in a tool_use block.
+          toolsUsed.push(b.name!);
+          let result: unknown;
           try {
             result = this.#runTool(today, b.name, (b.input ?? {}) as ToolInput);
           } catch (err) {
-            result = { error: err.message };
+            result = { error: errorMessage(err) };
           }
+          const failed = typeof result === 'object' && result !== null && 'error' in result && Boolean(result.error);
           return {
             type: 'tool_result',
             tool_use_id: b.id,
             content: JSON.stringify(result),
-            ...(result?.error ? { is_error: true } : {}),
+            ...(failed ? { is_error: true } : {}),
           };
         });
       messages.push({ role: 'user', content: results });
@@ -237,17 +246,20 @@ export class AskService implements IReadonlyAskService {
     return { answer: 'That took too many lookups. Try a narrower question.', tools_used: toolsUsed };
   }
 
-  #runTool(today, name, input: ToolInput = {}) {
+  #runTool(today: string, name: string | undefined, input: ToolInput = {}): unknown {
     switch (name) {
       case 'get_overview':
         return this.#getOverview(today);
       case 'get_month': {
+        const { month } = input;
         try {
-          monthBounds(input.month);
+          // No month fails the same check.
+          if (month === undefined) throw new Error('no month');
+          monthBounds(month);
         } catch {
           return { error: 'month must look like YYYY-MM' };
         }
-        return this.#budgetService.getMonthSummary(input.month);
+        return this.#budgetService.getMonthSummary(month);
       }
       case 'search_transactions':
         return this.#searchTransactions(input);
@@ -257,7 +269,7 @@ export class AskService implements IReadonlyAskService {
         return this.#trendService.getSpendingTrends(today);
       case 'get_bills': {
         const { bills, income } = this.#recurringService.getRecurring(today);
-        const strip = ({ transaction_ids, ...rest }) => rest;
+        const strip = ({ transaction_ids: _ids, ...rest }: RecurringItem) => rest;
         return { bills: bills.map(strip), income: income.map(strip) };
       }
       case 'get_cash_forecast': {
@@ -275,30 +287,33 @@ export class AskService implements IReadonlyAskService {
     }
   }
 
-  #searchTransactions(input) {
-    const filter = {
+  #searchTransactions(input: ToolInput) {
+    // Number.isFinite is false for anything but a number.
+    const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    const filter: AskSearchFilter = {
       from: validDate(input.from),
       to: validDate(input.to),
       text: str(input.text),
       category: str(input.category),
-      minAmount: Number.isFinite(input.min_amount) ? input.min_amount : null,
-      maxAmount: Number.isFinite(input.max_amount) ? input.max_amount : null,
+      minAmount: finite(input.min_amount),
+      maxAmount: finite(input.max_amount),
     };
     const limit = Math.min(Math.max(1, Number(input.limit) || 25), MAX_ROWS);
     const { n, total, rows } = this.#askReport.getMatchingLinesNewestFirst(filter, limit);
     return { match_count: n, sum_of_matches: round2(total), returned: rows.length, transactions: rows };
   }
 
-  #getSpendingBreakdown(input) {
+  #getSpendingBreakdown(input: ToolInput) {
     const from = validDate(input.from);
     const to = validDate(input.to);
     if (!from || !to) return { error: 'from and to must be YYYY-MM-DD dates' };
-    const rows = this.#askReport.getSpendingBreakdown(input.group_by, from, to, str(input.category));
+    // The report looks the grouping up as a key, which is text either way.
+    const rows = this.#askReport.getSpendingBreakdown(String(input.group_by), from, to, str(input.category));
     if (!rows) return { error: 'group_by must be category, merchant or month' };
     return { from, to, total: round2(rows.reduce((s, r) => s + r.spent, 0)), groups: rows };
   }
 
-  #getOverview(today) {
+  #getOverview(today: string) {
     // Only what the model needs about each account (never the connection or its token).
     const accounts = this.#accountReport.getAccountsWithLinksByInstitution().map((a) => ({
       name: a.name,

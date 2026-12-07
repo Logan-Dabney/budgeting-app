@@ -16,15 +16,25 @@ import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
-import { HttpError } from '../../utils/http-errors.ts';
+import type {
+  AuthenticationResponseJSON,
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+  RegistrationResponseJSON,
+} from '@simplewebauthn/server';
+import { HttpError, errorMessage } from '../../utils/http-errors.ts';
 import type { IPasskeyStore } from '../../db/interfaces/passkey-store.ts';
 import type { ISessionStore } from '../../db/interfaces/session-store.ts';
 import type { IPasskeyService } from './interfaces/passkey-service.ts';
+import type { PasskeySummary } from '../../db/types/passkey.ts';
 import type { PasskeyConfig, NewSession } from './types/passkey.ts';
+
+/** Which step a challenge was made for. */
+type ChallengeKind = 'register' | 'login';
 
 export const SESSION_PREFIX = 's_';
 // Exactly the shape createSession makes: the prefix and 32 random bytes in base64url.
-export const isSessionShaped = (token) => /^s_[A-Za-z0-9_-]{43}$/.test(token);
+export const isSessionShaped = (token: string): boolean => /^s_[A-Za-z0-9_-]{43}$/.test(token);
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const MAX_PENDING_CHALLENGES = 20;
 // A session ends after 30 minutes without a request, or 12 hours at most.
@@ -36,11 +46,11 @@ export const LASTING_MAX_MS = 180 * 24 * 60 * 60 * 1000;
 // Single-user app: one fixed WebAuthn user handle.
 const USER_ID = new TextEncoder().encode('budget-owner');
 
-const hashToken = (token) => createHash('sha256').update(token).digest('hex');
+const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 
 // Stored on passcode sessions, so changing APP_PASSCODE signs them all out. Keyed
 // with the encryption key, so the database alone doesn't help guess the passcode.
-const passcodeMark = (config) =>
+const passcodeMark = (config: PasskeyConfig): string =>
   createHmac('sha256', config.encryptionKey).update(`passcode:${config.appPasscode}`).digest('hex');
 
 /**
@@ -51,10 +61,13 @@ const passcodeMark = (config) =>
  * the host name by the browser: a page on any other site can't get Face ID to
  * sign for this one.
  */
-export function relyingParty(requestOrigin, configuredOrigin) {
+export function relyingParty(
+  requestOrigin: string | undefined,
+  configuredOrigin: string | null | undefined,
+): { origin: string; rpID: string } {
   const origin = configuredOrigin || requestOrigin;
   if (!origin) throw new HttpError(400, 'Face ID needs the Origin header');
-  let url;
+  let url: URL;
   try {
     url = new URL(origin);
   } catch {
@@ -74,7 +87,7 @@ export class PasskeyService implements IPasskeyService {
   #config: PasskeyConfig;
   #now: () => number;
   // challenge -> { kind: 'register' | 'login', expires }
-  #challenges = new Map();
+  #challenges = new Map<string, { kind: ChallengeKind; expires: number }>();
 
   constructor({
     passkeyStore,
@@ -94,21 +107,24 @@ export class PasskeyService implements IPasskeyService {
     this.#endOldPasscodeSessions();
   }
 
-  #remember(challenge, kind) {
+  #remember(challenge: string, kind: ChallengeKind): void {
     const challenges = this.#challenges;
     const t = this.#now();
     for (const [c, v] of challenges) if (v.expires < t) challenges.delete(c);
     // Keep the map small: an unauthenticated caller can ask for login challenges.
-    while (challenges.size >= MAX_PENDING_CHALLENGES) challenges.delete(challenges.keys().next().value);
+    // The map isn't empty here, so it has a first key.
+    while (challenges.size >= MAX_PENDING_CHALLENGES) challenges.delete(challenges.keys().next().value!);
     challenges.set(challenge, { kind, expires: t + CHALLENGE_TTL_MS });
   }
 
   // Each challenge works once, for the step it was made for.
-  #consume = (kind) => (challenge) => {
-    const entry = this.#challenges.get(challenge);
-    this.#challenges.delete(challenge);
-    return Boolean(entry && entry.kind === kind && entry.expires >= this.#now());
-  };
+  #consume =
+    (kind: ChallengeKind) =>
+    (challenge: string): boolean => {
+      const entry = this.#challenges.get(challenge);
+      this.#challenges.delete(challenge);
+      return Boolean(entry && entry.kind === kind && entry.expires >= this.#now());
+    };
 
   // Sessions signed in with an earlier passcode end for good, so going back to
   // that passcode later doesn't bring them back.
@@ -124,7 +140,10 @@ export class PasskeyService implements IPasskeyService {
    * A new session token. Face ID sessions pass the key's id. Passcode sessions
    * pass `passcode: true`, and `lasting: true` when the device keeps it.
    */
-  createSession(passkeyId, { passcode = false, lasting = false } = {}): NewSession {
+  createSession(
+    passkeyId: string | null,
+    { passcode = false, lasting = false }: { passcode?: boolean; lasting?: boolean } = {},
+  ): NewSession {
     const sessions = this.#sessionStore;
     const token = SESSION_PREFIX + randomBytes(32).toString('base64url');
     const t = this.#now();
@@ -149,7 +168,7 @@ export class PasskeyService implements IPasskeyService {
   }
 
   /** True when `token` is a live session token; also keeps it alive. */
-  checkSession(token): boolean {
+  checkSession(token: string): boolean {
     const sessions = this.#sessionStore;
     if (!token || !token.startsWith(SESSION_PREFIX)) return false;
     const hash = hashToken(token);
@@ -167,18 +186,18 @@ export class PasskeyService implements IPasskeyService {
     return true;
   }
 
-  endSession(token): void {
+  endSession(token: string): void {
     if (token?.startsWith(SESSION_PREFIX)) this.#sessionStore.deleteSession(hashToken(token));
   }
 
   // A failed check from the WebAuthn library becomes a plain 400 for the app;
   // the error handler (api/middleware/errors.ts) sends it.
-  async #faceIdCheck(fn) {
+  async #faceIdCheck<T>(fn: () => Promise<T>): Promise<T> {
     try {
       return await fn();
     } catch (err) {
       if (err instanceof HttpError) throw err;
-      console.error('Face ID error:', err.message);
+      console.error('Face ID error:', errorMessage(err));
       throw new HttpError(400, "Face ID couldn't be checked. Try again.");
     }
   }
@@ -190,7 +209,7 @@ export class PasskeyService implements IPasskeyService {
   }
 
   /** A challenge for Face ID to sign, for the keys that are set up. */
-  getLoginOptions(requestOrigin) {
+  getLoginOptions(requestOrigin: string | undefined): Promise<PublicKeyCredentialRequestOptionsJSON> {
     return this.#faceIdCheck(async () => {
       const { rpID } = relyingParty(requestOrigin, this.#config.appOrigin);
       const keys = this.#listKeys();
@@ -209,14 +228,16 @@ export class PasskeyService implements IPasskeyService {
   }
 
   /** Checks Face ID's signed `response`; a new session when it checks out. */
-  verifyLogin(requestOrigin, response): Promise<NewSession> {
+  verifyLogin(requestOrigin: string | undefined, response: unknown): Promise<NewSession> {
     return this.#faceIdCheck(async () => {
       const passkeys = this.#passkeyStore;
       const { origin, rpID } = relyingParty(requestOrigin, this.#config.appOrigin);
-      const key = response?.id && passkeys.getPasskeyById(String(response.id));
+      const id = typeof response === 'object' && response !== null && 'id' in response ? response.id : undefined;
+      const key = id ? passkeys.getPasskeyById(String(id)) : undefined;
       if (!key) throw new HttpError(401, "This Face ID key isn't registered. Use your passcode.");
       const { verified, authenticationInfo } = await verifyAuthenticationResponse({
-        response,
+        // As the app sent it: the library checks its shape (one it can't read is a 400, from #faceIdCheck).
+        response: response as AuthenticationResponseJSON,
         expectedChallenge: this.#consume('login'),
         expectedOrigin: origin,
         expectedRPID: rpID,
@@ -236,7 +257,7 @@ export class PasskeyService implements IPasskeyService {
   // ---- Only for callers already signed in (the routes check that first).
 
   /** Options for adding a Face ID key on this device. */
-  getRegistrationOptions(requestOrigin) {
+  getRegistrationOptions(requestOrigin: string | undefined): Promise<PublicKeyCredentialCreationOptionsJSON> {
     return this.#faceIdCheck(async () => {
       const { rpID } = relyingParty(requestOrigin, this.#config.appOrigin);
       const options = await generateRegistrationOptions({
@@ -258,11 +279,16 @@ export class PasskeyService implements IPasskeyService {
   }
 
   /** Checks the new key's signed `response` and saves it under `name`. */
-  verifyRegistration(requestOrigin, response, name): Promise<{ id: string; name: string }> {
+  verifyRegistration(
+    requestOrigin: string | undefined,
+    response: unknown,
+    name: unknown,
+  ): Promise<{ id: string; name: string }> {
     return this.#faceIdCheck(async () => {
       const { origin, rpID } = relyingParty(requestOrigin, this.#config.appOrigin);
       const { verified, registrationInfo } = await verifyRegistrationResponse({
-        response,
+        // As the app sent it: the library checks its shape (one it can't read is a 400, from #faceIdCheck).
+        response: response as RegistrationResponseJSON,
         expectedChallenge: this.#consume('register'),
         expectedOrigin: origin,
         expectedRPID: rpID,
@@ -282,12 +308,12 @@ export class PasskeyService implements IPasskeyService {
     });
   }
 
-  getPasskeys() {
+  getPasskeys(): PasskeySummary[] {
     return this.#passkeyStore.getPasskeySummariesOldestFirst();
   }
 
   /** Removes a Face ID key; false when there was none. Sessions opened with it end too (sessions.passkey_id cascades). */
-  deletePasskey(id): boolean {
+  deletePasskey(id: string): boolean {
     return Boolean(this.#passkeyStore.deletePasskey(id));
   }
 }
