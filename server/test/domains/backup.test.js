@@ -145,7 +145,7 @@ test('scheduled tick runs the backup and raises one alert when it stops', async 
     const db = seededDb();
     const config = { timezone: tz, backup: { dir, passphrase: PASS, hour: 3, keepDaily: 14, keepMonthly: 12 } };
     const { stores, services } = buildTestWiring(db);
-    const wired = { data: stores, alerts: services.alerts, push: services.push };
+    const wired = { data: stores, alertService: services.alertService, pushService: services.pushService };
     await scheduledTick({ ...wired, config, now: () => new Date('2026-12-04T10:05:00Z') });
     assert.equal(readdirSync(dir).length, 1);
     rmSync(dir, { recursive: true, force: true });

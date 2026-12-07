@@ -212,6 +212,7 @@ A contract that code implements and depends on (a store, report, service or clie
 | Transactions            | `db/interfaces/transaction-runner.ts`        | `ITransactionRunner { runInTransaction<T>(fn: () => T): T }`                                                                 |
 | A service               | `domains/alerts/alert-service.ts`            | `class AlertService implements IAlertService`                                                                                |
 | Its interfaces          | `domains/alerts/interfaces/alert-service.ts` | `IReadonlyAlertService` and `IAlertService extends IReadonlyAlertService`                                                    |
+| Its data shapes         | `domains/alerts/types/alert.ts`              | `type AlertCandidate = { ... }`: what the service takes and returns. Types only, imported with `import type`                 |
 | A client                | `clients/plaid/plaid-client.ts`              | `createPlaidClient(config): IPlaidClient` (clients stay builder functions: each wraps a library and has no stores to inject) |
 | Its interface and types | `clients/plaid/interfaces/plaid-client.ts`   | `IPlaidClient`, and the Plaid-only types it uses                                                                             |
 
@@ -226,6 +227,35 @@ A contract that code implements and depends on (a store, report, service or clie
   and `type AccountType = (typeof ACCOUNT_TYPES)[number];`. Never `enum` (see "TypeScript").
 - Types the web app also uses go in `shared/types/<area>.ts`, one file per area, the same way
   `db/types/` has one file per table.
+- A service's interface file (`domains/<area>/interfaces/<x>-service.ts`) holds only its
+  interfaces. The shapes they take and return (`export type ...`) go in
+  `domains/<area>/types/<x>.ts`, one file per service or subject, the way `db/types/` does it,
+  and are imported with `import type`. A shape that already exists (a row type in `db/types/`, a
+  client's type, a type in `shared/types/`) is used, or built on (`Omit<AlertRow, 'read'> & ...`),
+  never copied.
+
+### Names of what is handed in
+
+Every store, report, client and service a class or a route is given is named for what it is,
+the same way everywhere: in constructor options, in private fields (with `#`), in a route's
+parameters, and in the keys of `buildServices`' result.
+
+| It is                                           | Name                | Example                                                 |
+| ----------------------------------------------- | ------------------- | ------------------------------------------------------- |
+| A service (`IBudgetService`, `IReadonly...`)    | `<x>Service`        | `budgetService`, `#budgetService`                       |
+| A store it may write to (`IBudgetStore`)        | `<x>Store`          | `alertStore`, `#alertStore`                             |
+| A read-only store (`IReadonlyTransactionStore`) | `readonly<X>Store`  | `readonlyTransactionStore`, `#readonlyTransactionStore` |
+| A report (`IReadonlyBudgetReport`)              | `<x>Report`         | `budgetReport`, `#budgetReport`                         |
+| A client (`IPushClient`)                        | `<x>Client`         | `pushClient`, `#pushClient`                             |
+| The `ITransactionRunner`                        | `transactionRunner` | `#transactionRunner`                                    |
+
+`<x>` is the interface's name without `I`, `IReadonly` and the kind: `IVapidKeyStore` is
+`vapidKeyStore`, never `vapidKeys` or `store`. The name follows the type it is given as, so a
+service that only reads transactions takes `readonlyTransactionStore` even though
+`stores.transactions` can write. `buildStores(db)` and `buildClients(config)` keep their short
+keys (`stores.alerts`, `clients.push`); each place that hands one on names it by kind
+(`alertStore: stores.alerts`). Settings and plain values (`vapidConfig`, `today`) keep their
+own names.
 
 ### Methods
 

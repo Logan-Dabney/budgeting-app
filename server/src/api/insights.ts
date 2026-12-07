@@ -7,7 +7,7 @@ import { netWorthHistory } from '../domains/insights/networth.ts';
 import { monthlyReport } from '../domains/insights/report.ts';
 
 // Bills, the cash forecast, bill calendar, net worth, monthly report and weekly digest.
-export default function insightsRoutes({ data, alerts, today, monthParam }) {
+export default function insightsRoutes({ data, alertService, today, monthParam }) {
   const router = express.Router();
 
   router.get('/recurring', (req, res) => res.json(recurringSummary(data, today())));
@@ -32,7 +32,7 @@ export default function insightsRoutes({ data, alerts, today, monthParam }) {
   router.get('/digest', (req, res) => {
     const { date } = req.query;
     if (date !== undefined && !isDate(date)) return res.status(400).json({ error: 'date must look like YYYY-MM-DD' });
-    res.json(alerts.getWeeklyDigest(date || today()));
+    res.json(alertService.getWeeklyDigest(date || today()));
   });
 
   return router;

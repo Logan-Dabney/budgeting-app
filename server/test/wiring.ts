@@ -4,7 +4,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { buildStores, buildServices } from '../src/wiring.ts';
 import type { IPushClient } from '../src/clients/web-push/interfaces/push-client.ts';
-import type { VapidConfig } from '../src/domains/alerts/interfaces/push-service.ts';
+import type { VapidConfig } from '../src/domains/alerts/types/push.ts';
 import { fakePush } from './fakes.ts';
 
 /**

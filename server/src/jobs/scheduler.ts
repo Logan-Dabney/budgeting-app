@@ -18,21 +18,21 @@ type Config = ReturnType<typeof loadConfig>;
 // follow-up PR 14); new alerts are raised by the alert service and sent by the push service.
 export async function afterSync({
   data,
-  alerts,
-  push,
+  alertService,
+  pushService,
   config,
   now = () => new Date(),
 }: {
   data: Data;
-  alerts: IAlertService;
-  push: Pick<IPushService, 'sendAlerts'>;
+  alertService: IAlertService;
+  pushService: Pick<IPushService, 'sendAlerts'>;
   config: Pick<Config, 'timezone'>;
   now?: () => Date;
 }) {
   const { date } = localParts(config.timezone, now());
   recordNetWorth(data, date);
-  const created = alerts.checkAlerts(date, { recurring: loadRecurring(data, date) });
-  await push.sendAlerts(created);
+  const created = alertService.checkAlerts(date, { recurring: loadRecurring(data, date) });
+  await pushService.sendAlerts(created);
   return created;
 }
 
@@ -41,15 +41,15 @@ export async function afterSync({
 // Also checks home values; each home gets a new estimate about once a month.
 export async function scheduledTick({
   data,
-  alerts,
-  push,
+  alertService,
+  pushService,
   config,
   now = () => new Date(),
   rentcast = null,
 }: {
   data: Data;
-  alerts: IAlertService;
-  push: Pick<IPushService, 'sendAlerts'>;
+  alertService: IAlertService;
+  pushService: Pick<IPushService, 'sendAlerts'>;
   config: Config;
   now?: () => Date;
   rentcast?: IRentCastClient | null;
@@ -69,7 +69,7 @@ export async function scheduledTick({
   const settings = getBudgetSettings(data);
   const created = [];
   if (settings.digestEnabled && parts.weekday === 'Sun' && parts.hour >= settings.digestHour) {
-    created.push(...alerts.createDigestAlert(parts.date));
+    created.push(...alertService.createDigestAlert(parts.date));
   }
   const reportMonth = reportDue(data, parts);
   if (reportMonth) created.push(...createMonthlyReportAlert(data, reportMonth));
@@ -82,8 +82,8 @@ export async function scheduledTick({
           ? `Backup written: ${result.file}${result.deleted.length ? ` (removed ${result.deleted.length} old)` : ''}`
           : `Backup failed: ${result.error}`,
       );
-    created.push(...alerts.addAlerts(backupAlerts(data, config.backup, opts)));
+    created.push(...alertService.addAlerts(backupAlerts(data, config.backup, opts)));
   }
-  await push.sendAlerts(created);
+  await pushService.sendAlerts(created);
   return created;
 }

@@ -10,7 +10,7 @@ import {
   type PushLibrary,
 } from '../../src/clients/web-push/push-client.ts';
 import { isPushEndpoint } from '../../src/domains/alerts/push-service.ts';
-import type { VapidConfig } from '../../src/domains/alerts/interfaces/push-service.ts';
+import type { VapidConfig } from '../../src/domains/alerts/types/push.ts';
 import { buildTestWiring } from '../wiring.ts';
 import { createApp } from '../../src/app.ts';
 import { fakePlaid, fakePush } from '../fakes.ts';
@@ -76,7 +76,7 @@ test('push client with the push service: a gone subscription is forgotten, other
   console.error = (...args: unknown[]) => void errors.push(args);
   try {
     const config = { vapidSubject: KEYS.subject, vapidPublicKey: KEYS.publicKey, vapidPrivateKey: KEYS.privateKey };
-    const { push } = buildTestWiring(db, { push: createPushClient(library), config }).services;
+    const push = buildTestWiring(db, { push: createPushClient(library), config }).services.pushService;
     const result = await push.sendAlerts([{ kind: 'test', title: 'T', body: 'B' }]);
     assert.equal(result.sent, 1);
   } finally {
@@ -98,7 +98,7 @@ test('web push keys: made once and kept in the database, unless the environment 
   const config = { vapidSubject: 'mailto:me@example.com', vapidPublicKey: '', vapidPrivateKey: '' };
   // Each call builds the push service again, as a restarted server does.
   const setupWebPush = (vapid: VapidConfig) => {
-    const { push } = buildTestWiring(db, { config: vapid }).services;
+    const push = buildTestWiring(db, { config: vapid }).services.pushService;
     return { keys: push.getVapidKeys(), publicKey: push.getVapidPublicKey() };
   };
   const first = setupWebPush(config);
@@ -172,7 +172,7 @@ test('alert and push routes: inbox, mark read, check now, key, subscribe, test n
     assert.deepEqual((await call('POST', '/alerts/check')).body, { created: 0 });
 
     const key = await call('GET', '/push/key');
-    assert.equal(key.body.publicKey, services.push.getVapidPublicKey());
+    assert.equal(key.body.publicKey, services.pushService.getVapidPublicKey());
     assert.ok(key.body.publicKey.length > 40);
 
     const endpoint = 'https://fcm.googleapis.com/fcm/send/abc';
@@ -183,7 +183,7 @@ test('alert and push routes: inbox, mark read, check now, key, subscribe, test n
       [
         { endpoint, expirationTime: null, keys: { p256dh: 'p', auth: 'a' } },
         JSON.stringify({ title: 'Notifications are on', body: "You'll hear from Budget here.", url: '#/insights' }),
-        services.push.getVapidKeys(),
+        services.pushService.getVapidKeys(),
       ],
     ]);
     assert.deepEqual((await call('POST', '/push/unsubscribe', { endpoint })).body, { subscribed: false });

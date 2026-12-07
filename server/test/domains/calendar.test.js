@@ -119,7 +119,7 @@ test('a low balance before payday is found and explained', () => {
 
 test('low balance alert is raised once per dip and respects the setting', () => {
   const db = setup(300);
-  const { alerts } = buildTestWiring(db).services;
+  const alerts = buildTestWiring(db).services.alertService;
   const first = alerts.checkAlerts(TODAY).filter((a) => a.kind === 'lowbalance');
   assert.equal(first.length, 1);
   assert.match(first[0].title, /^Checking could go \$\d+ negative around Dec 15$/);
@@ -132,7 +132,7 @@ test('low balance alert is raised once per dip and respects the setting', () => 
   );
 
   const db2 = setup(2000);
-  const alerts2 = buildTestWiring(db2).services.alerts;
+  const alerts2 = buildTestWiring(db2).services.alertService;
   assert.equal(alerts2.checkAlerts(TODAY).filter((a) => a.kind === 'lowbalance').length, 0);
   saveBudgetSettings(dataFor(db2), { lowBalanceAmount: 1700 });
   assert.equal(alerts2.checkAlerts(TODAY).filter((a) => a.kind === 'lowbalance').length, 1);

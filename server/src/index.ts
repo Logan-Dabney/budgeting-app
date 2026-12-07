@@ -28,7 +28,7 @@ if (config.demo) {
 // if there are none yet; bad keys stop the server here, not at the first send.
 const clients = buildClients(config);
 const services = buildServices(stores, clients, config);
-checkVapidKeys(services.push.getVapidKeys());
+checkVapidKeys(services.pushService.getVapidKeys());
 const { plaid, rentcast } = clients;
 const ask = clients.claude ? createAsk({ client: clients.claude }) : null;
 const app = createApp({
@@ -54,7 +54,7 @@ if (config.autoSyncHours > 0) {
           'Auto-sync:',
           JSON.stringify(await syncAll(data, plaid.sync, config.encryptionKey, { timezone: config.timezone })),
         );
-        await afterSync({ data, alerts: services.alerts, push: services.push, config });
+        await afterSync({ data, alertService: services.alertService, pushService: services.pushService, config });
       } catch (err) {
         console.error('Auto-sync failed:', describePlaidError(err));
       }
@@ -65,8 +65,12 @@ if (config.autoSyncHours > 0) {
 
 // Every 10 minutes: record today's net worth and send the Sunday digest when it's due.
 const tick = () =>
-  scheduledTick({ data, alerts: services.alerts, push: services.push, config, rentcast }).catch((err) =>
-    console.error('Scheduled job failed:', err.message),
-  );
+  scheduledTick({
+    data,
+    alertService: services.alertService,
+    pushService: services.pushService,
+    config,
+    rentcast,
+  }).catch((err) => console.error('Scheduled job failed:', err.message));
 tick();
 setInterval(tick, 10 * 60 * 1000).unref();

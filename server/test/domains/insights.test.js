@@ -124,7 +124,7 @@ test('alerts: near budget, large charge, no repeats, rent ignored', () => {
   ctx.add('2026-12-08', 'Best Buy', 450, 'GENERAL_MERCHANDISE');
   ctx.add('2026-12-08', 'King Soopers', 40, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
   categorizeAll(dataFor(ctx.db));
-  const { alerts } = buildTestWiring(ctx.db).services;
+  const alerts = buildTestWiring(ctx.db).services.alertService;
 
   const first = alerts.checkAlerts(TODAY);
   const kinds = first.map((a) => `${a.kind}:${a.title}`);
@@ -157,7 +157,7 @@ test('weekly digest compares with a typical week and flags unusual charges', () 
   ctx.add('2026-12-08', 'King Soopers', 400, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
   ctx.add('2026-12-09', 'Apple Store', 250, 'GENERAL_MERCHANDISE');
   categorizeAll(dataFor(ctx.db));
-  const d = buildTestWiring(ctx.db).services.alerts.getWeeklyDigest('2026-12-13');
+  const d = buildTestWiring(ctx.db).services.alertService.getWeeklyDigest('2026-12-13');
   assert.deepEqual(d.week, { from: '2026-12-07', to: '2026-12-13' });
   assert.equal(d.spent, 650);
   assert.deepEqual(d.unusual.map((u) => u.name).sort(), ['Apple Store', 'King Soopers']);
@@ -179,7 +179,8 @@ test('Sunday digest is sent once, only on Sunday evening', async () => {
   };
   const { stores, services } = buildTestWiring(ctx.db);
   const config = { timezone: 'America/Denver' };
-  const tick = (now) => scheduledTick({ data: stores, alerts: services.alerts, push, config, now });
+  const tick = (now) =>
+    scheduledTick({ data: stores, alertService: services.alertService, pushService: push, config, now });
   // Saturday evening, then Sunday morning: nothing.
   await tick(() => new Date('2026-12-13T02:00:00Z'));
   await tick(() => new Date('2026-12-13T16:00:00Z'));
@@ -214,7 +215,7 @@ test('push: sends to every phone and forgets ones that unsubscribed', async () =
   const push = fakePush({ 'https://push/b': 410 });
   const keys = { subject: 'mailto:me@example.com', publicKey: 'pub', privateKey: 'priv' };
   const config = { vapidSubject: keys.subject, vapidPublicKey: keys.publicKey, vapidPrivateKey: keys.privateKey };
-  const result = await buildTestWiring(ctx.db, { push, config }).services.push.sendAlerts([
+  const result = await buildTestWiring(ctx.db, { push, config }).services.pushService.sendAlerts([
     { kind: 'large', title: 'Large charge', body: 'x', url: '#/activity' },
   ]);
   assert.equal(result.sent, 1);

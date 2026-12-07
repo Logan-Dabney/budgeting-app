@@ -15,13 +15,8 @@ import type { IReadonlyAlertReport } from '../../db/interfaces/alert-report.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IPushService } from './interfaces/push-service.ts';
-import type {
-  IAlertService,
-  AlertCandidate,
-  RaisedAlert,
-  InboxAlert,
-  WeeklyDigest,
-} from './interfaces/alert-service.ts';
+import type { IAlertService } from './interfaces/alert-service.ts';
+import type { AlertCandidate, RaisedAlert, InboxAlert, WeeklyDigest } from './types/alert.ts';
 
 const money = (n) => `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
@@ -30,52 +25,52 @@ const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 const LOW_BALANCE_DAYS = 14;
 
 export class AlertService implements IAlertService {
-  #alerts: IAlertStore;
+  #alertStore: IAlertStore;
   #alertReport: IReadonlyAlertReport;
   #transactionReport: IReadonlyTransactionReport;
-  #transactions: IReadonlyTransactionStore;
-  #push: IPushService;
+  #readonlyTransactionStore: IReadonlyTransactionStore;
+  #pushService: IPushService;
   // Temporary: the budget, planning and settings functions this uses (monthSummary,
   // getBudgetSettings, loadRecurring, projectBalance) still take the whole `data` bag. It goes
   // when follow-up PRs 12-13 turn those areas into services; nothing else here reads it.
   #legacyData: Data;
 
   constructor({
-    alerts,
+    alertStore,
     alertReport,
     transactionReport,
-    transactions,
-    push,
+    readonlyTransactionStore,
+    pushService,
     legacyData,
   }: {
-    alerts: IAlertStore;
+    alertStore: IAlertStore;
     alertReport: IReadonlyAlertReport;
     transactionReport: IReadonlyTransactionReport;
-    transactions: IReadonlyTransactionStore;
-    push: IPushService;
+    readonlyTransactionStore: IReadonlyTransactionStore;
+    pushService: IPushService;
     /** Temporary, until PRs 12-13: see the field above. */
     legacyData: Data;
   }) {
-    this.#alerts = alerts;
+    this.#alertStore = alertStore;
     this.#alertReport = alertReport;
     this.#transactionReport = transactionReport;
-    this.#transactions = transactions;
-    this.#push = push;
+    this.#readonlyTransactionStore = readonlyTransactionStore;
+    this.#pushService = pushService;
     this.#legacyData = legacyData;
   }
 
   // ---- The alerts inbox ------------------------------------------------------------
 
   getAlertInbox(limit: unknown): { unread: number; alerts: InboxAlert[] } {
-    const rows = this.#alerts
+    const rows = this.#alertStore
       .getAlertsNewestFirst(Math.min(Number(limit) || 50, 200))
       .map((a) => ({ ...a, data: a.data ? JSON.parse(a.data) : null, read: Boolean(a.read) }));
-    return { unread: this.#alerts.getUnreadAlertCount(), alerts: rows };
+    return { unread: this.#alertStore.getUnreadAlertCount(), alerts: rows };
   }
 
   // Routes will only get read-only stores (PR 14), so the inbox's one write comes through here.
   markAllAlertsRead(): void {
-    this.#alerts.markAllAlertsRead();
+    this.#alertStore.markAllAlertsRead();
   }
 
   // ---- Raising alerts ----------------------------------------------------------------
@@ -83,7 +78,7 @@ export class AlertService implements IAlertService {
   addAlerts(candidates: AlertCandidate[]): RaisedAlert[] {
     const created = [];
     for (const a of candidates) {
-      const r = this.#alerts.insertAlert({
+      const r = this.#alertStore.insertAlert({
         key: a.key,
         kind: a.kind,
         title: a.title,
@@ -187,7 +182,7 @@ export class AlertService implements IAlertService {
 
   async checkAlertsNow(today: string): Promise<{ created: number }> {
     const created = this.checkAlerts(today);
-    await this.#push.sendAlerts(created);
+    await this.#pushService.sendAlerts(created);
     return { created: created.length };
   }
 
@@ -213,7 +208,7 @@ export class AlertService implements IAlertService {
 
     // Typical week: the median of the (up to) 8 weeks before this one, so a
     // rent week doesn't make every other week look cheap.
-    const firstDate = this.#transactions.getFirstTransactionDate();
+    const firstDate = this.#readonlyTransactionStore.getFirstTransactionDate();
     const weekTotals = [];
     for (let i = 1; i <= 8; i++) {
       const ws = addDays(from, -7 * i);

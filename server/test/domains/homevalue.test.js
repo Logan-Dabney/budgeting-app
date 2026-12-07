@@ -110,7 +110,7 @@ test('the scheduled job re-checks a home only after 30 days, and retries a failu
     TODAY,
   );
   const { stores, services } = buildTestWiring(db);
-  const wired = { data: stores, alerts: services.alerts, push: services.push };
+  const wired = { data: stores, alertService: services.alertService, pushService: services.pushService };
   const tick = (date) =>
     scheduledTick({ ...wired, config, now: () => new Date(`${date}T12:00:00Z`), rentcast: rc.client });
   const value = () =>
@@ -272,7 +272,7 @@ test('never more than the monthly cap of RentCast requests, failures included, e
     TODAY,
   );
   const { stores, services } = buildTestWiring(db);
-  const wired = { data: stores, alerts: services.alerts, push: services.push };
+  const wired = { data: stores, alertService: services.alertService, pushService: services.pushService };
   const tick = (date) =>
     scheduledTick({ ...wired, config, now: () => new Date(`${date}T12:00:00Z`), rentcast: rc.client });
 

@@ -50,8 +50,8 @@ export function createApp({
   // Routes and jobs get the database's parts, never the database itself. Until follow-up PR 14,
   // the routes that haven't moved to services take the stores as one bag, `data`.
   const data = stores;
-  const { alerts, push } = services;
-  const runAfterSync = () => afterSync({ data, alerts, push, config: { ...config, timezone }, now });
+  const { alertService, pushService } = services;
+  const runAfterSync = () => afterSync({ data, alertService, pushService, config: { ...config, timezone }, now });
   // ?month=YYYY-MM (or :month), this month if not given.
   const monthParam = (req) => {
     const month = req.query.month || req.params.month || today().slice(0, 7);
@@ -112,8 +112,8 @@ export function createApp({
     plaid,
     rentcast,
     config,
-    alerts,
-    push,
+    alertService,
+    pushService,
     ask,
     now,
     timezone,

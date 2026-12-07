@@ -109,7 +109,8 @@ test('monthly report goes out once, on the 1st after the report hour', async () 
   };
   const config = { timezone: 'America/Denver' };
   const { stores, services } = buildTestWiring(db);
-  const tick = (now) => scheduledTick({ data: stores, alerts: services.alerts, push, config, now });
+  const tick = (now) =>
+    scheduledTick({ data: stores, alertService: services.alertService, pushService: push, config, now });
   // Dec 1, 7 AM Denver: too early. (Dec 1 2026 is a Tuesday, so no digest either.)
   await tick(() => new Date('2026-12-01T14:00:00Z'));
   assert.equal(sent.length, 0);
@@ -136,7 +137,8 @@ test('monthly report is late if the server was off on the 1st, and can be turned
   };
   const config = { timezone: 'America/Denver' };
   const { stores, services } = buildTestWiring(db);
-  const tick = (now) => scheduledTick({ data: stores, alerts: services.alerts, push, config, now });
+  const tick = (now) =>
+    scheduledTick({ data: stores, alertService: services.alertService, pushService: push, config, now });
   saveBudgetSettings(dataFor(db), { reportEnabled: false });
   await tick(() => new Date('2026-12-01T18:00:00Z'));
   assert.equal(sent.length, 0);
@@ -150,9 +152,9 @@ test('monthly report is late if the server was off on the 1st, and can be turned
   const wired2 = buildTestWiring(db2);
   await scheduledTick({
     data: wired2.stores,
-    alerts: wired2.services.alerts,
+    alertService: wired2.services.alertService,
     config,
-    push: { sendAlerts: async (a) => sent2.push(...a) },
+    pushService: { sendAlerts: async (a) => sent2.push(...a) },
     now: () => new Date('2026-12-04T18:00:00Z'),
   });
   assert.equal(sent2.length, 0);

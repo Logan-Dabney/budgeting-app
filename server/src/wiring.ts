@@ -17,7 +17,8 @@ import type { IClaudeClient } from './clients/anthropic/interfaces/claude-client
 import type { IRentCastClient } from './clients/rentcast/interfaces/rentcast-client.ts';
 import { PushService } from './domains/alerts/push-service.ts';
 import { AlertService } from './domains/alerts/alert-service.ts';
-import type { IPushService, VapidConfig } from './domains/alerts/interfaces/push-service.ts';
+import type { IPushService } from './domains/alerts/interfaces/push-service.ts';
+import type { VapidConfig } from './domains/alerts/types/push.ts';
 import type { IAlertService } from './domains/alerts/interfaces/alert-service.ts';
 import type { loadConfig } from './config/config.ts';
 
@@ -56,28 +57,29 @@ export function buildClients(config: Config): Clients {
   };
 }
 
+/** Keyed by kind, like every dependency (CONTRIBUTING.md, "Names"): `alertService`, not `alerts`. */
 export type Services = {
-  push: IPushService;
-  alerts: IAlertService;
+  pushService: IPushService;
+  alertService: IAlertService;
 };
 
 /** The services, each handed only the stores, clients and services it uses. */
 export function buildServices(stores: Stores, clients: Pick<Clients, 'push'>, config: VapidConfig): Services {
   // Makes and saves the web push keys if the environment and the database have none.
-  const push = new PushService({
-    vapidKeys: stores.settings.vapid,
-    pushSubscriptions: stores.pushSubscriptions,
-    client: clients.push,
+  const pushService = new PushService({
+    vapidKeyStore: stores.settings.vapid,
+    pushSubscriptionStore: stores.pushSubscriptions,
+    pushClient: clients.push,
     vapidConfig: config,
   });
-  const alerts = new AlertService({
-    alerts: stores.alerts,
+  const alertService = new AlertService({
+    alertStore: stores.alerts,
     alertReport: stores.reports.alerts,
     transactionReport: stores.reports.transactions,
-    transactions: stores.transactions,
-    push,
+    readonlyTransactionStore: stores.transactions,
+    pushService,
     // Temporary, until follow-up PRs 12-13 turn budget, planning and settings into services.
     legacyData: stores,
   });
-  return { push, alerts };
+  return { pushService, alertService };
 }
