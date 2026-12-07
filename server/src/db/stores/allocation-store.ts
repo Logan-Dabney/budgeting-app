@@ -1,26 +1,19 @@
 // The allocations table. Statements run inside whatever transaction the caller has open.
 import type { IAllocationStore } from '../interfaces/allocation-store.ts';
 import type { AllocationRow, NewAllocation } from '../types/allocation.ts';
-import type { Database } from '../database.ts';
-import type { Statement } from '../statement.ts';
+import { UsesDatabase } from '../database.ts';
 
-export class AllocationStore implements IAllocationStore {
-  #forMonth: Statement<[month: string], AllocationRow>;
-  #countForMonth: Statement<[month: string], { n: number }>;
-  #goalTotal: Statement<[goalId: number], { s: number }>;
-  #insert: Statement<NewAllocation>;
-  #deleteForMonth: Statement<[month: string]>;
-
-  constructor(db: Database) {
-    this.#forMonth = db.prepare('SELECT * FROM allocations WHERE month = ? ORDER BY id');
-    this.#countForMonth = db.prepare('SELECT COUNT(*) AS n FROM allocations WHERE month = ?');
-    this.#goalTotal = db.prepare(
-      "SELECT COALESCE(SUM(amount), 0) AS s FROM allocations WHERE type = 'goal' AND target_id = ?",
-    );
-    this.#insert = db.prepare(`INSERT INTO allocations (month, type, target_id, label, amount)
+export class AllocationStore extends UsesDatabase implements IAllocationStore {
+  #forMonth = this.db.prepare<[month: string], AllocationRow>('SELECT * FROM allocations WHERE month = ? ORDER BY id');
+  #countForMonth = this.db.prepare<[month: string], { n: number }>(
+    'SELECT COUNT(*) AS n FROM allocations WHERE month = ?',
+  );
+  #goalTotal = this.db.prepare<[goalId: number], { s: number }>(
+    "SELECT COALESCE(SUM(amount), 0) AS s FROM allocations WHERE type = 'goal' AND target_id = ?",
+  );
+  #insert = this.db.prepare<NewAllocation>(`INSERT INTO allocations (month, type, target_id, label, amount)
         VALUES (:month, :type, :target_id, :label, :amount)`);
-    this.#deleteForMonth = db.prepare('DELETE FROM allocations WHERE month = ?');
-  }
+  #deleteForMonth = this.db.prepare<[month: string]>('DELETE FROM allocations WHERE month = ?');
 
   getAllocationsForMonthInAppliedOrder(month: string): AllocationRow[] {
     return this.#forMonth.all(month);

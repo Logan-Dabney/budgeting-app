@@ -2,11 +2,13 @@
 // Statement that knows its types (statement.ts). Built once over the connection
 // (db/index.ts); migrations, backups and transactions use the connection itself.
 //
-//   #byId: Statement<[id: string], AlertRow>;
-//   this.#byId = db.prepare('SELECT * FROM alerts WHERE id = ?');
+// Stores and reports extend UsesDatabase and prepare each statement once, as a field, with
+// its types on the call (the field's type follows from it):
 //
-// The types come from the field the statement is assigned to, or are given in a call:
-// db.prepare<typeof values, ActivityRow>(sql).
+//   export class AlertStore extends UsesDatabase implements IAlertStore {
+//     #byId = this.db.prepare<[id: string], AlertRow>('SELECT * FROM alerts WHERE id = ?');
+//     #insert = this.db.prepare<NewAlert>('INSERT INTO alerts (key, kind) VALUES (:key, :kind)');
+//   }
 import type { DatabaseSync } from 'node:sqlite';
 import { Statement } from './statement.ts';
 import type { StatementValues } from './statement.ts';
@@ -21,5 +23,18 @@ export class Database {
   /** Prepares a statement once; keep it and run it as often as needed. */
   prepare<V extends StatementValues = [], R = never>(sql: string): Statement<V, R> {
     return new Statement<V, R>(this.#db.prepare(sql));
+  }
+}
+
+/**
+ * What every store and report extends: it keeps the Database where the class's field
+ * initializers can use it (they run right after this constructor), so statements are
+ * prepared once, when the store is built.
+ */
+export abstract class UsesDatabase {
+  protected readonly db: Database;
+
+  constructor(db: Database) {
+    this.db = db;
   }
 }

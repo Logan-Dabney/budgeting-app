@@ -1,35 +1,20 @@
 // The accounts table. Statements run inside whatever transaction the caller has open.
 import type { IAccountStore } from '../interfaces/account-store.ts';
 import type { AccountRow, AccountType, SyncedAccount, LenderTerms, ManualAccountFields } from '../types/account.ts';
-import type { Database } from '../database.ts';
-import type { Statement } from '../statement.ts';
+import { UsesDatabase } from '../database.ts';
 
-export class AccountStore implements IAccountStore {
-  #has: Statement<[accountId: string]>;
-  #byId: Statement<[accountId: string], AccountRow>;
-  #count: Statement<[], { n: number }>;
-  #all: Statement<[], AccountRow>;
-  #idsForLink: Statement<[itemId: string], { account_id: string }>;
-  #ofType: Statement<{ types: string; subtype: string | null }, AccountRow>;
-  #upsertSynced: Statement<SyncedAccount & { item_id: string }>;
-  #setLenderTerms: Statement<LenderTerms & { account_id: string }>;
-  #markMortgage: Statement<[accountId: string]>;
-  #insertManual: Statement<ManualAccountFields & { account_id: string; item_id: string }>;
-  #updateManual: Statement<ManualAccountFields & { account_id: string }>;
-  #deleteManual: Statement<[accountId: string]>;
-  #setDebtTerms: Statement<{ account_id: string; interest_rate: number | null; min_payment: number | null }>;
-  #setBalance: Statement<{ account_id: string; balance: number }>;
-
-  constructor(db: Database) {
-    this.#has = db.prepare('SELECT 1 FROM accounts WHERE account_id = ?');
-    this.#byId = db.prepare('SELECT * FROM accounts WHERE account_id = ?');
-    this.#count = db.prepare('SELECT COUNT(*) AS n FROM accounts');
-    this.#all = db.prepare('SELECT * FROM accounts');
-    this.#idsForLink = db.prepare('SELECT account_id FROM accounts WHERE item_id = ?');
-    this.#ofType = db.prepare(`
+export class AccountStore extends UsesDatabase implements IAccountStore {
+  #has = this.db.prepare<[accountId: string]>('SELECT 1 FROM accounts WHERE account_id = ?');
+  #byId = this.db.prepare<[accountId: string], AccountRow>('SELECT * FROM accounts WHERE account_id = ?');
+  #count = this.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM accounts');
+  #all = this.db.prepare<[], AccountRow>('SELECT * FROM accounts');
+  #idsForLink = this.db.prepare<[itemId: string], { account_id: string }>(
+    'SELECT account_id FROM accounts WHERE item_id = ?',
+  );
+  #ofType = this.db.prepare<{ types: string; subtype: string | null }, AccountRow>(`
       SELECT * FROM accounts
       WHERE type IN (SELECT value FROM json_each(:types)) AND (:subtype IS NULL OR subtype = :subtype)`);
-    this.#upsertSynced = db.prepare(`
+  #upsertSynced = this.db.prepare<SyncedAccount & { item_id: string }>(`
       INSERT INTO accounts (account_id, item_id, name, official_name, mask, type, subtype,
         balance_current, balance_available, balance_limit, iso_currency_code, updated_at)
       VALUES (:account_id, :item_id, :name, :official_name, :mask, :type, :subtype,
@@ -40,33 +25,34 @@ export class AccountStore implements IAccountStore {
         balance_current = excluded.balance_current, balance_available = excluded.balance_available,
         balance_limit = excluded.balance_limit, iso_currency_code = excluded.iso_currency_code,
         updated_at = excluded.updated_at`);
-    this.#setLenderTerms = db.prepare(`
+  #setLenderTerms = this.db.prepare<LenderTerms & { account_id: string }>(`
       UPDATE accounts SET
         interest_rate = COALESCE(:interest_rate, interest_rate), min_payment = COALESCE(:min_payment, min_payment),
         next_payment_due = COALESCE(:next_payment_due, next_payment_due), terms_source = 'plaid'
       WHERE account_id = :account_id`);
-    this.#markMortgage = db.prepare("UPDATE accounts SET type = 'loan', subtype = 'mortgage' WHERE account_id = ?");
-    this.#insertManual = db.prepare(`
+  #markMortgage = this.db.prepare<[accountId: string]>(
+    "UPDATE accounts SET type = 'loan', subtype = 'mortgage' WHERE account_id = ?",
+  );
+  #insertManual = this.db.prepare<ManualAccountFields & { account_id: string; item_id: string }>(`
       INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, balance_available,
         iso_currency_code, interest_rate, min_payment, note)
       VALUES (:account_id, :item_id, :name, :type, :subtype, :balance_current, :balance_available,
         'USD', :interest_rate, :min_payment, :note)`);
-    this.#updateManual = db.prepare(`
+  #updateManual = this.db.prepare<ManualAccountFields & { account_id: string }>(`
       UPDATE accounts SET name = :name, type = :type, subtype = :subtype, balance_current = :balance_current,
         balance_available = :balance_available, interest_rate = :interest_rate, min_payment = :min_payment,
         note = :note, updated_at = datetime('now')
       WHERE account_id = :account_id`);
-    // Writes this table, so it lives here although it reads items.
-    this.#deleteManual = db.prepare(
-      "DELETE FROM accounts WHERE account_id = ? AND item_id IN (SELECT item_id FROM items WHERE kind = 'manual')",
-    );
-    this.#setDebtTerms = db.prepare(
-      'UPDATE accounts SET interest_rate = :interest_rate, min_payment = :min_payment WHERE account_id = :account_id',
-    );
-    this.#setBalance = db.prepare(
-      "UPDATE accounts SET balance_current = :balance, updated_at = datetime('now') WHERE account_id = :account_id",
-    );
-  }
+  // Writes this table, so it lives here although it reads items.
+  #deleteManual = this.db.prepare<[accountId: string]>(
+    "DELETE FROM accounts WHERE account_id = ? AND item_id IN (SELECT item_id FROM items WHERE kind = 'manual')",
+  );
+  #setDebtTerms = this.db.prepare<{ account_id: string; interest_rate: number | null; min_payment: number | null }>(
+    'UPDATE accounts SET interest_rate = :interest_rate, min_payment = :min_payment WHERE account_id = :account_id',
+  );
+  #setBalance = this.db.prepare<{ account_id: string; balance: number }>(
+    "UPDATE accounts SET balance_current = :balance, updated_at = datetime('now') WHERE account_id = :account_id",
+  );
 
   hasAccount(accountId: string): boolean {
     return Boolean(this.#has.get(accountId));

@@ -2,26 +2,16 @@
 import type { StatementResultingChanges } from 'node:sqlite';
 import type { IAlertStore } from '../interfaces/alert-store.ts';
 import type { AlertRow, NewAlert } from '../types/alert.ts';
-import type { Database } from '../database.ts';
-import type { Statement } from '../statement.ts';
+import { UsesDatabase } from '../database.ts';
 
-export class AlertStore implements IAlertStore {
-  #newestFirst: Statement<[limit: number], AlertRow>;
-  #unreadCount: Statement<[], { n: number }>;
-  #withKey: Statement<[key: string]>;
-  #insert: Statement<NewAlert>;
-  #markAllRead: Statement;
-  #deleteAll: Statement;
-
-  constructor(db: Database) {
-    this.#newestFirst = db.prepare('SELECT * FROM alerts ORDER BY id DESC LIMIT ?');
-    this.#unreadCount = db.prepare('SELECT COUNT(*) AS n FROM alerts WHERE read = 0');
-    this.#withKey = db.prepare('SELECT 1 FROM alerts WHERE key = ?');
-    this.#insert = db.prepare(`INSERT OR IGNORE INTO alerts (key, kind, title, body, data, url)
+export class AlertStore extends UsesDatabase implements IAlertStore {
+  #newestFirst = this.db.prepare<[limit: number], AlertRow>('SELECT * FROM alerts ORDER BY id DESC LIMIT ?');
+  #unreadCount = this.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM alerts WHERE read = 0');
+  #withKey = this.db.prepare<[key: string]>('SELECT 1 FROM alerts WHERE key = ?');
+  #insert = this.db.prepare<NewAlert>(`INSERT OR IGNORE INTO alerts (key, kind, title, body, data, url)
         VALUES (:key, :kind, :title, :body, :data, :url)`);
-    this.#markAllRead = db.prepare('UPDATE alerts SET read = 1 WHERE read = 0');
-    this.#deleteAll = db.prepare('DELETE FROM alerts');
-  }
+  #markAllRead = this.db.prepare('UPDATE alerts SET read = 1 WHERE read = 0');
+  #deleteAll = this.db.prepare('DELETE FROM alerts');
 
   getAlertsNewestFirst(limit: number): AlertRow[] {
     return this.#newestFirst.all(limit);

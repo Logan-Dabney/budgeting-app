@@ -1,21 +1,13 @@
 // The mortgage_details table. Statements run inside whatever transaction the caller has open.
 import type { IMortgageDetailsStore } from '../interfaces/mortgage-details-store.ts';
 import type { MortgageDetailsRow, LenderMortgageDetails } from '../types/mortgage-details.ts';
-import type { Database } from '../database.ts';
-import type { Statement } from '../statement.ts';
+import { UsesDatabase } from '../database.ts';
 
-export class MortgageDetailsStore implements IMortgageDetailsStore {
-  #byAccount: Statement<[accountId: string], MortgageDetailsRow>;
-  #upsertLender: Statement<LenderMortgageDetails>;
-  #upsertAnchor: Statement<{ account_id: string; balance: number | null; date: string }>;
-  #insertManual: Statement<[accountId: string]>;
-  #setEscrow: Statement<{ account_id: string; escrow_monthly: number | null }>;
-  #setPaymentMatch: Statement<{ account_id: string; payment_match: string | null }>;
-  #delete: Statement<[accountId: string]>;
-
-  constructor(db: Database) {
-    this.#byAccount = db.prepare('SELECT * FROM mortgage_details WHERE account_id = ?');
-    this.#upsertLender = db.prepare(`
+export class MortgageDetailsStore extends UsesDatabase implements IMortgageDetailsStore {
+  #byAccount = this.db.prepare<[accountId: string], MortgageDetailsRow>(
+    'SELECT * FROM mortgage_details WHERE account_id = ?',
+  );
+  #upsertLender = this.db.prepare<LenderMortgageDetails>(`
       INSERT INTO mortgage_details (account_id, source, rate_type, loan_type,
         escrow_balance, maturity_date, origination_date, origination_principal, ytd_interest_paid,
         ytd_principal_paid, last_payment_amount, last_payment_date, past_due_amount, has_pmi, updated_at)
@@ -29,20 +21,21 @@ export class MortgageDetailsStore implements IMortgageDetailsStore {
         ytd_principal_paid = excluded.ytd_principal_paid, last_payment_amount = excluded.last_payment_amount,
         last_payment_date = excluded.last_payment_date, past_due_amount = excluded.past_due_amount,
         has_pmi = excluded.has_pmi, updated_at = excluded.updated_at`);
-    this.#upsertAnchor = db.prepare(`
+  #upsertAnchor = this.db.prepare<{ account_id: string; balance: number | null; date: string }>(`
       INSERT INTO mortgage_details (account_id, source, anchor_balance, anchor_date, updated_at)
       VALUES (:account_id, 'manual', :balance, :date, datetime('now'))
       ON CONFLICT(account_id) DO UPDATE SET anchor_balance = excluded.anchor_balance,
         anchor_date = excluded.anchor_date, updated_at = excluded.updated_at`);
-    this.#insertManual = db.prepare("INSERT OR IGNORE INTO mortgage_details (account_id, source) VALUES (?, 'manual')");
-    this.#setEscrow = db.prepare(
-      'UPDATE mortgage_details SET escrow_monthly = :escrow_monthly WHERE account_id = :account_id',
-    );
-    this.#setPaymentMatch = db.prepare(
-      'UPDATE mortgage_details SET payment_match = :payment_match WHERE account_id = :account_id',
-    );
-    this.#delete = db.prepare('DELETE FROM mortgage_details WHERE account_id = ?');
-  }
+  #insertManual = this.db.prepare<[accountId: string]>(
+    "INSERT OR IGNORE INTO mortgage_details (account_id, source) VALUES (?, 'manual')",
+  );
+  #setEscrow = this.db.prepare<{ account_id: string; escrow_monthly: number | null }>(
+    'UPDATE mortgage_details SET escrow_monthly = :escrow_monthly WHERE account_id = :account_id',
+  );
+  #setPaymentMatch = this.db.prepare<{ account_id: string; payment_match: string | null }>(
+    'UPDATE mortgage_details SET payment_match = :payment_match WHERE account_id = :account_id',
+  );
+  #delete = this.db.prepare<[accountId: string]>('DELETE FROM mortgage_details WHERE account_id = ?');
 
   getMortgageDetails(accountId: string): MortgageDetailsRow | undefined {
     return this.#byAccount.get(accountId);
