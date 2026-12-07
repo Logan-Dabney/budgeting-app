@@ -8,7 +8,6 @@ import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
-import { fakePlaid } from '../fakes.ts';
 import type { MonthSummary } from '../../src/domains/budget/interfaces/budget-service.ts';
 import type { BudgetSettings } from '../../src/domains/budget/interfaces/budget-settings-service.ts';
 import type { GoalWithPace } from '../../src/domains/funds/interfaces/goal-service.ts';
@@ -25,12 +24,8 @@ async function start(t: TestContext) {
   db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_primary)
     VALUES ('pay', 'a', '2026-11-01', 'Paycheck', -3000, 'INCOME'),
            ('food', 'a', '2026-11-05', 'Grocer', 200, 'FOOD_AND_DRINK')`);
-  const app = createApp({
-    ...buildTestWiring(db),
-    plaid: fakePlaid(),
-    config,
-    now: () => new Date(`${TODAY}T12:00:00Z`),
-  });
+  const now = () => new Date(`${TODAY}T12:00:00Z`);
+  const app = createApp({ ...buildTestWiring(db, { config, now }), config, now });
   const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

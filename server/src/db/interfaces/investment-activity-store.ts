@@ -1,5 +1,5 @@
 // The investment_transactions table: buys, sells, dividends and deposits from
-// brokerage syncs (domains/accounts/sync.ts). Totals for the investments
+// brokerage syncs (domains/accounts/sync-service.ts). Totals for the investments
 // screen and the monthly report.
 import type { SyncedActivity, InvestmentCashKind } from '../types/investment-activity.ts';
 

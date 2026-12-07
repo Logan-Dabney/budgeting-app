@@ -4,8 +4,7 @@ import { randomBytes, createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
-import { SESSION_IDLE_MS } from '../../src/domains/auth/passkeys.ts';
-import { fakePlaid } from '../fakes.ts';
+import { SESSION_IDLE_MS } from '../../src/domains/auth/passkey-service.ts';
 
 const ORIGIN = 'https://budget.example.ts.net';
 const RP_ID = 'budget.example.ts.net';
@@ -102,12 +101,9 @@ function fakeAuthenticator({ origin = ORIGIN, rpID = RP_ID, userVerified = true 
 async function start({ extraConfig = {} } = {}) {
   const db = openDatabase(':memory:');
   let clock = Date.UTC(2026, 11, 3, 18);
-  const app = createApp({
-    ...buildTestWiring(db),
-    plaid: fakePlaid(),
-    config: { ...config, ...extraConfig },
-    now: () => new Date(clock),
-  });
+  const appConfig = { ...config, ...extraConfig };
+  const now = () => new Date(clock);
+  const app = createApp({ ...buildTestWiring(db, { config: appConfig, now }), config: appConfig, now });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

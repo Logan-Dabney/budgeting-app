@@ -1,4 +1,4 @@
-// Filing status and the numbers entered from tax forms, per year (domains/taxes/taxes.ts). Values
+// Filing status and the numbers entered from tax forms, per year (domains/taxes/tax-service.ts). Values
 // are JSON text; the owner parses them.
 import type { TaxSettingKey } from '../types/setting.ts';
 

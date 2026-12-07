@@ -1,18 +1,16 @@
 import express from 'express';
-import { backupStatus, backupAndRecord } from '../domains/backup/backup.ts';
-import type { Data } from '../db/index.ts';
+import type { IBackupService } from '../domains/backup/interfaces/backup-service.ts';
 import type { IBudgetSettingsService } from '../domains/budget/interfaces/budget-settings-service.ts';
 
 // Backups and settings.
 export default function settingsRoutes({
-  data,
+  backups,
   budgetSettings,
   config,
   now,
   timezone,
 }: {
-  // Backups still take the whole store bag until follow-up PR 13.
-  data: Data;
+  backups: IBackupService;
   budgetSettings: IBudgetSettingsService;
   config;
   now: () => Date;
@@ -20,12 +18,12 @@ export default function settingsRoutes({
 }) {
   const router = express.Router();
 
-  router.get('/backup', (req, res) => res.json(backupStatus(data, config.backup, { now: now() })));
+  router.get('/backup', (req, res) => res.json(backups.getBackupStatus(config.backup, { now: now() })));
   router.post('/backup', async (req, res) => {
-    const result = backupAndRecord(data, config.backup || {}, { now: now(), timezone });
+    const result = backups.runBackupAndRecord(config.backup || {}, { now: now(), timezone });
     res
       .status(result.ok ? 200 : 400)
-      .json({ ...backupStatus(data, config.backup, { now: now() }), ok: result.ok, error: result.error });
+      .json({ ...backups.getBackupStatus(config.backup, { now: now() }), ok: result.ok, error: result.error });
   });
 
   router.get('/settings', (req, res) => res.json(budgetSettings.getBudgetSettings()));

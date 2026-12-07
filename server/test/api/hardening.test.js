@@ -7,16 +7,12 @@ import { buildTestWiring } from '../wiring.ts';
 import { loadConfig, autoSyncHours } from '../../src/config/config.ts';
 import { MAX_AUTO_SYNC_HOURS } from '../../src/config/constants.ts';
 import { isDate } from '../../src/utils/dates.ts';
-import { fakePlaid } from '../fakes.ts';
 
 const PASS = 'test-passcode-123';
 
 async function start(t, { db = openDatabase(':memory:') } = {}) {
-  const app = createApp({
-    ...buildTestWiring(db),
-    plaid: fakePlaid(),
-    config: { appPasscode: PASS, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' },
-  });
+  const config = { appPasscode: PASS, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' };
+  const app = createApp({ ...buildTestWiring(db, { config }), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

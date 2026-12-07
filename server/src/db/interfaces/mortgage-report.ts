@@ -1,4 +1,4 @@
-// Mortgages with their connection and details (domains/accounts/mortgage.ts),
+// Mortgages with their connection and details (domains/accounts/mortgage-service.ts),
 // payoff plans on mortgages still owed (month end, domains/budget/allocation-service.ts),
 // and spotting mortgage payments: money leaving your own accounts.
 import type { MortgageRow, ActiveMortgagePlan, PaymentCandidate } from '../types/mortgage-report.ts';

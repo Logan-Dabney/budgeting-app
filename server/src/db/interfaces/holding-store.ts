@@ -1,5 +1,5 @@
 // The holdings table: what each brokerage account holds, replaced on every
-// investment sync (domains/accounts/sync.ts). Read by taxes.
+// investment sync (domains/accounts/sync-service.ts). Read by taxes.
 import type { HoldingRow, SyncedHolding } from '../types/holding.ts';
 
 export interface IReadonlyHoldingStore {

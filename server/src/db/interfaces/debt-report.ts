@@ -1,4 +1,4 @@
-// The debt planner (domains/planning/debt.ts listDebts): cards and loans with a balance, with
+// The debt planner (domains/planning/debt-service.ts listDebts): cards and loans with a balance, with
 // their connection and mortgage details.
 import type { DebtRow } from '../types/debt-report.ts';
 

@@ -1,4 +1,4 @@
-// The passkeys table: Face ID keys (domains/auth/passkeys.ts).
+// The passkeys table: Face ID keys (domains/auth/passkey-service.ts).
 import type { PasskeyRow, PasskeySummary, NewPasskey } from '../types/passkey.ts';
 
 export interface IReadonlyPasskeyStore {

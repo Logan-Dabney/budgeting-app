@@ -4,7 +4,6 @@
 // volume as everything else and `npm run backup` copies it too. A transaction's
 // photos and one photo are read straight from the receipt store.
 import { HttpError } from '../../utils/http-errors.ts';
-import type { Data } from '../../db/index.ts';
 import type { IReceiptStore } from '../../db/interfaces/receipt-store.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IReceiptService } from './interfaces/receipt-service.ts';
@@ -64,12 +63,4 @@ export class ReceiptService implements IReceiptService {
       }
     }
   }
-}
-
-/**
- * Temporary, until follow-up PR 13: sync still takes the `data` bag, so it builds the receipt
- * service from it for the call. The services the server runs are built once in wiring.ts.
- */
-export function buildLegacyReceiptService(data: Data): ReceiptService {
-  return new ReceiptService({ receipts: data.receipts, transactions: data.transactions });
 }

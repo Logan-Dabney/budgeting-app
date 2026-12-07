@@ -6,13 +6,12 @@ import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
 import { createPasscodeGuard } from '../../src/api/middleware/auth.ts';
 import { isPushEndpoint } from '../../src/domains/alerts/push-service.ts';
-import { fakePlaid } from '../fakes.ts';
 
 const config = { appPasscode: 'correct-horse-battery', encryptionKey: randomBytes(32), plaidEnv: 'sandbox' };
 
 async function start(guardOptions = {}) {
   const db = openDatabase(':memory:');
-  const app = createApp({ ...buildTestWiring(db), plaid: fakePlaid(), config, guardOptions });
+  const app = createApp({ ...buildTestWiring(db, { config }), config, guardOptions });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });

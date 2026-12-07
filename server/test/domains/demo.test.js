@@ -1,21 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
 import { loadConfig, isDemoMode, DEMO_PASSCODE } from '../../src/config/config.ts';
-import { seedDemo, clearDemo, hasDemoData } from '../../src/domains/demo/demo.ts';
 import { VERSION } from '../../src/config/version.ts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encrypt } from '../../src/utils/crypto.ts';
 import { localToday, addDays } from '../../src/utils/dates.ts';
-import { syncAll } from '../../src/domains/accounts/sync.ts';
-import { removeConnection } from '../../src/domains/accounts/link.ts';
 import { createServerPlaidClient } from '../../src/clients/plaid/plaid-client.ts';
 import { fakePlaid } from '../fakes.ts';
+
+const demoFor = (db) => buildTestWiring(db).services.demo;
 
 test('DEMO_MODE fills in everything Plaid and the passcode need', () => {
   assert.equal(isDemoMode({ DEMO_MODE: 'true' }), true);
@@ -41,20 +40,22 @@ test('DEMO_MODE fills in everything Plaid and the passcode need', () => {
 
 test('seeds demo data, and clears it again', () => {
   const db = openDatabase(':memory:');
-  const n = seedDemo(dataFor(db), { encryptionKey: randomBytes(32), timezone: 'America/Denver' });
+  const demo = demoFor(db);
+  const n = demo.seedDemoData({ timezone: 'America/Denver' });
   assert.ok(n > 50, `expected many transactions, got ${n}`);
-  assert.equal(hasDemoData(dataFor(db)), true);
+  assert.equal(demo.hasDemoData(), true);
   assert.ok(db.prepare("SELECT COUNT(*) AS c FROM accounts WHERE item_id LIKE 'demo-%'").get().c >= 5);
-  clearDemo(dataFor(db));
-  assert.equal(hasDemoData(dataFor(db)), false);
+  demo.clearDemoData();
+  assert.equal(demo.hasDemoData(), false);
 });
 
 test('demo mode: health says so, linking is off, and Sync leaves demo data alone', async (t) => {
   const db = openDatabase(':memory:');
   const config = loadConfig({ DEMO_MODE: 'true' });
-  seedDemo(dataFor(db), config);
   const plaid = fakePlaid();
-  const app = createApp({ ...buildTestWiring(db), plaid, config });
+  const wiring = buildTestWiring(db, { plaid, config });
+  wiring.services.demo.seedDemoData(config);
+  const app = createApp({ ...wiring, config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -84,11 +85,8 @@ test('demo mode: health says so, linking is off, and Sync leaves demo data alone
 test('health says little without a login; the version is behind the passcode', async (t) => {
   const db = openDatabase(':memory:');
   const passcode = 'x'.repeat(12);
-  const app = createApp({
-    ...buildTestWiring(db),
-    plaid: fakePlaid(),
-    config: { appPasscode: passcode, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' },
-  });
+  const config = { appPasscode: passcode, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' };
+  const app = createApp({ ...buildTestWiring(db, { config }), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -109,8 +107,8 @@ test('health says little without a login; the version is behind the passcode', a
 // that used to live in demo-only statements in src/db/.
 test('seeding fills in rates, mortgage terms, the brokerage balance and the home', () => {
   const db = openDatabase(':memory:');
-  const data = dataFor(db);
-  seedDemo(data, { timezone: 'America/Denver' });
+  const { stores, services } = buildTestWiring(db);
+  services.demo.seedDemoData({ timezone: 'America/Denver' });
   const today = localToday('America/Denver');
   const thisMonthFirst = `${today.slice(0, 7)}-01`;
   const [y, m] = today.split('-').map(Number);
@@ -133,12 +131,12 @@ test('seeding fills in rates, mortgage terms, the brokerage balance and the home
   );
   const holdings = one("SELECT ROUND(SUM(institution_value), 2) AS v FROM holdings WHERE account_id = 'demo-invest'").v;
   assert.equal(
-    data.accounts.getAccountById('demo-invest').balance_current,
+    stores.accounts.getAccountById('demo-invest').balance_current,
     holdings,
     'the balance is what the holdings are worth',
   );
-  assert.equal(data.accounts.getAccountById('demo-car').item_id, 'demo-manual');
-  const home = data.homeValues.getHomeValue('demo-home');
+  assert.equal(stores.accounts.getAccountById('demo-car').item_id, 'demo-manual');
+  const home = stores.homeValues.getHomeValue('demo-home');
   assert.deepEqual(
     [
       home.address,
@@ -173,11 +171,11 @@ test('seeding fills in rates, mortgage terms, the brokerage balance and the home
 
 test('seeding keeps what you set: budgets, the emergency fund, the Japan trip and your funds', () => {
   const db = openDatabase(':memory:');
-  const data = dataFor(db);
+  const demo = demoFor(db);
   db.prepare("UPDATE categories SET monthly_budget = 123 WHERE name = 'Groceries'").run();
   db.prepare('UPDATE goals SET saved_amount = 10 WHERE is_emergency_fund = 1').run();
-  seedDemo(data, {});
-  seedDemo(data, {});
+  demo.seedDemoData({});
+  demo.seedDemoData({});
   const budget = (name) => db.prepare('SELECT monthly_budget FROM categories WHERE name = ?').get(name).monthly_budget;
   assert.equal(budget('Groceries'), 123, 'a budget you set stays');
   assert.equal(budget('Dining Out'), 120, 'an empty one gets the demo budget');
@@ -186,13 +184,13 @@ test('seeding keeps what you set: budgets, the emergency fund, the Japan trip an
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM funds WHERE name = 'Car'").get().n, 1, 'funds are added once');
 
   const fresh = openDatabase(':memory:');
-  seedDemo(dataFor(fresh), {});
+  demoFor(fresh).seedDemoData({});
   assert.equal(fresh.prepare('SELECT saved_amount FROM goals WHERE is_emergency_fund = 1').get().saved_amount, 2500);
 });
 
 test('seeding moves the two newest Target runs to Groceries by hand', () => {
   const db = openDatabase(':memory:');
-  seedDemo(dataFor(db), {});
+  demoFor(db).seedDemoData({});
   const targets = db
     .prepare("SELECT date, category_source FROM transactions WHERE merchant_name = 'Target' ORDER BY date DESC")
     .all();
@@ -224,7 +222,7 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
   const path = join(dir, 'budget.db');
   const key = randomBytes(32);
   let db = openDatabase(path);
-  seedDemo(dataFor(db), {});
+  demoFor(db).seedDemoData({});
   // How seeding wrote them before: a made-up token, encrypted. Forget 0002 so
   // the next start runs it, as on a database from before this update.
   db.prepare("UPDATE items SET access_token_enc = ? WHERE kind != 'manual' AND item_id LIKE 'demo-%'").run(
@@ -235,8 +233,8 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
   ).run(encrypt('real-token', key));
   db.prepare('DELETE FROM schema_migrations WHERE version = 2').run();
   assert.deepEqual(
-    dataFor(db)
-      .links.getSyncableLinks()
+    buildTestWiring(db)
+      .stores.links.getSyncableLinks()
       .map((i) => i.item_id)
       .sort(),
     ['demo-bank', 'demo-brokerage', 'demo-lender', 'real'],
@@ -245,9 +243,9 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
   db.close();
 
   db = openDatabase(path);
-  const data = dataFor(db);
-  assert.equal(data.links.getLinkById('demo-bank').access_token_enc, '');
-  assert.notEqual(data.links.getLinkById('real').access_token_enc, '', 'a real connection keeps its token');
+  const { links } = buildTestWiring(db).stores;
+  assert.equal(links.getLinkById('demo-bank').access_token_enc, '');
+  assert.notEqual(links.getLinkById('real').access_token_enc, '', 'a real connection keeps its token');
   // Record the access token of every call that reaches Plaid.
   const tokens = [];
   const seen = (answer) => async (token) => {
@@ -262,8 +260,9 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
     },
     link: { removeItem: seen(undefined) },
   });
-  await syncAll(data, plaid.sync, key);
-  const removed = await removeConnection(data, plaid.link, key, 'demo-bank');
+  const { services } = buildTestWiring(db, { plaid, config: { encryptionKey: key } });
+  await services.sync.syncAllConnections();
+  const removed = await services.links.removeConnection('demo-bank');
   assert.equal(removed.plaid_notified, false);
   assert.ok(tokens.length > 0, 'the real connection was synced');
   assert.deepEqual([...new Set(tokens)], ['real-token'], 'only the real connection reached Plaid');

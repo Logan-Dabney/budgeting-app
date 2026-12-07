@@ -4,41 +4,28 @@ import { describePlaidError } from './clients/plaid/plaid-client.ts';
 import { checkVapidKeys } from './clients/web-push/push-client.ts';
 import { createApp } from './app.ts';
 import { buildStores, buildClients, buildServices } from './wiring.ts';
-import { syncAll } from './domains/accounts/sync.ts';
 import { afterSync, scheduledTick } from './jobs/scheduler.ts';
-import { createAsk } from './domains/ask/ask.ts';
-import { seedDemo } from './domains/demo/demo.ts';
 import { VERSION } from './config/version.ts';
 
 const config = loadConfig();
 const db = openDatabase(config.databasePath);
 const stores = buildStores(db);
-// Until follow-up PR 14, the code that hasn't moved to services takes the stores as one bag, `data`.
-const data = stores;
-if (config.demo) {
-  // Demo mode: fill an empty database with made-up data on first start.
-  const empty = !data.links.hasAnyLink();
-  if (empty) console.log(`Demo mode: added ${seedDemo(data, config)} made-up transactions.`);
-  console.log(
-    `Demo mode is on. Linking real accounts is off.${config.demoPasscodeHint ? ` Passcode: ${config.demoPasscodeHint}` : ''}`,
-  );
-}
 // The outside services, built from the settings and handed to the parts that use them
 // (wiring.ts), then the services. Building the push service makes the web push keys
 // if there are none yet; bad keys stop the server here, not at the first send.
 const clients = buildClients(config);
 const services = buildServices(stores, clients, config);
+if (config.demo) {
+  // Demo mode: fill an empty database with made-up data on first start. Nothing has called an
+  // outside service yet, and demo mode's Plaid client never does.
+  const empty = !stores.links.hasAnyLink();
+  if (empty) console.log(`Demo mode: added ${services.demo.seedDemoData(config)} made-up transactions.`);
+  console.log(
+    `Demo mode is on. Linking real accounts is off.${config.demoPasscodeHint ? ` Passcode: ${config.demoPasscodeHint}` : ''}`,
+  );
+}
 checkVapidKeys(services.push.getVapidKeys());
-const { plaid, rentcast } = clients;
-const ask = clients.claude ? createAsk({ client: clients.claude }) : null;
-const app = createApp({
-  stores,
-  services,
-  plaid: { link: plaid.link, sync: plaid.sync },
-  rentcast,
-  config,
-  ask,
-});
+const app = createApp({ stores, services, config });
 
 app.listen(config.port, config.host, () => {
   console.log(
@@ -47,14 +34,19 @@ app.listen(config.port, config.host, () => {
 });
 
 if (config.autoSyncHours > 0) {
+  // The same sync service the routes use, so a sync already running for a connection is waited
+  // for, not repeated.
   setInterval(
     async () => {
       try {
-        console.log(
-          'Auto-sync:',
-          JSON.stringify(await syncAll(data, plaid.sync, config.encryptionKey, { timezone: config.timezone })),
-        );
-        await afterSync({ data, alerts: services.alerts, push: services.push, config });
+        console.log('Auto-sync:', JSON.stringify(await services.sync.syncAllConnections()));
+        await afterSync({
+          netWorth: services.netWorth,
+          recurring: services.recurring,
+          alerts: services.alerts,
+          push: services.push,
+          config,
+        });
       } catch (err) {
         console.error('Auto-sync failed:', describePlaidError(err));
       }
@@ -66,12 +58,15 @@ if (config.autoSyncHours > 0) {
 // Every 10 minutes: record today's net worth and send the Sunday digest when it's due.
 const tick = () =>
   scheduledTick({
-    data,
+    netWorthSnapshots: stores.netWorthSnapshots,
+    netWorth: services.netWorth,
+    homeValues: services.homeValues,
+    monthlyReports: services.monthlyReports,
+    backups: services.backups,
     alerts: services.alerts,
     push: services.push,
     budgetSettings: services.budgetSettings,
     config,
-    rentcast,
   }).catch((err) => console.error('Scheduled job failed:', err.message));
 tick();
 setInterval(tick, 10 * 60 * 1000).unref();

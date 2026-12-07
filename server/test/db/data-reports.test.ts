@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase, createData } from '../../src/db/index.ts';
 import { INVESTMENT_ACCOUNT_TYPES } from '../../src/config/constants.ts';
-import { runTool } from '../../src/domains/ask/ask.ts';
+import type { IClaudeClient } from '../../src/clients/anthropic/interfaces/claude-client.ts';
+import { buildTestWiring } from '../wiring.ts';
 
 // node:sqlite rows have no prototype; copy them to compare with plain objects.
 const plain = <T extends object>(list: T[]) => list.map((r) => ({ ...r }));
@@ -366,8 +367,8 @@ test('taxes: mortgages, investment accounts and holdings (stores), investment ac
   );
 });
 
-test('ask: search with filters, breakdowns, accounts and goals', () => {
-  const { data, reports, run, txn, split, food, fun, pay } = setup();
+test('ask: search with filters, breakdowns, accounts and goals', async () => {
+  const { db, data, reports, run, txn, split, food, fun, pay } = setup();
   txn('a', '2026-11-03', 30, food, 'TARGET 123', { merchant_name: 'Target' });
   txn('b', '2026-11-20', 50, food, 'Costco');
   split('b', food, 20, 'x');
@@ -429,8 +430,21 @@ test('ask: search with filters, breakdowns, accounts and goals', () => {
     assert.equal(reports.ask.getSpendingBreakdown(name, '2026-10-01', '2026-11-30', null), undefined, name);
   }
 
-  // Ask's overview sends the model only these fields of each account.
-  const { accounts } = runTool(data, '2026-11-30', 'get_overview') as { accounts: Record<string, unknown>[] };
+  // Ask's overview sends the model only these fields of each account. A Claude that asks for
+  // the overview once, then answers, sees what Ask sends.
+  let overview = '';
+  const claude: IClaudeClient = {
+    async reply({ messages }) {
+      const last = messages.at(-1) as { content: string | { content: string }[] };
+      if (Array.isArray(last.content)) {
+        overview = last.content[0].content;
+        return { content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' };
+      }
+      return { content: [{ type: 'tool_use', id: 'o', name: 'get_overview', input: {} }], stop_reason: 'tool_use' };
+    },
+  };
+  await buildTestWiring(db, { claude }).services.ask.askQuestion('2026-11-30', 'Overview?');
+  const { accounts } = JSON.parse(overview) as { accounts: Record<string, unknown>[] };
   for (const a of accounts) {
     assert.deepEqual(Object.keys(a), [
       'name',

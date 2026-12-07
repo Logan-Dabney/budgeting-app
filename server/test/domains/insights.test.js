@@ -1,13 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
-import { detectRecurring, loadRecurring } from '../../src/domains/planning/recurring.ts';
-import { cashForecast } from '../../src/domains/planning/forecast.ts';
-import { recordNetWorth, netWorthHistory } from '../../src/domains/insights/networth.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { detectRecurring } from '../../src/domains/planning/recurring-service.ts';
 import { scheduledTick } from '../../src/jobs/scheduler.ts';
 import { addDays, addMonths, localParts, weekStart } from '../../src/utils/dates.ts';
 import { fakePush } from '../fakes.ts';
-import { buildTestWiring } from '../wiring.ts';
+import { buildTestWiring, tickDeps } from '../wiring.ts';
 
 const TODAY = '2026-12-09'; // a Wednesday
 
@@ -63,7 +61,7 @@ test('date helpers', () => {
 test('finds subscriptions, bills and paychecks but not grocery runs', () => {
   const ctx = setup();
   seed(ctx);
-  const { bills, income } = loadRecurring(dataFor(ctx.db), TODAY);
+  const { bills, income } = buildTestWiring(ctx.db).services.recurring.getRecurring(TODAY);
   const names = bills.map((b) => b.name);
   assert.ok(names.includes('Netflix'));
   assert.ok(names.includes('Maple Court'));
@@ -101,7 +99,7 @@ test('a subscription that stopped is no longer listed', () => {
 test('cash forecast runs to the next paycheck', () => {
   const ctx = setup();
   seed(ctx);
-  const f = cashForecast(dataFor(ctx.db), TODAY);
+  const f = buildTestWiring(ctx.db).services.forecast.getCashForecast(TODAY);
   assert.equal(f.start_balance, 2000);
   assert.deepEqual(f.accounts, ['Checking']);
   assert.equal(f.payday.date, '2026-12-15');
@@ -176,17 +174,9 @@ test('Sunday digest is sent once, only on Sunday evening', async () => {
       return { sent: alerts.length };
     },
   };
-  const { stores, services } = buildTestWiring(ctx.db);
+  const wiring = buildTestWiring(ctx.db);
   const config = { timezone: 'America/Denver' };
-  const tick = (now) =>
-    scheduledTick({
-      data: stores,
-      alerts: services.alerts,
-      push,
-      budgetSettings: services.budgetSettings,
-      config,
-      now,
-    });
+  const tick = (now) => scheduledTick({ ...tickDeps(wiring), push, config, now });
   // Saturday evening, then Sunday morning: nothing.
   await tick(() => new Date('2026-12-13T02:00:00Z'));
   await tick(() => new Date('2026-12-13T16:00:00Z'));
@@ -203,10 +193,11 @@ test('Sunday digest is sent once, only on Sunday evening', async () => {
 
 test('net worth adds accounts and subtracts debts', () => {
   const ctx = setup();
-  recordNetWorth(dataFor(ctx.db), '2026-12-01');
+  const { netWorth } = buildTestWiring(ctx.db).services;
+  netWorth.recordNetWorth('2026-12-01');
   ctx.db.prepare("UPDATE accounts SET balance_current = 4500 WHERE account_id = 'inv'").run();
-  recordNetWorth(dataFor(ctx.db), '2026-12-09');
-  const h = netWorthHistory(dataFor(ctx.db), '2026-11-01');
+  netWorth.recordNetWorth('2026-12-09');
+  const h = netWorth.getNetWorthHistory('2026-11-01');
   assert.equal(h.points.length, 2);
   assert.equal(h.points[0].net_worth, 2000 + 5000 + 4000 - 300);
   assert.equal(h.current.net_worth, 2000 + 5000 + 4500 - 300);

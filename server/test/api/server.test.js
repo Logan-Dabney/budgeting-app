@@ -124,7 +124,7 @@ function fakePlaid() {
 async function start(plaid) {
   const db = openDatabase(':memory:');
   // A stand-in for Plaid's SDK behind the real client, so Plaid failures arrive as PlaidError.
-  const app = createApp({ ...buildTestWiring(db), plaid: plaidClient(plaid), config });
+  const app = createApp({ ...buildTestWiring(db, { plaid: plaidClient(plaid), config }), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

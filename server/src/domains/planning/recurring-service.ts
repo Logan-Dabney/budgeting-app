@@ -2,7 +2,13 @@
 // same merchant that repeat on a regular schedule.
 import { addDays, addMonths, daysBetween } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import type { Data } from '../../db/index.ts';
+import type { IReadonlyRecurringReport } from '../../db/interfaces/recurring-report.ts';
+import type {
+  IReadonlyRecurringService,
+  Recurring,
+  RecurringItem,
+  RecurringSummary,
+} from './interfaces/recurring-service.ts';
 
 const CADENCES = [
   { id: 'weekly', label: 'Weekly', min: 6, max: 8, days: 7 },
@@ -72,7 +78,7 @@ function nextDate(cadence, last, today) {
  * @param today 'YYYY-MM-DD'
  * @returns { bills: [...], income: [...] }
  */
-export function detectRecurring(txns, today) {
+export function detectRecurring(txns, today): Recurring {
   const groups = new Map();
   for (const t of txns) {
     if (t.category_kind === 'transfer' || t.pending) continue;
@@ -179,21 +185,26 @@ export function occurrencesBetween(item, from, to) {
   return out;
 }
 
-export function loadRecurring(data: Data, today) {
-  const txns = data.reports.recurring.getTransactionsSince(addDays(today, -760));
-  return detectRecurring(txns, today);
-}
+export class RecurringService implements IReadonlyRecurringService {
+  #recurringReport: IReadonlyRecurringReport;
 
-/** What loadRecurring returns: the bills and paychecks found. */
-export type Recurring = ReturnType<typeof loadRecurring>;
+  constructor({ recurringReport }: { recurringReport: IReadonlyRecurringReport }) {
+    this.#recurringReport = recurringReport;
+  }
 
-// Bills and paychecks for the Bills screen, with the monthly cost of the bills.
-export function recurringSummary(data: Data, today) {
-  const { bills, income } = loadRecurring(data, today);
-  const strip = ({ transaction_ids, ...rest }) => rest;
-  return {
-    bills: bills.map(strip),
-    income: income.map(strip),
-    monthly_total: round2(bills.reduce((s, b) => s + b.monthly_cost, 0)),
-  };
+  getRecurring(today: string): Recurring {
+    const txns = this.#recurringReport.getTransactionsSince(addDays(today, -760));
+    return detectRecurring(txns, today);
+  }
+
+  // Bills and paychecks for the Bills screen, with the monthly cost of the bills.
+  getRecurringSummary(today: string): RecurringSummary {
+    const { bills, income } = this.getRecurring(today);
+    const strip = ({ transaction_ids, ...rest }: RecurringItem) => rest;
+    return {
+      bills: bills.map(strip),
+      income: income.map(strip),
+      monthly_total: round2(bills.reduce((s, b) => s + b.monthly_cost, 0)),
+    };
+  }
 }

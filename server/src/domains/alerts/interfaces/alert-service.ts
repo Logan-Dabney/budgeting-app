@@ -1,6 +1,6 @@
 // Alerts (category near its limit, large charges, price increases, low balance ahead), the
 // weekly digest, and the alerts inbox. AlertService (../alert-service.ts) fills these.
-import type { Recurring } from '../../planning/recurring.ts';
+import type { Recurring } from '../../planning/interfaces/recurring-service.ts';
 
 /** An alert to raise. Its key stops the same alert being raised twice. */
 export type AlertCandidate = {

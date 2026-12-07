@@ -1,13 +1,10 @@
 // Month end: the "where should my leftover money go" suggestions, and applying or undoing
 // what you decided.
-import { listDebts, focusDebt } from '../planning/debt.ts';
-import { flatFunds, buildLegacyFundService } from '../funds/fund-service.ts';
+import { focusDebt } from '../planning/debt-service.ts';
+import { flatFunds } from '../funds/fund-service.ts';
 import { HttpError, badRequest } from '../../utils/http-errors.ts';
 import { monthBounds, shiftMonth, monthNumber } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import { buildLegacyBudgetService } from './budget-service.ts';
-import { buildLegacyBudgetSettingsService } from './budget-settings-service.ts';
-import type { Data } from '../../db/index.ts';
 import type { IAllocationStore } from '../../db/interfaces/allocation-store.ts';
 import type { IFundContributionStore } from '../../db/interfaces/fund-contribution-store.ts';
 import type { IGoalStore } from '../../db/interfaces/goal-store.ts';
@@ -19,6 +16,7 @@ import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.
 import type { IReadonlyBudgetService } from './interfaces/budget-service.ts';
 import type { IReadonlyBudgetSettingsService } from './interfaces/budget-settings-service.ts';
 import type { IReadonlyFundService } from '../funds/interfaces/fund-service.ts';
+import type { IReadonlyDebtService } from '../planning/interfaces/debt-service.ts';
 import type { IAllocationService, PlannedMortgageExtra, AllocationPlan } from './interfaces/allocation-service.ts';
 
 const money0 = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
@@ -47,11 +45,8 @@ export class AllocationService implements IAllocationService {
   #budgetService: IReadonlyBudgetService;
   #budgetSettingsService: IReadonlyBudgetSettingsService;
   #fundService: IReadonlyFundService;
+  #debtService: IReadonlyDebtService;
   #transactionRunner: ITransactionRunner;
-  // Temporary: the debt list (listDebts in domains/planning/debt.ts) still takes the whole
-  // `data` bag. It goes when follow-up PR 13 turns planning into services; nothing else here
-  // reads it.
-  #legacyData: Data;
 
   constructor({
     allocations,
@@ -64,8 +59,8 @@ export class AllocationService implements IAllocationService {
     budgetService,
     budgetSettingsService,
     fundService,
+    debtService,
     transactionRunner,
-    legacyData,
   }: {
     allocations: IAllocationStore;
     fundContributions: IFundContributionStore;
@@ -77,9 +72,8 @@ export class AllocationService implements IAllocationService {
     budgetService: IReadonlyBudgetService;
     budgetSettingsService: IReadonlyBudgetSettingsService;
     fundService: IReadonlyFundService;
+    debtService: IReadonlyDebtService;
     transactionRunner: ITransactionRunner;
-    /** Temporary, until PR 13: see the field above. */
-    legacyData: Data;
   }) {
     this.#allocations = allocations;
     this.#fundContributions = fundContributions;
@@ -91,8 +85,8 @@ export class AllocationService implements IAllocationService {
     this.#budgetService = budgetService;
     this.#budgetSettingsService = budgetSettingsService;
     this.#fundService = fundService;
+    this.#debtService = debtService;
     this.#transactionRunner = transactionRunner;
-    this.#legacyData = legacyData;
   }
 
   // Average monthly spending over the `months` complete months before `month`.
@@ -106,7 +100,7 @@ export class AllocationService implements IAllocationService {
   }
 
   /**
-   * Extra mortgage payments your saved payoff plan (domains/planning/payoff.ts) calls for in the
+   * Extra mortgage payments your saved payoff plan (domains/planning/mortgage-payoff-service.ts) calls for in the
    * month after `month` (month end for November is decided in early December,
    * and the payment goes out in December).
    */
@@ -240,9 +234,11 @@ export class AllocationService implements IAllocationService {
     }
 
     // 3b. Debt with a meaningful interest rate (mortgages with a plan already got theirs).
-    const debts = listDebts(this.#legacyData).filter(
-      (d) => (d.interest_rate ?? 0) >= settings.debtMinRate && !planned.some((p) => p.account_id === d.account_id),
-    );
+    const debts = this.#debtService
+      .getDebts()
+      .filter(
+        (d) => (d.interest_rate ?? 0) >= settings.debtMinRate && !planned.some((p) => p.account_id === d.account_id),
+      );
     const focus = focusDebt(debts, settings.debtStrategy);
     if (focus && remaining > 0) {
       const amount = take(Math.min(Math.ceil(focus.balance), remaining * settings.debtShare));
@@ -412,26 +408,4 @@ export class AllocationService implements IAllocationService {
       allocations.deleteAllocationsForMonth(month);
     });
   }
-}
-
-/**
- * Temporary, until follow-up PR 13: the monthly report still takes the `data` bag, so it
- * builds the month-end service from it for the call. The services the server runs are built
- * once in wiring.ts.
- */
-export function buildLegacyAllocationService(data: Data): AllocationService {
-  return new AllocationService({
-    allocations: data.allocations,
-    fundContributions: data.fundContributions,
-    goals: data.goals,
-    categories: data.categories,
-    monthBudgets: data.monthBudgets,
-    funds: data.funds,
-    mortgageReport: data.reports.mortgage,
-    budgetService: buildLegacyBudgetService(data),
-    budgetSettingsService: buildLegacyBudgetSettingsService(data),
-    fundService: buildLegacyFundService(data),
-    transactionRunner: { runInTransaction: (fn) => data.transaction(fn) },
-    legacyData: data,
-  });
 }

@@ -1,13 +1,18 @@
 import express from 'express';
-import { spendingTrends } from '../domains/insights/trends.ts';
-import {
-  retirementSummary,
-  saveRetirementPlan,
-  PLAN_DEFAULTS as RETIREMENT_DEFAULTS,
-} from '../domains/planning/retirement.ts';
+import { PLAN_DEFAULTS as RETIREMENT_DEFAULTS } from '../domains/planning/retirement-service.ts';
+import type { IRetirementService } from '../domains/planning/interfaces/retirement-service.ts';
+import type { IReadonlyTrendService } from '../domains/insights/interfaces/trend-service.ts';
 
 // The retirement projection and spending trends.
-export default function planningRoutes({ data, today }) {
+export default function planningRoutes({
+  retirement,
+  trends,
+  today,
+}: {
+  retirement: IRetirementService;
+  trends: IReadonlyTrendService;
+  today: () => string;
+}) {
   const router = express.Router();
 
   // Your saved plan and the projection. Pass any plan field in the query to
@@ -18,19 +23,19 @@ export default function planningRoutes({ data, today }) {
         .filter((k) => req.query[k] !== undefined)
         .map((k) => [k, req.query[k]]),
     );
-    res.json(retirementSummary(data, today(), Object.keys(overrides).length ? overrides : null));
+    res.json(retirement.getRetirementSummary(today(), Object.keys(overrides).length ? overrides : null));
   });
 
   router.put('/retirement/plan', async (req, res) => {
-    saveRetirementPlan(data, req.body || {});
-    res.json(retirementSummary(data, today()));
+    retirement.saveRetirementPlan(req.body || {});
+    res.json(retirement.getRetirementSummary(today()));
   });
 
   // ---- Spending trends ----------------------------------------------------------
 
   router.get('/trends', async (req, res) => {
     const months = Math.min(Math.max(Number(req.query.months) || 6, 3), 12);
-    res.json(spendingTrends(data, today(), { months }));
+    res.json(trends.getSpendingTrends(today(), { months }));
   });
 
   return router;

@@ -3,11 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
 import { createPasscodeLock } from '../../src/domains/auth/lockout.ts';
-import { createPasskeys, relyingParty, SESSION_IDLE_MS, LASTING_IDLE_MS } from '../../src/domains/auth/passkeys.ts';
+import { relyingParty, SESSION_IDLE_MS, LASTING_IDLE_MS } from '../../src/domains/auth/passkey-service.ts';
 import { HttpError } from '../../src/utils/http-errors.ts';
 import { readCredentials } from '../../src/api/middleware/auth.ts';
+import { buildTestWiring } from '../wiring.ts';
 
 const ORIGIN = 'https://budget.example.ts.net';
 const config = { appPasscode: 'correct-horse-battery', encryptionKey: randomBytes(32), appOrigin: '' };
@@ -66,7 +67,7 @@ test('relyingParty: from the Origin header or APP_ORIGIN, https only away from l
 test('sessions: made, checked and ended with plain tokens, on the clock given', () => {
   let clock = 1_000_000;
   const db = openDatabase(':memory:');
-  const passkeys = createPasskeys({ data: dataFor(db), config, now: () => clock });
+  const passkeys = buildTestWiring(db, { config, now: () => new Date(clock) }).services.passkeys;
   const short = passkeys.createSession(null, { passcode: true });
   assert.equal(short.expiresInSeconds, SESSION_IDLE_MS / 1000);
   const lasting = passkeys.createSession(null, { passcode: true, lasting: true });
@@ -82,29 +83,28 @@ test('sessions: made, checked and ended with plain tokens, on the clock given', 
   assert.equal(passkeys.checkSession(lasting.token), false, 'ended');
 
   const before = passkeys.createSession(null, { passcode: true });
-  const changed = createPasskeys({
-    data: dataFor(db),
+  const changed = buildTestWiring(db, {
     config: { ...config, appPasscode: 'another-passcode' },
-    now: () => clock,
-  });
+    now: () => new Date(clock),
+  }).services.passkeys;
   assert.equal(changed.checkSession(before.token), false, 'a new APP_PASSCODE ends passcode sessions');
 });
 
 test('Face ID steps: plain origin and response in, options or an HttpError out', async () => {
   const db = openDatabase(':memory:');
-  const passkeys = createPasskeys({ data: dataFor(db), config, now: () => 1_000_000 });
-  assert.deepEqual(passkeys.status(), { enabled: false });
-  assert.deepEqual(passkeys.list(), []);
-  assert.equal(passkeys.remove('nope'), false);
+  const passkeys = buildTestWiring(db, { config, now: () => new Date(1_000_000) }).services.passkeys;
+  assert.deepEqual(passkeys.getPasskeyStatus(), { enabled: false });
+  assert.deepEqual(passkeys.getPasskeys(), []);
+  assert.equal(passkeys.deletePasskey('nope'), false);
 
-  await assert.rejects(passkeys.loginOptions(ORIGIN), httpError(404, 'Face ID is not set up'));
-  await assert.rejects(passkeys.loginOptions(undefined), httpError(400, 'Face ID needs the Origin header'));
+  await assert.rejects(passkeys.getLoginOptions(ORIGIN), httpError(404, 'Face ID is not set up'));
+  await assert.rejects(passkeys.getLoginOptions(undefined), httpError(400, 'Face ID needs the Origin header'));
   await assert.rejects(
-    passkeys.loginVerify(ORIGIN, { id: 'nope' }),
+    passkeys.verifyLogin(ORIGIN, { id: 'nope' }),
     httpError(401, "This Face ID key isn't registered. Use your passcode."),
   );
 
-  const options = await passkeys.registerOptions(ORIGIN);
+  const options = await passkeys.getRegistrationOptions(ORIGIN);
   assert.equal(options.rp.id, 'budget.example.ts.net');
   assert.equal(typeof options.challenge, 'string');
 
@@ -114,7 +114,7 @@ test('Face ID steps: plain origin and response in, options or an HttpError out',
   console.error = (...args: unknown[]) => void logged.push(args);
   try {
     await assert.rejects(
-      passkeys.registerVerify(ORIGIN, { id: 'x' }, 'Phone'),
+      passkeys.verifyRegistration(ORIGIN, { id: 'x' }, 'Phone'),
       httpError(400, "Face ID couldn't be checked. Try again."),
     );
   } finally {

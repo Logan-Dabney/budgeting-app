@@ -12,14 +12,19 @@
 // Everything is in today's dollars: growth uses the real return (return minus
 // inflation), and your monthly savings and spending keep pace with inflation.
 // This is an estimate to plan with, not financial advice.
-import { currentNetWorth } from '../insights/networth.ts';
-// Temporary, until follow-up PR 13 turns this area into services: the money services are built
-// from `data` for each call (the server's own are built once in wiring.ts).
-import { buildLegacyBudgetService } from '../budget/budget-service.ts';
 import { badRequest } from '../../utils/http-errors.ts';
 import { shiftMonth } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import type { Data } from '../../db/index.ts';
+import type { IRetirementPlanStore } from '../../db/interfaces/retirement-plan-store.ts';
+import type { IReadonlyNetWorthService } from '../insights/interfaces/net-worth-service.ts';
+import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
+import type {
+  IRetirementService,
+  RetirementPlan,
+  SavingsHistory,
+  RetirementActuals,
+  RetirementSummary,
+} from './interfaces/retirement-service.ts';
 
 const round0 = (n) => Math.round(n);
 const MAX_AGE = 110;
@@ -76,59 +81,6 @@ export function cleanPlan(input = {}, base = PLAN_DEFAULTS) {
   }
   if (plan.end_age <= plan.retire_age) throw badRequest('The end age must be after the retirement age');
   return plan;
-}
-
-export function getRetirementPlan(data: Data) {
-  const saved = data.settings.retirementPlan.getRetirementPlan();
-  if (!saved) return { ...PLAN_DEFAULTS };
-  try {
-    return { ...PLAN_DEFAULTS, ...JSON.parse(saved) };
-  } catch {
-    return { ...PLAN_DEFAULTS };
-  }
-}
-
-export function saveRetirementPlan(data: Data, input) {
-  const plan = cleanPlan(input, getRetirementPlan(data));
-  data.settings.retirementPlan.setRetirementPlan(JSON.stringify(plan));
-  return plan;
-}
-
-// ---- What you have and what you save, from your accounts -------------------
-
-/** Average income, spending and leftover over the last 6 finished months with activity. */
-export function savingsHistory(data: Data, month) {
-  const months = [];
-  const budget = buildLegacyBudgetService(data);
-  for (let i = 1; i <= 6; i++) {
-    const s = budget.getMonthSummary(shiftMonth(month, -i));
-    if (s.income > 0 || s.spent > 0) months.push(s);
-  }
-  if (!months.length) return { months: 0, income: 0, spending: 0, savings: 0, savings_rate: null };
-  const avg = (key) => months.reduce((t, s) => t + s[key], 0) / months.length;
-  const income = avg('income'),
-    spending = avg('spent');
-  return {
-    months: months.length,
-    income: round2(income),
-    spending: round2(spending),
-    savings: round2(income - spending),
-    savings_rate: income > 0 ? Math.round(((income - spending) / income) * 1000) / 10 : null,
-  };
-}
-
-export function retirementActuals(data: Data, today) {
-  const nw = currentNetWorth(data);
-  const history = savingsHistory(data, today.slice(0, 7));
-  // Keep three months of spending as an emergency fund; the rest could be invested.
-  const spareCash = Math.max(0, nw.cash - history.spending * 3);
-  return {
-    investments: nw.investments,
-    cash: nw.cash,
-    spare_cash: round2(spareCash),
-    home_equity: nw.home_equity,
-    ...history,
-  };
 }
 
 // ---- The projection (pure) ----------------------------------------------------
@@ -264,45 +216,118 @@ export function project(inputs) {
   };
 }
 
-/**
- * The retirement view: your actual numbers, your saved plan (or `overrides`
- * to try numbers without saving), and the projection.
- */
-export function retirementSummary(data: Data, today, overrides = null) {
-  const saved = getRetirementPlan(data);
-  const plan = overrides ? cleanPlan(overrides, saved) : saved;
-  const actuals = retirementActuals(data, today);
-  const thisYear = Number(today.slice(0, 4));
-  const birthYear = plan.birth_year ?? thisYear - 30;
-  const age = Math.max(16, thisYear - birthYear);
-  const start = Math.max(0, actuals.investments) + (plan.include_cash ? actuals.spare_cash : 0);
-  const spending = plan.annual_spending ?? round0(actuals.spending * 12);
-  const monthlySavings = plan.monthly_savings ?? Math.max(0, round0(actuals.savings));
-  const homeEquity = plan.include_home ? Math.max(0, actuals.home_equity ?? 0) : 0;
+export class RetirementService implements IRetirementService {
+  #retirementPlan: IRetirementPlanStore;
+  #netWorthService: IReadonlyNetWorthService;
+  #budgetService: IReadonlyBudgetService;
 
-  const projection = project({
-    ...plan,
-    age,
-    start,
-    annual_spending: spending,
-    monthly_savings: monthlySavings,
-    home_equity: homeEquity,
-    birth_year_assumed: birthYear,
-  });
-  return {
-    actuals,
-    saved_plan: saved,
-    plan,
-    is_preview: Boolean(overrides),
-    needs_birth_year: plan.birth_year == null,
-    used: {
-      start: round0(start),
+  constructor({
+    retirementPlan,
+    netWorthService,
+    budgetService,
+  }: {
+    retirementPlan: IRetirementPlanStore;
+    netWorthService: IReadonlyNetWorthService;
+    budgetService: IReadonlyBudgetService;
+  }) {
+    this.#retirementPlan = retirementPlan;
+    this.#netWorthService = netWorthService;
+    this.#budgetService = budgetService;
+  }
+
+  getRetirementPlan(): RetirementPlan {
+    const saved = this.#retirementPlan.getRetirementPlan();
+    if (!saved) return { ...PLAN_DEFAULTS };
+    try {
+      return { ...PLAN_DEFAULTS, ...JSON.parse(saved) };
+    } catch {
+      return { ...PLAN_DEFAULTS };
+    }
+  }
+
+  saveRetirementPlan(input): RetirementPlan {
+    const plan = cleanPlan(input, this.getRetirementPlan());
+    this.#retirementPlan.setRetirementPlan(JSON.stringify(plan));
+    return plan;
+  }
+
+  // ---- What you have and what you save, from your accounts -------------------
+
+  /** Average income, spending and leftover over the last 6 finished months with activity. */
+  getSavingsHistory(month): SavingsHistory {
+    const months = [];
+    const budget = this.#budgetService;
+    for (let i = 1; i <= 6; i++) {
+      const s = budget.getMonthSummary(shiftMonth(month, -i));
+      if (s.income > 0 || s.spent > 0) months.push(s);
+    }
+    if (!months.length) return { months: 0, income: 0, spending: 0, savings: 0, savings_rate: null };
+    const avg = (key) => months.reduce((t, s) => t + s[key], 0) / months.length;
+    const income = avg('income'),
+      spending = avg('spent');
+    return {
+      months: months.length,
+      income: round2(income),
+      spending: round2(spending),
+      savings: round2(income - spending),
+      savings_rate: income > 0 ? Math.round(((income - spending) / income) * 1000) / 10 : null,
+    };
+  }
+
+  getRetirementActuals(today): RetirementActuals {
+    const nw = this.#netWorthService.getCurrentNetWorth();
+    const history = this.getSavingsHistory(today.slice(0, 7));
+    // Keep three months of spending as an emergency fund; the rest could be invested.
+    const spareCash = Math.max(0, nw.cash - history.spending * 3);
+    return {
+      investments: nw.investments,
+      cash: nw.cash,
+      spare_cash: round2(spareCash),
+      home_equity: nw.home_equity,
+      ...history,
+    };
+  }
+
+  /**
+   * The retirement view: your actual numbers, your saved plan (or `overrides`
+   * to try numbers without saving), and the projection.
+   */
+  getRetirementSummary(today, overrides = null): RetirementSummary {
+    const saved = this.getRetirementPlan();
+    const plan = overrides ? cleanPlan(overrides, saved) : saved;
+    const actuals = this.getRetirementActuals(today);
+    const thisYear = Number(today.slice(0, 4));
+    const birthYear = plan.birth_year ?? thisYear - 30;
+    const age = Math.max(16, thisYear - birthYear);
+    const start = Math.max(0, actuals.investments) + (plan.include_cash ? actuals.spare_cash : 0);
+    const spending = plan.annual_spending ?? round0(actuals.spending * 12);
+    const monthlySavings = plan.monthly_savings ?? Math.max(0, round0(actuals.savings));
+    const homeEquity = plan.include_home ? Math.max(0, actuals.home_equity ?? 0) : 0;
+
+    const projection = project({
+      ...plan,
+      age,
+      start,
       annual_spending: spending,
       monthly_savings: monthlySavings,
-      home_equity: round0(homeEquity),
-      spending_from: plan.annual_spending == null ? 'actual' : 'plan',
-      savings_from: plan.monthly_savings == null ? 'actual' : 'plan',
-    },
-    projection,
-  };
+      home_equity: homeEquity,
+      birth_year_assumed: birthYear,
+    });
+    return {
+      actuals,
+      saved_plan: saved,
+      plan,
+      is_preview: Boolean(overrides),
+      needs_birth_year: plan.birth_year == null,
+      used: {
+        start: round0(start),
+        annual_spending: spending,
+        monthly_savings: monthlySavings,
+        home_equity: round0(homeEquity),
+        spending_from: plan.annual_spending == null ? 'actual' : 'plan',
+        savings_from: plan.monthly_savings == null ? 'actual' : 'plan',
+      },
+      projection,
+    };
+  }
 }

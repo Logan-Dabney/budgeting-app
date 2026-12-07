@@ -1,9 +1,21 @@
 import express from 'express';
-import { friendlyAskError } from '../domains/ask/ask.ts';
+import { friendlyAskError } from '../domains/ask/ask-service.ts';
 import { createAskLimiter } from '../domains/ask/limits.ts';
+import type { IReadonlyAskService } from '../domains/ask/interfaces/ask-service.ts';
 
-// "Ask your budget": questions answered by Claude (see domains/ask/ask.ts), with a cap on how many.
-export default function askRoutes({ data, config, ask, now, today }) {
+// "Ask your budget": questions answered by Claude (see domains/ask/ask-service.ts), with a cap on how many.
+export default function askRoutes({
+  ask,
+  config,
+  now,
+  today,
+}: {
+  /** Null without ANTHROPIC_API_KEY. */
+  ask: IReadonlyAskService | null;
+  config: { askLimits?: { perHour?: number; perDay?: number } };
+  now: () => Date;
+  today: () => string;
+}) {
   const router = express.Router();
 
   const askLimiter = createAskLimiter(config.askLimits, () => now().getTime());
@@ -25,7 +37,7 @@ export default function askRoutes({ data, config, ask, now, today }) {
     }
     const history = Array.isArray(req.body?.history) ? req.body.history : [];
     try {
-      res.json(await ask(data, today(), question, history));
+      res.json(await ask.askQuestion(today(), question, history));
     } catch (err) {
       const friendly = friendlyAskError(err);
       // Log the kind of failure only, never request contents (they hold your financial data).

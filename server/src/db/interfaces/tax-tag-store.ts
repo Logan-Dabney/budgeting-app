@@ -1,4 +1,4 @@
-// The tax_tags table: the tax tags you set yourself (domains/taxes/taxes.ts).
+// The tax_tags table: the tax tags you set yourself (domains/taxes/tax-service.ts).
 // Only writes: the tags are read with the transactions they belong to, in reports.
 
 export interface ITaxTagStore {

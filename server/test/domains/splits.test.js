@@ -3,15 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
 import { encrypt } from '../../src/utils/crypto.ts';
-import { taxSummary, taxCsv } from '../../src/domains/taxes/taxes.ts';
-import { monthlyReport } from '../../src/domains/insights/report.ts';
-import { spendingTrends } from '../../src/domains/insights/trends.ts';
-import { syncItem } from '../../src/domains/accounts/sync.ts';
-import { fakePlaid } from '../fakes.ts';
+import { taxCsv } from '../../src/domains/taxes/tax-service.ts';
 import { plaidClient } from '../../src/clients/plaid/plaid-client.ts';
 
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
@@ -55,9 +51,9 @@ test("a split counts toward each part's category, not the whole charge's", () =>
   assert.equal(s.spent, 120);
 
   // Trends and the monthly report see the same parts.
-  const trends = spendingTrends(dataFor(db), '2026-12-01');
+  const trends = buildTestWiring(db).services.trends.getSpendingTrends('2026-12-01');
   assert.ok(trends);
-  const report = monthlyReport(dataFor(db), '2026-11');
+  const report = buildTestWiring(db).services.monthlyReports.getMonthlyReport('2026-11');
   assert.equal(report.categories.find((c) => c.name === 'Groceries').spent, 70);
   // ...but a purchase is still one purchase.
   assert.deepEqual(
@@ -154,7 +150,7 @@ test('the tax helper counts only the tagged part', () => {
     { category_id: cat('Bills & Services'), amount: 150 },
     { category_id: cat('Entertainment'), amount: 50 },
   ]);
-  const s = taxSummary(dataFor(db), 2026, '2026-12-01');
+  const s = buildTestWiring(db).services.taxes.getTaxSummary(2026, '2026-12-01');
   assert.equal(s.deductions.medical.total, 50);
   assert.equal(s.deductions.medical.items[0].split_of, 80);
   assert.equal(s.deductions.charity.total, 200);
@@ -163,7 +159,7 @@ test('the tax helper counts only the tagged part', () => {
 
 test('API: split, list, filter by category, and un-split by picking one category', async (t) => {
   const { db, cat } = setup();
-  const app = createApp({ ...buildTestWiring(db), plaid: fakePlaid(), config });
+  const app = createApp({ ...buildTestWiring(db, { config }), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -222,7 +218,7 @@ test('API: split, list, filter by category, and un-split by picking one category
   assert.equal((await call('PUT', `/api/transactions/target/splits/${partId}/tax`, { tag: 'charity' })).status, 200);
   assert.equal((await call('PUT', `/api/transactions/target/splits/${partId}/tax`, { tag: 'bogus' })).status, 400);
   assert.equal((await call('PUT', `/api/transactions/other/splits/${partId}/tax`, { tag: 'charity' })).status, 404);
-  assert.equal(taxSummary(dataFor(db), 2026, '2026-12-01').deductions.charity.total, 20);
+  assert.equal(buildTestWiring(db).services.taxes.getTaxSummary(2026, '2026-12-01').deductions.charity.total, 20);
 
   // Deleting a category moves its parts to Uncategorized.
   await call('DELETE', `/api/categories/${cat('Groceries')}`);
@@ -277,10 +273,14 @@ test('a split survives Plaid updating the charge and the pending charge posting'
     },
   };
   const item = () => db.prepare("SELECT * FROM items WHERE item_id = 'i'").get();
-  await syncItem(dataFor(db), plaidClient(plaid).sync, config.encryptionKey, item());
+  const { sync } = buildTestWiring(db, {
+    plaid: plaidClient(plaid),
+    config: { encryptionKey: config.encryptionKey },
+  }).services;
+  await sync.syncConnection(item());
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM transaction_splits WHERE transaction_id = 'target'").get().n, 2);
 
-  const r = await syncItem(dataFor(db), plaidClient(plaid).sync, config.encryptionKey, item());
+  const r = await sync.syncConnection(item());
   assert.equal(r.error, undefined);
   const parts = db.prepare('SELECT transaction_id, amount FROM transaction_splits ORDER BY sort_order').all();
   assert.deepEqual(

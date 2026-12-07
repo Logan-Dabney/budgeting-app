@@ -3,13 +3,12 @@
 //  - Avalanche: highest interest rate first. Pays the least interest.
 //  - Snowball: smallest balance first. Clears whole debts soonest.
 // When a debt is paid off, its minimum rolls into the extra for the next one.
-// Temporary, until follow-up PR 13 turns this area into services: the money services are built
-// from `data` for each call (the server's own are built once in wiring.ts).
-import { buildLegacyBudgetSettingsService } from '../budget/budget-settings-service.ts';
-import { principalAndInterest, monthsUntil } from '../accounts/mortgage.ts';
+import { principalAndInterest, monthsUntil } from '../accounts/mortgage-service.ts';
 import { shiftMonth } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import type { Data } from '../../db/index.ts';
+import type { IReadonlyDebtReport } from '../../db/interfaces/debt-report.ts';
+import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
+import type { IReadonlyDebtService, Debt, DebtPlan } from './interfaces/debt-service.ts';
 
 const MAX_MONTHS = 600;
 
@@ -31,52 +30,6 @@ function mortgageMinimum(a, today) {
   if (a.min_payment > 0 && a.escrow_monthly > 0 && a.min_payment > a.escrow_monthly)
     return a.min_payment - a.escrow_monthly;
   return null;
-}
-
-/** A debt as the app shows it; listDebts works out the last three fields. */
-type Debt = {
-  account_id: string;
-  name: string;
-  type: string;
-  subtype: string;
-  institution: string;
-  manual: boolean;
-  balance: number;
-  interest_rate: number | null;
-  min_payment: number | null;
-  next_payment_due: string | null;
-  from_lender: boolean;
-  min_payment_estimated?: boolean;
-  plan_minimum?: number;
-  excludes_escrow?: boolean;
-};
-
-export function listDebts(data: Data, today = new Date().toISOString().slice(0, 10)) {
-  return data.reports.debt.getDebtsByName().map((a) => {
-    const d: Debt = {
-      account_id: a.account_id,
-      name: a.name,
-      type: a.type,
-      subtype: a.subtype,
-      institution: a.institution_name,
-      manual: a.item_kind === 'manual',
-      balance: round2(a.balance_current),
-      interest_rate: a.interest_rate,
-      min_payment: a.min_payment,
-      next_payment_due: a.next_payment_due,
-      from_lender: a.terms_source === 'plaid',
-    };
-    const mortgagePI = a.subtype === 'mortgage' ? mortgageMinimum(a, today) : null;
-    d.min_payment_estimated = !(a.min_payment > 0) && mortgagePI == null;
-    d.plan_minimum =
-      mortgagePI != null
-        ? round2(Math.min(mortgagePI, d.balance))
-        : d.min_payment_estimated
-          ? estimateMinimum(d)
-          : Math.min(a.min_payment, d.balance);
-    if (mortgagePI != null) d.excludes_escrow = true;
-    return d;
-  });
 }
 
 function orderFor(strategy) {
@@ -173,38 +126,82 @@ export function focusDebt(debts, strategy) {
   return [...debts].map((d) => ({ ...d, rate: d.interest_rate ?? 0 })).sort(compare)[0] ?? null;
 }
 
-export function debtPlan(data: Data, today, { extra, strategy }: { extra?: number | string; strategy?: string } = {}) {
-  const settings = buildLegacyBudgetSettingsService(data).getBudgetSettings();
-  const debts = listDebts(data, today);
-  const useExtra = Math.max(0, Number(extra ?? settings.debtExtra) || 0);
-  const chosen = STRATEGIES.includes(strategy) ? strategy : settings.debtStrategy;
-  const startMonth = today.slice(0, 7);
-  if (debts.length === 0) {
-    return { debts, extra: useExtra, strategy: chosen, plans: null, missing_rates: [] };
+export class DebtService implements IReadonlyDebtService {
+  #debtReport: IReadonlyDebtReport;
+  #budgetSettingsService: IReadonlyBudgetSettingsService;
+
+  constructor({
+    debtReport,
+    budgetSettingsService,
+  }: {
+    debtReport: IReadonlyDebtReport;
+    budgetSettingsService: IReadonlyBudgetSettingsService;
+  }) {
+    this.#debtReport = debtReport;
+    this.#budgetSettingsService = budgetSettingsService;
   }
-  const plans = {
-    avalanche: simulate(debts, { extra: useExtra, strategy: 'avalanche', startMonth }),
-    snowball: simulate(debts, { extra: useExtra, strategy: 'snowball', startMonth }),
-    minimum: simulate(debts, { extra: 0, strategy: 'minimum', startMonth }),
-  };
-  const plan = plans[chosen];
-  const base = plans.minimum;
-  return {
-    debts,
-    total: round2(debts.reduce((s, d) => s + d.balance, 0)),
-    extra: useExtra,
-    strategy: chosen,
-    focus: focusDebt(debts, chosen),
-    plans,
-    compared_to_minimums:
-      plan.months === null
-        ? null
-        : base.months === null
-          ? { minimums_never_finish: true }
-          : {
-              months_sooner: base.months - plan.months,
-              interest_saved: round2(base.total_interest - plan.total_interest),
-            },
-    missing_rates: debts.filter((d) => d.interest_rate == null).map((d) => d.name),
-  };
+
+  getDebts(today = new Date().toISOString().slice(0, 10)): Debt[] {
+    return this.#debtReport.getDebtsByName().map((a) => {
+      const d: Debt = {
+        account_id: a.account_id,
+        name: a.name,
+        type: a.type,
+        subtype: a.subtype,
+        institution: a.institution_name,
+        manual: a.item_kind === 'manual',
+        balance: round2(a.balance_current),
+        interest_rate: a.interest_rate,
+        min_payment: a.min_payment,
+        next_payment_due: a.next_payment_due,
+        from_lender: a.terms_source === 'plaid',
+      };
+      const mortgagePI = a.subtype === 'mortgage' ? mortgageMinimum(a, today) : null;
+      d.min_payment_estimated = !(a.min_payment > 0) && mortgagePI == null;
+      d.plan_minimum =
+        mortgagePI != null
+          ? round2(Math.min(mortgagePI, d.balance))
+          : d.min_payment_estimated
+            ? estimateMinimum(d)
+            : Math.min(a.min_payment, d.balance);
+      if (mortgagePI != null) d.excludes_escrow = true;
+      return d;
+    });
+  }
+
+  getDebtPlan(today, { extra, strategy }: { extra?: number | string; strategy?: string } = {}): DebtPlan {
+    const settings = this.#budgetSettingsService.getBudgetSettings();
+    const debts = this.getDebts(today);
+    const useExtra = Math.max(0, Number(extra ?? settings.debtExtra) || 0);
+    const chosen = STRATEGIES.includes(strategy) ? strategy : settings.debtStrategy;
+    const startMonth = today.slice(0, 7);
+    if (debts.length === 0) {
+      return { debts, extra: useExtra, strategy: chosen, plans: null, missing_rates: [] };
+    }
+    const plans = {
+      avalanche: simulate(debts, { extra: useExtra, strategy: 'avalanche', startMonth }),
+      snowball: simulate(debts, { extra: useExtra, strategy: 'snowball', startMonth }),
+      minimum: simulate(debts, { extra: 0, strategy: 'minimum', startMonth }),
+    };
+    const plan = plans[chosen];
+    const base = plans.minimum;
+    return {
+      debts,
+      total: round2(debts.reduce((s, d) => s + d.balance, 0)),
+      extra: useExtra,
+      strategy: chosen,
+      focus: focusDebt(debts, chosen),
+      plans,
+      compared_to_minimums:
+        plan.months === null
+          ? null
+          : base.months === null
+            ? { minimums_never_finish: true }
+            : {
+                months_sooner: base.months - plan.months,
+                interest_saved: round2(base.total_interest - plan.total_interest),
+              },
+      missing_rates: debts.filter((d) => d.interest_rate == null).map((d) => d.name),
+    };
+  }
 }

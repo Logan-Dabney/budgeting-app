@@ -3,13 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
 import { encrypt } from '../../src/utils/crypto.ts';
 import { ruleFields } from '../../src/domains/transactions/rule-service.ts';
-import { billCalendar } from '../../src/domains/planning/calendar.ts';
-import { syncItem } from '../../src/domains/accounts/sync.ts';
 import { flatFunds, nextDueDate } from '../../src/domains/funds/fund-service.ts';
 import { fakePlaid } from '../fakes.ts';
 import { PlaidError } from '../../src/clients/plaid/plaid-client.ts';
@@ -244,7 +242,7 @@ test('fund due dates show on the bill calendar without moving the balance', () =
     due_date: '2026-12-20',
     starting_balance: 450,
   });
-  const cal = billCalendar(dataFor(db), TODAY, '2026-12');
+  const cal = buildTestWiring(db).services.calendar.getBillCalendar(TODAY, '2026-12');
   const day = cal.days.find((d) => d.date === '2026-12-20');
   const item = day.items.find((x) => x.type === 'fund');
   assert.deepEqual([item.name, item.amount, item.saved, item.status], ['Christmas', 600, 450, 'upcoming']);
@@ -285,7 +283,10 @@ test('a fund picked for a pending charge carries over when it posts', async () =
     },
   });
   const item = db.prepare("SELECT * FROM items WHERE item_id = 'i'").get();
-  const r = await syncItem(dataFor(db), plaid.sync, config.encryptionKey, item);
+  const r = await buildTestWiring(db, {
+    plaid,
+    config: { encryptionKey: config.encryptionKey },
+  }).services.sync.syncConnection(item);
   assert.equal(r.error, undefined);
   const row = db.prepare("SELECT fund_id, fund_source FROM transactions WHERE transaction_id = 'posted'").get();
   assert.deepEqual({ ...row }, { fund_id: car, fund_source: 'user' });
@@ -293,12 +294,8 @@ test('a fund picked for a pending charge carries over when it posts', async () =
 
 test('API: funds, contributions, assigning a transaction and remembering it', async (t) => {
   const { db, cat } = setup();
-  const app = createApp({
-    ...buildTestWiring(db),
-    plaid: fakePlaid(),
-    config,
-    now: () => new Date(`${TODAY}T12:00:00Z`),
-  });
+  const now = () => new Date(`${TODAY}T12:00:00Z`);
+  const app = createApp({ ...buildTestWiring(db, { config, now }), config, now });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

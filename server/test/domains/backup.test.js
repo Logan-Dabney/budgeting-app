@@ -5,22 +5,12 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
-import { buildTestWiring } from '../wiring.ts';
+import { buildTestWiring, tickDeps } from '../wiring.ts';
 import { scheduledTick } from '../../src/jobs/scheduler.ts';
-import {
-  encryptBackup,
-  decryptBackup,
-  pickExpired,
-  runBackup,
-  backupIfDue,
-  backupStatus,
-  backupAlerts,
-  setupProblem,
-} from '../../src/domains/backup/backup.ts';
+import { encryptBackup, decryptBackup, pickExpired, setupProblem } from '../../src/domains/backup/backup-service.ts';
 import { backupConfig } from '../../src/config/limits.ts';
-import { fakePlaid } from '../fakes.ts';
 
 const PASS = 'correct horse battery';
 const tz = 'America/Denver';
@@ -86,18 +76,19 @@ test('runBackup writes an encrypted, restorable file and prunes old ones', () =>
   const dir = tempDir();
   try {
     const db = seededDb();
+    const { backups } = buildTestWiring(db).services;
     // An old backup that should go, and a stranger file that must never be touched.
     writeFileSync(join(dir, 'budget-2020-01-01-0300.db.gz.enc'), 'old');
     writeFileSync(join(dir, 'my-notes.txt'), 'keep me');
     const cfg = { dir, passphrase: PASS, hour: 3, keepDaily: 1, keepMonthly: 0 };
-    const r = runBackup(dataFor(db), cfg, { now: new Date('2026-12-04T10:00:00Z'), timezone: tz });
+    const r = backups.runBackup(cfg, { now: new Date('2026-12-04T10:00:00Z'), timezone: tz });
     assert.equal(r.file, 'budget-2026-12-04-0300.db.gz.enc');
     assert.deepEqual(r.deleted, ['budget-2020-01-01-0300.db.gz.enc']);
     assert.deepEqual(readdirSync(dir).sort(), ['budget-2026-12-04-0300.db.gz.enc', 'my-notes.txt']);
     const raw = readFileSync(join(dir, r.file));
     assert.ok(!raw.includes(Buffer.from('Costco')));
     // Same minute again: gets its own name.
-    const r2 = runBackup(dataFor(db), cfg, { now: new Date('2026-12-04T10:00:30Z'), timezone: tz });
+    const r2 = backups.runBackup(cfg, { now: new Date('2026-12-04T10:00:30Z'), timezone: tz });
     assert.equal(r2.file, 'budget-2026-12-04-0301.db.gz.enc');
 
     const out = join(dir, 'restored.db');
@@ -114,24 +105,25 @@ test('nightly schedule: once a day after the hour, hourly retry, alert when stal
   const dir = tempDir();
   try {
     const db = seededDb();
+    const { backups } = buildTestWiring(db).services;
     const cfg = { dir, passphrase: PASS, hour: 3, keepDaily: 14, keepMonthly: 12 };
     const at = (iso) => ({ now: new Date(iso), timezone: tz });
-    assert.equal(backupIfDue(dataFor(db), cfg, at('2026-12-04T09:50:00Z')), null); // 2:50 AM Denver
-    assert.equal(backupIfDue(dataFor(db), cfg, at('2026-12-04T10:05:00Z')).ok, true); // 3:05 AM
-    assert.equal(backupIfDue(dataFor(db), cfg, at('2026-12-04T20:00:00Z')), null); // already done today
-    assert.equal(backupAlerts(dataFor(db), cfg, at('2026-12-05T12:00:00Z')).length, 0);
+    assert.equal(backups.runBackupIfDue(cfg, at('2026-12-04T09:50:00Z')), null); // 2:50 AM Denver
+    assert.equal(backups.runBackupIfDue(cfg, at('2026-12-04T10:05:00Z')).ok, true); // 3:05 AM
+    assert.equal(backups.runBackupIfDue(cfg, at('2026-12-04T20:00:00Z')), null); // already done today
+    assert.equal(backups.getBackupAlerts(cfg, at('2026-12-05T12:00:00Z')).length, 0);
 
     // The folder goes away (drive unplugged): fails, retries no more than hourly, then alerts.
     rmSync(dir, { recursive: true, force: true });
-    const fail = backupIfDue(dataFor(db), cfg, at('2026-12-05T10:05:00Z'));
+    const fail = backups.runBackupIfDue(cfg, at('2026-12-05T10:05:00Z'));
     assert.equal(fail.ok, false);
     assert.match(fail.error, /Can't write to the backup folder/);
-    assert.equal(backupIfDue(dataFor(db), cfg, at('2026-12-05T10:30:00Z')), null);
-    assert.equal(backupIfDue(dataFor(db), cfg, at('2026-12-05T11:06:00Z')).ok, false);
-    const s = backupStatus(dataFor(db), cfg, { now: new Date('2026-12-05T23:00:00Z') });
+    assert.equal(backups.runBackupIfDue(cfg, at('2026-12-05T10:30:00Z')), null);
+    assert.equal(backups.runBackupIfDue(cfg, at('2026-12-05T11:06:00Z')).ok, false);
+    const s = backups.getBackupStatus(cfg, { now: new Date('2026-12-05T23:00:00Z') });
     assert.equal(s.stale, true);
     assert.equal(s.lastSuccess, '2026-12-04T10:05:00.000Z');
-    const [alert] = backupAlerts(dataFor(db), cfg, at('2026-12-05T23:00:00Z'));
+    const [alert] = backups.getBackupAlerts(cfg, at('2026-12-05T23:00:00Z'));
     assert.equal(alert.key, 'backup-stale-2026-12-04');
     assert.match(alert.body, /No backup in 1 day\..*Can't write/);
   } finally {
@@ -144,13 +136,7 @@ test('scheduled tick runs the backup and raises one alert when it stops', async 
   try {
     const db = seededDb();
     const config = { timezone: tz, backup: { dir, passphrase: PASS, hour: 3, keepDaily: 14, keepMonthly: 12 } };
-    const { stores, services } = buildTestWiring(db);
-    const wired = {
-      data: stores,
-      alerts: services.alerts,
-      push: services.push,
-      budgetSettings: services.budgetSettings,
-    };
+    const wired = tickDeps(buildTestWiring(db));
     await scheduledTick({ ...wired, config, now: () => new Date('2026-12-04T10:05:00Z') });
     assert.equal(readdirSync(dir).length, 1);
     rmSync(dir, { recursive: true, force: true });
@@ -173,7 +159,7 @@ test('API: status and back up now', async () => {
     timezone: tz,
     backup: { dir, passphrase: PASS, hour: 3, keepDaily: 14, keepMonthly: 12 },
   };
-  const app = createApp({ ...buildTestWiring(db), plaid: fakePlaid(), config });
+  const app = createApp({ ...buildTestWiring(db, { config }), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -192,11 +178,8 @@ test('API: status and back up now', async () => {
     assert.ok(s.lastSuccess);
 
     // Not set up: says why.
-    const app2 = createApp({
-      ...buildTestWiring(seededDb()),
-      plaid: fakePlaid(),
-      config: { ...config, backup: backupConfig({}) },
-    });
+    const config2 = { ...config, backup: backupConfig({}) };
+    const app2 = createApp({ ...buildTestWiring(seededDb(), { config: config2 }), config: config2 });
     const server2 = await new Promise((resolve) => {
       const x = app2.listen(0, () => resolve(x));
     });

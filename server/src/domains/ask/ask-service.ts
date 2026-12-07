@@ -4,17 +4,18 @@
 // Claude itself is called through the IClaudeClient (clients/anthropic/claude-client.ts).
 import { ClaudeError } from '../../clients/anthropic/claude-client.ts';
 import type { IClaudeClient } from '../../clients/anthropic/interfaces/claude-client.ts';
-// Temporary, until follow-up PR 13 turns this area into services: the money services are built
-// from `data` for each call (the server's own are built once in wiring.ts).
-import { buildLegacyBudgetService } from '../budget/budget-service.ts';
-import { currentNetWorth } from '../insights/networth.ts';
-import { loadRecurring } from '../planning/recurring.ts';
-import { cashForecast } from '../planning/forecast.ts';
-import { spendingTrends } from '../insights/trends.ts';
-import { debtPlan } from '../planning/debt.ts';
 import { monthBounds } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import type { Data } from '../../db/index.ts';
+import type { IReadonlyAskReport } from '../../db/interfaces/ask-report.ts';
+import type { IReadonlyAccountReport } from '../../db/interfaces/account-report.ts';
+import type { IReadonlyGoalStore } from '../../db/interfaces/goal-store.ts';
+import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
+import type { IReadonlyNetWorthService } from '../insights/interfaces/net-worth-service.ts';
+import type { IReadonlyRecurringService } from '../planning/interfaces/recurring-service.ts';
+import type { IReadonlyForecastService } from '../planning/interfaces/forecast-service.ts';
+import type { IReadonlyTrendService } from '../insights/interfaces/trend-service.ts';
+import type { IReadonlyDebtService } from '../planning/interfaces/debt-service.ts';
+import type { IReadonlyAskService, AskAnswer, AskTurn } from './interfaces/ask-service.ts';
 
 const MAX_TOOL_ROUNDS = 8;
 const MAX_ROWS = 200;
@@ -121,102 +122,64 @@ const TOOLS = [
 const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const validDate = (d) => (str(d) && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
 
-function searchTransactions(data: Data, input) {
-  const filter = {
-    from: validDate(input.from),
-    to: validDate(input.to),
-    text: str(input.text),
-    category: str(input.category),
-    minAmount: Number.isFinite(input.min_amount) ? input.min_amount : null,
-    maxAmount: Number.isFinite(input.max_amount) ? input.max_amount : null,
-  };
-  const limit = Math.min(Math.max(1, Number(input.limit) || 25), MAX_ROWS);
-  const { n, total, rows } = data.reports.ask.getMatchingLinesNewestFirst(filter, limit);
-  return { match_count: n, sum_of_matches: round2(total), returned: rows.length, transactions: rows };
-}
-
-function spendingBreakdown(data: Data, input) {
-  const from = validDate(input.from);
-  const to = validDate(input.to);
-  if (!from || !to) return { error: 'from and to must be YYYY-MM-DD dates' };
-  const rows = data.reports.ask.getSpendingBreakdown(input.group_by, from, to, str(input.category));
-  if (!rows) return { error: 'group_by must be category, merchant or month' };
-  return { from, to, total: round2(rows.reduce((s, r) => s + r.spent, 0)), groups: rows };
-}
-
-function overview(data: Data, today) {
-  // Only what the model needs about each account (never the connection or its token).
-  const accounts = data.reports.accounts.getAccountsWithLinksByInstitution().map((a) => ({
-    name: a.name,
-    type: a.type,
-    subtype: a.subtype,
-    balance: a.balance_current,
-    interest_rate: a.interest_rate,
-    institution: a.institution_name,
-    entered_by_hand: a.manual,
-  }));
-  // Only what the model needs about each goal.
-  const goals = data.goals.getGoalsInDisplayOrder().map((g) => ({
-    name: g.name,
-    target_amount: g.target_amount,
-    saved_amount: g.saved_amount,
-    target_date: g.target_date,
-    is_emergency_fund: g.is_emergency_fund,
-  }));
-  const month = buildLegacyBudgetService(data).getMonthSummary(today.slice(0, 7));
-  return { today, accounts, net_worth: currentNetWorth(data), goals, this_month: month };
-}
-
-/** A tool call's input from the model; each tool reads its own fields. */
-type ToolInput = { month?: string; extra_per_month?: number; [field: string]: unknown };
-
-export function runTool(data: Data, today, name, input: ToolInput = {}) {
-  switch (name) {
-    case 'get_overview':
-      return overview(data, today);
-    case 'get_month': {
-      try {
-        monthBounds(input.month);
-      } catch {
-        return { error: 'month must look like YYYY-MM' };
-      }
-      return buildLegacyBudgetService(data).getMonthSummary(input.month);
-    }
-    case 'search_transactions':
-      return searchTransactions(data, input);
-    case 'spending_breakdown':
-      return spendingBreakdown(data, input);
-    case 'get_trends':
-      return spendingTrends(data, today);
-    case 'get_bills': {
-      const { bills, income } = loadRecurring(data, today);
-      const strip = ({ transaction_ids, ...rest }) => rest;
-      return { bills: bills.map(strip), income: income.map(strip) };
-    }
-    case 'get_cash_forecast': {
-      const { points, ...rest } = cashForecast(data, today);
-      return rest;
-    }
-    case 'get_debt_plan': {
-      const plan = debtPlan(data, today, { extra: input.extra_per_month });
-      // The month-by-month schedule is long and not needed to answer questions.
-      if (plan.plans) for (const p of Object.values(plan.plans) as { schedule?: unknown }[]) delete p.schedule;
-      return plan;
-    }
-    default:
-      return { error: `Unknown tool ${name}` };
-  }
-}
-
 // The status and message for a failed Ask call (a ClaudeError from the
 // client), or null for anything else.
 export function friendlyAskError(err) {
   return err instanceof ClaudeError ? { status: err.status, message: err.message } : null;
 }
 
-/** Make the ask function. `client` is the Claude client (or a stand-in in tests). */
-export function createAsk({ client }: { client: IClaudeClient }) {
-  return async function ask(data: Data, today, question, history = []) {
+/** A tool call's input from the model; each tool reads its own fields. */
+type ToolInput = { month?: string; extra_per_month?: number; [field: string]: unknown };
+
+export class AskService implements IReadonlyAskService {
+  #client: IClaudeClient;
+  #askReport: IReadonlyAskReport;
+  #accountReport: IReadonlyAccountReport;
+  #goals: IReadonlyGoalStore;
+  #budgetService: IReadonlyBudgetService;
+  #netWorthService: IReadonlyNetWorthService;
+  #recurringService: IReadonlyRecurringService;
+  #forecastService: IReadonlyForecastService;
+  #trendService: IReadonlyTrendService;
+  #debtService: IReadonlyDebtService;
+
+  constructor({
+    client,
+    askReport,
+    accountReport,
+    goals,
+    budgetService,
+    netWorthService,
+    recurringService,
+    forecastService,
+    trendService,
+    debtService,
+  }: {
+    /** The Claude client (a stand-in in tests). */
+    client: IClaudeClient;
+    askReport: IReadonlyAskReport;
+    accountReport: IReadonlyAccountReport;
+    goals: IReadonlyGoalStore;
+    budgetService: IReadonlyBudgetService;
+    netWorthService: IReadonlyNetWorthService;
+    recurringService: IReadonlyRecurringService;
+    forecastService: IReadonlyForecastService;
+    trendService: IReadonlyTrendService;
+    debtService: IReadonlyDebtService;
+  }) {
+    this.#client = client;
+    this.#askReport = askReport;
+    this.#accountReport = accountReport;
+    this.#goals = goals;
+    this.#budgetService = budgetService;
+    this.#netWorthService = netWorthService;
+    this.#recurringService = recurringService;
+    this.#forecastService = forecastService;
+    this.#trendService = trendService;
+    this.#debtService = debtService;
+  }
+
+  async askQuestion(today, question, history: AskTurn[] = []): Promise<AskAnswer> {
     // Earlier turns of this conversation, as plain text only.
     const messages = [];
     for (const h of history.slice(-6)) {
@@ -231,7 +194,7 @@ export function createAsk({ client }: { client: IClaudeClient }) {
 
     const toolsUsed = [];
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const response = await client.reply({ system: SYSTEM, tools: TOOLS, messages });
+      const response = await this.#client.reply({ system: SYSTEM, tools: TOOLS, messages });
       const text = response.content
         .filter((b) => b.type === 'text')
         .map((b) => b.text)
@@ -257,7 +220,7 @@ export function createAsk({ client }: { client: IClaudeClient }) {
           toolsUsed.push(b.name);
           let result;
           try {
-            result = runTool(data, today, b.name, (b.input ?? {}) as ToolInput);
+            result = this.#runTool(today, b.name, (b.input ?? {}) as ToolInput);
           } catch (err) {
             result = { error: err.message };
           }
@@ -271,5 +234,89 @@ export function createAsk({ client }: { client: IClaudeClient }) {
       messages.push({ role: 'user', content: results });
     }
     return { answer: 'That took too many lookups. Try a narrower question.', tools_used: toolsUsed };
-  };
+  }
+
+  #runTool(today, name, input: ToolInput = {}) {
+    switch (name) {
+      case 'get_overview':
+        return this.#getOverview(today);
+      case 'get_month': {
+        try {
+          monthBounds(input.month);
+        } catch {
+          return { error: 'month must look like YYYY-MM' };
+        }
+        return this.#budgetService.getMonthSummary(input.month);
+      }
+      case 'search_transactions':
+        return this.#searchTransactions(input);
+      case 'spending_breakdown':
+        return this.#getSpendingBreakdown(input);
+      case 'get_trends':
+        return this.#trendService.getSpendingTrends(today);
+      case 'get_bills': {
+        const { bills, income } = this.#recurringService.getRecurring(today);
+        const strip = ({ transaction_ids, ...rest }) => rest;
+        return { bills: bills.map(strip), income: income.map(strip) };
+      }
+      case 'get_cash_forecast': {
+        const { points, ...rest } = this.#forecastService.getCashForecast(today);
+        return rest;
+      }
+      case 'get_debt_plan': {
+        const plan = this.#debtService.getDebtPlan(today, { extra: input.extra_per_month });
+        // The month-by-month schedule is long and not needed to answer questions.
+        if (plan.plans) for (const p of Object.values(plan.plans) as { schedule?: unknown }[]) delete p.schedule;
+        return plan;
+      }
+      default:
+        return { error: `Unknown tool ${name}` };
+    }
+  }
+
+  #searchTransactions(input) {
+    const filter = {
+      from: validDate(input.from),
+      to: validDate(input.to),
+      text: str(input.text),
+      category: str(input.category),
+      minAmount: Number.isFinite(input.min_amount) ? input.min_amount : null,
+      maxAmount: Number.isFinite(input.max_amount) ? input.max_amount : null,
+    };
+    const limit = Math.min(Math.max(1, Number(input.limit) || 25), MAX_ROWS);
+    const { n, total, rows } = this.#askReport.getMatchingLinesNewestFirst(filter, limit);
+    return { match_count: n, sum_of_matches: round2(total), returned: rows.length, transactions: rows };
+  }
+
+  #getSpendingBreakdown(input) {
+    const from = validDate(input.from);
+    const to = validDate(input.to);
+    if (!from || !to) return { error: 'from and to must be YYYY-MM-DD dates' };
+    const rows = this.#askReport.getSpendingBreakdown(input.group_by, from, to, str(input.category));
+    if (!rows) return { error: 'group_by must be category, merchant or month' };
+    return { from, to, total: round2(rows.reduce((s, r) => s + r.spent, 0)), groups: rows };
+  }
+
+  #getOverview(today) {
+    // Only what the model needs about each account (never the connection or its token).
+    const accounts = this.#accountReport.getAccountsWithLinksByInstitution().map((a) => ({
+      name: a.name,
+      type: a.type,
+      subtype: a.subtype,
+      balance: a.balance_current,
+      interest_rate: a.interest_rate,
+      institution: a.institution_name,
+      entered_by_hand: a.manual,
+    }));
+    // Only what the model needs about each goal.
+    const goals = this.#goals.getGoalsInDisplayOrder().map((g) => ({
+      name: g.name,
+      target_amount: g.target_amount,
+      saved_amount: g.saved_amount,
+      target_date: g.target_date,
+      is_emergency_fund: g.is_emergency_fund,
+    }));
+    const month = this.#budgetService.getMonthSummary(today.slice(0, 7));
+    return { today, accounts, net_worth: this.#netWorthService.getCurrentNetWorth(), goals, this_month: month };
+  }
 }

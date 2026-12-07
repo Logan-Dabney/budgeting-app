@@ -3,23 +3,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
 import { encrypt } from '../../src/utils/crypto.ts';
-import { syncItem } from '../../src/domains/accounts/sync.ts';
-import { debtPlan } from '../../src/domains/planning/debt.ts';
-import { currentNetWorth } from '../../src/domains/insights/networth.ts';
-import {
-  principalAndInterest,
-  rollForward,
-  updateManualMortgages,
-  mortgageSummary,
-} from '../../src/domains/accounts/mortgage.ts';
+import { principalAndInterest, rollForward } from '../../src/domains/accounts/mortgage-service.ts';
 import { plaidClient } from '../../src/clients/plaid/plaid-client.ts';
 
 const TODAY = '2026-12-15';
 const round2 = (n) => Math.round(n * 100) / 100;
+// The services over `db`; `plaid` answers like Plaid's own client, for syncs.
+const servicesFor = (db, plaid = fakePlaid()) =>
+  buildTestWiring(db, { plaid: plaidClient(plaid), config: { encryptionKey: config.encryptionKey } }).services;
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
 
 const plaidError = (code) =>
@@ -111,12 +106,8 @@ function addItem(db, id, kind) {
 
 async function start(plaid = fakePlaid(), today = TODAY) {
   const db = openDatabase(':memory:');
-  const app = createApp({
-    ...buildTestWiring(db),
-    plaid: plaidClient(plaid),
-    config,
-    now: () => new Date(`${today}T12:00:00Z`),
-  });
+  const now = () => new Date(`${today}T12:00:00Z`);
+  const app = createApp({ ...buildTestWiring(db, { plaid: plaidClient(plaid), config, now }), config, now });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -167,7 +158,7 @@ test('link tokens ask banks for liabilities when they have them, and lenders for
 test('a linked mortgage lender syncs balance, rate, payment, due date and escrow with no typing', async () => {
   const db = openDatabase(':memory:');
   const item = addItem(db, 'lender', 'liabilities');
-  const result = await syncItem(dataFor(db), plaidClient(fakePlaid()).sync, config.encryptionKey, item);
+  const result = await servicesFor(db).sync.syncConnection(item);
   assert.equal(result.error, undefined);
   assert.equal(result.liabilities.mortgage, 1);
 
@@ -178,7 +169,7 @@ test('a linked mortgage lender syncs balance, rate, payment, due date and escrow
   assert.equal(a.next_payment_due, '2027-01-01');
   assert.equal(a.terms_source, 'plaid');
 
-  const { mortgages } = mortgageSummary(dataFor(db), TODAY);
+  const { mortgages } = servicesFor(db).mortgages.getMortgageSummary(TODAY);
   assert.equal(mortgages.length, 1);
   const m = mortgages[0];
   assert.equal(m.source, 'plaid');
@@ -190,14 +181,16 @@ test('a linked mortgage lender syncs balance, rate, payment, due date and escrow
   assert.ok(m.principal_and_interest > 1800 && m.principal_and_interest < 2450, m.principal_and_interest);
 
   // Counts against net worth, and the payoff plan uses principal and interest only.
-  assert.equal(currentNetWorth(dataFor(db)).liabilities, 312450.12);
-  const debt = debtPlan(dataFor(db), TODAY).debts.find((d) => d.account_id === 'mtg1');
+  assert.equal(servicesFor(db).netWorth.getCurrentNetWorth().liabilities, 312450.12);
+  const debt = servicesFor(db)
+    .debts.getDebtPlan(TODAY)
+    .debts.find((d) => d.account_id === 'mtg1');
   assert.equal(debt.plan_minimum, m.principal_and_interest);
   assert.equal(debt.excludes_escrow, true);
   assert.equal(debt.from_lender, true);
 
   // A second sync doesn't duplicate anything.
-  await syncItem(dataFor(db), plaidClient(fakePlaid()).sync, config.encryptionKey, item);
+  await servicesFor(db).sync.syncConnection(item);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM mortgage_details').get().n, 1);
 });
 
@@ -208,7 +201,7 @@ test('a bank sync fills card APRs from liabilities, and still syncs when the ban
     "INSERT INTO accounts (account_id, item_id, name, type, subtype) VALUES ('cc1', 'bank', 'Card', 'credit', 'credit card')",
   ).run();
   db.prepare("UPDATE accounts SET interest_rate = 19.99 WHERE account_id = 'cc1'").run();
-  const ok = await syncItem(dataFor(db), plaidClient(fakePlaid()).sync, config.encryptionKey, item);
+  const ok = await servicesFor(db).sync.syncConnection(item);
   assert.equal(ok.liabilities, true);
   const cc = db.prepare("SELECT * FROM accounts WHERE account_id = 'cc1'").get();
   assert.equal(cc.interest_rate, 22.49, 'purchase APR from the bank replaces the typed one');
@@ -216,34 +209,26 @@ test('a bank sync fills card APRs from liabilities, and still syncs when the ban
   assert.equal(cc.next_payment_due, '2026-12-28');
 
   for (const failure of [plaidError('PRODUCTS_NOT_SUPPORTED'), plaidError('SOMETHING_NEW'), new Error('network')]) {
-    const res = await syncItem(
-      dataFor(db),
-      plaidClient(
-        fakePlaid({
-          liabilities: () => {
-            throw failure;
-          },
-        }),
-      ).sync,
-      config.encryptionKey,
-      item,
-    );
+    const res = await servicesFor(
+      db,
+      fakePlaid({
+        liabilities: () => {
+          throw failure;
+        },
+      }),
+    ).sync.syncConnection(item);
     assert.equal(res.error, undefined, `bank sync survives ${failure.message}`);
   }
   // A lender link that can't give liabilities says why.
   const lender = addItem(db, 'lender', 'liabilities');
-  const bad = await syncItem(
-    dataFor(db),
-    plaidClient(
-      fakePlaid({
-        liabilities: () => {
-          throw plaidError('ITEM_LOGIN_REQUIRED');
-        },
-      }),
-    ).sync,
-    config.encryptionKey,
-    lender,
-  );
+  const bad = await servicesFor(
+    db,
+    fakePlaid({
+      liabilities: () => {
+        throw plaidError('ITEM_LOGIN_REQUIRED');
+      },
+    }),
+  ).sync.syncConnection(lender);
   assert.match(bad.error, /ITEM_LOGIN_REQUIRED/);
 });
 
@@ -282,11 +267,11 @@ test('a mortgage you add brings its own balance down as payments show up', async
     // After: spotted by Plaid's category, or by the lender's name.
     payment(db, '2027-01-01', 'ONLINE PMT 8812', 2198.65, 'LOAN_PAYMENTS_MORTGAGE_PAYMENT');
     payment(db, '2027-02-01', 'ROCKET MORTGAGE PMT', 2198.65);
-    updateManualMortgages(dataFor(db));
+    servicesFor(db).mortgages.updateManualMortgages();
     const expected = rollForward(300000, 6, 400, [{ amount: 2198.65 }, { amount: 2198.65 }]).balance;
     const after = () => db.prepare('SELECT balance_current FROM accounts WHERE account_id = ?').get(id).balance_current;
     assert.equal(after(), expected);
-    updateManualMortgages(dataFor(db));
+    servicesFor(db).mortgages.updateManualMortgages();
     assert.equal(after(), expected, 'running again never counts a payment twice');
 
     const summary = (await call('GET', '/api/mortgages')).body;
@@ -298,7 +283,12 @@ test('a mortgage you add brings its own balance down as payments show up', async
     assert.equal(m.recent_payments.length, 3);
 
     // Debt plan uses principal and interest, not the escrow part.
-    assert.equal(debtPlan(dataFor(db), TODAY).debts.find((d) => d.account_id === id).plan_minimum, 1798.65);
+    assert.equal(
+      servicesFor(db)
+        .debts.getDebtPlan(TODAY)
+        .debts.find((d) => d.account_id === id).plan_minimum,
+      1798.65,
+    );
 
     // Editing only the note keeps the estimate; typing a new balance starts over from it.
     await call('PUT', `/api/manual-accounts/${id}`, { note: 'Rocket', balance: expected });
@@ -348,7 +338,7 @@ test('with two mortgages, "payment shows up as" decides which one a payment pays
     ).body;
     payment(db, '2027-01-01', 'ROCKET MORTGAGE PMT', 1500);
     payment(db, '2027-01-02', 'MR COOPER MTG', 900);
-    updateManualMortgages(dataFor(db));
+    servicesFor(db).mortgages.updateManualMortgages();
     const bal = (id) => db.prepare('SELECT balance_current FROM accounts WHERE account_id = ?').get(id).balance_current;
     assert.equal(bal(home.account_id), rollForward(200000, 6, 0, [{ amount: 1500 }]).balance);
     assert.equal(bal(cabin.account_id), rollForward(100000, 6, 0, [{ amount: 900 }]).balance);

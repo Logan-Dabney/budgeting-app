@@ -1,4 +1,4 @@
-// The Accounts screen (api/accounts.ts, domains/accounts/manual.ts): accounts
+// The Accounts screen (api/accounts.ts, domains/accounts/manual-account-service.ts): accounts
 // with their connection, accounts you enter yourself with their mortgage and
 // home details, and holdings with their account's name.
 import type { AccountWithLink, ManualAccountRow, HoldingWithAccountName } from '../types/account-report.ts';

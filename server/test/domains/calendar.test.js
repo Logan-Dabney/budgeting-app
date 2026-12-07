@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
-import { billCalendar, projectBalance, findLowBalance } from '../../src/domains/planning/calendar.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { findLowBalance } from '../../src/domains/planning/calendar-service.ts';
 import { addDays, addMonths } from '../../src/utils/dates.ts';
 import { buildTestWiring } from '../wiring.ts';
+
+const calendar = (db) => buildTestWiring(db).services.calendar;
 
 const TODAY = '2026-12-09';
 
@@ -42,7 +44,7 @@ function setup(checking = 2000) {
 
 test('calendar puts paid and upcoming bills on their days', () => {
   const db = setup();
-  const cal = billCalendar(dataFor(db), TODAY, '2026-12');
+  const cal = calendar(db).getBillCalendar(TODAY, '2026-12');
   const day = (d) => cal.days.find((x) => x.date === `2026-12-${d}`);
   assert.equal(cal.days.length, 31);
 
@@ -79,26 +81,26 @@ test('calendar puts paid and upcoming bills on their days', () => {
 
 test('next month is projected, past months only show what was paid', () => {
   const db = setup();
-  const jan = billCalendar(dataFor(db), TODAY, '2027-01');
+  const jan = calendar(db).getBillCalendar(TODAY, '2027-01');
   assert.ok(jan.projected);
   const jan1 = jan.days[0];
   assert.deepEqual(jan1.items.map((x) => x.name).sort(), ['Acme Payroll', 'Maple Court']);
   assert.ok(typeof jan1.balance === 'number');
   assert.ok(jan.end_balance !== null);
 
-  const oct = billCalendar(dataFor(db), TODAY, '2026-10');
+  const oct = calendar(db).getBillCalendar(TODAY, '2026-10');
   assert.equal(oct.projected, false);
   assert.equal(oct.totals.bills_due, 0);
   assert.ok(oct.days.every((d) => d.balance === undefined));
   assert.equal(oct.days.find((d) => d.date === '2026-10-12').items[0].status, 'paid');
 
-  const far = billCalendar(dataFor(db), TODAY, '2027-06');
+  const far = calendar(db).getBillCalendar(TODAY, '2027-06');
   assert.equal(far.projected, false);
 });
 
 test('a low balance before payday is found and explained', () => {
   const db = setup(300);
-  const p = projectBalance(dataFor(db), TODAY, addDays(TODAY, 14));
+  const p = calendar(db).getBalanceProjection(TODAY, addDays(TODAY, 14));
   const low = findLowBalance(p, 100);
   assert.equal(low.starts, '2026-12-12');
   assert.equal(low.date, '2026-12-15'); // lowest just before the paycheck lands
@@ -109,7 +111,7 @@ test('a low balance before payday is found and explained', () => {
   );
   assert.equal(low.payday.date, '2026-12-15');
 
-  const cal = billCalendar(dataFor(db), TODAY, '2026-12');
+  const cal = calendar(db).getBillCalendar(TODAY, '2026-12');
   assert.equal(cal.low.starts, '2026-12-12');
   assert.ok(cal.days.find((d) => d.date === '2026-12-12').below);
   assert.ok(!cal.days.find((d) => d.date === '2026-12-16').below);

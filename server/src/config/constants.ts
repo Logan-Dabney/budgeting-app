@@ -65,7 +65,7 @@ export const MIN_PASSCODE_LENGTH = 12;
 // nine paid model calls.
 export const DEFAULT_ASK_LIMITS = { perHour: 20, perDay: 100 };
 
-// A hard cap on RentCast requests per calendar month (domains/home/homevalue.ts).
+// A hard cap on RentCast requests per calendar month (domains/home/home-value-service.ts).
 // RENTCAST_MONTHLY_LIMIT can lower or raise it, never past the free plan's 50.
 export const DEFAULT_RENTCAST_MONTHLY_LIMIT = 2;
 export const MAX_RENTCAST_MONTHLY_LIMIT = 50;

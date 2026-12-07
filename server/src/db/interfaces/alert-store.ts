@@ -1,5 +1,5 @@
 // The alerts table: alerts raised by the checks (domains/alerts/alert-service.ts,
-// domains/insights/report.ts) and the alert list in the app (api/alerts.ts).
+// domains/insights/monthly-report-service.ts) and the alert list in the app (api/alerts.ts).
 import type { StatementResultingChanges } from 'node:sqlite';
 import type { AlertRow, NewAlert } from '../types/alert.ts';
 

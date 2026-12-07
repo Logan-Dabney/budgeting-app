@@ -2,7 +2,6 @@
 // Kept apart from the budget and month-end services so the planners that read them (debt,
 // mortgage payoff, calendar, alerts) don't need the month-end code that uses them.
 import { SETTING_DEFAULTS, SETTING_CHOICES } from '../../config/constants.ts';
-import type { Data } from '../../db/index.ts';
 import type { IBudgetSettingsStore } from '../../db/interfaces/budget-settings-store.ts';
 import type { IBudgetSettingsService, BudgetSettings } from './interfaces/budget-settings-service.ts';
 
@@ -34,13 +33,4 @@ export class BudgetSettingsService implements IBudgetSettingsService {
     }
     return this.getBudgetSettings();
   }
-}
-
-/**
- * Temporary, until follow-up PR 13: the planners (debt, mortgage payoff, bill calendar) and
- * the monthly report still take the `data` bag, so they build the settings service from it
- * for the call. The services the server runs are built once in wiring.ts.
- */
-export function buildLegacyBudgetSettingsService(data: Data): BudgetSettingsService {
-  return new BudgetSettingsService({ budgetSettings: data.settings.budget });
 }

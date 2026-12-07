@@ -6,15 +6,22 @@
 // The plan you save also feeds month end: its extra monthly payment (and the
 // annual or one-time ones when they come due) shows up as a suggestion
 // (getPlannedMortgageExtras in domains/budget/allocation-service.ts).
-import { mortgageSummary, isMortgage } from '../accounts/mortgage.ts';
-// Temporary, until follow-up PR 13 turns this area into services: the money services are built
-// from `data` for each call (the server's own are built once in wiring.ts).
-import { buildLegacyBudgetService } from '../budget/budget-service.ts';
-import { buildLegacyBudgetSettingsService } from '../budget/budget-settings-service.ts';
+import { isMortgage } from '../accounts/mortgage-service.ts';
 import { badRequest } from '../../utils/http-errors.ts';
 import { shiftMonth, monthsBetween, monthNumber } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import type { Data } from '../../db/index.ts';
+import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
+import type { IMortgagePlanStore } from '../../db/interfaces/mortgage-plan-store.ts';
+import type { IReadonlyMortgageService } from '../accounts/interfaces/mortgage-service.ts';
+import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
+import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
+import type {
+  IMortgagePayoffService,
+  MortgagePlan,
+  PlanInput,
+  PayoffPlan,
+  MortgagePayoff,
+} from './interfaces/mortgage-payoff-service.ts';
 
 const MAX_MONTHS = 720;
 const MAX_ONE_TIME = 12;
@@ -103,26 +110,7 @@ export function amortize({
 
 const EMPTY_PLAN = { extra_monthly: 0, extra_annual: 0, annual_month: 12, one_time: [] };
 
-export function getPlan(data: Data, accountId) {
-  const row = data.mortgagePlans.getMortgagePlan(accountId);
-  if (!row) return { ...EMPTY_PLAN };
-  return {
-    extra_monthly: row.extra_monthly,
-    extra_annual: row.extra_annual,
-    annual_month: row.annual_month,
-    one_time: JSON.parse(row.one_time || '[]'),
-  };
-}
-
 /** Check and tidy plan input. Anything left out keeps `base`'s value. */
-/** Plan fields as the app sends them; numbers may arrive as strings, one_time as JSON text. */
-type PlanInput = {
-  extra_monthly?: number | string | null;
-  extra_annual?: number | string | null;
-  annual_month?: number | string;
-  one_time?: unknown;
-};
-
 export function cleanPlan(input: PlanInput = {}, base = EMPTY_PLAN) {
   const money = (v, name) => {
     if (v === undefined) return undefined;
@@ -164,19 +152,6 @@ export function cleanPlan(input: PlanInput = {}, base = EMPTY_PLAN) {
   return plan;
 }
 
-export function savePlan(data: Data, accountId, input) {
-  const account = data.accounts.getAccountById(accountId);
-  if (!account || !isMortgage(account)) return null;
-  const plan = cleanPlan(input, getPlan(data, accountId));
-  data.mortgagePlans.upsertMortgagePlan(accountId, {
-    extra_monthly: plan.extra_monthly,
-    extra_annual: plan.extra_annual,
-    annual_month: plan.annual_month,
-    one_time: JSON.stringify(plan.one_time),
-  });
-  return plan;
-}
-
 // ---- What the Debt tab shows -------------------------------------------------
 
 /**
@@ -192,123 +167,147 @@ function paymentFor(m) {
   return null;
 }
 
-// Average leftover over the last 3 finished months that had any activity.
-function typicalLeftover(data: Data, month) {
-  const values = [];
-  const budget = buildLegacyBudgetService(data);
-  for (let i = 1; i <= 3; i++) {
-    const s = budget.getMonthSummary(shiftMonth(month, -i));
-    if (s.income > 0 || s.spent > 0) values.push(s.leftover);
-  }
-  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
-}
-
 const compare = (base, plan) =>
   base && plan && base.months != null && plan.months != null
     ? { months_sooner: base.months - plan.months, interest_saved: round2(base.total_interest - plan.total_interest) }
     : null;
 
-type Plan = typeof EMPTY_PLAN;
-type Amortized = ReturnType<typeof amortize>;
-type Savings = ReturnType<typeof compare>;
+export class MortgagePayoffService implements IMortgagePayoffService {
+  #mortgagePlans: IMortgagePlanStore;
+  #accounts: IReadonlyAccountStore;
+  #mortgageService: IReadonlyMortgageService;
+  #budgetService: IReadonlyBudgetService;
+  #budgetSettingsService: IReadonlyBudgetSettingsService;
 
-/** One mortgage's plan; the projections are left out while the rate or the payment is missing. */
-type PayoffPlan = {
-  account_id: string;
-  name: string;
-  source: string;
-  balance: number;
-  interest_rate: number | null;
-  monthly_payment: number | null;
-  escrow_monthly: number | null;
-  principal_and_interest: number | null;
-  payment_from: string | null;
-  saved_plan: Plan;
-  plan: Plan;
-  is_preview: boolean;
-  missing: string[];
-  baseline?: Amortized;
-  with_plan?: Amortized;
-  savings?: Savings;
-  has_extra?: boolean;
-  leftover_idea?: Savings & {
-    typical_leftover: number;
-    share_percent: number;
-    amount: number;
-    payoff_month: Amortized['payoff_month'];
-  };
-};
+  constructor({
+    mortgagePlans,
+    accounts,
+    mortgageService,
+    budgetService,
+    budgetSettingsService,
+  }: {
+    mortgagePlans: IMortgagePlanStore;
+    accounts: IReadonlyAccountStore;
+    mortgageService: IReadonlyMortgageService;
+    budgetService: IReadonlyBudgetService;
+    budgetSettingsService: IReadonlyBudgetSettingsService;
+  }) {
+    this.#mortgagePlans = mortgagePlans;
+    this.#accounts = accounts;
+    this.#mortgageService = mortgageService;
+    this.#budgetService = budgetService;
+    this.#budgetSettingsService = budgetSettingsService;
+  }
 
-function planFor(data: Data, m, startMonth, overrides, settings, leftover) {
-  const pay = paymentFor(m);
-  const saved = getPlan(data, m.account_id);
-  const plan = overrides ? cleanPlan(overrides, saved) : saved;
-  const missing = [];
-  if (m.interest_rate == null) missing.push('rate');
-  if (!pay) missing.push('payment');
-  const out: PayoffPlan = {
-    account_id: m.account_id,
-    name: m.name,
-    source: m.source,
-    balance: m.balance,
-    interest_rate: m.interest_rate,
-    monthly_payment: m.monthly_payment,
-    escrow_monthly: m.escrow_monthly,
-    principal_and_interest: pay?.amount ?? null,
-    payment_from: pay?.from ?? null,
-    saved_plan: saved,
-    plan,
-    is_preview: Boolean(overrides),
-    missing,
-  };
-  if (missing.length) return out;
+  // ---- Your saved plan ---------------------------------------------------------
 
-  const loan = { balance: m.balance, rate: m.interest_rate, payment: pay.amount, startMonth };
-  out.baseline = amortize(loan);
-  out.with_plan = amortize({
-    ...loan,
-    extraMonthly: plan.extra_monthly,
-    extraAnnual: plan.extra_annual,
-    annualMonth: plan.annual_month,
-    oneTime: plan.one_time,
-  });
-  out.savings = compare(out.baseline, out.with_plan);
-  out.has_extra = plan.extra_monthly > 0 || plan.extra_annual > 0 || plan.one_time.length > 0;
+  getMortgagePlan(accountId): MortgagePlan {
+    const row = this.#mortgagePlans.getMortgagePlan(accountId);
+    if (!row) return { ...EMPTY_PLAN };
+    return {
+      extra_monthly: row.extra_monthly,
+      extra_annual: row.extra_annual,
+      annual_month: row.annual_month,
+      one_time: JSON.parse(row.one_time || '[]'),
+    };
+  }
 
-  // What part of your usual month-end leftover would do, on top of the plan.
-  const share = Math.floor(Math.max(0, leftover) * settings.debtShare);
-  if (share > 0) {
-    const scenario = amortize({
+  saveMortgagePlan(accountId, input): MortgagePlan | null {
+    const account = this.#accounts.getAccountById(accountId);
+    if (!account || !isMortgage(account)) return null;
+    const plan = cleanPlan(input, this.getMortgagePlan(accountId));
+    this.#mortgagePlans.upsertMortgagePlan(accountId, {
+      extra_monthly: plan.extra_monthly,
+      extra_annual: plan.extra_annual,
+      annual_month: plan.annual_month,
+      one_time: JSON.stringify(plan.one_time),
+    });
+    return plan;
+  }
+
+  // ---- What the Debt tab shows -------------------------------------------------
+
+  // Average leftover over the last 3 finished months that had any activity.
+  #getTypicalLeftover(month) {
+    const values = [];
+    const budget = this.#budgetService;
+    for (let i = 1; i <= 3; i++) {
+      const s = budget.getMonthSummary(shiftMonth(month, -i));
+      if (s.income > 0 || s.spent > 0) values.push(s.leftover);
+    }
+    return values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
+  }
+
+  #getPayoffPlan(m, startMonth, overrides, settings, leftover): PayoffPlan {
+    const pay = paymentFor(m);
+    const saved = this.getMortgagePlan(m.account_id);
+    const plan = overrides ? cleanPlan(overrides, saved) : saved;
+    const missing = [];
+    if (m.interest_rate == null) missing.push('rate');
+    if (!pay) missing.push('payment');
+    const out: PayoffPlan = {
+      account_id: m.account_id,
+      name: m.name,
+      source: m.source,
+      balance: m.balance,
+      interest_rate: m.interest_rate,
+      monthly_payment: m.monthly_payment,
+      escrow_monthly: m.escrow_monthly,
+      principal_and_interest: pay?.amount ?? null,
+      payment_from: pay?.from ?? null,
+      saved_plan: saved,
+      plan,
+      is_preview: Boolean(overrides),
+      missing,
+    };
+    if (missing.length) return out;
+
+    const loan = { balance: m.balance, rate: m.interest_rate, payment: pay.amount, startMonth };
+    out.baseline = amortize(loan);
+    out.with_plan = amortize({
       ...loan,
-      extraMonthly: plan.extra_monthly + share,
+      extraMonthly: plan.extra_monthly,
       extraAnnual: plan.extra_annual,
       annualMonth: plan.annual_month,
       oneTime: plan.one_time,
     });
-    out.leftover_idea = {
-      typical_leftover: Math.round(leftover),
-      share_percent: Math.round(settings.debtShare * 100),
-      amount: share,
-      payoff_month: scenario.payoff_month,
-      ...compare(out.with_plan, scenario),
+    out.savings = compare(out.baseline, out.with_plan);
+    out.has_extra = plan.extra_monthly > 0 || plan.extra_annual > 0 || plan.one_time.length > 0;
+
+    // What part of your usual month-end leftover would do, on top of the plan.
+    const share = Math.floor(Math.max(0, leftover) * settings.debtShare);
+    if (share > 0) {
+      const scenario = amortize({
+        ...loan,
+        extraMonthly: plan.extra_monthly + share,
+        extraAnnual: plan.extra_annual,
+        annualMonth: plan.annual_month,
+        oneTime: plan.one_time,
+      });
+      out.leftover_idea = {
+        typical_leftover: Math.round(leftover),
+        share_percent: Math.round(settings.debtShare * 100),
+        amount: share,
+        payoff_month: scenario.payoff_month,
+        ...compare(out.with_plan, scenario),
+      };
+    }
+    return out;
+  }
+
+  getMortgagePayoff(
+    today,
+    { accountId, overrides }: { accountId?: string; overrides?: PlanInput | null } = {},
+  ): MortgagePayoff {
+    const startMonth = today.slice(0, 7);
+    const settings = this.#budgetSettingsService.getBudgetSettings();
+    const leftover = this.#getTypicalLeftover(startMonth);
+    const mortgages = this.#mortgageService.getMortgageSummary(today).mortgages.filter((m) => m.balance > 0);
+    return {
+      start_month: startMonth,
+      mortgages: mortgages.map((m) =>
+        this.#getPayoffPlan(m, startMonth, m.account_id === accountId ? overrides : null, settings, leftover),
+      ),
     };
   }
-  return out;
-}
-
-export function mortgagePayoff(
-  data: Data,
-  today,
-  { accountId, overrides }: { accountId?: string; overrides?: PlanInput | null } = {},
-) {
-  const startMonth = today.slice(0, 7);
-  const settings = buildLegacyBudgetSettingsService(data).getBudgetSettings();
-  const leftover = typicalLeftover(data, startMonth);
-  const mortgages = mortgageSummary(data, today).mortgages.filter((m) => m.balance > 0);
-  return {
-    start_month: startMonth,
-    mortgages: mortgages.map((m) =>
-      planFor(data, m, startMonth, m.account_id === accountId ? overrides : null, settings, leftover),
-    ),
-  };
 }
