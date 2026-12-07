@@ -28,6 +28,23 @@ import { TransactionStore } from './stores/transaction-store.ts';
 import { TransactionSplitStore } from './stores/transaction-split-store.ts';
 import { ReceiptStore } from './stores/receipt-store.ts';
 import { TaxTagStore } from './stores/tax-tag-store.ts';
+import { BudgetReport } from './reports/budget-report.ts';
+import { MonthlyReport } from './reports/monthly-report.ts';
+import { TrendReport } from './reports/trend-report.ts';
+import { ForecastReport } from './reports/forecast-report.ts';
+import { AlertReport } from './reports/alert-report.ts';
+import { TaxReport } from './reports/tax-report.ts';
+import { AskReport } from './reports/ask-report.ts';
+import { FundReport } from './reports/fund-report.ts';
+import { RecurringReport } from './reports/recurring-report.ts';
+import { MortgageReport } from './reports/mortgage-report.ts';
+import { HomeReport } from './reports/home-report.ts';
+import { TransactionReport } from './reports/transaction-report.ts';
+import { DebtReport } from './reports/debt-report.ts';
+import { InvestmentReport } from './reports/investment-report.ts';
+import { RuleReport } from './reports/rule-report.ts';
+import { ActivityReport } from './reports/activity-report.ts';
+import { AccountReport } from './reports/account-report.ts';
 import { DEFAULT_CATEGORIES } from '../config/constants.ts';
 import { LinkStore } from './stores/link-store.ts';
 import { AccountStore } from './stores/account-store.ts';
@@ -37,23 +54,6 @@ import { MortgageDetailsStore } from './stores/mortgage-details-store.ts';
 import { MortgagePlanStore } from './stores/mortgage-plan-store.ts';
 import { HomeValueStore } from './stores/home-value-store.ts';
 import { RentcastUsageStore } from './stores/rentcast-usage-store.ts';
-import { budgetReads } from './data/reports/budget.ts';
-import { monthlyReportReads } from './data/reports/report.ts';
-import { trendsReads } from './data/reports/trends.ts';
-import { forecastReads } from './data/reports/forecast.ts';
-import { alertsReads } from './data/reports/alerts.ts';
-import { taxesReads } from './data/reports/taxes.ts';
-import { askReads } from './data/reports/ask.ts';
-import { fundsReads } from './data/reports/funds.ts';
-import { recurringReads } from './data/reports/recurring.ts';
-import { mortgageReads } from './data/reports/mortgage.ts';
-import { homeReads } from './data/reports/home.ts';
-import { transactionReads } from './data/reports/transactions.ts';
-import { debtReads } from './data/reports/debt.ts';
-import { investmentsReads } from './data/reports/investments.ts';
-import { rulesReads } from './data/reports/rules.ts';
-import { activityReads } from './data/reports/activity.ts';
-import { accountsReads } from './data/reports/accounts.ts';
 
 export { transaction, snapshot } from './connection.ts';
 
@@ -80,7 +80,7 @@ function seedDefaults({ categories, goals }: Data) {
 
 // All database work goes through these: one store per table (stores/), each
 // with a read-only and a full interface (interfaces/), and the read-only
-// reports for features that read across tables (data/reports/).
+// reports for features that read across tables (reports/).
 export function createData(db: DatabaseSync) {
   const settings = new SettingStore(db);
   return {
@@ -117,26 +117,25 @@ export function createData(db: DatabaseSync) {
     mortgagePlans: new MortgagePlanStore(db),
     homeValues: new HomeValueStore(db),
     rentcastUsage: new RentcastUsageStore(db),
-    // Read-only queries for features that read across tables (one file each
-    // in data/reports/).
+    // One read-only report per feature, for queries that join tables (db/reports/).
     reports: {
-      budget: budgetReads(db),
-      report: monthlyReportReads(db),
-      trends: trendsReads(db),
-      forecast: forecastReads(db),
-      alerts: alertsReads(db),
-      taxes: taxesReads(db),
-      ask: askReads(db),
-      funds: fundsReads(db),
-      recurring: recurringReads(db),
-      mortgage: mortgageReads(db),
-      home: homeReads(db),
-      transactions: transactionReads(db),
-      debt: debtReads(db),
-      investments: investmentsReads(db),
-      rules: rulesReads(db),
-      activity: activityReads(db),
-      accounts: accountsReads(db),
+      budget: new BudgetReport(db),
+      report: new MonthlyReport(db),
+      trends: new TrendReport(db),
+      forecast: new ForecastReport(db),
+      alerts: new AlertReport(db),
+      taxes: new TaxReport(db),
+      ask: new AskReport(db),
+      funds: new FundReport(db),
+      recurring: new RecurringReport(db),
+      mortgage: new MortgageReport(db),
+      home: new HomeReport(db),
+      transactions: new TransactionReport(db),
+      debt: new DebtReport(db),
+      investments: new InvestmentReport(db),
+      rules: new RuleReport(db),
+      activity: new ActivityReport(db),
+      accounts: new AccountReport(db),
     },
     /** Runs fn's writes all together or not at all (see connection.ts). */
     transaction: <T>(fn: () => T): T => transaction(db, fn),

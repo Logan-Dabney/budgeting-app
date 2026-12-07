@@ -12,7 +12,7 @@ const monthName = (month) => {
 
 // Spending per expense category between two dates (inclusive).
 function spendByCategory(data: Data, from, to) {
-  const rows = data.reports.trends.spendByCategory(from, to);
+  const rows = data.reports.trends.getSpendingByCategory(from, to);
   return new Map(rows.map((r) => [r.id, round2(r.amount)]));
 }
 

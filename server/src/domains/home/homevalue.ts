@@ -167,7 +167,7 @@ export function homeSummary(
   { autoAvailable = false, today, limit }: { autoAvailable?: boolean; today?: string; limit?: number } = {},
 ) {
   const reads = data.reports.home;
-  const homes = reads.homes();
+  const homes = reads.getHomesByName();
   const mortgages = data.accounts.getAccountsOfType('loan', 'mortgage');
   const out = homes.map((h) => {
     const tied = h.mortgage_account_id ? mortgages.filter((m) => m.account_id === h.mortgage_account_id) : [];

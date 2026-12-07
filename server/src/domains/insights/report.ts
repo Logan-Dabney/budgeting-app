@@ -99,7 +99,7 @@ export function monthlyReport(data: Data, month) {
   // Fixed bills (rent, subscriptions) vs everyday spending.
   const { bills } = loadRecurring(data, to);
   const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
-  const expenses = data.reports.report.expenseLines(from, to);
+  const expenses = data.reports.report.getExpenseLinesBetween(from, to);
   const billsTotal = round2(expenses.filter((t) => billTxnIds.has(t.transaction_id)).reduce((s, t) => s + t.amount, 0));
 
   const purchases = wholeTransactions(expenses);

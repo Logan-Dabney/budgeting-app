@@ -21,7 +21,7 @@ const niceDate = (d) =>
 // fund was saved up for it); it shows as from_funds instead.
 export function monthSummary(data: Data, month) {
   const { from, to } = monthBounds(month);
-  const categories = data.reports.budget.monthCategories(from, to, month);
+  const categories = data.reports.budget.getMonthCategories(from, to, month);
 
   const fromFundsByCat = fundSpendingByCategory(data, from, to);
   let income = 0,

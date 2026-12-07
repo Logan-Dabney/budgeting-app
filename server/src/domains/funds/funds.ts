@@ -189,7 +189,7 @@ export function fundPlan(data: Data, today) {
   const monthStart = `${month}-01`;
   const rows = data.funds.getFundsInDisplayOrder();
   const put = new Map(data.fundContributions.getFundContributionTotals(monthStart).map((r) => [r.fund_id, r]));
-  const spent = new Map(data.reports.funds.spent(monthStart).map((r) => [r.fund_id, r]));
+  const spent = new Map(data.reports.funds.getFundSpentTotals(monthStart).map((r) => [r.fund_id, r]));
 
   const plan = (f) => {
     const contributed = put.get(f.id)?.total ?? 0;
@@ -309,7 +309,7 @@ export function fundActivity(data: Data, id, limit = 100) {
     amount: c.amount,
     note: c.note,
   }));
-  const spending = data.reports.funds.spending(fundIds, limit).map((t) => ({
+  const spending = data.reports.funds.getFundSpendingNewestFirst(fundIds, limit).map((t) => ({
     kind: 'spending',
     transaction_id: t.transaction_id,
     split: t.split_id != null,
@@ -327,7 +327,7 @@ export function fundActivity(data: Data, id, limit = 100) {
 
 /** Spending assigned to funds, per category, in a date range (it doesn't count against the budget). */
 export function fundSpendingByCategory(data: Data, from, to) {
-  return new Map(data.reports.funds.spendingByCategory(from, to).map((r) => [r.category_id, r.amount]));
+  return new Map(data.reports.funds.getFundSpendingByCategory(from, to).map((r) => [r.category_id, r.amount]));
 }
 
 /** Fund due dates between two days, for the bill calendar. */
