@@ -2,15 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WebPushError } from 'web-push';
 import type { PushSubscription } from 'web-push';
-import { openDatabase, createData, dataFor } from '../../src/db/index.ts';
+import { openDatabase, createData } from '../../src/db/index.ts';
 import {
   createPushClient,
   checkVapidKeys,
   generateVapidKeys,
   type PushLibrary,
 } from '../../src/clients/web-push/push-client.ts';
-import { setupWebPush, isPushEndpoint } from '../../src/domains/alerts/push.ts';
-import { createNotifier } from '../../src/domains/alerts/alerts.ts';
+import { isPushEndpoint } from '../../src/domains/alerts/push-service.ts';
+import type { VapidConfig } from '../../src/domains/alerts/types/push.ts';
+import { buildTestWiring } from '../wiring.ts';
+import { createApp } from '../../src/app.ts';
+import { fakePlaid, fakePush } from '../fakes.ts';
 
 const KEYS = { subject: 'mailto:me@example.com', publicKey: 'pub', privateKey: 'priv' };
 const sub = (endpoint: string): PushSubscription => ({ endpoint, keys: { p256dh: 'p', auth: 'a' } });
@@ -57,7 +60,7 @@ test('push client: a 404 or 410 from the push service reaches the caller with it
   }
 });
 
-test('push client with the notifier: a gone subscription is forgotten, others still get it', async () => {
+test('push client with the push service: a gone subscription is forgotten, others still get it', async () => {
   const db = openDatabase(':memory:');
   const { pushSubscriptions } = createData(db);
   for (const endpoint of [
@@ -72,9 +75,9 @@ test('push client with the notifier: a gone subscription is forgotten, others st
   const original = console.error;
   console.error = (...args: unknown[]) => void errors.push(args);
   try {
-    const result = await createNotifier(dataFor(db), createPushClient(library), KEYS).send([
-      { kind: 'test', title: 'T', body: 'B' },
-    ]);
+    const config = { vapidSubject: KEYS.subject, vapidPublicKey: KEYS.publicKey, vapidPrivateKey: KEYS.privateKey };
+    const push = buildTestWiring(db, { push: createPushClient(library), config }).services.pushService;
+    const result = await push.sendAlerts([{ kind: 'test', title: 'T', body: 'B' }]);
     assert.equal(result.sent, 1);
   } finally {
     console.error = original;
@@ -93,16 +96,21 @@ test('push client with the notifier: a gone subscription is forgotten, others st
 test('web push keys: made once and kept in the database, unless the environment gives them', () => {
   const db = openDatabase(':memory:');
   const config = { vapidSubject: 'mailto:me@example.com', vapidPublicKey: '', vapidPrivateKey: '' };
-  const first = setupWebPush(dataFor(db), config);
+  // Each call builds the push service again, as a restarted server does.
+  const setupWebPush = (vapid: VapidConfig) => {
+    const push = buildTestWiring(db, { config: vapid }).services.pushService;
+    return { keys: push.getVapidKeys(), publicKey: push.getVapidPublicKey() };
+  };
+  const first = setupWebPush(config);
   assert.ok(first.publicKey.length > 40);
   assert.deepEqual(first.keys, {
     subject: 'mailto:me@example.com',
     ...JSON.parse(createData(db).settings.vapid.getVapidKeys()),
   });
-  assert.equal(setupWebPush(dataFor(db), config).publicKey, first.publicKey, 'the saved keys are reused');
+  assert.equal(setupWebPush(config).publicKey, first.publicKey, 'the saved keys are reused');
   assert.equal(JSON.parse(createData(db).settings.vapid.getVapidKeys()).publicKey, first.publicKey);
 
-  const fromEnv = setupWebPush(dataFor(db), {
+  const fromEnv = setupWebPush({
     ...config,
     vapidPublicKey: first.publicKey,
     vapidPrivateKey: 'x'.repeat(43),
@@ -125,4 +133,63 @@ test('push endpoints: only https on a known push service, nothing extra in the a
   assert.equal(isPushEndpoint('https://fcm.googleapis.com.evil.example/x'), false);
   assert.equal(isPushEndpoint('https://evilpush.apple.com.example/x'), false);
   assert.equal(isPushEndpoint(undefined), false);
+});
+
+test('alert and push routes: inbox, mark read, check now, key, subscribe, test notification, unsubscribe', async () => {
+  const db = openDatabase(':memory:');
+  const pushClient = fakePush();
+  const { stores, services } = buildTestWiring(db, { push: pushClient });
+  stores.alerts.insertAlert({ key: 'a', kind: 'large', title: 'Big', body: 'B', data: '{"x":1}', url: null });
+  const config = { appPasscode: 'correct-horse-battery', encryptionKey: Buffer.alloc(32), plaidEnv: 'sandbox' };
+  const app = createApp({ stores, services, plaid: fakePlaid(), config });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as { port: number };
+  // Each test reads the answer as the shape it expects.
+  type Answer = {
+    unread?: number;
+    alerts?: { key: string; data: unknown; read: boolean; url: string | null }[];
+    publicKey?: string;
+  };
+  const call = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: Answer }> => {
+    const res = await fetch(`http://127.0.0.1:${port}/api${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: `Passcode ${config.appPasscode}` },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    const inbox = await call('GET', '/alerts?limit=x');
+    assert.equal(inbox.status, 200);
+    assert.equal(inbox.body.unread, 1);
+    assert.deepEqual(
+      inbox.body.alerts.map(({ key, data, read, url }) => ({ key, data, read, url })),
+      [{ key: 'a', data: { x: 1 }, read: false, url: null }],
+    );
+    assert.deepEqual((await call('POST', '/alerts/read')).body, { ok: true });
+    assert.equal((await call('GET', '/alerts')).body.unread, 0);
+    assert.deepEqual((await call('POST', '/alerts/check')).body, { created: 0 });
+
+    const key = await call('GET', '/push/key');
+    assert.equal(key.body.publicKey, services.pushService.getVapidPublicKey());
+    assert.ok(key.body.publicKey.length > 40);
+
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/abc';
+    const subscription = { endpoint, keys: { p256dh: 'p', auth: 'a' } };
+    assert.deepEqual((await call('POST', '/push/subscribe', { subscription })).body, { subscribed: true });
+    assert.deepEqual((await call('POST', '/push/test')).body, { sent: 1 });
+    assert.deepEqual(pushClient.sent, [
+      [
+        { endpoint, expirationTime: null, keys: { p256dh: 'p', auth: 'a' } },
+        JSON.stringify({ title: 'Notifications are on', body: "You'll hear from Budget here.", url: '#/insights' }),
+        services.pushService.getVapidKeys(),
+      ],
+    ]);
+    assert.deepEqual((await call('POST', '/push/unsubscribe', { endpoint })).body, { subscribed: false });
+    assert.deepEqual(stores.pushSubscriptions.getPushSubscriptions(), []);
+    assert.deepEqual((await call('POST', '/push/test')).body, { sent: 0 });
+  } finally {
+    server.close();
+  }
 });

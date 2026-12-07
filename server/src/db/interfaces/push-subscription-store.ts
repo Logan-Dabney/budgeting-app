@@ -1,5 +1,5 @@
 // The push_subscriptions table: the phones that get push notifications
-// (domains/alerts/push.ts saves them, domains/alerts/alerts.ts createNotifier sends to them).
+// (domains/alerts/push-service.ts saves them and sends to them).
 import type { PushSubscriptionRow } from '../types/push-subscription.ts';
 
 export interface IReadonlyPushSubscriptionStore {

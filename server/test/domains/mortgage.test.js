@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { buildTestWiring } from '../wiring.ts';
 import { encrypt } from '../../src/utils/crypto.ts';
 import { syncItem } from '../../src/domains/accounts/sync.ts';
 import { debtPlan } from '../../src/domains/planning/debt.ts';
@@ -110,7 +111,12 @@ function addItem(db, id, kind) {
 
 async function start(plaid = fakePlaid(), today = TODAY) {
   const db = openDatabase(':memory:');
-  const app = createApp({ db, plaid: plaidClient(plaid), config, now: () => new Date(`${today}T12:00:00Z`) });
+  const app = createApp({
+    ...buildTestWiring(db),
+    plaid: plaidClient(plaid),
+    config,
+    now: () => new Date(`${today}T12:00:00Z`),
+  });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

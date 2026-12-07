@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { buildTestWiring } from '../wiring.ts';
 import { loadConfig, isDemoMode, DEMO_PASSCODE } from '../../src/config/config.ts';
 import { seedDemo, clearDemo, hasDemoData } from '../../src/domains/demo/demo.ts';
 import { VERSION } from '../../src/config/version.ts';
@@ -53,7 +54,7 @@ test('demo mode: health says so, linking is off, and Sync leaves demo data alone
   const config = loadConfig({ DEMO_MODE: 'true' });
   seedDemo(dataFor(db), config);
   const plaid = fakePlaid();
-  const app = createApp({ db, plaid, config });
+  const app = createApp({ ...buildTestWiring(db), plaid, config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -84,7 +85,7 @@ test('health says little without a login; the version is behind the passcode', a
   const db = openDatabase(':memory:');
   const passcode = 'x'.repeat(12);
   const app = createApp({
-    db,
+    ...buildTestWiring(db),
     plaid: fakePlaid(),
     config: { appPasscode: passcode, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' },
   });

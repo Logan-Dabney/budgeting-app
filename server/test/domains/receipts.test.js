@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { buildTestWiring } from '../wiring.ts';
 import { carryReceiptsToPosted, sniffImageType, MAX_RECEIPT_BYTES } from '../../src/domains/transactions/receipts.ts';
 import { fakePlaid } from '../fakes.ts';
 
@@ -23,7 +24,7 @@ function seed(db) {
 async function start() {
   const db = openDatabase(':memory:');
   seed(db);
-  const app = createApp({ db, plaid: fakePlaid(), config });
+  const app = createApp({ ...buildTestWiring(db), plaid: fakePlaid(), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

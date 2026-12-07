@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { buildTestWiring } from '../wiring.ts';
 import {
   autoTaxTag,
   realizedGains,
@@ -300,7 +301,12 @@ test('the CSV has every section and is safe to open in a spreadsheet', () => {
 
 test('tax routes: summary, tagging, settings and export', async () => {
   const db = seed();
-  const app = createApp({ db, plaid: fakePlaid(), config, now: () => new Date(`${TODAY}T12:00:00Z`) });
+  const app = createApp({
+    ...buildTestWiring(db),
+    plaid: fakePlaid(),
+    config,
+    now: () => new Date(`${TODAY}T12:00:00Z`),
+  });
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}/api`;
   const call = (path, init = {}) =>

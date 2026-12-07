@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { billCalendar, projectBalance, findLowBalance } from '../../src/domains/planning/calendar.ts';
-import { checkAlerts } from '../../src/domains/alerts/alerts.ts';
 import { saveBudgetSettings } from '../../src/domains/budget/settings.ts';
 import { addDays, addMonths } from '../../src/utils/dates.ts';
+import { buildTestWiring } from '../wiring.ts';
 
 const TODAY = '2026-12-09';
 
@@ -119,19 +119,21 @@ test('a low balance before payday is found and explained', () => {
 
 test('low balance alert is raised once per dip and respects the setting', () => {
   const db = setup(300);
-  const first = checkAlerts(dataFor(db), TODAY).filter((a) => a.kind === 'lowbalance');
+  const alerts = buildTestWiring(db).services.alertService;
+  const first = alerts.checkAlerts(TODAY).filter((a) => a.kind === 'lowbalance');
   assert.equal(first.length, 1);
   assert.match(first[0].title, /^Checking could go \$\d+ negative around Dec 15$/);
   assert.match(first[0].body, /Ford Credit \(\$400\.00\) is due Dec 12\. Next paycheck Dec 15\./);
   assert.equal(first[0].url, '#/insights?view=bills&month=2026-12');
   assert.equal(
-    checkAlerts(dataFor(db), addDays(TODAY, 1)).filter((a) => a.kind === 'lowbalance').length,
+    alerts.checkAlerts(addDays(TODAY, 1)).filter((a) => a.kind === 'lowbalance').length,
     0,
     'not repeated the next day',
   );
 
   const db2 = setup(2000);
-  assert.equal(checkAlerts(dataFor(db2), TODAY).filter((a) => a.kind === 'lowbalance').length, 0);
+  const alerts2 = buildTestWiring(db2).services.alertService;
+  assert.equal(alerts2.checkAlerts(TODAY).filter((a) => a.kind === 'lowbalance').length, 0);
   saveBudgetSettings(dataFor(db2), { lowBalanceAmount: 1700 });
-  assert.equal(checkAlerts(dataFor(db2), TODAY).filter((a) => a.kind === 'lowbalance').length, 1);
+  assert.equal(alerts2.checkAlerts(TODAY).filter((a) => a.kind === 'lowbalance').length, 1);
 });

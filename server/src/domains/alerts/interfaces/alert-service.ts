@@ -1,0 +1,24 @@
+// Alerts (category near its limit, large charges, price increases, low balance ahead), the
+// weekly digest, and the alerts inbox. AlertService (../alert-service.ts) fills these; the shapes
+// they take and return are in ../types/alert.ts.
+import type { Recurring } from '../../planning/recurring.ts';
+import type { AlertCandidate, RaisedAlert, InboxAlert, WeeklyDigest } from '../types/alert.ts';
+
+export interface IReadonlyAlertService {
+  /** The newest alerts (at most 200; 50 when limit isn't a number) and how many are unread. */
+  getAlertInbox(limit: unknown): { unread: number; alerts: InboxAlert[] };
+  /** The digest for the week (Monday to Sunday) that holds `today`. */
+  getWeeklyDigest(today: string, options?: { recurring?: Recurring }): WeeklyDigest;
+}
+
+export interface IAlertService extends IReadonlyAlertService {
+  markAllAlertsRead(): void;
+  /** Saves the alerts not raised before (by key); returns only the new ones. */
+  addAlerts(candidates: AlertCandidate[]): RaisedAlert[];
+  /** Raises the budget, large charge, price and low balance alerts due today; returns only the new ones. */
+  checkAlerts(today: string, options?: { recurring?: Recurring }): RaisedAlert[];
+  /** Raises this week's digest alert, once per week; returns it, or nothing when it was raised before. */
+  createDigestAlert(today: string): RaisedAlert[];
+  /** Re-checks alerts now (they also run after every sync) and sends the new ones to the phones. */
+  checkAlertsNow(today: string): Promise<{ created: number }>;
+}

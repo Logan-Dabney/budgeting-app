@@ -5,6 +5,7 @@ import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { monthlyReport, createMonthlyReportAlert } from '../../src/domains/insights/report.ts';
 import { scheduledTick } from '../../src/jobs/scheduler.ts';
 import { saveBudgetSettings } from '../../src/domains/budget/settings.ts';
+import { buildTestWiring } from '../wiring.ts';
 
 function setup() {
   const db = openDatabase(':memory:');
@@ -99,20 +100,24 @@ test('monthly report sums up a finished month', () => {
 test('monthly report goes out once, on the 1st after the report hour', async () => {
   const db = setup();
   const sent = [];
-  const notifier = {
-    send: async (alerts) => {
+  // Stands in for the push service: records what would go to the phones.
+  const push = {
+    sendAlerts: async (alerts) => {
       sent.push(...alerts);
       return { sent: alerts.length };
     },
   };
   const config = { timezone: 'America/Denver' };
+  const { stores, services } = buildTestWiring(db);
+  const tick = (now) =>
+    scheduledTick({ data: stores, alertService: services.alertService, pushService: push, config, now });
   // Dec 1, 7 AM Denver: too early. (Dec 1 2026 is a Tuesday, so no digest either.)
-  await scheduledTick({ data: dataFor(db), config, notifier, now: () => new Date('2026-12-01T14:00:00Z') });
+  await tick(() => new Date('2026-12-01T14:00:00Z'));
   assert.equal(sent.length, 0);
   // 9:30 AM: sent, and only once.
-  await scheduledTick({ data: dataFor(db), config, notifier, now: () => new Date('2026-12-01T16:30:00Z') });
-  await scheduledTick({ data: dataFor(db), config, notifier, now: () => new Date('2026-12-01T17:30:00Z') });
-  await scheduledTick({ data: dataFor(db), config, notifier, now: () => new Date('2026-12-02T17:30:00Z') });
+  await tick(() => new Date('2026-12-01T16:30:00Z'));
+  await tick(() => new Date('2026-12-01T17:30:00Z'));
+  await tick(() => new Date('2026-12-02T17:30:00Z'));
   assert.equal(sent.length, 1);
   assert.equal(sent[0].kind, 'report');
   assert.equal(sent[0].title, 'Your November report');
@@ -123,27 +128,33 @@ test('monthly report goes out once, on the 1st after the report hour', async () 
 test('monthly report is late if the server was off on the 1st, and can be turned off', async () => {
   const db = setup();
   const sent = [];
-  const notifier = {
-    send: async (alerts) => {
+  // Stands in for the push service: records what would go to the phones.
+  const push = {
+    sendAlerts: async (alerts) => {
       sent.push(...alerts);
       return { sent: alerts.length };
     },
   };
   const config = { timezone: 'America/Denver' };
+  const { stores, services } = buildTestWiring(db);
+  const tick = (now) =>
+    scheduledTick({ data: stores, alertService: services.alertService, pushService: push, config, now });
   saveBudgetSettings(dataFor(db), { reportEnabled: false });
-  await scheduledTick({ data: dataFor(db), config, notifier, now: () => new Date('2026-12-01T18:00:00Z') });
+  await tick(() => new Date('2026-12-01T18:00:00Z'));
   assert.equal(sent.length, 0);
   saveBudgetSettings(dataFor(db), { reportEnabled: true });
   // Dec 2, early morning: the 1st was missed, so it goes now.
-  await scheduledTick({ data: dataFor(db), config, notifier, now: () => new Date('2026-12-02T08:00:00Z') });
+  await tick(() => new Date('2026-12-02T08:00:00Z'));
   assert.equal(sent.length, 1);
   // Dec 4: too late for November.
   const db2 = setup();
   const sent2 = [];
+  const wired2 = buildTestWiring(db2);
   await scheduledTick({
-    data: dataFor(db2),
+    data: wired2.stores,
+    alertService: wired2.services.alertService,
     config,
-    notifier: { send: async (a) => sent2.push(...a) },
+    pushService: { sendAlerts: async (a) => sent2.push(...a) },
     now: () => new Date('2026-12-04T18:00:00Z'),
   });
   assert.equal(sent2.length, 0);

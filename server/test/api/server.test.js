@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { buildTestWiring } from '../wiring.ts';
 import { encrypt, decrypt } from '../../src/utils/crypto.ts';
 import { plaidClient } from '../../src/clients/plaid/plaid-client.ts';
 
@@ -123,7 +124,7 @@ function fakePlaid() {
 async function start(plaid) {
   const db = openDatabase(':memory:');
   // A stand-in for Plaid's SDK behind the real client, so Plaid failures arrive as PlaidError.
-  const app = createApp({ db, plaid: plaidClient(plaid), config });
+  const app = createApp({ ...buildTestWiring(db), plaid: plaidClient(plaid), config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { buildTestWiring } from '../wiring.ts';
 import { scheduledTick } from '../../src/jobs/scheduler.ts';
 import { currentNetWorth } from '../../src/domains/insights/networth.ts';
 import { createManualAccount } from '../../src/domains/accounts/manual.ts';
@@ -34,7 +35,7 @@ async function start({ apiKey = 'rc-key', rentcast = fakeRentcast(), today = TOD
   const db = openDatabase(':memory:');
   const config = { ...baseConfig, rentcastApiKey: apiKey };
   const app = createApp({
-    db,
+    ...buildTestWiring(db),
     plaid: fakePlaid(),
     rentcast: apiKey ? rentcast.client : null,
     config,
@@ -108,8 +109,10 @@ test('the scheduled job re-checks a home only after 30 days, and retries a failu
     { name: 'House', kind: 'property', balance: 450000, address: ADDRESS, auto_update: true },
     TODAY,
   );
+  const { stores, services } = buildTestWiring(db);
+  const wired = { data: stores, alertService: services.alertService, pushService: services.pushService };
   const tick = (date) =>
-    scheduledTick({ data: dataFor(db), config, now: () => new Date(`${date}T12:00:00Z`), rentcast: rc.client });
+    scheduledTick({ ...wired, config, now: () => new Date(`${date}T12:00:00Z`), rentcast: rc.client });
   const value = () =>
     db.prepare("SELECT balance_current FROM accounts WHERE subtype = 'property'").get().balance_current;
 
@@ -268,8 +271,10 @@ test('never more than the monthly cap of RentCast requests, failures included, e
     { name: 'Cabin', kind: 'property', balance: 200000, address: '9 Lake Rd, Frisco, CO 80443', auto_update: true },
     TODAY,
   );
+  const { stores, services } = buildTestWiring(db);
+  const wired = { data: stores, alertService: services.alertService, pushService: services.pushService };
   const tick = (date) =>
-    scheduledTick({ data: dataFor(db), config, now: () => new Date(`${date}T12:00:00Z`), rentcast: rc.client });
+    scheduledTick({ ...wired, config, now: () => new Date(`${date}T12:00:00Z`), rentcast: rc.client });
 
   for (const d of ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-20', '2026-12-31']) await tick(d);
   assert.equal(rc.calls.length, 2, 'two homes failing daily still stop at 2');

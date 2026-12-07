@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { buildTestWiring } from '../wiring.ts';
 import { encrypt } from '../../src/utils/crypto.ts';
 import { categorizeAll, saveRule, ruleFields } from '../../src/domains/transactions/categorize.ts';
 import {
@@ -272,7 +273,12 @@ test('a fund picked for a pending charge carries over when it posts', async () =
 
 test('API: funds, contributions, assigning a transaction and remembering it', async (t) => {
   const { db, cat } = setup();
-  const app = createApp({ db, plaid: fakePlaid(), config, now: () => new Date(`${TODAY}T12:00:00Z`) });
+  const app = createApp({
+    ...buildTestWiring(db),
+    plaid: fakePlaid(),
+    config,
+    now: () => new Date(`${TODAY}T12:00:00Z`),
+  });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
