@@ -2,7 +2,7 @@
 // narrow IPlaidClient (interfaces/plaid-client.ts) built here, never the SDK client.
 import { Configuration, PlaidApi, PlaidEnvironments } from 'plaid/legacy';
 import type { CountryCode, Products } from 'plaid/legacy';
-import { HttpError } from '../../utils/http-errors.ts';
+import { HttpError, errorMessage } from '../../utils/http-errors.ts';
 import type { IPlaidClient, IPlaidScripts } from './interfaces/plaid-client.ts';
 
 /** The SDK methods the client uses (tests pass a stand-in shaped like Plaid's SDK). */
@@ -21,7 +21,15 @@ export type PlaidSdk = Pick<
 >;
 
 /** The client for the configured Plaid environment, plus what the offline scripts use. */
-export function createPlaidClient({ plaidClientId, plaidSecret, plaidEnv }) {
+export function createPlaidClient({
+  plaidClientId,
+  plaidSecret,
+  plaidEnv,
+}: {
+  plaidClientId: string;
+  plaidSecret: string;
+  plaidEnv: string;
+}): IPlaidClient & { scripts: IPlaidScripts } {
   const configuration = new Configuration({
     basePath: PlaidEnvironments[plaidEnv],
     baseOptions: {
@@ -130,18 +138,26 @@ export function offlinePlaidClient(message: string): IPlaidClient {
 // message, and Plaid's error code. It carries nothing else from the request,
 // so logging it can't leak the PLAID-SECRET header the raw error holds.
 export class PlaidError extends HttpError {
-  code: string;
+  /** Plaid's error code; undefined when Plaid's answer had none. */
+  code: string | undefined;
 
-  constructor(code, message) {
+  constructor(code: string | undefined, message: string) {
     super(502, message);
     this.code = code;
   }
 }
 
+/** A raw Plaid (axios) error that reached Plaid: it has Plaid's response, with Plaid's error body. */
+type RawPlaidError = { response: { data?: { error_code?: string; error_message?: string } } };
+
+function isRawPlaidError(err: unknown): err is RawPlaidError {
+  return typeof err === 'object' && err !== null && 'response' in err && Boolean(err.response);
+}
+
 // Turns Plaid's raw (axios) error into a PlaidError. Errors that never reached
 // Plaid (no response, e.g. the network) are passed on as they are.
-export function toPlaidError(err) {
-  if (err instanceof PlaidError || !err?.response) return err;
+export function toPlaidError(err: unknown): unknown {
+  if (err instanceof PlaidError || !isRawPlaidError(err)) return err;
   return new PlaidError(err.response.data?.error_code, describePlaidError(err));
 }
 
@@ -151,7 +167,7 @@ export function wrapPlaidClient<T extends object>(api: T): T {
     get(target, prop) {
       const value = Reflect.get(target, prop);
       if (typeof value !== 'function') return value;
-      return async (...args) => {
+      return async (...args: unknown[]) => {
         try {
           return await value.apply(target, args);
         } catch (err) {
@@ -163,14 +179,14 @@ export function wrapPlaidClient<T extends object>(api: T): T {
 }
 
 // Plaid's error code, from a PlaidError or a raw Plaid error.
-export function plaidErrorCode(err) {
+export function plaidErrorCode(err: unknown): string | undefined {
   if (err instanceof PlaidError) return err.code;
-  return err?.response?.data?.error_code;
+  return isRawPlaidError(err) ? err.response.data?.error_code : undefined;
 }
 
-export function describePlaidError(err) {
+export function describePlaidError(err: unknown): string {
   if (err instanceof PlaidError) return err.message;
-  const data = err?.response?.data;
+  const data = isRawPlaidError(err) ? err.response.data : undefined;
   if (data?.error_code) return `${data.error_code}: ${data.error_message}`;
-  return err?.message || String(err);
+  return errorMessage(err);
 }

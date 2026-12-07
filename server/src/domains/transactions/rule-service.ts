@@ -195,7 +195,8 @@ export class RuleService implements IRuleService {
       const rule = matchRule(rules, t);
       if (rule) counts.set(rule.id, counts.get(rule.id) + 1);
     }
-    return rules.map((r) => ({ ...r, matches: counts.get(r.id) }));
+    // Every rule's id is in the map, from 0.
+    return rules.map((r) => ({ ...r, matches: counts.get(r.id) ?? 0 }));
   }
 
   // What a rule would catch, before saving it: how many past transactions it

@@ -1,4 +1,5 @@
 import express from 'express';
+import type { Request } from 'express';
 import { taxCsv } from '../domains/taxes/tax-service.ts';
 import { badRequest } from '../utils/http-errors.ts';
 import type { ITaxService } from '../domains/taxes/interfaces/tax-service.ts';
@@ -7,7 +8,7 @@ import type { ITaxService } from '../domains/taxes/interfaces/tax-service.ts';
 export default function taxesRoutes({ taxService, today }: { taxService: ITaxService; today: () => string }) {
   const router = express.Router();
 
-  const taxYear = (req) => {
+  const taxYear = (req: Request): number => {
     const y = Number(req.query.year || req.params.year || today().slice(0, 4));
     if (!Number.isInteger(y) || y < 2000 || y > 2100) throw badRequest('Pick a year');
     return y;

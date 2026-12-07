@@ -59,7 +59,7 @@ export class GoalService implements IGoalService {
       target_date: date || null,
       saved_amount: Number(saved) || 0,
     });
-    return this.#getGoal(id);
+    return this.#getGoal(id)!; // the row just inserted
   }
 
   updateGoal(id, body: GoalBody = {}) {
@@ -76,7 +76,7 @@ export class GoalService implements IGoalService {
       target_date: g.target_date || null,
       saved_amount: Number(g.saved_amount) || 0,
     });
-    return this.#getGoal(goal.id);
+    return this.#getGoal(goal.id)!; // the row just read and updated
   }
 
   deleteGoal(id): number {

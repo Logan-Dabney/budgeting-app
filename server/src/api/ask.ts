@@ -1,6 +1,7 @@
 import express from 'express';
 import { friendlyAskError } from '../domains/ask/ask-service.ts';
 import { createAskLimiter } from '../domains/ask/limits.ts';
+import { errorMessage } from '../utils/http-errors.ts';
 import type { IReadonlyAskService } from '../domains/ask/interfaces/ask-service.ts';
 
 // "Ask your budget": questions answered by Claude (see domains/ask/ask-service.ts), with a cap on how many.
@@ -41,7 +42,7 @@ export default function askRoutes({
     } catch (err) {
       const friendly = friendlyAskError(err);
       // Log the kind of failure only, never request contents (they hold your financial data).
-      console.error('Ask failed:', friendly?.message ?? err.message);
+      console.error('Ask failed:', friendly?.message ?? errorMessage(err));
       res.status(friendly?.status ?? 500).json({ error: friendly?.message ?? 'Something went wrong answering that.' });
     }
   });
