@@ -2,39 +2,25 @@
 import type { CategoryKind } from '../../../../shared/types/categories.ts';
 import type { ICategoryStore } from '../interfaces/category-store.ts';
 import type { CategoryRow, NewCategory, CategoryName } from '../types/category.ts';
-import type { Database } from '../database.ts';
-import type { Statement } from '../statement.ts';
+import { UsesDatabase } from '../database.ts';
 
-export class CategoryStore implements ICategoryStore {
-  #exists: Statement<[id: number]>;
-  #byId: Statement<[id: number], CategoryRow>;
-  #byName: Statement<[name: string], CategoryRow>;
-  #inDisplayOrder: Statement<[], CategoryRow>;
-  #namesInDisplayOrder: Statement<{ kind: CategoryKind | null }, CategoryName>;
-  #maxSortOrder: Statement<[], { m: number }>;
-  #count: Statement<[], { n: number }>;
-  #insert: Statement<NewCategory>;
-  #update: Statement<CategoryRow>;
-  #delete: Statement<[id: number]>;
-
-  constructor(db: Database) {
-    this.#exists = db.prepare('SELECT 1 FROM categories WHERE id = ?');
-    this.#byId = db.prepare('SELECT * FROM categories WHERE id = ?');
-    this.#byName = db.prepare('SELECT * FROM categories WHERE name = ?');
-    this.#inDisplayOrder = db.prepare('SELECT * FROM categories ORDER BY sort_order, name');
-    // :kind is null for every kind.
-    this.#namesInDisplayOrder = db.prepare(
-      'SELECT id, name FROM categories WHERE :kind IS NULL OR kind = :kind ORDER BY sort_order, name',
-    );
-    this.#maxSortOrder = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM categories');
-    this.#count = db.prepare('SELECT COUNT(*) AS n FROM categories');
-    this.#insert = db.prepare(`INSERT INTO categories (name, kind, monthly_budget, sort_order)
+export class CategoryStore extends UsesDatabase implements ICategoryStore {
+  #exists = this.db.prepare<[id: number]>('SELECT 1 FROM categories WHERE id = ?');
+  #byId = this.db.prepare<[id: number], CategoryRow>('SELECT * FROM categories WHERE id = ?');
+  #byName = this.db.prepare<[name: string], CategoryRow>('SELECT * FROM categories WHERE name = ?');
+  #inDisplayOrder = this.db.prepare<[], CategoryRow>('SELECT * FROM categories ORDER BY sort_order, name');
+  // :kind is null for every kind.
+  #namesInDisplayOrder = this.db.prepare<{ kind: CategoryKind | null }, CategoryName>(
+    'SELECT id, name FROM categories WHERE :kind IS NULL OR kind = :kind ORDER BY sort_order, name',
+  );
+  #maxSortOrder = this.db.prepare<[], { m: number }>('SELECT COALESCE(MAX(sort_order), 0) AS m FROM categories');
+  #count = this.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM categories');
+  #insert = this.db.prepare<NewCategory>(`INSERT INTO categories (name, kind, monthly_budget, sort_order)
         VALUES (:name, :kind, :monthly_budget, :sort_order)`);
-    this.#update =
-      db.prepare(`UPDATE categories SET name = :name, kind = :kind, monthly_budget = :monthly_budget, sort_order = :sort_order
+  #update = this.db
+    .prepare<CategoryRow>(`UPDATE categories SET name = :name, kind = :kind, monthly_budget = :monthly_budget, sort_order = :sort_order
         WHERE id = :id`);
-    this.#delete = db.prepare('DELETE FROM categories WHERE id = ?');
-  }
+  #delete = this.db.prepare<[id: number]>('DELETE FROM categories WHERE id = ?');
 
   hasCategory(id: number): boolean {
     return Boolean(this.#exists.get(id));

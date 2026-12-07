@@ -3,7 +3,7 @@
 // the SQL, and the grouping column comes from a fixed list.
 import type { IReadonlyAskReport } from '../interfaces/ask-report.ts';
 import type { AskSearchFilter, AskSearchResult, AskSearchRow, AskBreakdownRow } from '../types/ask-report.ts';
-import type { Database } from '../database.ts';
+import { UsesDatabase } from '../database.ts';
 
 const GROUP_COLUMNS: Record<string, string> = {
   category: 'c.name',
@@ -11,13 +11,7 @@ const GROUP_COLUMNS: Record<string, string> = {
   month: 'substr(t.date, 1, 7)',
 };
 
-export class AskReport implements IReadonlyAskReport {
-  #db: Database;
-
-  constructor(db: Database) {
-    this.#db = db;
-  }
-
+export class AskReport extends UsesDatabase implements IReadonlyAskReport {
   getMatchingLinesNewestFirst(filter: AskSearchFilter, limit: number): AskSearchResult {
     const where: string[] = [];
     const values: Record<string, string | number> = {};
@@ -47,12 +41,12 @@ export class AskReport implements IReadonlyAskReport {
     }
     const base = `FROM transaction_lines t JOIN accounts a USING (account_id) LEFT JOIN categories c ON c.id = t.category_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`;
-    const agg = this.#db
+    const agg = this.db
       .prepare<typeof values, { n: number; total: number }>(
         `SELECT COUNT(*) AS n, COALESCE(SUM(t.amount), 0) AS total ${base}`,
       )
       .get(values);
-    const found = this.#db
+    const found = this.db
       .prepare<typeof values, AskSearchRow>(
         `SELECT t.date, COALESCE(t.merchant_name, t.name) AS merchant, t.name AS description, t.amount,
       c.name AS category, a.name AS account, t.pending,
@@ -78,7 +72,7 @@ export class AskReport implements IReadonlyAskReport {
       extra = ' AND c.name = :category COLLATE NOCASE';
       values.category = category;
     }
-    return this.#db
+    return this.db
       .prepare<typeof values, AskBreakdownRow>(
         `SELECT ${key} AS name, ROUND(SUM(t.amount), 2) AS spent, COUNT(DISTINCT t.transaction_id) AS transactions
     FROM transaction_lines t JOIN categories c ON c.id = t.category_id

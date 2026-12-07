@@ -1,38 +1,29 @@
 // The transaction_splits table. Statements run inside whatever transaction the caller has open.
 import type { ITransactionSplitStore } from '../interfaces/transaction-split-store.ts';
 import type { NewTransactionSplit, TransactionSplitAmount } from '../types/transaction-split.ts';
-import type { Database } from '../database.ts';
-import type { Statement } from '../statement.ts';
+import { UsesDatabase } from '../database.ts';
 
-export class TransactionSplitStore implements ITransactionSplitStore {
-  #amounts: Statement<[transactionId: string], TransactionSplitAmount>;
-  #insert: Statement<NewTransactionSplit>;
-  #deleteOf: Statement<[transactionId: string]>;
-  #setAmount: Statement<{ splitId: number; amount: number }>;
-  #setTaxTag: Statement<{ transactionId: string; splitId: number; tag: string | null }>;
-  #moveToPosted: Statement<{ pendingId: string; postedId: string }>;
-  #toUncategorized: Statement;
-
-  constructor(db: Database) {
-    this.#amounts = db.prepare(
-      'SELECT id, amount FROM transaction_splits WHERE transaction_id = ? ORDER BY sort_order, id',
-    );
-    this.#insert = db.prepare(`
+export class TransactionSplitStore extends UsesDatabase implements ITransactionSplitStore {
+  #amounts = this.db.prepare<[transactionId: string], TransactionSplitAmount>(
+    'SELECT id, amount FROM transaction_splits WHERE transaction_id = ? ORDER BY sort_order, id',
+  );
+  #insert = this.db.prepare<NewTransactionSplit>(`
       INSERT INTO transaction_splits (transaction_id, category_id, amount, note, tax_tag, fund_id, sort_order)
       VALUES (:transaction_id, :category_id, :amount, :note, :tax_tag, :fund_id, :sort_order)`);
-    this.#deleteOf = db.prepare('DELETE FROM transaction_splits WHERE transaction_id = ?');
-    this.#setAmount = db.prepare('UPDATE transaction_splits SET amount = :amount WHERE id = :splitId');
-    this.#setTaxTag = db.prepare(
-      'UPDATE transaction_splits SET tax_tag = :tag WHERE id = :splitId AND transaction_id = :transactionId',
-    );
-    this.#moveToPosted = db.prepare(`
+  #deleteOf = this.db.prepare<[transactionId: string]>('DELETE FROM transaction_splits WHERE transaction_id = ?');
+  #setAmount = this.db.prepare<{ splitId: number; amount: number }>(
+    'UPDATE transaction_splits SET amount = :amount WHERE id = :splitId',
+  );
+  #setTaxTag = this.db.prepare<{ transactionId: string; splitId: number; tag: string | null }>(
+    'UPDATE transaction_splits SET tax_tag = :tag WHERE id = :splitId AND transaction_id = :transactionId',
+  );
+  #moveToPosted = this.db.prepare<{ pendingId: string; postedId: string }>(`
       UPDATE transaction_splits SET transaction_id = :postedId
       WHERE transaction_id = :pendingId AND NOT EXISTS (SELECT 1 FROM transaction_splits WHERE transaction_id = :postedId)`);
-    // Writes this table, so it lives here although it reads categories.
-    this.#toUncategorized = db.prepare(`
+  // Writes this table, so it lives here although it reads categories.
+  #toUncategorized = this.db.prepare(`
       UPDATE transaction_splits SET category_id = (SELECT id FROM categories WHERE name = 'Uncategorized')
       WHERE category_id IS NULL`);
-  }
 
   getSplitAmountsInOrder(transactionId: string): TransactionSplitAmount[] {
     return this.#amounts.all(transactionId);

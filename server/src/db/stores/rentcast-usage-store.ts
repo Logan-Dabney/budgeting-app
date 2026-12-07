@@ -1,18 +1,12 @@
 // The rentcast_usage table. Statements run inside whatever transaction the caller has open.
 import type { IRentcastUsageStore } from '../interfaces/rentcast-usage-store.ts';
-import type { Database } from '../database.ts';
-import type { Statement } from '../statement.ts';
+import { UsesDatabase } from '../database.ts';
 
-export class RentcastUsageStore implements IRentcastUsageStore {
-  #used: Statement<[month: string], { requests: number }>;
-  #count: Statement<[month: string]>;
-
-  constructor(db: Database) {
-    this.#used = db.prepare('SELECT requests FROM rentcast_usage WHERE month = ?');
-    this.#count = db.prepare(`
+export class RentcastUsageStore extends UsesDatabase implements IRentcastUsageStore {
+  #used = this.db.prepare<[month: string], { requests: number }>('SELECT requests FROM rentcast_usage WHERE month = ?');
+  #count = this.db.prepare<[month: string]>(`
       INSERT INTO rentcast_usage (month, requests) VALUES (?, 1)
       ON CONFLICT(month) DO UPDATE SET requests = requests + 1`);
-  }
 
   getRentcastRequestsUsed(month: string): number {
     return this.#used.get(month)?.requests ?? 0;
