@@ -1,6 +1,6 @@
 // The database as the stores and reports see it: one method, prepare, which returns a
-// Statement that knows its types (statement.ts). Built once over the connection
-// (db/index.ts); migrations, backups and transactions use the connection itself.
+// Statement that knows its types (statement.ts). Built once over the connection by
+// buildStores (wiring.ts); migrations, backups and transactions use the connection itself.
 //
 // Stores extend BaseStore (stores/base-store.ts) and reports extend BaseReport
 // (reports/base-report.ts). Each prepares its statements once, as fields, with the types on

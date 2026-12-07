@@ -14,7 +14,7 @@ import type { ICategoryStore } from './interfaces/category-store.ts';
 import type { IGoalStore } from './interfaces/goal-store.ts';
 import { DEFAULT_CATEGORIES } from '../config/constants.ts';
 
-export { transaction, snapshot } from './connection.ts';
+export { transaction } from './connection.ts';
 
 export function openDatabase(path: string): DatabaseSync {
   const db = openConnection(path);
