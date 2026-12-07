@@ -24,7 +24,10 @@ export class BudgetSettingsService implements IBudgetSettingsService {
     for (const [key, def] of Object.entries(SETTING_DEFAULTS)) {
       if (values[key] === undefined) continue;
       if (typeof def === 'string') {
-        if (SETTING_CHOICES[key]?.includes(values[key]))
+        const choices: Record<string, string[] | undefined> = SETTING_CHOICES;
+        const value = values[key];
+        // Only a string can be one of the choices.
+        if (typeof value === 'string' && choices[key]?.includes(value))
           store.setBudgetSetting(key as keyof BudgetSettings, JSON.stringify(values[key]));
         continue;
       }

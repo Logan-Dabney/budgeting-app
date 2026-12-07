@@ -4,6 +4,7 @@ import { ruleFields } from '../transactions/rule-service.ts';
 import { localToday, addDays, daysBetween } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import type { LinkKind } from '../../db/types/link.ts';
+import type { SyncedAccount, ManualAccountFields } from '../../db/types/account.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IHoldingStore } from '../../db/interfaces/holding-store.ts';
@@ -118,11 +119,11 @@ export class DemoService implements IDemoService {
     const fundService = this.#fundService;
     const today = localToday(timezone);
     const [ty, tm] = today.split('-').map(Number);
-    const ym = (offset) => {
+    const ym = (offset: number) => {
       const d = new Date(Date.UTC(ty, tm - 1 + offset, 1));
       return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
     };
-    const day = (month, d) => `${month}-${String(d).padStart(2, '0')}`;
+    const day = (month: string, d: number) => `${month}-${String(d).padStart(2, '0')}`;
 
     // [name, merchant, amount, plaid primary, plaid detailed, day of month, fixed amount?]
     const monthly: [string, string | null, number, string, string, number, boolean][] = [
@@ -176,7 +177,16 @@ export class DemoService implements IDemoService {
       };
       item('demo-bank', 'Demo Bank', 'bank');
       item('demo-brokerage', 'Demo Brokerage', 'investments');
-      const acct = (accountId, itemId, name, mask, type, subtype, balanceCurrent, balanceAvailable) =>
+      const acct = (
+        accountId: string,
+        itemId: string,
+        name: string,
+        mask: string,
+        type: SyncedAccount['type'],
+        subtype: string,
+        balanceCurrent: number,
+        balanceAvailable: number | null,
+      ) =>
         accounts.upsertSyncedAccount(itemId, {
           account_id: accountId,
           name,
@@ -220,7 +230,16 @@ export class DemoService implements IDemoService {
       });
       // Things you can't link, entered by hand.
       item('demo-manual', 'Added by you', 'manual');
-      const manual = (accountId, name, type, subtype, balanceCurrent, balanceAvailable, interestRate, minPayment) =>
+      const manual = (
+        accountId: string,
+        name: string,
+        type: ManualAccountFields['type'],
+        subtype: string,
+        balanceCurrent: number,
+        balanceAvailable: number | null,
+        interestRate: number | null,
+        minPayment: number | null,
+      ) =>
         accounts.insertManualAccount(accountId, 'demo-manual', {
           name,
           type,
@@ -265,7 +284,16 @@ export class DemoService implements IDemoService {
       });
       acct('demo-invest', 'demo-brokerage', 'Individual Investing', '0042', 'investment', 'brokerage', 6420.9, null);
       let holdingsValue = 0;
-      const hold = (securityId, ticker, name, securityType, quantity, price, value, costBasis) => {
+      const hold = (
+        securityId: string,
+        ticker: string | null,
+        name: string,
+        securityType: string,
+        quantity: number,
+        price: number,
+        value: number,
+        costBasis: number | null,
+      ) => {
         holdings.insertHolding({
           account_id: 'demo-invest',
           security_id: securityId,
@@ -289,7 +317,18 @@ export class DemoService implements IDemoService {
       // Keep the balance equal to the holdings, like a real brokerage.
       accounts.setAccountBalance('demo-invest', round2(holdingsValue));
       // A year of investing activity: a deposit and a buy each month, dividends each quarter.
-      const itxn = (id, securityId, ticker, date, name, type, subtype, quantity, price, amount) =>
+      const itxn = (
+        id: string,
+        securityId: string | null,
+        ticker: string | null,
+        date: string,
+        name: string,
+        type: string,
+        subtype: string,
+        quantity: number,
+        price: number,
+        amount: number,
+      ) =>
         investmentActivity.upsertInvestmentActivity({
           investment_transaction_id: id,
           account_id: 'demo-invest',
@@ -334,7 +373,15 @@ export class DemoService implements IDemoService {
 
       // Target runs, so two of them can be moved to Groceries by hand below.
       const targetRuns: { id: string; date: string }[] = [];
-      const add = (date, name, merchant, amount, primary, detailed, account = 'demo-checking') => {
+      const add = (
+        date: string,
+        name: string,
+        merchant: string | null,
+        amount: number,
+        primary: string,
+        detailed: string,
+        account = 'demo-checking',
+      ) => {
         const id = `demo-${++n}`;
         this.#transactionStore.upsertSyncedTransaction({
           transaction_id: id,
@@ -401,8 +448,9 @@ export class DemoService implements IDemoService {
       }
       // Something out of the ordinary in the last few days, to show alerts and the digest.
       // Things the tax helper picks up: donations, doctor visits, tax payments.
-      const taxDay = (offset, d) => (day(ym(offset), d) <= today ? day(ym(offset), d) : null);
-      for (const [offset, d, name, merchant, amount, primary, detailed] of [
+      const taxDay = (offset: number, d: number) => (day(ym(offset), d) <= today ? day(ym(offset), d) : null);
+      // [month offset, day, name, merchant, amount, plaid primary, plaid detailed]
+      const taxLines: [number, number, string, string | null, number, string, string][] = [
         [
           -5,
           12,
@@ -434,7 +482,8 @@ export class DemoService implements IDemoService {
           'GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT',
         ],
         [0, 1, 'INTEREST PAID', null, -6.12, 'INCOME', 'INCOME_INTEREST_EARNED'],
-      ]) {
+      ];
+      for (const [offset, d, name, merchant, amount, primary, detailed] of taxLines) {
         const date = taxDay(offset, d);
         if (date) add(date, name, merchant, amount, primary, detailed);
       }
@@ -550,8 +599,10 @@ export class DemoService implements IDemoService {
 
       // Six months of net worth history, trending up with some wobble.
       const end = this.#netWorthService.recordNetWorth(today);
+      // null only with no accounts, and the demo accounts were added above.
+      if (!end) throw new Error('No accounts to record net worth for');
       const days = 182;
-      const ins = (date, cash, investments, liabilities, netWorth) =>
+      const ins = (date: string, cash: number, investments: number, liabilities: number, netWorth: number) =>
         this.#netWorthSnapshotStore.upsertNetWorthSnapshot({
           date,
           cash,

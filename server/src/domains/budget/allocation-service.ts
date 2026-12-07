@@ -18,10 +18,17 @@ import type { IReadonlyBudgetSettingsService } from './interfaces/budget-setting
 import type { IReadonlyFundService } from '../funds/interfaces/fund-service.ts';
 import type { IReadonlyDebtService } from '../planning/interfaces/debt-service.ts';
 import type { IAllocationService } from './interfaces/allocation-service.ts';
-import type { PlannedMortgageExtra, AllocationPlan } from './types/allocation.ts';
+import type { AllocationRow } from '../../db/types/allocation.ts';
+import type { MortgagePlan } from '../planning/types/mortgage-payoff.ts';
+import type {
+  PlannedMortgageExtra,
+  AllocationPlan,
+  AllocationSuggestion,
+  AllocationInput,
+} from './types/allocation.ts';
 
-const money0 = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
-const niceDate = (d) =>
+const money0 = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+const niceDate = (d: string | null) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
@@ -29,7 +36,7 @@ const niceDate = (d) =>
     timeZone: 'UTC',
   });
 
-function monthsUntil(month, date) {
+function monthsUntil(month: string, date: string): number {
   const [y1, m1] = month.split('-').map(Number);
   const [y2, m2] = date.split('-').map(Number);
   return Math.max(1, (y2 - y1) * 12 + (m2 - m1));
@@ -91,8 +98,8 @@ export class AllocationService implements IAllocationService {
   }
 
   // Average monthly spending over the `months` complete months before `month`.
-  #getAverageSpending(month, months) {
-    const totals = [];
+  #getAverageSpending(month: string, months: number): number {
+    const totals: number[] = [];
     for (let i = 1; i <= months; i++) {
       const s = this.#budgetService.getMonthSummary(shiftMonth(month, -i));
       if (s.spent > 0 || s.income > 0) totals.push(s.spent);
@@ -105,21 +112,24 @@ export class AllocationService implements IAllocationService {
    * month after `month` (month end for November is decided in early December,
    * and the payment goes out in December).
    */
-  getPlannedMortgageExtras(month): PlannedMortgageExtra[] {
+  getPlannedMortgageExtras(month: string): PlannedMortgageExtra[] {
     const next = shiftMonth(month, 1);
     const rows = this.#mortgageReport.getActiveMortgagePlans();
     return rows
       .map((r) => {
-        const parts = [];
+        const parts: PlannedMortgageExtra['parts'] = [];
+        // Saved by the payoff plan (domains/planning/mortgage-payoff-service.ts) as this list.
+        const oneTime: MortgagePlan['one_time'] = JSON.parse(r.one_time || '[]');
         if (r.extra_monthly > 0) parts.push({ amount: r.extra_monthly, what: 'extra each month' });
         if (r.extra_annual > 0 && r.annual_month === monthNumber(next))
           parts.push({ amount: r.extra_annual, what: 'yearly extra' });
-        for (const o of JSON.parse(r.one_time || '[]')) {
+        for (const o of oneTime) {
           if (o.month === next) parts.push({ amount: o.amount, what: 'one-time payment' });
         }
         const amount = round2(
           Math.min(
-            r.balance_current,
+            // No balance counts as 0, as Math.min(null, ...) did.
+            r.balance_current ?? 0,
             parts.reduce((s, p) => s + p.amount, 0),
           ),
         );
@@ -140,10 +150,10 @@ export class AllocationService implements IAllocationService {
    *  5. Split the rest between investing and savings.
    * Nothing moves money: these are suggestions you accept or edit.
    */
-  suggestAllocations(month, { today }: { today?: string } = {}): AllocationPlan {
+  suggestAllocations(month: string, { today }: { today?: string } = {}): AllocationPlan {
     const summary = this.#budgetService.getMonthSummary(month);
     const settings = this.#budgetSettingsService.getBudgetSettings();
-    const suggestions = [];
+    const suggestions: AllocationSuggestion[] = [];
     let remaining = Math.floor(summary.leftover);
 
     if (remaining <= 0) {
@@ -165,7 +175,7 @@ export class AllocationService implements IAllocationService {
       };
     }
 
-    const take = (amount) => {
+    const take = (amount: number) => {
       const a = Math.max(0, Math.min(Math.floor(amount), remaining));
       remaining -= a;
       return a;
@@ -182,8 +192,7 @@ export class AllocationService implements IAllocationService {
     for (const cat of summary.categories.filter((c) => c.kind === 'expense' && c.budget > 0)) {
       const overages = history
         .map((h) => h.categories.find((c) => c.id === cat.id))
-        .filter((c) => c && c.remaining < 0)
-        .map((c) => -c.remaining);
+        .flatMap((c) => (c && c.remaining < 0 ? [-c.remaining] : []));
       if (overages.length >= 2) {
         const avg = Math.ceil(overages.reduce((a, b) => a + b, 0) / overages.length);
         const amount = take(avg);
@@ -261,7 +270,8 @@ export class AllocationService implements IAllocationService {
     // 4. Goals with a deadline: what it takes each month to get there on time.
     const goals = this.#goalStore.getUnfinishedGoalsByTargetDate();
     for (const g of goals) {
-      const gap = g.target_amount - g.saved_amount;
+      // The store returns only goals with a target above what's saved.
+      const gap = (g.target_amount ?? 0) - g.saved_amount;
       const perMonth = g.target_date ? Math.ceil(gap / monthsUntil(month, g.target_date)) : 0;
       if (!perMonth) continue;
       const amount = take(perMonth);
@@ -319,7 +329,7 @@ export class AllocationService implements IAllocationService {
 
   // Each fund's set-aside for the month after `month` (the leftover of a
   // finished month goes toward what's coming next), less anything already put in.
-  #getFundSuggestions(month, today = new Date().toISOString().slice(0, 10)) {
+  #getFundSuggestions(month: string, today = new Date().toISOString().slice(0, 10)): AllocationSuggestion[] {
     const planMonth = shiftMonth(month, 1);
     const asOf = `${planMonth}-01` > today ? `${planMonth}-01` : today;
     const plan = flatFunds(this.#fundService.getFundPlan(asOf));
@@ -335,12 +345,12 @@ export class AllocationService implements IAllocationService {
             ? `Your set amount of ${money0(f.monthly_amount)} a month.`
             : f.past_due
               ? `It was due ${niceDate(f.next_due)} and still needs ${money0(f.need)}.`
-              : `${money0(f.balance)} of ${money0(f.target_amount)} saved, due ${niceDate(f.next_due)}: about ${money0(f.monthly)} a month.`,
+              : `${money0(f.balance)} of ${money0(f.target_amount ?? 0)} saved, due ${niceDate(f.next_due)}: about ${money0(f.monthly)} a month.`,
       }));
   }
 
   // Record what you decided. Goals get credited and raised budgets land on next month.
-  applyAllocations(month, allocations) {
+  applyAllocations(month: string, allocations: AllocationInput[]): AllocationRow[] {
     monthBounds(month);
     const fundContributions = this.#fundContributionStore;
     const allocationStore = this.#allocationStore;
@@ -361,6 +371,9 @@ export class AllocationService implements IAllocationService {
     this.#transactionRunner.runInTransaction(() => {
       for (const a of allocations) {
         const amount = Number(a.amount);
+        // The goal's or category's id, as the app sends it. It isn't checked: one left out fails in
+        // the store, as it always has.
+        const targetId = a.target_id as number;
         const allocationId = allocationStore.insertAllocation({
           month,
           type: a.type,
@@ -378,12 +391,14 @@ export class AllocationService implements IAllocationService {
             allocation_id: allocationId,
           });
         } else if (a.type === 'goal') {
-          goals.creditGoal(a.target_id, amount);
+          goals.creditGoal(targetId, amount);
         } else if (a.type === 'raise_budget') {
-          const cat = this.#readonlyCategoryStore.getCategoryById(a.target_id);
-          const existing = monthBudgets.getMonthBudgetAmount(next, a.target_id);
-          const base = existing !== undefined ? existing : cat.monthly_budget;
-          monthBudgets.upsertMonthBudget(next, a.target_id, base + amount);
+          const cat = this.#readonlyCategoryStore.getCategoryById(targetId);
+          const existing = monthBudgets.getMonthBudgetAmount(next, targetId);
+          const base = existing !== undefined ? existing : cat?.monthly_budget;
+          // An unknown category with no budget for the month fails, as reading its budget did.
+          if (base === undefined) throw new Error(`No category ${String(a.target_id)}`);
+          monthBudgets.upsertMonthBudget(next, targetId, base + amount);
         }
       }
     });
@@ -391,7 +406,7 @@ export class AllocationService implements IAllocationService {
   }
 
   // Undo a month's applied leftover (e.g. you changed your mind).
-  undoAllocations(month): void {
+  undoAllocations(month: string): void {
     const next = shiftMonth(month, 1);
     const fundContributions = this.#fundContributionStore;
     const allocations = this.#allocationStore;
@@ -399,7 +414,8 @@ export class AllocationService implements IAllocationService {
     const monthBudgets = this.#monthBudgetStore;
     this.#transactionRunner.runInTransaction(() => {
       for (const a of allocations.getAllocationsForMonthInAppliedOrder(month)) {
-        if (a.type === 'goal') {
+        // A goal allocation saved without an id matched no goal, then and now.
+        if (a.type === 'goal' && a.target_id != null) {
           goals.debitGoal(a.target_id, a.amount);
         } else if (a.type === 'raise_budget') {
           monthBudgets.lowerMonthBudget(next, a.target_id as number, a.amount);
