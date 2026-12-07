@@ -1,6 +1,5 @@
 // The transactions report. Read-only: a transaction with its category, split parts with
 // their category names, and spending lines with theirs.
-import type { DatabaseSync } from 'node:sqlite';
 import type { IReadonlyTransactionReport } from '../interfaces/transaction-report.ts';
 import type {
   TransactionWithCategory,
@@ -8,7 +7,8 @@ import type {
   UnbalancedSplit,
   ExpenseLineWithCategory,
 } from '../types/transaction-report.ts';
-import { Statement } from '../statement.ts';
+import type { Database } from '../database.ts';
+import type { Statement } from '../statement.ts';
 
 export class TransactionReport implements IReadonlyTransactionReport {
   #withCategory: Statement<[transactionId: string], TransactionWithCategory>;
@@ -17,39 +17,24 @@ export class TransactionReport implements IReadonlyTransactionReport {
   #unbalanced: Statement<[], UnbalancedSplit>;
   #expenseLines: Statement<{ from: string; to: string }, ExpenseLineWithCategory>;
 
-  constructor(db: DatabaseSync) {
-    this.#withCategory = new Statement(
-      db,
-      `
+  constructor(db: Database) {
+    this.#withCategory = db.prepare(`
       SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-      WHERE transaction_id = ?`,
-    );
-    this.#splitParts = new Statement(
-      db,
-      `
+      WHERE transaction_id = ?`);
+    this.#splitParts = db.prepare(`
       SELECT s.id, s.category_id, c.name AS category, c.kind AS category_kind, s.amount, s.note, s.tax_tag, s.fund_id
       FROM transaction_splits s LEFT JOIN categories c ON c.id = s.category_id
-      WHERE s.transaction_id = ? ORDER BY s.sort_order, s.id`,
-    );
-    this.#splitPartsOfMany = new Statement(
-      db,
-      `
+      WHERE s.transaction_id = ? ORDER BY s.sort_order, s.id`);
+    this.#splitPartsOfMany = db.prepare(`
       SELECT s.transaction_id, s.id, s.category_id, c.name AS category, c.kind AS category_kind, s.amount, s.note, s.tax_tag, s.fund_id
       FROM transaction_splits s LEFT JOIN categories c ON c.id = s.category_id
-      WHERE s.transaction_id IN (SELECT value FROM json_each(?)) ORDER BY s.sort_order, s.id`,
-    );
-    this.#unbalanced = new Statement(
-      db,
-      `
+      WHERE s.transaction_id IN (SELECT value FROM json_each(?)) ORDER BY s.sort_order, s.id`);
+    this.#unbalanced = db.prepare(`
       SELECT t.transaction_id, t.amount FROM transactions t JOIN transaction_splits s USING (transaction_id)
-      GROUP BY t.transaction_id HAVING ROUND(SUM(s.amount) * 100) != ROUND(t.amount * 100)`,
-    );
-    this.#expenseLines = new Statement(
-      db,
-      `
+      GROUP BY t.transaction_id HAVING ROUND(SUM(s.amount) * 100) != ROUND(t.amount * 100)`);
+    this.#expenseLines = db.prepare(`
       SELECT t.*, c.name AS category FROM transaction_lines t JOIN categories c ON c.id = t.category_id
-      WHERE c.kind = 'expense' AND t.date BETWEEN :from AND :to`,
-    );
+      WHERE c.kind = 'expense' AND t.date BETWEEN :from AND :to`);
   }
 
   getTransactionWithCategory(transactionId: string): TransactionWithCategory | undefined {

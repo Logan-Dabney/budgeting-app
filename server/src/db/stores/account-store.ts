@@ -1,8 +1,8 @@
 // The accounts table. Statements run inside whatever transaction the caller has open.
-import type { DatabaseSync } from 'node:sqlite';
 import type { IAccountStore } from '../interfaces/account-store.ts';
 import type { AccountRow, AccountType, SyncedAccount, LenderTerms, ManualAccountFields } from '../types/account.ts';
-import { Statement } from '../statement.ts';
+import type { Database } from '../database.ts';
+import type { Statement } from '../statement.ts';
 
 export class AccountStore implements IAccountStore {
   #has: Statement<[accountId: string]>;
@@ -20,21 +20,16 @@ export class AccountStore implements IAccountStore {
   #setDebtTerms: Statement<{ account_id: string; interest_rate: number | null; min_payment: number | null }>;
   #setBalance: Statement<{ account_id: string; balance: number }>;
 
-  constructor(db: DatabaseSync) {
-    this.#has = new Statement(db, 'SELECT 1 FROM accounts WHERE account_id = ?');
-    this.#byId = new Statement(db, 'SELECT * FROM accounts WHERE account_id = ?');
-    this.#count = new Statement(db, 'SELECT COUNT(*) AS n FROM accounts');
-    this.#all = new Statement(db, 'SELECT * FROM accounts');
-    this.#idsForLink = new Statement(db, 'SELECT account_id FROM accounts WHERE item_id = ?');
-    this.#ofType = new Statement(
-      db,
-      `
+  constructor(db: Database) {
+    this.#has = db.prepare('SELECT 1 FROM accounts WHERE account_id = ?');
+    this.#byId = db.prepare('SELECT * FROM accounts WHERE account_id = ?');
+    this.#count = db.prepare('SELECT COUNT(*) AS n FROM accounts');
+    this.#all = db.prepare('SELECT * FROM accounts');
+    this.#idsForLink = db.prepare('SELECT account_id FROM accounts WHERE item_id = ?');
+    this.#ofType = db.prepare(`
       SELECT * FROM accounts
-      WHERE type IN (SELECT value FROM json_each(:types)) AND (:subtype IS NULL OR subtype = :subtype)`,
-    );
-    this.#upsertSynced = new Statement(
-      db,
-      `
+      WHERE type IN (SELECT value FROM json_each(:types)) AND (:subtype IS NULL OR subtype = :subtype)`);
+    this.#upsertSynced = db.prepare(`
       INSERT INTO accounts (account_id, item_id, name, official_name, mask, type, subtype,
         balance_current, balance_available, balance_limit, iso_currency_code, updated_at)
       VALUES (:account_id, :item_id, :name, :official_name, :mask, :type, :subtype,
@@ -44,47 +39,31 @@ export class AccountStore implements IAccountStore {
         type = excluded.type, subtype = excluded.subtype,
         balance_current = excluded.balance_current, balance_available = excluded.balance_available,
         balance_limit = excluded.balance_limit, iso_currency_code = excluded.iso_currency_code,
-        updated_at = excluded.updated_at`,
-    );
-    this.#setLenderTerms = new Statement(
-      db,
-      `
+        updated_at = excluded.updated_at`);
+    this.#setLenderTerms = db.prepare(`
       UPDATE accounts SET
         interest_rate = COALESCE(:interest_rate, interest_rate), min_payment = COALESCE(:min_payment, min_payment),
         next_payment_due = COALESCE(:next_payment_due, next_payment_due), terms_source = 'plaid'
-      WHERE account_id = :account_id`,
-    );
-    this.#markMortgage = new Statement(
-      db,
-      "UPDATE accounts SET type = 'loan', subtype = 'mortgage' WHERE account_id = ?",
-    );
-    this.#insertManual = new Statement(
-      db,
-      `
+      WHERE account_id = :account_id`);
+    this.#markMortgage = db.prepare("UPDATE accounts SET type = 'loan', subtype = 'mortgage' WHERE account_id = ?");
+    this.#insertManual = db.prepare(`
       INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, balance_available,
         iso_currency_code, interest_rate, min_payment, note)
       VALUES (:account_id, :item_id, :name, :type, :subtype, :balance_current, :balance_available,
-        'USD', :interest_rate, :min_payment, :note)`,
-    );
-    this.#updateManual = new Statement(
-      db,
-      `
+        'USD', :interest_rate, :min_payment, :note)`);
+    this.#updateManual = db.prepare(`
       UPDATE accounts SET name = :name, type = :type, subtype = :subtype, balance_current = :balance_current,
         balance_available = :balance_available, interest_rate = :interest_rate, min_payment = :min_payment,
         note = :note, updated_at = datetime('now')
-      WHERE account_id = :account_id`,
-    );
+      WHERE account_id = :account_id`);
     // Writes this table, so it lives here although it reads items.
-    this.#deleteManual = new Statement(
-      db,
+    this.#deleteManual = db.prepare(
       "DELETE FROM accounts WHERE account_id = ? AND item_id IN (SELECT item_id FROM items WHERE kind = 'manual')",
     );
-    this.#setDebtTerms = new Statement(
-      db,
+    this.#setDebtTerms = db.prepare(
       'UPDATE accounts SET interest_rate = :interest_rate, min_payment = :min_payment WHERE account_id = :account_id',
     );
-    this.#setBalance = new Statement(
-      db,
+    this.#setBalance = db.prepare(
       "UPDATE accounts SET balance_current = :balance, updated_at = datetime('now') WHERE account_id = :account_id",
     );
   }

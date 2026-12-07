@@ -1,9 +1,9 @@
 // The accounts report. Read-only: it joins accounts with their connection,
 // mortgage and home details, and holdings.
-import type { DatabaseSync } from 'node:sqlite';
 import type { IReadonlyAccountReport } from '../interfaces/account-report.ts';
 import type { AccountWithLink, ManualAccountRow, HoldingWithAccountName } from '../types/account-report.ts';
-import { Statement } from '../statement.ts';
+import type { Database } from '../database.ts';
+import type { Statement } from '../statement.ts';
 
 const IS_MANUAL = "a.item_id IN (SELECT item_id FROM items WHERE kind = 'manual')";
 
@@ -17,21 +17,15 @@ export class AccountReport implements IReadonlyAccountReport {
   #manualById: Statement<[accountId: string], ManualAccountRow>;
   #holdings: Statement<[], HoldingWithAccountName>;
 
-  constructor(db: DatabaseSync) {
-    this.#withLinks = new Statement(
-      db,
-      `
+  constructor(db: Database) {
+    this.#withLinks = db.prepare(`
       SELECT a.*, i.institution_name, i.kind, i.kind = 'manual' AS manual FROM accounts a JOIN items i USING (item_id)
-      ORDER BY i.institution_name, a.name`,
-    );
-    this.#manualByName = new Statement(db, `${SELECT_MANUAL} WHERE ${IS_MANUAL} ORDER BY a.name`);
-    this.#manualById = new Statement(db, `${SELECT_MANUAL} WHERE a.account_id = ? AND ${IS_MANUAL}`);
-    this.#holdings = new Statement(
-      db,
-      `
+      ORDER BY i.institution_name, a.name`);
+    this.#manualByName = db.prepare(`${SELECT_MANUAL} WHERE ${IS_MANUAL} ORDER BY a.name`);
+    this.#manualById = db.prepare(`${SELECT_MANUAL} WHERE a.account_id = ? AND ${IS_MANUAL}`);
+    this.#holdings = db.prepare(`
       SELECT h.*, a.name AS account_name FROM holdings h JOIN accounts a USING (account_id)
-      ORDER BY h.institution_value DESC`,
-    );
+      ORDER BY h.institution_value DESC`);
   }
 
   getAccountsWithLinksByInstitution(): AccountWithLink[] {

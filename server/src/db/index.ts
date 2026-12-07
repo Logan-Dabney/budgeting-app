@@ -53,6 +53,7 @@ import { MortgageDetailsStore } from './stores/mortgage-details-store.ts';
 import { MortgagePlanStore } from './stores/mortgage-plan-store.ts';
 import { HomeValueStore } from './stores/home-value-store.ts';
 import { RentcastUsageStore } from './stores/rentcast-usage-store.ts';
+import { Database } from './database.ts';
 
 export { transaction, snapshot } from './connection.ts';
 
@@ -81,7 +82,9 @@ function seedDefaults({ categories, goals }: Data) {
 // with a read-only and a full interface (interfaces/), and the read-only
 // reports for features that read across tables (reports/).
 export function createData(db: DatabaseSync) {
-  const settings = new SettingStore(db);
+  // Stores and reports prepare typed statements through this (database.ts).
+  const database = new Database(db);
+  const settings = new SettingStore(database);
   return {
     // The settings table's owners, each limited to its own keys (db/stores/).
     settings: {
@@ -92,48 +95,48 @@ export function createData(db: DatabaseSync) {
       retirementPlan: new RetirementPlanStore(settings),
     },
     // One store per table (db/stores/).
-    alerts: new AlertStore(db),
-    pushSubscriptions: new PushSubscriptionStore(db),
-    netWorthSnapshots: new NetWorthSnapshotStore(db),
-    passkeys: new PasskeyStore(db),
-    sessions: new SessionStore(db),
-    categories: new CategoryStore(db),
-    rules: new RuleStore(db),
-    monthBudgets: new MonthBudgetStore(db),
-    funds: new FundStore(db),
-    fundContributions: new FundContributionStore(db),
-    allocations: new AllocationStore(db),
-    goals: new GoalStore(db),
-    transactions: new TransactionStore(db),
-    transactionSplits: new TransactionSplitStore(db),
-    receipts: new ReceiptStore(db),
-    taxTags: new TaxTagStore(db),
-    links: new LinkStore(db),
-    accounts: new AccountStore(db),
-    holdings: new HoldingStore(db),
-    investmentActivity: new InvestmentActivityStore(db),
-    mortgageDetails: new MortgageDetailsStore(db),
-    mortgagePlans: new MortgagePlanStore(db),
-    homeValues: new HomeValueStore(db),
-    rentcastUsage: new RentcastUsageStore(db),
+    alerts: new AlertStore(database),
+    pushSubscriptions: new PushSubscriptionStore(database),
+    netWorthSnapshots: new NetWorthSnapshotStore(database),
+    passkeys: new PasskeyStore(database),
+    sessions: new SessionStore(database),
+    categories: new CategoryStore(database),
+    rules: new RuleStore(database),
+    monthBudgets: new MonthBudgetStore(database),
+    funds: new FundStore(database),
+    fundContributions: new FundContributionStore(database),
+    allocations: new AllocationStore(database),
+    goals: new GoalStore(database),
+    transactions: new TransactionStore(database),
+    transactionSplits: new TransactionSplitStore(database),
+    receipts: new ReceiptStore(database),
+    taxTags: new TaxTagStore(database),
+    links: new LinkStore(database),
+    accounts: new AccountStore(database),
+    holdings: new HoldingStore(database),
+    investmentActivity: new InvestmentActivityStore(database),
+    mortgageDetails: new MortgageDetailsStore(database),
+    mortgagePlans: new MortgagePlanStore(database),
+    homeValues: new HomeValueStore(database),
+    rentcastUsage: new RentcastUsageStore(database),
     // One read-only report per feature, for queries that join tables (db/reports/).
     reports: {
-      budget: new BudgetReport(db),
-      trends: new TrendReport(db),
-      forecast: new ForecastReport(db),
-      alerts: new AlertReport(db),
-      taxes: new TaxReport(db),
-      ask: new AskReport(db),
-      funds: new FundReport(db),
-      recurring: new RecurringReport(db),
-      mortgage: new MortgageReport(db),
-      home: new HomeReport(db),
-      transactions: new TransactionReport(db),
-      debt: new DebtReport(db),
-      investments: new InvestmentReport(db),
-      rules: new RuleReport(db),
-      activity: new ActivityReport(db),
-      accounts: new AccountReport(db),
+      budget: new BudgetReport(database),
+      trends: new TrendReport(database),
+      forecast: new ForecastReport(database),
+      alerts: new AlertReport(database),
+      taxes: new TaxReport(database),
+      ask: new AskReport(database),
+      funds: new FundReport(database),
+      recurring: new RecurringReport(database),
+      mortgage: new MortgageReport(database),
+      home: new HomeReport(database),
+      transactions: new TransactionReport(database),
+      debt: new DebtReport(database),
+      investments: new InvestmentReport(database),
+      rules: new RuleReport(database),
+      activity: new ActivityReport(database),
+      accounts: new AccountReport(database),
     },
     /** Runs fn's writes all together or not at all (see connection.ts). */
     transaction: <T>(fn: () => T): T => transaction(db, fn),
