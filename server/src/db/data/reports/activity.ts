@@ -2,7 +2,7 @@
 // their account, category, tax tag and receipt count, filtered on each call.
 // The SQL is built per call from the filters given. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
-import type { TransactionRow } from '../transactions.ts';
+import type { TransactionRow } from '../../types/transaction.ts';
 import type { CategoryKind } from '../../../../../shared/types/categories.ts';
 import { rows } from '../../rows.ts';
 

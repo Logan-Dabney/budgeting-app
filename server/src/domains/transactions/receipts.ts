@@ -19,43 +19,42 @@ export function sniffImageType(buf) {
 }
 
 export function listReceipts(data: Data, transactionId) {
-  return data.transactions.receipts.list(transactionId);
+  return data.receipts.getReceiptsForTransaction(transactionId);
 }
 
 export function addReceipt(data: Data, transactionId, buf) {
   const fail = (status, message) => new HttpError(status, message);
-  const { read, receipts } = data.transactions;
-  if (!read.exists(transactionId)) {
+  const receipts = data.receipts;
+  if (!data.transactions.hasTransaction(transactionId)) {
     throw fail(404, 'Transaction not found');
   }
   if (!Buffer.isBuffer(buf) || buf.length === 0) throw fail(400, 'No photo was sent');
   if (buf.length > MAX_RECEIPT_BYTES) throw fail(413, 'That photo is too large');
   const mime = sniffImageType(buf);
   if (!mime) throw fail(415, 'That file is not a JPEG, PNG or WebP photo');
-  const n = receipts.count(transactionId);
+  const n = receipts.countReceiptsForTransaction(transactionId);
   if (n >= MAX_RECEIPTS_PER_TRANSACTION) {
     throw fail(400, `A transaction can have up to ${MAX_RECEIPTS_PER_TRANSACTION} photos`);
   }
-  const id = receipts.insert(transactionId, mime, buf.length, buf);
-  return receipts.info(id);
+  const id = receipts.insertReceipt({ transaction_id: transactionId, mime, bytes: buf.length, data: buf });
+  return receipts.getReceiptById(id);
 }
 
 export function getReceipt(data: Data, id) {
-  return data.transactions.receipts.photo(Number(id));
+  return data.receipts.getReceiptPhoto(Number(id));
 }
 
 export function deleteReceipt(data: Data, id) {
-  return data.transactions.receipts.remove(Number(id));
+  return data.receipts.deleteReceipt(Number(id));
 }
 
 // Plaid replaces a pending transaction with a new, posted one (new id, with
 // pending_transaction_id pointing back). Move its photos across before the
 // pending one is deleted, so they aren't lost.
 export function carryReceiptsToPosted(data: Data, plaidTransactions) {
-  const { receipts } = data.transactions;
   for (const t of plaidTransactions) {
     if (t.pending_transaction_id && t.pending_transaction_id !== t.transaction_id) {
-      receipts.move(t.transaction_id, t.pending_transaction_id);
+      data.receipts.moveReceipts(t.pending_transaction_id, t.transaction_id);
     }
   }
 }

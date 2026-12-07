@@ -146,7 +146,7 @@ export function weeklyDigest(data: Data, today, { recurring }: { recurring?: Rec
 
   // Typical week: the median of the (up to) 8 weeks before this one, so a
   // rent week doesn't make every other week look cheap.
-  const firstDate = data.transactions.read.firstDate();
+  const firstDate = data.transactions.getFirstTransactionDate();
   const weekTotals = [];
   for (let i = 1; i <= 8; i++) {
     const ws = addDays(from, -7 * i);

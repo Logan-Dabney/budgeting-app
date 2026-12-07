@@ -24,8 +24,11 @@ import { FundStore } from './stores/fund-store.ts';
 import { FundContributionStore } from './stores/fund-contribution-store.ts';
 import { AllocationStore } from './stores/allocation-store.ts';
 import { GoalStore } from './stores/goal-store.ts';
+import { TransactionStore } from './stores/transaction-store.ts';
+import { TransactionSplitStore } from './stores/transaction-split-store.ts';
+import { ReceiptStore } from './stores/receipt-store.ts';
+import { TaxTagStore } from './stores/tax-tag-store.ts';
 import { DEFAULT_CATEGORIES } from '../config/constants.ts';
-import { transactionsData } from './data/transactions.ts';
 import { accountsData } from './data/accounts.ts';
 import { homeData } from './data/home.ts';
 import { budgetReads } from './data/reports/budget.ts';
@@ -39,7 +42,7 @@ import { fundsReads } from './data/reports/funds.ts';
 import { recurringReads } from './data/reports/recurring.ts';
 import { mortgageReads } from './data/reports/mortgage.ts';
 import { homeReads } from './data/reports/home.ts';
-import { calendarReads } from './data/reports/calendar.ts';
+import { transactionReads } from './data/reports/transactions.ts';
 import { debtReads } from './data/reports/debt.ts';
 import { investmentsReads } from './data/reports/investments.ts';
 import { rulesReads } from './data/reports/rules.ts';
@@ -94,7 +97,10 @@ export function createData(db: DatabaseSync) {
     fundContributions: new FundContributionStore(db),
     allocations: new AllocationStore(db),
     goals: new GoalStore(db),
-    transactions: transactionsData(db),
+    transactions: new TransactionStore(db),
+    transactionSplits: new TransactionSplitStore(db),
+    receipts: new ReceiptStore(db),
+    taxTags: new TaxTagStore(db),
     accounts: accountsData(db),
     home: homeData(db),
     // Read-only queries for features that read across tables (one file each
@@ -111,7 +117,7 @@ export function createData(db: DatabaseSync) {
       recurring: recurringReads(db),
       mortgage: mortgageReads(db),
       home: homeReads(db),
-      calendar: calendarReads(db),
+      transactions: transactionReads(db),
       debt: debtReads(db),
       investments: investmentsReads(db),
       rules: rulesReads(db),

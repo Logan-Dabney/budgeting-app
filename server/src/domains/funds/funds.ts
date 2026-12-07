@@ -113,7 +113,7 @@ export function deleteFund(data: Data, id) {
   if (!fund) throw notFound();
   const ids = [fund.id, ...data.funds.getFundGroupIds(fund.id)];
   data.transaction(() => {
-    data.transactions.funds.releaseFrom(ids);
+    data.transactions.clearFundSourcesForFunds(ids);
     // fund_id on transactions, splits and rules is cleared by the foreign key.
     data.funds.deleteFunds(ids);
     assignFunds(data);
@@ -150,25 +150,25 @@ export function deleteContribution(data: Data, id) {
  * leave it alone); 'auto' = let the rules decide again.
  */
 export function setTransactionFund(data: Data, transactionId, fundId) {
-  const { read, funds } = data.transactions;
-  const txn = read.find(transactionId);
-  if (!txn) throw notFound();
+  const transactions = data.transactions;
+  if (!transactions.hasTransaction(transactionId)) throw notFound();
   if (fundId === 'auto') {
-    funds.backToRules(transactionId);
+    // No fund and no source: the rules choose again.
+    transactions.setTransactionFund(transactionId, null, null);
     assignFunds(data);
   } else {
-    funds.pick(checkFundId(data, fundId), transactionId);
+    transactions.setTransactionFund(transactionId, checkFundId(data, fundId), 'user');
   }
-  return funds.fundOf(transactionId);
+  return transactions.getTransactionFund(transactionId);
 }
 
 /** A pending charge posts under a new id: keep the fund you picked for it. */
 export function carryFundsToPosted(data: Data, added = []) {
-  const { funds } = data.transactions;
   for (const t of added) {
     if (!t.pending_transaction_id || t.pending_transaction_id === t.transaction_id) continue;
-    const old = funds.pickedByHand(t.pending_transaction_id);
-    if (old) funds.carry(old.fund_id, old.fund_source, t.transaction_id);
+    const old = data.transactions.getTransactionFund(t.pending_transaction_id);
+    if (old?.fund_source === 'user')
+      data.transactions.setTransactionFundUnlessPickedByHand(t.transaction_id, old.fund_id, old.fund_source);
   }
 }
 

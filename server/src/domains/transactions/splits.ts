@@ -14,14 +14,14 @@ const badRequest = (message) => new HttpError(400, message);
 
 /** The parts of a transaction, in order, with their category names. Empty if it isn't split. */
 export function getSplits(data: Data, transactionId) {
-  return data.transactions.splits.forTransaction(transactionId);
+  return data.reports.transactions.getSplitParts(transactionId);
 }
 
 /** Parts for many transactions at once: Map of transaction_id -> parts. */
 export function splitsFor(data: Data, transactionIds) {
   const out = new Map();
   if (!transactionIds.length) return out;
-  const rows = data.transactions.splits.forTransactions(transactionIds);
+  const rows = data.reports.transactions.getSplitPartsOfTransactions(transactionIds);
   for (const { transaction_id: id, ...part } of rows) {
     if (!out.has(id)) out.set(id, []);
     out.get(id).push(part);
@@ -35,12 +35,12 @@ export function splitsFor(data: Data, transactionIds) {
  * the cent. Replaces any earlier split. An empty list removes the split.
  */
 export function saveSplits(data: Data, transactionId, parts) {
-  const { read, splits } = data.transactions;
-  const txn = read.amountOf(transactionId);
+  const splits = data.transactionSplits;
+  const txn = data.transactions.getTransactionById(transactionId);
   if (!txn) throw new HttpError(404, 'Not found');
   if (!Array.isArray(parts)) throw badRequest('splits must be a list');
   if (parts.length === 0) {
-    splits.clear(transactionId);
+    splits.deleteSplitsOfTransaction(transactionId);
     return [];
   }
   if (parts.length < 2) throw badRequest('A split needs at least two parts');
@@ -69,9 +69,17 @@ export function saveSplits(data: Data, transactionId, parts) {
         ` (${diff > 0 ? `$${diff.toFixed(2)} left` : `$${(-diff).toFixed(2)} too much`})`,
     );
   }
-  splits.clear(transactionId);
+  splits.deleteSplitsOfTransaction(transactionId);
   clean.forEach((p, i) =>
-    splits.insert(transactionId, p.category_id, fromCents(p.amount), p.note, p.tax_tag, p.fund_id, i),
+    splits.insertSplit({
+      transaction_id: transactionId,
+      category_id: p.category_id,
+      amount: fromCents(p.amount),
+      note: p.note,
+      tax_tag: p.tax_tag,
+      fund_id: p.fund_id,
+      sort_order: i,
+    }),
   );
   return getSplits(data, transactionId);
 }
@@ -80,7 +88,7 @@ export function saveSplits(data: Data, transactionId, parts) {
 export function setSplitTaxTag(data: Data, transactionId, splitId, tag) {
   if (tag !== null && tag !== undefined && tag !== '' && tag !== 'none' && !isTaxTag(tag))
     throw badRequest('Unknown tax tag');
-  const changes = data.transactions.splits.setTaxTag(tag || null, Number(splitId), transactionId);
+  const changes = data.transactionSplits.setSplitTaxTag(transactionId, Number(splitId), tag || null);
   if (!changes) throw new HttpError(404, 'Not found');
 }
 
@@ -93,23 +101,22 @@ export function setSplitTaxTag(data: Data, transactionId, splitId, tag) {
  * Call after the new transactions are saved and before removed ones are deleted.
  */
 export function carryOverSplits(data: Data, added = []) {
-  const { splits } = data.transactions;
   for (const t of added) {
-    if (t.pending_transaction_id) splits.carryToPosted(t.transaction_id, t.pending_transaction_id);
+    if (t.pending_transaction_id) data.transactionSplits.moveSplitsToPosted(t.pending_transaction_id, t.transaction_id);
   }
   return rebalanceSplits(data);
 }
 
 /** Scale the parts of any split whose total no longer matches its transaction. Returns how many changed. */
 export function rebalanceSplits(data: Data) {
-  const { splits } = data.transactions;
-  const off = splits.unbalanced();
+  const splits = data.transactionSplits;
+  const off = data.reports.transactions.getUnbalancedSplitTransactions();
   for (const t of off) {
-    const parts = splits.amounts(t.transaction_id);
+    const parts = splits.getSplitAmountsInOrder(t.transaction_id);
     const target = cents(t.amount);
     const old = parts.reduce((s, p) => s + cents(p.amount), 0);
     if (target === 0 || old === 0) {
-      splits.clear(t.transaction_id);
+      splits.deleteSplitsOfTransaction(t.transaction_id);
       continue;
     }
     const scaled = parts.map((p) => Math.round((cents(p.amount) * target) / old));
@@ -117,10 +124,10 @@ export function rebalanceSplits(data: Data) {
     const biggest = scaled.reduce((bi, v, i) => (Math.abs(v) > Math.abs(scaled[bi]) ? i : bi), 0);
     scaled[biggest] += target - scaled.reduce((s, v) => s + v, 0);
     if (scaled.some((v) => v === 0)) {
-      splits.clear(t.transaction_id);
+      splits.deleteSplitsOfTransaction(t.transaction_id);
       continue;
     }
-    parts.forEach((p, i) => splits.setAmount(fromCents(scaled[i]), p.id));
+    parts.forEach((p, i) => splits.setSplitAmount(p.id, fromCents(scaled[i])));
   }
   return off.length;
 }

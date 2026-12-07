@@ -1,7 +1,7 @@
 // Alerts and the weekly digest (domains/alerts/alerts.ts): the transaction scans behind
 // budget, large-charge and digest alerts. Read-only.
 import type { DatabaseSync } from 'node:sqlite';
-import type { TransactionRow, TransactionLineRow } from '../transactions.ts';
+import type { TransactionRow, TransactionLineRow } from '../../types/transaction.ts';
 import { rows } from '../../rows.ts';
 
 export interface AlertsReads {
