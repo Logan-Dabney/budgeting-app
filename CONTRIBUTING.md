@@ -134,7 +134,7 @@ new one, and don't keep a local copy of one that exists:
 | Dates, months, time zones    | `server/src/utils/dates.ts`       | `web/src/utils/dates.ts`                                                              |
 | Money (rounding, formatting) | `server/src/utils/money.ts`       | `web/src/utils/format.ts`                                                             |
 | Fixed values and lists       | `server/src/config/constants.ts`  | `web/src/constants.ts`                                                                |
-| Errors                       | `server/src/utils/http-errors.ts` |                                                                                       |
+| Errors                       | `server/src/utils/http-errors.ts` | `web/src/utils/errors.ts`                                                             |
 | Talking to the server        |                                   | `web/src/api/client.ts` (token and `api()` only); one file per area in `web/src/api/` |
 | React hooks                  |                                   | `web/src/hooks/`, one file per hook                                                   |
 | Browser storage              |                                   | `web/src/utils/storage.ts`                                                            |
@@ -164,7 +164,7 @@ side until then. New files are `.ts` (`.tsx` for React components).
 - `npm run typecheck` (also part of `npm run lint`) checks types with `tsconfig.json`. Types are
   never checked at run time, so request bodies keep their checks.
 - The web app's type check is strict (`"strict": true`). Type a `catch` value as `unknown`: show it
-  with `toError(err)` from `components/ErrorNote.tsx`, or check it with `instanceof ApiError`.
+  with `toError(err)` from `utils/errors.ts`, or check it with `instanceof ApiError`.
 
 ## Stores, services and names
 

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from '../api/client.ts';
 import { Sheet } from './Sheet.tsx';
-import { ErrorNote, toError } from './ErrorNote.tsx';
+import { ErrorNote } from './ErrorNote.tsx';
+import { toError } from '../utils/errors.ts';
 import { longDate } from '../utils/dates.ts';
 import { fmt } from '../utils/format.ts';
 

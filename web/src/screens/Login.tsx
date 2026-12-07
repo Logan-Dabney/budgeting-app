@@ -4,7 +4,7 @@ import { signIn } from '../api/auth.ts';
 import { ApiError } from '../api/client.ts';
 import { FaceIdGlyph } from '../components/FaceIdGlyph.tsx';
 import { faceIdCancelled, unlockWithFaceId } from '../api/faceid.ts';
-import { toError } from '../components/ErrorNote.tsx';
+import { toError } from '../utils/errors.ts';
 
 export default function Login({
   onDone,

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, authHeader } from '../api/client.ts';
-import { ErrorNote, toError } from '../components/ErrorNote.tsx';
+import { ErrorNote } from '../components/ErrorNote.tsx';
+import { toError } from '../utils/errors.ts';
 import { Sheet } from '../components/Sheet.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { TAX_TAG_OPTIONS } from '../constants.ts';
