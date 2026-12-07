@@ -7,9 +7,9 @@ import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IReadonlyForecastReport } from '../../db/interfaces/forecast-report.ts';
 import type { IReadonlyRecurringService } from './interfaces/recurring-service.ts';
-import type { Recurring } from './types/recurring.ts';
+import type { Recurring, RecurringItem } from './types/recurring.ts';
 import type { IReadonlyForecastService } from './interfaces/forecast-service.ts';
-import type { CashAccounts, CashForecast } from './types/forecast.ts';
+import type { CashAccounts, CashForecast, ForecastEvent } from './types/forecast.ts';
 
 export class ForecastService implements IReadonlyForecastService {
   #readonlyAccountStore: IReadonlyAccountStore;
@@ -45,7 +45,7 @@ export class ForecastService implements IReadonlyForecastService {
   }
 
   // Usual everyday spending per day: the last 90 days of spending that isn't a known bill.
-  getEverydaySpendPerDay(today, bills): number {
+  getEverydaySpendPerDay(today: string, bills: RecurringItem[]): number {
     const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
     const recent = this.#forecastReport.getExpenseLinesAfter(addDays(today, -90), today);
     const everyday = recent.filter((t) => !billTxnIds.has(t.transaction_id)).reduce((s, t) => s + t.amount, 0);
@@ -54,12 +54,12 @@ export class ForecastService implements IReadonlyForecastService {
     return Math.max(0, everyday / spanDays);
   }
 
-  getCashForecast(today, { recurring }: { recurring?: Recurring } = {}): CashForecast {
+  getCashForecast(today: string, { recurring }: { recurring?: Recurring } = {}): CashForecast {
     const { accounts: cash, balance: startBalance } = this.getCashAccounts();
     const { bills, income } = recurring ?? this.#recurringService.getRecurring(today);
 
     // The next paycheck on or after today.
-    let payday = null;
+    let payday: CashForecast['payday'] = null;
     for (const inc of income) {
       const date = occurrencesBetween(inc, today, addDays(today, 45))[0];
       if (date && (!payday || date < payday.date)) payday = { date, name: inc.name, amount: inc.amount };
@@ -68,7 +68,7 @@ export class ForecastService implements IReadonlyForecastService {
 
     const dailySpend = this.getEverydaySpendPerDay(today, bills);
 
-    const events = [];
+    const events: ForecastEvent[] = [];
     for (const bill of bills) {
       // Bills due on payday are counted after the paycheck arrives.
       for (const date of occurrencesBetween(bill, today, endDate)) {
@@ -79,7 +79,7 @@ export class ForecastService implements IReadonlyForecastService {
     if (payday) events.push({ date: payday.date, name: payday.name, amount: payday.amount, type: 'income' });
     events.sort((a, b) => a.date.localeCompare(b.date) || a.amount - b.amount);
 
-    const points = [];
+    const points: CashForecast['points'] = [];
     let balance = startBalance;
     let low = { date: today, balance };
     const days = daysBetween(today, endDate);
