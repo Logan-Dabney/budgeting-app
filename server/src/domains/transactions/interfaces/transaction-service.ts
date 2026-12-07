@@ -9,7 +9,11 @@ export interface IReadonlyTransactionService {
 
 export interface ITransactionService extends IReadonlyTransactionService {
   /** category_id (null: back to automatic), remember and apply_past from the app. 404 or 400. */
-  changeTransactionCategory(transactionId: string, body: unknown, today: string): CategoryChange;
+  changeTransactionCategory(
+    transactionId: string,
+    body: Record<string, unknown> | undefined,
+    today: string,
+  ): CategoryChange;
   /** fund_id (a fund, null or 'auto'), remember and apply_past from the app. 404 or 400. */
-  changeTransactionFund(transactionId: string, body: unknown, today: string): FundChange;
+  changeTransactionFund(transactionId: string, body: Record<string, unknown> | undefined, today: string): FundChange;
 }

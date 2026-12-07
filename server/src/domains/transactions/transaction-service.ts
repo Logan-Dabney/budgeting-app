@@ -15,7 +15,7 @@ import type { IRuleService } from './interfaces/rule-service.ts';
 import type { IReadonlySplitService } from './interfaces/split-service.ts';
 import type { IFundService } from '../funds/interfaces/fund-service.ts';
 import type { ITransactionService } from './interfaces/transaction-service.ts';
-import type { ActivityQuery, ActivityItem } from './types/transaction.ts';
+import type { ActivityQuery, ActivityItem, CategoryChange, FundChange } from './types/transaction.ts';
 
 export const MAX_TRANSACTIONS = 2000;
 
@@ -81,7 +81,7 @@ export class TransactionService implements ITransactionService {
     );
     const splits = this.#splitService.getSplitsOfTransactions(rows.map((t) => t.transaction_id));
     const funds = this.#fundService.getFundLabels();
-    const fundOf = (id) => (id ? (funds.get(id)?.label ?? null) : null);
+    const fundOf = (id: number | null): string | null => (id ? (funds.get(id)?.label ?? null) : null);
     return rows.map((t) => {
       const { tag, source } = effectiveTaxTag(t);
       const parts = (splits.get(t.transaction_id) ?? []).map((p) => ({ ...p, fund: fundOf(p.fund_id) }));
@@ -108,12 +108,16 @@ export class TransactionService implements ITransactionService {
   // there too (apply_past: false keeps past ones where they are). Without it, the
   // reply says how many other transactions from the merchant sit elsewhere, so
   // the app can offer a rule.
-  changeTransactionCategory(transactionId, body, today) {
+  changeTransactionCategory(
+    transactionId: string,
+    body: Record<string, unknown> | undefined,
+    today: string,
+  ): CategoryChange {
     const txn = this.#transactionStore.getTransactionById(transactionId);
     if (!txn) throw notFound();
     const { category_id: categoryId, remember, apply_past: applyPast } = body || {};
-    let rule = null;
-    let offer = null;
+    let rule: CategoryChange['rule'] = null;
+    let offer: CategoryChange['offer'] = null;
     if (categoryId !== null && !this.#readonlyCategoryStore.hasCategory(Number(categoryId))) {
       throw badRequest('Unknown category');
     }
@@ -154,18 +158,18 @@ export class TransactionService implements ITransactionService {
   // Which sinking fund paid for this. fund_id: a fund or group, null = none,
   // 'auto' = let auto-rules decide. remember: true also makes the merchant's
   // rule (or a new one) send future ones to the same fund.
-  changeTransactionFund(transactionId, body, today) {
+  changeTransactionFund(transactionId: string, body: Record<string, unknown> | undefined, today: string): FundChange {
     const txn = this.#transactionStore.getTransactionById(transactionId);
     if (!txn) throw notFound();
     const fundId = body?.fund_id === 'auto' ? 'auto' : this.#fundService.checkFundId(body?.fund_id);
-    let rule = null;
+    let rule: FundChange['rule'] = null;
     const pattern = rulePatternFor(txn);
     const out = this.#transactionRunner.runInTransaction(() => {
       const saved = this.#fundService.setTransactionFund(txn.transaction_id, fundId);
       if (body?.remember && fundId != null && fundId !== 'auto' && pattern) {
         // Reuse the merchant's plain rule if there is one, so its category and start day stay.
         const existing = this.#ruleStore.getPlainRuleForPattern(pattern);
-        let id;
+        let id: number;
         if (existing) {
           this.#ruleStore.setRuleFund(existing.id, fundId);
           id = existing.id;
@@ -191,7 +195,7 @@ export class TransactionService implements ITransactionService {
     return {
       transaction_id: txn.transaction_id,
       ...out,
-      fund: out.fund_id ? this.#fundService.getFundLabels().get(out.fund_id)?.label : null,
+      fund: out?.fund_id ? this.#fundService.getFundLabels().get(out.fund_id)?.label : null,
       rule,
     };
   }

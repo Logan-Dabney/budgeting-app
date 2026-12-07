@@ -16,7 +16,8 @@ export type ActivityQuery = {
 /** A row of the list, with what getTransactions fills in. */
 export type ActivityItem = ActivityRow & {
   fund?: string | null;
-  tax_tag_source?: string;
+  /** 'you', 'auto', or null when there is no tag. */
+  tax_tag_source?: string | null;
   tax_tag_set?: string | null;
   splits?: unknown[];
   category_amount?: number;
