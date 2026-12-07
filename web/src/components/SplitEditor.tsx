@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import type { Category } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
 import { api } from '../api/client.ts';
-import { ErrorNote } from './ErrorNote.tsx';
+import { ErrorNote, toError } from './ErrorNote.tsx';
 import { FundSelect } from './FundSelect.tsx';
 import type { SplitPart } from './SplitParts.tsx';
 import { TAX_TAG_OPTIONS } from '../constants.ts';
@@ -116,7 +116,7 @@ export function SplitEditor({
       await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/splits`, { method: 'PUT', body: { splits } });
       onSaved();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
       setSaving(false);
     }
   };
@@ -200,7 +200,7 @@ export function SplitEditor({
               ))}
             </select>
           </div>
-          {funds?.funds.length > 0 && (
+          {(funds?.funds.length ?? 0) > 0 && (
             <div className="split-row extra">
               <FundSelect
                 plan={funds}
@@ -235,7 +235,7 @@ export function SplitEditor({
       <button className="primary" disabled={!ready || saving}>
         {saving ? 'Saving…' : 'Save split'}
       </button>
-      {txn.splits?.length > 0 && (
+      {(txn.splits?.length ?? 0) > 0 && (
         <button type="button" className="secondary danger" onClick={() => save([])} disabled={saving}>
           Remove the split
         </button>

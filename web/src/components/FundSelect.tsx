@@ -8,7 +8,8 @@ export function fundOptions(plan: FundPlan | null | undefined) {
     out.push({
       id: f.id,
       label: `${f.emoji || '🪣'} ${f.name}`,
-      groups: f.groups.map((g) => ({ id: g.id, label: `${f.name} › ${g.name}` })),
+      // getFundPlan gives every top-level fund its groups.
+      groups: (f.groups ?? []).map((g) => ({ id: g.id, label: `${f.name} › ${g.name}` })),
     });
   }
   return out;

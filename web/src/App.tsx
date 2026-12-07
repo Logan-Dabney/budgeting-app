@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Health, ServerInfo } from '../../shared/types/server.ts';
 import { api, getToken, setToken, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from './api/client.ts';
 import { upgradeStoredPasscode } from './api/auth.ts';
@@ -150,7 +151,7 @@ export default function App() {
       />
     );
 
-  const screens = {
+  const screens: Record<string, ReactNode> = {
     budget: <Budget navigate={navigate} />,
     activity: <Activity params={route.params} navigate={navigate} />,
     insights: <Insights params={route.params} navigate={navigate} />,

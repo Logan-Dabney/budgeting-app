@@ -24,7 +24,7 @@ export function SplitParts({ txn }: { txn: { amount: number; splits?: SplitPart[
   const sign = txn.amount < 0 ? -1 : 1;
   return (
     <ul className="list tight split-parts">
-      {txn.splits.map((s) => (
+      {(txn.splits ?? []).map((s) => (
         <li key={s.id}>
           <CategoryIcon name={s.category} small />
           <div className="txn-main">

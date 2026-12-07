@@ -32,7 +32,7 @@ export function GoalSheet({
   const [saved, setSaved] = useState(String(goal.saved_amount || ''));
   const [date, setDate] = useState(goal.target_date || '');
   return (
-    <Sheet title={goal.id ? goal.name : 'New goal'} onClose={onClose}>
+    <Sheet title={goal.id ? (goal.name ?? '') : 'New goal'} onClose={onClose}>
       <form
         className="form"
         onSubmit={(e) => {

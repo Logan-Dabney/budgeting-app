@@ -23,12 +23,16 @@ export const deviceName = () =>
         ? 'Mac'
         : 'This device';
 
-const friendly = (err: { name?: string } | undefined) => {
+const friendly = (err: unknown) => {
+  const name = typeof err === 'object' && err !== null && 'name' in err ? err.name : undefined;
   // The person cancelled the Face ID sheet, or it timed out.
-  if (err?.name === 'NotAllowedError') return Object.assign(new Error('Face ID was cancelled.'), { cancelled: true });
-  if (err?.name === 'InvalidStateError') return new Error('Face ID is already set up on this device.');
+  if (name === 'NotAllowedError') return Object.assign(new Error('Face ID was cancelled.'), { cancelled: true });
+  if (name === 'InvalidStateError') return new Error('Face ID is already set up on this device.');
   return err;
 };
+
+/** Whether an error from setUpFaceId or unlockWithFaceId means the person cancelled Face ID. */
+export const faceIdCancelled = (err: unknown) => err instanceof Error && 'cancelled' in err && err.cancelled === true;
 
 /** Registers a passkey for this device. You must be signed in, and enter the passcode again. */
 export async function setUpFaceId(passcode: string) {

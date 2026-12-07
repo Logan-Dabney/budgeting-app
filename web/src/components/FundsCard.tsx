@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import type { Fund, FundPlan } from '../../../shared/types/funds.ts';
 import { api } from '../api/client.ts';
 import { Sheet } from './Sheet.tsx';
-import { ErrorNote } from './ErrorNote.tsx';
+import { ErrorNote, toError } from './ErrorNote.tsx';
 import { Bar } from './Bar.tsx';
 import { Section } from './Section.tsx';
 import { dayLabel, shortDateWithYear } from '../utils/dates.ts';
@@ -23,6 +23,26 @@ const REPEATS = [
 ];
 const EMOJIS = ['🪣', '🚗', '🛡️', '🎄', '🎁', '🏠', '🩺', '✈️', '🐶', '🎓', '💻', '🧾'];
 
+// GET /api/funds: getFundPlan gives every top-level fund its groups and the totals over it
+// and them (a group has neither).
+type TopFund = Fund & Required<Pick<Fund, 'groups' | 'total'>>;
+type TopFundPlan = Omit<FundPlan, 'funds'> & { funds: TopFund[] };
+
+// A line of GET /api/funds/:id/activity (getFundActivity in server/src/domains/funds/fund-service.ts):
+// money put in by hand or at month end, or spending the fund paid for.
+type FundMove = { fund_id: number; fund: string; date: string; amount: number; note: string | null } & (
+  | { kind: 'manual' | 'month_end'; id: number; transaction_id?: undefined }
+  | {
+      kind: 'spending';
+      id?: undefined;
+      transaction_id: string;
+      split: boolean;
+      name: string;
+      category: string | null;
+      pending: boolean;
+    }
+);
+
 /** "$50/mo · due Mar 1" and friends, for one fund or group. */
 function fundLine(f: Fund) {
   if (f.short > 0) return `Short ${fmt0(f.short)}${f.monthly ? ` · ${fmt0(f.monthly)}/mo to catch up` : ''}`;
@@ -38,11 +58,13 @@ function fundLine(f: Fund) {
 
 // The card on the Budget screen: every fund, its groups, and this month's set-aside.
 export function FundsCard() {
-  const funds = useApi<FundPlan>(() => api('/funds'), []);
+  const funds = useApi<TopFundPlan>(() => api('/funds'), []);
   const [open, setOpen] = useState<{ id?: number; new?: boolean; parent_id?: number } | null>(null);
   const plan = funds.data;
   const t = plan?.totals;
-  const find = (id: number) => plan?.funds.flatMap((f) => [f, ...f.groups]).find((x) => x.id === id);
+  const find = (id: number | null): Fund | undefined =>
+    plan?.funds.flatMap((f): Fund[] => [f, ...f.groups]).find((x) => x.id === id);
+  const openFund = open?.id ? find(open.id) : undefined;
 
   return (
     <>
@@ -73,16 +95,16 @@ export function FundsCard() {
             <div className="stats three fund-stats">
               <div>
                 <span className="label">Saved</span>
-                <strong>{fmt0(t.balance)}</strong>
+                <strong>{fmt0(plan.totals.balance)}</strong>
               </div>
               <div>
                 <span className="label">Per month</span>
-                <strong>{fmt0(t.monthly)}</strong>
+                <strong>{fmt0(plan.totals.monthly)}</strong>
               </div>
               <div>
                 <span className="label">Still to add</span>
-                <strong className={t.still_this_month > 0 ? '' : 'pos'}>
-                  {t.still_this_month > 0 ? fmt0(t.still_this_month) : '✓'}
+                <strong className={plan.totals.still_this_month > 0 ? '' : 'pos'}>
+                  {plan.totals.still_this_month > 0 ? fmt0(plan.totals.still_this_month) : '✓'}
                 </strong>
               </div>
             </div>
@@ -148,13 +170,13 @@ export function FundsCard() {
           }}
         />
       )}
-      {open?.id && find(open.id) && (
+      {openFund && (
         <FundDetail
-          fund={find(open.id)}
-          parent={find(find(open.id).parent_id)}
+          fund={openFund}
+          parent={find(openFund.parent_id)}
           onClose={() => setOpen(null)}
           onChanged={funds.reload}
-          onAddGroup={() => setOpen({ new: true, parent_id: open.id })}
+          onAddGroup={() => setOpen({ new: true, parent_id: openFund.id })}
           onOpen={(id) => setOpen({ id })}
         />
       )}
@@ -178,12 +200,18 @@ function FundDetail({
   onOpen: (id: number) => void;
 }) {
   const [mode, setMode] = useState<'view' | 'edit' | 'in' | 'out'>('view'); // 'view' | 'edit' | 'in' | 'out'
-  const activity = useApi(() => api(`/funds/${fund.id}/activity`), [fund.id, fund.balance, fund.total?.balance]);
+  const activity = useApi<FundMove[]>(
+    () => api(`/funds/${fund.id}/activity`),
+    [fund.id, fund.balance, fund.total?.balance],
+  );
   const [error, setError] = useState<Error | null>(null);
   const title = parent ? `${parent.name} › ${fund.name}` : `${fund.emoji || '🪣'} ${fund.name}`;
   const isTop = !fund.parent_id;
-  const balance = isTop ? fund.total.balance : fund.balance;
-  const target = isTop ? fund.total.target : (fund.target_amount ?? 0);
+  // A top-level fund shows the totals over it and its groups; a group shows its own numbers.
+  const total = isTop ? fund.total : undefined;
+  const groups = fund.groups ?? [];
+  const balance = total ? total.balance : fund.balance;
+  const target = total ? total.target : (fund.target_amount ?? 0);
 
   if (mode === 'edit') {
     return (
@@ -223,7 +251,7 @@ function FundDetail({
       await api(`/fund-contributions/${id}`, { method: 'DELETE' });
       await onChanged();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
 
@@ -241,15 +269,15 @@ function FundDetail({
         <div>
           <dt>Set aside</dt>
           <dd>
-            {(isTop ? fund.total.monthly : fund.monthly)
-              ? `${fmt0(isTop ? fund.total.monthly : fund.monthly)} a month`
+            {(total ? total.monthly : fund.monthly)
+              ? `${fmt0(total ? total.monthly : fund.monthly)} a month`
               : 'Nothing right now'}
           </dd>
         </div>
-        {(isTop ? fund.total.still_this_month : fund.still_this_month) > 0 && (
+        {(total ? total.still_this_month : fund.still_this_month) > 0 && (
           <div>
             <dt>Still to add this month</dt>
-            <dd>{fmt0(isTop ? fund.total.still_this_month : fund.still_this_month)}</dd>
+            <dd>{fmt0(total ? total.still_this_month : fund.still_this_month)}</dd>
           </div>
         )}
         {fund.next_due && (
@@ -261,10 +289,10 @@ function FundDetail({
             </dd>
           </div>
         )}
-        {!fund.next_due && isTop && fund.total.next_due && (
+        {!fund.next_due && total?.next_due && (
           <div>
             <dt>Next due</dt>
-            <dd>{dayLabel(fund.total.next_due)}</dd>
+            <dd>{dayLabel(total.next_due)}</dd>
           </div>
         )}
         {fund.monthly_amount != null && (
@@ -291,14 +319,14 @@ function FundDetail({
               Add a group
             </button>
           </div>
-          {fund.groups.length === 0 ? (
+          {groups.length === 0 ? (
             <p className="muted small">
               Split this fund into groups, like Registration and Maintenance for a car. Each gets its own target and due
               date.
             </p>
           ) : (
             <ul className="list tight">
-              {fund.groups.map((g) => (
+              {groups.map((g) => (
                 <li key={g.id}>
                   <button className="acct as-button" onClick={() => onOpen(g.id)}>
                     <div>
@@ -396,7 +424,7 @@ function MoneySheet({
       });
       await onSaved();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
   return (
@@ -453,7 +481,7 @@ function FundEditor({
   onDeleted?: () => Promise<void>;
 }) {
   const isGroup = Boolean(fund.parent_id);
-  const hasGroups = fund.groups?.length > 0;
+  const hasGroups = (fund.groups?.length ?? 0) > 0;
   const [name, setName] = useState(fund.name || '');
   const [emoji, setEmoji] = useState(fund.emoji || '🪣');
   const [target, setTarget] = useState(fund.target_amount != null ? String(fund.target_amount) : '');
@@ -500,15 +528,15 @@ function FundEditor({
       const res = await api(fund.id ? `/funds/${fund.id}` : '/funds', { method: fund.id ? 'PUT' : 'POST', body });
       await onSaved(res);
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
   const remove = async () => {
     try {
       await api(`/funds/${fund.id}`, { method: 'DELETE' });
-      await onDeleted();
+      await onDeleted?.();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
 

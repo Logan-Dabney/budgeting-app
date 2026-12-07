@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from '../api/client.ts';
 import { Sheet } from './Sheet.tsx';
-import { ErrorNote } from './ErrorNote.tsx';
+import { ErrorNote, toError } from './ErrorNote.tsx';
 import { longDate } from '../utils/dates.ts';
 import { fmt } from '../utils/format.ts';
 
@@ -38,7 +38,7 @@ export function DebtTermsSheet({
       });
       onSaved();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
   const fromLender = debt.from_lender ?? debt.terms_source === 'plaid';
