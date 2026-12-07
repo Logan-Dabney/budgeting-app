@@ -1,0 +1,20 @@
+// The retirement plan you saved (domains/planning/retirement.ts). Built on the settings table's
+// store, limited to its own keys.
+import type { IRetirementPlanStore } from '../interfaces/retirement-plan-store.ts';
+import type { ISettingStore } from '../interfaces/setting-store.ts';
+
+export class RetirementPlanStore implements IRetirementPlanStore {
+  #settings: ISettingStore;
+
+  constructor(settings: ISettingStore) {
+    this.#settings = settings;
+  }
+
+  getRetirementPlan(): string | undefined {
+    return this.#settings.getSettingValue('retirementPlan');
+  }
+
+  setRetirementPlan(json: string): void {
+    this.#settings.upsertSetting('retirementPlan', json);
+  }
+}

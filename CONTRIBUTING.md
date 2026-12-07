@@ -317,12 +317,12 @@ moved, this is how it works:
 | `schema.ts` | The `transaction_lines` view |
 | `index.ts` | `openDatabase()`: import the database from here |
 | `rows.ts` | `row()` and `rows()`, which name the shape a query returns |
-| `data/<area>.ts` | All SQL for one area (settings, transactions, categories, funds, goals, accounts, home, sessions, alerts, history), returned as narrow parts |
+| `stores/`, `interfaces/`, `types/` | The new design (see "Stores, services and names"): one store class per table, its interfaces and its row types. So far: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys) |
+| `data/<area>.ts` | All SQL for one area (transactions, categories, funds, goals, accounts, home, sessions, alerts, history), returned as narrow parts |
 | `data/reports/<feature>.ts` | Read-only queries for one feature that reads across tables (budget, report, trends, forecast, alerts, taxes, ask, funds, recurring, mortgage, home, calendar, debt, investments, rules, activity) |
 
 SQL for an area lives in its `data/` file, which prepares its statements once and returns small
-named parts, one per kind of caller (for settings: `budget`, `vapid`, `backupStatus`,
-`retirementPlan`, `tax`; for transactions, which also covers splits, receipts and tax tags:
+named parts, one per kind of caller (for transactions, which also covers splits, receipts and tax tags:
 `read`, `sync`, `categorize`, `funds`, `splits`, `receipts`, `taxTags`; for categories,
 which also covers rules and month budgets: `read`, `edit`, `rules`, `monthBudgets`, `seed`;
 for funds, which also covers contributions and month-end allocations: `read`, `edit`,

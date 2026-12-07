@@ -4,7 +4,7 @@ import { openDatabase, dataFor } from '../../src/db/index.ts';
 import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import { monthlyReport, createMonthlyReportAlert } from '../../src/domains/insights/report.ts';
 import { scheduledTick } from '../../src/jobs/scheduler.ts';
-import { saveSettings } from '../../src/domains/budget/settings.ts';
+import { saveBudgetSettings } from '../../src/domains/budget/settings.ts';
 
 function setup() {
   const db = openDatabase(':memory:');
@@ -130,10 +130,10 @@ test('monthly report is late if the server was off on the 1st, and can be turned
     },
   };
   const config = { timezone: 'America/Denver' };
-  saveSettings(dataFor(db), { reportEnabled: false });
+  saveBudgetSettings(dataFor(db), { reportEnabled: false });
   await scheduledTick({ data: dataFor(db), config, notifier, now: () => new Date('2026-12-01T18:00:00Z') });
   assert.equal(sent.length, 0);
-  saveSettings(dataFor(db), { reportEnabled: true });
+  saveBudgetSettings(dataFor(db), { reportEnabled: true });
   // Dec 2, early morning: the 1st was missed, so it goes now.
   await scheduledTick({ data: dataFor(db), config, notifier, now: () => new Date('2026-12-02T08:00:00Z') });
   assert.equal(sent.length, 1);

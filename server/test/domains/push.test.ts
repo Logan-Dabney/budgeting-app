@@ -97,10 +97,10 @@ test('web push keys: made once and kept in the database, unless the environment 
   assert.ok(first.publicKey.length > 40);
   assert.deepEqual(first.keys, {
     subject: 'mailto:me@example.com',
-    ...JSON.parse(createData(db).settings.vapid.get()),
+    ...JSON.parse(createData(db).settings.vapid.getVapidKeys()),
   });
   assert.equal(setupWebPush(dataFor(db), config).publicKey, first.publicKey, 'the saved keys are reused');
-  assert.equal(JSON.parse(createData(db).settings.vapid.get()).publicKey, first.publicKey);
+  assert.equal(JSON.parse(createData(db).settings.vapid.getVapidKeys()).publicKey, first.publicKey);
 
   const fromEnv = setupWebPush(dataFor(db), {
     ...config,

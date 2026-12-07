@@ -83,13 +83,13 @@ export function setupProblem(cfg) {
   return null;
 }
 
-export function readStatus(data: Data) {
-  const saved = data.settings.backupStatus.get();
+export function getBackupStatus(data: Data) {
+  const saved = data.settings.backupStatus.getBackupStatus();
   return saved ? JSON.parse(saved) : {};
 }
 
 function writeStatus(data: Data, status) {
-  data.settings.backupStatus.put(JSON.stringify(status));
+  data.settings.backupStatus.setBackupStatus(JSON.stringify(status));
 }
 
 export function listBackups(dir) {
@@ -184,7 +184,7 @@ export function backupAndRecord(
   cfg,
   { now = new Date(), timezone }: { now?: Date; timezone?: string } = {},
 ) {
-  const prev = readStatus(data);
+  const prev = getBackupStatus(data);
   const at = now.toISOString();
   try {
     const result = runBackup(data, cfg, { now, timezone });
@@ -209,7 +209,7 @@ export function backupIfDue(data: Data, cfg, { now = new Date(), timezone = 'Ame
   if (setupProblem(cfg)) return null;
   const { date, hour } = localParts(timezone, now);
   if (hour < cfg.hour) return null;
-  const status = readStatus(data);
+  const status = getBackupStatus(data);
   if (status.lastSuccess && localParts(timezone, new Date(status.lastSuccess)).date === date) return null;
   if (status.lastAttempt && now.getTime() - new Date(status.lastAttempt).getTime() < RETRY_MINUTES * 60 * 1000)
     return null;
@@ -218,7 +218,7 @@ export function backupIfDue(data: Data, cfg, { now = new Date(), timezone = 'Ame
 
 // What Settings shows.
 export function backupStatus(data: Data, cfg, { now = new Date() } = {}) {
-  const status = readStatus(data);
+  const status = getBackupStatus(data);
   const problem = setupProblem(cfg);
   const files = cfg?.dir && !problem ? listBackups(cfg.dir) : [];
   const hoursSince = status.lastSuccess ? (now.getTime() - new Date(status.lastSuccess).getTime()) / 3600000 : null;

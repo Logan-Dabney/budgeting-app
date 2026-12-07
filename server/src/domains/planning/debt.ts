@@ -3,7 +3,7 @@
 //  - Avalanche: highest interest rate first. Pays the least interest.
 //  - Snowball: smallest balance first. Clears whole debts soonest.
 // When a debt is paid off, its minimum rolls into the extra for the next one.
-import { getSettings } from '../budget/settings.ts';
+import { getBudgetSettings } from '../budget/settings.ts';
 import { principalAndInterest, monthsUntil } from '../accounts/mortgage.ts';
 import { shiftMonth } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
@@ -172,7 +172,7 @@ export function focusDebt(debts, strategy) {
 }
 
 export function debtPlan(data: Data, today, { extra, strategy }: { extra?: number | string; strategy?: string } = {}) {
-  const settings = getSettings(data);
+  const settings = getBudgetSettings(data);
   const debts = listDebts(data, today);
   const useExtra = Math.max(0, Number(extra ?? settings.debtExtra) || 0);
   const chosen = STRATEGIES.includes(strategy) ? strategy : settings.debtStrategy;
