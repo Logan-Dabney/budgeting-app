@@ -1,9 +1,9 @@
 // The passkeys table. Statements run inside whatever transaction the caller has open.
 import type { IPasskeyStore } from '../interfaces/passkey-store.ts';
 import type { PasskeyRow, PasskeySummary, NewPasskey } from '../types/passkey.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class PasskeyStore extends UsesDatabase implements IPasskeyStore {
+export class PasskeyStore extends BaseStore implements IPasskeyStore {
   #all = this.db.prepare<[], PasskeyRow>('SELECT * FROM passkeys ORDER BY created_at');
   #summaries = this.db.prepare<[], PasskeySummary>(
     'SELECT id, name, created_at, last_used_at FROM passkeys ORDER BY created_at',

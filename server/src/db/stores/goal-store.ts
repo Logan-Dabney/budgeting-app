@@ -1,9 +1,9 @@
 // The goals table. Statements run inside whatever transaction the caller has open.
 import type { IGoalStore } from '../interfaces/goal-store.ts';
 import type { GoalRow, GoalFields } from '../types/goal.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class GoalStore extends UsesDatabase implements IGoalStore {
+export class GoalStore extends BaseStore implements IGoalStore {
   #byId = this.db.prepare<[id: number], GoalRow>('SELECT * FROM goals WHERE id = ?');
   #inDisplayOrder = this.db.prepare<[], GoalRow>(
     'SELECT * FROM goals ORDER BY is_emergency_fund DESC, target_date IS NULL, target_date, id',

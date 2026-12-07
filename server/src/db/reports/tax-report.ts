@@ -2,9 +2,9 @@
 // transaction lines with their account and tax tag.
 import type { IReadonlyTaxReport } from '../interfaces/tax-report.ts';
 import type { TaxInvestmentActivity, TaxLineRow } from '../types/tax-report.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseReport } from './base-report.ts';
 
-export class TaxReport extends UsesDatabase implements IReadonlyTaxReport {
+export class TaxReport extends BaseReport implements IReadonlyTaxReport {
   #investmentActivity = this.db.prepare<[], TaxInvestmentActivity>(`
       SELECT t.*, a.name AS account_name FROM investment_transactions t JOIN accounts a USING (account_id)
       ORDER BY t.date, t.investment_transaction_id`);

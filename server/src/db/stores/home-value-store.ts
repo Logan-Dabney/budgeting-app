@@ -1,9 +1,9 @@
 // The home_values table. Statements run inside whatever transaction the caller has open.
 import type { IHomeValueStore } from '../interfaces/home-value-store.ts';
 import type { HomeValueRow, HomeDetailFields, HomeEstimate } from '../types/home-value.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class HomeValueStore extends UsesDatabase implements IHomeValueStore {
+export class HomeValueStore extends BaseStore implements IHomeValueStore {
   #byAccount = this.db.prepare<[accountId: string], HomeValueRow>('SELECT * FROM home_values WHERE account_id = ?');
   #upsertDetails = this.db.prepare<HomeDetailFields & { account_id: string }>(`
       INSERT INTO home_values (account_id, address, property_type, auto_update, mortgage_account_id,

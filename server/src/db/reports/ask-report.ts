@@ -3,7 +3,7 @@
 // the SQL, and the grouping column comes from a fixed list.
 import type { IReadonlyAskReport } from '../interfaces/ask-report.ts';
 import type { AskSearchFilter, AskSearchResult, AskSearchRow, AskBreakdownRow } from '../types/ask-report.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseReport } from './base-report.ts';
 
 const GROUP_COLUMNS: Record<string, string> = {
   category: 'c.name',
@@ -11,7 +11,7 @@ const GROUP_COLUMNS: Record<string, string> = {
   month: 'substr(t.date, 1, 7)',
 };
 
-export class AskReport extends UsesDatabase implements IReadonlyAskReport {
+export class AskReport extends BaseReport implements IReadonlyAskReport {
   getMatchingLinesNewestFirst(filter: AskSearchFilter, limit: number): AskSearchResult {
     const where: string[] = [];
     const values: Record<string, string | number> = {};
