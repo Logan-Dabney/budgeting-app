@@ -3,7 +3,8 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 import { useApi } from '../../src/hooks/useApi.ts';
 
 const deferred = () => {
-  let resolve: (value: string) => void, reject: (reason: unknown) => void;
+  // The Promise constructor runs its function straight away, so both are set before they're returned.
+  let resolve!: (value: string) => void, reject!: (reason: unknown) => void;
   const promise = new Promise<string>((res, rej) => {
     resolve = res;
     reject = rej;
@@ -32,12 +33,12 @@ test('keeps the last data and shows the error when a load fails', async () => {
   await waitFor(() => expect(result.current.data).toBe('ok'));
   fail = true;
   await act(() => result.current.reload());
-  expect(result.current.error.message).toBe('offline');
+  expect(result.current.error?.message).toBe('offline');
   expect(result.current.data).toBe('ok');
 });
 
 test('a slow answer for an older month never replaces a newer one', async () => {
-  const pending = { '2026-10': deferred(), '2026-11': deferred() };
+  const pending: Record<string, ReturnType<typeof deferred>> = { '2026-10': deferred(), '2026-11': deferred() };
   const { result, rerender } = renderHook(({ month }) => useApi(() => pending[month].promise, [month]), {
     initialProps: { month: '2026-10' },
   });

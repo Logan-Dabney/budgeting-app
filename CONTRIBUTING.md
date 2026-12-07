@@ -163,6 +163,8 @@ side until then. New files are `.ts` (`.tsx` for React components).
   in `shared/` may hold a value, so neither app needs that folder when it runs.
 - `npm run typecheck` (also part of `npm run lint`) checks types with `tsconfig.json`. Types are
   never checked at run time, so request bodies keep their checks.
+- The web app's type check is strict (`"strict": true`). Type a `catch` value as `unknown`: show it
+  with `toError(err)` from `components/ErrorNote.tsx`, or check it with `instanceof ApiError`.
 
 ## Stores, services and names
 
