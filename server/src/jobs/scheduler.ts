@@ -50,7 +50,7 @@ export async function scheduledTick({
       console.log(h.error ? `Home value for ${h.name} failed: ${h.error}` : `Home value for ${h.name}: ${h.value}`);
     if (homes.some((h) => !h.error)) recordNetWorth(data, parts.date);
   }
-  if (!data.history.netWorth.has(parts.date)) recordNetWorth(data, parts.date);
+  if (!data.netWorthSnapshots.hasNetWorthSnapshotOn(parts.date)) recordNetWorth(data, parts.date);
   const settings = getBudgetSettings(data);
   const created = [];
   if (settings.digestEnabled && parts.weekday === 'Sun' && parts.hour >= settings.digestHour) {

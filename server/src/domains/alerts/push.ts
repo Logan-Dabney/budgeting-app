@@ -57,9 +57,9 @@ export function subscribePush(data: Data, sub) {
     expirationTime: sub.expirationTime ?? null,
     keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
   };
-  data.alerts.push.save(clean.endpoint, JSON.stringify(clean));
+  data.pushSubscriptions.upsertPushSubscription(clean.endpoint, JSON.stringify(clean));
 }
 
 export function unsubscribePush(data: Data, endpoint) {
-  if (endpoint) data.alerts.push.remove(endpoint);
+  if (endpoint) data.pushSubscriptions.deletePushSubscription(endpoint);
 }

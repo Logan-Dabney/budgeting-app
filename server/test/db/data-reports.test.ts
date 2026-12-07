@@ -108,21 +108,22 @@ test('budget: every category with its month budget and what moved through it', (
 });
 
 test('monthly report: net worth snapshots, investment money and spending lines', () => {
-  const { reports, run, account, txn, split, food, fun, pay } = setup();
+  const { data, reports, run, account, txn, split, food, fun, pay } = setup();
+  const snapshots = data.netWorthSnapshots;
   const snap = (date: string, netWorth: number) =>
     run(
       'INSERT INTO net_worth_snapshots (date, cash, investments, other_assets, liabilities, net_worth) VALUES (?, 1, 2, 3, 4, ?)',
       date,
       netWorth,
     );
-  assert.equal(reports.report.snapshotBefore('2026-11-01'), undefined);
+  assert.equal(snapshots.getLastNetWorthSnapshotBefore('2026-11-01'), undefined);
   snap('2026-10-31', 100);
   snap('2026-11-15', 200);
   snap('2026-11-30', 300);
   snap('2026-12-02', 400);
-  assert.equal(reports.report.snapshotBefore('2026-11-01').net_worth, 100);
+  assert.equal(snapshots.getLastNetWorthSnapshotBefore('2026-11-01').net_worth, 100);
   assert.deepEqual(
-    { ...reports.report.firstSnapshotBetween('2026-11-01', '2026-11-30') },
+    { ...snapshots.getFirstNetWorthSnapshotBetween('2026-11-01', '2026-11-30') },
     {
       date: '2026-11-15',
       cash: 1,
@@ -132,8 +133,8 @@ test('monthly report: net worth snapshots, investment money and spending lines',
       net_worth: 200,
     },
   );
-  assert.equal(reports.report.snapshotOnOrBefore('2026-11-30').net_worth, 300);
-  assert.equal(reports.report.firstSnapshotBetween('2026-09-01', '2026-09-30'), undefined);
+  assert.equal(snapshots.getLastNetWorthSnapshotOnOrBefore('2026-11-30').net_worth, 300);
+  assert.equal(snapshots.getFirstNetWorthSnapshotBetween('2026-09-01', '2026-09-30'), undefined);
 
   assert.equal(reports.report.hasInvestmentAccounts(), false);
   assert.equal(reports.report.dividends('2026-11-01', '2026-11-30'), null, 'nothing yet');

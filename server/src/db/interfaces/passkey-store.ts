@@ -1,0 +1,20 @@
+// The passkeys table: Face ID keys (domains/auth/passkeys.ts).
+import type { PasskeyRow, PasskeySummary, NewPasskey } from '../types/passkey.ts';
+
+export interface IReadonlyPasskeyStore {
+  /** Every key, with its public key, oldest first. */
+  getPasskeysOldestFirst(): PasskeyRow[];
+  /** For Settings: names and dates only, oldest first. */
+  getPasskeySummariesOldestFirst(): PasskeySummary[];
+  getPasskeyById(id: string): PasskeyRow | undefined;
+  countPasskeys(): number;
+}
+
+export interface IPasskeyStore extends IReadonlyPasskeyStore {
+  /** A key registered twice keeps the first. */
+  insertPasskey(passkey: NewPasskey): void;
+  /** After a good signature: the authenticator's new counter, and now as last used. */
+  markPasskeyUsed(id: string, counter: number): void;
+  /** Its sessions go with it (foreign key). Returns how many rows went (0 or 1). */
+  deletePasskey(id: string): number;
+}

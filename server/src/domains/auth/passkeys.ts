@@ -16,6 +16,8 @@ import {
   verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
 import { HttpError } from '../../utils/http-errors.ts';
+import type { IPasskeyStore } from '../../db/interfaces/passkey-store.ts';
+import type { ISessionStore } from '../../db/interfaces/session-store.ts';
 
 export const SESSION_PREFIX = 's_';
 // Exactly the shape createSession makes: the prefix and 32 random bytes in base64url.
@@ -63,10 +65,19 @@ export function relyingParty(requestOrigin, configuredOrigin) {
   return { origin: url.origin, rpID: url.hostname };
 }
 
-export function createPasskeys({ data, config, now = () => Date.now() }) {
+export function createPasskeys({
+  data,
+  config,
+  now = () => Date.now(),
+}: {
+  /** Only the two sign-in stores, typed so the compiler checks every call on them. */
+  data: { passkeys: IPasskeyStore; sessions: ISessionStore };
+  config: { encryptionKey: Buffer; appPasscode: string; appOrigin?: string | null };
+  now?: () => number;
+}) {
   // challenge -> { kind: 'register' | 'login', expires }
   const challenges = new Map();
-  const { passkeys, sessions } = data.sessions;
+  const { passkeys, sessions } = data;
 
   function remember(challenge, kind) {
     const t = now();
@@ -85,10 +96,10 @@ export function createPasskeys({ data, config, now = () => Date.now() }) {
 
   // Sessions signed in with an earlier passcode end for good, so going back to
   // that passcode later doesn't bring them back.
-  const endOldPasscodeSessions = () => sessions.removeOtherPasscodes(passcodeMark(config));
+  const endOldPasscodeSessions = () => sessions.deletePasscodeSessionsExcept(passcodeMark(config));
   endOldPasscodeSessions();
 
-  const listKeys = () => passkeys.all();
+  const listKeys = () => passkeys.getPasskeysOldestFirst();
 
   /**
    * A new session token. Face ID sessions pass the key's id. Passcode sessions
@@ -97,9 +108,21 @@ export function createPasskeys({ data, config, now = () => Date.now() }) {
   function createSession(passkeyId, { passcode = false, lasting = false } = {}) {
     const token = SESSION_PREFIX + randomBytes(32).toString('base64url');
     const t = now();
-    sessions.insert(hashToken(token), passkeyId, t, t, lasting ? 1 : 0, passcode ? passcodeMark(config) : null);
+    sessions.insertSession({
+      token_hash: hashToken(token),
+      passkey_id: passkeyId,
+      created_at: t,
+      last_used_at: t,
+      lasting: lasting ? 1 : 0,
+      passcode_mark: passcode ? passcodeMark(config) : null,
+    });
     // Tidy up old sessions while we're here.
-    sessions.removeExpired(t - SESSION_IDLE_MS, t - SESSION_MAX_MS, t - LASTING_IDLE_MS, t - LASTING_MAX_MS);
+    sessions.deleteExpiredSessions({
+      idleBefore: t - SESSION_IDLE_MS,
+      maxBefore: t - SESSION_MAX_MS,
+      lastingIdleBefore: t - LASTING_IDLE_MS,
+      lastingMaxBefore: t - LASTING_MAX_MS,
+    });
     endOldPasscodeSessions();
     const idle = lasting ? LASTING_IDLE_MS : SESSION_IDLE_MS;
     return { token, expiresInSeconds: Math.round(idle / 1000) };
@@ -109,22 +132,22 @@ export function createPasskeys({ data, config, now = () => Date.now() }) {
   function checkSession(token) {
     if (!token || !token.startsWith(SESSION_PREFIX)) return false;
     const hash = hashToken(token);
-    const row = sessions.byHash(hash);
+    const row = sessions.getSessionByHash(hash);
     if (!row) return false;
     const t = now();
     const [idle, max] = row.lasting ? [LASTING_IDLE_MS, LASTING_MAX_MS] : [SESSION_IDLE_MS, SESSION_MAX_MS];
     const expired = t - row.last_used_at > idle || t - row.created_at > max;
     const passcodeChanged = row.passcode_mark != null && row.passcode_mark !== passcodeMark(config);
     if (expired || passcodeChanged) {
-      sessions.remove(hash);
+      sessions.deleteSession(hash);
       return false;
     }
-    sessions.touch(t, hash);
+    sessions.setSessionLastUsedAt(hash, t);
     return true;
   }
 
   function endSession(token) {
-    if (token?.startsWith(SESSION_PREFIX)) sessions.remove(hashToken(token));
+    if (token?.startsWith(SESSION_PREFIX)) sessions.deleteSession(hashToken(token));
   }
 
   // A failed check from the WebAuthn library becomes a plain 400 for the app;
@@ -141,7 +164,7 @@ export function createPasskeys({ data, config, now = () => Date.now() }) {
 
   // ---- Anyone may call these: they only ever hand out a session for a valid signature.
 
-  const status = () => ({ enabled: passkeys.count() > 0 });
+  const status = () => ({ enabled: passkeys.countPasskeys() > 0 });
 
   /** A challenge for Face ID to sign, for the keys that are set up. */
   const loginOptions = (requestOrigin) =>
@@ -165,7 +188,7 @@ export function createPasskeys({ data, config, now = () => Date.now() }) {
   const loginVerify = (requestOrigin, response) =>
     faceIdCheck(async () => {
       const { origin, rpID } = relyingParty(requestOrigin, config.appOrigin);
-      const key = response?.id && passkeys.byId(String(response.id));
+      const key = response?.id && passkeys.getPasskeyById(String(response.id));
       if (!key) throw new HttpError(401, "This Face ID key isn't registered. Use your passcode.");
       const { verified, authenticationInfo } = await verifyAuthenticationResponse({
         response,
@@ -180,7 +203,7 @@ export function createPasskeys({ data, config, now = () => Date.now() }) {
         },
       });
       if (!verified) throw new HttpError(401, "Face ID didn't check out");
-      passkeys.markUsed(authenticationInfo.newCounter, key.id);
+      passkeys.markPasskeyUsed(key.id, authenticationInfo.newCounter);
       return createSession(key.id);
     });
 
@@ -221,20 +244,20 @@ export function createPasskeys({ data, config, now = () => Date.now() }) {
       if (!verified) throw new HttpError(400, "Face ID couldn't be set up");
       const { credential } = registrationInfo;
       const keyName = String(name || 'This device').slice(0, 60);
-      passkeys.insert(
-        credential.id,
-        Buffer.from(credential.publicKey).toString('base64url'),
-        credential.counter,
-        credential.transports ? JSON.stringify(credential.transports) : null,
-        keyName,
-      );
+      passkeys.insertPasskey({
+        id: credential.id,
+        public_key: Buffer.from(credential.publicKey).toString('base64url'),
+        counter: credential.counter,
+        transports: credential.transports ? JSON.stringify(credential.transports) : null,
+        name: keyName,
+      });
       return { id: credential.id, name: keyName };
     });
 
-  const list = () => passkeys.list();
+  const list = () => passkeys.getPasskeySummariesOldestFirst();
 
   /** Removes a Face ID key; false when there was none. Sessions opened with it end too (sessions.passkey_id cascades). */
-  const remove = (id) => Boolean(passkeys.remove(id));
+  const remove = (id) => Boolean(passkeys.deletePasskey(id));
 
   return {
     createSession,

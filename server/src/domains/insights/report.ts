@@ -22,9 +22,9 @@ export const monthName = (month) => {
 // start is the last snapshot before the 1st (or the first one in the month,
 // for the first month of history); the end is the last one in the month.
 function netWorthChange(data: Data, from, to) {
-  const reads = data.reports.report;
-  const before = reads.snapshotBefore(from) ?? reads.firstSnapshotBetween(from, to);
-  const after = reads.snapshotOnOrBefore(to);
+  const snapshots = data.netWorthSnapshots;
+  const before = snapshots.getLastNetWorthSnapshotBefore(from) ?? snapshots.getFirstNetWorthSnapshotBetween(from, to);
+  const after = snapshots.getLastNetWorthSnapshotOnOrBefore(to);
   if (!before || !after || after.date <= before.date) return null;
   const pick = (s) => ({
     date: s.date,
@@ -209,7 +209,6 @@ export function createMonthlyReportAlert(data: Data, month) {
     extras.push(`${report.over_budget} ${report.over_budget === 1 ? 'category' : 'categories'} over budget`);
   if (report.leftover.suggestions.length && !report.leftover.applied.length)
     extras.push(`ideas for your ${money0(report.leftover.amount)} leftover inside`);
-  const { raise } = data.alerts;
   const alert = {
     key: `report:${month}`,
     kind: 'report',
@@ -217,14 +216,10 @@ export function createMonthlyReportAlert(data: Data, month) {
     body: report.headline + (extras.length ? ` ${extras.join(', ').replace(/^./, (c) => c.toUpperCase())}.` : ''),
     url: `#/report?month=${month}`,
   };
-  const r = raise.add(
-    alert.key,
-    alert.kind,
-    alert.title,
-    alert.body,
-    JSON.stringify({ month, totals: report.totals, net_worth_change: report.net_worth?.change ?? null }),
-    alert.url,
-  );
+  const r = data.alerts.insertAlert({
+    ...alert,
+    data: JSON.stringify({ month, totals: report.totals, net_worth_change: report.net_worth?.change ?? null }),
+  });
   return r.changes ? [{ id: Number(r.lastInsertRowid), ...alert }] : [];
 }
 
@@ -236,6 +231,6 @@ export function reportDue(data: Data, parts) {
   if (!settings.reportEnabled || day > 3 || (day === 1 && parts.hour < settings.reportHour)) return null;
   const month = shiftMonth(parts.date.slice(0, 7), -1);
   // Only once: don't re-create it if it was turned off and back on.
-  if (data.alerts.raise.exists(`report:${month}`)) return null;
+  if (data.alerts.hasAlertWithKey(`report:${month}`)) return null;
   return month;
 }

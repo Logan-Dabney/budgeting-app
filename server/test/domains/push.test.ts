@@ -59,13 +59,13 @@ test('push client: a 404 or 410 from the push service reaches the caller with it
 
 test('push client with the notifier: a gone subscription is forgotten, others still get it', async () => {
   const db = openDatabase(':memory:');
-  const { push } = createData(db).alerts;
+  const { pushSubscriptions } = createData(db);
   for (const endpoint of [
     'https://fcm.googleapis.com/ok',
     'https://fcm.googleapis.com/gone',
     'https://fcm.googleapis.com/down',
   ]) {
-    push.save(endpoint, JSON.stringify(sub(endpoint)));
+    pushSubscriptions.upsertPushSubscription(endpoint, JSON.stringify(sub(endpoint)));
   }
   const { library } = fakeLibrary({ 'https://fcm.googleapis.com/gone': 410, 'https://fcm.googleapis.com/down': 500 });
   const errors: unknown[] = [];
@@ -81,8 +81,8 @@ test('push client with the notifier: a gone subscription is forgotten, others st
   }
   // 410 removes the subscription; a 500 is logged and the subscription kept.
   assert.deepEqual(
-    push
-      .all()
+    pushSubscriptions
+      .getPushSubscriptions()
       .map((s) => s.endpoint)
       .sort(),
     ['https://fcm.googleapis.com/down', 'https://fcm.googleapis.com/ok'],

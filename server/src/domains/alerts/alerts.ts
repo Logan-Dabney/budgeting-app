@@ -16,10 +16,16 @@ const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 
 // Insert alerts we haven't raised before; returns only the new ones.
 export function addAlerts(data: Data, candidates) {
-  const { raise } = data.alerts;
   const created = [];
   for (const a of candidates) {
-    const r = raise.add(a.key, a.kind, a.title, a.body, a.data ? JSON.stringify(a.data) : null, a.url ?? null);
+    const r = data.alerts.insertAlert({
+      key: a.key,
+      kind: a.kind,
+      title: a.title,
+      body: a.body,
+      data: a.data ? JSON.stringify(a.data) : null,
+      url: a.url ?? null,
+    });
     if (r.changes) created.push({ id: Number(r.lastInsertRowid), ...a });
   }
   return created;
@@ -256,8 +262,7 @@ export function createNotifier(data: Data, client: IPushClient | null, keys: Vap
   return {
     async send(alerts) {
       if (!alerts.length || !client) return { sent: 0 };
-      const { push } = data.alerts;
-      const subs = push.all();
+      const subs = data.pushSubscriptions.getPushSubscriptions();
       let sent = 0;
       for (const sub of subs) {
         for (const a of alerts) {
@@ -276,7 +281,7 @@ export function createNotifier(data: Data, client: IPushClient | null, keys: Vap
           } catch (err) {
             // The phone unsubscribed or the app was removed from the home screen.
             if (err.statusCode === 404 || err.statusCode === 410) {
-              push.remove(sub.endpoint);
+              data.pushSubscriptions.deletePushSubscription(sub.endpoint);
               break;
             }
             console.error('Push failed:', err.statusCode || err.message);
@@ -292,15 +297,14 @@ export function createNotifier(data: Data, client: IPushClient | null, keys: Vap
 
 /** The newest alerts (at most 200) and how many are unread. */
 export function listAlerts(data: Data, limit) {
-  const { inbox } = data.alerts;
-  const rows = inbox
-    .latest(Math.min(Number(limit) || 50, 200))
+  const rows = data.alerts
+    .getAlertsNewestFirst(Math.min(Number(limit) || 50, 200))
     .map((a) => ({ ...a, data: a.data ? JSON.parse(a.data) : null, read: Boolean(a.read) }));
-  return { unread: inbox.unreadCount(), alerts: rows };
+  return { unread: data.alerts.getUnreadAlertCount(), alerts: rows };
 }
 
 export function markAlertsRead(data: Data) {
-  data.alerts.inbox.markAllRead();
+  data.alerts.markAllAlertsRead();
 }
 
 /** Re-checks alerts now (they also run after every sync) and sends the new ones. */

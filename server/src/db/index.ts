@@ -12,15 +12,17 @@ import { TaxSettingsStore } from './stores/tax-settings-store.ts';
 import { VapidKeyStore } from './stores/vapid-key-store.ts';
 import { BackupStatusStore } from './stores/backup-status-store.ts';
 import { RetirementPlanStore } from './stores/retirement-plan-store.ts';
+import { AlertStore } from './stores/alert-store.ts';
+import { PushSubscriptionStore } from './stores/push-subscription-store.ts';
+import { NetWorthSnapshotStore } from './stores/net-worth-snapshot-store.ts';
+import { PasskeyStore } from './stores/passkey-store.ts';
+import { SessionStore } from './stores/session-store.ts';
 import { transactionsData } from './data/transactions.ts';
 import { categoriesData, DEFAULT_CATEGORIES } from './data/categories.ts';
 import { fundsData } from './data/funds.ts';
 import { goalsData } from './data/goals.ts';
 import { accountsData } from './data/accounts.ts';
 import { homeData } from './data/home.ts';
-import { sessionsData } from './data/sessions.ts';
-import { alertsData } from './data/alerts.ts';
-import { historyData } from './data/history.ts';
 import { budgetReads } from './data/reports/budget.ts';
 import { monthlyReportReads } from './data/reports/report.ts';
 import { trendsReads } from './data/reports/trends.ts';
@@ -72,15 +74,18 @@ export function createData(db: DatabaseSync) {
       backupStatus: new BackupStatusStore(settings),
       retirementPlan: new RetirementPlanStore(settings),
     },
+    // One store per table (db/stores/).
+    alerts: new AlertStore(db),
+    pushSubscriptions: new PushSubscriptionStore(db),
+    netWorthSnapshots: new NetWorthSnapshotStore(db),
+    passkeys: new PasskeyStore(db),
+    sessions: new SessionStore(db),
     transactions: transactionsData(db),
     categories: categoriesData(db),
     funds: fundsData(db),
     goals: goalsData(db),
     accounts: accountsData(db),
     home: homeData(db),
-    sessions: sessionsData(db),
-    alerts: alertsData(db),
-    history: historyData(db),
     // Read-only queries for features that read across tables (one file each
     // in data/reports/).
     reports: {
