@@ -2,6 +2,7 @@
 // with the status and a message meant for the app. Express 5 hands errors
 // from async routes to apiErrorHandler (api/middleware/errors.ts), which sends
 // them as JSON.
+import { isObject } from './values.ts';
 
 export class HttpError extends Error {
   status: number;
@@ -19,6 +20,6 @@ export const GENERIC_MESSAGE = 'Something went wrong. The server log has details
 
 /** What a caught value says went wrong: its `message` when it has one, else the value in words. */
 export function errorMessage(err: unknown): string {
-  if (typeof err === 'object' && err !== null && 'message' in err && err.message) return String(err.message);
+  if (isObject(err) && err.message) return String(err.message);
   return String(err);
 }
