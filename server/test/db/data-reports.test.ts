@@ -348,7 +348,7 @@ test('taxes: mortgages, investment income, holdings and tagged lines', () => {
 });
 
 test('ask: search with filters, breakdowns, accounts and goals', () => {
-  const { reports, run, txn, split, food, fun, pay } = setup();
+  const { data, reports, run, txn, split, food, fun, pay } = setup();
   txn('a', '2026-11-03', 30, food, 'TARGET 123', { merchant_name: 'Target' });
   txn('b', '2026-11-20', 50, food, 'Costco');
   split('b', food, 20, 'x');
@@ -415,7 +415,7 @@ test('ask: search with filters, breakdowns, accounts and goals', () => {
   );
   run("INSERT INTO goals (name, target_amount, saved_amount, target_date) VALUES ('Trip', 4000, 800, '2027-06-01')");
   assert.deepEqual(
-    reports.ask.goals().map((g) => [g.name, g.target_amount, g.saved_amount, g.is_emergency_fund]),
+    data.goals.getGoalsInDisplayOrder().map((g) => [g.name, g.target_amount, g.saved_amount, g.is_emergency_fund]),
     [
       ['Emergency fund', null, 0, 1],
       ['Trip', 4000, 800, 0],
