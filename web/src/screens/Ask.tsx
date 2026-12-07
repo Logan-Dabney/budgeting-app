@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.ts';
-import { ErrorNote } from '../components/ErrorNote.tsx';
+import { ErrorNote, toError } from '../components/ErrorNote.tsx';
 import { useApi } from '../hooks/useApi.ts';
 
 const EXAMPLES = [
@@ -55,7 +55,7 @@ export default function Ask() {
       const res = await api('/ask', { method: 'POST', body: { question: q, history } });
       setMessages((m) => [...m, { role: 'assistant', content: res.answer }]);
     } catch (err) {
-      setError(err);
+      setError(toError(err));
       setMessages((m) => m.slice(0, -1));
       setQuestion(q);
     } finally {

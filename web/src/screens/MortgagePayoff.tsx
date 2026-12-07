@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
-import { ErrorNote } from '../components/ErrorNote.tsx';
+import { ErrorNote, toError } from '../components/ErrorNote.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { monthLabel, shiftMonth, thisMonth } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
@@ -139,13 +139,13 @@ function MortgagePayoff({
           one_time: JSON.stringify(plan.one_time),
         });
         const res = await api(`/mortgage-payoff?${q}`);
-        const mine = res.mortgages.find((x) => x.account_id === initial.account_id);
+        const mine = res.mortgages.find((x: MortgagePlan) => x.account_id === initial.account_id);
         if (ticket === latest.current && mine) {
           setShown(mine);
           setError(null);
         }
       } catch (err) {
-        if (ticket === latest.current) setError(err);
+        if (ticket === latest.current) setError(toError(err));
       }
     }, 350);
     return () => clearTimeout(timer);
@@ -179,7 +179,7 @@ function MortgagePayoff({
       setSaved(true);
       onSaved();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     } finally {
       setBusy(false);
     }
@@ -330,7 +330,7 @@ function MortgagePayoff({
         </p>
       </form>
 
-      {idea && idea.months_sooner > 0 && (
+      {idea && idea.months_sooner > 0 && idea.payoff_month && (
         <div className="note">
           You usually have about {fmt0(idea.typical_leftover)} left over each month. Putting {idea.share_percent}% of it
           ({fmt0(idea.amount)}) toward the mortgage as well would pay it off in {monthLabel(idea.payoff_month)},{' '}

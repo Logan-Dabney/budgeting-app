@@ -5,7 +5,7 @@ import type { PlaidInstitution, PlaidLinkError } from 'react-plaid-link';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
-import { ErrorNote } from '../components/ErrorNote.tsx';
+import { ErrorNote, toError } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Section } from '../components/Section.tsx';
@@ -13,7 +13,7 @@ import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
 import { fmt } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
-const isDebt = (a: { type: string }) => a.type === 'credit' || a.type === 'loan';
+const isDebt = (a: { type?: string | null }) => a.type === 'credit' || a.type === 'loan';
 
 const LINK_KEY = 'budget.pendingLink';
 
@@ -21,7 +21,7 @@ const LINK_KEY = 'budget.pendingLink';
 // bank's own sign-in page (OAuth banks like Chase).
 // What Plaid Link hands back, for POST /api/link/exchange.
 interface LinkedBody {
-  public_token: string;
+  public_token: string | null;
   kind: string;
   institution: PlaidInstitution | null;
 }
@@ -88,10 +88,47 @@ interface Account {
   value_error?: string | null;
 }
 
+// GET /api/items: a linked bank or brokerage.
+type Item = {
+  item_id: string;
+  institution_name: string | null;
+  kind: string;
+  last_synced_at: string | null;
+  last_error: string | null;
+};
+
+// GET /api/accounts: an account at a linked bank, or one added by hand.
+type LinkedAccount = {
+  account_id: string;
+  item_id: string;
+  name: string;
+  mask: string | null;
+  type: string | null;
+  subtype: string | null;
+  balance_current: number | null;
+  interest_rate: number | null;
+  min_payment: number | null;
+  next_payment_due: string | null;
+  terms_source: string | null;
+};
+
+// GET /api/manual-accounts: the accounts added by hand, the kinds you can add, and what a home can be.
+type ManualAccounts = {
+  kinds: { id: string; label: string; debt: boolean }[];
+  accounts: (Account & {
+    account_id: string;
+    type: string | null;
+    balance_current: number | null;
+    updated_at: string;
+  })[];
+  property_types: string[];
+  home_value_auto: boolean;
+};
+
 export default function Accounts({ navigate }: { navigate: Navigate }) {
-  const items = useApi(() => api('/items'), []);
-  const accounts = useApi(() => api('/accounts'), []);
-  const manual = useApi(() => api('/manual-accounts'), []);
+  const items = useApi<Item[]>(() => api('/items'), []);
+  const accounts = useApi<LinkedAccount[]>(() => api('/accounts'), []);
+  const manual = useApi<ManualAccounts>(() => api('/manual-accounts'), []);
   const [editManual, setEditManual] = useState<Account | null>(null);
   const [editTerms, setEditTerms] = useState<ComponentProps<typeof DebtTermsSheet>['debt'] | null>(null);
   const [link, setLink] = useState<{ token: string; kind: string; receivedRedirectUri?: string } | null>(null);
@@ -124,7 +161,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
       }
       setLink({ token, kind });
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     } finally {
       setBusy(false);
     }
@@ -145,7 +182,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
       await reloadAll();
     } catch (err) {
       setStatus('');
-      setError(err);
+      setError(toError(err));
     }
   };
 
@@ -159,7 +196,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
       await reloadAll();
     } catch (err) {
       setStatus('');
-      setError(err);
+      setError(toError(err));
     } finally {
       setBusy(false);
     }
@@ -176,11 +213,11 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
       await api(`/items/${item.item_id}`, { method: 'DELETE' });
       await reloadAll();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
 
-  const net = (list: { type: string; balance_current: number | null }[]) =>
+  const net = (list: { type: string | null; balance_current: number | null }[]) =>
     list.reduce((sum, a) => {
       if (a.balance_current == null) return sum;
       return sum + (isDebt(a) ? -a.balance_current : a.balance_current);
@@ -202,7 +239,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
       )}
       <ErrorNote error={error || items.error || accounts.error} />
 
-      {accounts.data?.length > 0 && (
+      {(accounts.data?.length ?? 0) > 0 && (
         <section className="card hero">
           <span className="label">Net across accounts</span>
           <strong>{fmt(total)}</strong>
@@ -307,7 +344,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
         )}
         <ul className="list tight">
           {manual.data?.accounts.map((a) => {
-            const kind = manual.data.kinds.find((k) => k.id === a.manual_kind);
+            const kind = manual.data?.kinds.find((k) => k.id === a.manual_kind);
             return (
               <li key={a.account_id}>
                 <button className="acct as-button" onClick={() => setEditManual(a)}>
@@ -318,7 +355,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
                         kind?.label,
                         isDebt(a) && a.interest_rate != null && `${a.interest_rate}% APR`,
                         a.auto_update &&
-                          manual.data.home_value_auto &&
+                          manual.data?.home_value_auto &&
                           (a.value_error ? 'estimate failed, tap to check' : 'value updates monthly'),
                         `updated ${new Date(a.updated_at.replace(' ', 'T') + 'Z').toLocaleDateString()}`,
                       ]
@@ -452,21 +489,22 @@ function ManualSheet({
       );
       onSaved();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
   const remove = async () => {
-    if (!window.confirm(`Remove ${account.name}?`)) return;
+    // Only an account that's already saved has Remove.
+    if (!account.account_id || !window.confirm(`Remove ${account.name}?`)) return;
     try {
       await api(`/manual-accounts/${encodeURIComponent(account.account_id)}`, { method: 'DELETE' });
       onSaved();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
 
   return (
-    <Sheet title={account.account_id ? account.name : 'Add an account'} onClose={onClose}>
+    <Sheet title={account.account_id ? (account.name ?? '') : 'Add an account'} onClose={onClose}>
       <form className="form" onSubmit={save}>
         <label htmlFor="m-kind">What is it?</label>
         <select id="m-kind" value={kind} onChange={(e) => setKind(e.target.value)}>

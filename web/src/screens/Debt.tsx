@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ComponentProps } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
-import { ErrorNote } from '../components/ErrorNote.tsx';
+import { ErrorNote, toError } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { Bar } from '../components/Bar.tsx';
@@ -78,7 +78,7 @@ export function HomeEquity({
       await api(`/homes/${encodeURIComponent(id)}/refresh`, { method: 'POST' });
       await reload();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     } finally {
       setBusy(false);
     }
@@ -261,7 +261,9 @@ export function Mortgages({
           <Bar value={m.paid_off_percent} max={100} />
         </>
       )}
-      {m.past_due_amount > 0 && <p className="note error">{fmt(m.past_due_amount)} is past due.</p>}
+      {m.past_due_amount != null && m.past_due_amount > 0 && (
+        <p className="note error">{fmt(m.past_due_amount)} is past due.</p>
+      )}
       <dl className="facts" style={{ marginTop: 12 }}>
         {m.next_payment_due && (
           <div>
@@ -334,7 +336,7 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
   const homes = useApi(() => api('/homes'), []);
   const [strategy, setStrategy] = useState<string | null>(null);
   const [extra, setExtra] = useState('');
-  const [query, setQuery] = useState<Record<string, string | number> | null>(null);
+  const [query, setQuery] = useState<Record<string, string | number | null> | null>(null);
   const plan = useApi(
     () => (query ? api(`/debt-plan?${new URLSearchParams(query as Record<string, string>)}`) : Promise.resolve(null)),
     [query && JSON.stringify(query)],
@@ -357,7 +359,7 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
     try {
       await api('/settings', { method: 'PUT', body: { debtStrategy: next.strategy, debtExtra: next.extra } });
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
 
@@ -383,7 +385,7 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
 
   const p = d.plans[d.strategy];
   const other = d.plans[d.strategy === 'avalanche' ? 'snowball' : 'avalanche'];
-  const points = p.schedule.map((s) => ({ y: s.balance, label: short(s.month) }));
+  const points = p.schedule.map((s: { month: string; balance: number }) => ({ y: s.balance, label: short(s.month) }));
   const cmp = d.compared_to_minimums;
 
   return (
@@ -465,8 +467,8 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
       <section className="card">
         <h2>Payoff order</h2>
         <ol className="list payoff">
-          {p.order.map((o, i) => {
-            const debt = d.debts.find((x) => x.account_id === o.account_id);
+          {p.order.map((o: { account_id: string; paid_off_month: string | null }, i: number) => {
+            const debt = d.debts.find((x: { account_id: string }) => x.account_id === o.account_id);
             return (
               <li key={o.account_id}>
                 <button className="cat-row" onClick={() => setEditing(debt)}>

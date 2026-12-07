@@ -22,11 +22,22 @@ const TYPE_LABEL: Record<string, string> = {
   fund: 'Fund',
 };
 
+// A category's line in GET /api/reports/:month.
+type ReportCategory = {
+  id: number;
+  name: string;
+  spent: number;
+  budget: number;
+  remaining: number;
+  over: boolean;
+  prev_spent: number;
+};
+
 // A look back at one finished month. The 1st-of-the-month notification opens this.
 export default function Report({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
   const last = shiftMonth(thisMonth(), -1);
-  const asked = params?.get('month');
-  const [month, setMonth] = useState(/^\d{4}-\d{2}$/.test(asked || '') && asked <= last ? asked : last);
+  const asked = params?.get('month') ?? '';
+  const [month, setMonth] = useState(/^\d{4}-\d{2}$/.test(asked) && asked <= last ? asked : last);
   const { data: r, error, reload } = useApi(() => api(`/reports/${month}`), [month]);
 
   const pick = (m: string) => {
@@ -68,7 +79,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
             <section className="card">
               <h2>What stood out</h2>
               <ul className="list tight report-notes">
-                {r.notable.map((n, i) => (
+                {r.notable.map((n: { kind: string; category_id?: number; text: string }, i: number) => (
                   <li key={i}>
                     <span
                       className={`alert-icon ${n.kind === 'over' ? 'budget' : n.kind === 'price' ? 'price' : 'digest'}`}
@@ -79,7 +90,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
                     {n.category_id ? (
                       <button
                         className="as-link"
-                        onClick={() => navigate('activity', { category_id: n.category_id, month })}
+                        onClick={() => navigate('activity', { category_id: n.category_id ?? '', month })}
                       >
                         {n.text}
                       </button>
@@ -115,7 +126,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
               </div>
             </div>
             <ul className="list">
-              {r.categories.map((c) => (
+              {r.categories.map((c: ReportCategory) => (
                 <li key={c.id}>
                   <button
                     className="cat-row cat-head"
@@ -153,7 +164,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
                 <>
                   <h3 className="sub">Top places</h3>
                   <ul className="list tight">
-                    {r.top_merchants.map((m) => (
+                    {r.top_merchants.map((m: { name: string; amount: number; count: number }) => (
                       <li key={m.name} className="acct">
                         <div>
                           <span>{m.name}</span>
@@ -171,7 +182,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
                 <>
                   <h3 className="sub">Biggest purchases (not bills)</h3>
                   <ul className="list tight">
-                    {r.biggest.map((t) => (
+                    {r.biggest.map((t: { name: string; amount: number; date: string; category: string }) => (
                       <li key={`${t.name}-${t.date}-${t.amount}`} className="acct">
                         <div>
                           <span>{t.name}</span>
@@ -195,7 +206,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
                 <strong className="pos">{fmt0(r.totals.income)}</strong>
               </div>
               <ul className="list tight">
-                {r.income.map((c) => (
+                {r.income.map((c: { id: number; name: string; amount: number }) => (
                   <li key={c.id} className="acct">
                     <span>{c.name}</span>
                     <strong>{fmt0(c.amount)}</strong>

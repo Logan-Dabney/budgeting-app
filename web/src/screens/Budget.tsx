@@ -4,7 +4,7 @@ import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
-import { ErrorNote } from '../components/ErrorNote.tsx';
+import { ErrorNote, toError } from '../components/ErrorNote.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
@@ -25,9 +25,19 @@ interface BudgetCategory {
   from_funds: number;
 }
 
+// GET /api/summary: the month's totals and every category.
+type BudgetSummary = {
+  income: number;
+  spent: number;
+  budgeted: number;
+  leftover: number;
+  from_funds: number;
+  categories: BudgetCategory[];
+};
+
 export default function Budget({ navigate }: { navigate: Navigate }) {
   const [month, setMonth] = useState(thisMonth());
-  const { data, error, reload } = useApi(() => api(`/summary?month=${month}`), [month]);
+  const { data, error, reload } = useApi<BudgetSummary>(() => api(`/summary?month=${month}`), [month]);
   const [editing, setEditing] = useState<BudgetCategory | null>(null);
 
   const shown = (c: BudgetCategory) => c.budget > 0 || c.spent !== 0 || c.from_funds;
@@ -206,7 +216,7 @@ function EditBudget({
       await api(`/budgets/${month}/${category.id}`, { method: 'PUT', body: { amount: value } });
       onSaved();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
 

@@ -16,7 +16,7 @@ export function DebtTermsSheet({
     name: string;
     subtype?: string | null;
     balance?: number;
-    balance_current?: number;
+    balance_current?: number | null;
     interest_rate: number | null;
     min_payment: number | null;
     next_payment_due?: string | null;

@@ -6,7 +6,7 @@ import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
-import { ErrorNote } from '../components/ErrorNote.tsx';
+import { ErrorNote, toError } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
@@ -62,7 +62,7 @@ interface Offer {
   pattern: string;
   category_id: number;
   others: number;
-  category: string;
+  category: string | undefined;
 }
 
 export default function Activity({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
@@ -100,8 +100,9 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   const groups = useMemo(() => {
     const map = new Map<string, Txn[]>();
     for (const t of filtered) {
-      if (!map.has(t.date)) map.set(t.date, []);
-      map.get(t.date).push(t);
+      let day = map.get(t.date);
+      if (!day) map.set(t.date, (day = []));
+      day.push(t);
     }
     return [...map.entries()];
   }, [filtered]);
@@ -149,7 +150,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           }}
         />
       )}
-      {txns.data?.length >= MAX_TRANSACTIONS && (
+      {(txns.data?.length ?? 0) >= MAX_TRANSACTIONS && (
         <p className="note" role="status">
           Showing the newest {MAX_TRANSACTIONS.toLocaleString()} transactions for {monthLabel(month)}.
           {categoryId ? '' : ' Pick a category to see older ones.'}
@@ -165,10 +166,10 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           <h3>{dayLabel(date)}</h3>
           <ul className="card list tight">
             {list.map((t) => {
-              const split = t.splits?.length > 0;
+              const split = (t.splits?.length ?? 0) > 0;
               // Filtered to a category: show just the part that counts there.
               const part = split && categoryId && t.category_amount != null;
-              const amount = part ? t.category_amount : t.amount;
+              const amount = part ? (t.category_amount ?? t.amount) : t.amount;
               return (
                 <li key={t.transaction_id}>
                   <button className="txn" onClick={() => setSelected(t)}>
@@ -179,7 +180,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                         {part ? (
                           `Part of a ${fmt(Math.abs(t.amount))} split`
                         ) : split ? (
-                          `Split · ${splitLabel(t.splits)}`
+                          `Split · ${splitLabel(t.splits ?? [])}`
                         ) : (
                           <>
                             {t.category || 'Uncategorized'}
@@ -235,7 +236,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           onSaved={(res) => {
             setSelected(null);
             setOffer(null);
-            const cat = cats.data.find((c) => c.id === res?.category_id)?.name;
+            const cat = cats.data?.find((c) => c.id === res?.category_id)?.name;
             if (res?.rule) {
               const n = res.rule.recategorized;
               setMessage(
@@ -243,7 +244,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               );
             } else {
               setMessage('');
-              if (res?.offer?.others > 0) setOffer({ ...res.offer, category: cat });
+              if (res?.offer && res.offer.others > 0) setOffer({ ...res.offer, category: cat });
             }
             txns.reload();
           }}
@@ -271,7 +272,7 @@ function Recategorize({
   onChanged: () => void;
   onFundSaved: (res: FundSaved) => void;
 }) {
-  const split = txn.splits?.length > 0;
+  const split = (txn.splits?.length ?? 0) > 0;
   const [splitting, setSplitting] = useState(false);
   const [categoryId, setCategoryId] = useState<number | string | null>(txn.category_id);
   const [remember, setRemember] = useState(!split);
@@ -292,7 +293,7 @@ function Recategorize({
     try {
       onSaved(await api(`/transactions/${encodeURIComponent(txn.transaction_id)}`, { method: 'PATCH', body }));
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
 
@@ -334,7 +335,7 @@ function Recategorize({
       </dl>
       {split && (
         <>
-          <h3 className="sheet-sub">Split across {txn.splits.length} categories</h3>
+          <h3 className="sheet-sub">Split across {txn.splits?.length} categories</h3>
           <SplitParts txn={txn} />
           <button type="button" className="secondary" onClick={() => setSplitting(true)}>
             Edit split
@@ -360,7 +361,7 @@ function Recategorize({
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
           Always put “{who}” here
         </label>
-        {remember && others > 0 && (
+        {remember && others != null && others > 0 && (
           <label className="check sub">
             <input type="checkbox" checked={applyPast} onChange={(e) => setApplyPast(e.target.checked)} />
             Move the {others} past one{others === 1 ? '' : 's'} too
@@ -379,7 +380,7 @@ function Recategorize({
           </button>
         )}
       </form>
-      {funds?.funds.length > 0 && <FundPicker txn={txn} plan={funds} onDone={onFundSaved} />}
+      {funds && funds.funds.length > 0 && <FundPicker txn={txn} plan={funds} onDone={onFundSaved} />}
       <Receipts txn={txn} onChanged={onChanged} />
       <TaxTagPicker txn={txn} onSaved={onSaved} />
     </Sheet>
@@ -393,7 +394,7 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const changed = value !== (txn.fund_id ? String(txn.fund_id) : '');
-  if (txn.splits?.length > 0) {
+  if ((txn.splits?.length ?? 0) > 0) {
     return (
       <div className="form fund-form">
         <label>Sinking fund</label>
@@ -411,7 +412,7 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
         }),
       );
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
   return (
@@ -454,7 +455,7 @@ function RuleOffer({ offer, onDone }: { offer: Offer; onDone: (text: string) => 
         `Rule made: “${offer.pattern}” goes to ${offer.category}.${n ? ` ${n} transaction${n === 1 ? '' : 's'} moved.` : ''}`,
       );
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
   return (
@@ -489,13 +490,17 @@ function TaxTagPicker({ txn, onSaved }: { txn: Txn; onSaved: () => void }) {
       await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/tax`, { method: 'PUT', body: { tag } });
       onSaved();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
   return (
     <div className="form tax-tag-form">
       <label htmlFor="txn-tax">Tax tag</label>
-      <select id="txn-tax" value={value} onChange={(e) => save(e.target.value === 'auto' ? null : e.target.value)}>
+      <select
+        id="txn-tax"
+        value={value ?? undefined}
+        onChange={(e) => save(e.target.value === 'auto' ? null : e.target.value)}
+      >
         <option value="none">Not tax-related</option>
         {TAX_TAG_OPTIONS.map((o) => (
           <option key={o.id} value={o.id}>
@@ -505,7 +510,7 @@ function TaxTagPicker({ txn, onSaved }: { txn: Txn; onSaved: () => void }) {
         {txn.tax_tag_set && <option value="auto">Let the app decide</option>}
       </select>
       {auto && <p className="muted small">The app spotted this one. It's counted in Insights › Taxes.</p>}
-      {txn.splits?.length > 0 && (
+      {(txn.splits?.length ?? 0) > 0 && (
         <p className="muted small">
           Applies to every part that doesn't have its own tax tag (set those in Edit split).
         </p>
@@ -563,7 +568,7 @@ function Receipts({ txn, onChanged }: { txn: Txn; onChanged?: () => void }) {
       }
       onChanged?.();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
     setBusy(false);
   };
@@ -572,19 +577,19 @@ function Receipts({ txn, onChanged }: { txn: Txn; onChanged?: () => void }) {
     setError(null);
     try {
       await api(`/receipts/${r.id}`, { method: 'DELETE' });
-      setReceipts((list) => list.filter((x) => x.id !== r.id));
+      setReceipts((list) => (list ?? []).filter((x) => x.id !== r.id));
       if (urls[r.id]) URL.revokeObjectURL(urls[r.id]);
       setViewing(null);
       onChanged?.();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
     }
   };
 
   return (
     <div className="form receipts">
       <label>Receipts</label>
-      {receipts?.length > 0 && (
+      {receipts && receipts.length > 0 && (
         <ul className="receipt-grid">
           {receipts.map((r, i) => (
             <li key={r.id}>

@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
-import { ErrorNote } from '../components/ErrorNote.tsx';
+import { ErrorNote, toError } from '../components/ErrorNote.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
-const KEYS = [
+const KEYS: (keyof RetirementPlan)[] = [
   'birth_year',
   'retire_age',
   'end_age',
@@ -22,7 +22,7 @@ const KEYS = [
   'include_cash',
 ];
 // The planner's choices, as saved (null: use what the app works out).
-interface RetirementPlan {
+type RetirementPlan = {
   birth_year: number | null;
   retire_age: number | null;
   end_age: number | null;
@@ -35,7 +35,7 @@ interface RetirementPlan {
   other_income_age: number | null;
   include_home: boolean | null;
   include_cash: boolean | null;
-}
+};
 
 // GET /api/retirement: the plan, what it's based on, and where it leads.
 interface Retirement {
@@ -129,7 +129,7 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
           setError(null);
         }
       } catch (err) {
-        if (ticket === latest.current) setError(err);
+        if (ticket === latest.current) setError(toError(err));
       }
     }, 200);
     return () => clearTimeout(timer);
@@ -144,7 +144,7 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
       await api('/retirement/plan', { method: 'PUT', body: plan });
       onSaved();
     } catch (err) {
-      setError(err);
+      setError(toError(err));
       setBusy(false);
     }
   };
@@ -164,7 +164,7 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
   return (
     <>
       <section className="hero retire-hero">
-        {p.fi_age == null ? (
+        {yearsAway == null ? (
           <>
             <span className="label">You could retire</span>
             <strong>Not yet</strong>
@@ -362,14 +362,22 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
       <section className="card">
         <h2>🧩 Also count</h2>
         <label className="check">
-          <input type="checkbox" checked={plan.include_home} onChange={(e) => set('include_home', e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={plan.include_home ?? undefined}
+            onChange={(e) => set('include_home', e.target.checked)}
+          />
           <span>
             Home equity{a.home_equity != null ? ` (${fmt0(Math.max(0, a.home_equity))})` : ''}, as if you sell or
             downsize when you retire
           </span>
         </label>
         <label className="check">
-          <input type="checkbox" checked={plan.include_cash} onChange={(e) => set('include_cash', e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={plan.include_cash ?? undefined}
+            onChange={(e) => set('include_cash', e.target.checked)}
+          />
           <span>Cash beyond 3 months of spending ({fmt0(a.spare_cash)})</span>
         </label>
         <div className="form">
@@ -387,7 +395,7 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
             </div>
             <select
               aria-label="Starting age"
-              value={plan.other_income_age}
+              value={plan.other_income_age ?? undefined}
               onChange={(e) => set('other_income_age', Number(e.target.value))}
             >
               {[62, 63, 64, 65, 66, 67, 68, 69, 70].map((n) => (
@@ -450,7 +458,7 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
             <span aria-hidden="true">✂️</span>
             <span>
               Every $1,000 a year less you plan to spend lowers your number by{' '}
-              {fmt0(1000 / (plan.withdrawal_pct / 100))}.
+              {fmt0(1000 / ((plan.withdrawal_pct ?? 0) / 100))}.
             </span>
           </li>
         </ul>
