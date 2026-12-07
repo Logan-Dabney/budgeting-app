@@ -2,13 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
-import { simulate, debtPlan } from '../../src/domains/planning/debt.ts';
-import { spendingTrends } from '../../src/domains/insights/trends.ts';
-import { createAsk } from '../../src/domains/ask/ask.ts';
-import { currentNetWorth } from '../../src/domains/insights/networth.ts';
+import { simulate } from '../../src/domains/planning/debt-service.ts';
 import { fakePlaid } from '../fakes.ts';
 import { claudeClient } from '../../src/clients/anthropic/claude-client.ts';
 
@@ -34,15 +31,10 @@ function seed(db) {
   return add;
 }
 
-async function start({ ask = null } = {}) {
+async function start({ claude = null } = {}) {
   const db = openDatabase(':memory:');
-  const app = createApp({
-    ...buildTestWiring(db),
-    plaid: fakePlaid({ link: { removeItem: async () => {} } }),
-    config,
-    now,
-    ask,
-  });
+  const plaid = fakePlaid({ link: { removeItem: async () => {} } });
+  const app = createApp({ ...buildTestWiring(db, { plaid, claude, config, now }), config, now });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -77,7 +69,7 @@ test('manual accounts count toward net worth and are never synced or unlinked', 
     assert.equal((await call('POST', '/api/manual-accounts', { name: 'x', kind: 'nope', balance: 1 })).status, 400);
     assert.equal((await call('POST', '/api/manual-accounts', { name: 'x', kind: 'cash', balance: -5 })).status, 400);
 
-    const nw = currentNetWorth(dataFor(db));
+    const nw = buildTestWiring(db).services.netWorthService.getCurrentNetWorth();
     assert.equal(nw.other_assets, 15000);
     assert.equal(nw.cash, 120);
     assert.equal(nw.liabilities, 9000);
@@ -95,7 +87,7 @@ test('manual accounts count toward net worth and are never synced or unlinked', 
     assert.equal((await call('GET', '/api/accounts')).body.filter((a) => a.manual).length, 3);
 
     assert.equal((await call('DELETE', `/api/manual-accounts/${car.body.account_id}`)).status, 200);
-    assert.equal(currentNetWorth(dataFor(db)).other_assets, 0);
+    assert.equal(buildTestWiring(db).services.netWorthService.getCurrentNetWorth().other_assets, 0);
   } finally {
     server.close();
   }
@@ -183,7 +175,7 @@ test('debt plan uses saved terms, estimates missing minimums, and feeds month en
   const db = openDatabase(':memory:');
   const add = seed(db);
   db.prepare("UPDATE accounts SET interest_rate = 24.99 WHERE account_id = 'cc'").run();
-  const plan = debtPlan(dataFor(db), TODAY, { extra: 200 });
+  const plan = buildTestWiring(db).services.debtService.getDebtPlan(TODAY, { extra: 200 });
   assert.equal(plan.debts.length, 1);
   assert.equal(plan.debts[0].min_payment_estimated, true);
   assert.ok(plan.debts[0].plan_minimum >= 25);
@@ -209,9 +201,9 @@ test('debt plan uses saved terms, estimates missing minimums, and feeds month en
     undefined,
   );
   buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ debtStrategy: 'snowball' });
-  assert.equal(debtPlan(dataFor(db), TODAY).strategy, 'snowball');
+  assert.equal(buildTestWiring(db).services.debtService.getDebtPlan(TODAY).strategy, 'snowball');
   buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ debtStrategy: 'bogus' });
-  assert.equal(debtPlan(dataFor(db), TODAY).strategy, 'snowball');
+  assert.equal(buildTestWiring(db).services.debtService.getDebtPlan(TODAY).strategy, 'snowball');
 });
 
 test('trends compare months and call out big changes', () => {
@@ -224,7 +216,7 @@ test('trends compare months and call out big changes', () => {
   add('2026-11-05', 'Target', 90, 'GENERAL_MERCHANDISE');
   add('2026-12-05', 'Target', 20, 'GENERAL_MERCHANDISE');
   buildTestWiring(db).services.ruleService.categorizeAllTransactions();
-  const t = spendingTrends(dataFor(db), TODAY);
+  const t = buildTestWiring(db).services.trendService.getSpendingTrends(TODAY);
   assert.deepEqual(t.months, ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
   const dining = t.categories.find((c) => c.name === 'Dining Out');
   assert.deepEqual(dining.series.slice(3), [100, 130, 0]);
@@ -276,7 +268,7 @@ test('ask: uses tools against the data and returns the answer', async () => {
         }
       : { stop_reason: 'end_turn', content: [{ type: 'text', text: 'You spent $130 on dining out in November.' }] },
   );
-  const { db, server, call } = await start({ ask: createAsk({ client: claudeClient(client) }) });
+  const { db, server, call } = await start({ claude: claudeClient(client) });
   try {
     const add = seed(db);
     add('2026-11-10', 'Sushi', 130, 'FOOD_AND_DRINK');
@@ -322,7 +314,7 @@ test('ask: turned off without an API key, and refusals are handled', async () =>
   }
 
   const client = fakeClient(() => ({ stop_reason: 'refusal', content: [] }));
-  const on = await start({ ask: createAsk({ client: claudeClient(client) }) });
+  const on = await start({ claude: claudeClient(client) });
   try {
     const res = await on.call('POST', '/api/ask', { question: 'something' });
     assert.equal(res.status, 200);

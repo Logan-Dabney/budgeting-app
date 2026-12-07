@@ -3,16 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
-import { buildTestWiring } from '../wiring.ts';
+import { buildTestWiring, tickDeps } from '../wiring.ts';
 import { scheduledTick } from '../../src/jobs/scheduler.ts';
-import { currentNetWorth } from '../../src/domains/insights/networth.ts';
-import { createManualAccount } from '../../src/domains/accounts/manual.ts';
-import { refreshHomeValues, homeSummary, rentcastUsage } from '../../src/domains/home/homevalue.ts';
 import { createRentCastClient } from '../../src/clients/rentcast/rentcast-client.ts';
 import { monthlyLimit } from '../../src/config/limits.ts';
-import { fakePlaid } from '../fakes.ts';
 
 const TODAY = '2026-12-15';
 const ADDRESS = '123 Main St, Denver, CO 80202';
@@ -34,13 +30,9 @@ function fakeRentcast(
 async function start({ apiKey = 'rc-key', rentcast = fakeRentcast(), today = TODAY } = {}) {
   const db = openDatabase(':memory:');
   const config = { ...baseConfig, rentcastApiKey: apiKey };
-  const app = createApp({
-    ...buildTestWiring(db),
-    plaid: fakePlaid(),
-    rentcast: apiKey ? rentcast.client : null,
-    config,
-    now: () => new Date(`${today}T12:00:00Z`),
-  });
+  const now = () => new Date(`${today}T12:00:00Z`);
+  const wiring = buildTestWiring(db, { rentcast: apiKey ? rentcast.client : null, config, now });
+  const app = createApp({ ...wiring, config, now });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -81,7 +73,7 @@ test('adding a home with an address gets its value right away and counts it in n
     assert.equal(res.body.balance_current, 512346);
     assert.equal(res.body.estimated_at, TODAY);
     assert.equal(rentcast.calls.length, 1);
-    assert.equal(currentNetWorth(dataFor(db)).home_value, 512346);
+    assert.equal(buildTestWiring(db).services.netWorthService.getCurrentNetWorth().home_value, 512346);
 
     // Saving again (e.g. renaming) doesn't spend another request.
     await call('PUT', `/api/manual-accounts/${res.body.account_id}`, { name: 'Our house' });
@@ -104,20 +96,12 @@ test('the scheduled job re-checks a home only after 30 days, and retries a failu
     fail ? { status: 404, body: { message: 'No results' } } : { status: 200, body: { price } },
   );
   const config = { ...baseConfig, rentcastApiKey: 'k' };
-  createManualAccount(
-    dataFor(db),
+  const wiring = buildTestWiring(db, { rentcast: rc.client, config });
+  wiring.services.manualAccountService.createManualAccount(
     { name: 'House', kind: 'property', balance: 450000, address: ADDRESS, auto_update: true },
     TODAY,
   );
-  const { stores, services } = buildTestWiring(db);
-  const wired = {
-    data: stores,
-    alertService: services.alertService,
-    pushService: services.pushService,
-    budgetSettingsService: services.budgetSettingsService,
-  };
-  const tick = (date) =>
-    scheduledTick({ ...wired, config, now: () => new Date(`${date}T12:00:00Z`), rentcastClient: rc.client });
+  const tick = (date) => scheduledTick({ ...tickDeps(wiring), config, now: () => new Date(`${date}T12:00:00Z`) });
   const value = () =>
     db.prepare("SELECT balance_current FROM accounts WHERE subtype = 'property'").get().balance_current;
 
@@ -133,7 +117,7 @@ test('the scheduled job re-checks a home only after 30 days, and retries a failu
   await tick('2027-01-14');
   assert.equal(rc.calls.length, 2, 'one try per day when it fails');
   assert.equal(value(), 500000, 'a failure keeps the last value');
-  assert.match(homeSummary(dataFor(db), { autoAvailable: true }).homes[0].last_error, /no estimate/);
+  assert.match(wiring.services.homeValueService.getHomeSummary().homes[0].last_error, /no estimate/);
 
   fail = false;
   await tick('2027-01-15');
@@ -162,8 +146,13 @@ test('without an API key, or with automatic updates off, the value you type stay
     assert.equal((await call('POST', `/api/homes/${res.body.account_id}/refresh`)).status, 400);
     assert.equal((await call('GET', '/api/homes')).body.homes[0].source, 'manual');
 
-    createManualAccount(dataFor(db), { name: 'Cabin', kind: 'property', balance: 200000, auto_update: false }, TODAY);
-    await refreshHomeValues(dataFor(db), { rentcast: rc.client, today: TODAY });
+    // The same database with a RentCast client.
+    const withKey = buildTestWiring(db, { rentcast: rc.client }).services;
+    withKey.manualAccountService.createManualAccount(
+      { name: 'Cabin', kind: 'property', balance: 200000, auto_update: false },
+      TODAY,
+    );
+    await withKey.homeValueService.refreshHomeValues(TODAY);
     assert.equal(rc.calls.length, 1, 'only the home with automatic updates on is checked');
     assert.equal(db.prepare("SELECT balance_current FROM accounts WHERE name = 'Cabin'").get().balance_current, 200000);
   } finally {
@@ -241,7 +230,7 @@ test('equity is the home value minus its mortgage', async () => {
     assert.equal(homes[0].owed, 312346);
     assert.equal(equity, 200000);
     assert.equal(homes[0].equity_percent, 39);
-    assert.equal(currentNetWorth(dataFor(db)).home_equity, 200000);
+    assert.equal(buildTestWiring(db).services.netWorthService.getCurrentNetWorth().home_equity, 200000);
 
     // With two homes, a mortgage counts against the home it's tied to.
     const mtg = db.prepare("SELECT account_id FROM accounts WHERE subtype = 'mortgage'").get().account_id;
@@ -266,40 +255,27 @@ test('never more than the monthly cap of RentCast requests, failures included, e
   const db = openDatabase(':memory:');
   const rc = fakeRentcast(() => ({ status: 404, body: {} }));
   const config = { ...baseConfig, rentcastApiKey: 'k', rentcastMonthlyLimit: 2 };
-  createManualAccount(
-    dataFor(db),
+  const wiring = buildTestWiring(db, { rentcast: rc.client, config });
+  const { manualAccountService: manualAccounts, homeValueService: homeValues } = wiring.services;
+  manualAccounts.createManualAccount(
     { name: 'House', kind: 'property', balance: 450000, address: ADDRESS, auto_update: true },
     TODAY,
   );
-  createManualAccount(
-    dataFor(db),
+  manualAccounts.createManualAccount(
     { name: 'Cabin', kind: 'property', balance: 200000, address: '9 Lake Rd, Frisco, CO 80443', auto_update: true },
     TODAY,
   );
-  const { stores, services } = buildTestWiring(db);
-  const wired = {
-    data: stores,
-    alertService: services.alertService,
-    pushService: services.pushService,
-    budgetSettingsService: services.budgetSettingsService,
-  };
-  const tick = (date) =>
-    scheduledTick({ ...wired, config, now: () => new Date(`${date}T12:00:00Z`), rentcastClient: rc.client });
+  const tick = (date) => scheduledTick({ ...tickDeps(wiring), config, now: () => new Date(`${date}T12:00:00Z`) });
 
   for (const d of ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-20', '2026-12-31']) await tick(d);
   assert.equal(rc.calls.length, 2, 'two homes failing daily still stop at 2');
-  const forced = await refreshHomeValues(dataFor(db), {
-    rentcast: rc.client,
-    today: '2026-12-31',
-    force: true,
-    limit: 2,
-  });
+  const forced = await homeValues.refreshHomeValues('2026-12-31', { force: true });
   assert.ok(forced.every((r) => r.limited));
   assert.equal(rc.calls.length, 2);
 
   await tick('2027-01-01');
   assert.equal(rc.calls.length, 4, 'a new month gets a new allowance');
-  assert.deepEqual(rentcastUsage(dataFor(db), '2027-01-01', 2), { month: '2027-01', used: 2, limit: 2, left: 0 });
+  assert.deepEqual(homeValues.getRentcastUsage('2027-01-01'), { month: '2027-01', used: 2, limit: 2, left: 0 });
 });
 
 test('the refresh button stops at the cap, and the limit setting is clamped', async () => {

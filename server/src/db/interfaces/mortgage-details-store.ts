@@ -1,6 +1,6 @@
 // The mortgage_details table: what a lender tells us about a mortgage (Plaid
 // Liabilities), or the starting balance and options for one you added.
-// Callers: domains/accounts/mortgage.ts, domains/accounts/manual.ts and the sample data.
+// Callers: domains/accounts/mortgage-service.ts, domains/accounts/manual-account-service.ts and the sample data.
 import type { MortgageDetailsRow, LenderMortgageDetails } from '../types/mortgage-details.ts';
 
 export interface IReadonlyMortgageDetailsStore {

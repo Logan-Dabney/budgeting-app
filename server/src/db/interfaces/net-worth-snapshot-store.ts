@@ -1,5 +1,5 @@
 // The net_worth_snapshots table: one row of totals per day, for the history
-// chart (domains/insights/networth.ts) and the monthly report (domains/insights/report.ts).
+// chart (domains/insights/net-worth-service.ts) and the monthly report (domains/insights/monthly-report-service.ts).
 import type { NetWorthSnapshotRow } from '../types/net-worth-snapshot.ts';
 
 export interface IReadonlyNetWorthSnapshotStore {

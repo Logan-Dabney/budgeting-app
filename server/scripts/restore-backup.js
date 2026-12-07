@@ -5,7 +5,7 @@
 import 'dotenv/config';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
-import { decryptBackup } from '../src/domains/backup/backup.ts';
+import { decryptBackup } from '../src/domains/backup/backup-service.ts';
 
 const [input, output] = process.argv.slice(2);
 if (!input || !output) {

@@ -1,4 +1,4 @@
-// The retirement plan you saved (domains/planning/retirement.ts). Values are JSON text; the owner
+// The retirement plan you saved (domains/planning/retirement-service.ts). Values are JSON text; the owner
 // parses them.
 
 export interface IReadonlyRetirementPlanStore {

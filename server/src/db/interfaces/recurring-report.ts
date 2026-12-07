@@ -1,4 +1,4 @@
-// Recurring bills and paychecks (domains/planning/recurring.ts): the transactions they're
+// Recurring bills and paychecks (domains/planning/recurring-service.ts): the transactions they're
 // spotted in.
 import type { RecurringCandidate } from '../types/recurring-report.ts';
 

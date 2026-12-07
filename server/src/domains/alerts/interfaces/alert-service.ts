@@ -1,7 +1,7 @@
 // Alerts (category near its limit, large charges, price increases, low balance ahead), the
 // weekly digest, and the alerts inbox. AlertService (../alert-service.ts) fills these; the shapes
 // they take and return are in ../types/alert.ts.
-import type { Recurring } from '../../planning/recurring.ts';
+import type { Recurring } from '../../planning/types/recurring.ts';
 import type { AlertCandidate, RaisedAlert, InboxAlert, WeeklyDigest } from '../types/alert.ts';
 
 export interface IReadonlyAlertService {

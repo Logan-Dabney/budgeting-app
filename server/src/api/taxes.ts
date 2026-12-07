@@ -1,10 +1,10 @@
 import express from 'express';
-import type { Data } from '../db/index.ts';
-import { taxSummary, saveTaxSettings, tagTransaction, taxCsv } from '../domains/taxes/taxes.ts';
+import { taxCsv } from '../domains/taxes/tax-service.ts';
 import { badRequest } from '../utils/http-errors.ts';
+import type { ITaxService } from '../domains/taxes/interfaces/tax-service.ts';
 
 // The tax helper.
-export default function taxesRoutes({ data, today }: { data: Data; today: () => string }) {
+export default function taxesRoutes({ taxService, today }: { taxService: ITaxService; today: () => string }) {
   const router = express.Router();
 
   const taxYear = (req) => {
@@ -12,21 +12,21 @@ export default function taxesRoutes({ data, today }: { data: Data; today: () => 
     if (!Number.isInteger(y) || y < 2000 || y > 2100) throw badRequest('Pick a year');
     return y;
   };
-  router.get('/taxes', async (req, res) => res.json(taxSummary(data, taxYear(req), today())));
+  router.get('/taxes', async (req, res) => res.json(taxService.getTaxSummary(taxYear(req), today())));
   router.put('/taxes/:year', async (req, res) => {
     const year = taxYear(req);
-    saveTaxSettings(data, year, req.body || {});
-    res.json(taxSummary(data, year, today()));
+    taxService.saveTaxSettings(year, req.body || {});
+    res.json(taxService.getTaxSummary(year, today()));
   });
   router.get('/taxes/:year/export.csv', async (req, res) => {
     const year = taxYear(req);
     res.set('Content-Type', 'text/csv; charset=utf-8');
     res.set('Content-Disposition', `attachment; filename="taxes-${year}.csv"`);
-    res.send(taxCsv(taxSummary(data, year, today())));
+    res.send(taxCsv(taxService.getTaxSummary(year, today())));
   });
   // tag: a tax tag id, 'none' (not tax-related), or null (let the app decide).
   router.put('/transactions/:id/tax', async (req, res) => {
-    tagTransaction(data, req.params.id, req.body?.tag ?? null);
+    taxService.tagTransaction(req.params.id, req.body?.tag ?? null);
     res.json({ ok: true });
   });
 

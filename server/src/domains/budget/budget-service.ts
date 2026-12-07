@@ -1,7 +1,6 @@
 // Monthly budget summaries, and a category's budget for one month.
 import { monthBounds } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import type { Data } from '../../db/index.ts';
 import type { IReadonlyBudgetReport } from '../../db/interfaces/budget-report.ts';
 import type { IReadonlyFundReport } from '../../db/interfaces/fund-report.ts';
 import type { IMonthBudgetStore } from '../../db/interfaces/month-budget-store.ts';
@@ -80,17 +79,4 @@ export class BudgetService implements IBudgetService {
     this.#monthBudgetStore.upsertMonthBudget(month, Number(categoryId), amount);
     return this.getMonthSummary(month);
   }
-}
-
-/**
- * Temporary, until follow-up PR 13: mortgage payoff, retirement, Ask and the monthly report
- * still take the `data` bag, so they build the budget service from it for the call. The
- * services the server runs are built once in wiring.ts.
- */
-export function buildLegacyBudgetService(data: Data): BudgetService {
-  return new BudgetService({
-    budgetReport: data.reports.budget,
-    fundReport: data.reports.funds,
-    monthBudgetStore: data.monthBudgets,
-  });
 }

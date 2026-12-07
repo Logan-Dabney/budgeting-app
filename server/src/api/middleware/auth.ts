@@ -3,8 +3,8 @@
 // rules themselves (sessions, the lockout) are in domains/auth/, which take
 // plain values; this file only reads the request and writes the answer.
 import type { Request, Response, NextFunction } from 'express';
-import type { createPasskeys } from '../../domains/auth/passkeys.ts';
-import { isSessionShaped } from '../../domains/auth/passkeys.ts';
+import type { IPasskeyService } from '../../domains/auth/interfaces/passkey-service.ts';
+import { isSessionShaped } from '../../domains/auth/passkey-service.ts';
 import { createPasscodeLock } from '../../domains/auth/lockout.ts';
 
 /**
@@ -43,12 +43,13 @@ export function createPasscodeGuard(passcode: string, options?: PasscodeLockOpti
 // scripts the passcode itself (`Passcode <passcode>`). The label says which
 // it is, so an ended session never counts as a wrong passcode.
 export function createRequireSignIn(
-  passkeys: Pick<ReturnType<typeof createPasskeys>, 'checkSession'>,
+  passkeyService: Pick<IPasskeyService, 'checkSession'>,
   passcodeGuard: ReturnType<typeof createPasscodeGuard>,
 ) {
   return function requireSignIn(req: Request, res: Response, next: NextFunction) {
     const { scheme, value } = readCredentials(req);
-    const session = () => (passkeys.checkSession(value) ? next() : res.status(401).json({ error: 'Unauthorized' }));
+    const session = () =>
+      passkeyService.checkSession(value) ? next() : res.status(401).json({ error: 'Unauthorized' });
     if (scheme === 'session') return session();
     if (scheme === 'passcode') return passcodeGuard(value, res, next);
     // `Bearer`: app versions before 1.1, which sent the passcode on every

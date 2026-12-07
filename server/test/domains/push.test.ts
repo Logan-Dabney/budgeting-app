@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WebPushError } from 'web-push';
 import type { PushSubscription } from 'web-push';
-import { openDatabase, createData } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
 import {
   createPushClient,
   checkVapidKeys,
@@ -13,7 +13,7 @@ import { isPushEndpoint } from '../../src/domains/alerts/push-service.ts';
 import type { VapidConfig } from '../../src/domains/alerts/types/push.ts';
 import { buildTestWiring } from '../wiring.ts';
 import { createApp } from '../../src/app.ts';
-import { fakePlaid, fakePush } from '../fakes.ts';
+import { fakePush } from '../fakes.ts';
 
 const KEYS = { subject: 'mailto:me@example.com', publicKey: 'pub', privateKey: 'priv' };
 const sub = (endpoint: string): PushSubscription => ({ endpoint, keys: { p256dh: 'p', auth: 'a' } });
@@ -62,7 +62,7 @@ test('push client: a 404 or 410 from the push service reaches the caller with it
 
 test('push client with the push service: a gone subscription is forgotten, others still get it', async () => {
   const db = openDatabase(':memory:');
-  const { pushSubscriptions } = createData(db);
+  const { pushSubscriptions } = buildTestWiring(db).stores;
   for (const endpoint of [
     'https://fcm.googleapis.com/ok',
     'https://fcm.googleapis.com/gone',
@@ -105,10 +105,10 @@ test('web push keys: made once and kept in the database, unless the environment 
   assert.ok(first.publicKey.length > 40);
   assert.deepEqual(first.keys, {
     subject: 'mailto:me@example.com',
-    ...JSON.parse(createData(db).settings.vapid.getVapidKeys()),
+    ...JSON.parse(buildTestWiring(db).stores.settings.vapid.getVapidKeys()),
   });
   assert.equal(setupWebPush(config).publicKey, first.publicKey, 'the saved keys are reused');
-  assert.equal(JSON.parse(createData(db).settings.vapid.getVapidKeys()).publicKey, first.publicKey);
+  assert.equal(JSON.parse(buildTestWiring(db).stores.settings.vapid.getVapidKeys()).publicKey, first.publicKey);
 
   const fromEnv = setupWebPush({
     ...config,
@@ -138,10 +138,10 @@ test('push endpoints: only https on a known push service, nothing extra in the a
 test('alert and push routes: inbox, mark read, check now, key, subscribe, test notification, unsubscribe', async () => {
   const db = openDatabase(':memory:');
   const pushClient = fakePush();
-  const { stores, services } = buildTestWiring(db, { push: pushClient });
-  stores.alerts.insertAlert({ key: 'a', kind: 'large', title: 'Big', body: 'B', data: '{"x":1}', url: null });
   const config = { appPasscode: 'correct-horse-battery', encryptionKey: Buffer.alloc(32), plaidEnv: 'sandbox' };
-  const app = createApp({ stores, services, plaid: fakePlaid(), config });
+  const { stores, services } = buildTestWiring(db, { push: pushClient, config });
+  stores.alerts.insertAlert({ key: 'a', kind: 'large', title: 'Big', body: 'B', data: '{"x":1}', url: null });
+  const app = createApp({ stores, services, config });
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   const { port } = server.address() as { port: number };

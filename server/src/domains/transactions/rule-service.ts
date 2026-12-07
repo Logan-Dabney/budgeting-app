@@ -3,7 +3,6 @@
 // transaction by them.
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import type { RuleRow } from '../../db/types/rule.ts';
-import type { Data } from '../../db/index.ts';
 import type { IRuleStore } from '../../db/interfaces/rule-store.ts';
 import type { IReadonlyRuleReport } from '../../db/interfaces/rule-report.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
@@ -315,19 +314,4 @@ export class RuleService implements IRuleService {
       return { recategorized: this.categorizeAllTransactions() };
     });
   }
-}
-
-/**
- * Temporary, until follow-up PR 13: sync and demo still take the `data` bag, so they build the
- * rule service from it for the call. The services the server runs are built once in wiring.ts.
- */
-export function buildLegacyRuleService(data: Data): RuleService {
-  return new RuleService({
-    ruleStore: data.rules,
-    ruleReport: data.reports.rules,
-    transactionStore: data.transactions,
-    readonlyCategoryStore: data.categories,
-    readonlyFundStore: data.funds,
-    transactionRunner: { runInTransaction: (fn) => data.transaction(fn) },
-  });
 }

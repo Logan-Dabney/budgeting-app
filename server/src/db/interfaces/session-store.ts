@@ -1,7 +1,7 @@
-// The sessions table: sign-in sessions (domains/auth/passkeys.ts). Session
+// The sessions table: sign-in sessions (domains/auth/passkey-service.ts). Session
 // tokens never reach the store: callers pass the token's hash. The rules for
 // when a session ends (idle and age limits, a changed passcode) stay in
-// domains/auth/passkeys.ts, which works out the cut-off times and passes them in.
+// domains/auth/passkey-service.ts, which works out the cut-off times and passes them in.
 import type { SessionRow, NewSession, SessionCutoffs } from '../types/session.ts';
 
 export interface IReadonlySessionStore {

@@ -1,4 +1,4 @@
-// The cash forecast (domains/planning/forecast.ts): recent spending. The cash
+// The cash forecast (domains/planning/forecast-service.ts): recent spending. The cash
 // accounts it follows come from the account store.
 import type { ExpenseLineAmount } from '../types/forecast-report.ts';
 

@@ -11,9 +11,7 @@
 import { addMonths, isDate, monthOf, monthsBetween } from '../../utils/dates.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { round2 } from '../../utils/money.ts';
-import { buildLegacyRuleService } from '../transactions/rule-service.ts';
 import type { FundRow } from '../../db/types/fund.ts';
-import type { Data } from '../../db/index.ts';
 import type { IFundStore } from '../../db/interfaces/fund-store.ts';
 import type { IFundContributionStore } from '../../db/interfaces/fund-contribution-store.ts';
 import type { IReadonlyFundReport } from '../../db/interfaces/fund-report.ts';
@@ -370,20 +368,4 @@ export class FundService implements IFundService {
     }
     return out;
   }
-}
-
-/**
- * Temporary, until follow-up PR 13: the bill calendar, sync and demo still take the `data` bag,
- * so they build the fund service from it for the call. The services the server runs are built
- * once in wiring.ts.
- */
-export function buildLegacyFundService(data: Data): FundService {
-  return new FundService({
-    fundStore: data.funds,
-    fundContributionStore: data.fundContributions,
-    fundReport: data.reports.funds,
-    transactionStore: data.transactions,
-    ruleService: buildLegacyRuleService(data),
-    transactionRunner: { runInTransaction: (fn) => data.transaction(fn) },
-  });
 }

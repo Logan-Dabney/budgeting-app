@@ -2,20 +2,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
-import {
-  autoTaxTag,
-  realizedGains,
-  taxSummary,
-  taxCsv,
-  setTaxTag,
-  saveTaxSettings,
-} from '../../src/domains/taxes/taxes.ts';
-import { fakePlaid } from '../fakes.ts';
+import { autoTaxTag, realizedGains, taxCsv } from '../../src/domains/taxes/tax-service.ts';
 
 const TODAY = '2026-12-15';
+const taxes = (db) => buildTestWiring(db).services.taxService;
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
 
 function seed() {
@@ -201,7 +194,7 @@ test('FIFO gains split into long and short term, and use average cost for older 
 
 test('the year summary adds up deductions, income and the standard deduction check', () => {
   const db = seed();
-  const s = taxSummary(dataFor(db), 2026, TODAY);
+  const s = taxes(db).getTaxSummary(2026, TODAY);
   const d = s.deductions;
   assert.equal(d.charity.total, 100); // last year's donation isn't in 2026
   assert.equal(d.medical.total, 250); // not the vet, not the refund
@@ -232,14 +225,14 @@ test('the year summary adds up deductions, income and the standard deduction che
 
 test('your tags and numbers from your forms win over the app', () => {
   const db = seed();
-  setTaxTag(dataFor(db), 'don', 'none');
-  setTaxTag(dataFor(db), 'vet', 'medical');
-  saveTaxSettings(dataFor(db), 2026, {
+  taxes(db).setTaxTag('don', 'none');
+  taxes(db).setTaxTag('vet', 'medical');
+  taxes(db).saveTaxSettings(2026, {
     filing_status: 'married_joint',
     mortgage_interest: 17000.4,
     property_tax: 3100,
   });
-  let s = taxSummary(dataFor(db), 2026, TODAY);
+  let s = taxes(db).getTaxSummary(2026, TODAY);
   assert.equal(s.deductions.charity.total, 0);
   assert.equal(s.deductions.medical.total, 550);
   assert.equal(s.deductions.medical.items.find((t) => t.transaction_id === 'vet').source, 'you');
@@ -248,13 +241,13 @@ test('your tags and numbers from your forms win over the app', () => {
   assert.equal(s.comparison.standard, 32200);
   assert.equal(s.comparison.charity_without_itemizing, 2000);
 
-  setTaxTag(dataFor(db), 'don', null);
-  saveTaxSettings(dataFor(db), 2026, { mortgage_interest: null });
-  s = taxSummary(dataFor(db), 2026, TODAY);
+  taxes(db).setTaxTag('don', null);
+  taxes(db).saveTaxSettings(2026, { mortgage_interest: null });
+  s = taxes(db).getTaxSummary(2026, TODAY);
   assert.equal(s.deductions.charity.total, 100);
   assert.equal(s.deductions.mortgage_interest.entered, null);
-  assert.throws(() => setTaxTag(dataFor(db), 'don', 'yacht'), /Unknown tax tag/);
-  assert.throws(() => saveTaxSettings(dataFor(db), 2026, { filing_status: 'nope' }), /filing status/);
+  assert.throws(() => taxes(db).setTaxTag('don', 'yacht'), /Unknown tax tag/);
+  assert.throws(() => taxes(db).saveTaxSettings(2026, { filing_status: 'nope' }), /filing status/);
 });
 
 test('a linked HSA counts its deposits once, not again from checking', () => {
@@ -267,7 +260,7 @@ test('a linked HSA counts its deposits once, not again from checking', () => {
   );
   txn.run('hsa-out', 'chk', '2026-02-01', 'Transfer to HealthEquity HSA', 500);
   txn.run('hsa-in', 'hsa', '2026-02-02', 'Contribution', -500);
-  const s = taxSummary(dataFor(db), 2026, TODAY);
+  const s = taxes(db).getTaxSummary(2026, TODAY);
   assert.equal(s.deductions.hsa.total, 500);
   assert.equal(s.deductions.hsa.count, 1);
 });
@@ -277,7 +270,7 @@ test('the CSV has every section and is safe to open in a spreadsheet', () => {
   db.prepare(
     "INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_detailed) VALUES ('evil', 'chk', '2026-01-05', '=HYPERLINK(\"x\") charity', 5, 'GOVERNMENT_AND_NON_PROFIT_DONATIONS')",
   ).run();
-  const csv = taxCsv(taxSummary(dataFor(db), 2026, TODAY));
+  const csv = taxCsv(taxes(db).getTaxSummary(2026, TODAY));
   const lines = csv.trim().split('\r\n');
   assert.equal(lines[0], 'Section,Date,Description,Account,Amount,Source,Notes');
   for (const section of [
@@ -301,12 +294,8 @@ test('the CSV has every section and is safe to open in a spreadsheet', () => {
 
 test('tax routes: summary, tagging, settings and export', async () => {
   const db = seed();
-  const app = createApp({
-    ...buildTestWiring(db),
-    plaid: fakePlaid(),
-    config,
-    now: () => new Date(`${TODAY}T12:00:00Z`),
-  });
+  const now = () => new Date(`${TODAY}T12:00:00Z`);
+  const app = createApp({ ...buildTestWiring(db, { config, now }), config, now });
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}/api`;
   const call = (path, init = {}) =>

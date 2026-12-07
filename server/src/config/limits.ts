@@ -30,7 +30,7 @@ export interface BackupConfig {
   keepMonthly: number;
 }
 
-// Nightly backups (domains/backup/backup.ts). Off unless BACKUP_DIR and BACKUP_PASSPHRASE are set.
+// Nightly backups (domains/backup/backup-service.ts). Off unless BACKUP_DIR and BACKUP_PASSPHRASE are set.
 export function backupConfig(env: Record<string, string | undefined> = process.env): BackupConfig {
   return {
     dir: env.BACKUP_DIR || '',

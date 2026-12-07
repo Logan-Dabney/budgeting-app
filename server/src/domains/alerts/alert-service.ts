@@ -1,12 +1,10 @@
 // Alerts (category near its limit, large charges, price increases, low balance ahead), the
 // weekly digest, and the alerts inbox. New alerts go to the phones through the push service.
 import { addDays, weekStart, daysInMonth, shortDate } from '../../utils/dates.ts';
-import { loadRecurring, merchantKey } from '../planning/recurring.ts';
-import type { Recurring } from '../planning/recurring.ts';
+import { merchantKey } from '../planning/recurring-service.ts';
 import { wholeTransactions } from '../transactions/split-service.ts';
-import { projectBalance, findLowBalance } from '../planning/calendar.ts';
+import { findLowBalance } from '../planning/calendar-service.ts';
 import { round2 } from '../../utils/money.ts';
-import type { Data } from '../../db/index.ts';
 import type { IAlertStore } from '../../db/interfaces/alert-store.ts';
 import type { IReadonlyAlertReport } from '../../db/interfaces/alert-report.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
@@ -15,6 +13,9 @@ import type { IPushService } from './interfaces/push-service.ts';
 import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
 import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
 import type { BudgetSettings } from '../budget/types/budget-settings.ts';
+import type { IReadonlyRecurringService } from '../planning/interfaces/recurring-service.ts';
+import type { Recurring } from '../planning/types/recurring.ts';
+import type { IReadonlyCalendarService } from '../planning/interfaces/calendar-service.ts';
 import type { IAlertService } from './interfaces/alert-service.ts';
 import type { AlertCandidate, RaisedAlert, InboxAlert, WeeklyDigest } from './types/alert.ts';
 
@@ -32,10 +33,8 @@ export class AlertService implements IAlertService {
   #pushService: IPushService;
   #budgetService: IReadonlyBudgetService;
   #budgetSettingsService: IReadonlyBudgetSettingsService;
-  // Temporary: the planning functions this uses (loadRecurring, projectBalance) still take the
-  // whole `data` bag. It goes when follow-up PR 13 turns planning into services; nothing else
-  // here reads it.
-  #legacyData: Data;
+  #recurringService: IReadonlyRecurringService;
+  #calendarService: IReadonlyCalendarService;
 
   constructor({
     alertStore,
@@ -45,7 +44,8 @@ export class AlertService implements IAlertService {
     pushService,
     budgetService,
     budgetSettingsService,
-    legacyData,
+    recurringService,
+    calendarService,
   }: {
     alertStore: IAlertStore;
     alertReport: IReadonlyAlertReport;
@@ -54,8 +54,8 @@ export class AlertService implements IAlertService {
     pushService: IPushService;
     budgetService: IReadonlyBudgetService;
     budgetSettingsService: IReadonlyBudgetSettingsService;
-    /** Temporary, until PR 13: see the field above. */
-    legacyData: Data;
+    recurringService: IReadonlyRecurringService;
+    calendarService: IReadonlyCalendarService;
   }) {
     this.#alertStore = alertStore;
     this.#alertReport = alertReport;
@@ -64,7 +64,8 @@ export class AlertService implements IAlertService {
     this.#pushService = pushService;
     this.#budgetService = budgetService;
     this.#budgetSettingsService = budgetSettingsService;
-    this.#legacyData = legacyData;
+    this.#recurringService = recurringService;
+    this.#calendarService = calendarService;
   }
 
   // ---- The alerts inbox ------------------------------------------------------------
@@ -100,12 +101,11 @@ export class AlertService implements IAlertService {
   }
 
   checkAlerts(today: string, { recurring }: { recurring?: Recurring } = {}): RaisedAlert[] {
-    const data = this.#legacyData;
     const settings = this.#budgetSettingsService.getBudgetSettings();
     const month = today.slice(0, 7);
     const candidates = [];
 
-    const rec = recurring ?? loadRecurring(data, today);
+    const rec = recurring ?? this.#recurringService.getRecurring(today);
     const { bills } = rec;
     const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
 
@@ -165,7 +165,9 @@ export class AlertService implements IAlertService {
   }
 
   #getLowBalanceWarning(today: string, recurring: Recurring, settings: BudgetSettings): AlertCandidate | null {
-    const projection = projectBalance(this.#legacyData, today, addDays(today, LOW_BALANCE_DAYS), { recurring });
+    const projection = this.#calendarService.getBalanceProjection(today, addDays(today, LOW_BALANCE_DAYS), {
+      recurring,
+    });
     if (projection.accounts.length === 0) return null;
     const low = findLowBalance(projection, settings.lowBalanceAmount);
     if (!low) return null;
@@ -197,7 +199,6 @@ export class AlertService implements IAlertService {
   // ---- Weekly digest -----------------------------------------------------------
 
   getWeeklyDigest(today: string, { recurring }: { recurring?: Recurring } = {}): WeeklyDigest {
-    const data = this.#legacyData;
     const from = weekStart(today);
     const to = addDays(from, 6);
     const month = today.slice(0, 7);
@@ -205,7 +206,7 @@ export class AlertService implements IAlertService {
 
     // Fixed bills (rent, subscriptions) are listed separately so they don't make
     // one week look expensive and the next cheap.
-    const { bills } = recurring ?? loadRecurring(data, today);
+    const { bills } = recurring ?? this.#recurringService.getRecurring(today);
     const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
     const everyday = (rows) => rows.filter((t) => !billTxnIds.has(t.transaction_id));
 

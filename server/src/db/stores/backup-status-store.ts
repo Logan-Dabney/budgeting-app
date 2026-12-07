@@ -1,4 +1,4 @@
-// How the last backups went (domains/backup/backup.ts). Built on the settings table's store,
+// How the last backups went (domains/backup/backup-service.ts). Built on the settings table's store,
 // limited to its own keys.
 import type { IBackupStatusStore } from '../interfaces/backup-status-store.ts';
 import type { ISettingStore } from '../interfaces/setting-store.ts';

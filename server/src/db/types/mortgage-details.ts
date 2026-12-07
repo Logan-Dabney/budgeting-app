@@ -24,7 +24,7 @@ export type MortgageDetailsRow = {
   updated_at: string;
 };
 
-/** A lender's mortgage facts from Plaid Liabilities (domains/accounts/mortgage.ts applyLiabilities). */
+/** A lender's mortgage facts from Plaid Liabilities (domains/accounts/mortgage-service.ts applyLiabilities). */
 export type LenderMortgageDetails = {
   account_id: string;
   rate_type: string | null;

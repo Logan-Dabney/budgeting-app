@@ -1,4 +1,4 @@
-// Ask (domains/ask/ask.ts): the reads behind the tools Claude can call, a transaction
+// Ask (domains/ask/ask-service.ts): the reads behind the tools Claude can call, a transaction
 // search, and a spending breakdown.
 import type { AskSearchFilter, AskSearchResult, AskBreakdownRow } from '../types/ask-report.ts';
 

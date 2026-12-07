@@ -1,7 +1,7 @@
 // Transactions: the list the Activity screen shows, and changing one transaction by hand
 // (its category or its fund, optionally remembering the choice as a rule for the merchant).
 import { rulePatternFor, ruleFields } from './rule-service.ts';
-import { effectiveTaxTag } from '../taxes/taxes.ts';
+import { effectiveTaxTag } from '../taxes/tax-service.ts';
 import { round2 } from '../../utils/money.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import type { IReadonlyActivityReport } from '../../db/interfaces/activity-report.ts';

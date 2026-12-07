@@ -10,7 +10,7 @@ export type SessionRow = {
   last_used_at: number;
   /** 1: a passcode sign-in the device keeps (longer limits). */
   lasting: number;
-  /** Passcode sessions: which passcode signed in (an HMAC, see domains/auth/passkeys.ts). */
+  /** Passcode sessions: which passcode signed in (an HMAC, see domains/auth/passkey-service.ts). */
   passcode_mark: string | null;
 };
 

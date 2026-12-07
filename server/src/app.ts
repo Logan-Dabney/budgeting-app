@@ -7,9 +7,6 @@ import { securityHeaders } from './api/middleware/headers.ts';
 import { localToday, monthBounds } from './utils/dates.ts';
 import { afterSync } from './jobs/scheduler.ts';
 import type { Stores, Services } from './wiring.ts';
-import type { IPlaidClient } from './clients/plaid/interfaces/plaid-client.ts';
-import type { IRentCastClient } from './clients/rentcast/interfaces/rentcast-client.ts';
-import type { createAsk } from './domains/ask/ask.ts';
 import { apiErrorHandler } from './api/middleware/errors.ts';
 import { authRoutes } from './api/auth.ts';
 import accountsRoutes from './api/accounts.ts';
@@ -29,29 +26,22 @@ import settingsRoutes from './api/settings.ts';
 export function createApp({
   stores,
   services,
-  plaid,
-  rentcast = null,
   config,
-  ask = null,
   now = () => new Date(),
   guardOptions = {},
 }: {
   stores: Stores;
   services: Services;
-  plaid: Pick<IPlaidClient, 'link' | 'sync'>;
-  rentcast?: IRentCastClient | null;
   config;
-  ask?: ReturnType<typeof createAsk> | null;
   now?: () => Date;
   guardOptions?: object;
 }) {
   const timezone = config.timezone || 'America/Denver';
   const today = () => localToday(timezone, now());
-  // Routes and jobs get the database's parts, never the database itself. Until follow-up PR 14,
-  // the routes that haven't moved to services take the stores as one bag, `data`.
-  const data = stores;
-  const { alertService, pushService } = services;
-  const runAfterSync = () => afterSync({ data, alertService, pushService, config: { ...config, timezone }, now });
+  // Routes and jobs get the services and read-only stores, never the database itself.
+  const { alertService, pushService, netWorthService, recurringService } = services;
+  const runAfterSync = () =>
+    afterSync({ netWorthService, recurringService, alertService, pushService, config: { ...config, timezone }, now });
   // ?month=YYYY-MM (or :month), this month if not given.
   const monthParam = (req) => {
     const month = req.query.month || req.params.month || today().slice(0, 7);
@@ -87,7 +77,7 @@ export function createApp({
   // Signing in: the passcode (POST /api/login) or a Face ID signature is traded
   // for a session token, which every other route needs (api/auth.ts; the check is in api/middleware/auth.ts).
   // Repeated wrong passcodes lock sign-in and the API for a while (see domains/auth/lockout.ts).
-  const auth = authRoutes({ data, config, now, guardOptions });
+  const auth = authRoutes({ passkeyService: services.passkeyService, config, guardOptions });
   auth.signInRoutes(app);
   app.use('/api', auth.requireSignIn);
 
@@ -108,34 +98,55 @@ export function createApp({
 
   // The routes, one file per area (src/api/). All need the passcode. Each gets exactly the parts
   // it uses, named for their kind (CONTRIBUTING.md, "Names of what is handed in"): plain reads go
-  // straight to a read-only store, everything else to the services. The areas that haven't moved
-  // to services yet still take `data`, until follow-up PR 13.
+  // straight to a read-only store or report, everything else to the services.
   const {
-    ruleService,
-    categoryService,
+    syncService,
+    linkService,
+    manualAccountService,
+    homeValueService,
+    debtService,
+    mortgageService,
+    mortgagePayoffService,
+    investmentService,
+    retirementService,
+    trendService,
+    askService,
     transactionService,
     splitService,
     receiptService,
-    fundService,
-    goalService,
+    categoryService,
+    ruleService,
     budgetService,
     allocationService,
+    goalService,
+    fundService,
+    forecastService,
+    calendarService,
+    monthlyReportService,
+    taxService,
+    backupService,
     budgetSettingsService,
   } = services;
   app.use(
     '/api',
     accountsRoutes({
-      data,
-      plaidClient: plaid,
-      rentcastClient: rentcast,
+      syncService,
+      linkService,
+      manualAccountService,
+      homeValueService,
+      debtService,
+      mortgageService,
+      mortgagePayoffService,
+      investmentService,
+      readonlyLinkStore: stores.links,
+      accountReport: stores.reports.accounts,
       config,
-      timezone,
       today,
       runAfterSync,
     }),
   );
-  app.use('/api', planningRoutes({ data, today }));
-  app.use('/api', askRoutes({ data, config, ask, now, today }));
+  app.use('/api', planningRoutes({ retirementService, trendService, today }));
+  app.use('/api', askRoutes({ askService, config, now, today }));
   app.use(
     '/api',
     transactionsRoutes({
@@ -149,10 +160,22 @@ export function createApp({
   app.use('/api', categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, today }));
   app.use('/api', budgetsRoutes({ budgetService, allocationService, goalService, today, monthParam }));
   app.use('/api', fundsRoutes({ fundService, today }));
-  app.use('/api', insightsRoutes({ data, alertService, today, monthParam }));
+  app.use(
+    '/api',
+    insightsRoutes({
+      recurringService,
+      forecastService,
+      calendarService,
+      netWorthService,
+      monthlyReportService,
+      alertService,
+      today,
+      monthParam,
+    }),
+  );
   app.use('/api', alertsRoutes({ alertService, pushService, today }));
-  app.use('/api', taxesRoutes({ data, today }));
-  app.use('/api', settingsRoutes({ data, budgetSettingsService, config, now, timezone }));
+  app.use('/api', taxesRoutes({ taxService, today }));
+  app.use('/api', settingsRoutes({ backupService, budgetSettingsService, config, now, timezone }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   // Every error from an /api route ends up here (see api/middleware/errors.ts).

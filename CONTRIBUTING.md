@@ -44,7 +44,7 @@ server/src/app.ts    builds the Express app: middleware, then the api/ routes
 server/src/config/  settings from the environment (config.ts), fixed values (constants.ts),
                  the limit parsers (limits.ts) and the version (version.ts)
 server/src/api/     one express.Router per area. A route reads and checks the request, calls a service
-                 (or, in areas not moved yet, a domain function; a read-only store for a plain read)
+                 (or a read-only store for a plain read)
                  and sends the result
                  api/auth.ts: sign-in and Face ID routes
 server/src/api/middleware/  what runs around the routes: auth.ts (the Authorization header,
@@ -166,10 +166,9 @@ side until then. New files are `.ts` (`.tsx` for React components).
 
 ## Stores, services and names
 
-This is the design the server is moving to, one pull request at a time (stages A to C of the
-follow-up plan to the review of PRs 71 to 101). New code follows it now. Code that hasn't moved
-yet still works the old way, described in "Changing the database" below, and each PR that moves
-an area updates that section.
+This is the design of the server (stages A to C of the follow-up plan to the review of PRs 71
+to 101). Every area follows it; the one piece left of the old way is `dataFor(db)` inside
+`buildStores`, described in "Changing the database" below.
 
 ### The layers
 
@@ -196,19 +195,20 @@ argument itself from the stores and services:
 `categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, today })`.
 A route that only reads a table names the read-only store it reads (`readonlyCategoryStore`).
 
-Until the move is done, `buildStores(db)` returns the same store and report instances as the
-`data` bag (`dataFor(db)`, below) plus the `transactionRunner`, so code that still takes `data`
-and the services share them. The services so far are `PushService` and `AlertService`
-(`domains/alerts/`); `RuleService`, `CategoryService`, `TransactionService`, `SplitService` and
-`ReceiptService` (`domains/transactions/`); `FundService` and `GoalService` (`domains/funds/`);
-and `BudgetService`, `AllocationService` (month end) and `BudgetSettingsService`
-(`domains/budget/`). Where a service still calls a domain function that takes `data`, it gets
-the bag as one constructor argument named `legacyData`, marked temporary, until that area moves.
-The other way round, a domain function that takes `data` and needs a service builds it from the
-bag for the call with that service's `buildLegacy<X>Service(data)`, also marked temporary; it is
-the only place outside `wiring.ts` that builds a service, and it goes when its callers move.
-The routes for areas that haven't moved yet (accounts, planning, insights, Ask, taxes, backups)
-still get `data` next to their named parts, until follow-up PR 13.
+For now `buildStores(db)` returns the store and report instances of `dataFor(db)` (below) plus
+the `transactionRunner`. The services, by folder under `domains/`: `alerts/` (`PushService`,
+`AlertService`); `transactions/` (`RuleService`, `CategoryService`, `TransactionService`,
+`SplitService`, `ReceiptService`); `funds/` (`FundService`, `GoalService`); `budget/`
+(`BudgetService`, `AllocationService` for month end, `BudgetSettingsService`); `accounts/`
+(`SyncService`, `LinkService`, `ManualAccountService`, `MortgageService`, `InvestmentService`);
+`home/` (`HomeValueService`); `planning/` (`RecurringService`, `ForecastService`,
+`CalendarService`, `DebtService`, `MortgagePayoffService`, `RetirementService`); `insights/`
+(`NetWorthService`, `MonthlyReportService`, `TrendService`); `taxes/` (`TaxService`); `ask/`
+(`AskService`, none without `ANTHROPIC_API_KEY`); `backup/` (`BackupService`); `auth/`
+(`PasskeyService`: sessions and Face ID); and `demo/` (`DemoService`). One `SyncService` serves
+the routes, linking and the auto-sync timer, so a sync already running for a connection is waited
+for, not repeated. Pure helpers (`detectRecurring`, `amortize`, `taxCsv`, `encryptBackup` and the
+like) stay plain exported functions next to their service.
 
 ### File and type names
 
@@ -396,7 +396,7 @@ tokens itself).
 
 A feature that reads across tables (anything reading the `transaction_lines` view among them)
 keeps its queries in a report, `reports/<feature>-report.ts`: read-only, prepared once, and
-reached under `reports` (`data.reports.budget.getMonthCategoriesInDisplayOrder(...)`). A query built from
+reached under `reports` (`stores.reports.budget.getMonthCategoriesInDisplayOrder(...)`). A query built from
 filters on each call (Ask's search, the Activity list) is built inside the report, with every
 value bound by name, never in the caller. The reports: budget (the month summary), report (the monthly report), trends,
 forecast, alerts (the transaction scans behind alerts and the weekly digest), taxes, ask, funds
@@ -408,10 +408,10 @@ holdings with their account's name). A read of one table goes in that
 table's store, never in a report. In
 `server/src`, there is no SQL outside `src/db/` (the offline scripts in `server/scripts/` open the
 database themselves). `createData(db)` builds every store and the reports, plus `transaction()`
-and `snapshot()`; its type is `Data`. Domain functions, routes and jobs that haven't moved to services
-take these parts (a parameter named `data`), never the database itself. Only `buildStores` (`wiring.ts`), the tests and
-`scripts/demo-data.js` turn a database into its parts, with `dataFor(db)`, which makes them once
-per database so every caller shares them; `index.ts` and `app.ts` hand the stores on as `data`. Don't add SQL outside
+and `snapshot()`; its type is `Data`. Only `buildStores` (`wiring.ts`) and the store tests in
+`server/test/db/` turn a database into its parts, with `createData(db)` or `dataFor(db)` (which
+makes them once per database); services, routes and jobs get the stores they use from
+`wiring.ts`, never the bag or the database itself. Don't add SQL outside
 `src/db/`: ESLint refuses `db.prepare()` and `db.exec()` anywhere else in `server/src` (tests and
 `server/scripts/` are allowed). Backups copy the database with `snapshot()` from `connection.ts`.
 

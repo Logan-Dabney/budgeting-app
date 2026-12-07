@@ -1,7 +1,7 @@
 // Claude, for "Ask your budget": the only code that calls Anthropic's SDK. The
 // API key stays in here; the rest of the server gets the IClaudeClient
 // (interfaces/claude-client.ts). What to ask and the tools Claude may use are in
-// domains/ask/ask.ts.
+// domains/ask/ask-service.ts.
 import Anthropic from '@anthropic-ai/sdk';
 import { HttpError } from '../../utils/http-errors.ts';
 import type { IClaudeClient } from './interfaces/claude-client.ts';

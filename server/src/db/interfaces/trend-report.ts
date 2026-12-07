@@ -1,4 +1,4 @@
-// Spending trends (domains/insights/trends.ts): spending per expense category over a range of days.
+// Spending trends (domains/insights/trend-service.ts): spending per expense category over a range of days.
 import type { CategorySpending } from '../types/trend-report.ts';
 
 export interface IReadonlyTrendReport {

@@ -13,20 +13,15 @@ import {
   realReturn,
   cleanPlan,
   PLAN_DEFAULTS,
-} from '../../src/domains/planning/retirement.ts';
-import { fakePlaid } from '../fakes.ts';
+} from '../../src/domains/planning/retirement-service.ts';
 
 const TODAY = '2026-12-04';
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
 
 async function start() {
   const db = openDatabase(':memory:');
-  const app = createApp({
-    ...buildTestWiring(db),
-    plaid: fakePlaid(),
-    config,
-    now: () => new Date(`${TODAY}T12:00:00Z`),
-  });
+  const now = () => new Date(`${TODAY}T12:00:00Z`);
+  const app = createApp({ ...buildTestWiring(db, { config, now }), config, now });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

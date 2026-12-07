@@ -4,10 +4,8 @@
 // category reads the transaction_lines view (see db/schema.ts), which turns a split
 // transaction into one row per part. One transaction's parts are read straight from the
 // transactions report (getSplitPartsInOrder).
-import { isTaxTag } from '../taxes/taxes.ts';
-import { buildLegacyFundService } from '../funds/fund-service.ts';
+import { isTaxTag } from '../taxes/tax-service.ts';
 import { HttpError } from '../../utils/http-errors.ts';
-import type { Data } from '../../db/index.ts';
 import type { ITransactionSplitStore } from '../../db/interfaces/transaction-split-store.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
@@ -174,18 +172,4 @@ export class SplitService implements ISplitService {
     }
     return off.length;
   }
-}
-
-/**
- * Temporary, until follow-up PR 13: sync still takes the `data` bag, so it builds the split
- * service from it for the call. The services the server runs are built once in wiring.ts.
- */
-export function buildLegacySplitService(data: Data): SplitService {
-  return new SplitService({
-    transactionSplitStore: data.transactionSplits,
-    readonlyTransactionStore: data.transactions,
-    transactionReport: data.reports.transactions,
-    readonlyCategoryStore: data.categories,
-    fundService: buildLegacyFundService(data),
-  });
 }

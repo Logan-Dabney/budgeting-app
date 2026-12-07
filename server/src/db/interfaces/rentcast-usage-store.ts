@@ -1,5 +1,5 @@
 // The rentcast_usage table: paid RentCast requests made each month, against
-// the monthly cap (domains/home/homevalue.ts). Kept in the database so a
+// the monthly cap (domains/home/home-value-service.ts). Kept in the database so a
 // restart doesn't reset it.
 
 export interface IReadonlyRentcastUsageStore {
