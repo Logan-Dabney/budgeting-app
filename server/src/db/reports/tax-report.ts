@@ -1,5 +1,5 @@
-// The tax report. Read-only: mortgages with details, investment activity with
-// account names, and transaction lines with their account and tax tag.
+// The tax report. Read-only: investment activity with account names, and
+// transaction lines with their account and tax tag.
 import type { DatabaseSync } from 'node:sqlite';
 import type { IReadonlyTaxReport } from '../interfaces/tax-report.ts';
 import type { TaxInvestmentActivity, TaxLineRow } from '../types/tax-report.ts';
