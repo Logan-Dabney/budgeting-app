@@ -36,3 +36,13 @@ test('a Statement binds ? and named values and returns typed rows', () => {
   assert.equal(remove.run(1).changes, 1);
   assert.equal(remove.run(1).changes, 0);
 });
+
+// Never run: tsc (npm run lint) checks that these calls are refused.
+export function refusedCalls(db: DatabaseSync) {
+  const insert = new Statement<{ title: string; body: string | null }>(db, 'SELECT :title, :body');
+  // @ts-expect-error a named value left out would bind NULL
+  insert.run({ title: 'a' });
+  const byId = new Statement<[id: number]>(db, 'SELECT ?');
+  // @ts-expect-error one ? takes one value
+  byId.run(1, 2);
+}
