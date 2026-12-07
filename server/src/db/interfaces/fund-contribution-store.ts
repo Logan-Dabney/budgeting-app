@@ -1,5 +1,5 @@
 // The fund_contributions table: money put in or taken out by hand
-// (domains/funds/funds.ts), and what month ends put in (domains/budget/budget.ts).
+// (domains/funds/fund-service.ts), and what month ends put in (domains/budget/allocation-service.ts).
 import type {
   FundContributionRow,
   NewFundContribution,

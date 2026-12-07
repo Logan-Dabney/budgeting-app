@@ -2,10 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { openDatabase, dataFor } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
-import { categorizeAll } from '../../src/domains/transactions/categorize.ts';
 import {
   project,
   simulate,
@@ -189,7 +188,7 @@ test('the API uses your real balances and savings, and saves a plan', async () =
       t.run(`pay-${m}`, `${m}-15`, 'Paycheck', -6000, 'INCOME');
       t.run(`rent-${m}`, `${m}-01`, 'Groceries', 4000, 'FOOD_AND_DRINK');
     }
-    categorizeAll(dataFor(db));
+    buildTestWiring(db).services.rules.categorizeAllTransactions();
 
     let r = (await call('GET', '/api/retirement')).body;
     assert.equal(r.needs_birth_year, true);

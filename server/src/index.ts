@@ -65,8 +65,13 @@ if (config.autoSyncHours > 0) {
 
 // Every 10 minutes: record today's net worth and send the Sunday digest when it's due.
 const tick = () =>
-  scheduledTick({ data, alerts: services.alerts, push: services.push, config, rentcast }).catch((err) =>
-    console.error('Scheduled job failed:', err.message),
-  );
+  scheduledTick({
+    data,
+    alerts: services.alerts,
+    push: services.push,
+    budgetSettings: services.budgetSettings,
+    config,
+    rentcast,
+  }).catch((err) => console.error('Scheduled job failed:', err.message));
 tick();
 setInterval(tick, 10 * 60 * 1000).unref();

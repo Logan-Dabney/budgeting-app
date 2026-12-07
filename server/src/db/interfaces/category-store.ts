@@ -1,4 +1,4 @@
-// The categories table: the category list, its edits (domains/transactions/categorize.ts)
+// The categories table: the category list, its edits (domains/transactions/category-service.ts)
 // and the defaults a new database starts with (db/index.ts).
 import type { CategoryKind } from '../../../../shared/types/categories.ts';
 import type { CategoryRow, NewCategory, CategoryName } from '../types/category.ts';

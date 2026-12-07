@@ -1,0 +1,197 @@
+// Transactions: the list the Activity screen shows, and changing one transaction by hand
+// (its category or its fund, optionally remembering the choice as a rule for the merchant).
+import { rulePatternFor, ruleFields } from './rule-service.ts';
+import { effectiveTaxTag } from '../taxes/taxes.ts';
+import { round2 } from '../../utils/money.ts';
+import { badRequest, notFound } from '../../utils/http-errors.ts';
+import type { IReadonlyActivityReport } from '../../db/interfaces/activity-report.ts';
+import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
+import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
+import type { ITransactionSplitStore } from '../../db/interfaces/transaction-split-store.ts';
+import type { IReadonlyCategoryStore } from '../../db/interfaces/category-store.ts';
+import type { IRuleStore } from '../../db/interfaces/rule-store.ts';
+import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
+import type { IRuleService } from './interfaces/rule-service.ts';
+import type { IReadonlySplitService } from './interfaces/split-service.ts';
+import type { IFundService } from '../funds/interfaces/fund-service.ts';
+import type { ITransactionService, ActivityQuery, ActivityItem } from './interfaces/transaction-service.ts';
+
+export const MAX_TRANSACTIONS = 2000;
+
+export class TransactionService implements ITransactionService {
+  #activityReport: IReadonlyActivityReport;
+  #transactionReport: IReadonlyTransactionReport;
+  #transactions: ITransactionStore;
+  #transactionSplits: ITransactionSplitStore;
+  #categories: IReadonlyCategoryStore;
+  #rules: IRuleStore;
+  #ruleService: IRuleService;
+  #splitService: IReadonlySplitService;
+  #fundService: IFundService;
+  #transactionRunner: ITransactionRunner;
+
+  constructor({
+    activityReport,
+    transactionReport,
+    transactions,
+    transactionSplits,
+    categories,
+    rules,
+    ruleService,
+    splitService,
+    fundService,
+    transactionRunner,
+  }: {
+    activityReport: IReadonlyActivityReport;
+    transactionReport: IReadonlyTransactionReport;
+    transactions: ITransactionStore;
+    transactionSplits: ITransactionSplitStore;
+    categories: IReadonlyCategoryStore;
+    rules: IRuleStore;
+    ruleService: IRuleService;
+    splitService: IReadonlySplitService;
+    fundService: IFundService;
+    transactionRunner: ITransactionRunner;
+  }) {
+    this.#activityReport = activityReport;
+    this.#transactionReport = transactionReport;
+    this.#transactions = transactions;
+    this.#transactionSplits = transactionSplits;
+    this.#categories = categories;
+    this.#rules = rules;
+    this.#ruleService = ruleService;
+    this.#splitService = splitService;
+    this.#fundService = fundService;
+    this.#transactionRunner = transactionRunner;
+  }
+
+  // The transaction list the Activity screen shows: filtered by dates,
+  // account, category (a split counts if one of its parts is in it) and text,
+  // newest first, with tax tags, receipt counts, splits and funds filled in.
+  getTransactions(query: ActivityQuery = {}): ActivityItem[] {
+    const { from, to, account_id: accountId } = query;
+    // At least 1: SQLite reads LIMIT -1 as no limit at all.
+    const limit = Math.max(1, Math.min(Number(query.limit) || 200, MAX_TRANSACTIONS));
+    // A split transaction is in a category if one of its parts is.
+    const categoryId = query.category_id ? Number(query.category_id) : null;
+    const rows: ActivityItem[] = this.#activityReport.getActivityNewestFirst(
+      { from, to, accountId, categoryId, q: query.q },
+      limit,
+    );
+    const splits = this.#splitService.getSplitsOfTransactions(rows.map((t) => t.transaction_id));
+    const funds = this.#fundService.getFundLabels();
+    const fundOf = (id) => (id ? (funds.get(id)?.label ?? null) : null);
+    return rows.map((t) => {
+      const { tag, source } = effectiveTaxTag(t);
+      const parts = (splits.get(t.transaction_id) ?? []).map((p) => ({ ...p, fund: fundOf(p.fund_id) }));
+      t.fund = fundOf(t.fund_id);
+      const out: ActivityItem = {
+        ...t,
+        tax_tag: tag,
+        tax_tag_source: source,
+        tax_tag_set: t.tax_tag ?? null,
+        splits: parts,
+      };
+      // How much of it counts toward the category you filtered by.
+      if (categoryId && parts.length) {
+        out.category_amount = round2(
+          parts.filter((s) => s.category_id === categoryId).reduce((sum, s) => sum + s.amount, 0),
+        );
+      }
+      return out;
+    });
+  }
+
+  // Change one transaction's category (null: back to automatic). With remember:
+  // true, also create a rule so future transactions from the same merchant land
+  // there too (apply_past: false keeps past ones where they are). Without it, the
+  // reply says how many other transactions from the merchant sit elsewhere, so
+  // the app can offer a rule.
+  changeTransactionCategory(transactionId, body, today) {
+    const txn = this.#transactions.getTransactionById(transactionId);
+    if (!txn) throw notFound();
+    const { category_id: categoryId, remember, apply_past: applyPast } = body || {};
+    let rule = null;
+    let offer = null;
+    if (categoryId !== null && !this.#categories.hasCategory(Number(categoryId))) {
+      throw badRequest('Unknown category');
+    }
+    // The category, splits, rule and re-sort are saved together or not at all.
+    this.#transactionRunner.runInTransaction(() => {
+      if (categoryId === null) {
+        // Back to automatic.
+        this.#transactions.releaseCategoryPick(txn.transaction_id);
+        this.#ruleService.categorizeAllTransactions();
+      } else {
+        this.#transactions.setTransactionCategory(txn.transaction_id, Number(categoryId), 'user');
+        // One category for the whole thing replaces a split.
+        this.#transactionSplits.deleteSplitsOfTransaction(txn.transaction_id);
+        const pattern = rulePatternFor(txn);
+        if (remember && pattern) {
+          const id = this.#ruleService.saveRule(
+            ruleFields({ pattern, category_id: categoryId, apply_past: applyPast !== false }, {}, today),
+          );
+          rule = { id, pattern, recategorized: this.#ruleService.categorizeAllTransactions() };
+        } else if (pattern) {
+          const others = this.#transactions.countOtherMatchingTransactions(
+            txn.transaction_id,
+            Number(categoryId),
+            pattern,
+          );
+          offer = { pattern, category_id: Number(categoryId), others };
+        }
+      }
+    });
+    return {
+      ...this.#transactionReport.getTransactionWithCategory(txn.transaction_id),
+      splits: this.#transactionReport.getSplitPartsInOrder(txn.transaction_id),
+      rule,
+      offer,
+    };
+  }
+
+  // Which sinking fund paid for this. fund_id: a fund or group, null = none,
+  // 'auto' = let auto-rules decide. remember: true also makes the merchant's
+  // rule (or a new one) send future ones to the same fund.
+  changeTransactionFund(transactionId, body, today) {
+    const txn = this.#transactions.getTransactionById(transactionId);
+    if (!txn) throw notFound();
+    const fundId = body?.fund_id === 'auto' ? 'auto' : this.#fundService.checkFundId(body?.fund_id);
+    let rule = null;
+    const pattern = rulePatternFor(txn);
+    const out = this.#transactionRunner.runInTransaction(() => {
+      const saved = this.#fundService.setTransactionFund(txn.transaction_id, fundId);
+      if (body?.remember && fundId != null && fundId !== 'auto' && pattern) {
+        // Reuse the merchant's plain rule if there is one, so its category and start day stay.
+        const existing = this.#rules.getPlainRuleForPattern(pattern);
+        let id;
+        if (existing) {
+          this.#rules.setRuleFund(existing.id, fundId);
+          id = existing.id;
+        } else {
+          id = this.#ruleService.saveRule(
+            ruleFields(
+              { pattern, category_id: txn.category_id, fund_id: fundId, apply_past: body.apply_past !== false },
+              {},
+              today,
+            ),
+          );
+        }
+        const before = this.#transactions.countTransactionsInFund(fundId);
+        this.#ruleService.categorizeAllTransactions();
+        rule = {
+          id,
+          pattern,
+          moved: this.#transactions.countTransactionsInFund(fundId) - before,
+        };
+      }
+      return saved;
+    });
+    return {
+      transaction_id: txn.transaction_id,
+      ...out,
+      fund: out.fund_id ? this.#fundService.getFundLabels().get(out.fund_id)?.label : null,
+      rule,
+    };
+  }
+}

@@ -1,5 +1,5 @@
-// The goals table: the Goals tab (domains/funds/goals.ts), month end
-// (domains/budget/budget.ts) and the emergency fund made on first start (db/index.ts).
+// The goals table: the Goals tab (domains/funds/goal-service.ts), month end
+// (domains/budget/allocation-service.ts) and the emergency fund made on first start (db/index.ts).
 import type { GoalRow, GoalFields } from '../types/goal.ts';
 
 export interface IReadonlyGoalStore {

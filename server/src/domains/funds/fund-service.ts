@@ -1,0 +1,394 @@
+// Sinking funds: money set aside a little each month for a cost you know is
+// coming (car registration, insurance, Christmas). Each fund has a target and
+// a due date, so the app works out how much to put away each month. Spending
+// you assign to a fund (by hand, by an auto-rule, or per split part) draws its
+// balance down, and that spending doesn't count against the month's budget:
+// the fund already paid for it.
+//
+// A fund can hold groups (Car > Registration, Maintenance). Each group has its
+// own target, due date and balance; the fund shows them added up. Groups are
+// one level deep.
+import { addMonths, isDate, monthOf, monthsBetween } from '../../utils/dates.ts';
+import { badRequest, notFound } from '../../utils/http-errors.ts';
+import { round2 } from '../../utils/money.ts';
+import { buildLegacyRuleService } from '../transactions/rule-service.ts';
+import type { FundRow } from '../../db/types/fund.ts';
+import type { Data } from '../../db/index.ts';
+import type { IFundStore } from '../../db/interfaces/fund-store.ts';
+import type { IFundContributionStore } from '../../db/interfaces/fund-contribution-store.ts';
+import type { IReadonlyFundReport } from '../../db/interfaces/fund-report.ts';
+import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
+import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
+import type { IRuleService } from '../transactions/interfaces/rule-service.ts';
+import type {
+  IFundService,
+  FundPlan,
+  FundPlanItem,
+  FlatFund,
+  FundLabel,
+  FundActivityItem,
+} from './interfaces/fund-service.ts';
+
+export const REPEAT_CHOICES = [0, 1, 3, 6, 12, 24];
+
+/** The due date on or after `asOf`, for a fund that repeats. One-time funds keep theirs. */
+export function nextDueDate(fund, asOf) {
+  if (!fund.due_date) return null;
+  if (!fund.repeat_months || fund.due_date >= asOf) return fund.due_date;
+  // Step from the first due date so the day of month never drifts (Jan 31 > Feb 28 > Mar 31).
+  for (let k = 1; k < 1200; k++) {
+    const d = addMonths(fund.due_date, k * fund.repeat_months);
+    if (d >= asOf) return d;
+  }
+  return fund.due_date;
+}
+
+/** Every fund and group as one flat list, each with its full label, for pickers and month end. */
+export function flatFunds(plan: FundPlan): FlatFund[] {
+  const out = [];
+  for (const f of plan.funds) {
+    out.push({ ...f, label: f.name });
+    for (const g of f.groups) out.push({ ...g, label: `${f.name} › ${g.name}`, emoji: f.emoji });
+  }
+  return out;
+}
+
+export class FundService implements IFundService {
+  #funds: IFundStore;
+  #fundContributions: IFundContributionStore;
+  #fundReport: IReadonlyFundReport;
+  #transactions: ITransactionStore;
+  #ruleService: IRuleService;
+  #transactionRunner: ITransactionRunner;
+
+  constructor({
+    funds,
+    fundContributions,
+    fundReport,
+    transactions,
+    ruleService,
+    transactionRunner,
+  }: {
+    funds: IFundStore;
+    fundContributions: IFundContributionStore;
+    fundReport: IReadonlyFundReport;
+    transactions: ITransactionStore;
+    ruleService: IRuleService;
+    transactionRunner: ITransactionRunner;
+  }) {
+    this.#funds = funds;
+    this.#fundContributions = fundContributions;
+    this.#fundReport = fundReport;
+    this.#transactions = transactions;
+    this.#ruleService = ruleService;
+    this.#transactionRunner = transactionRunner;
+  }
+
+  /** "Car › Registration" for every fund and group, by id. */
+  getFundLabels(): Map<number, FundLabel> {
+    const rows = this.#funds.getFundsInDisplayOrder();
+    const byId = new Map(rows.map((f) => [f.id, f]));
+    const out = new Map();
+    for (const f of rows) {
+      const parent = f.parent_id ? byId.get(f.parent_id) : null;
+      out.set(f.id, {
+        label: parent ? `${parent.name} › ${f.name}` : f.name,
+        emoji: (parent ?? f).emoji || '🪣',
+      });
+    }
+    return out;
+  }
+
+  /** Throws unless `id` is a fund (or group). Returns the id as a number, or null for none. */
+  checkFundId(id): number | null {
+    if (id === null || id === undefined || id === '') return null;
+    const n = Number(id);
+    if (!this.#funds.hasFund(n)) throw badRequest('Unknown fund');
+    return n;
+  }
+
+  #cleanFund(body, existing: Partial<FundRow> = {}) {
+    const has = (k) => body && Object.prototype.hasOwnProperty.call(body, k);
+    const pick = (k) => (has(k) ? body[k] : existing[k]);
+    const funds = this.#funds;
+    const money = (v, what) => {
+      if (v === '' || v == null) return null;
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0) throw badRequest(`${what} must be 0 or more`);
+      return round2(n);
+    };
+    const name = String(pick('name') ?? '')
+      .trim()
+      .slice(0, 60);
+    if (!name) throw badRequest('Give the fund a name');
+    const due = pick('due_date') || null;
+    if (due !== null && !isDate(due)) throw badRequest('Due date must look like YYYY-MM-DD');
+    const repeat = Number(pick('repeat_months') ?? 0);
+    if (!REPEAT_CHOICES.includes(repeat)) throw badRequest('Repeat must be once, monthly, every 3, 6, 12 or 24 months');
+    let parentId = pick('parent_id') ?? null;
+    if (parentId !== null && parentId !== '') {
+      parentId = Number(parentId);
+      const parent = funds.getFundById(parentId);
+      if (!parent) throw badRequest('Unknown fund');
+      if (parent.parent_id) throw badRequest('Groups can’t have groups of their own');
+      if (existing.id && parentId === existing.id) throw badRequest('A fund can’t be its own group');
+      if (existing.id && funds.getFundGroupIds(existing.id).length > 0) {
+        throw badRequest('This fund has groups, so it can’t become a group itself');
+      }
+    } else parentId = null;
+    const emoji = pick('emoji') ? String(pick('emoji')).trim().slice(0, 8) : null;
+    return {
+      name,
+      emoji,
+      parent_id: parentId,
+      target_amount: money(pick('target_amount'), 'Target'),
+      due_date: due,
+      repeat_months: repeat,
+      monthly_amount: money(pick('monthly_amount'), 'Monthly amount'),
+      starting_balance: money(pick('starting_balance'), 'Starting balance') ?? 0,
+    };
+  }
+
+  createFund(body): number {
+    const f = this.#cleanFund(body);
+    return this.#funds.insertFund(f);
+  }
+
+  updateFund(id, body): number {
+    const existing = this.#funds.getFundById(Number(id));
+    if (!existing) throw notFound();
+    const f = this.#cleanFund(body, existing);
+    this.#funds.updateFund(existing.id, f);
+    return existing.id;
+  }
+
+  /** Delete a fund and its groups. Transactions that drew from them go back to no fund (rules may pick them up again). */
+  deleteFund(id): number[] {
+    const fund = this.#funds.getFundById(Number(id));
+    if (!fund) throw notFound();
+    const ids = [fund.id, ...this.#funds.getFundGroupIds(fund.id)];
+    this.#transactionRunner.runInTransaction(() => {
+      this.#transactions.clearFundSourcesForFunds(ids);
+      // fund_id on transactions, splits and rules is cleared by the foreign key.
+      this.#funds.deleteFunds(ids);
+      this.#ruleService.assignFundsByRules();
+    });
+    return ids;
+  }
+
+  /** Put money in (positive) or take it out (negative) by hand. */
+  addFundContribution(fundId, { amount, note, date }, today): number {
+    this.checkFundId(fundId);
+    const n = round2(Number(amount));
+    if (!Number.isFinite(n) || n === 0) throw badRequest('Enter an amount');
+    if (date && !isDate(date)) throw badRequest('Date must look like YYYY-MM-DD');
+    return this.#fundContributions.insertFundContribution({
+      fund_id: Number(fundId),
+      date: date || today,
+      amount: n,
+      note: note ? String(note).trim().slice(0, 120) || null : null,
+      allocation_id: null,
+    });
+  }
+
+  deleteFundContribution(id): void {
+    const c = this.#fundContributions.getFundContributionById(Number(id));
+    if (!c) throw notFound();
+    if (c.allocation_id) throw badRequest('This came from a month-end plan. Undo that month in Month end instead.');
+    this.#fundContributions.deleteFundContribution(c.id);
+  }
+
+  // ---- Assigning spending to funds ---------------------------------------------
+
+  /**
+   * Choose a transaction's fund by hand. fundId null = "not from a fund" (rules
+   * leave it alone); 'auto' = let the rules decide again.
+   */
+  setTransactionFund(transactionId, fundId) {
+    const transactions = this.#transactions;
+    if (!transactions.hasTransaction(transactionId)) throw notFound();
+    if (fundId === 'auto') {
+      // No fund and no source: the rules choose again.
+      transactions.setTransactionFund(transactionId, null, null);
+      this.#ruleService.assignFundsByRules();
+    } else {
+      transactions.setTransactionFund(transactionId, this.checkFundId(fundId), 'user');
+    }
+    return transactions.getTransactionFund(transactionId);
+  }
+
+  /** A pending charge posts under a new id: keep the fund you picked for it. */
+  carryFundsToPosted(added = []): void {
+    for (const t of added) {
+      if (!t.pending_transaction_id || t.pending_transaction_id === t.transaction_id) continue;
+      const old = this.#transactions.getTransactionFund(t.pending_transaction_id);
+      if (old?.fund_source === 'user')
+        this.#transactions.setTransactionFundUnlessPickedByHand(t.transaction_id, old.fund_id, old.fund_source);
+    }
+  }
+
+  // ---- Balances and the monthly set-aside ----------------------------------------
+
+  /**
+   * Every fund with its balance and what to set aside this month, groups nested
+   * under their fund. `today` is 'YYYY-MM-DD'; the plan is for today's month.
+   *
+   * balance = starting balance + money put in − spending assigned to it.
+   * monthly = the fixed amount you chose, or what's still needed (target minus
+   *   the balance at the start of the month) spread over the months left before
+   *   it's due, so it's ready by the month before. A repeating fund rolls to its
+   *   next due date once one passes.
+   */
+  getFundPlan(today): FundPlan {
+    const month = monthOf(today);
+    const monthStart = `${month}-01`;
+    const rows = this.#funds.getFundsInDisplayOrder();
+    const put = new Map(this.#fundContributions.getFundContributionTotals(monthStart).map((r) => [r.fund_id, r]));
+    const spent = new Map(this.#fundReport.getFundSpentTotals(monthStart).map((r) => [r.fund_id, r]));
+
+    const plan = (f): FundPlanItem => {
+      const contributed = put.get(f.id)?.total ?? 0;
+      const contributedThisMonth = put.get(f.id)?.this_month ?? 0;
+      const spentTotal = spent.get(f.id)?.total ?? 0;
+      const balance = round2(f.starting_balance + contributed - spentTotal);
+      const startOfMonth = balance - contributedThisMonth;
+      const nextDue = nextDueDate(f, today);
+      const pastDue = Boolean(nextDue && nextDue < today); // one-time and the date has gone by
+      const target = f.target_amount ?? 0;
+      const need = Math.max(0, round2(target - balance));
+      let monthsLeft = null;
+      let monthly = 0;
+      if (f.monthly_amount != null) {
+        monthly = f.monthly_amount;
+        // Stop once a target is reached.
+        if (target > 0 && startOfMonth >= target) monthly = 0;
+      } else if (target > 0 && nextDue && !pastDue) {
+        // Save in the months before the due month (at least one).
+        monthsLeft = Math.max(1, monthsBetween(month, monthOf(nextDue)));
+        monthly = Math.max(0, Math.ceil((target - startOfMonth) / monthsLeft));
+      } else if (target > 0 && pastDue) {
+        monthly = Math.max(0, Math.ceil(target - startOfMonth));
+      }
+      const stillThisMonth = Math.max(0, round2(monthly - contributedThisMonth));
+      return {
+        id: f.id,
+        parent_id: f.parent_id,
+        name: f.name,
+        emoji: f.emoji,
+        target_amount: f.target_amount,
+        due_date: f.due_date,
+        repeat_months: f.repeat_months,
+        monthly_amount: f.monthly_amount,
+        starting_balance: f.starting_balance,
+        next_due: nextDue,
+        past_due: pastDue,
+        months_left: monthsLeft,
+        balance,
+        contributed: round2(contributed),
+        spent: round2(spentTotal),
+        spent_this_month: round2(spent.get(f.id)?.this_month ?? 0),
+        transactions: spent.get(f.id)?.n ?? 0,
+        need,
+        funded: target > 0 && balance >= target,
+        short: balance < 0 ? round2(-balance) : 0,
+        monthly: round2(monthly),
+        contributed_this_month: round2(contributedThisMonth),
+        still_this_month: stillThisMonth,
+      };
+    };
+
+    const all = rows.map(plan);
+    const top = all.filter((f) => !f.parent_id);
+    for (const f of top) {
+      const groups = all.filter((g) => g.parent_id === f.id);
+      f.groups = groups;
+      const sum = (k) => round2(f[k] + groups.reduce((s, g) => s + (g[k] ?? 0), 0));
+      const dues = [f, ...groups]
+        .filter((x) => x.next_due && !x.past_due)
+        .map((x) => x.next_due)
+        .sort();
+      f.total = {
+        balance: sum('balance'),
+        target: round2((f.target_amount ?? 0) + groups.reduce((s, g) => s + (g.target_amount ?? 0), 0)),
+        monthly: sum('monthly'),
+        still_this_month: sum('still_this_month'),
+        spent_this_month: sum('spent_this_month'),
+        next_due: dues[0] ?? null,
+      };
+    }
+    return {
+      month,
+      funds: top,
+      totals: {
+        balance: round2(top.reduce((s, f) => s + f.total.balance, 0)),
+        monthly: round2(all.reduce((s, f) => s + f.monthly, 0)),
+        still_this_month: round2(all.reduce((s, f) => s + f.still_this_month, 0)),
+        spent_this_month: round2(all.reduce((s, f) => s + f.spent_this_month, 0)),
+      },
+    };
+  }
+
+  /** What went in and out of a fund (and its groups), newest first. */
+  getFundActivity(id, limit = 100): FundActivityItem[] {
+    const fund = this.#funds.getFundById(Number(id));
+    if (!fund) throw notFound();
+    const fundIds = [fund.id, ...this.#funds.getFundGroupIds(fund.id)];
+    const labels = this.getFundLabels();
+    const contributions = this.#fundContributions.getFundContributionsNewestFirst(fundIds, limit).map((c) => ({
+      kind: c.allocation_id ? 'month_end' : 'manual',
+      id: c.id,
+      fund_id: c.fund_id,
+      fund: labels.get(c.fund_id)?.label,
+      date: c.date,
+      amount: c.amount,
+      note: c.note,
+    }));
+    const spending = this.#fundReport.getFundSpendingNewestFirst(fundIds, limit).map((t) => ({
+      kind: 'spending',
+      transaction_id: t.transaction_id,
+      split: t.split_id != null,
+      fund_id: t.fund_id,
+      fund: labels.get(t.fund_id)?.label,
+      date: t.date,
+      amount: -t.amount,
+      name: t.name,
+      note: t.split_note,
+      category: t.category,
+      pending: Boolean(t.pending),
+    }));
+    return [...contributions, ...spending].sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
+  }
+
+  /** Fund due dates between two days, for the bill calendar. */
+  getFundDueDates(from, to, today): { date: string; fund: FlatFund }[] {
+    const plan = flatFunds(this.getFundPlan(today));
+    const out = [];
+    for (const f of plan) {
+      if (!f.due_date || !(f.target_amount > 0)) continue;
+      // Every due date in range (repeating funds can land more than once).
+      let d = f.due_date;
+      for (let k = 1; d <= to && k < 1200; k++) {
+        if (d >= from) out.push({ date: d, fund: f });
+        if (!f.repeat_months) break;
+        d = addMonths(f.due_date, k * f.repeat_months);
+      }
+    }
+    return out;
+  }
+}
+
+/**
+ * Temporary, until follow-up PR 13: the bill calendar, sync and demo still take the `data` bag,
+ * so they build the fund service from it for the call. The services the server runs are built
+ * once in wiring.ts.
+ */
+export function buildLegacyFundService(data: Data): FundService {
+  return new FundService({
+    funds: data.funds,
+    fundContributions: data.fundContributions,
+    fundReport: data.reports.funds,
+    transactions: data.transactions,
+    ruleService: buildLegacyRuleService(data),
+    transactionRunner: { runInTransaction: (fn) => data.transaction(fn) },
+  });
+}

@@ -13,7 +13,9 @@
 // inflation), and your monthly savings and spending keep pace with inflation.
 // This is an estimate to plan with, not financial advice.
 import { currentNetWorth } from '../insights/networth.ts';
-import { monthSummary } from '../budget/budget.ts';
+// Temporary, until follow-up PR 13 turns this area into services: the money services are built
+// from `data` for each call (the server's own are built once in wiring.ts).
+import { buildLegacyBudgetService } from '../budget/budget-service.ts';
 import { badRequest } from '../../utils/http-errors.ts';
 import { shiftMonth } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
@@ -97,8 +99,9 @@ export function saveRetirementPlan(data: Data, input) {
 /** Average income, spending and leftover over the last 6 finished months with activity. */
 export function savingsHistory(data: Data, month) {
   const months = [];
+  const budget = buildLegacyBudgetService(data);
   for (let i = 1; i <= 6; i++) {
-    const s = monthSummary(data, shiftMonth(month, -i));
+    const s = budget.getMonthSummary(shiftMonth(month, -i));
     if (s.income > 0 || s.spent > 0) months.push(s);
   }
   if (!months.length) return { months: 0, income: 0, spending: 0, savings: 0, savings_rate: null };

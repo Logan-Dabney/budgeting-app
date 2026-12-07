@@ -43,8 +43,9 @@ server/src/wiring.ts builds the stores, the clients and the services, once (see 
 server/src/app.ts    builds the Express app: middleware, then the api/ routes
 server/src/config/  settings from the environment (config.ts), fixed values (constants.ts),
                  the limit parsers (limits.ts) and the version (version.ts)
-server/src/api/     one express.Router per area. A route reads and checks the request, calls a domain
-                 function (or a data part for a plain read) and sends the result
+server/src/api/     one express.Router per area. A route reads and checks the request, calls a service
+                 (or, in areas not moved yet, a domain function; a read-only store for a plain read)
+                 and sends the result
                  api/auth.ts: sign-in and Face ID routes
 server/src/api/middleware/  what runs around the routes: auth.ts (the Authorization header,
                  the session check, the passcode lockout), errors.ts (the error handler),
@@ -192,8 +193,14 @@ through its constructor, and never the database or a bag of everything.
 Until the move is done, `buildStores(db)` returns the same store and report instances as the
 `data` bag (`dataFor(db)`, below) plus the `transactionRunner`, so code that still takes `data`
 and the services share them. The services so far are `PushService` and `AlertService`
-(`domains/alerts/`). Where a service still calls a domain function that takes `data`, it gets
+(`domains/alerts/`); `RuleService`, `CategoryService`, `TransactionService`, `SplitService` and
+`ReceiptService` (`domains/transactions/`); `FundService` and `GoalService` (`domains/funds/`);
+and `BudgetService`, `AllocationService` (month end) and `BudgetSettingsService`
+(`domains/budget/`). Where a service still calls a domain function that takes `data`, it gets
 the bag as one constructor argument named `legacyData`, marked temporary, until that area moves.
+The other way round, a domain function that takes `data` and needs a service builds it from the
+bag for the call with that service's `buildLegacy<X>Service(data)`, also marked temporary; it is
+the only place outside `wiring.ts` that builds a service, and it goes when its callers move.
 
 ### File and type names
 
@@ -370,8 +377,8 @@ holdings with their account's name). A read of one table goes in that
 table's store, never in a report. In
 `server/src`, there is no SQL outside `src/db/` (the offline scripts in `server/scripts/` open the
 database themselves). `createData(db)` builds every store and the reports, plus `transaction()`
-and `snapshot()`; its type is `Data`. Domain functions, routes and jobs take these parts (a
-parameter named `data`), never the database itself. Only `buildStores` (`wiring.ts`), the tests and
+and `snapshot()`; its type is `Data`. Domain functions, routes and jobs that haven't moved to services
+take these parts (a parameter named `data`), never the database itself. Only `buildStores` (`wiring.ts`), the tests and
 `scripts/demo-data.js` turn a database into its parts, with `dataFor(db)`, which makes them once
 per database so every caller shares them; `index.ts` and `app.ts` hand the stores on as `data`. Don't add SQL outside
 `src/db/`: ESLint refuses `db.prepare()` and `db.exec()` anywhere else in `server/src` (tests and

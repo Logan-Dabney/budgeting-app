@@ -1,7 +1,7 @@
 // Six months of made-up accounts and transactions, so the app can be tried
 // before any real account is linked. Used by `npm run demo` and by DEMO_MODE.
-import { categorizeAll, saveRule, ruleFields } from '../transactions/categorize.ts';
-import { createFund, setTransactionFund } from '../funds/funds.ts';
+import { ruleFields, buildLegacyRuleService } from '../transactions/rule-service.ts';
+import { buildLegacyFundService } from '../funds/fund-service.ts';
 import { localToday, addDays, daysBetween } from '../../utils/dates.ts';
 import { recordNetWorth } from '../insights/networth.ts';
 import { round2 } from '../../utils/money.ts';
@@ -27,6 +27,10 @@ export function hasDemoData(data: Data) {
 
 // Returns how many transactions were added.
 export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone?: string } = {}) {
+  // Temporary, until follow-up PR 13 hands demo mode the services: they are built from `data`
+  // for this call (the server's own are built once in wiring.ts).
+  const ruleService = buildLegacyRuleService(data);
+  const fundService = buildLegacyFundService(data);
   const today = localToday(timezone);
   const [ty, tm] = today.split('-').map(Number);
   const ym = (offset) => {
@@ -375,8 +379,8 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
     if (emergencyFund && emergencyFund.saved_amount === 0) data.goals.creditGoal(emergencyFund.id, 2500);
     // Sinking funds: a car (with groups), insurance every 6 months, and Christmas.
     if (data.funds.getFundsInDisplayOrder().length === 0) {
-      const car = createFund(data, { name: 'Car', emoji: '🚗' });
-      createFund(data, {
+      const car = fundService.createFund({ name: 'Car', emoji: '🚗' });
+      fundService.createFund({
         name: 'Registration',
         parent_id: car,
         target_amount: 180,
@@ -384,14 +388,14 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
         repeat_months: 12,
         starting_balance: 90,
       });
-      const maint = createFund(data, {
+      const maint = fundService.createFund({
         name: 'Maintenance',
         parent_id: car,
         target_amount: 600,
         monthly_amount: 50,
         starting_balance: 260,
       });
-      createFund(data, {
+      fundService.createFund({
         name: 'Insurance',
         emoji: '🛡️',
         target_amount: 1200,
@@ -399,7 +403,7 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
         repeat_months: 6,
         starting_balance: 480,
       });
-      const xmas = createFund(data, {
+      const xmas = fundService.createFund({
         name: 'Christmas',
         emoji: '🎄',
         target_amount: 800,
@@ -411,7 +415,8 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
       const transport = category('Transportation');
       add(addDays(today, -40), 'JIFFY LUBE #2211', 'Jiffy Lube', 89.99, 'TRANSPORTATION', 'TRANSPORTATION_AUTOMOTIVE');
       add(addDays(today, -95), 'JIFFY LUBE #2211', 'Jiffy Lube', 84.5, 'TRANSPORTATION', 'TRANSPORTATION_AUTOMOTIVE');
-      if (transport) saveRule(data, ruleFields({ pattern: 'Jiffy Lube', category_id: transport.id, fund_id: maint }));
+      if (transport)
+        ruleService.saveRule(ruleFields({ pattern: 'Jiffy Lube', category_id: transport.id, fund_id: maint }));
       add(
         addDays(today, -2),
         'LEGO STORE',
@@ -421,12 +426,12 @@ export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone
         'GENERAL_MERCHANDISE_OTHER_GENERAL_MERCHANDISE',
         'demo-credit',
       );
-      setTransactionFund(data, `demo-${n}`, xmas);
+      fundService.setTransactionFund(`demo-${n}`, xmas);
     }
     // An auto-rule, and two Target runs moved to Groceries by hand (so a rule gets suggested).
     const ent = category('Entertainment');
-    if (ent) saveRule(data, 'Amazon Prime', ent.id);
-    categorizeAll(data);
+    if (ent) ruleService.saveRule('Amazon Prime', ent.id);
+    ruleService.categorizeAllTransactions();
     const groceries = category('Groceries');
     if (groceries) {
       const latest = [...targetRuns].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 2);

@@ -1,4 +1,4 @@
-// Sinking funds (domains/funds/funds.ts): what each fund has paid for, the spending behind
+// Sinking funds (domains/funds/fund-service.ts): what each fund has paid for, the spending behind
 // a fund's activity list, and fund spending per category for the budget.
 import type { FundSpentRow, FundSpendingRow, FundCategorySpending } from '../types/fund-report.ts';
 

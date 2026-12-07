@@ -1,4 +1,4 @@
-// The Activity list (domains/transactions/transactions.ts listTransactions): transactions with
+// The Activity list (domains/transactions/transaction-service.ts getTransactions): transactions with
 // their account, category, tax tag and receipt count, filtered on each call.
 import type { ActivityFilter, ActivityRow } from '../types/activity-report.ts';
 

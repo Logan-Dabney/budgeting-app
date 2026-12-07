@@ -1,9 +1,11 @@
 import { localToday, addDays } from '../../utils/dates.ts';
-import { carryReceiptsToPosted } from '../transactions/receipts.ts';
-import { categorizeAll } from '../transactions/categorize.ts';
 import { decrypt } from '../../utils/crypto.ts';
-import { carryOverSplits } from '../transactions/splits.ts';
-import { carryFundsToPosted } from '../funds/funds.ts';
+// Temporary, until follow-up PR 13 turns this area into services: the money services are built
+// from `data` for each call (the server's own are built once in wiring.ts).
+import { buildLegacyReceiptService } from '../transactions/receipt-service.ts';
+import { buildLegacyRuleService } from '../transactions/rule-service.ts';
+import { buildLegacySplitService } from '../transactions/split-service.ts';
+import { buildLegacyFundService } from '../funds/fund-service.ts';
 import { plaidErrorCode, describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { applyLiabilities, updateManualMortgages, NO_LIABILITIES_ERRORS } from './mortgage.ts';
 import type { Security } from 'plaid/legacy';
@@ -99,12 +101,12 @@ async function syncBankItem(data: Data, plaid: IPlaidSync, item, accessToken) {
     upsertAccounts(data, item.item_id, accounts);
     if (liab) applyLiabilities(data, liab.liabilities);
     upsertTransactions(data, [...changes.added, ...changes.modified]);
-    carryReceiptsToPosted(data, changes.added);
-    carryOverSplits(data, changes.added);
-    carryFundsToPosted(data, changes.added);
+    buildLegacyReceiptService(data).carryReceiptsToPosted(changes.added);
+    buildLegacySplitService(data).carryOverSplits(changes.added);
+    buildLegacyFundService(data).carryFundsToPosted(changes.added);
     for (const r of changes.removed) data.transactions.deleteTransaction(r.transaction_id);
     data.links.setLinkCursor(item.item_id, changes.nextCursor);
-    categorizeAll(data);
+    buildLegacyRuleService(data).categorizeAllTransactions();
     updateManualMortgages(data);
   });
   return {

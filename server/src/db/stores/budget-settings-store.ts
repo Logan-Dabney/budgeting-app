@@ -1,4 +1,4 @@
-// Budget settings from the Settings screen (domains/budget/settings.ts). Only the keys in
+// Budget settings from the Settings screen (domains/budget/budget-settings-service.ts). Only the keys in
 // SETTING_DEFAULTS. Built on the settings table's store, limited to its own keys.
 import { SETTING_DEFAULTS } from '../../config/constants.ts';
 import type { IBudgetSettingsStore } from '../interfaces/budget-settings-store.ts';

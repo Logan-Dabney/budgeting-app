@@ -107,13 +107,15 @@ export function createApp({
   auth.signedInRoutes(app);
 
   // The routes, one file per area (src/api/). All need the passcode.
+  // Plain reads go straight to a read-only store (each route names the ones it reads), and
+  // everything else to the services.
   const ctx = {
     data,
+    stores,
+    ...services,
     plaid,
     rentcast,
     config,
-    alerts,
-    push,
     ask,
     now,
     timezone,
