@@ -27,7 +27,7 @@ export class ReceiptStore extends BaseStore implements IReceiptStore {
   }
 
   countReceiptsForTransaction(transactionId: string): number {
-    return this.#countForTransaction.get(transactionId).n;
+    return this.#countForTransaction.getAggregate(transactionId).n;
   }
 
   getReceiptById(id: number): ReceiptInfo | undefined {
@@ -39,12 +39,13 @@ export class ReceiptStore extends BaseStore implements IReceiptStore {
   }
 
   insertReceipt(receipt: NewReceipt): number {
+    // INSERT ... RETURNING always returns the row it inserted.
     return this.#insert.get({
       transaction_id: receipt.transaction_id,
       mime: receipt.mime,
       bytes: receipt.bytes,
       data: receipt.data,
-    }).id;
+    })!.id;
   }
 
   deleteReceipt(id: number): boolean {

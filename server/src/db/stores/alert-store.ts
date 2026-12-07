@@ -18,7 +18,7 @@ export class AlertStore extends BaseStore implements IAlertStore {
   }
 
   getUnreadAlertCount(): number {
-    return this.#unreadCount.get().n;
+    return this.#unreadCount.getAggregate().n;
   }
 
   hasAlertWithKey(key: string): boolean {

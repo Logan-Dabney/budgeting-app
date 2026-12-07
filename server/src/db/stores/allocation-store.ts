@@ -20,11 +20,11 @@ export class AllocationStore extends BaseStore implements IAllocationStore {
   }
 
   countAllocationsForMonth(month: string): number {
-    return this.#countForMonth.get(month).n;
+    return this.#countForMonth.getAggregate(month).n;
   }
 
   getGoalAllocationTotal(goalId: number): number {
-    return this.#goalTotal.get(goalId).s;
+    return this.#goalTotal.getAggregate(goalId).s;
   }
 
   insertAllocation(allocation: NewAllocation): number {

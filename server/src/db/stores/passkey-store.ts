@@ -31,7 +31,7 @@ export class PasskeyStore extends BaseStore implements IPasskeyStore {
   }
 
   countPasskeys(): number {
-    return this.#count.get().n;
+    return this.#count.getAggregate().n;
   }
 
   insertPasskey(passkey: NewPasskey): void {

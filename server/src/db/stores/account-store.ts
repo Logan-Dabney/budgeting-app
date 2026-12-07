@@ -63,7 +63,7 @@ export class AccountStore extends BaseStore implements IAccountStore {
   }
 
   countAccounts(): number {
-    return this.#count.get().n;
+    return this.#count.getAggregate().n;
   }
 
   getAllAccounts(): AccountRow[] {

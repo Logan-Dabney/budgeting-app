@@ -30,6 +30,16 @@ export class Statement<V extends StatementValues = [], R = never> {
     return this.#statement.get(...(values as SQLInputValue[])) as R | undefined;
   }
 
+  /**
+   * The one row of an aggregate with no GROUP BY (`SELECT COUNT(*) AS n ...`), which SQLite
+   * always returns, even over no rows. Throws if the SQL returned none, so it was not one.
+   */
+  getAggregate(...values: Args<V>): R {
+    const row = this.get(...values);
+    if (row === undefined) throw new Error('An aggregate query returned no row');
+    return row;
+  }
+
   /** Every row. */
   all(...values: Args<V>): R[] {
     return this.#statement.all(...(values as SQLInputValue[])) as R[];

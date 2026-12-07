@@ -91,7 +91,7 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
   }
 
   getFirstTransactionDate(): string | null {
-    return this.#firstDate.get().d;
+    return this.#firstDate.getAggregate().d;
   }
 
   getTransactionsBetween(from: string, to: string): TransactionDay[] {
@@ -111,7 +111,7 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
   }
 
   countOtherMatchingTransactions(transactionId: string, categoryId: number, pattern: string): number {
-    return this.#countOthers.get({ transactionId, categoryId, pattern }).n;
+    return this.#countOthers.getAggregate({ transactionId, categoryId, pattern }).n;
   }
 
   getTransactionsWithoutHandPickedFund(): FundCandidate[] {
@@ -123,7 +123,7 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
   }
 
   countTransactionsInFund(fundId: number | null): number {
-    return this.#countInFund.get(fundId).n;
+    return this.#countInFund.getAggregate(fundId).n;
   }
 
   upsertSyncedTransaction(transaction: SyncedTransaction): void {
