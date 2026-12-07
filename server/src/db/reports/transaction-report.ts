@@ -2,9 +2,9 @@
 // split parts with their category names.
 import type { IReadonlyTransactionReport } from '../interfaces/transaction-report.ts';
 import type { TransactionWithCategory, SplitPart, UnbalancedSplit } from '../types/transaction-report.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseReport } from './base-report.ts';
 
-export class TransactionReport extends UsesDatabase implements IReadonlyTransactionReport {
+export class TransactionReport extends BaseReport implements IReadonlyTransactionReport {
   #withCategory = this.db.prepare<[transactionId: string], TransactionWithCategory>(`
       SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
       WHERE transaction_id = ?`);

@@ -2,9 +2,9 @@
 // payoff plans with their mortgage, and money leaving your own accounts.
 import type { IReadonlyMortgageReport } from '../interfaces/mortgage-report.ts';
 import type { MortgageRow, ActiveMortgagePlan, PaymentCandidate } from '../types/mortgage-report.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseReport } from './base-report.ts';
 
-export class MortgageReport extends UsesDatabase implements IReadonlyMortgageReport {
+export class MortgageReport extends BaseReport implements IReadonlyMortgageReport {
   #withDetails = this.db.prepare<[], MortgageRow>(`
       SELECT a.*, i.kind AS item_kind, i.institution_name, m.source, m.rate_type, m.loan_type, m.escrow_balance,
         m.escrow_monthly, m.payment_match, m.maturity_date, m.origination_date, m.origination_principal,

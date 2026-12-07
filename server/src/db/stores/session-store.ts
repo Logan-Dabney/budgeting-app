@@ -1,9 +1,9 @@
 // The sessions table. Statements run inside whatever transaction the caller has open.
 import type { ISessionStore } from '../interfaces/session-store.ts';
 import type { SessionRow, NewSession, SessionCutoffs } from '../types/session.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class SessionStore extends UsesDatabase implements ISessionStore {
+export class SessionStore extends BaseStore implements ISessionStore {
   #byHash = this.db.prepare<[tokenHash: string], SessionRow>('SELECT * FROM sessions WHERE token_hash = ?');
   #insert = this.db
     .prepare<NewSession>(`INSERT INTO sessions (token_hash, passkey_id, created_at, last_used_at, lasting, passcode_mark)

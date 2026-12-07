@@ -1,9 +1,9 @@
 // The mortgage_plans table. Statements run inside whatever transaction the caller has open.
 import type { IMortgagePlanStore } from '../interfaces/mortgage-plan-store.ts';
 import type { MortgagePlanRow, MortgagePlanFields } from '../types/mortgage-plan.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class MortgagePlanStore extends UsesDatabase implements IMortgagePlanStore {
+export class MortgagePlanStore extends BaseStore implements IMortgagePlanStore {
   #byAccount = this.db.prepare<[accountId: string], MortgagePlanRow>(
     'SELECT * FROM mortgage_plans WHERE account_id = ?',
   );

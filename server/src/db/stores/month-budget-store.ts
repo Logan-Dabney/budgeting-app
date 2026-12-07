@@ -1,8 +1,8 @@
 // The month_budgets table. Statements run inside whatever transaction the caller has open.
 import type { IMonthBudgetStore } from '../interfaces/month-budget-store.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class MonthBudgetStore extends UsesDatabase implements IMonthBudgetStore {
+export class MonthBudgetStore extends BaseStore implements IMonthBudgetStore {
   #amount = this.db.prepare<{ month: string; categoryId: number }, { amount: number }>(
     'SELECT amount FROM month_budgets WHERE month = :month AND category_id = :categoryId',
   );

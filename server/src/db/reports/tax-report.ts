@@ -2,9 +2,9 @@
 // account names, and transaction lines with their account and tax tag.
 import type { IReadonlyTaxReport } from '../interfaces/tax-report.ts';
 import type { TaxMortgageRow, TaxInvestmentActivity, TaxLineRow } from '../types/tax-report.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseReport } from './base-report.ts';
 
-export class TaxReport extends UsesDatabase implements IReadonlyTaxReport {
+export class TaxReport extends BaseReport implements IReadonlyTaxReport {
   #mortgages = this.db.prepare<[], TaxMortgageRow>(`
       SELECT a.account_id, a.name, a.interest_rate, a.balance_current, i.kind AS item_kind, m.source, m.ytd_interest_paid,
         m.escrow_monthly, m.payment_match, m.anchor_balance, m.anchor_date

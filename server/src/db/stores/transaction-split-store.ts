@@ -1,9 +1,9 @@
 // The transaction_splits table. Statements run inside whatever transaction the caller has open.
 import type { ITransactionSplitStore } from '../interfaces/transaction-split-store.ts';
 import type { NewTransactionSplit, TransactionSplitAmount } from '../types/transaction-split.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class TransactionSplitStore extends UsesDatabase implements ITransactionSplitStore {
+export class TransactionSplitStore extends BaseStore implements ITransactionSplitStore {
   #amounts = this.db.prepare<[transactionId: string], TransactionSplitAmount>(
     'SELECT id, amount FROM transaction_splits WHERE transaction_id = ? ORDER BY sort_order, id',
   );

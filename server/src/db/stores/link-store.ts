@@ -2,9 +2,9 @@
 // Tokens are saved and returned as given: already encrypted (see interfaces/link-store.ts).
 import type { ILinkStore } from '../interfaces/link-store.ts';
 import type { LinkRow, LinkSummary, NewLink } from '../types/link.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class LinkStore extends UsesDatabase implements ILinkStore {
+export class LinkStore extends BaseStore implements ILinkStore {
   #byId = this.db.prepare<[itemId: string], LinkRow>('SELECT * FROM items WHERE item_id = ?');
   #any = this.db.prepare('SELECT 1 FROM items LIMIT 1');
   // substr, not LIKE: a prefix holding % or _ must match only itself.

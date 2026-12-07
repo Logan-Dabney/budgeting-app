@@ -1,9 +1,9 @@
 // The mortgage_details table. Statements run inside whatever transaction the caller has open.
 import type { IMortgageDetailsStore } from '../interfaces/mortgage-details-store.ts';
 import type { MortgageDetailsRow, LenderMortgageDetails } from '../types/mortgage-details.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class MortgageDetailsStore extends UsesDatabase implements IMortgageDetailsStore {
+export class MortgageDetailsStore extends BaseStore implements IMortgageDetailsStore {
   #byAccount = this.db.prepare<[accountId: string], MortgageDetailsRow>(
     'SELECT * FROM mortgage_details WHERE account_id = ?',
   );

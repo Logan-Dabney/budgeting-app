@@ -9,7 +9,7 @@ import type {
   AskBreakdownRow,
   AskAccount,
 } from '../types/ask-report.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseReport } from './base-report.ts';
 
 const GROUP_COLUMNS: Record<string, string> = {
   category: 'c.name',
@@ -17,7 +17,7 @@ const GROUP_COLUMNS: Record<string, string> = {
   month: 'substr(t.date, 1, 7)',
 };
 
-export class AskReport extends UsesDatabase implements IReadonlyAskReport {
+export class AskReport extends BaseReport implements IReadonlyAskReport {
   #accounts = this.db.prepare<
     [],
     AskAccount

@@ -1,9 +1,9 @@
 // The rules table. Statements run inside whatever transaction the caller has open.
 import type { IRuleStore } from '../interfaces/rule-store.ts';
 import type { RuleRow, RuleFields } from '../types/rule.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class RuleStore extends UsesDatabase implements IRuleStore {
+export class RuleStore extends BaseStore implements IRuleStore {
   #newestFirst = this.db.prepare<[], RuleRow>('SELECT * FROM rules ORDER BY id DESC');
   #withFundNewestFirst = this.db.prepare<[], RuleRow>('SELECT * FROM rules WHERE fund_id IS NOT NULL ORDER BY id DESC');
   #byId = this.db.prepare<[id: number], RuleRow>('SELECT * FROM rules WHERE id = ?');

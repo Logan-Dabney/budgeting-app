@@ -1,9 +1,9 @@
 // The alerts report. Read-only: transaction lines and charges with their categories.
 import type { IReadonlyAlertReport } from '../interfaces/alert-report.ts';
 import type { LineCategory, ChargeWithCategory, ExpenseLineWithCategory } from '../types/alert-report.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseReport } from './base-report.ts';
 
-export class AlertReport extends UsesDatabase implements IReadonlyAlertReport {
+export class AlertReport extends BaseReport implements IReadonlyAlertReport {
   #lineCategories = this.db.prepare<{ from: string; to: string }, LineCategory>(
     'SELECT transaction_id, category_id FROM transaction_lines WHERE date BETWEEN :from AND :to',
   );

@@ -1,9 +1,9 @@
 // The allocations table. Statements run inside whatever transaction the caller has open.
 import type { IAllocationStore } from '../interfaces/allocation-store.ts';
 import type { AllocationRow, NewAllocation } from '../types/allocation.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class AllocationStore extends UsesDatabase implements IAllocationStore {
+export class AllocationStore extends BaseStore implements IAllocationStore {
   #forMonth = this.db.prepare<[month: string], AllocationRow>('SELECT * FROM allocations WHERE month = ? ORDER BY id');
   #countForMonth = this.db.prepare<[month: string], { n: number }>(
     'SELECT COUNT(*) AS n FROM allocations WHERE month = ?',
