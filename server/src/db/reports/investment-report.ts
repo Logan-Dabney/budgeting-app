@@ -3,11 +3,11 @@
 import type { IReadonlyInvestmentReport } from '../interfaces/investment-report.ts';
 import type { HoldingWithAccountName } from '../types/account-report.ts';
 import type { InvestmentAccountRow, RecentInvestmentActivity } from '../types/investment-report.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseReport } from './base-report.ts';
 
 const IS_INVESTMENT_ACCOUNT = "(a.type IN ('investment', 'brokerage'))";
 
-export class InvestmentReport extends UsesDatabase implements IReadonlyInvestmentReport {
+export class InvestmentReport extends BaseReport implements IReadonlyInvestmentReport {
   #accounts = this.db.prepare<[], InvestmentAccountRow>(`
       SELECT a.account_id, a.name, a.subtype, a.balance_current, a.updated_at, i.institution_name, i.kind
       FROM accounts a JOIN items i USING (item_id) WHERE ${IS_INVESTMENT_ACCOUNT}

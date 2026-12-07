@@ -1,8 +1,8 @@
 // The rentcast_usage table. Statements run inside whatever transaction the caller has open.
 import type { IRentcastUsageStore } from '../interfaces/rentcast-usage-store.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 
-export class RentcastUsageStore extends UsesDatabase implements IRentcastUsageStore {
+export class RentcastUsageStore extends BaseStore implements IRentcastUsageStore {
   #used = this.db.prepare<[month: string], { requests: number }>('SELECT requests FROM rentcast_usage WHERE month = ?');
   #count = this.db.prepare<[month: string]>(`
       INSERT INTO rentcast_usage (month, requests) VALUES (?, 1)

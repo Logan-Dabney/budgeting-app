@@ -2,9 +2,9 @@
 // given; every value is bound by name, never written into the SQL.
 import type { IReadonlyActivityReport } from '../interfaces/activity-report.ts';
 import type { ActivityFilter, ActivityRow } from '../types/activity-report.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseReport } from './base-report.ts';
 
-export class ActivityReport extends UsesDatabase implements IReadonlyActivityReport {
+export class ActivityReport extends BaseReport implements IReadonlyActivityReport {
   getActivityNewestFirst(filter: ActivityFilter, limit: number): ActivityRow[] {
     const { from, to, accountId, categoryId, q } = filter;
     const where: string[] = [];

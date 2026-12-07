@@ -1,5 +1,5 @@
 // The investment_transactions table. Statements run inside whatever transaction the caller has open.
-import { UsesDatabase } from '../database.ts';
+import { BaseStore } from './base-store.ts';
 import type { IInvestmentActivityStore } from '../interfaces/investment-activity-store.ts';
 import type { SyncedActivity, InvestmentCashKind } from '../types/investment-activity.ts';
 
@@ -13,7 +13,7 @@ const CASH_TOTALS: Record<InvestmentCashKind, string> = {
     WHERE type = 'cash' AND subtype IN ('withdrawal', 'distribution')`,
 };
 
-export class InvestmentActivityStore extends UsesDatabase implements IInvestmentActivityStore {
+export class InvestmentActivityStore extends BaseStore implements IInvestmentActivityStore {
   #anyForAccounts = this.db.prepare<[accountIds: string]>(
     'SELECT 1 FROM investment_transactions WHERE account_id IN (SELECT value FROM json_each(?)) LIMIT 1',
   );

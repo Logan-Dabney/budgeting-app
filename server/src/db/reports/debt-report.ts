@@ -1,9 +1,9 @@
 // The debt report. Read-only: cards and loans with their connection and mortgage details.
 import type { IReadonlyDebtReport } from '../interfaces/debt-report.ts';
 import type { DebtRow } from '../types/debt-report.ts';
-import { UsesDatabase } from '../database.ts';
+import { BaseReport } from './base-report.ts';
 
-export class DebtReport extends UsesDatabase implements IReadonlyDebtReport {
+export class DebtReport extends BaseReport implements IReadonlyDebtReport {
   #debts = this.db.prepare<[], DebtRow>(`
       SELECT a.account_id, a.name, a.type, a.subtype, a.balance_current, a.interest_rate, a.min_payment,
         a.next_payment_due, a.terms_source, a.item_id, i.institution_name, i.kind AS item_kind,
