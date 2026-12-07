@@ -7,6 +7,13 @@ export type VapidConfig = {
   vapidSubject: string;
 };
 
+/** A phone's push subscription as the app sends it; checked, and cut down to what web push needs, before it is saved. */
+export type PushSubscriptionInput = {
+  endpoint?: unknown;
+  expirationTime?: unknown;
+  keys?: { p256dh?: unknown; auth?: unknown } | null;
+};
+
 /** What a notification is made from: an alert, or the test notification. */
 export type PushAlert = {
   key?: string;

@@ -35,7 +35,7 @@ export class NetWorthService implements INetWorthService {
       if (a.type === 'other' && a.subtype === 'property') home += bal;
       if (a.type === 'loan' && a.subtype === 'mortgage') mortgage += bal;
       if (a.type === 'depository') cash += bal;
-      else if ((INVESTMENT_ACCOUNT_TYPES as readonly string[]).includes(a.type)) investments += bal;
+      else if (a.type !== null && (INVESTMENT_ACCOUNT_TYPES as readonly string[]).includes(a.type)) investments += bal;
       else if (a.type === 'credit' || a.type === 'loan') liabilities += bal;
       else other += bal;
     }

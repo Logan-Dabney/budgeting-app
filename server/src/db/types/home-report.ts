@@ -9,5 +9,5 @@ export type HomeSummaryRow = {
   updated_at: string;
 } & { [K in Exclude<keyof HomeValueRow, 'account_id' | 'last_attempt_at'>]: HomeValueRow[K] | null };
 
-/** A home due a refresh, with its account's name. */
-export type HomeToRefresh = HomeValueRow & { name: string };
+/** A home due a refresh, with its account's name. The query keeps only homes with an address. */
+export type HomeToRefresh = Omit<HomeValueRow, 'address'> & { address: string; name: string };
