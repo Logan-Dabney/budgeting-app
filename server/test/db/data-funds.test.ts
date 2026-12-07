@@ -1,18 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, createData } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { buildStores } from '../wiring.ts';
 import type { FundFields } from '../../src/db/types/fund.ts';
 
 function setup() {
   const db = openDatabase(':memory:');
-  const data = createData(db);
+  const stores = buildStores(db);
   const count = (sql: string, ...args: (string | number)[]) => db.prepare(sql).get(...args).n as number;
   return {
     db,
-    funds: data.funds,
-    contributions: data.fundContributions,
-    allocations: data.allocations,
-    goals: data.goals,
+    funds: stores.funds,
+    contributions: stores.fundContributions,
+    allocations: stores.allocations,
+    goals: stores.goals,
     count,
   };
 }

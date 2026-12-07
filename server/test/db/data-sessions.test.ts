@@ -1,16 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, createData } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { buildStores } from '../wiring.ts';
 
 function setup() {
   const db = openDatabase(':memory:');
-  const data = createData(db);
+  const stores = buildStores(db);
   const hashes = () =>
     db
       .prepare('SELECT token_hash FROM sessions ORDER BY token_hash')
       .all()
       .map((r) => r.token_hash);
-  return { db, passkeys: data.passkeys, sessions: data.sessions, hashes };
+  return { db, passkeys: stores.passkeys, sessions: stores.sessions, hashes };
 }
 
 test('passkeys: add (a second add keeps the first), look up, list, count, mark used, remove', () => {

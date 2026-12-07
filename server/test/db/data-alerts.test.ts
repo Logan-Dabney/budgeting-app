@@ -1,17 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, createData } from '../../src/db/index.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { buildStores } from '../wiring.ts';
 import type { NetWorthSnapshotRow } from '../../src/db/types/net-worth-snapshot.ts';
 
 function setup() {
   const db = openDatabase(':memory:');
-  const data = createData(db);
+  const stores = buildStores(db);
   const count = (sql: string) => db.prepare(sql).get().n as number;
   return {
     db,
-    alerts: data.alerts,
-    pushSubscriptions: data.pushSubscriptions,
-    snapshots: data.netWorthSnapshots,
+    alerts: stores.alerts,
+    pushSubscriptions: stores.pushSubscriptions,
+    snapshots: stores.netWorthSnapshots,
     count,
   };
 }

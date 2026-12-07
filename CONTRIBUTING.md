@@ -72,7 +72,7 @@ docs/            setup guides and reference
 
 ESLint checks these (`npm run lint`), one block per folder in `server/eslint.config.js`. Importing
 only types (`import type`) is always allowed, so any folder may name a type from a client's `interfaces/`,
-`db/` (`Data`, row types) or `shared/types/`.
+`db/` (a store's interfaces, row types) or `shared/types/`.
 
 | Folder           | May import                                                                 | Never                                                |
 | ---------------- | -------------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -166,9 +166,7 @@ side until then. New files are `.ts` (`.tsx` for React components).
 
 ## Stores, services and names
 
-This is the design of the server (stages A to C of the follow-up plan to the review of PRs 71
-to 101). Every area follows it; the one piece left of the old way is `dataFor(db)` inside
-`buildStores`, described in "Changing the database" below.
+This is the design of the server. Every area follows it.
 
 ### The layers
 
@@ -180,14 +178,26 @@ to 101). Every area follows it; the one piece left of the old way is `dataFor(db
 | Services | `server/src/domains/<area>/`    | Classes that hold the rules: they check, decide and write through stores and clients               | `buildServices(...)` |
 | Routes   | `server/src/api/`               | Read and check the request, call one service method or one read-only store method, send the result | `app.ts`             |
 
-The stores, reports, clients and services are built once, when the server starts.
-`server/src/wiring.ts` holds `buildStores(db)`, `buildClients(config)` and
-`buildServices(stores, clients, config)`; `index.ts` calls them with the real database and
-settings, and hands the stores and services to `createApp` and the jobs. The tests call
-`buildStores` and `buildServices` with a test database and fakes, through one helper,
-`buildTestWiring(db)` in `server/test/wiring.ts`, and pass its result to `createApp`. Nothing else
-builds a store or a service. Each class gets only the stores, clients and services it uses,
-through its constructor, and never the database or a bag of everything.
+The stores, reports, clients and services are built once, when the server starts, in
+`server/src/wiring.ts`:
+
+- `buildStores(db)` takes the connection `openDatabase` returned and builds one `Database` over it,
+  every store and report once, the `transactionRunner`, and `snapshot` (the backup copy). Its
+  result is typed `Stores`: `stores.alerts`, `stores.settings.budget`, `stores.reports.taxes` and
+  so on.
+- `buildClients(config)` builds the outside services' clients (`Clients`): Plaid, web push, and
+  Claude and RentCast, which are `null` without their API keys.
+- `buildServices(stores, clients, config)` builds every service (`Services`), each handed the
+  stores, clients and other services it uses.
+
+`index.ts` calls the three with the real database and settings, then hands the stores and
+services to `createApp` and the jobs. The tests build the same way through `server/test/wiring.ts`:
+`buildTestWiring(db)` (the stores and services, with fakes for the clients, ready for
+`createApp`), and `buildStores` alone for the store tests in `test/db/`. `scripts/demo-data.js`
+calls the same three. Nothing else builds a store or a service (`openDatabase` builds only the two
+its default rows need, for that step). Each class gets only the stores, clients and services it
+uses, through its constructor, and never the database or a bag of everything. ESLint refuses
+`createData`, `dataFor` and a `Data` type, the bag of every store that came before.
 
 A route function gets the same treatment: exactly the parts it uses, each named and typed, and
 never the `stores` bag or one context object shared by every route. `app.ts` builds each route's
@@ -195,8 +205,7 @@ argument itself from the stores and services:
 `categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, today })`.
 A route that only reads a table names the read-only store it reads (`readonlyCategoryStore`).
 
-For now `buildStores(db)` returns the store and report instances of `dataFor(db)` (below) plus
-the `transactionRunner`. The services, by folder under `domains/`: `alerts/` (`PushService`,
+The services, by folder under `domains/`: `alerts/` (`PushService`,
 `AlertService`); `transactions/` (`RuleService`, `CategoryService`, `TransactionService`,
 `SplitService`, `ReceiptService`); `funds/` (`FundService`, `GoalService`); `budget/`
 (`BudgetService`, `AllocationService` for month end, `BudgetSettingsService`); `accounts/`
@@ -383,10 +392,10 @@ feature (see "Stores, services and names"). This is how it works:
 | `migrate.ts`                       | Runs the files in `migrations/` that haven't run yet, and records them in `schema_migrations`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `legacy.ts`                        | Frozen: how databases made before the SQL files were upgraded. Never changed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `schema.ts`                        | The `transaction_lines` view                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `index.ts`                         | `openDatabase()`: import the database from here                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `database.ts` | `Database`: what stores and reports get; its `prepare` returns a typed `Statement` |
+| `index.ts`                         | `openDatabase()`: opens the database, brings it up to date and adds the default rows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `database.ts` | `Database`: what stores and reports get, one over the connection, built by `buildStores`; its `prepare` returns a typed `Statement` |
 | `statement.ts` | `Statement<V, R>`: a prepared statement typed once with its values and row |
-| `transaction-runner.ts` | `TransactionRunner`: `runInTransaction(fn)` over `transaction()`, built once by `buildStores` |
+| `transaction-runner.ts` | `TransactionRunner`: `runInTransaction(fn)` over `transaction()`, built once by `buildStores` (`wiring.ts`) |
 | `stores/`, `interfaces/`, `types/` | One store class per table, its interfaces and its row types: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`), sign-in sessions (`SessionStore`), categories (`CategoryStore`), auto-rules (`RuleStore`), month budgets (`MonthBudgetStore`), sinking funds (`FundStore`), fund contributions (`FundContributionStore`), month-end allocations (`AllocationStore`), goals (`GoalStore`), transactions (`TransactionStore`), split parts (`TransactionSplitStore`), receipt photos (`ReceiptStore`), your tax tags (`TaxTagStore`), bank connections (`LinkStore`), accounts (`AccountStore`), holdings (`HoldingStore`), investment activity (`InvestmentActivityStore`), mortgage details (`MortgageDetailsStore`), payoff plans (`MortgagePlanStore`), home values (`HomeValueStore`) and RentCast requests (`RentcastUsageStore`) |
 | `reports/` | One read-only report class per feature that reads across tables (`TaxReport implements IReadonlyTaxReport`), with its interface in `interfaces/` and the shapes it returns in `types/<feature>-report.ts` |
 
@@ -396,7 +405,7 @@ tokens itself).
 
 A feature that reads across tables (anything reading the `transaction_lines` view among them)
 keeps its queries in a report, `reports/<feature>-report.ts`: read-only, prepared once, and
-reached under `reports` (`stores.reports.budget.getMonthCategoriesInDisplayOrder(...)`). A query built from
+handed in by name (`budgetReport: stores.reports.budget`). A query built from
 filters on each call (Ask's search, the Activity list) is built inside the report, with every
 value bound by name, never in the caller. The reports: budget (the month summary), report (the monthly report), trends,
 forecast, alerts (the transaction scans behind alerts and the weekly digest), taxes, ask, funds
@@ -407,11 +416,9 @@ transaction list), transactions (one transaction with its category, and split pa
 holdings with their account's name). A read of one table goes in that
 table's store, never in a report. In
 `server/src`, there is no SQL outside `src/db/` (the offline scripts in `server/scripts/` open the
-database themselves). `createData(db)` builds every store and the reports, plus `transaction()`
-and `snapshot()`; its type is `Data`. Only `buildStores` (`wiring.ts`) and the store tests in
-`server/test/db/` turn a database into its parts, with `createData(db)` or `dataFor(db)` (which
-makes them once per database); services, routes and jobs get the stores they use from
-`wiring.ts`, never the bag or the database itself. Don't add SQL outside
+database themselves). `buildStores(db)` in `wiring.ts` builds every store and report, the
+`transactionRunner` and `snapshot` once; services, routes and jobs get the ones they use handed
+in, never the database itself. Don't add SQL outside
 `src/db/`: ESLint refuses `db.prepare()` and `db.exec()` anywhere else in `server/src` (tests and
 `server/scripts/` are allowed). Backups copy the database with `snapshot()` from `connection.ts`.
 

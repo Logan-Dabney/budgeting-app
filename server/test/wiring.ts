@@ -10,6 +10,9 @@ import type { IClaudeClient } from '../src/clients/anthropic/interfaces/claude-c
 import type { IRentCastClient } from '../src/clients/rentcast/interfaces/rentcast-client.ts';
 import { fakePlaid, fakePush } from './fakes.ts';
 
+// The store tests (test/db/) take the stores and reports alone, as the server builds them.
+export { buildStores } from '../src/wiring.ts';
+
 // Used when a test doesn't set its own: the services that encrypt or sign need one.
 const TEST_ENCRYPTION_KEY = Buffer.alloc(32, 7);
 

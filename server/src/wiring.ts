@@ -1,11 +1,58 @@
 // Where the server's parts are built, once, at startup (CONTRIBUTING.md, "Stores, services and
 // names"): the stores, the outside services' clients, and the services that use them. index.ts
-// calls these with the real database and settings; the tests call buildStores and buildServices
-// through one helper (test/wiring.ts) with a test database and fakes. Nothing else builds a store
-// or a service.
+// calls these with the real database and settings; the tests call them through test/wiring.ts
+// with a test database and fakes. Nothing else builds a store or a service (openDatabase only
+// builds the two its default rows need, for that step).
 import type { DatabaseSync } from 'node:sqlite';
-import { dataFor } from './db/index.ts';
+import { snapshot } from './db/connection.ts';
+import { Database } from './db/database.ts';
 import { TransactionRunner } from './db/transaction-runner.ts';
+import { SettingStore } from './db/stores/setting-store.ts';
+import { BudgetSettingsStore } from './db/stores/budget-settings-store.ts';
+import { TaxSettingsStore } from './db/stores/tax-settings-store.ts';
+import { VapidKeyStore } from './db/stores/vapid-key-store.ts';
+import { BackupStatusStore } from './db/stores/backup-status-store.ts';
+import { RetirementPlanStore } from './db/stores/retirement-plan-store.ts';
+import { AlertStore } from './db/stores/alert-store.ts';
+import { PushSubscriptionStore } from './db/stores/push-subscription-store.ts';
+import { NetWorthSnapshotStore } from './db/stores/net-worth-snapshot-store.ts';
+import { PasskeyStore } from './db/stores/passkey-store.ts';
+import { SessionStore } from './db/stores/session-store.ts';
+import { CategoryStore } from './db/stores/category-store.ts';
+import { RuleStore } from './db/stores/rule-store.ts';
+import { MonthBudgetStore } from './db/stores/month-budget-store.ts';
+import { FundStore } from './db/stores/fund-store.ts';
+import { FundContributionStore } from './db/stores/fund-contribution-store.ts';
+import { AllocationStore } from './db/stores/allocation-store.ts';
+import { GoalStore } from './db/stores/goal-store.ts';
+import { TransactionStore } from './db/stores/transaction-store.ts';
+import { TransactionSplitStore } from './db/stores/transaction-split-store.ts';
+import { ReceiptStore } from './db/stores/receipt-store.ts';
+import { TaxTagStore } from './db/stores/tax-tag-store.ts';
+import { LinkStore } from './db/stores/link-store.ts';
+import { AccountStore } from './db/stores/account-store.ts';
+import { HoldingStore } from './db/stores/holding-store.ts';
+import { InvestmentActivityStore } from './db/stores/investment-activity-store.ts';
+import { MortgageDetailsStore } from './db/stores/mortgage-details-store.ts';
+import { MortgagePlanStore } from './db/stores/mortgage-plan-store.ts';
+import { HomeValueStore } from './db/stores/home-value-store.ts';
+import { RentcastUsageStore } from './db/stores/rentcast-usage-store.ts';
+import { BudgetReport } from './db/reports/budget-report.ts';
+import { TrendReport } from './db/reports/trend-report.ts';
+import { ForecastReport } from './db/reports/forecast-report.ts';
+import { AlertReport } from './db/reports/alert-report.ts';
+import { TaxReport } from './db/reports/tax-report.ts';
+import { AskReport } from './db/reports/ask-report.ts';
+import { FundReport } from './db/reports/fund-report.ts';
+import { RecurringReport } from './db/reports/recurring-report.ts';
+import { MortgageReport } from './db/reports/mortgage-report.ts';
+import { HomeReport } from './db/reports/home-report.ts';
+import { TransactionReport } from './db/reports/transaction-report.ts';
+import { DebtReport } from './db/reports/debt-report.ts';
+import { InvestmentReport } from './db/reports/investment-report.ts';
+import { RuleReport } from './db/reports/rule-report.ts';
+import { ActivityReport } from './db/reports/activity-report.ts';
+import { AccountReport } from './db/reports/account-report.ts';
 import type { ITransactionRunner } from './db/interfaces/transaction-runner.ts';
 import { createServerPlaidClient } from './clients/plaid/plaid-client.ts';
 import { createPushClient } from './clients/web-push/push-client.ts';
@@ -86,15 +133,72 @@ import type { loadConfig } from './config/config.ts';
 type Config = ReturnType<typeof loadConfig>;
 
 /**
- * Every store and report, and the transaction runner over the same connection.
- *
- * For now the stores and reports are the very instances of dataFor(db) in db/index.ts (which
- * openDatabase's default rows and some tests use too). Follow-up PR 14 builds them here
- * directly and deletes dataFor.
+ * Every store and report, the transaction runner and the backup copy, over the one connection
+ * (opened by openDatabase in db/index.ts). Each is built once; stores and reports prepare their
+ * statements through the one `Database` (db/database.ts) and never see the connection itself.
  */
 export function buildStores(db: DatabaseSync) {
+  const database = new Database(db);
+  const settings = new SettingStore(database);
   const transactionRunner: ITransactionRunner = new TransactionRunner(db);
-  return { ...dataFor(db), transactionRunner };
+  return {
+    // The settings table's owners, each limited to its own keys (db/stores/).
+    settings: {
+      budget: new BudgetSettingsStore(settings),
+      tax: new TaxSettingsStore(settings),
+      vapid: new VapidKeyStore(settings),
+      backupStatus: new BackupStatusStore(settings),
+      retirementPlan: new RetirementPlanStore(settings),
+    },
+    // One store per table (db/stores/).
+    alerts: new AlertStore(database),
+    pushSubscriptions: new PushSubscriptionStore(database),
+    netWorthSnapshots: new NetWorthSnapshotStore(database),
+    passkeys: new PasskeyStore(database),
+    sessions: new SessionStore(database),
+    categories: new CategoryStore(database),
+    rules: new RuleStore(database),
+    monthBudgets: new MonthBudgetStore(database),
+    funds: new FundStore(database),
+    fundContributions: new FundContributionStore(database),
+    allocations: new AllocationStore(database),
+    goals: new GoalStore(database),
+    transactions: new TransactionStore(database),
+    transactionSplits: new TransactionSplitStore(database),
+    receipts: new ReceiptStore(database),
+    taxTags: new TaxTagStore(database),
+    links: new LinkStore(database),
+    accounts: new AccountStore(database),
+    holdings: new HoldingStore(database),
+    investmentActivity: new InvestmentActivityStore(database),
+    mortgageDetails: new MortgageDetailsStore(database),
+    mortgagePlans: new MortgagePlanStore(database),
+    homeValues: new HomeValueStore(database),
+    rentcastUsage: new RentcastUsageStore(database),
+    // One read-only report per feature, for queries that join tables (db/reports/).
+    reports: {
+      budget: new BudgetReport(database),
+      trends: new TrendReport(database),
+      forecast: new ForecastReport(database),
+      alerts: new AlertReport(database),
+      taxes: new TaxReport(database),
+      ask: new AskReport(database),
+      funds: new FundReport(database),
+      recurring: new RecurringReport(database),
+      mortgage: new MortgageReport(database),
+      home: new HomeReport(database),
+      transactions: new TransactionReport(database),
+      debt: new DebtReport(database),
+      investments: new InvestmentReport(database),
+      rules: new RuleReport(database),
+      activity: new ActivityReport(database),
+      accounts: new AccountReport(database),
+    },
+    /** Runs a function's writes all together or not at all (db/transaction-runner.ts). */
+    transactionRunner,
+    /** Copies the whole database to a new file at `path`, for backups (snapshot() in db/connection.ts). */
+    snapshot: (path: string): void => snapshot(db, path),
+  };
 }
 export type Stores = ReturnType<typeof buildStores>;
 
