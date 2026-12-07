@@ -21,18 +21,21 @@ const DEMO_DEFAULTS = {
   ENCRYPTION_KEY: createHash('sha256').update('budgeting-app demo mode').digest('base64'),
 };
 
-export function isDemoMode(env = process.env) {
+/** The environment, as process.env holds it. */
+type Env = Record<string, string | undefined>;
+
+export function isDemoMode(env: Env = process.env): boolean {
   return /^(1|true|yes|on)$/i.test(String(env.DEMO_MODE || '').trim());
 }
 
-function required(env, name) {
+function required(env: Env, name: string): string {
   const value = env[name];
   if (!value) throw new Error(`Missing required environment variable ${name}. See .env.example.`);
   return value;
 }
 
 // Hours between automatic syncs (limits in constants.ts).
-export function autoSyncHours(value) {
+export function autoSyncHours(value: unknown): number {
   if (value == null || String(value).trim() === '') return DEFAULT_AUTO_SYNC_HOURS;
   const hours = Number(value);
   if (!Number.isFinite(hours) || hours < 0) {
@@ -42,7 +45,7 @@ export function autoSyncHours(value) {
   return Math.min(Math.max(hours, MIN_AUTO_SYNC_HOURS), MAX_AUTO_SYNC_HOURS);
 }
 
-export function loadConfig(env = process.env) {
+export function loadConfig(env: Env = process.env) {
   const demo = isDemoMode(env);
   if (demo) {
     env = { ...env, ...Object.fromEntries(Object.entries(DEMO_DEFAULTS).filter(([name]) => !env[name])) };
