@@ -14,6 +14,13 @@ import { MIGRATIONS_DIR, readMigrations, runMigrations } from '../../src/db/migr
 import { SCHEMA, addMissingColumns, upgradeLegacyDatabase } from '../../src/db/legacy.ts';
 import { deleteFund } from '../../src/domains/funds/funds.ts';
 
+// The app's own files, and the numbers a test's extra files take after them.
+const APP = readMigrations().map(({ version, name, checksum }) => ({ version, name, checksum }));
+const APP_VERSIONS = APP.map((m) => m.version);
+const NEXT = APP.length + 1;
+const next = (name: string, after = 0) => `${String(NEXT + after).padStart(4, '0')}_${name}.sql`;
+const named = (file: string, rest: string) => new RegExp(`${file.replace('.', '\\.')}${rest}`);
+
 function tempDir(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'budget-migrate-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -129,10 +136,9 @@ const LEGACY = {
   },
 };
 
-test('a new database runs 0001 and records it', () => {
+test('a new database runs every file and records it', () => {
   const db = openDatabase(':memory:');
-  const [baseline] = readMigrations();
-  assert.deepEqual(applied(db), [{ version: 1, name: 'baseline', checksum: baseline.checksum }]);
+  assert.deepEqual(applied(db), APP);
   assert.equal(userVersion(db), 1);
   for (const table of ['transactions', 'transaction_splits', 'rules']) {
     assert.equal(fundRef(db, table)?.table, 'funds');
@@ -150,7 +156,7 @@ for (const [kind, make] of Object.entries(LEGACY)) {
 
     const db = openDatabase(path);
     assert.deepEqual(storedSchema(db), freshSchema());
-    assert.deepEqual(applied(db), [{ version: 1, name: 'baseline', checksum: readMigrations()[0].checksum }]);
+    assert.deepEqual(applied(db), APP);
     assert.equal(userVersion(db), 1);
 
     const after = allRows(db);
@@ -261,14 +267,14 @@ CREATE INDEX idx_transactions_account ON transactions(account_id);
 `;
 
 test('a later file runs once, on new and old databases, and keeps rows pointing at a rebuilt table', (t) => {
-  const dir = migrationsDir(t, { '0002_add_notes.sql': ADD_NOTES });
+  const dir = migrationsDir(t, { [next('add_notes')]: ADD_NOTES });
   const path = join(tempDir(t), 'budget.db');
   LEGACY.version1(path);
-  const db = openDatabase(path); // 0001 recorded, 0002 not in the app's own folder
+  const db = openDatabase(path); // the app's files recorded; the extra one is not in the app's folder
   runMigrations(db, dir);
   assert.deepEqual(
     applied(db).map((m) => m.version),
-    [1, 2],
+    [...APP_VERSIONS, NEXT],
   );
   assert.ok(
     db
@@ -276,9 +282,9 @@ test('a later file runs once, on new and old databases, and keeps rows pointing 
       .all()
       .some((c) => c.name === 'note_id'),
   );
-  // CREATE TABLE notes would fail if 0002 ran again.
+  // CREATE TABLE notes would fail if it ran again.
   runMigrations(db, dir);
-  assert.equal(applied(db).length, 2);
+  assert.equal(applied(db).length, NEXT);
   // The rebuild kept the rows and the ones pointing at them (no cascade while it ran).
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions').get().n, 2);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tax_tags WHERE transaction_id = 't1'").get().n, 1);
@@ -289,20 +295,20 @@ test('a later file runs once, on new and old databases, and keeps rows pointing 
   runMigrations(fresh, dir);
   assert.deepEqual(
     applied(fresh).map((m) => m.version),
-    [1, 2],
+    [...APP_VERSIONS, NEXT],
   );
   fresh.close();
 });
 
 test('a file edited after it ran stops the start', (t) => {
-  const dir = migrationsDir(t, { '0002_add_notes.sql': ADD_NOTES });
+  const dir = migrationsDir(t, { [next('add_notes')]: ADD_NOTES });
   const db = new DatabaseSync(':memory:');
   runMigrations(db, dir);
   // Only line endings changed: not an edit.
-  writeFileSync(join(dir, '0002_add_notes.sql'), ADD_NOTES.replace(/\n/g, '\r\n'));
+  writeFileSync(join(dir, next('add_notes')), ADD_NOTES.replace(/\n/g, '\r\n'));
   runMigrations(db, dir);
-  writeFileSync(join(dir, '0002_add_notes.sql'), ADD_NOTES.replace('body TEXT', 'text TEXT'));
-  assert.throws(() => runMigrations(db, dir), /0002_add_notes\.sql was changed after it ran/);
+  writeFileSync(join(dir, next('add_notes')), ADD_NOTES.replace('body TEXT', 'text TEXT'));
+  assert.throws(() => runMigrations(db, dir), named(next('add_notes'), ' was changed after it ran'));
   db.close();
 });
 
@@ -315,17 +321,20 @@ test('0001_baseline.sql is never edited', () => {
 
 test('a failing file is undone and the database stays at the previous version', (t) => {
   const dir = migrationsDir(t, {
-    '0002_add_notes.sql': ADD_NOTES,
-    '0003_broken.sql': "CREATE TABLE tags (id INTEGER PRIMARY KEY);\nINSERT INTO nowhere VALUES ('x');\n",
+    [next('add_notes')]: ADD_NOTES,
+    [next('broken', 1)]: "CREATE TABLE tags (id INTEGER PRIMARY KEY);\nINSERT INTO nowhere VALUES ('x');\n",
   });
   const path = join(tempDir(t), 'budget.db');
   openDatabase(path).close();
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON');
-  assert.throws(() => runMigrations(db, dir), /0003_broken\.sql failed and was undone: no such table: nowhere/);
+  assert.throws(
+    () => runMigrations(db, dir),
+    named(next('broken', 1), ' failed and was undone: no such table: nowhere'),
+  );
   assert.deepEqual(
     applied(db).map((m) => m.version),
-    [1, 2],
+    [...APP_VERSIONS, NEXT],
   );
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'tags'").get().n, 0);
   assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
@@ -334,45 +343,46 @@ test('a failing file is undone and the database stays at the previous version', 
 
 test('a file that would break links is undone', (t) => {
   const dir = migrationsDir(t, {
-    '0002_orphan.sql': "INSERT INTO tax_tags (transaction_id, tag) VALUES ('none', 'medical');\n",
+    [next('orphan')]: "INSERT INTO tax_tags (transaction_id, tag) VALUES ('none', 'medical');\n",
   });
   const db = new DatabaseSync(':memory:');
-  assert.throws(() => runMigrations(db, dir), /0002_orphan\.sql failed and was undone: .*would break 1 links/);
-  assert.equal(applied(db).length, 1);
+  assert.throws(() => runMigrations(db, dir), named(next('orphan'), ' failed and was undone: .*would break 1 links'));
+  assert.equal(applied(db).length, APP.length);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tax_tags').get().n, 0);
   db.close();
 });
 
 test('a file that ends the transaction itself is refused before anything runs', (t) => {
-  const dir = migrationsDir(t, { '0002_commit.sql': 'CREATE TABLE early (id INTEGER);\nCOMMIT;\n' });
+  const dir = migrationsDir(t, { [next('commit')]: 'CREATE TABLE early (id INTEGER);\nCOMMIT;\n' });
   const db = new DatabaseSync(':memory:');
-  assert.throws(() => runMigrations(db, dir), /0002_commit\.sql must not begin, commit or roll back/);
+  assert.throws(() => runMigrations(db, dir), named(next('commit'), ' must not begin, commit or roll back'));
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sqlite_master').get().n, 0);
   db.close();
   // A trigger's BEGIN ... END is fine.
   const trigger = migrationsDir(t, {
-    '0002_trigger.sql':
+    [next('trigger')]:
       'CREATE TRIGGER goals_touch AFTER UPDATE ON goals BEGIN\n  UPDATE goals SET saved_amount = saved_amount WHERE id = NEW.id;\nEND;\n',
   });
-  assert.equal(readMigrations(trigger).length, 2);
+  assert.equal(readMigrations(trigger).length, NEXT);
 });
 
 test('a file that slips an END past the check says it may be partly applied', (t) => {
   // END is SQLite's other word for COMMIT; a trigger body ends with END too, so
   // the text check can't refuse it. The runner notices the transaction is gone.
   const dir = migrationsDir(t, {
-    '0002_end.sql': 'CREATE TABLE early (id INTEGER);\nEND;\nCREATE TABLE late (id INTEGER);\n',
+    [next('end')]: 'CREATE TABLE early (id INTEGER);\nEND;\nCREATE TABLE late (id INTEGER);\n',
   });
   const db = new DatabaseSync(':memory:');
   runMigrations(db, migrationsDir(t, {}));
   assert.throws(
     () => runMigrations(db, dir),
     (err: Error) =>
-      /0002_end\.sql failed: .*ended the transaction itself, so it may be partly applied\. Restore the backup\./.test(
-        err.message,
-      ) && !/undone/.test(err.message),
+      named(
+        next('end'),
+        ' failed: .*ended the transaction itself, so it may be partly applied\\. Restore the backup\\.',
+      ).test(err.message) && !/undone/.test(err.message),
   );
-  assert.equal(applied(db).length, 1);
+  assert.equal(applied(db).length, APP.length);
   assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
   db.close();
 });
@@ -380,7 +390,7 @@ test('a file that slips an END past the check says it may be partly applied', (t
 test('rebuilding a table keeps links that were already broken from counting as new', (t) => {
   // tax_tags has a TEXT primary key, so a rebuild renumbers its rowids.
   const dir = migrationsDir(t, {
-    '0002_rebuild_tax_tags.sql': `CREATE TABLE tax_tags_new (
+    [next('rebuild_tax_tags')]: `CREATE TABLE tax_tags_new (
   transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,
   tag TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -398,24 +408,24 @@ ALTER TABLE tax_tags_new RENAME TO tax_tags;
   db.exec("DELETE FROM tax_tags WHERE transaction_id = 'gone-1'");
   db.exec('PRAGMA foreign_keys = ON');
   runMigrations(db, dir);
-  assert.equal(applied(db).length, 2);
+  assert.equal(applied(db).length, NEXT);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tax_tags').get().n, 1);
   db.close();
 });
 
 test('a database with an update this version does not have is refused', (t) => {
-  const dir = migrationsDir(t, { '0002_add_notes.sql': ADD_NOTES });
+  const dir = migrationsDir(t, { [next('add_notes')]: ADD_NOTES });
   const db = new DatabaseSync(':memory:');
   runMigrations(db, dir);
   assert.throws(
     () => runMigrations(db),
-    /has had update 0002_add_notes\.sql, which this version of the app doesn't have/,
+    named(`has had update ${next('add_notes')}`, ", which this version of the app doesn't have"),
   );
   db.close();
 });
 
 test('migration files must be numbered without gaps or repeats', (t) => {
-  assert.throws(() => readMigrations(migrationsDir(t, { '0003_skip.sql': '' })), /without gaps or repeats/);
+  assert.throws(() => readMigrations(migrationsDir(t, { [next('skip', 1)]: '' })), /without gaps or repeats/);
   assert.throws(() => readMigrations(migrationsDir(t, { '0001_again.sql': '' })), /without gaps or repeats/);
   assert.throws(() => readMigrations(migrationsDir(t, { '2_bad name.sql': '' })), /must be named like/);
 });
@@ -452,6 +462,6 @@ test('comments, spacing, quotes and column order do not count as differences in 
   );
   old.close();
   const db = openDatabase(path);
-  assert.equal(applied(db).length, 1);
+  assert.equal(applied(db).length, APP.length, 'accepted: 0001 recorded, the later files run');
   db.close();
 });

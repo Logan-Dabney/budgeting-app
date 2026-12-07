@@ -148,19 +148,3 @@ test('month budgets: set, replace, read, lower', () => {
   data.monthBudgets.lower(120, '2027-01', groceries);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM month_budgets').get().n, 1, 'lowering never adds a month');
 });
-
-test('demo: budgets only where none is set, and the categories it looks up', () => {
-  const { db, data, categoryId } = setup();
-  const budget = (name: string) =>
-    db.prepare('SELECT monthly_budget FROM categories WHERE name = ?').get(name).monthly_budget;
-  data.demo.setBudget(400, 'Groceries');
-  assert.equal(budget('Groceries'), 400);
-  data.demo.setBudget(999, 'Groceries');
-  assert.equal(budget('Groceries'), 400);
-
-  assert.deepEqual({ ...data.demo.transportation() }, { id: categoryId('Transportation') });
-  assert.deepEqual({ ...data.demo.entertainment() }, { id: categoryId('Entertainment') });
-  assert.deepEqual({ ...data.demo.groceries() }, { id: categoryId('Groceries') });
-  db.prepare("DELETE FROM categories WHERE name = 'Groceries'").run();
-  assert.equal(data.demo.groceries(), undefined);
-});

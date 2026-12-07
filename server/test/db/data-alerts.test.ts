@@ -41,7 +41,7 @@ test('alerts: added once per key, listed newest first, unread until marked read'
   alerts.raise.add('price:netflix', 'price', 'Netflix went up', 'Body', null, null);
   assert.equal(alerts.inbox.unreadCount(), 1, 'a new alert is unread');
 
-  alerts.demo.clear();
+  alerts.inbox.deleteAllAlerts();
   assert.equal(count('SELECT COUNT(*) AS n FROM alerts'), 0);
 });
 
@@ -68,7 +68,7 @@ test('push subscriptions: saved, replaced by endpoint, removed', () => {
   );
 });
 
-test('history: a day is recorded once and replaced, read from a day on, demo days', () => {
+test('history: a day is recorded once and replaced, read from a day on, all cleared', () => {
   const { db, history, count } = setup();
   const day = (date: string, net_worth: number): SnapshotRow => ({
     date,
@@ -93,13 +93,12 @@ test('history: a day is recorded once and replaced, read from a day on, demo day
     ['2026-12-02'],
   );
 
-  history.demo.insert('2026-11-30', 10, 20, 5, 25);
-  history.demo.insert('2026-12-01', 11, 21, 6, 26);
+  history.netWorth.record(day('2026-11-30', 25));
   assert.deepEqual(
-    { ...db.prepare("SELECT * FROM net_worth_snapshots WHERE date = '2026-12-01'").get() },
-    { date: '2026-12-01', cash: 11, investments: 21, other_assets: 0, liabilities: 6, net_worth: 26 },
+    { ...db.prepare("SELECT * FROM net_worth_snapshots WHERE date = '2026-11-30'").get() },
+    day('2026-11-30', 25),
   );
   assert.equal(count('SELECT COUNT(*) AS n FROM net_worth_snapshots'), 3);
-  history.demo.clear();
+  history.netWorth.deleteAllSnapshots();
   assert.equal(count('SELECT COUNT(*) AS n FROM net_worth_snapshots'), 0);
 });

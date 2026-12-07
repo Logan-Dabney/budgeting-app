@@ -2,28 +2,31 @@
 // before any real account is linked. Used by `npm run demo` and by DEMO_MODE.
 import { categorizeAll, saveRule, ruleFields } from '../transactions/categorize.ts';
 import { createFund, setTransactionFund } from '../funds/funds.ts';
-import { encrypt } from '../../utils/crypto.ts';
 import { localToday, addDays, daysBetween } from '../../utils/dates.ts';
 import { recordNetWorth } from '../insights/networth.ts';
 import { round2 } from '../../utils/money.ts';
 import type { Data } from '../../db/index.ts';
+import type { ItemKind } from '../../db/data/accounts.ts';
 
-// Demo connections all have ids starting with "demo-". They're never synced with Plaid.
+// Everything demo mode adds has an id starting with "demo-". Its connections have
+// no access token, so they are never synced and never sent to Plaid. Demo ids,
+// names and amounts live only here: the database code has no demo statements.
 export const DEMO_PREFIX = 'demo-';
 
+// Removes the demo connections and everything under them, the net worth
+// history and the alerts.
 export function clearDemo(data: Data) {
-  const { accounts, history, alerts } = data;
-  accounts.demo.clear();
-  history.demo.clear();
-  alerts.demo.clear();
+  data.accounts.link.deleteLinksByIdPrefix(DEMO_PREFIX);
+  data.history.netWorth.deleteAllSnapshots();
+  data.alerts.inbox.deleteAllAlerts();
 }
 
 export function hasDemoData(data: Data) {
-  return data.accounts.demo.any();
+  return data.accounts.read.hasLinkWithIdPrefix(DEMO_PREFIX);
 }
 
 // Returns how many transactions were added.
-export function seedDemo(data: Data, { encryptionKey, timezone = 'America/Denver' }) {
+export function seedDemo(data: Data, { timezone = 'America/Denver' }: { timezone?: string } = {}) {
   const today = localToday(timezone);
   const [ty, tm] = today.split('-').map(Number);
   const ym = (offset) => {
@@ -66,32 +69,87 @@ export function seedDemo(data: Data, { encryptionKey, timezone = 'America/Denver
   data.transaction(() => {
     clearDemo(data);
     const { accounts, home } = data;
-    const item = accounts.demo.insertItem;
-    item('demo-bank', encrypt('demo', encryptionKey), 'Demo Bank', 'bank');
-    item('demo-brokerage', encrypt('demo', encryptionKey), 'Demo Brokerage', 'investments');
-    const acct = accounts.demo.insertAccount;
+    // A connection with no access token, shown as synced just now.
+    const item = (itemId: string, institutionName: string, kind: ItemKind) => {
+      accounts.link.save(itemId, '', null, institutionName, kind);
+      accounts.sync.markSynced(itemId);
+    };
+    item('demo-bank', 'Demo Bank', 'bank');
+    item('demo-brokerage', 'Demo Brokerage', 'investments');
+    const acct = (accountId, itemId, name, mask, type, subtype, balanceCurrent, balanceAvailable) =>
+      accounts.sync.upsert(
+        {
+          account_id: accountId,
+          name,
+          official_name: null,
+          mask,
+          type,
+          subtype,
+          balance_current: balanceCurrent,
+          balance_available: balanceAvailable,
+          balance_limit: null,
+          iso_currency_code: null,
+        },
+        itemId,
+      );
     acct('demo-checking', 'demo-bank', 'Everyday Checking', '4821', 'depository', 'checking', 3240.18, 3240.18);
     acct('demo-savings', 'demo-bank', 'High Yield Savings', '9902', 'depository', 'savings', 8150, 8150);
     acct('demo-credit', 'demo-bank', 'Rewards Card', '1177', 'credit', 'credit card', 2860.55, null);
     acct('demo-student', 'demo-bank', 'Student Loan', '3310', 'loan', 'student', 18400, null);
-    accounts.demo.setCardRate();
-    accounts.demo.setStudentLoanTerms();
+    accounts.manual.setDebtTerms(24.99, null, 'demo-credit');
+    accounts.manual.setDebtTerms(5.5, 210, 'demo-student');
     // A mortgage lender linked through Plaid Liabilities: everything filled in for you.
-    item('demo-lender', encrypt('demo', encryptionKey), 'Rocket Mortgage', 'liabilities');
+    item('demo-lender', 'Rocket Mortgage', 'liabilities');
     acct('demo-mortgage', 'demo-lender', 'Home Loan', '7788', 'loan', 'mortgage', 241870.44, null);
-    accounts.demo.setMortgageTerms(day(ym(1), 1));
-    accounts.demo.insertMortgageDetails(day(ym(0), 1));
+    accounts.sync.setTerms(5.875, 1650, day(ym(1), 1), 'demo-mortgage');
+    accounts.sync.saveMortgageDetails({
+      account_id: 'demo-mortgage',
+      rate_type: 'fixed',
+      loan_type: 'conventional',
+      escrow_balance: 2140.18,
+      maturity_date: '2053-04-01',
+      origination_date: '2023-04-01',
+      origination_principal: 255000,
+      ytd_interest_paid: 13120.4,
+      ytd_principal_paid: 2980.6,
+      last_payment_amount: 1650,
+      last_payment_date: day(ym(0), 1),
+      past_due_amount: 0,
+      has_pmi: 0,
+    });
     // Things you can't link, entered by hand.
-    item('demo-manual', '', 'Added by you', 'manual');
-    const manual = accounts.demo.insertManual;
+    item('demo-manual', 'Added by you', 'manual');
+    const manual = (accountId, name, type, subtype, balanceCurrent, balanceAvailable, interestRate, minPayment) =>
+      accounts.manual.insert(accountId, 'demo-manual', {
+        name,
+        type,
+        subtype,
+        balance_current: balanceCurrent,
+        balance_available: balanceAvailable,
+        interest_rate: interestRate,
+        min_payment: minPayment,
+        note: null,
+      });
     manual('demo-car', '2019 Civic', 'other', 'vehicle', 16500, null, null, null);
     manual('demo-car-loan', 'Car loan', 'loan', 'auto loan', 11200, null, 6.9, 385);
     manual('demo-crypto', 'Coinbase', 'investment', 'crypto', 1250, null, null, null);
     manual('demo-cash', 'Cash', 'depository', 'cash', 140, 140, null, null);
     // A home valued by a RentCast estimate last month.
     manual('demo-home', 'House', 'other', 'property', 418000, null, null, null);
-    home.demo.insertHome(addDays(today, -12), addDays(today, -12));
-    home.demo.fillDetails(
+    home.details.save('demo-home', {
+      address: '123 Main St, Denver, CO 80202',
+      property_type: 'Single Family',
+      auto_update: 1,
+      mortgage_account_id: null,
+      bedrooms: 4,
+      bathrooms: 2.5,
+      square_footage: 2400,
+    });
+    home.refresh.saveEstimate(
+      389000,
+      447000,
+      addDays(today, -12),
+      addDays(today, -12),
       JSON.stringify({
         bedrooms: 3,
         bathrooms: 2,
@@ -102,9 +160,26 @@ export function seedDemo(data: Data, { encryptionKey, timezone = 'America/Denver
         last_sale_price: 380000,
         last_sale_date: '2019-05-02',
       }),
+      15,
+      'demo-home',
     );
     acct('demo-invest', 'demo-brokerage', 'Individual Investing', '0042', 'investment', 'brokerage', 6420.9, null);
-    const hold = accounts.demo.insertHolding;
+    let holdingsValue = 0;
+    const hold = (securityId, ticker, name, securityType, quantity, price, value, costBasis) => {
+      accounts.investments.insertHolding({
+        account_id: 'demo-invest',
+        security_id: securityId,
+        ticker,
+        name,
+        security_type: securityType,
+        quantity,
+        institution_price: price,
+        institution_value: value,
+        cost_basis: costBasis,
+        iso_currency_code: null,
+      });
+      holdingsValue += value;
+    };
     hold('demo-voo', 'VOO', 'Vanguard S&P 500 ETF', 'etf', 8, 552.4, 4419.2, 3900);
     hold('demo-aapl', 'AAPL', 'Apple Inc.', 'equity', 7, 241.1, 1687.7, 1500);
     hold('demo-nvda', 'NVDA', 'NVIDIA Corp.', 'equity', 6, 182.5, 1095, 720);
@@ -112,9 +187,24 @@ export function seedDemo(data: Data, { encryptionKey, timezone = 'America/Denver
     hold('demo-btc', 'BTC', 'Bitcoin', 'cryptocurrency', 0.0061, 97500, 594.75, 410);
     hold('demo-cash', null, 'Cash', 'cash', 314, 1, 314, null);
     // Keep the balance equal to the holdings, like a real brokerage.
-    accounts.demo.matchBrokerageBalance();
+    accounts.estimates.setBalance(round2(holdingsValue), 'demo-invest');
     // A year of investing activity: a deposit and a buy each month, dividends each quarter.
-    const itxn = accounts.demo.insertActivity;
+    const itxn = (id, securityId, ticker, date, name, type, subtype, quantity, price, amount) =>
+      accounts.investments.upsertActivity({
+        investment_transaction_id: id,
+        account_id: 'demo-invest',
+        security_id: securityId,
+        ticker,
+        date,
+        name,
+        type,
+        subtype,
+        quantity,
+        price,
+        amount,
+        fees: null,
+        iso_currency_code: null,
+      });
     for (let offset = -11; offset <= 0; offset++) {
       const month = ym(offset);
       const dep = day(month, 2),
@@ -142,9 +232,26 @@ export function seedDemo(data: Data, { encryptionKey, timezone = 'America/Denver
       }
     }
 
-    const { demo } = data.transactions;
-    const add = (date, name, merchant, amount, primary, detailed, account = 'demo-checking') =>
-      demo.insert(`demo-${++n}`, account, date, name, merchant, amount, primary, detailed);
+    // Target runs, so two of them can be moved to Groceries by hand below.
+    const targetRuns: { id: string; date: string }[] = [];
+    const add = (date, name, merchant, amount, primary, detailed, account = 'demo-checking') => {
+      const id = `demo-${++n}`;
+      data.transactions.sync.upsert({
+        transaction_id: id,
+        account_id: account,
+        date,
+        authorized_date: null,
+        name,
+        merchant_name: merchant,
+        amount,
+        iso_currency_code: 'USD',
+        pending: 0,
+        plaid_category_primary: primary,
+        plaid_category_detailed: detailed,
+        plaid_category_confidence: null,
+      });
+      if (merchant === 'Target') targetRuns.push({ id, date });
+    };
 
     for (let offset = -6; offset <= 0; offset++) {
       const month = ym(offset);
@@ -248,16 +355,20 @@ export function seedDemo(data: Data, { encryptionKey, timezone = 'America/Denver
       Entertainment: 30,
       'Bills & Services': 330,
     };
-    const demoCategories = data.categories.demo;
-    for (const [name, amount] of Object.entries(budgets)) demoCategories.setBudget(amount, name);
-    const demoGoals = data.goals.demo;
-    if (!demoGoals.hasJapanTrip()) {
-      const d = day(ym(8), 1);
-      demoGoals.insertJapanTrip(d);
+    const category = (name: string) => data.categories.read.all().find((c) => c.name === name);
+    // Only where you haven't set a budget yourself.
+    for (const [name, amount] of Object.entries(budgets)) {
+      const c = category(name);
+      if (c && c.monthly_budget === 0) data.categories.edit.update(c.name, c.kind, amount, c.sort_order, c.id);
     }
-    demoGoals.fillEmergencyFund();
+    if (!data.goals.read.all().some((g) => g.name === 'Japan trip')) {
+      data.goals.edit.insert('Japan trip', 4000, day(ym(8), 1), 800);
+    }
+    // Only an emergency fund with nothing in it yet.
+    const emergencyFund = data.goals.monthEnd.emergencyFund();
+    if (emergencyFund && emergencyFund.saved_amount === 0) data.goals.monthEnd.credit(2500, emergencyFund.id);
     // Sinking funds: a car (with groups), insurance every 6 months, and Christmas.
-    if (!data.funds.demo.any()) {
+    if (data.funds.read.all().length === 0) {
       const car = createFund(data, { name: 'Car', emoji: '🚗' });
       createFund(data, {
         name: 'Registration',
@@ -291,7 +402,7 @@ export function seedDemo(data: Data, { encryptionKey, timezone = 'America/Denver
         starting_balance: 700,
       });
       // An oil change caught by a rule, and a gift paid from Christmas by hand.
-      const transport = demoCategories.transportation();
+      const transport = category('Transportation');
       add(addDays(today, -40), 'JIFFY LUBE #2211', 'Jiffy Lube', 89.99, 'TRANSPORTATION', 'TRANSPORTATION_AUTOMOTIVE');
       add(addDays(today, -95), 'JIFFY LUBE #2211', 'Jiffy Lube', 84.5, 'TRANSPORTATION', 'TRANSPORTATION_AUTOMOTIVE');
       if (transport) saveRule(data, ruleFields({ pattern: 'Jiffy Lube', category_id: transport.id, fund_id: maint }));
@@ -307,18 +418,20 @@ export function seedDemo(data: Data, { encryptionKey, timezone = 'America/Denver
       setTransactionFund(data, `demo-${n}`, xmas);
     }
     // An auto-rule, and two Target runs moved to Groceries by hand (so a rule gets suggested).
-    const ent = demoCategories.entertainment();
+    const ent = category('Entertainment');
     if (ent) saveRule(data, 'Amazon Prime', ent.id);
     categorizeAll(data);
-    const groceries = demoCategories.groceries();
+    const groceries = category('Groceries');
     if (groceries) {
-      demo.pickLatestTarget(groceries.id);
+      const latest = [...targetRuns].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 2);
+      for (const run of latest) data.transactions.categorize.pick(groceries.id, run.id);
     }
 
     // Six months of net worth history, trending up with some wobble.
     const end = recordNetWorth(data, today);
     const days = 182;
-    const ins = data.history.demo.insert;
+    const ins = (date, cash, investments, liabilities, netWorth) =>
+      data.history.netWorth.record({ date, cash, investments, other_assets: 0, liabilities, net_worth: netWorth });
     for (let i = days; i >= 1; i--) {
       const date = addDays(today, -i);
       const f = i / days;

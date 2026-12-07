@@ -81,7 +81,7 @@ test('link: save stores the token as given, relinking replaces only the token, l
 test('sync: accounts upsert keeps what you typed in, cursor, errors and the connections to sync', () => {
   const { db, accounts, one } = setup();
   accounts.link.save('item-1', 'enc', null, 'Bank', 'bank');
-  accounts.link.save('demo-bank', 'enc', null, 'Demo', 'bank');
+  accounts.link.save('no-token', '', null, 'Made up', 'bank');
   accounts.manual.ensureItem('manual');
   assert.deepEqual(
     accounts.sync.syncable().map((i) => i.item_id),
@@ -383,64 +383,34 @@ test('mortgage: manual details, the list, payoff plans and estimated balances', 
   assert.equal(accounts.read.byId('m1').balance_current, 198500);
 });
 
-test('demo: connections, accounts, holdings and activity, then clearing them', () => {
-  const { accounts, one, count } = setup();
-  assert.equal(accounts.demo.anyItem(), false);
+test('links: any at all, by id prefix, and removing by prefix with everything under them', () => {
+  const { accounts, count } = setup();
+  assert.equal(accounts.read.hasAnyLink(), false);
+  accounts.manual.ensureItem('manual');
+  assert.equal(accounts.read.hasAnyLink(), true, 'the manual connection counts');
+
   accounts.link.save('real', 'enc', null, 'Real', 'bank');
-  assert.equal(accounts.demo.anyItem(), true);
-  assert.equal(accounts.demo.any(), false);
+  accounts.link.save('made-up-bank', '', null, 'Made up', 'bank');
+  accounts.link.save('made-up-lender', '', null, 'Made up', 'liabilities');
+  accounts.link.save('made_up', '', null, 'Underscore', 'bank');
+  accounts.sync.upsert(plaidAccount({ account_id: 'card' }), 'made-up-bank');
+  accounts.sync.upsert(plaidAccount({ account_id: 'kept' }), 'real');
+  assert.equal(accounts.read.hasLinkWithIdPrefix('made-'), true);
+  assert.equal(accounts.read.hasLinkWithIdPrefix('nothing-'), false);
+  // The prefix is matched as written: _ and % are not wildcards.
+  assert.equal(accounts.read.hasLinkWithIdPrefix('made_'), true);
+  assert.equal(accounts.read.hasLinkWithIdPrefix('mad%'), false);
 
-  accounts.demo.insertItem('demo-bank', 'enc', 'Demo Bank', 'bank');
-  accounts.demo.insertItem('demo-lender', 'enc', 'Rocket Mortgage', 'liabilities');
-  accounts.demo.insertItem('demo-brokerage', 'enc', 'Demo Brokerage', 'investments');
-  accounts.demo.insertItem('demo-manual', '', 'Added by you', 'manual');
-  assert.equal(accounts.demo.any(), true);
-  accounts.demo.insertAccount('demo-credit', 'demo-bank', 'Card', '1177', 'credit', 'credit card', 2860.55, null);
-  accounts.demo.insertAccount('demo-student', 'demo-bank', 'Student', '3310', 'loan', 'student', 18400, null);
-  accounts.demo.insertAccount('demo-mortgage', 'demo-lender', 'Home Loan', '7788', 'loan', 'mortgage', 241870, null);
-  accounts.demo.insertAccount('demo-invest', 'demo-brokerage', 'Investing', '0042', 'investment', 'brokerage', 1, null);
-  accounts.demo.setCardRate();
-  accounts.demo.setStudentLoanTerms();
-  accounts.demo.setMortgageTerms('2027-01-01');
-  accounts.demo.insertMortgageDetails('2026-12-01');
-  accounts.demo.insertManual('demo-car', '2019 Civic', 'other', 'vehicle', 16500, null, null, null);
-  accounts.demo.insertHolding('demo-voo', 'VOO', 'Vanguard', 'etf', 8, 552.4, 4419.2, 3900);
-  accounts.demo.insertHolding('demo-cash', null, 'Cash', 'cash', 314, 1, 314.004, null);
-  accounts.demo.matchBrokerageBalance();
-  accounts.demo.insertActivity('demo-buy', 'demo-voo', 'VOO', '2026-11-03', 'Buy VOO', 'buy', 'buy', 0.45, 540, 243);
-
-  assert.equal(accounts.read.byId('demo-credit').interest_rate, 24.99);
+  assert.throws(() => accounts.link.deleteLinksByIdPrefix(''), /needs a prefix/);
+  assert.equal(accounts.link.deleteLinksByIdPrefix('made-'), 2);
+  assert.equal(accounts.read.hasLinkWithIdPrefix('made-'), false);
   assert.deepEqual(
-    [accounts.read.byId('demo-student').interest_rate, accounts.read.byId('demo-student').min_payment],
-    [5.5, 210],
+    [accounts.read.exists('card'), accounts.read.exists('kept')],
+    [false, true],
+    'the accounts under them go too',
   );
-  assert.deepEqual(
-    one(
-      "SELECT interest_rate, min_payment, terms_source, next_payment_due FROM accounts WHERE account_id = 'demo-mortgage'",
-    ),
-    {
-      interest_rate: 5.875,
-      min_payment: 1650,
-      terms_source: 'plaid',
-      next_payment_due: '2027-01-01',
-    },
-  );
-  assert.deepEqual(one("SELECT source, last_payment_date FROM mortgage_details WHERE account_id = 'demo-mortgage'"), {
-    source: 'plaid',
-    last_payment_date: '2026-12-01',
-  });
-  assert.equal(accounts.read.byId('demo-car').item_id, 'demo-manual');
-  assert.equal(accounts.read.byId('demo-invest').balance_current, 4733.2, 'the holdings, rounded');
-  assert.equal(count("SELECT COUNT(*) AS n FROM investment_transactions WHERE account_id = 'demo-invest'"), 1);
-
-  accounts.demo.clear();
-  assert.equal(accounts.demo.any(), false);
-  assert.equal(count('SELECT COUNT(*) AS n FROM accounts'), 0);
-  assert.equal(count('SELECT COUNT(*) AS n FROM holdings'), 0);
-  assert.deepEqual(
-    accounts.link.list().map((i) => i.item_id),
-    ['real'],
-  );
+  assert.ok(accounts.read.item('made_up'), 'made_up does not start with made-');
+  assert.equal(count('SELECT COUNT(*) AS n FROM items'), 3);
 });
 
 test('home: details saved and cleared, homes due a refresh, estimates and errors', () => {
@@ -533,27 +503,4 @@ test('home: the RentCast cap counts each request and stops at the limit, per mon
   assert.equal(home.rentcast.take('2027-02', undefined as never), false);
   assert.deepEqual(one("SELECT requests FROM rentcast_usage WHERE month = '2027-01'"), { requests: 1 });
   assert.deepEqual(one("SELECT requests FROM rentcast_usage WHERE month = '2026-12'"), { requests: 3 });
-});
-
-test('home: demo home', () => {
-  const { accounts, home } = setup();
-  accounts.demo.insertItem('demo-manual', '', 'Added by you', 'manual');
-  accounts.demo.insertManual('demo-home', 'House', 'other', 'property', 418000, null, null, null);
-  home.demo.insertHome('2026-11-24', '2026-11-24');
-  home.demo.fillDetails('{"bedrooms":3}');
-  const h = home.details.get('demo-home');
-  assert.deepEqual(
-    [
-      h.address,
-      h.auto_update,
-      h.estimate_low,
-      h.estimated_at,
-      h.bedrooms,
-      h.bathrooms,
-      h.square_footage,
-      h.comparables,
-      h.rentcast_facts,
-    ],
-    ['123 Main St, Denver, CO 80202', 1, 389000, '2026-11-24', 4, 2.5, 2400, 15, '{"bedrooms":3}'],
-  );
 });

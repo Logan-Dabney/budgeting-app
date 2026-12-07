@@ -1,6 +1,6 @@
 import { loadConfig } from './config/config.ts';
 import { openDatabase, dataFor } from './db/index.ts';
-import { createPlaidClient, offlinePlaidClient, describePlaidError } from './clients/plaid/plaid-client.ts';
+import { createServerPlaidClient, describePlaidError } from './clients/plaid/plaid-client.ts';
 import { createPushClient, checkVapidKeys } from './clients/web-push/push-client.ts';
 import { createApp } from './app.ts';
 import { syncAll } from './domains/accounts/sync.ts';
@@ -18,19 +18,15 @@ const db = openDatabase(config.databasePath);
 const data = dataFor(db);
 if (config.demo) {
   // Demo mode: fill an empty database with made-up data on first start.
-  const empty = !data.accounts.demo.anyItem();
+  const empty = !data.accounts.read.hasAnyLink();
   if (empty) console.log(`Demo mode: added ${seedDemo(data, config)} made-up transactions.`);
   console.log(
     `Demo mode is on. Linking real accounts is off.${config.demoPasscodeHint ? ` Passcode: ${config.demoPasscodeHint}` : ''}`,
   );
 }
 // The outside services, built from the settings and handed to the parts that use them.
-// Demo mode without Plaid keys gets a Plaid client that never calls Plaid: with
-// the stand-in keys (config.ts) every call there could only fail.
-const plaid =
-  config.demo && config.plaidClientId === 'demo'
-    ? offlinePlaidClient('Plaid is off in demo mode.')
-    : createPlaidClient(config);
+// Demo mode never calls Plaid, even with real Plaid keys set (createServerPlaidClient).
+const plaid = createServerPlaidClient(config);
 const push = setupWebPush(data, config);
 checkVapidKeys(push.keys);
 const notifier = createNotifier(data, createPushClient(), push.keys);

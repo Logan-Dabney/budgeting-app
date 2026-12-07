@@ -2,12 +2,12 @@
 // brokerage holdings and activity, mortgage details and your mortgage payoff
 // plan. Each kind of caller gets its own part: lookups, linking a bank, Plaid
 // sync, investment sync, accounts you enter yourself, mortgages, balances the
-// app keeps current for you, and demo data. Statements run inside whatever
+// app keeps current for you. Statements run inside whatever
 // transaction() the caller has open, as before.
 //
 // Plaid access tokens: this file stores and returns items.access_token_enc
 // as it is given. Encrypting and decrypting stay with the callers
-// (api/accounts.ts, domains/accounts/sync.ts, domains/demo/demo.ts), which hold the key.
+// (domains/accounts/link.ts, domains/accounts/sync.ts), which hold the key.
 import type { DatabaseSync } from 'node:sqlite';
 import { row, rows } from '../rows.ts';
 
@@ -17,7 +17,7 @@ export type ItemKind = 'bank' | 'investments' | 'liabilities' | 'manual';
 /** An items row: one connection to a bank through Plaid (or the manual item). */
 export interface ItemRow {
   item_id: string;
-  /** The Plaid access token, encrypted (utils/crypto.ts). '' for manual and demo items with no token. */
+  /** The Plaid access token, encrypted (utils/crypto.ts). '' for a connection with no token (manual accounts): never synced, never sent to Plaid. */
   access_token_enc: string;
   institution_id: string | null;
   institution_name: string | null;
@@ -213,6 +213,10 @@ export interface AccountLookups {
   all(): (AccountRow & { institution_name: string | null; kind: ItemKind; manual: number })[];
   /** Every holding with its account's name, largest first. */
   holdings(): (HoldingRow & { account_name: string })[];
+  /** Whether there is any connection at all, the manual one included. */
+  hasAnyLink(): boolean;
+  /** Whether any connection's id starts with prefix. */
+  hasLinkWithIdPrefix(prefix: string): boolean;
 }
 
 /** Linking and removing a bank (api/accounts.ts). */
@@ -229,11 +233,17 @@ export interface LinkStore {
   list(): Pick<ItemRow, 'item_id' | 'institution_name' | 'kind' | 'last_synced_at' | 'last_error' | 'created_at'>[];
   /** Its accounts and everything under them go with it (foreign keys). */
   remove(itemId: string): void;
+  /**
+   * Removes every connection whose id starts with prefix, and everything under them (foreign
+   * keys). Refuses an empty prefix, which would remove every account and transaction.
+   * Returns how many connections went.
+   */
+  deleteLinksByIdPrefix(prefix: string): number;
 }
 
 /** Plaid sync of balances, connection status and liabilities (domains/accounts/sync.ts, domains/accounts/mortgage.ts applyLiabilities). */
 export interface PlaidAccountSyncStore {
-  /** Connections to sync: not the manual item, not demo ones. */
+  /** Connections to sync: those with a stored token, so never the manual item. */
   syncable(): ItemRow[];
   /** Plaid's columns only: the rate, payment and note you typed in stay. */
   upsert(a: SyncedAccount, itemId: string): void;
@@ -298,64 +308,6 @@ export interface EstimatedBalanceStore {
   setBalance(balance: number, accountId: string): void;
 }
 
-/** Demo mode (domains/demo/demo.ts, index.ts). */
-export interface DemoAccountsStore {
-  /** Removes the demo connections and everything under them. */
-  clear(): void;
-  any(): boolean;
-  /** Whether there's any connection at all (an empty database gets demo data). */
-  anyItem(): boolean;
-  insertItem(itemId: string, accessTokenEnc: string, institutionName: string, kind: ItemKind): void;
-  insertAccount(
-    accountId: string,
-    itemId: string,
-    name: string,
-    mask: string,
-    type: string,
-    subtype: string,
-    balanceCurrent: number,
-    balanceAvailable: number | null,
-  ): void;
-  setCardRate(): void;
-  setStudentLoanTerms(): void;
-  setMortgageTerms(nextPaymentDue: string): void;
-  insertMortgageDetails(lastPaymentDate: string): void;
-  insertManual(
-    accountId: string,
-    name: string,
-    type: string,
-    subtype: string,
-    balanceCurrent: number,
-    balanceAvailable: number | null,
-    interestRate: number | null,
-    minPayment: number | null,
-  ): void;
-  insertHolding(
-    securityId: string,
-    ticker: string | null,
-    name: string,
-    securityType: string,
-    quantity: number,
-    institutionPrice: number,
-    institutionValue: number,
-    costBasis: number | null,
-  ): void;
-  /** Sets the brokerage balance to what its holdings are worth. */
-  matchBrokerageBalance(): void;
-  insertActivity(
-    id: string,
-    securityId: string | null,
-    ticker: string | null,
-    date: string,
-    name: string,
-    type: string,
-    subtype: string,
-    quantity: number,
-    price: number,
-    amount: number,
-  ): void;
-}
-
 const IS_MANUAL = "item_id IN (SELECT item_id FROM items WHERE kind = 'manual')";
 
 const SELECT_MANUAL = `SELECT a.*, m.escrow_monthly, m.payment_match, m.anchor_date AS balance_as_of,
@@ -367,6 +319,9 @@ export function accountsData(db: DatabaseSync) {
   const exists = db.prepare('SELECT 1 FROM accounts WHERE account_id = ?');
   const byId = db.prepare('SELECT * FROM accounts WHERE account_id = ?');
   const count = db.prepare('SELECT COUNT(*) AS n FROM accounts');
+  const anyLink = db.prepare('SELECT 1 FROM items LIMIT 1');
+  // substr, not LIKE: a prefix holding % or _ must match only itself.
+  const linkWithPrefix = db.prepare('SELECT 1 FROM items WHERE substr(item_id, 1, length(:prefix)) = :prefix LIMIT 1');
   const balances = db.prepare('SELECT type, subtype, balance_current FROM accounts');
   const all = db.prepare(`
       SELECT a.*, i.institution_name, i.kind, i.kind = 'manual' AS manual FROM accounts a JOIN items i USING (item_id)
@@ -383,8 +338,9 @@ export function accountsData(db: DatabaseSync) {
       SELECT item_id, institution_name, kind, last_synced_at, last_error, created_at FROM items
       WHERE kind != 'manual' ORDER BY created_at`);
   const linkRemove = db.prepare('DELETE FROM items WHERE item_id = ?');
+  const linkRemoveByPrefix = db.prepare('DELETE FROM items WHERE substr(item_id, 1, length(:prefix)) = :prefix');
 
-  const syncable = db.prepare("SELECT * FROM items WHERE kind != 'manual' AND item_id NOT LIKE 'demo-%'");
+  const syncable = db.prepare("SELECT * FROM items WHERE kind != 'manual' AND access_token_enc != ''");
   const upsertAccount = db.prepare(`
     INSERT INTO accounts (account_id, item_id, name, official_name, mask, type, subtype,
       balance_current, balance_available, balance_limit, iso_currency_code, updated_at)
@@ -495,47 +451,14 @@ export function accountsData(db: DatabaseSync) {
     "UPDATE accounts SET balance_current = ?, updated_at = datetime('now') WHERE account_id = ?",
   );
 
-  const demoClear = db.prepare("DELETE FROM items WHERE item_id LIKE 'demo-%'");
-  const demoAny = db.prepare("SELECT 1 FROM items WHERE item_id LIKE 'demo-%' LIMIT 1");
-  const demoAnyItem = db.prepare('SELECT 1 FROM items LIMIT 1');
-  const demoItem = db.prepare(`INSERT INTO items (item_id, access_token_enc, institution_name, kind, last_synced_at)
-      VALUES (?, ?, ?, ?, datetime('now'))`);
-  const demoAccount =
-    db.prepare(`INSERT INTO accounts (account_id, item_id, name, mask, type, subtype, balance_current, balance_available)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
-  const demoCardRate = db.prepare("UPDATE accounts SET interest_rate = 24.99 WHERE account_id = 'demo-credit'");
-  const demoStudentTerms = db.prepare(
-    "UPDATE accounts SET interest_rate = 5.5, min_payment = 210 WHERE account_id = 'demo-student'",
-  );
-  const demoMortgageTerms = db.prepare(
-    `UPDATE accounts SET interest_rate = 5.875, min_payment = 1650, terms_source = 'plaid',
-      next_payment_due = ? WHERE account_id = 'demo-mortgage'`,
-  );
-  const demoMortgageDetails = db.prepare(
-    `INSERT INTO mortgage_details (account_id, source, rate_type, loan_type, escrow_balance, maturity_date,
-        origination_date, origination_principal, ytd_interest_paid, ytd_principal_paid, last_payment_amount,
-        last_payment_date, past_due_amount, has_pmi)
-      VALUES ('demo-mortgage', 'plaid', 'fixed', 'conventional', 2140.18, '2053-04-01', '2023-04-01', 255000,
-        13120.4, 2980.6, 1650, ?, 0, 0)`,
-  );
-  const demoManual = db.prepare(`INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current,
-      balance_available, interest_rate, min_payment) VALUES (?, 'demo-manual', ?, ?, ?, ?, ?, ?, ?)`);
-  const demoHolding = db.prepare(`INSERT INTO holdings (account_id, security_id, ticker, name, security_type, quantity,
-      institution_price, institution_value, cost_basis) VALUES ('demo-invest', ?, ?, ?, ?, ?, ?, ?, ?)`);
-  const demoMatchBalance = db.prepare(
-    `UPDATE accounts SET balance_current = (SELECT ROUND(SUM(institution_value), 2) FROM holdings
-      WHERE account_id = 'demo-invest') WHERE account_id = 'demo-invest'`,
-  );
-  const demoActivity =
-    db.prepare(`INSERT INTO investment_transactions (investment_transaction_id, account_id, security_id, ticker,
-      date, name, type, subtype, quantity, price, amount) VALUES (?, 'demo-invest', ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-
   return {
     read: {
       item: (itemId) => row<ItemRow>(item.get(itemId)),
       exists: (accountId) => Boolean(exists.get(accountId)),
       byId: (accountId) => row<AccountRow>(byId.get(accountId)),
       count: () => count.get().n as number,
+      hasAnyLink: () => Boolean(anyLink.get()),
+      hasLinkWithIdPrefix: (prefix) => Boolean(linkWithPrefix.get({ prefix })),
       balances: () => rows<Pick<AccountRow, 'type' | 'subtype' | 'balance_current'>>(balances.all()),
       all: () => rows<AccountRow & { institution_name: string | null; kind: ItemKind; manual: number }>(all.all()),
       holdings: () => rows<HoldingRow & { account_name: string }>(holdings.all()),
@@ -549,6 +472,10 @@ export function accountsData(db: DatabaseSync) {
           linkList.all(),
         ),
       remove: (itemId) => void linkRemove.run(itemId),
+      deleteLinksByIdPrefix(prefix) {
+        if (!prefix) throw new Error('deleteLinksByIdPrefix needs a prefix');
+        return Number(linkRemoveByPrefix.run({ prefix }).changes);
+      },
     },
     sync: {
       syncable: () => rows<ItemRow>(syncable.all()),
@@ -679,40 +606,6 @@ export function accountsData(db: DatabaseSync) {
     estimates: {
       setBalance: (balance, accountId) => void setBalance.run(balance, accountId),
     },
-    demo: {
-      clear: () => void demoClear.run(),
-      any: () => Boolean(demoAny.get()),
-      anyItem: () => Boolean(demoAnyItem.get()),
-      insertItem(itemId, accessTokenEnc, institutionName, kind) {
-        demoItem.run(itemId, accessTokenEnc, institutionName, kind);
-      },
-      insertAccount(accountId, itemId, name, mask, type, subtype, balanceCurrent, balanceAvailable) {
-        demoAccount.run(accountId, itemId, name, mask, type, subtype, balanceCurrent, balanceAvailable);
-      },
-      setCardRate: () => void demoCardRate.run(),
-      setStudentLoanTerms: () => void demoStudentTerms.run(),
-      setMortgageTerms: (nextPaymentDue) => void demoMortgageTerms.run(nextPaymentDue),
-      insertMortgageDetails: (lastPaymentDate) => void demoMortgageDetails.run(lastPaymentDate),
-      insertManual(accountId, name, type, subtype, balanceCurrent, balanceAvailable, interestRate, minPayment) {
-        demoManual.run(accountId, name, type, subtype, balanceCurrent, balanceAvailable, interestRate, minPayment);
-      },
-      insertHolding(securityId, ticker, name, securityType, quantity, institutionPrice, institutionValue, costBasis) {
-        demoHolding.run(
-          securityId,
-          ticker,
-          name,
-          securityType,
-          quantity,
-          institutionPrice,
-          institutionValue,
-          costBasis,
-        );
-      },
-      matchBrokerageBalance: () => void demoMatchBalance.run(),
-      insertActivity(id, securityId, ticker, date, name, type, subtype, quantity, price, amount) {
-        demoActivity.run(id, securityId, ticker, date, name, type, subtype, quantity, price, amount);
-      },
-    },
   } satisfies {
     read: AccountLookups;
     link: LinkStore;
@@ -721,6 +614,5 @@ export function accountsData(db: DatabaseSync) {
     manual: ManualAccountsStore;
     mortgage: MortgageStore;
     estimates: EstimatedBalanceStore;
-    demo: DemoAccountsStore;
   };
 }

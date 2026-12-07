@@ -100,6 +100,19 @@ export function plaidClient(sdk: Partial<PlaidSdk>): IPlaidClient & { scripts: I
 }
 
 /**
+ * The client the server runs with. Demo mode gets the offline client even when
+ * real Plaid keys are set: its made-up connections have nothing at Plaid.
+ */
+export function createServerPlaidClient(config: {
+  demo: boolean;
+  plaidClientId: string;
+  plaidSecret: string;
+  plaidEnv: string;
+}): IPlaidClient {
+  return config.demo ? offlinePlaidClient('Plaid is off in demo mode.') : createPlaidClient(config);
+}
+
+/**
  * A Plaid client for a server that has no Plaid (demo mode): every call
  * fails the way a failed Plaid call does.
  */

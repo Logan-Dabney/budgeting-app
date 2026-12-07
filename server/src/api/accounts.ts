@@ -21,7 +21,7 @@ export default function accountsRoutes({ data, plaid, rentcast, config, timezone
   const { read, link } = data.accounts;
   const { encryptionKey } = config;
 
-  // Demo mode has no Plaid keys, so linking is off.
+  // Demo mode never talks to Plaid, so linking is off.
   router.use('/link', (req, res, next) =>
     config.demo
       ? res
