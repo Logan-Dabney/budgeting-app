@@ -21,6 +21,7 @@ import type { IRentcastUsageStore } from '../../db/interfaces/rentcast-usage-sto
 import type { INetWorthService } from '../insights/interfaces/net-worth-service.ts';
 import type { IHomeValueService } from './interfaces/home-value-service.ts';
 import type { HomeDetailsInput, HomeRefreshResult, HomeSummary, RentcastUsage } from './types/home-value.ts';
+import { isObject } from '../../utils/values.ts';
 
 export const REFRESH_DAYS = 30;
 // RentCast requests this month against a hard cap that counts every try
@@ -36,7 +37,7 @@ const DETAIL_KEYS = ['bedrooms', 'bathrooms', 'square_footage'] as const;
 
 /** The status a failed lookup carries (RentCastError's), if any. */
 const statusOf = (err: unknown): number | undefined =>
-  typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number' ? err.status : undefined;
+  isObject(err) && typeof err.status === 'number' ? err.status : undefined;
 
 export class HomeValueService implements IHomeValueService {
   #homeValueStore: IHomeValueStore;

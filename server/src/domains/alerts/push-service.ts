@@ -9,6 +9,7 @@ import type { IVapidKeyStore } from '../../db/interfaces/vapid-key-store.ts';
 import type { IPushSubscriptionStore } from '../../db/interfaces/push-subscription-store.ts';
 import type { IPushService } from './interfaces/push-service.ts';
 import type { PushAlert, PushSubscriptionInput, VapidConfig } from './types/push.ts';
+import { isObject } from '../../utils/values.ts';
 
 // The server posts notifications to whatever endpoint a subscription names,
 // so only accept the real browser push services (Apple for iPhone).
@@ -105,8 +106,7 @@ export class PushService implements IPushService {
           sent++;
         } catch (err) {
           // web-push's WebPushError carries the push service's answer as statusCode.
-          const statusCode =
-            typeof err === 'object' && err !== null && 'statusCode' in err ? err.statusCode : undefined;
+          const statusCode = isObject(err) ? err.statusCode : undefined;
           // The phone unsubscribed or the app was removed from the home screen.
           if (statusCode === 404 || statusCode === 410) {
             this.#pushSubscriptionStore.deletePushSubscription(sub.endpoint);

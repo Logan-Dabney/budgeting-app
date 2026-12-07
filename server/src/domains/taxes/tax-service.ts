@@ -37,6 +37,7 @@ import type {
   InvestmentIncome,
   InvestmentIncomeItem,
 } from './types/tax.ts';
+import { isObject } from '../../utils/values.ts';
 
 const sumBy = <T>(rows: T[], f: (r: T) => number | null): number => round2(rows.reduce((s, r) => s + (f(r) ?? 0), 0));
 const sum = (rows: { amount: number | null }[]): number => sumBy(rows, (r) => r.amount);
@@ -464,7 +465,7 @@ export class TaxService implements ITaxService {
   // The numbers entered for a year, as saved: an object of amounts (saveTaxSettings writes only those).
   #readEntered(year: number): Record<string, unknown> {
     const entered = this.#readSetting(`tax_entered_${year}`, {});
-    return typeof entered === 'object' && entered !== null ? { ...entered } : {};
+    return isObject(entered) ? { ...entered } : {};
   }
 
   getTaxSettings(year: number): TaxSettings {

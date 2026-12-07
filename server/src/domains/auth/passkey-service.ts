@@ -28,6 +28,7 @@ import type { ISessionStore } from '../../db/interfaces/session-store.ts';
 import type { IPasskeyService } from './interfaces/passkey-service.ts';
 import type { PasskeySummary } from '../../db/types/passkey.ts';
 import type { PasskeyConfig, NewSession } from './types/passkey.ts';
+import { isObject } from '../../utils/values.ts';
 
 /** Which step a challenge was made for. */
 type ChallengeKind = 'register' | 'login';
@@ -232,7 +233,7 @@ export class PasskeyService implements IPasskeyService {
     return this.#faceIdCheck(async () => {
       const passkeys = this.#passkeyStore;
       const { origin, rpID } = relyingParty(requestOrigin, this.#config.appOrigin);
-      const id = typeof response === 'object' && response !== null && 'id' in response ? response.id : undefined;
+      const id = isObject(response) ? response.id : undefined;
       const key = id ? passkeys.getPasskeyById(String(id)) : undefined;
       if (!key) throw new HttpError(401, "This Face ID key isn't registered. Use your passcode.");
       const { verified, authenticationInfo } = await verifyAuthenticationResponse({

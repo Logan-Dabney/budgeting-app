@@ -20,6 +20,7 @@ import type { IReadonlyAskService } from './interfaces/ask-service.ts';
 import type { AskAnswer, AskTurn } from './types/ask.ts';
 import type { AskSearchFilter } from '../../db/types/ask-report.ts';
 import type { RecurringItem } from '../planning/types/recurring.ts';
+import { finiteOrNull, isObject } from '../../utils/values.ts';
 
 const MAX_TOOL_ROUNDS = 8;
 const MAX_ROWS = 200;
@@ -233,7 +234,7 @@ export class AskService implements IReadonlyAskService {
           } catch (err) {
             result = { error: errorMessage(err) };
           }
-          const failed = typeof result === 'object' && result !== null && 'error' in result && Boolean(result.error);
+          const failed = isObject(result) && Boolean(result.error);
           return {
             type: 'tool_result',
             tool_use_id: b.id,
@@ -288,15 +289,13 @@ export class AskService implements IReadonlyAskService {
   }
 
   #searchTransactions(input: ToolInput) {
-    // Number.isFinite is false for anything but a number.
-    const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
     const filter: AskSearchFilter = {
       from: validDate(input.from),
       to: validDate(input.to),
       text: str(input.text),
       category: str(input.category),
-      minAmount: finite(input.min_amount),
-      maxAmount: finite(input.max_amount),
+      minAmount: finiteOrNull(input.min_amount),
+      maxAmount: finiteOrNull(input.max_amount),
     };
     const limit = Math.min(Math.max(1, Number(input.limit) || 25), MAX_ROWS);
     const { n, total, rows } = this.#askReport.getMatchingLinesNewestFirst(filter, limit);
