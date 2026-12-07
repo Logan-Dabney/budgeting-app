@@ -50,13 +50,7 @@ export type LenderTerms = {
 };
 
 /** What a manual account save writes. */
-export type ManualAccountFields = {
-  name: string;
-  type: string;
-  subtype: string;
-  balance_current: number;
-  balance_available: number | null;
-  interest_rate: number | null;
-  min_payment: number | null;
-  note: string | null;
-};
+export type ManualAccountFields = Pick<
+  AccountRow,
+  'name' | 'type' | 'subtype' | 'balance_current' | 'balance_available' | 'interest_rate' | 'min_payment' | 'note'
+>;

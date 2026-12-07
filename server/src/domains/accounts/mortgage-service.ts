@@ -12,13 +12,14 @@
 // credit cards and student loans, so those don't need typing in either.
 import { daysBetween } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import type { PaymentCandidate } from '../../db/types/mortgage-report.ts';
+import type { MortgageRow, PaymentCandidate } from '../../db/types/mortgage-report.ts';
+import type { AccountRow } from '../../db/types/account.ts';
 import type { LiabilitiesObject } from 'plaid/legacy';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IMortgageDetailsStore } from '../../db/interfaces/mortgage-details-store.ts';
 import type { IReadonlyMortgageReport } from '../../db/interfaces/mortgage-report.ts';
 import type { IMortgageService } from './interfaces/mortgage-service.ts';
-import type { MortgageOptions, AppliedLiabilities, MortgageSummary } from './types/mortgage.ts';
+import type { MortgageOptions, AppliedLiabilities, MortgageSummary, RolledForward } from './types/mortgage.ts';
 
 // Plaid errors meaning "this bank has no liabilities data for this link".
 // They're normal (most checking-only banks), so they never fail a sync.
@@ -37,28 +38,33 @@ export const NO_LIABILITIES_ERRORS = new Set([
 const MORTGAGE_WORDS =
   /\b(mortgage|mtg|mortg|home ?loan|mr\.? ?cooper|rocket ?mortgage|loancare|newrez|shellpoint|pennymac|freedom mtg|nationstar|dovenmuehle|cenlar|roundpoint|lakeview loan|carrington mtg)\b/i;
 
-export const isMortgage = (a) => a.type === 'loan' && a.subtype === 'mortgage';
+export const isMortgage = (a: Pick<AccountRow, 'type' | 'subtype'>): boolean =>
+  a.type === 'loan' && a.subtype === 'mortgage';
 
 /**
  * Monthly principal and interest for a loan with `months` payments left.
  * Mortgage payments usually include escrow (taxes and insurance), which
  * doesn't pay the loan down, so the payoff plan uses this instead.
  */
-export function principalAndInterest(balance, rate, months) {
-  if (!(balance > 0) || !(months > 0)) return null;
+export function principalAndInterest(
+  balance: number | null,
+  rate: number | null,
+  months: number | null,
+): number | null {
+  if (balance === null || !(balance > 0) || months === null || !(months > 0)) return null;
   const r = (rate ?? 0) / 1200;
   if (r === 0) return round2(balance / months);
   return round2((balance * r) / (1 - (1 + r) ** -months));
 }
 
-export function monthsUntil(today, date) {
+export function monthsUntil(today: string, date: string | null): number | null {
   if (!date) return null;
   return Math.max(1, Math.round(daysBetween(today, date) / 30.4375));
 }
 
 // ---- Spotting mortgage payments in your transactions -------------------------
 
-const matches = (payment, text) => {
+const matches = (payment: PaymentCandidate, text: string | null) => {
   const needle = String(text ?? '')
     .trim()
     .toLowerCase();
@@ -71,13 +77,17 @@ const matches = (payment, text) => {
  * other mortgage payment. With several, unmatched payments go to the one
  * mortgage without match text, if there's exactly one.
  */
-export function assignPayments(mortgages, payments) {
+export function assignPayments(
+  mortgages: Pick<MortgageRow, 'account_id' | 'payment_match'>[],
+  payments: PaymentCandidate[],
+): Map<string, PaymentCandidate[]> {
   const out = new Map<string, PaymentCandidate[]>(mortgages.map((m) => [m.account_id, []]));
   const open = mortgages.filter((m) => !String(m.payment_match ?? '').trim());
   for (const p of payments) {
     const hit = mortgages.find((m) => matches(p, m.payment_match));
     const target = hit ?? (open.length === 1 ? open[0] : null);
-    if (target) out.get(target.account_id).push(p);
+    // Every mortgage has its list, from the line above the loop.
+    if (target) out.get(target.account_id)?.push(p);
   }
   return out;
 }
@@ -89,9 +99,15 @@ export function assignPayments(mortgages, payments) {
  * then the payment (less escrow) comes off. Without a rate the principal
  * can't be split out, so the balance stays put.
  */
-export function rollForward(balance, rate, escrow, payments) {
-  let bal = balance;
-  const applied = [];
+export function rollForward<P extends { amount: number }>(
+  balance: number | null,
+  rate: number | null,
+  escrow: number | null,
+  payments: P[],
+): RolledForward<P> {
+  // No starting balance counts as 0.
+  let bal = balance ?? 0;
+  const applied: RolledForward<P>['applied'] = [];
   for (const p of payments) {
     if (rate == null) {
       applied.push({ ...p, principal: null });
@@ -135,6 +151,8 @@ export class MortgageService implements IMortgageService {
     const accounts = this.#accountStore;
     const mortgageDetails = this.#mortgageDetailsStore;
     for (const c of liabilities.credit ?? []) {
+      // Plaid may leave the account out; no account of ours matches it.
+      if (c.account_id === null) continue;
       const apr = (c.aprs ?? []).find((a) => a.apr_type === 'purchase_apr') ?? c.aprs?.[0];
       accounts.setLenderTerms(c.account_id, {
         interest_rate: apr?.apr_percentage ?? null,
@@ -143,6 +161,7 @@ export class MortgageService implements IMortgageService {
       });
     }
     for (const s of liabilities.student ?? []) {
+      if (s.account_id === null) continue;
       accounts.setLenderTerms(s.account_id, {
         interest_rate: s.interest_rate_percentage ?? null,
         min_payment: s.minimum_payment_amount ?? null,
@@ -201,12 +220,17 @@ export class MortgageService implements IMortgageService {
   // ---- Added by you: keep the balance moving with each payment -----------------
 
   /** Remember the balance you entered and the day, as the starting point for estimates. */
-  setManualMortgageAnchor(accountId, balance, date, { escrowMonthly, paymentMatch }: MortgageOptions = {}) {
+  setManualMortgageAnchor(
+    accountId: string,
+    balance: number | null,
+    date: string,
+    { escrowMonthly, paymentMatch }: MortgageOptions = {},
+  ) {
     this.#mortgageDetailsStore.upsertMortgageAnchor(accountId, balance, date);
     this.setManualMortgageOptions(accountId, { escrowMonthly, paymentMatch });
   }
 
-  setManualMortgageOptions(accountId, { escrowMonthly, paymentMatch }: MortgageOptions = {}) {
+  setManualMortgageOptions(accountId: string, { escrowMonthly, paymentMatch }: MortgageOptions = {}) {
     const mortgageDetails = this.#mortgageDetailsStore;
     mortgageDetails.insertManualMortgageDetailsIfMissing(accountId);
     if (escrowMonthly !== undefined) {
@@ -224,7 +248,9 @@ export class MortgageService implements IMortgageService {
    * counts a payment twice.
    */
   updateManualMortgages(): { account_id: string; balance: number }[] {
-    const mortgages = this.#getMortgageRows().filter((m) => m.item_kind === 'manual' && m.anchor_date);
+    const mortgages = this.#getMortgageRows().filter(
+      (m): m is MortgageRow & { anchor_date: string } => m.item_kind === 'manual' && Boolean(m.anchor_date),
+    );
     if (mortgages.length === 0) return [];
     const all = this.#getMortgageRows().filter((m) => m.item_kind === 'manual');
     const earliest = mortgages.reduce((d, m) => (m.anchor_date < d ? m.anchor_date : d), '9999-12-31');
@@ -232,7 +258,7 @@ export class MortgageService implements IMortgageService {
     const accounts = this.#accountStore;
     const changed = [];
     for (const m of mortgages) {
-      const payments = byAccount.get(m.account_id).filter((p) => p.date > m.anchor_date);
+      const payments = (byAccount.get(m.account_id) ?? []).filter((p) => p.date > m.anchor_date);
       const { balance } = rollForward(m.anchor_balance, m.interest_rate, m.escrow_monthly, payments);
       if (Math.abs(balance - (m.balance_current ?? 0)) > 0.004) {
         accounts.setAccountBalance(m.account_id, balance);
@@ -244,7 +270,7 @@ export class MortgageService implements IMortgageService {
 
   // ---- What the app shows ------------------------------------------------------
 
-  getMortgageSummary(today): MortgageSummary {
+  getMortgageSummary(today: string): MortgageSummary {
     const rows = this.#getMortgageRows();
     const payments = this.getMortgagePayments();
     const byAccount = assignPayments(rows, payments);
@@ -253,13 +279,15 @@ export class MortgageService implements IMortgageService {
       const mine = byAccount.get(m.account_id) ?? [];
       const remaining = monthsUntil(today, m.maturity_date);
       const pi = principalAndInterest(m.balance_current, m.interest_rate, remaining);
-      let estimate = null;
-      if (manual && m.anchor_date) {
+      const anchorDate = m.anchor_date;
+      const originationPrincipal = m.origination_principal ?? 0;
+      let estimate: RolledForward<PaymentCandidate> | null = null;
+      if (manual && anchorDate) {
         estimate = rollForward(
           m.anchor_balance,
           m.interest_rate,
           m.escrow_monthly,
-          mine.filter((p) => p.date > m.anchor_date),
+          mine.filter((p) => p.date > anchorDate),
         );
       }
       const last = mine.at(-1);
@@ -286,8 +314,8 @@ export class MortgageService implements IMortgageService {
         origination_date: m.origination_date,
         origination_principal: m.origination_principal,
         paid_off_percent:
-          m.origination_principal > 0
-            ? Math.round(Math.max(0, Math.min(1, 1 - (m.balance_current ?? 0) / m.origination_principal)) * 100)
+          originationPrincipal > 0
+            ? Math.round(Math.max(0, Math.min(1, 1 - (m.balance_current ?? 0) / originationPrincipal)) * 100)
             : null,
         ytd_interest_paid: m.ytd_interest_paid,
         ytd_principal_paid: m.ytd_principal_paid,

@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { PROPERTY_TYPES } from '../home/home-value-service.ts';
 import { HttpError } from '../../utils/http-errors.ts';
-import type { AccountRow } from '../../db/types/account.ts';
+import type { AccountRow, ManualAccountFields } from '../../db/types/account.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IReadonlyAccountReport } from '../../db/interfaces/account-report.ts';
@@ -15,11 +15,17 @@ import type { IMortgageService } from './interfaces/mortgage-service.ts';
 import type { IHomeValueService } from '../home/interfaces/home-value-service.ts';
 import type { INetWorthService } from '../insights/interfaces/net-worth-service.ts';
 import type { IManualAccountService } from './interfaces/manual-account-service.ts';
-import type { ManualAccount, ManualAccountsOverview } from './types/manual-account.ts';
+import type {
+  ManualAccount,
+  ManualAccountsOverview,
+  ManualFields,
+  ManualKind,
+  ManualKindKey,
+} from './types/manual-account.ts';
 
 export const MANUAL_ITEM_ID = 'manual';
 
-export const MANUAL_KINDS = {
+export const MANUAL_KINDS: Record<ManualKindKey, ManualKind> = {
   cash: { label: 'Cash', type: 'depository', subtype: 'cash' },
   crypto: { label: 'Crypto', type: 'investment', subtype: 'crypto' },
   investment: { label: 'Other investment', type: 'investment', subtype: 'other investment' },
@@ -34,40 +40,26 @@ export const MANUAL_KINDS = {
   other_debt: { label: 'Something else I owe', type: 'loan', subtype: 'other debt', debt: true },
 };
 
-const kindOf = (account) =>
+const isManualKind = (k: unknown): k is ManualKindKey => typeof k === 'string' && Object.hasOwn(MANUAL_KINDS, k);
+
+const kindOf = (account: Pick<AccountRow, 'type' | 'subtype'>): string | null =>
   Object.entries(MANUAL_KINDS).find(([, k]) => k.type === account.type && k.subtype === account.subtype)?.[0] ?? null;
 
-export function isDebt(account) {
+export function isDebt(account: Pick<AccountRow, 'type'>): boolean {
   return account.type === 'credit' || account.type === 'loan';
 }
 
-const numOrNull = (v) => (v === '' || v == null ? null : Number(v));
+const numOrNull = (v: unknown): number | null => (v === '' || v == null ? null : Number(v));
 
-/** What validate() accepted from a request body; a missing key means "leave it alone". */
-type ManualFields = {
-  name?: string;
-  kind?: string;
-  balance?: number;
-  interest_rate?: number | null;
-  min_payment?: number | null;
-  note?: string | null;
-  escrowMonthly?: number | null;
-  paymentMatch?: string | null;
-  address?: string | null;
-  propertyType?: string | null;
-  autoUpdate?: boolean;
-  details?: Record<string, number | null>;
-  mortgageAccountId?: string | null;
-};
-
-function validate(body, existing) {
+/** What validate() accepts from a request body; `existing` is the account being changed, null for a new one. */
+function validate(body: Record<string, unknown>, existing: ManualAccount | null): ManualFields {
   const out: ManualFields = {};
   if (body.name !== undefined || !existing) {
     if (!String(body.name ?? '').trim()) throw new HttpError(400, 'name is required');
     out.name = String(body.name).trim();
   }
   if (body.kind !== undefined || !existing) {
-    if (!MANUAL_KINDS[body.kind]) throw new HttpError(400, 'Unknown account kind');
+    if (!isManualKind(body.kind)) throw new HttpError(400, 'Unknown account kind');
     out.kind = body.kind;
   }
   if (body.balance !== undefined || !existing) {
@@ -77,7 +69,7 @@ function validate(body, existing) {
     }
     out.balance = balance;
   }
-  for (const key of ['interest_rate', 'min_payment']) {
+  for (const key of ['interest_rate', 'min_payment'] as const) {
     if (body[key] === undefined) continue;
     const v = numOrNull(body[key]);
     if (v !== null && (!Number.isFinite(v) || v < 0)) throw new HttpError(400, `${key} must be 0 or more`);
@@ -95,10 +87,11 @@ function validate(body, existing) {
   // Homes only: the address for automatic value estimates.
   if (body.address !== undefined) out.address = body.address ? String(body.address).trim().slice(0, 200) || null : null;
   if (body.property_type !== undefined) {
-    if (body.property_type && !PROPERTY_TYPES.includes(body.property_type)) {
+    const propertyType = body.property_type;
+    if (propertyType && (typeof propertyType !== 'string' || !PROPERTY_TYPES.includes(propertyType))) {
       throw new HttpError(400, 'Unknown property type');
     }
-    out.propertyType = body.property_type || null;
+    out.propertyType = typeof propertyType === 'string' && propertyType ? propertyType : null;
   }
   if (body.auto_update !== undefined) out.autoUpdate = Boolean(body.auto_update);
   const limits = { bedrooms: 50, bathrooms: 50, square_footage: 100000 };
@@ -109,7 +102,8 @@ function validate(body, existing) {
       throw new HttpError(400, `${key.replace('_', ' ')} doesn't look right`);
     (out.details ??= {})[key] = v;
   }
-  if (body.mortgage_account_id !== undefined) out.mortgageAccountId = body.mortgage_account_id || null;
+  if (body.mortgage_account_id !== undefined)
+    out.mortgageAccountId = body.mortgage_account_id ? String(body.mortgage_account_id) : null;
   if (out.autoUpdate && !(out.address ?? existing?.address)) {
     throw new HttpError(400, 'Add the address so the value can update itself');
   }
@@ -165,7 +159,7 @@ export class ManualAccountService implements IManualAccountService {
 
   // A mortgage you add keeps itself current: the balance you enter today is the
   // starting point, and each mortgage payment after today brings it down.
-  #afterMortgageSave(id, kindKey, v, today, balanceChanged) {
+  #afterMortgageSave(id: string, kindKey: string | null, v: ManualFields, today: string, balanceChanged: boolean) {
     if (kindKey !== 'mortgage') {
       this.#mortgageDetailsStore.deleteMortgageDetails(id);
       return;
@@ -173,7 +167,7 @@ export class ManualAccountService implements IManualAccountService {
     const opts = { escrowMonthly: v.escrowMonthly, paymentMatch: v.paymentMatch };
     const anchored = this.#mortgageDetailsStore.getMortgageDetails(id)?.anchor_date;
     if (balanceChanged || !anchored) {
-      const balance = this.#accountStore.getAccountById(id).balance_current;
+      const balance = this.#accountStore.getAccountById(id)!.balance_current; // the account just saved
       this.#mortgageService.setManualMortgageAnchor(id, balance, today, opts);
     } else {
       this.#mortgageService.setManualMortgageOptions(id, opts);
@@ -181,7 +175,7 @@ export class ManualAccountService implements IManualAccountService {
     this.#mortgageService.updateManualMortgages();
   }
 
-  #afterHomeSave(id, kindKey, v) {
+  #afterHomeSave(id: string, kindKey: string | null, v: ManualFields) {
     if (kindKey !== 'property') {
       this.#homeValueStore.deleteHomeValue(id);
       return;
@@ -195,37 +189,49 @@ export class ManualAccountService implements IManualAccountService {
     });
   }
 
-  createManualAccount(body, today = new Date().toISOString().slice(0, 10)): ManualAccount | null {
+  createManualAccount(
+    body: Record<string, unknown>,
+    today = new Date().toISOString().slice(0, 10),
+  ): ManualAccount | null {
     const v = validate(body, null);
+    const { name, kind: kindKey, balance } = v;
+    // validate() requires all three for a new account.
+    if (name === undefined || kindKey === undefined || balance === undefined) throw new Error('Incomplete account');
     this.#ensureManualItem();
-    const kind = MANUAL_KINDS[v.kind];
+    const kind = MANUAL_KINDS[kindKey];
     const id = `manual-${randomUUID()}`;
     this.#accountStore.insertManualAccount(id, MANUAL_ITEM_ID, {
-      name: v.name,
+      name,
       type: kind.type,
       subtype: kind.subtype,
-      balance_current: v.balance,
-      balance_available: kind.type === 'depository' ? v.balance : null,
+      balance_current: balance,
+      balance_available: kind.type === 'depository' ? balance : null,
       interest_rate: kind.debt ? (v.interest_rate ?? null) : null,
       min_payment: kind.debt ? (v.min_payment ?? null) : null,
       note: v.note ?? null,
     });
-    this.#afterMortgageSave(id, v.kind, v, today, true);
-    this.#afterHomeSave(id, v.kind, v);
+    this.#afterMortgageSave(id, kindKey, v, today, true);
+    this.#afterHomeSave(id, kindKey, v);
     return this.#getManualAccount(id);
   }
 
-  #getManualAccount(id): ManualAccount | null {
+  #getManualAccount(id: string): ManualAccount | null {
     const a = this.#accountReport.getManualAccountById(id);
     return a ? { ...a, manual_kind: kindOf(a) } : null;
   }
 
-  updateManualAccount(id, body, today = new Date().toISOString().slice(0, 10)): ManualAccount | null {
+  updateManualAccount(
+    id: string,
+    body: Record<string, unknown>,
+    today = new Date().toISOString().slice(0, 10),
+  ): ManualAccount | null {
     const existing = this.#getManualAccount(id);
     if (!existing) return null;
     const v = validate(body, existing);
     const kindKey = v.kind ?? existing.manual_kind;
-    const kind = MANUAL_KINDS[kindKey] ?? { type: existing.type, subtype: existing.subtype };
+    const kind: Pick<ManualAccountFields, 'type' | 'subtype'> & { debt?: boolean } = isManualKind(kindKey)
+      ? MANUAL_KINDS[kindKey]
+      : { type: existing.type, subtype: existing.subtype };
     const balance = v.balance ?? existing.balance_current;
     this.#accountStore.updateManualAccount(id, {
       name: v.name ?? existing.name,
@@ -243,13 +249,13 @@ export class ManualAccountService implements IManualAccountService {
     return this.#getManualAccount(id);
   }
 
-  deleteManualAccount(id): boolean {
+  deleteManualAccount(id: string): boolean {
     return this.#accountStore.deleteManualAccount(id) > 0;
   }
 
   // Interest rate and minimum payment for any card or loan, linked or manual.
   // Plaid doesn't give these for every account, so you can enter them.
-  updateDebtTerms(id, body): AccountRow | null {
+  updateDebtTerms(id: string, body: Record<string, unknown>): AccountRow | null {
     const accounts = this.#accountStore;
     const account = accounts.getAccountById(id);
     if (!account) return null;
@@ -260,7 +266,7 @@ export class ManualAccountService implements IManualAccountService {
       if (v !== null && (!Number.isFinite(v) || v < 0)) throw new HttpError(400, 'Values must be 0 or more');
     }
     accounts.setDebtTerms(id, rate, min);
-    return accounts.getAccountById(id);
+    return accounts.getAccountById(id) ?? null;
   }
 
   // ---- What the Accounts screen does --------------------------------------------
@@ -282,20 +288,20 @@ export class ManualAccountService implements IManualAccountService {
     };
   }
 
-  async #refreshIfHome(account, today) {
+  async #refreshIfHome(account: ManualAccount | null, today: string): Promise<ManualAccount | null> {
     if (account?.manual_kind !== 'property' || !account.auto_update) return account;
     await this.#homeValueService.refreshHomeValues(today);
     return this.getManualAccounts().find((a) => a.account_id === account.account_id) ?? account;
   }
 
-  async addManualAccount(body, today): Promise<ManualAccount | null> {
+  async addManualAccount(body: Record<string, unknown>, today: string): Promise<ManualAccount | null> {
     const account = await this.#refreshIfHome(this.createManualAccount(body, today), today);
     this.#netWorthService.recordNetWorth(today);
     return account;
   }
 
   /** The changed account, or null when there is no such account. */
-  async changeManualAccount(id, body, today): Promise<ManualAccount | null> {
+  async changeManualAccount(id: string, body: Record<string, unknown>, today: string): Promise<ManualAccount | null> {
     const account = await this.#refreshIfHome(this.updateManualAccount(id, body, today), today);
     if (!account) return null;
     this.#netWorthService.recordNetWorth(today);
@@ -303,7 +309,7 @@ export class ManualAccountService implements IManualAccountService {
   }
 
   /** False when there is no such account. */
-  removeManualAccount(id, today): boolean {
+  removeManualAccount(id: string, today: string): boolean {
     if (!this.deleteManualAccount(id)) return false;
     this.#netWorthService.recordNetWorth(today);
     return true;
