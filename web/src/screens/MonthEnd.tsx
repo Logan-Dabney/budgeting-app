@@ -4,11 +4,11 @@ import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
-import { toError } from '../utils/errors.ts';
 import { Empty } from '../components/Empty.tsx';
 import { thisMonth, shiftMonth, monthLabel } from '../utils/dates.ts';
 import { fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 const TYPE_LABEL: Record<string, string> = {
   raise_budget: 'Raise',
@@ -49,7 +49,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
   const { data, error, reload } = useApi<AllocationPlan>(() => api(`/months/${month}/suggestions`), [month]);
   const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<Error | null>(null);
+  const [actionError, setActionError] = useError();
 
   useEffect(() => {
     setRows((data?.suggestions ?? []).map((s) => ({ ...s, include: true, amount: String(s.amount) })));
@@ -81,7 +81,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
       });
       await reload();
     } catch (err) {
-      setActionError(toError(err));
+      setActionError(err);
     } finally {
       setBusy(false);
     }
@@ -93,7 +93,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
       await api(`/months/${month}/apply`, { method: 'DELETE' });
       await reload();
     } catch (err) {
-      setActionError(toError(err));
+      setActionError(err);
     } finally {
       setBusy(false);
     }

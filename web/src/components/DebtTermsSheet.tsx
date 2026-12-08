@@ -3,9 +3,9 @@ import type { FormEvent } from 'react';
 import { api } from '../api/client.ts';
 import { Sheet } from './Sheet.tsx';
 import { ErrorNote } from './ErrorNote.tsx';
-import { toError } from '../utils/errors.ts';
 import { longDate } from '../utils/dates.ts';
 import { fmt } from '../utils/format.ts';
+import { useError } from '../hooks/useError.ts';
 
 export function DebtTermsSheet({
   debt,
@@ -29,7 +29,7 @@ export function DebtTermsSheet({
 }) {
   const [rate, setRate] = useState(debt.interest_rate ?? '');
   const [min, setMin] = useState(debt.min_payment ?? '');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const save = async (e: FormEvent) => {
     e.preventDefault();
     try {
@@ -39,7 +39,7 @@ export function DebtTermsSheet({
       });
       onSaved();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
   const fromLender = debt.from_lender ?? debt.terms_source === 'plaid';

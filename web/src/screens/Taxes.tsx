@@ -2,13 +2,13 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, authHeader } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
-import { toError } from '../utils/errors.ts';
 import { Sheet } from '../components/Sheet.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { TAX_TAG_OPTIONS } from '../constants.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { shortDate } from '../utils/dates.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 // The tax helper: what in your accounts may matter at tax time, added up per
 // year. It's a tracker, not tax advice, and the screen says so.
@@ -169,13 +169,13 @@ function TaxHero({ data }: { data: TaxYear }) {
 function CompareCard({ data, onSaved }: { data: TaxYear; onSaved: () => void }) {
   const c = data.comparison;
   const max = Math.max(c.itemized, c.standard);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const setStatus = async (filing_status: string) => {
     try {
       await api(`/taxes/${data.year}`, { method: 'PUT', body: { filing_status } });
       onSaved();
     } catch (e) {
-      setError(toError(e));
+      setError(e);
     }
   };
   return (
@@ -458,7 +458,7 @@ function DetailSheet({
 }
 
 function TaggedList({ items, tag, onChanged }: { items: TaxItem[]; tag: string; onChanged: () => void }) {
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   if (!items.length) return <p className="muted">Nothing here yet. Open a transaction in Activity to tag it.</p>;
   const retag = async (t: TaxItem, value: string) => {
     try {
@@ -470,7 +470,7 @@ function TaggedList({ items, tag, onChanged }: { items: TaxItem[]; tag: string; 
       await api(path, { method: 'PUT', body: { tag: value === 'auto' ? null : value } });
       onChanged();
     } catch (e) {
-      setError(toError(e));
+      setError(e);
     }
   };
   return (
@@ -529,13 +529,13 @@ function EnteredAmount({
   onChanged: () => void;
 }) {
   const [text, setText] = useState(value != null ? String(value) : '');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const save = async (v: number | null) => {
     try {
       await api(`/taxes/${year}`, { method: 'PUT', body: { [field]: v } });
       onChanged();
     } catch (e) {
-      setError(toError(e));
+      setError(e);
     }
   };
   return (
@@ -765,7 +765,7 @@ function IncomeSheet({ which, data, onClose }: { which: IncomeSheetId; data: Tax
 
 function ExportButton({ year }: { year: number }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const download = async () => {
     setBusy(true);
     setError(null);
@@ -790,7 +790,7 @@ function ExportButton({ year }: { year: number }) {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
     } catch (e) {
-      setError(toError(e));
+      setError(e);
     } finally {
       setBusy(false);
     }

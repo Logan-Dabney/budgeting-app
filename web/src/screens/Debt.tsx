@@ -3,7 +3,6 @@ import type { ComponentProps } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
-import { toError } from '../utils/errors.ts';
 import { Empty } from '../components/Empty.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { Bar } from '../components/Bar.tsx';
@@ -12,6 +11,7 @@ import MortgagePayoffs from './MortgagePayoff.tsx';
 import { monthLabel, longDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 const short = (month: string) => {
   const [y, m] = month.split('-').map(Number);
@@ -70,7 +70,7 @@ export function HomeEquity({
   navigate: Navigate;
 }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   if (!data?.homes.length) return null;
   const refresh = async (id: string) => {
     setBusy(true);
@@ -79,7 +79,7 @@ export function HomeEquity({
       await api(`/homes/${encodeURIComponent(id)}/refresh`, { method: 'POST' });
       await reload();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -343,7 +343,7 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
     [query && JSON.stringify(query)],
   );
   const [editing, setEditing] = useState<ComponentProps<typeof DebtTermsSheet>['debt'] | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
 
   useEffect(() => {
     if (!settings.data || strategy) return;
@@ -360,7 +360,7 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
     try {
       await api('/settings', { method: 'PUT', body: { debtStrategy: next.strategy, debtExtra: next.extra } });
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
 

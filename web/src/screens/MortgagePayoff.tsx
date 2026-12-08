@@ -3,11 +3,11 @@ import type { ChangeEvent, FormEvent } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
-import { toError } from '../utils/errors.ts';
 import { LineChart } from '../components/LineChart.tsx';
 import { monthLabel, shiftMonth, thisMonth } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
@@ -116,7 +116,7 @@ function MortgagePayoff({
   const [shown, setShown] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const [showYears, setShowYears] = useState(false);
   const latest = useRef(0);
 
@@ -146,7 +146,7 @@ function MortgagePayoff({
           setError(null);
         }
       } catch (err) {
-        if (ticket === latest.current) setError(toError(err));
+        if (ticket === latest.current) setError(err);
       }
     }, 350);
     return () => clearTimeout(timer);
@@ -180,7 +180,7 @@ function MortgagePayoff({
       setSaved(true);
       onSaved();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     } finally {
       setBusy(false);
     }

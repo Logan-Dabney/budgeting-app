@@ -5,7 +5,6 @@ import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
-import { toError } from '../utils/errors.ts';
 import { Bar } from '../components/Bar.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
@@ -14,6 +13,7 @@ import { FundsCard } from '../components/FundsCard.tsx';
 import { thisMonth } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 // A category's line in GET /api/summary.
 interface BudgetCategory {
@@ -207,7 +207,7 @@ function EditBudget({
 }) {
   const [amount, setAmount] = useState(String(category.budget || ''));
   const [everyMonth, setEveryMonth] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -217,7 +217,7 @@ function EditBudget({
       await api(`/budgets/${month}/${category.id}`, { method: 'PUT', body: { amount: value } });
       onSaved();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
 

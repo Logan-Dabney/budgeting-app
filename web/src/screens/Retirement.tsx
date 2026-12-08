@@ -3,10 +3,10 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
-import { toError } from '../utils/errors.ts';
 import { LineChart } from '../components/LineChart.tsx';
 import { fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 const KEYS: (keyof RetirementPlan)[] = [
   'birth_year',
@@ -107,7 +107,7 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
   const [plan, setPlan] = useState(() => pick(initial.saved_plan));
   const [shown, setShown] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const [birthText, setBirthText] = useState(
     initial.saved_plan.birth_year ? String(initial.saved_plan.birth_year) : '',
   );
@@ -130,7 +130,7 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
           setError(null);
         }
       } catch (err) {
-        if (ticket === latest.current) setError(toError(err));
+        if (ticket === latest.current) setError(err);
       }
     }, 200);
     return () => clearTimeout(timer);
@@ -145,7 +145,7 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
       await api('/retirement/plan', { method: 'PUT', body: plan });
       onSaved();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
       setBusy(false);
     }
   };

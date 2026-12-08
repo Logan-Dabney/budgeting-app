@@ -7,7 +7,6 @@ import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
-import { toError } from '../utils/errors.ts';
 import { Empty } from '../components/Empty.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
@@ -20,6 +19,7 @@ import { FundSelect } from '../components/FundSelect.tsx';
 import { dayLabel, thisMonth, monthLabel, monthBounds } from '../utils/dates.ts';
 import { fmt } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 // A transaction, as GET /api/transactions sends it.
 interface Txn {
@@ -279,7 +279,7 @@ function Recategorize({
   const [remember, setRemember] = useState(!split);
   const [applyPast, setApplyPast] = useState(true);
   const [others, setOthers] = useState<number | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const who = txn.merchant_name || txn.name;
 
   // How many other transactions a rule for this merchant would catch.
@@ -294,7 +294,7 @@ function Recategorize({
     try {
       onSaved(await api(`/transactions/${encodeURIComponent(txn.transaction_id)}`, { method: 'PATCH', body }));
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
 
@@ -393,7 +393,7 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
   const who = txn.merchant_name || txn.name;
   const [value, setValue] = useState(txn.fund_id ? String(txn.fund_id) : '');
   const [remember, setRemember] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const changed = value !== (txn.fund_id ? String(txn.fund_id) : '');
   if ((txn.splits?.length ?? 0) > 0) {
     return (
@@ -413,7 +413,7 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
         }),
       );
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
   return (
@@ -444,7 +444,7 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
 
 // After a one-off change: "N other Kroger transactions are elsewhere. Make a rule?"
 function RuleOffer({ offer, onDone }: { offer: Offer; onDone: (text: string) => void }) {
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const make = async (applyPast: boolean) => {
     try {
       const res = await api('/rules', {
@@ -456,7 +456,7 @@ function RuleOffer({ offer, onDone }: { offer: Offer; onDone: (text: string) => 
         `Rule made: “${offer.pattern}” goes to ${offer.category}.${n ? ` ${n} transaction${n === 1 ? '' : 's'} moved.` : ''}`,
       );
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
   return (
@@ -483,7 +483,7 @@ function RuleOffer({ offer, onDone }: { offer: Offer; onDone: (text: string) => 
 
 // For the tax helper: mark a transaction as tax-related (or not).
 function TaxTagPicker({ txn, onSaved }: { txn: Txn; onSaved: () => void }) {
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const auto = txn.tax_tag_source === 'auto';
   const value = txn.tax_tag_set ?? (auto ? txn.tax_tag : 'none');
   const save = async (tag: string | null) => {
@@ -491,7 +491,7 @@ function TaxTagPicker({ txn, onSaved }: { txn: Txn; onSaved: () => void }) {
       await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/tax`, { method: 'PUT', body: { tag } });
       onSaved();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
   return (
@@ -527,7 +527,7 @@ function Receipts({ txn, onChanged }: { txn: Txn; onChanged?: () => void }) {
   const [receipts, setReceipts] = useState<{ id: number }[] | null>(null);
   const [urls, setUrls] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const [viewing, setViewing] = useState<{ id: number } | null>(null);
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
@@ -541,7 +541,7 @@ function Receipts({ txn, onChanged }: { txn: Txn; onChanged?: () => void }) {
     return () => {
       live = false;
     };
-  }, [path]);
+  }, [path, setError]);
 
   // Load each photo once; free them when the sheet closes.
   useEffect(() => {
@@ -569,7 +569,7 @@ function Receipts({ txn, onChanged }: { txn: Txn; onChanged?: () => void }) {
       }
       onChanged?.();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
     setBusy(false);
   };
@@ -583,7 +583,7 @@ function Receipts({ txn, onChanged }: { txn: Txn; onChanged?: () => void }) {
       setViewing(null);
       onChanged?.();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
 

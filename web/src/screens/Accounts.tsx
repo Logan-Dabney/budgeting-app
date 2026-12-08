@@ -6,13 +6,13 @@ import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
-import { toError } from '../utils/errors.ts';
 import { Empty } from '../components/Empty.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Section } from '../components/Section.tsx';
 import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
 import { fmt } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 const isDebt = (a: { type?: string | null }) => a.type === 'credit' || a.type === 'loan';
 
@@ -134,7 +134,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
   const [editTerms, setEditTerms] = useState<ComponentProps<typeof DebtTermsSheet>['debt'] | null>(null);
   const [link, setLink] = useState<{ token: string; kind: string; receivedRedirectUri?: string } | null>(null);
   const [status, setStatus] = useState('');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const [busy, setBusy] = useState(false);
 
   const reloadAll = () => Promise.all([items.reload(), accounts.reload(), manual.reload()]);
@@ -162,7 +162,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
       }
       setLink({ token, kind });
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -183,7 +183,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
       await reloadAll();
     } catch (err) {
       setStatus('');
-      setError(toError(err));
+      setError(err);
     }
   };
 
@@ -197,7 +197,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
       await reloadAll();
     } catch (err) {
       setStatus('');
-      setError(toError(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -214,7 +214,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
       await api(`/items/${item.item_id}`, { method: 'DELETE' });
       await reloadAll();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
 
@@ -456,7 +456,7 @@ function ManualSheet({
   const [beds, setBeds] = useState(account.bedrooms ?? '');
   const [baths, setBaths] = useState(account.bathrooms ?? '');
   const [sqft, setSqft] = useState(account.square_footage ?? '');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const debt = kinds.find((k) => k.id === kind)?.debt;
   const home = kind === 'property';
   // With automatic updates, the estimate fills in the value; you don't type it.
@@ -490,7 +490,7 @@ function ManualSheet({
       );
       onSaved();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
   const remove = async () => {
@@ -500,7 +500,7 @@ function ManualSheet({
       await api(`/manual-accounts/${encodeURIComponent(account.account_id)}`, { method: 'DELETE' });
       onSaved();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
 

@@ -4,11 +4,11 @@ import type { Category } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
 import { api } from '../api/client.ts';
 import { ErrorNote } from './ErrorNote.tsx';
-import { toError } from '../utils/errors.ts';
 import { FundSelect } from './FundSelect.tsx';
 import type { SplitPart } from './SplitParts.tsx';
 import { TAX_TAG_OPTIONS } from '../constants.ts';
 import { fmt } from '../utils/format.ts';
+import { useError } from '../hooks/useError.ts';
 
 const toCents = (s: string | number) => Math.round(Number(s || 0) * 100);
 const fromCents = (c: number) => (c / 100).toFixed(2);
@@ -67,7 +67,7 @@ export function SplitEditor({
           { category_id: '', amount: '', note: '', tax_tag: '', fund_id: '' },
         ],
   );
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const [saving, setSaving] = useState(false);
 
   const used = parts.reduce((s, p) => s + toCents(p.amount), 0);
@@ -117,7 +117,7 @@ export function SplitEditor({
       await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/splits`, { method: 'PUT', body: { splits } });
       onSaved();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
       setSaving(false);
     }
   };

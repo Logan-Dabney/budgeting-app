@@ -6,7 +6,6 @@ import { pushSupport, currentSubscription, enablePush, disablePush } from '../ap
 import { api, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
-import { toError } from '../utils/errors.ts';
 import { Sheet } from '../components/Sheet.tsx';
 import { Section } from '../components/Section.tsx';
 import { faceIdCancelled, faceIdSupported, setUpFaceId } from '../api/faceid.ts';
@@ -15,6 +14,7 @@ import { FundSelect } from '../components/FundSelect.tsx';
 import { dayLabel, shortDateFromTimestamp } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 const KINDS: Record<CategoryKind, string> = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
 
@@ -60,14 +60,14 @@ export default function Settings({
   const rules = useApi<Rule[]>(() => api('/rules'), []);
   const settings = useApi<AppSettings>(() => api('/settings'), []);
   const [editCat, setEditCat] = useState<Partial<Category> | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
 
   const run = async (fn: () => Promise<void>) => {
     setError(null);
     try {
       await fn();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
 
@@ -282,7 +282,7 @@ function Notifications({
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const [percent, setPercent] = useState('');
   const [large, setLarge] = useState('');
   const [lowBal, setLowBal] = useState('');
@@ -322,7 +322,7 @@ function Notifications({
         setMessage('Notifications are on.');
       }
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -333,7 +333,7 @@ function Notifications({
       const r = await api('/push/test', { method: 'POST' });
       setMessage(r.sent ? 'Test sent.' : 'No phone is signed up yet.');
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
 
@@ -456,7 +456,7 @@ function BackupsCard() {
   const status = useApi(() => api('/backup'), []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const s = status.data;
 
   const now = async () => {
@@ -467,7 +467,7 @@ function BackupsCard() {
       await api('/backup', { method: 'POST' });
       setMessage('Backed up.');
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     } finally {
       setBusy(false);
       await status.reload();
@@ -533,7 +533,7 @@ function FaceIdCard() {
   const keys = useApi(() => api('/passkeys'), []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const [passcode, setPasscode] = useState('');
 
   useEffect(() => {
@@ -552,7 +552,7 @@ function FaceIdCard() {
       await keys.reload();
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) setError(new Error("That passcode didn't work."));
-      else if (!faceIdCancelled(err)) setError(toError(err));
+      else if (!faceIdCancelled(err)) setError(err);
     } finally {
       setBusy(false);
     }
@@ -571,7 +571,7 @@ function FaceIdCard() {
       await api(`/passkeys/${encodeURIComponent(key.id)}`, { method: 'DELETE' });
       await keys.reload();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
 
@@ -668,7 +668,7 @@ function RulesCard({
   };
   const [editing, setEditing] = useState<Partial<Rule> | null>(null);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
 
   const after = async (res: { recategorized?: number } | undefined, verb: string) => {
     setEditing(null);
@@ -683,7 +683,7 @@ function RulesCard({
     try {
       await after(await api('/rules', { method: 'POST', body: { pattern, category_id: categoryId } }), 'added');
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
 
@@ -838,7 +838,7 @@ function RuleSheet({
     past: number;
     examples: string[];
   } | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
 
   // Show what the rule would catch as you type.
   useEffect(() => {
@@ -865,7 +865,7 @@ function RuleSheet({
       try {
         await fn(...args);
       } catch (err) {
-        setError(toError(err));
+        setError(err);
       }
     };
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;

@@ -4,12 +4,12 @@ import type { Fund, FundPlan } from '../../../shared/types/funds.ts';
 import { api } from '../api/client.ts';
 import { Sheet } from './Sheet.tsx';
 import { ErrorNote } from './ErrorNote.tsx';
-import { toError } from '../utils/errors.ts';
 import { Bar } from './Bar.tsx';
 import { Section } from './Section.tsx';
 import { dayLabel, shortDateWithYear } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 // Sinking funds: a little set aside each month for a cost you know is coming.
 // Spending you assign to a fund draws it down instead of the month's budget.
@@ -205,7 +205,7 @@ function FundDetail({
     () => api(`/funds/${fund.id}/activity`),
     [fund.id, fund.balance, fund.total?.balance],
   );
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const title = parent ? `${parent.name} › ${fund.name}` : `${fund.emoji || '🪣'} ${fund.name}`;
   const isTop = !fund.parent_id;
   // A top-level fund shows the totals over it and its groups; a group shows its own numbers.
@@ -252,7 +252,7 @@ function FundDetail({
       await api(`/fund-contributions/${id}`, { method: 'DELETE' });
       await onChanged();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
 
@@ -414,7 +414,7 @@ function MoneySheet({
 }) {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const save = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -425,7 +425,7 @@ function MoneySheet({
       });
       await onSaved();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
   return (
@@ -492,7 +492,7 @@ function FundEditor({
   const [monthly, setMonthly] = useState(fund.monthly_amount != null ? String(fund.monthly_amount) : '');
   const [start, setStart] = useState(fund.starting_balance ? String(fund.starting_balance) : '');
   const [confirm, setConfirm] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const [preview, setPreview] = useState<{ months: number; monthly: number } | null>(null);
 
   // Show the monthly amount as you type.
@@ -529,7 +529,7 @@ function FundEditor({
       const res = await api(fund.id ? `/funds/${fund.id}` : '/funds', { method: fund.id ? 'PUT' : 'POST', body });
       await onSaved(res);
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
   const remove = async () => {
@@ -537,7 +537,7 @@ function FundEditor({
       await api(`/funds/${fund.id}`, { method: 'DELETE' });
       await onDeleted?.();
     } catch (err) {
-      setError(toError(err));
+      setError(err);
     }
   };
 

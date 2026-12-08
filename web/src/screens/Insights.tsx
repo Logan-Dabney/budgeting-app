@@ -4,7 +4,6 @@ import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
-import { toError } from '../utils/errors.ts';
 import { Bar } from '../components/Bar.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { AlertsBell } from '../components/AlertsBell.tsx';
@@ -19,6 +18,7 @@ import Retirement from './Retirement.tsx';
 import { dayLabel, shortDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 const VIEWS = [
   { id: 'overview', label: 'Overview' },
@@ -317,13 +317,13 @@ function BillsCard({ navigate }: { navigate: Navigate }) {
 function GoalsCard() {
   const goals = useApi<Goal[]>(() => api('/goals'), []);
   const [editing, setEditing] = useState<ComponentProps<typeof GoalSheet>['goal'] | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const run = async (fn: () => Promise<void>) => {
     setError(null);
     try {
       await fn();
     } catch (e) {
-      setError(toError(e));
+      setError(e);
     }
   };
 

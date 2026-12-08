@@ -102,7 +102,7 @@ web/src/components/ shared UI pieces, one per file (Sheet.tsx, Section.tsx, Mont
                  LineChart.tsx, ErrorNote.tsx, ...) and the sheets (GoalSheet.tsx, ...); the ones
                  that save something call api/ themselves (AlertsBell, DebtTermsSheet,
                  FundsCard, SplitEditor)
-web/src/hooks/      React hooks, one per file (useApi.ts)
+web/src/hooks/      React hooks, one per file (useApi.ts, useError.ts)
 web/src/utils/      helpers with no app imports: dates.ts, format.ts (money), storage.ts
 web/src/constants.ts  fixed values and lists
 web/test/        Vitest tests, in the same folders as src/
@@ -163,8 +163,10 @@ side until then. New files are `.ts` (`.tsx` for React components).
   in `shared/` may hold a value, so neither app needs that folder when it runs.
 - `npm run typecheck` (also part of `npm run lint`) checks types with `tsconfig.json`. Types are
   never checked at run time, so request bodies keep their checks.
-- The web app's type check is strict (`"strict": true`). Type a `catch` value as `unknown`: show it
-  with `toError(err)` from `utils/errors.ts`, or check it with `instanceof ApiError`.
+- The web app's type check is strict (`"strict": true`). Type a `catch` value as `unknown`. A screen keeps
+  the error it shows with `const [error, setError] = useError()` (`hooks/useError.ts`), whose `setError`
+  takes the caught value as it is; elsewhere use `toError(err)` from `utils/errors.ts`, or check it
+  with `instanceof ApiError`.
 
 ## Stores, services and names
 
