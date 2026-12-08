@@ -11,6 +11,7 @@ import MortgagePayoffs from './MortgagePayoff.tsx';
 import { monthLabel, longDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 const short = (month: string) => {
   const [y, m] = month.split('-').map(Number);
@@ -69,7 +70,7 @@ export function HomeEquity({
   navigate: Navigate;
 }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   if (!data?.homes.length) return null;
   const refresh = async (id: string) => {
     setBusy(true);
@@ -261,7 +262,9 @@ export function Mortgages({
           <Bar value={m.paid_off_percent} max={100} />
         </>
       )}
-      {m.past_due_amount > 0 && <p className="note error">{fmt(m.past_due_amount)} is past due.</p>}
+      {m.past_due_amount != null && m.past_due_amount > 0 && (
+        <p className="note error">{fmt(m.past_due_amount)} is past due.</p>
+      )}
       <dl className="facts" style={{ marginTop: 12 }}>
         {m.next_payment_due && (
           <div>
@@ -334,13 +337,13 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
   const homes = useApi(() => api('/homes'), []);
   const [strategy, setStrategy] = useState<string | null>(null);
   const [extra, setExtra] = useState('');
-  const [query, setQuery] = useState<Record<string, string | number> | null>(null);
+  const [query, setQuery] = useState<Record<string, string | number | null> | null>(null);
   const plan = useApi(
     () => (query ? api(`/debt-plan?${new URLSearchParams(query as Record<string, string>)}`) : Promise.resolve(null)),
     [query && JSON.stringify(query)],
   );
   const [editing, setEditing] = useState<ComponentProps<typeof DebtTermsSheet>['debt'] | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
 
   useEffect(() => {
     if (!settings.data || strategy) return;
@@ -383,7 +386,7 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
 
   const p = d.plans[d.strategy];
   const other = d.plans[d.strategy === 'avalanche' ? 'snowball' : 'avalanche'];
-  const points = p.schedule.map((s) => ({ y: s.balance, label: short(s.month) }));
+  const points = p.schedule.map((s: { month: string; balance: number }) => ({ y: s.balance, label: short(s.month) }));
   const cmp = d.compared_to_minimums;
 
   return (
@@ -465,8 +468,8 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
       <section className="card">
         <h2>Payoff order</h2>
         <ol className="list payoff">
-          {p.order.map((o, i) => {
-            const debt = d.debts.find((x) => x.account_id === o.account_id);
+          {p.order.map((o: { account_id: string; paid_off_month: string | null }, i: number) => {
+            const debt = d.debts.find((x: { account_id: string }) => x.account_id === o.account_id);
             return (
               <li key={o.account_id}>
                 <button className="cat-row" onClick={() => setEditing(debt)}>

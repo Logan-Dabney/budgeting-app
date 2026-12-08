@@ -12,6 +12,23 @@ const short = (month: string) => {
   return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' });
 };
 
+// GET /api/trends?months=: spending month by month, per category, and what changed.
+type SpendingTrends = {
+  months: string[];
+  totals: number[];
+  last_month: string;
+  so_far: { total: number; last_total: number };
+  categories: {
+    id: number;
+    name: string;
+    series: number[];
+    last_month: number;
+    usual: number;
+    change_pct: number | null;
+  }[];
+  callouts: { category_id: number; direction: string; text: string }[];
+};
+
 // Tiny bar chart: one bar per month, the current month lighter (it isn't over).
 function Bars({ values, labels, height = 44 }: { values: number[]; labels: string[]; height?: number }) {
   const max = Math.max(...values, 1);
@@ -31,7 +48,7 @@ function Bars({ values, labels, height = 44 }: { values: number[]; labels: strin
 
 export default function Trends({ navigate }: { navigate: Navigate }) {
   const [months, setMonths] = useState(6);
-  const { data: t, error, reload } = useApi(() => api(`/trends?months=${months}`), [months]);
+  const { data: t, error, reload } = useApi<SpendingTrends>(() => api(`/trends?months=${months}`), [months]);
   if (error) return <ErrorNote error={error} onRetry={reload} />;
   if (!t) return null;
   const labels = t.months.map(short);

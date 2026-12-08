@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 const EXAMPLES = [
   'How much did I spend eating out last month?',
@@ -31,7 +32,7 @@ export default function Ask() {
   const [messages, setMessages] = useState(load);
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

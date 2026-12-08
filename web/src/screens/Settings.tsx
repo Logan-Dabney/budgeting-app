@@ -3,17 +3,18 @@ import type { Category, CategoryKind } from '../../../shared/types/categories.ts
 import type { FundPlan } from '../../../shared/types/funds.ts';
 import type { Health, ServerInfo } from '../../../shared/types/server.ts';
 import { pushSupport, currentSubscription, enablePush, disablePush } from '../api/push.ts';
-import { api, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api/client.ts';
+import { api, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Section } from '../components/Section.tsx';
-import { faceIdSupported, setUpFaceId } from '../api/faceid.ts';
+import { faceIdCancelled, faceIdSupported, setUpFaceId } from '../api/faceid.ts';
 import { FaceIdGlyph } from '../components/FaceIdGlyph.tsx';
 import { FundSelect } from '../components/FundSelect.tsx';
 import { dayLabel, shortDateFromTimestamp } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 const KINDS: Record<CategoryKind, string> = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
 
@@ -59,7 +60,7 @@ export default function Settings({
   const rules = useApi<Rule[]>(() => api('/rules'), []);
   const settings = useApi<AppSettings>(() => api('/settings'), []);
   const [editCat, setEditCat] = useState<Partial<Category> | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
 
   const run = async (fn: () => Promise<void>) => {
     setError(null);
@@ -281,7 +282,7 @@ function Notifications({
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const [percent, setPercent] = useState('');
   const [large, setLarge] = useState('');
   const [lowBal, setLowBal] = useState('');
@@ -455,7 +456,7 @@ function BackupsCard() {
   const status = useApi(() => api('/backup'), []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const s = status.data;
 
   const now = async () => {
@@ -532,7 +533,7 @@ function FaceIdCard() {
   const keys = useApi(() => api('/passkeys'), []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const [passcode, setPasscode] = useState('');
 
   useEffect(() => {
@@ -550,8 +551,8 @@ function FaceIdCard() {
       setMessage("Face ID is on. You'll use it whenever you open the app.");
       await keys.reload();
     } catch (err) {
-      if (err.status === 401) setError(new Error("That passcode didn't work."));
-      else if (!err.cancelled) setError(err);
+      if (err instanceof ApiError && err.status === 401) setError(new Error("That passcode didn't work."));
+      else if (!faceIdCancelled(err)) setError(err);
     } finally {
       setBusy(false);
     }
@@ -623,7 +624,7 @@ function FaceIdCard() {
         <>
           <p className="muted small">Devices that can unlock the app</p>
           <ul className="list tight">
-            {keys.data.map((k) => (
+            {keys.data.map((k: { id: string; name: string; created_at: string; last_used_at: string | null }) => (
               <li key={k.id}>
                 <div className="acct">
                   <div>
@@ -659,14 +660,15 @@ function RulesCard({
   const fundName = (id: number) => {
     for (const f of funds.data?.funds ?? []) {
       if (f.id === id) return f.name;
-      const g = f.groups.find((x) => x.id === id);
+      // getFundPlan gives every top-level fund its groups.
+      const g = (f.groups ?? []).find((x) => x.id === id);
       if (g) return `${f.name} › ${g.name}`;
     }
     return null;
   };
   const [editing, setEditing] = useState<Partial<Rule> | null>(null);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
 
   const after = async (res: { recategorized?: number } | undefined, verb: string) => {
     setEditing(null);
@@ -715,7 +717,7 @@ function RulesCard({
           <div className="flags">
             <h3>Suggested</h3>
             <ul className="list tight">
-              {suggestions.data.map((s) => (
+              {suggestions.data.map((s: { pattern: string; category_id: number; category: string; count: number }) => (
                 <li key={`${s.pattern}-${s.category_id}`} className="acct">
                   <div>
                     <span>
@@ -822,7 +824,7 @@ function RuleSheet({
   onDelete: (() => Promise<void>) | null;
 }) {
   const [pattern, setPattern] = useState(rule.pattern || '');
-  const [categoryId, setCategoryId] = useState<number | string>(
+  const [categoryId, setCategoryId] = useState<number | string | undefined>(
     rule.category_id || categories.find((c) => c.kind === 'expense')?.id,
   );
   const [minAmount, setMinAmount] = useState(rule.min_amount ?? '');
@@ -836,7 +838,7 @@ function RuleSheet({
     past: number;
     examples: string[];
   } | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
 
   // Show what the rule would catch as you type.
   useEffect(() => {
@@ -929,7 +931,7 @@ function RuleSheet({
             </option>
           ))}
         </select>
-        {funds?.funds.length > 0 && (
+        {(funds?.funds.length ?? 0) > 0 && (
           <>
             <label htmlFor="rule-fund">And pay it from</label>
             <FundSelect id="rule-fund" plan={funds} value={fundId} onChange={setFundId} noneLabel="No sinking fund" />
@@ -939,7 +941,7 @@ function RuleSheet({
           <input type="checkbox" checked={applyPast} onChange={(e) => setApplyPast(e.target.checked)} />
           Re-sort past transactions too
         </label>
-        {applyPast && preview?.by_hand > 0 && (
+        {applyPast && preview && preview.by_hand > 0 && (
           <label className="check">
             <input type="checkbox" checked={includeByHand} onChange={(e) => setIncludeByHand(e.target.checked)} />
             Also change the {plural(preview.by_hand, 'one')} I set by hand

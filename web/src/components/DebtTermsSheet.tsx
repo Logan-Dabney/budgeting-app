@@ -5,6 +5,7 @@ import { Sheet } from './Sheet.tsx';
 import { ErrorNote } from './ErrorNote.tsx';
 import { longDate } from '../utils/dates.ts';
 import { fmt } from '../utils/format.ts';
+import { useError } from '../hooks/useError.ts';
 
 export function DebtTermsSheet({
   debt,
@@ -16,7 +17,7 @@ export function DebtTermsSheet({
     name: string;
     subtype?: string | null;
     balance?: number;
-    balance_current?: number;
+    balance_current?: number | null;
     interest_rate: number | null;
     min_payment: number | null;
     next_payment_due?: string | null;
@@ -28,7 +29,7 @@ export function DebtTermsSheet({
 }) {
   const [rate, setRate] = useState(debt.interest_rate ?? '');
   const [min, setMin] = useState(debt.min_payment ?? '');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const save = async (e: FormEvent) => {
     e.preventDefault();
     try {

@@ -102,8 +102,8 @@ web/src/components/ shared UI pieces, one per file (Sheet.tsx, Section.tsx, Mont
                  LineChart.tsx, ErrorNote.tsx, ...) and the sheets (GoalSheet.tsx, ...); the ones
                  that save something call api/ themselves (AlertsBell, DebtTermsSheet,
                  FundsCard, SplitEditor)
-web/src/hooks/      React hooks, one per file (useApi.ts)
-web/src/utils/      helpers with no app imports: dates.ts, format.ts (money), storage.ts
+web/src/hooks/      React hooks, one per file (useApi.ts, useError.ts)
+web/src/utils/      helpers with no app imports: dates.ts, errors.ts, format.ts (money), storage.ts
 web/src/constants.ts  fixed values and lists
 web/test/        Vitest tests, in the same folders as src/
 ```
@@ -137,7 +137,7 @@ new one, and don't keep a local copy of one that exists:
 | Fixed values and lists       | `server/src/config/constants.ts`  | `web/src/constants.ts`                                                                |
 | Values of unknown type       | `server/src/utils/values.ts`      |                                                                                       |
 | CSV files                    | `server/src/utils/csv.ts`         |                                                                                       |
-| Errors                       | `server/src/utils/http-errors.ts` |                                                                                       |
+| Errors                       | `server/src/utils/http-errors.ts` | `web/src/utils/errors.ts`                                                             |
 | Talking to the server        |                                   | `web/src/api/client.ts` (token and `api()` only); one file per area in `web/src/api/` |
 | React hooks                  |                                   | `web/src/hooks/`, one file per hook                                                   |
 | Browser storage              |                                   | `web/src/utils/storage.ts`                                                            |
@@ -173,7 +173,11 @@ side until then. New files are `.ts` (`.tsx` for React components).
 - The server's check is strict (`"strict": true`): no implicit `any`, and a value that may be
   `null` or `undefined` is checked before use. Read parsed JSON and caught errors as `unknown`
   and narrow them (`errorMessage(err)` for a caught error's message). JSON this server wrote
-  itself (a saved setting) may be typed straight to its shape. The web app's isn't strict yet.
+  itself (a saved setting) may be typed straight to its shape.
+- The web app's type check is strict (`"strict": true`). Type a `catch` value as `unknown`. A screen keeps
+  the error it shows with `const [error, setError] = useError()` (`hooks/useError.ts`), whose `setError`
+  takes the caught value as it is; elsewhere use `toError(err)` from `utils/errors.ts`, or check it
+  with `instanceof ApiError`.
 
 ## Stores, services and names
 

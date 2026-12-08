@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { signIn } from '../api/auth.ts';
+import { ApiError } from '../api/client.ts';
 import { FaceIdGlyph } from '../components/FaceIdGlyph.tsx';
-import { unlockWithFaceId } from '../api/faceid.ts';
+import { faceIdCancelled, unlockWithFaceId } from '../api/faceid.ts';
+import { toError } from '../utils/errors.ts';
 
 export default function Login({
   onDone,
@@ -29,7 +31,7 @@ export default function Login({
       await signIn(value);
       onDone();
     } catch (err) {
-      setError(err.status === 401 ? "That passcode didn't work." : err.message);
+      setError(err instanceof ApiError && err.status === 401 ? "That passcode didn't work." : toError(err).message);
     } finally {
       setBusy(false);
     }
@@ -42,7 +44,7 @@ export default function Login({
       await unlockWithFaceId();
       onDone();
     } catch (err) {
-      setError(err.cancelled ? '' : err.message);
+      setError(faceIdCancelled(err) ? '' : toError(err).message);
     } finally {
       setBusy(false);
     }

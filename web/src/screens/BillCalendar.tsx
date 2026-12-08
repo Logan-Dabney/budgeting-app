@@ -30,6 +30,28 @@ interface CalendarDay {
   below?: boolean;
 }
 
+// The lowest point checking is projected to reach, and what's due before it.
+type LowPoint = {
+  date: string;
+  balance: number;
+  bills: { name: string; amount: number; date: string }[];
+  payday: { date: string } | null;
+};
+
+// GET /api/bill-calendar (CalendarService.getBillCalendar on the server).
+type BillCalendarData = {
+  month: string;
+  today: string;
+  threshold: number;
+  accounts: string[];
+  start_balance: number | null;
+  daily_spend: number | null;
+  projected: boolean;
+  totals: { bills: number; bills_paid: number; bills_due: number; income: number; funds_due: number };
+  low: LowPoint | null;
+  days: CalendarDay[];
+};
+
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const STATUS: Record<string, string> = {
   paid: 'Paid',
@@ -50,11 +72,9 @@ const compact = (n: number) =>
 
 export default function BillCalendar({ params }: { params: URLSearchParams }) {
   const maxMonth = shiftMonth(thisMonth(), 3);
-  const initial = params?.get('month');
-  const [month, setMonth] = useState(
-    /^\d{4}-\d{2}$/.test(initial || '') && initial <= maxMonth ? initial : thisMonth(),
-  );
-  const { data: cal, error, reload } = useApi(() => api(`/bill-calendar?month=${month}`), [month]);
+  const initial = params?.get('month') ?? '';
+  const [month, setMonth] = useState(/^\d{4}-\d{2}$/.test(initial) && initial <= maxMonth ? initial : thisMonth());
+  const { data: cal, error, reload } = useApi<BillCalendarData>(() => api(`/bill-calendar?month=${month}`), [month]);
   const [picked, setPicked] = useState<string | null>(null);
 
   const changeMonth = (m: string) => {
@@ -80,8 +100,8 @@ export default function BillCalendar({ params }: { params: URLSearchParams }) {
   const lead = new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1).getDay();
   const upcoming = cal.days.filter((d) => d.date >= cal.today && d.items.some(isDue));
   const lowest = cal.days
-    .filter((d) => d.low !== undefined)
-    .reduce((m, d) => (m === null || d.low < m.low ? d : m), null);
+    .filter((d): d is CalendarDay & { low: number } => d.low !== undefined)
+    .reduce<(CalendarDay & { low: number }) | null>((m, d) => (m === null || d.low < m.low ? d : m), null);
   const nothing = cal.days.every((d) => d.items.length === 0);
 
   return (
@@ -186,7 +206,7 @@ export default function BillCalendar({ params }: { params: URLSearchParams }) {
                       </span>
                     ))}
                   </span>
-                  <strong className={d.balance < cal.threshold ? 'neg' : ''}>
+                  <strong className={d.balance !== undefined && d.balance < cal.threshold ? 'neg' : ''}>
                     {d.balance !== undefined ? fmt0(d.balance) : ''}
                   </strong>
                 </button>
@@ -201,7 +221,7 @@ export default function BillCalendar({ params }: { params: URLSearchParams }) {
           No bills found for this month yet. Bills show up here once they've repeated a few times.
         </p>
       )}
-      {cal.projected && cal.daily_spend > 0 && (
+      {cal.projected && cal.daily_spend != null && cal.daily_spend > 0 && (
         <p className="muted small center">
           Projected from {cal.accounts.join(' + ') || 'checking'} ({fmt0(cal.start_balance)} today), your bills and
           paychecks, and about {fmt0(cal.daily_spend)} a day of everyday spending.
@@ -320,27 +340,17 @@ function DayDetail({ day, today, threshold }: { day: CalendarDay; today: string;
       {day.below && (
         <p className="note warn">
           Checking is projected to be under {fmt0(threshold)}{' '}
-          {day.low < day.balance ? 'before the paycheck lands' : 'by the end of'} this day.
+          {day.low !== undefined && day.balance !== undefined && day.low < day.balance
+            ? 'before the paycheck lands'
+            : 'by the end of'}{' '}
+          this day.
         </p>
       )}
     </section>
   );
 }
 
-function LowWarning({
-  low,
-  threshold,
-  onPick,
-}: {
-  low: {
-    date: string;
-    balance: number;
-    bills: { name: string; amount: number; date: string }[];
-    payday: { date: string } | null;
-  };
-  threshold: number;
-  onPick: (date: string) => void;
-}) {
+function LowWarning({ low, threshold, onPick }: { low: LowPoint; threshold: number; onPick: (date: string) => void }) {
   const biggest = [...low.bills].sort((a, b) => b.amount - a.amount)[0];
   return (
     <button className="note warn low-warning" onClick={() => onPick(low.date)}>

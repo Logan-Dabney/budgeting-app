@@ -8,6 +8,7 @@ import { TAX_TAG_OPTIONS } from '../constants.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { shortDate } from '../utils/dates.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 // The tax helper: what in your accounts may matter at tax time, added up per
 // year. It's a tracker, not tax advice, and the screen says so.
@@ -168,7 +169,7 @@ function TaxHero({ data }: { data: TaxYear }) {
 function CompareCard({ data, onSaved }: { data: TaxYear; onSaved: () => void }) {
   const c = data.comparison;
   const max = Math.max(c.itemized, c.standard);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const setStatus = async (filing_status: string) => {
     try {
       await api(`/taxes/${data.year}`, { method: 'PUT', body: { filing_status } });
@@ -258,6 +259,13 @@ function Row({
   );
 }
 
+// The deductions kept as a plain list of tagged transactions, and the investment income sheets.
+const BUCKETS = ['state_local_tax', 'charity', 'medical', 'hsa'] as const;
+const isBucket = (id: string): id is (typeof BUCKETS)[number] => BUCKETS.some((b) => b === id);
+const INCOME_SHEETS = ['dividends', 'interest', 'distributions', 'sales'] as const;
+type IncomeSheetId = (typeof INCOME_SHEETS)[number];
+const isIncomeSheet = (id: string): id is IncomeSheetId => INCOME_SHEETS.some((s) => s === id);
+
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function DeductionsCard({ data, onOpen }: { data: TaxYear; onOpen: (which: string) => void }) {
@@ -301,7 +309,7 @@ function DeductionsCard({ data, onOpen }: { data: TaxYear; onOpen: (which: strin
           muted={!pt.total}
           onClick={() => onOpen('property_tax')}
         />
-        {['state_local_tax', 'charity', 'medical', 'hsa'].map((id) => {
+        {BUCKETS.map((id) => {
           const t = d[id];
           return (
             <Row
@@ -425,9 +433,9 @@ function DetailSheet({
   const d = data.deductions;
   if (which === 'mortgage_interest') return <MortgageSheet data={data} onClose={onClose} onChanged={onChanged} />;
   if (which === 'property_tax') return <PropertyTaxSheet data={data} onClose={onClose} onChanged={onChanged} />;
-  if (['dividends', 'interest', 'distributions', 'sales'].includes(which))
-    return <IncomeSheet which={which} data={data} onClose={onClose} />;
-  const bucket = which === 'federal_tax' ? data.paid.federal_tax : d[which];
+  if (isIncomeSheet(which)) return <IncomeSheet which={which} data={data} onClose={onClose} />;
+  const bucket = which === 'federal_tax' ? data.paid.federal_tax : isBucket(which) ? d[which] : undefined;
+  if (!bucket) return null;
   const notes: Record<string, string> = {
     medical:
       "Only the part over 7.5% of your income can be deducted, and only if you itemize. Pharmacy runs aren't added on their own, since most aren't medical.",
@@ -450,7 +458,7 @@ function DetailSheet({
 }
 
 function TaggedList({ items, tag, onChanged }: { items: TaxItem[]; tag: string; onChanged: () => void }) {
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   if (!items.length) return <p className="muted">Nothing here yet. Open a transaction in Activity to tag it.</p>;
   const retag = async (t: TaxItem, value: string) => {
     try {
@@ -521,7 +529,7 @@ function EnteredAmount({
   onChanged: () => void;
 }) {
   const [text, setText] = useState(value != null ? String(value) : '');
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const save = async (v: number | null) => {
     try {
       await api(`/taxes/${year}`, { method: 'PUT', body: { [field]: v } });
@@ -657,7 +665,7 @@ const TERM: Record<string, string> = {
   unknown_term: 'some at average cost',
 };
 
-function IncomeSheet({ which, data, onClose }: { which: string; data: TaxYear; onClose: () => void }) {
+function IncomeSheet({ which, data, onClose }: { which: IncomeSheetId; data: TaxYear; onClose: () => void }) {
   const inc = data.income;
   const config = {
     dividends: { title: 'Dividends', items: inc.dividends.items, total: inc.dividends.total },
@@ -726,14 +734,14 @@ function IncomeSheet({ which, data, onClose }: { which: string; data: TaxYear; o
               <div>
                 <span>
                   {which === 'sales'
-                    ? `Sold ${Number(t.quantity.toFixed(4))} ${t.ticker ?? t.name}`
+                    ? `Sold ${Number((t.quantity ?? 0).toFixed(4))} ${t.ticker ?? t.name}`
                     : t.ticker
                       ? `${t.ticker}`
                       : t.name}
                 </span>
                 <span className="muted small">
                   {shortDate(t.date)} · {t.account_name}
-                  {which === 'sales' && ` · ${TERM[t.term]}`}
+                  {which === 'sales' && ` · ${TERM[t.term ?? '']}`}
                   {which === 'dividends' && t.qualified === true && ' · qualified'}
                   {which === 'distributions' && ` · ${t.term} term`}
                 </span>
@@ -757,7 +765,7 @@ function IncomeSheet({ which, data, onClose }: { which: string; data: TaxYear; o
 
 function ExportButton({ year }: { year: number }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const download = async () => {
     setBusy(true);
     setError(null);

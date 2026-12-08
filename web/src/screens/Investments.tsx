@@ -66,7 +66,8 @@ interface InvestmentActivity {
   account_name: string;
 }
 
-const signedPct = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(1)}%`;
+// null (a holding with no cost basis has a gain but no percent) shows as +0.0%.
+const signedPct = (n: number | null) => `${(n ?? 0) >= 0 ? '+' : '−'}${Math.abs(n ?? 0).toFixed(1)}%`;
 const shares = (q: number | null) => (q == null ? '' : Number(q.toFixed(q < 1 ? 6 : 4)).toString());
 
 export default function Investments({ navigate }: { navigate: Navigate }) {
@@ -115,7 +116,7 @@ export default function Investments({ navigate }: { navigate: Navigate }) {
       <HistoryCard />
       <AllocationCard
         allocation={data.allocation}
-        count={data.holdings.filter((h) => h.asset_class !== 'cash').length}
+        count={data.holdings.filter((h: Holding) => h.asset_class !== 'cash').length}
       />
       <HoldingsCard holdings={data.holdings} total={data.total} onSelect={setSelected} />
       <IncomeCard income={data.income} activity={data.activity} />
@@ -135,7 +136,7 @@ function HistoryCard() {
   const [days, setDays] = useState(180);
   const { data } = useApi(() => api(`/investments/history?days=${days}`), [days]);
   if (!data) return null;
-  const points = data.points.map((p) => ({ y: p.value, label: shortDate(p.date) }));
+  const points = data.points.map((p: { date: string; value: number }) => ({ y: p.value, label: shortDate(p.date) }));
   return (
     <section className="card">
       <div className="row-head">
@@ -319,7 +320,7 @@ function HoldingsCard({
 function HoldingSheet({ holding: h, onClose }: { holding: Holding; onClose: () => void }) {
   const cash = h.asset_class === 'cash';
   return (
-    <Sheet title={cash ? 'Uninvested cash' : h.ticker || h.name} onClose={onClose}>
+    <Sheet title={cash ? 'Uninvested cash' : h.ticker || h.name || ''} onClose={onClose}>
       {!cash && h.ticker && h.name && <p className="muted">{h.name}</p>}
       <dl className="facts">
         <div>
@@ -391,9 +392,9 @@ const ACTIVITY_LABEL: Record<string, string> = {
 };
 
 function activityText(t: InvestmentActivity) {
-  const label = ACTIVITY_LABEL[t.subtype] ?? ACTIVITY_LABEL[t.type] ?? t.name;
+  const label = ACTIVITY_LABEL[t.subtype ?? ''] ?? ACTIVITY_LABEL[t.type] ?? t.name;
   if ((t.type === 'buy' || t.type === 'sell') && t.ticker)
-    return `${label} ${shares(Math.abs(t.quantity))} ${t.ticker}`;
+    return `${label} ${shares(Math.abs(t.quantity ?? 0))} ${t.ticker}`;
   if (label === 'Dividend' && t.ticker) return `${t.ticker} dividend`;
   return label;
 }
@@ -432,7 +433,7 @@ function IncomeCard({
           <ul className="list">
             {shown.map((t) => {
               const cashIn = -t.amount; // Plaid: negative amount = cash into the account
-              const isIncome = ['Dividend', 'Interest', 'Deposit'].includes(ACTIVITY_LABEL[t.subtype]);
+              const isIncome = ['Dividend', 'Interest', 'Deposit'].includes(ACTIVITY_LABEL[t.subtype ?? '']);
               return (
                 <li key={t.id} className="acct activity-row">
                   <div>

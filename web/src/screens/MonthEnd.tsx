@@ -8,8 +8,9 @@ import { Empty } from '../components/Empty.tsx';
 import { thisMonth, shiftMonth, monthLabel } from '../utils/dates.ts';
 import { fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
-const TYPE_LABEL = {
+const TYPE_LABEL: Record<string, string> = {
   raise_budget: 'Raise',
   goal: 'Goal',
   debt: 'Debt',
@@ -18,10 +19,21 @@ const TYPE_LABEL = {
   fund: 'Fund',
 };
 
+// GET /api/months/:month/suggestions: where the month's leftover could go, or what it was short by.
+type AllocationPlan = {
+  summary: { income: number; spent: number };
+  leftover: number;
+  suggestions: { type: string; target_id: number | string | null; label: string; amount: number; reason: string }[];
+  // What was already applied for the month (only when there was a leftover).
+  applied?: { id: number; label: string; amount: number }[];
+  // Only when nothing was left over.
+  shortfall?: { amount: number; message: string };
+};
+
 // A suggestion for where the leftover goes, as it's being edited.
 interface Row {
   type: string;
-  target_id: number | null;
+  target_id: number | string | null;
   label: string;
   reason: string;
   amount: string;
@@ -30,14 +42,14 @@ interface Row {
 
 export default function MonthEnd({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
   // Default to last month: that's the one that has finished.
-  const asked = params?.get('month');
+  const asked = params?.get('month') ?? '';
   const [month, setMonth] = useState(
-    /^\d{4}-\d{2}$/.test(asked || '') && asked <= thisMonth() ? asked : shiftMonth(thisMonth(), -1),
+    /^\d{4}-\d{2}$/.test(asked) && asked <= thisMonth() ? asked : shiftMonth(thisMonth(), -1),
   );
-  const { data, error, reload } = useApi(() => api(`/months/${month}/suggestions`), [month]);
+  const { data, error, reload } = useApi<AllocationPlan>(() => api(`/months/${month}/suggestions`), [month]);
   const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<Error | null>(null);
+  const [actionError, setActionError] = useError();
 
   useEffect(() => {
     setRows((data?.suggestions ?? []).map((s) => ({ ...s, include: true, amount: String(s.amount) })));

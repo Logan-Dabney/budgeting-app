@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import type { DependencyList } from 'react';
+import { toError } from '../utils/errors.ts';
 
 // Load data from the API with loading and error state.
 // Only the latest request counts: when deps change (flipping months quickly),
@@ -25,8 +26,8 @@ export function useApi<T>(loader: () => Promise<T>, deps: DependencyList) {
       .then((data) => {
         if (current()) setState({ data, error: null, loading: false });
       })
-      .catch((error) => {
-        if (current()) setState((s) => ({ ...s, error, loading: false }));
+      .catch((err: unknown) => {
+        if (current()) setState((s) => ({ ...s, error: toError(err), loading: false }));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);

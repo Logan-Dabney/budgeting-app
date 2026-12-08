@@ -13,6 +13,7 @@ import { FundsCard } from '../components/FundsCard.tsx';
 import { thisMonth } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 // A category's line in GET /api/summary.
 interface BudgetCategory {
@@ -25,9 +26,19 @@ interface BudgetCategory {
   from_funds: number;
 }
 
+// GET /api/summary: the month's totals and every category.
+type BudgetSummary = {
+  income: number;
+  spent: number;
+  budgeted: number;
+  leftover: number;
+  from_funds: number;
+  categories: BudgetCategory[];
+};
+
 export default function Budget({ navigate }: { navigate: Navigate }) {
   const [month, setMonth] = useState(thisMonth());
-  const { data, error, reload } = useApi(() => api(`/summary?month=${month}`), [month]);
+  const { data, error, reload } = useApi<BudgetSummary>(() => api(`/summary?month=${month}`), [month]);
   const [editing, setEditing] = useState<BudgetCategory | null>(null);
 
   const shown = (c: BudgetCategory) => c.budget > 0 || c.spent !== 0 || c.from_funds;
@@ -196,7 +207,7 @@ function EditBudget({
 }) {
   const [amount, setAmount] = useState(String(category.budget || ''));
   const [everyMonth, setEveryMonth] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
 
   const save = async (e: FormEvent) => {
     e.preventDefault();

@@ -8,6 +8,7 @@ import { FundSelect } from './FundSelect.tsx';
 import type { SplitPart } from './SplitParts.tsx';
 import { TAX_TAG_OPTIONS } from '../constants.ts';
 import { fmt } from '../utils/format.ts';
+import { useError } from '../hooks/useError.ts';
 
 const toCents = (s: string | number) => Math.round(Number(s || 0) * 100);
 const fromCents = (c: number) => (c / 100).toFixed(2);
@@ -66,7 +67,7 @@ export function SplitEditor({
           { category_id: '', amount: '', note: '', tax_tag: '', fund_id: '' },
         ],
   );
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const [saving, setSaving] = useState(false);
 
   const used = parts.reduce((s, p) => s + toCents(p.amount), 0);
@@ -200,7 +201,7 @@ export function SplitEditor({
               ))}
             </select>
           </div>
-          {funds?.funds.length > 0 && (
+          {(funds?.funds.length ?? 0) > 0 && (
             <div className="split-row extra">
               <FundSelect
                 plan={funds}
@@ -235,7 +236,7 @@ export function SplitEditor({
       <button className="primary" disabled={!ready || saving}>
         {saving ? 'Saving…' : 'Save split'}
       </button>
-      {txn.splits?.length > 0 && (
+      {(txn.splits?.length ?? 0) > 0 && (
         <button type="button" className="secondary danger" onClick={() => save([])} disabled={saving}>
           Remove the split
         </button>

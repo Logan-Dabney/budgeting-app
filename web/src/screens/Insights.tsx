@@ -18,6 +18,7 @@ import Retirement from './Retirement.tsx';
 import { dayLabel, shortDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
 
 const VIEWS = [
   { id: 'overview', label: 'Overview' },
@@ -29,6 +30,78 @@ const VIEWS = [
   { id: 'taxes', label: 'Taxes' },
   { id: 'ask', label: 'Ask' },
 ];
+
+// GET /api/digest: the last week in short.
+type Digest = {
+  week: { from: string; to: string };
+  headline: string;
+  top_categories: { name: string; amount: number }[];
+  unusual: { name: string; date: string; amount: number; reason: string }[];
+  ahead_of_pace: { name: string; percent: number }[];
+  price_increases: { name: string; from: number; to: number }[];
+  bills_paid: { name: string; amount: number }[];
+};
+
+// GET /api/forecast: the checking balance day by day until the next paycheck.
+type CashForecast = {
+  accounts: string[];
+  start_balance: number;
+  payday: { date: string; name: string; amount: number } | null;
+  daily_spend: number;
+  bills_total: number;
+  events: { date: string; name: string; amount: number }[];
+  points: { date: string; balance: number }[];
+  low: { date: string; balance: number };
+  end_balance: number;
+};
+
+// A bill or paycheck that repeats, in GET /api/recurring.
+type RecurringItem = {
+  key: string;
+  name: string;
+  cadence_label: string;
+  amount: number;
+  variable: boolean;
+  next_date: string;
+  overdue: boolean;
+  days_until: number;
+  price_change: { from: number; to: number; on: string } | null;
+};
+
+// GET /api/recurring.
+type RecurringSummary = {
+  bills: RecurringItem[];
+  income: RecurringItem[];
+  monthly_total: number;
+};
+
+// A savings goal in GET /api/goals, with its pace.
+type Goal = {
+  id: number;
+  name: string;
+  target_amount: number | null;
+  saved_amount: number;
+  target_date: string | null;
+  is_emergency_fund: number;
+  monthly_needed: number | null;
+  from_month_end: number;
+  done: boolean;
+};
+
+// GET /api/net-worth: net worth now, the daily snapshots, and the change since the first.
+type NetWorthHistory = {
+  current: {
+    cash: number;
+    investments: number;
+    other_assets: number;
+    liabilities: number;
+    home_value: number;
+    home_equity: number | null;
+  };
+  points: { date: string; net_worth: number }[];
+  change: number;
+  since: string | null;
+};
 
 const inDays = (n: number) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
 
@@ -78,7 +151,7 @@ export default function Insights({ params, navigate }: { params: URLSearchParams
 }
 
 function WeekCard() {
-  const { data: d, error, reload } = useApi(() => api('/digest'), []);
+  const { data: d, error, reload } = useApi<Digest>(() => api('/digest'), []);
   if (error) return <ErrorNote error={error} onRetry={reload} />;
   if (!d) return null;
   return (
@@ -131,7 +204,7 @@ function WeekCard() {
 }
 
 function ForecastCard() {
-  const { data: f, error } = useApi(() => api('/forecast'), []);
+  const { data: f, error } = useApi<CashForecast>(() => api('/forecast'), []);
   if (error || !f || f.accounts.length === 0) return null;
   const points = f.points.map((p) => ({ y: p.balance, label: shortDate(p.date) }));
   const tight = f.low.balance < 200;
@@ -183,9 +256,11 @@ function ForecastCard() {
 }
 
 function BillsCard({ navigate }: { navigate: Navigate }) {
-  const { data, error } = useApi(() => api('/recurring'), []);
+  const { data, error } = useApi<RecurringSummary>(() => api('/recurring'), []);
   if (error || !data) return null;
-  const increases = data.bills.filter((b) => b.price_change);
+  const increases = data.bills.filter(
+    (b): b is RecurringItem & { price_change: NonNullable<RecurringItem['price_change']> } => b.price_change != null,
+  );
   return (
     <section className="card">
       <div className="row-head">
@@ -240,9 +315,9 @@ function BillsCard({ navigate }: { navigate: Navigate }) {
 }
 
 function GoalsCard() {
-  const goals = useApi(() => api('/goals'), []);
+  const goals = useApi<Goal[]>(() => api('/goals'), []);
   const [editing, setEditing] = useState<ComponentProps<typeof GoalSheet>['goal'] | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useError();
   const run = async (fn: () => Promise<void>) => {
     setError(null);
     try {
@@ -275,11 +350,11 @@ function GoalsCard() {
                   {g.target_amount ? ` of ${fmt0(g.target_amount)}` : ''}
                 </span>
               </div>
-              {g.target_amount > 0 && <Bar value={g.saved_amount} max={g.target_amount} />}
+              {g.target_amount != null && g.target_amount > 0 && <Bar value={g.saved_amount} max={g.target_amount} />}
               <div className="cat-sub muted">
                 {g.done
                   ? 'Reached. Nice work.'
-                  : g.monthly_needed
+                  : g.monthly_needed && g.target_date
                     ? `${fmt0(g.monthly_needed)} a month to reach it by ${shortDate(g.target_date)}`
                     : g.is_emergency_fund && !g.target_amount
                       ? 'Target is set from your spending (see Month end)'
@@ -310,7 +385,7 @@ function GoalsCard() {
                     setEditing(null);
                     await goals.reload();
                   })
-              : null
+              : undefined
           }
         />
       )}
@@ -327,7 +402,7 @@ const RANGES = [
 
 function NetWorthCard({ navigate }: { navigate: Navigate }) {
   const [days, setDays] = useState(180);
-  const { data, error } = useApi(() => api(`/net-worth?days=${days}`), [days]);
+  const { data, error } = useApi<NetWorthHistory>(() => api(`/net-worth?days=${days}`), [days]);
   if (error || !data) return null;
   const points = data.points.map((p) => ({ y: p.net_worth, label: shortDate(p.date) }));
   const c = data.current;

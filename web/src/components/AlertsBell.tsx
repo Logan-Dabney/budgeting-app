@@ -64,7 +64,7 @@ export function AlertsBell() {
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M6 16V11a6 6 0 1112 0v5l1.5 2h-15zM10 20a2 2 0 004 0" />
         </svg>
-        {data?.unread > 0 && <span className="badge">{data.unread > 9 ? '9+' : data.unread}</span>}
+        {data && data.unread > 0 && <span className="badge">{data.unread > 9 ? '9+' : data.unread}</span>}
       </button>
       {open && (
         <Sheet

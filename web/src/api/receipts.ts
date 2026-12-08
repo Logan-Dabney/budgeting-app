@@ -40,6 +40,7 @@ export async function shrinkPhoto(file: Blob): Promise<Blob> {
   canvas.width = Math.round(w * scale);
   canvas.height = Math.round(h * scale);
   const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error("Couldn't shrink that photo. Try another one.");
   ctx.fillStyle = '#fff'; // transparent PNGs become white, not black
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
