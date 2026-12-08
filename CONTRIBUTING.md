@@ -136,6 +136,7 @@ new one, and don't keep a local copy of one that exists:
 | Numbers (percent, median)    | `server/src/utils/numbers.ts`     |                                                                                       |
 | Fixed values and lists       | `server/src/config/constants.ts`  | `web/src/constants.ts`                                                                |
 | Values of unknown type       | `server/src/utils/values.ts`      |                                                                                       |
+| CSV files                    | `server/src/utils/csv.ts`         |                                                                                       |
 | Errors                       | `server/src/utils/http-errors.ts` |                                                                                       |
 | Talking to the server        |                                   | `web/src/api/client.ts` (token and `api()` only); one file per area in `web/src/api/` |
 | React hooks                  |                                   | `web/src/hooks/`, one file per hook                                                   |

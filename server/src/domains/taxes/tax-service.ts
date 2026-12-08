@@ -37,6 +37,8 @@ import type {
   InvestmentIncome,
   InvestmentIncomeItem,
 } from './types/tax.ts';
+import { formatCsv } from '../../utils/csv.ts';
+import type { CsvCell } from '../../utils/csv.ts';
 import { finiteOrNull, isObject } from '../../utils/values.ts';
 
 // What a transaction can be tagged as. "group" decides where it's shown.
@@ -247,16 +249,6 @@ export function realizedGains(
 
 // ---- CSV export --------------------------------------------------------------
 
-type CsvCell = string | number | null;
-
-const csvCell = (v: CsvCell) => {
-  if (v == null) return '';
-  let s = String(v);
-  // Stop spreadsheet apps treating a merchant name as a formula.
-  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
-
 const SOURCE_LABEL: Record<TaxSource, string> = {
   auto: 'Found by the app',
   you: 'Tagged by you',
@@ -386,7 +378,7 @@ export function taxCsv(summary: TaxSummary): string {
     '',
     '',
   ]);
-  return `${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  return formatCsv(rows);
 }
 
 export class TaxService implements ITaxService {
