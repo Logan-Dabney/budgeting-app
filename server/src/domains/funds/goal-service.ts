@@ -2,6 +2,7 @@
 // or delete them. The emergency fund is a goal that can't be deleted.
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { toNumberOrNull } from '../../utils/values.ts';
+import { monthOf, monthsBetween } from '../../utils/dates.ts';
 import type { GoalRow } from '../../db/types/goal.ts';
 import type { IGoalStore } from '../../db/interfaces/goal-store.ts';
 import type { IReadonlyAllocationStore } from '../../db/interfaces/allocation-store.ts';
@@ -30,14 +31,12 @@ export class GoalService implements IGoalService {
   // Each goal with how much it needs per month to hit its date, from `month` (YYYY-MM).
   getGoals(month: string): GoalWithPace[] {
     const goals = this.#goalStore.getGoalsInDisplayOrder();
-    const [y1, m1] = month.split('-').map(Number);
     return goals.map((g) => {
       const gap = g.target_amount ? Math.max(0, g.target_amount - g.saved_amount) : null;
       let monthsLeft: number | null = null,
         monthly: number | null = null;
       if (gap && g.target_date) {
-        const [y2, m2] = g.target_date.split('-').map(Number);
-        monthsLeft = Math.max(1, (y2 - y1) * 12 + (m2 - m1));
+        monthsLeft = Math.max(1, monthsBetween(month, monthOf(g.target_date)));
         monthly = Math.ceil(gap / monthsLeft);
       }
       return {
