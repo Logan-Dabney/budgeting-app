@@ -1,6 +1,7 @@
 // Savings goals: list them with what each needs per month, and add, change
 // or delete them. The emergency fund is a goal that can't be deleted.
 import { badRequest, notFound } from '../../utils/http-errors.ts';
+import { toNumberOrNull } from '../../utils/values.ts';
 import type { GoalRow } from '../../db/types/goal.ts';
 import type { IGoalStore } from '../../db/interfaces/goal-store.ts';
 import type { IReadonlyAllocationStore } from '../../db/interfaces/allocation-store.ts';
@@ -72,7 +73,7 @@ export class GoalService implements IGoalService {
     const saved = body.saved_amount !== undefined ? body.saved_amount : goal.saved_amount;
     this.#goalStore.updateGoal(goal.id, {
       name: String(name).trim(),
-      target_amount: target === '' || target == null ? null : Number(target),
+      target_amount: toNumberOrNull(target),
       target_date: date || null,
       saved_amount: Number(saved) || 0,
     });

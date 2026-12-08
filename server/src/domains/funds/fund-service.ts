@@ -11,6 +11,7 @@
 import { addMonths, isDate, monthOf, monthsBetween } from '../../utils/dates.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { round2 } from '../../utils/money.ts';
+import { hasOwnKey, toNumberOrNull } from '../../utils/values.ts';
 import type { FundFields, FundRow } from '../../db/types/fund.ts';
 import type { TransactionFund } from '../../db/types/transaction.ts';
 import type { IFundStore } from '../../db/interfaces/fund-store.ts';
@@ -103,14 +104,14 @@ export class FundService implements IFundService {
   }
 
   #cleanFund(body: Record<string, unknown> | null | undefined, existing: Partial<FundRow> = {}): FundFields {
-    const has = (k: string): boolean => Boolean(body) && Object.prototype.hasOwnProperty.call(body, k);
+    const has = (k: string): boolean => hasOwnKey(body, k);
     // Read only what has() found, so no body reads nothing.
     const values = body ?? {};
     const pick = (k: keyof FundFields): unknown => (has(k) ? values[k] : existing[k]);
     const funds = this.#fundStore;
     const money = (v: unknown, what: string): number | null => {
-      if (v === '' || v == null) return null;
-      const n = Number(v);
+      const n = toNumberOrNull(v);
+      if (n === null) return null;
       if (!Number.isFinite(n) || n < 0) throw badRequest(`${what} must be 0 or more`);
       return round2(n);
     };
