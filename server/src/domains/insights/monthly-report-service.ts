@@ -2,8 +2,8 @@
 // budget, income, how net worth and investments moved, what changed from the
 // month before, and where the leftover could go (from month end).
 import { wholeTransactions } from '../transactions/split-service.ts';
-import { shiftMonth, monthBounds } from '../../utils/dates.ts';
-import { round2 } from '../../utils/money.ts';
+import { shiftMonth, monthBounds, monthName } from '../../utils/dates.ts';
+import { round2, formatMoneyWholeAbs } from '../../utils/money.ts';
 import { INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
 import type { IReadonlyNetWorthSnapshotStore } from '../../db/interfaces/net-worth-snapshot-store.ts';
 import type { IReadonlyInvestmentActivityStore } from '../../db/interfaces/investment-activity-store.ts';
@@ -20,13 +20,6 @@ import type { IReadonlyRecurringService } from '../planning/interfaces/recurring
 import type { IReadonlyHomeValueService } from '../home/interfaces/home-value-service.ts';
 import type { IMonthlyReportService } from './interfaces/monthly-report-service.ts';
 import type { MonthlyReport, NetWorthChange, ReportAlert } from './types/monthly-report.ts';
-
-const money0 = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
-
-export const monthName = (month: string) => {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
-};
 
 export class MonthlyReportService implements IMonthlyReportService {
   #readonlyNetWorthSnapshotStore: IReadonlyNetWorthSnapshotStore;
@@ -192,7 +185,7 @@ export class MonthlyReportService implements IMonthlyReportService {
       notable.push({
         kind: 'over',
         category_id: c.id,
-        text: `${c.name} went over budget by ${money0(c.spent - c.budget)} (${money0(c.spent)} of ${money0(c.budget)}).`,
+        text: `${c.name} went over budget by ${formatMoneyWholeAbs(c.spent - c.budget)} (${formatMoneyWholeAbs(c.spent)} of ${formatMoneyWholeAbs(c.budget)}).`,
       });
     }
     const trends = this.#trendService.getSpendingTrends(`${shiftMonth(month, 1)}-01`);
@@ -222,13 +215,15 @@ export class MonthlyReportService implements IMonthlyReportService {
     };
 
     const spentDiff = round2(summary.spent - before.spent);
-    const parts = [`You brought in ${money0(summary.income)} and spent ${money0(summary.spent)}`];
+    const parts = [
+      `You brought in ${formatMoneyWholeAbs(summary.income)} and spent ${formatMoneyWholeAbs(summary.spent)}`,
+    ];
     parts[0] +=
       summary.leftover >= 0
-        ? `, keeping ${money0(summary.leftover)}${savedPct != null ? ` (${savedPct}%)` : ''}.`
-        : `, ${money0(summary.leftover)} more than you earned.`;
+        ? `, keeping ${formatMoneyWholeAbs(summary.leftover)}${savedPct != null ? ` (${savedPct}%)` : ''}.`
+        : `, ${formatMoneyWholeAbs(summary.leftover)} more than you earned.`;
     if (nw && Math.abs(nw.change) >= 1)
-      parts.push(`Net worth ${nw.change >= 0 ? 'rose' : 'fell'} ${money0(nw.change)}.`);
+      parts.push(`Net worth ${nw.change >= 0 ? 'rose' : 'fell'} ${formatMoneyWholeAbs(nw.change)}.`);
 
     return {
       month,
@@ -276,7 +271,7 @@ export class MonthlyReportService implements IMonthlyReportService {
     if (report.over_budget)
       extras.push(`${report.over_budget} ${report.over_budget === 1 ? 'category' : 'categories'} over budget`);
     if (report.leftover.suggestions.length && !report.leftover.applied.length)
-      extras.push(`ideas for your ${money0(report.leftover.amount)} leftover inside`);
+      extras.push(`ideas for your ${formatMoneyWholeAbs(report.leftover.amount)} leftover inside`);
     const alert: Omit<NewAlert, 'data'> & { url: string } = {
       key: `report:${month}`,
       kind: 'report',

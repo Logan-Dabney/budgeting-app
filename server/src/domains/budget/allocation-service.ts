@@ -3,8 +3,16 @@
 import { focusDebt } from '../planning/debt-service.ts';
 import { flatFunds } from '../funds/fund-service.ts';
 import { HttpError, badRequest } from '../../utils/http-errors.ts';
-import { monthBounds, shiftMonth, monthNumber } from '../../utils/dates.ts';
-import { round2 } from '../../utils/money.ts';
+import {
+  monthBounds,
+  shiftMonth,
+  monthNumber,
+  monthsBetween,
+  monthOf,
+  shortDateWithYear,
+  utcToday,
+} from '../../utils/dates.ts';
+import { round2, formatMoneyWhole } from '../../utils/money.ts';
 import type { IAllocationStore } from '../../db/interfaces/allocation-store.ts';
 import type { IFundContributionStore } from '../../db/interfaces/fund-contribution-store.ts';
 import type { IGoalStore } from '../../db/interfaces/goal-store.ts';
@@ -26,21 +34,6 @@ import type {
   AllocationSuggestion,
   AllocationInput,
 } from './types/allocation.ts';
-
-const money0 = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
-const niceDate = (d: string | null) =>
-  new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-
-function monthsUntil(month: string, date: string): number {
-  const [y1, m1] = month.split('-').map(Number);
-  const [y2, m2] = date.split('-').map(Number);
-  return Math.max(1, (y2 - y1) * 12 + (m2 - m1));
-}
 
 export class AllocationService implements IAllocationService {
   #allocationStore: IAllocationStore;
@@ -238,7 +231,7 @@ export class AllocationService implements IAllocationService {
           target_id: p.account_id,
           label: `Extra payment on ${p.name}`,
           amount,
-          reason: `From your mortgage payoff plan (${p.parts.map((x) => `${money0(x.amount)} ${x.what}`).join(', ')}). Pay it as principal only.`,
+          reason: `From your mortgage payoff plan (${p.parts.map((x) => `${formatMoneyWhole(x.amount)} ${x.what}`).join(', ')}). Pay it as principal only.`,
         });
       }
     }
@@ -255,8 +248,8 @@ export class AllocationService implements IAllocationService {
       if (amount > 0) {
         const why =
           settings.debtStrategy === 'snowball'
-            ? `Smallest balance (${money0(focus.balance)} owed), so it's gone soonest and its minimum frees up.`
-            : `Highest interest rate (${focus.interest_rate}% APR, ${money0(focus.balance)} owed), so each dollar saves the most interest.`;
+            ? `Smallest balance (${formatMoneyWhole(focus.balance)} owed), so it's gone soonest and its minimum frees up.`
+            : `Highest interest rate (${focus.interest_rate}% APR, ${formatMoneyWhole(focus.balance)} owed), so each dollar saves the most interest.`;
         suggestions.push({
           type: 'debt',
           target_id: focus.account_id,
@@ -272,7 +265,8 @@ export class AllocationService implements IAllocationService {
     for (const g of goals) {
       // The store returns only goals with a target above what's saved.
       const gap = (g.target_amount ?? 0) - g.saved_amount;
-      const perMonth = g.target_date ? Math.ceil(gap / monthsUntil(month, g.target_date)) : 0;
+      // At least one month, the way fund plans count them.
+      const perMonth = g.target_date ? Math.ceil(gap / Math.max(1, monthsBetween(month, monthOf(g.target_date)))) : 0;
       if (!perMonth) continue;
       const amount = take(perMonth);
       if (amount > 0) {
@@ -329,7 +323,7 @@ export class AllocationService implements IAllocationService {
 
   // Each fund's set-aside for the month after `month` (the leftover of a
   // finished month goes toward what's coming next), less anything already put in.
-  #getFundSuggestions(month: string, today = new Date().toISOString().slice(0, 10)): AllocationSuggestion[] {
+  #getFundSuggestions(month: string, today = utcToday()): AllocationSuggestion[] {
     const planMonth = shiftMonth(month, 1);
     const asOf = `${planMonth}-01` > today ? `${planMonth}-01` : today;
     const plan = flatFunds(this.#fundService.getFundPlan(asOf));
@@ -340,12 +334,13 @@ export class AllocationService implements IAllocationService {
         target_id: f.id,
         label: `${f.emoji || '🪣'} ${f.label}`,
         amount: Math.ceil(f.still_this_month),
+        // Without a set amount, a fund only has something to save when it has a due date.
         reason:
           f.monthly_amount != null
-            ? `Your set amount of ${money0(f.monthly_amount)} a month.`
+            ? `Your set amount of ${formatMoneyWhole(f.monthly_amount)} a month.`
             : f.past_due
-              ? `It was due ${niceDate(f.next_due)} and still needs ${money0(f.need)}.`
-              : `${money0(f.balance)} of ${money0(f.target_amount ?? 0)} saved, due ${niceDate(f.next_due)}: about ${money0(f.monthly)} a month.`,
+              ? `It was due ${shortDateWithYear(f.next_due ?? '')} and still needs ${formatMoneyWhole(f.need)}.`
+              : `${formatMoneyWhole(f.balance)} of ${formatMoneyWhole(f.target_amount ?? 0)} saved, due ${shortDateWithYear(f.next_due ?? '')}: about ${formatMoneyWhole(f.monthly)} a month.`,
       }));
   }
 

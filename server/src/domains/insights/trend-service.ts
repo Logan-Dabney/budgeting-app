@@ -1,17 +1,11 @@
 // Spending trends: month-over-month by category, with plain-language callouts
 // like "30% more on Dining Out than in October".
-import { monthBounds, shiftMonth } from '../../utils/dates.ts';
-import { round2 } from '../../utils/money.ts';
+import { monthBounds, monthName, shiftMonth } from '../../utils/dates.ts';
+import { round2, formatMoneyWholeAbs } from '../../utils/money.ts';
 import type { IReadonlyCategoryStore } from '../../db/interfaces/category-store.ts';
 import type { IReadonlyTrendReport } from '../../db/interfaces/trend-report.ts';
 import type { IReadonlyTrendService } from './interfaces/trend-service.ts';
 import type { SpendingTrends, TrendCallout } from './types/trend.ts';
-
-const money0 = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
-const monthName = (month: string) => {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
-};
 
 // Which changes are worth pointing out: big in percent and in dollars.
 function compare(
@@ -29,9 +23,9 @@ function compare(
 }
 
 function phrase(c: { name: string; now: number; before: number; direction: string; pct: number | null }): string {
-  if (c.pct === null) return `${money0(c.now)} on ${c.name}, up from nothing`;
+  if (c.pct === null) return `${formatMoneyWholeAbs(c.now)} on ${c.name}, up from nothing`;
   const word = c.direction === 'up' ? 'more' : 'less';
-  return `${Math.abs(c.pct)}% ${word} on ${c.name} (${money0(c.now)} vs ${money0(c.before)})`;
+  return `${Math.abs(c.pct)}% ${word} on ${c.name} (${formatMoneyWholeAbs(c.now)} vs ${formatMoneyWholeAbs(c.before)})`;
 }
 
 export class TrendService implements IReadonlyTrendService {
