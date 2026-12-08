@@ -10,18 +10,19 @@ import type { ITransactionSplitStore } from '../../db/interfaces/transaction-spl
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
 import type { IReadonlyCategoryStore } from '../../db/interfaces/category-store.ts';
-import type { SplitPart } from '../../db/types/transaction-report.ts';
+import type { ExpenseLineWithCategory, SplitPart } from '../../db/types/transaction-report.ts';
 import type { IReadonlyFundService } from '../funds/interfaces/fund-service.ts';
 import type { ISplitService } from './interfaces/split-service.ts';
+import type { SplitPartInput } from './types/split.ts';
 
-const cents = (n) => Math.round(Number(n) * 100);
-const fromCents = (c) => c / 100;
-const badRequest = (message) => new HttpError(400, message);
+const cents = (n: number): number => Math.round(Number(n) * 100);
+const fromCents = (c: number): number => c / 100;
+const badRequest = (message: string) => new HttpError(400, message);
 
 // Rows from transaction_lines back to one row per transaction (the parts of a
 // split added up), for anything about the purchase rather than the category.
-export function wholeTransactions(lines) {
-  const byId = new Map();
+export function wholeTransactions(lines: ExpenseLineWithCategory[]): ExpenseLineWithCategory[] {
+  const byId = new Map<string, ExpenseLineWithCategory>();
   for (const t of lines) {
     const seen = byId.get(t.transaction_id);
     if (seen) seen.amount = fromCents(cents(seen.amount) + cents(t.amount));
@@ -59,12 +60,13 @@ export class SplitService implements ISplitService {
 
   /** Parts for many transactions at once: Map of transaction_id -> parts. */
   getSplitsOfTransactions(transactionIds: string[]): Map<string, SplitPart[]> {
-    const out = new Map();
+    const out = new Map<string, SplitPart[]>();
     if (!transactionIds.length) return out;
     const rows = this.#transactionReport.getSplitPartsOfTransactionsInOrder(transactionIds);
     for (const { transaction_id: id, ...part } of rows) {
-      if (!out.has(id)) out.set(id, []);
-      out.get(id).push(part);
+      const parts = out.get(id);
+      if (parts) parts.push(part);
+      else out.set(id, [part]);
     }
     return out;
   }
@@ -74,7 +76,7 @@ export class SplitService implements ISplitService {
    * least two, amounts with the transaction's sign that add up to its amount to
    * the cent. Replaces any earlier split. An empty list removes the split.
    */
-  saveSplits(transactionId, parts) {
+  saveSplits(transactionId: string, parts: unknown): SplitPart[] {
     const splits = this.#transactionSplitStore;
     const txn = this.#readonlyTransactionStore.getTransactionById(transactionId);
     if (!txn) throw new HttpError(404, 'Not found');
@@ -86,9 +88,10 @@ export class SplitService implements ISplitService {
     if (parts.length < 2) throw badRequest('A split needs at least two parts');
     if (parts.length > 20) throw badRequest('A split can have at most 20 parts');
     const categories = this.#readonlyCategoryStore;
-    const clean = parts.map((p) => {
+    const clean = parts.map((p: SplitPartInput | null | undefined) => {
       const amount = Number(p?.amount);
-      if (!Number.isFinite(amount) || cents(amount) === 0) throw badRequest('Every part needs an amount');
+      // A missing part has no amount either.
+      if (!p || !Number.isFinite(amount) || cents(amount) === 0) throw badRequest('Every part needs an amount');
       if (!categories.hasCategory(Number(p.category_id))) throw badRequest('Every part needs a category');
       const tag = p.tax_tag ?? null;
       if (tag !== null && tag !== 'none' && !isTaxTag(tag)) throw badRequest('Unknown tax tag');
@@ -97,7 +100,8 @@ export class SplitService implements ISplitService {
         category_id: Number(p.category_id),
         amount: cents(amount),
         note,
-        tax_tag: tag,
+        // Past the check above, a tag is a string ('none' or a tax tag) or null.
+        tax_tag: typeof tag === 'string' ? tag : null,
         fund_id: this.#fundService.checkFundId(p.fund_id),
       };
     });
@@ -125,7 +129,7 @@ export class SplitService implements ISplitService {
   }
 
   /** Tag one part for the tax helper: a tag id, 'none', or null to use the transaction's tag. */
-  setSplitTaxTag(transactionId, splitId, tag): void {
+  setSplitTaxTag(transactionId: string, splitId: unknown, tag: string | null | undefined): void {
     if (tag !== null && tag !== undefined && tag !== '' && tag !== 'none' && !isTaxTag(tag))
       throw badRequest('Unknown tax tag');
     const changes = this.#transactionSplitStore.setSplitTaxTag(transactionId, Number(splitId), tag || null);
@@ -140,7 +144,7 @@ export class SplitService implements ISplitService {
    *   parts are scaled to the new amount, keeping their proportions.
    * Call after the new transactions are saved and before removed ones are deleted.
    */
-  carryOverSplits(added = []): number {
+  carryOverSplits(added: { transaction_id: string; pending_transaction_id?: string | null }[] = []): number {
     for (const t of added) {
       if (t.pending_transaction_id)
         this.#transactionSplitStore.moveSplitsToPosted(t.pending_transaction_id, t.transaction_id);

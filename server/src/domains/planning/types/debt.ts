@@ -5,16 +5,17 @@ export type Debt = {
   account_id: string;
   name: string;
   type: string;
-  subtype: string;
-  institution: string;
+  subtype: string | null;
+  institution: string | null;
   manual: boolean;
   balance: number;
   interest_rate: number | null;
   min_payment: number | null;
   next_payment_due: string | null;
   from_lender: boolean;
-  min_payment_estimated?: boolean;
-  plan_minimum?: number;
+  min_payment_estimated: boolean;
+  /** The monthly minimum the planner pays: the one entered, the principal and interest, or an estimate. */
+  plan_minimum: number;
   excludes_escrow?: boolean;
 };
 

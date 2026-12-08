@@ -19,12 +19,22 @@ import type { IRetirementPlanStore } from '../../db/interfaces/retirement-plan-s
 import type { IReadonlyNetWorthService } from '../insights/interfaces/net-worth-service.ts';
 import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
 import type { IRetirementService } from './interfaces/retirement-service.ts';
-import type { RetirementPlan, SavingsHistory, RetirementActuals, RetirementSummary } from './types/retirement.ts';
+import type { MonthSummary } from '../budget/types/budget.ts';
+import type {
+  RetirementPlan,
+  SavingsHistory,
+  RetirementActuals,
+  RetirementSummary,
+  SimulationInput,
+  Simulation,
+  ProjectionInputs,
+  RetirementProjection,
+} from './types/retirement.ts';
 
-const round0 = (n) => Math.round(n);
+const round0 = (n: number): number => Math.round(n);
 const MAX_AGE = 110;
 
-export const PLAN_DEFAULTS = {
+export const PLAN_DEFAULTS: RetirementPlan = {
   birth_year: null, // asked for in the app; age 30 is assumed until then
   retire_age: 60,
   end_age: 95, // plan for the money to last this long
@@ -39,40 +49,47 @@ export const PLAN_DEFAULTS = {
   include_cash: false, // count cash savings above three months of spending
 };
 
-const LIMITS = {
-  birth_year: [1920, 2015],
-  retire_age: [30, 85],
-  end_age: [60, 110],
-  return_pct: [-5, 20],
-  inflation_pct: [0, 15],
-  withdrawal_pct: [1, 10],
-  annual_spending: [0, 10_000_000],
-  monthly_savings: [-1_000_000, 1_000_000],
-  other_income: [0, 1_000_000],
-  other_income_age: [50, 80],
-};
+/** The plan's number fields; the others are yes or no. */
+type PlanNumberKey = Exclude<keyof RetirementPlan, 'include_home' | 'include_cash'>;
+/** Number fields that may be left empty (null): their default is null. */
+type PlanNullableKey = 'birth_year' | 'annual_spending' | 'monthly_savings';
+
+const isNullable = (key: PlanNumberKey): key is PlanNullableKey => PLAN_DEFAULTS[key] === null;
+
+// The number fields and their limits, in the plan's order, so the first bad field is the one reported.
+const LIMITS: [key: PlanNumberKey, min: number, max: number][] = [
+  ['birth_year', 1920, 2015],
+  ['retire_age', 30, 85],
+  ['end_age', 60, 110],
+  ['return_pct', -5, 20],
+  ['inflation_pct', 0, 15],
+  ['withdrawal_pct', 1, 10],
+  ['annual_spending', 0, 10_000_000],
+  ['monthly_savings', -1_000_000, 1_000_000],
+  ['other_income', 0, 1_000_000],
+  ['other_income_age', 50, 80],
+];
 
 /** Check and tidy plan input. Anything left out keeps `base`'s value. */
-export function cleanPlan(input = {}, base = PLAN_DEFAULTS) {
-  const plan = { ...PLAN_DEFAULTS, ...base };
-  for (const [key, def] of Object.entries(PLAN_DEFAULTS)) {
+export function cleanPlan(input: Record<string, unknown> = {}, base: RetirementPlan = PLAN_DEFAULTS): RetirementPlan {
+  const plan: RetirementPlan = { ...PLAN_DEFAULTS, ...base };
+  for (const [key, min, max] of LIMITS) {
     const v = input[key];
     if (v === undefined) continue;
-    if (typeof def === 'boolean') {
-      plan[key] = v === true || v === 'true' || v === 1 || v === '1';
-      continue;
-    }
     if (v === null || v === '') {
-      if (def === null) {
+      if (isNullable(key)) {
         plan[key] = null;
         continue;
       }
       throw badRequest(`${key} is required`);
     }
     const n = Number(v);
-    const [min, max] = LIMITS[key];
     if (!Number.isFinite(n) || n < min || n > max) throw badRequest(`${key} must be between ${min} and ${max}`);
     plan[key] = key === 'birth_year' || key.endsWith('_age') ? Math.round(n) : round2(n);
+  }
+  for (const key of ['include_home', 'include_cash'] as const) {
+    const v = input[key];
+    if (v !== undefined) plan[key] = v === true || v === 'true' || v === 1 || v === '1';
   }
   if (plan.end_age <= plan.retire_age) throw badRequest('The end age must be after the retirement age');
   return plan;
@@ -80,7 +97,8 @@ export function cleanPlan(input = {}, base = PLAN_DEFAULTS) {
 
 // ---- The projection (pure) ----------------------------------------------------
 
-export const realReturn = (returnPct, inflationPct) => (1 + returnPct / 100) / (1 + inflationPct / 100) - 1;
+export const realReturn = (returnPct: number, inflationPct: number): number =>
+  (1 + returnPct / 100) / (1 + inflationPct / 100) - 1;
 
 /**
  * Grow the portfolio year by year from `age` to `endAge`, saving until
@@ -99,10 +117,10 @@ export function simulate({
   otherIncome = 0,
   otherIncomeAge = 67,
   homeEquity = 0,
-}) {
+}: SimulationInput): Simulation {
   const r = Math.pow(1 + realRate, 1 / 12) - 1;
   let bal = start;
-  let depletedAge = null;
+  let depletedAge: number | null = null;
   const points = [{ age, balance: round0(bal) }];
   for (let a = age; a < endAge; a++) {
     if (a === retireAge) bal += homeEquity;
@@ -124,7 +142,21 @@ export function simulate({
 }
 
 /** The first age (from `age`) your savings reach `target` if you keep saving. */
-export function ageReaching({ age, start, monthlySavings, realRate, target, extra = 0 }) {
+export function ageReaching({
+  age,
+  start,
+  monthlySavings,
+  realRate,
+  target,
+  extra = 0,
+}: {
+  age: number;
+  start: number;
+  monthlySavings: number;
+  realRate: number;
+  target: number;
+  extra?: number;
+}): number | null {
   if (target <= 0) return age;
   const r = Math.pow(1 + realRate, 1 / 12) - 1;
   let bal = start;
@@ -136,7 +168,15 @@ export function ageReaching({ age, start, monthlySavings, realRate, target, extr
 }
 
 /** The FI number: what the withdrawal rate needs to cover spending beyond other income. */
-export function fiNumber({ spending, otherIncome = 0, withdrawalPct }) {
+export function fiNumber({
+  spending,
+  otherIncome = 0,
+  withdrawalPct,
+}: {
+  spending: number;
+  otherIncome?: number;
+  withdrawalPct: number;
+}): number {
   return Math.max(0, (spending - otherIncome) / (withdrawalPct / 100));
 }
 
@@ -145,7 +185,7 @@ export function fiNumber({ spending, otherIncome = 0, withdrawalPct }) {
  * `age`, `start` (invested today), `home_equity` and the resolved
  * `monthly_savings` and `annual_spending`.
  */
-export function project(inputs) {
+export function project(inputs: ProjectionInputs): RetirementProjection {
   const {
     age,
     start,
@@ -190,10 +230,10 @@ export function project(inputs) {
   const needed = months === 0 ? null : Math.max(0, (target - have) / growthOf1);
 
   // How sensitive the answer is: two points of return either way.
-  const fiAgeAt = (dr) =>
+  const fiAgeAt = (dr: number) =>
     ageReaching({ age, start, monthlySavings, realRate: realReturn(ret + dr, infl), target, extra: homeEquity });
 
-  const year = (a) => (a == null ? null : Math.floor(inputs.birth_year_assumed + a));
+  const year = (a: number | null) => (a == null ? null : Math.floor(inputs.birth_year_assumed + a));
   return {
     age,
     real_return_pct: Math.round(realRate * 1000) / 10,
@@ -240,7 +280,7 @@ export class RetirementService implements IRetirementService {
     }
   }
 
-  saveRetirementPlan(input): RetirementPlan {
+  saveRetirementPlan(input: Record<string, unknown>): RetirementPlan {
     const plan = cleanPlan(input, this.getRetirementPlan());
     this.#retirementPlanStore.setRetirementPlan(JSON.stringify(plan));
     return plan;
@@ -249,15 +289,15 @@ export class RetirementService implements IRetirementService {
   // ---- What you have and what you save, from your accounts -------------------
 
   /** Average income, spending and leftover over the last 6 finished months with activity. */
-  getSavingsHistory(month): SavingsHistory {
-    const months = [];
+  getSavingsHistory(month: string): SavingsHistory {
+    const months: MonthSummary[] = [];
     const budget = this.#budgetService;
     for (let i = 1; i <= 6; i++) {
       const s = budget.getMonthSummary(shiftMonth(month, -i));
       if (s.income > 0 || s.spent > 0) months.push(s);
     }
     if (!months.length) return { months: 0, income: 0, spending: 0, savings: 0, savings_rate: null };
-    const avg = (key) => months.reduce((t, s) => t + s[key], 0) / months.length;
+    const avg = (key: 'income' | 'spent') => months.reduce((t, s) => t + s[key], 0) / months.length;
     const income = avg('income'),
       spending = avg('spent');
     return {
@@ -269,7 +309,7 @@ export class RetirementService implements IRetirementService {
     };
   }
 
-  getRetirementActuals(today): RetirementActuals {
+  getRetirementActuals(today: string): RetirementActuals {
     const nw = this.#netWorthService.getCurrentNetWorth();
     const history = this.getSavingsHistory(today.slice(0, 7));
     // Keep three months of spending as an emergency fund; the rest could be invested.
@@ -287,7 +327,7 @@ export class RetirementService implements IRetirementService {
    * The retirement view: your actual numbers, your saved plan (or `overrides`
    * to try numbers without saving), and the projection.
    */
-  getRetirementSummary(today, overrides = null): RetirementSummary {
+  getRetirementSummary(today: string, overrides: Record<string, unknown> | null = null): RetirementSummary {
     const saved = this.getRetirementPlan();
     const plan = overrides ? cleanPlan(overrides, saved) : saved;
     const actuals = this.getRetirementActuals(today);

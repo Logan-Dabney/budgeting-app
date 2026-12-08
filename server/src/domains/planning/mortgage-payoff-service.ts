@@ -15,8 +15,18 @@ import type { IMortgagePlanStore } from '../../db/interfaces/mortgage-plan-store
 import type { IReadonlyMortgageService } from '../accounts/interfaces/mortgage-service.ts';
 import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
 import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
+import type { BudgetSettings } from '../budget/types/budget-settings.ts';
+import type { MortgageView } from '../accounts/types/mortgage.ts';
 import type { IMortgagePayoffService } from './interfaces/mortgage-payoff-service.ts';
-import type { MortgagePlan, PlanInput, PayoffPlan, MortgagePayoff } from './types/mortgage-payoff.ts';
+import type {
+  Amortized,
+  LoanTerms,
+  MortgagePlan,
+  PlanInput,
+  PayoffPlan,
+  MortgagePayoff,
+  Savings,
+} from './types/mortgage-payoff.ts';
 
 const MAX_MONTHS = 720;
 const MAX_ONE_TIME = 12;
@@ -34,18 +44,18 @@ export function amortize({
   extraAnnual = 0,
   annualMonth = 12,
   oneTime = [],
-}) {
+}: LoanTerms): Amortized | null {
   if (!(balance > 0) || !(payment > 0)) return null;
   const r = (rate ?? 0) / 1200;
-  const lumps = new Map();
+  const lumps = new Map<string, number>();
   for (const o of oneTime) lumps.set(o.month, (lumps.get(o.month) ?? 0) + o.amount);
 
   let bal = balance;
   let totalInterest = 0;
   let totalExtra = 0;
   let month = startMonth;
-  let year = null;
-  const years = [];
+  let year: Amortized['years'][number] | null = null;
+  const years: Amortized['years'] = [];
   const schedule = [{ month: startMonth, balance: round2(bal) }];
 
   for (let i = 1; i <= MAX_MONTHS && bal > 0.005; i++) {
@@ -75,7 +85,7 @@ export function amortize({
     bal = Math.max(0, bal - principal);
 
     const y = month.slice(0, 4);
-    if (year?.year !== y) {
+    if (year === null || year.year !== y) {
       year = { year: y, principal: 0, interest: 0, balance: 0 };
       years.push(year);
     }
@@ -103,11 +113,11 @@ export function amortize({
 
 // ---- Your saved plan ---------------------------------------------------------
 
-const EMPTY_PLAN = { extra_monthly: 0, extra_annual: 0, annual_month: 12, one_time: [] };
+const EMPTY_PLAN: MortgagePlan = { extra_monthly: 0, extra_annual: 0, annual_month: 12, one_time: [] };
 
 /** Check and tidy plan input. Anything left out keeps `base`'s value. */
-export function cleanPlan(input: PlanInput = {}, base = EMPTY_PLAN) {
-  const money = (v, name) => {
+export function cleanPlan(input: PlanInput = {}, base: MortgagePlan = EMPTY_PLAN): MortgagePlan {
+  const money = (v: unknown, name: string): number | undefined => {
     if (v === undefined) return undefined;
     const n = v === '' || v === null ? 0 : Number(v);
     if (!Number.isFinite(n) || n < 0 || n > 10_000_000) throw badRequest(`${name} must be 0 or more`);
@@ -139,7 +149,7 @@ export function cleanPlan(input: PlanInput = {}, base = EMPTY_PLAN) {
         if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(o?.month)))
           throw badRequest('Each one-time payment needs a month (YYYY-MM)');
         const amount = money(o.amount, 'A one-time payment');
-        if (!(amount > 0)) throw badRequest('Each one-time payment must be more than 0');
+        if (amount === undefined || !(amount > 0)) throw badRequest('Each one-time payment must be more than 0');
         return { month: o.month, amount };
       })
       .sort((a, b) => a.month.localeCompare(b.month));
@@ -153,18 +163,25 @@ export function cleanPlan(input: PlanInput = {}, base = EMPTY_PLAN) {
  * The monthly payment that actually pays down the loan. Escrow (taxes and
  * insurance) doesn't, so it's left out when we know it.
  */
-function paymentFor(m) {
-  if (m.monthly_payment > 0 && m.escrow_monthly > 0 && m.monthly_payment > m.escrow_monthly) {
-    return { amount: round2(m.monthly_payment - m.escrow_monthly), from: 'payment_less_escrow' };
+function paymentFor(m: MortgageView): { amount: number; from: string } | null {
+  const payment = m.monthly_payment ?? 0;
+  const escrow = m.escrow_monthly ?? 0;
+  const principalAndInterest = m.principal_and_interest ?? 0;
+  if (payment > 0 && escrow > 0 && payment > escrow) {
+    return { amount: round2(payment - escrow), from: 'payment_less_escrow' };
   }
-  if (m.principal_and_interest > 0) return { amount: m.principal_and_interest, from: 'schedule' };
-  if (m.monthly_payment > 0) return { amount: m.monthly_payment, from: 'payment_no_escrow' };
+  if (principalAndInterest > 0) return { amount: principalAndInterest, from: 'schedule' };
+  if (payment > 0) return { amount: payment, from: 'payment_no_escrow' };
   return null;
 }
 
-const compare = (base, plan) =>
+// A schedule that finishes (months set) always has its total interest.
+const compare = (base: Amortized | null | undefined, plan: Amortized | null | undefined): Savings =>
   base && plan && base.months != null && plan.months != null
-    ? { months_sooner: base.months - plan.months, interest_saved: round2(base.total_interest - plan.total_interest) }
+    ? {
+        months_sooner: base.months - plan.months,
+        interest_saved: round2((base.total_interest ?? 0) - (plan.total_interest ?? 0)),
+      }
     : null;
 
 export class MortgagePayoffService implements IMortgagePayoffService {
@@ -196,7 +213,7 @@ export class MortgagePayoffService implements IMortgagePayoffService {
 
   // ---- Your saved plan ---------------------------------------------------------
 
-  getMortgagePlan(accountId): MortgagePlan {
+  getMortgagePlan(accountId: string): MortgagePlan {
     const row = this.#mortgagePlanStore.getMortgagePlan(accountId);
     if (!row) return { ...EMPTY_PLAN };
     return {
@@ -207,7 +224,7 @@ export class MortgagePayoffService implements IMortgagePayoffService {
     };
   }
 
-  saveMortgagePlan(accountId, input): MortgagePlan | null {
+  saveMortgagePlan(accountId: string, input: PlanInput): MortgagePlan | null {
     const account = this.#readonlyAccountStore.getAccountById(accountId);
     if (!account || !isMortgage(account)) return null;
     const plan = cleanPlan(input, this.getMortgagePlan(accountId));
@@ -223,8 +240,8 @@ export class MortgagePayoffService implements IMortgagePayoffService {
   // ---- What the Debt tab shows -------------------------------------------------
 
   // Average leftover over the last 3 finished months that had any activity.
-  #getTypicalLeftover(month) {
-    const values = [];
+  #getTypicalLeftover(month: string): number {
+    const values: number[] = [];
     const budget = this.#budgetService;
     for (let i = 1; i <= 3; i++) {
       const s = budget.getMonthSummary(shiftMonth(month, -i));
@@ -233,11 +250,17 @@ export class MortgagePayoffService implements IMortgagePayoffService {
     return values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
   }
 
-  #getPayoffPlan(m, startMonth, overrides, settings, leftover): PayoffPlan {
+  #getPayoffPlan(
+    m: MortgageView,
+    startMonth: string,
+    overrides: PlanInput | null | undefined,
+    settings: BudgetSettings,
+    leftover: number,
+  ): PayoffPlan {
     const pay = paymentFor(m);
     const saved = this.getMortgagePlan(m.account_id);
     const plan = overrides ? cleanPlan(overrides, saved) : saved;
-    const missing = [];
+    const missing: string[] = [];
     if (m.interest_rate == null) missing.push('rate');
     if (!pay) missing.push('payment');
     const out: PayoffPlan = {
@@ -255,9 +278,9 @@ export class MortgagePayoffService implements IMortgagePayoffService {
       is_preview: Boolean(overrides),
       missing,
     };
-    if (missing.length) return out;
+    if (missing.length || !pay) return out;
 
-    const loan = { balance: m.balance, rate: m.interest_rate, payment: pay.amount, startMonth };
+    const loan: LoanTerms = { balance: m.balance, rate: m.interest_rate, payment: pay.amount, startMonth };
     out.baseline = amortize(loan);
     out.with_plan = amortize({
       ...loan,
@@ -283,7 +306,7 @@ export class MortgagePayoffService implements IMortgagePayoffService {
         typical_leftover: Math.round(leftover),
         share_percent: Math.round(settings.debtShare * 100),
         amount: share,
-        payoff_month: scenario.payoff_month,
+        payoff_month: scenario?.payoff_month ?? null,
         ...compare(out.with_plan, scenario),
       };
     }
@@ -291,7 +314,7 @@ export class MortgagePayoffService implements IMortgagePayoffService {
   }
 
   getMortgagePayoff(
-    today,
+    today: string,
     { accountId, overrides }: { accountId?: string; overrides?: PlanInput | null } = {},
   ): MortgagePayoff {
     const startMonth = today.slice(0, 7);

@@ -3,6 +3,7 @@
 import { addDays, addMonths, daysBetween } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IReadonlyRecurringReport } from '../../db/interfaces/recurring-report.ts';
+import type { RecurringCandidate } from '../../db/types/recurring-report.ts';
 import type { IReadonlyRecurringService } from './interfaces/recurring-service.ts';
 import type { Recurring, RecurringItem, RecurringSummary } from './types/recurring.ts';
 
@@ -13,12 +14,12 @@ const CADENCES = [
   { id: 'monthly', label: 'Monthly', min: 26, max: 35, days: 30.4 },
   { id: 'quarterly', label: 'Every 3 months', min: 84, max: 97, days: 91 },
   { id: 'yearly', label: 'Yearly', min: 350, max: 380, days: 365 },
-];
+] as const;
 
 // Categories whose bills change a little every month (power, water...).
-const VARIABLE_CATEGORIES = new Set(['Utilities']);
+const VARIABLE_CATEGORIES = new Set<string | null>(['Utilities']);
 
-export function merchantKey(t) {
+export function merchantKey(t: Pick<RecurringCandidate, 'merchant_name' | 'name'>): string {
   return (t.merchant_name || t.name || '')
     .toLowerCase()
     .replace(/[#*]/g, ' ')
@@ -28,16 +29,16 @@ export function merchantKey(t) {
     .trim();
 }
 
-const median = (xs) => {
+const median = (xs: number[]): number => {
   const s = [...xs].sort((a, b) => a - b);
   const mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 };
 
 /** A cadence; twice-a-month ones also name their days of the month. */
-type Cadence = (typeof CADENCES)[number] & { monthDays?: number[] };
+type Cadence = (typeof CADENCES)[number] & { monthDays?: number[] | null };
 
-function pickCadence(intervals, dates): Cadence | null {
+function pickCadence(intervals: number[], dates: string[]): Cadence | null {
   const m = median(intervals);
   // Twice a month shows up as alternating ~14/16 day gaps on fixed days of the month.
   const days = new Set<number>(dates.slice(-6).map((d) => Number(d.slice(8))));
@@ -52,13 +53,14 @@ function pickCadence(intervals, dates): Cadence | null {
   return fits / intervals.length >= 0.7 ? cadence : null;
 }
 
-function nextDate(cadence, last, today) {
-  let next;
+function nextDate(cadence: Cadence, last: string, today: string): { next: string; overdue: boolean } {
+  let next: string | undefined;
   if (cadence.id === 'semimonthly') {
     // The first listed day of the month after `last`.
+    const monthDays = cadence.monthDays ?? [];
     for (let i = 1; i <= 31 && !next; i++) {
       const d = addDays(last, i);
-      if (cadence.monthDays.includes(Number(d.slice(8)))) next = d;
+      if (monthDays.includes(Number(d.slice(8)))) next = d;
     }
   } else if (cadence.id === 'monthly' || cadence.id === 'quarterly' || cadence.id === 'yearly') {
     const months = { monthly: 1, quarterly: 3, yearly: 12 }[cadence.id];
@@ -66,6 +68,8 @@ function nextDate(cadence, last, today) {
   } else {
     next = addDays(last, cadence.days);
   }
+  // Twice-a-month days always have one within 31 days; without them there is no next date.
+  if (next === undefined) throw new Error(`No next ${cadence.id} date after ${last}`);
   return { next, overdue: next < today };
 }
 
@@ -74,23 +78,24 @@ function nextDate(cadence, last, today) {
  * @param today 'YYYY-MM-DD'
  * @returns { bills: [...], income: [...] }
  */
-export function detectRecurring(txns, today): Recurring {
-  const groups = new Map();
+export function detectRecurring(txns: RecurringCandidate[], today: string): Recurring {
+  const groups = new Map<string, RecurringCandidate[]>();
   for (const t of txns) {
     if (t.category_kind === 'transfer' || t.pending) continue;
     const isIncome = t.amount < 0;
     const key = `${isIncome ? 'in' : 'out'}:${merchantKey(t)}`;
     if (!merchantKey(t)) continue;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(t);
+    const group = groups.get(key);
+    if (group) group.push(t);
+    else groups.set(key, [t]);
   }
 
-  const bills = [];
-  const income = [];
+  const bills: RecurringItem[] = [];
+  const income: RecurringItem[] = [];
   for (const [key, list] of groups) {
     list.sort((a, b) => a.date.localeCompare(b.date));
     // Several charges on one day count once.
-    const byDate = [];
+    const byDate: RecurringCandidate[] = [];
     for (const t of list) {
       const prev = byDate[byDate.length - 1];
       if (prev && prev.date === t.date) prev.amount += t.amount;
@@ -107,7 +112,7 @@ export function detectRecurring(txns, today): Recurring {
     const isIncome = key.startsWith('in:');
     const variableCategory = VARIABLE_CATEGORIES.has(byDate[byDate.length - 1].category);
     const recent = byDate.slice(-6);
-    let priceChange = null;
+    let priceChange: RecurringItem['price_change'] = null;
     let variable = false;
     if (isIncome || variableCategory) {
       // Paychecks and utilities wobble a bit around a typical amount.
@@ -118,7 +123,7 @@ export function detectRecurring(txns, today): Recurring {
     } else {
       // Subscriptions charge the exact same amount each time. One step up or
       // down (a price change) is fine; anything else is just a store you visit often.
-      const runs = [];
+      const runs: { amount: number; count: number; date: string }[] = [];
       for (const t of recent) {
         const amt = Math.abs(t.amount);
         const run = runs[runs.length - 1];
@@ -143,7 +148,7 @@ export function detectRecurring(txns, today): Recurring {
     const { next, overdue } = nextDate(cadence, last.date, today);
     const lastAmount = Math.abs(last.amount);
 
-    const entry = {
+    const entry: RecurringItem = {
       key,
       name: last.merchant_name || last.name,
       category: last.category,
@@ -170,10 +175,15 @@ export function detectRecurring(txns, today): Recurring {
 }
 
 // Every date a recurring item is expected between `from` and `to` (inclusive).
-export function occurrencesBetween(item, from, to) {
-  const out = [];
+export function occurrencesBetween(
+  item: Pick<RecurringItem, 'next_date' | 'cadence' | 'month_days'>,
+  from: string,
+  to: string,
+): string[] {
+  const out: string[] = [];
   let d = item.next_date;
   const cadence = CADENCES.find((c) => c.id === item.cadence);
+  if (!cadence) throw new Error(`Unknown cadence ${item.cadence}`);
   for (let i = 0; i < 60 && d <= to; i++) {
     if (d >= from) out.push(d);
     d = nextDate({ ...cadence, monthDays: item.month_days }, d, from).next;

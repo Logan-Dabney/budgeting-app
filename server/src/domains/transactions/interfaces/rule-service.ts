@@ -26,9 +26,9 @@ export interface IRuleService extends IReadonlyRuleService {
    */
   saveRule(pattern: string | RuleFields, categoryId?: number, options?: object): number;
   /** From the app: checks and saves a new rule, then re-sorts. 400 for a bad rule. */
-  addRule(body: unknown, today: string): SavedRule;
+  addRule(body: Record<string, unknown> | undefined, today: string): SavedRule;
   /** From the app: checks and changes a rule in place, then re-sorts. 404 or 400. */
-  changeRule(id: unknown, body: unknown, today: string): SavedRule;
+  changeRule(id: unknown, body: Record<string, unknown> | undefined, today: string): SavedRule;
   /** Deletes a rule and re-sorts. */
   deleteRule(id: unknown): { recategorized: number };
 }

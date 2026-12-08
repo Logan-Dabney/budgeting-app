@@ -7,16 +7,17 @@ import { principalAndInterest, monthsUntil } from '../accounts/mortgage-service.
 import { shiftMonth } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IReadonlyDebtReport } from '../../db/interfaces/debt-report.ts';
+import type { DebtRow } from '../../db/types/debt-report.ts';
 import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
 import type { IReadonlyDebtService } from './interfaces/debt-service.ts';
-import type { Debt, DebtPlan } from './types/debt.ts';
+import type { Debt, DebtPlan, PayoffSimulation } from './types/debt.ts';
 
 const MAX_MONTHS = 600;
 
 export const STRATEGIES = ['avalanche', 'snowball'];
 
 // A minimum payment to plan with when you haven't entered one.
-function estimateMinimum(d) {
+function estimateMinimum(d: Pick<Debt, 'type' | 'balance' | 'interest_rate'>): number {
   const monthlyInterest = (d.balance * (d.interest_rate ?? 0)) / 1200;
   if (d.type === 'credit') return Math.min(d.balance, Math.max(25, Math.ceil(d.balance * 0.01 + monthlyInterest)));
   return Math.min(d.balance, Math.max(25, Math.ceil(d.balance * 0.02)));
@@ -25,15 +26,30 @@ function estimateMinimum(d) {
 // Mortgage payments usually include escrow (taxes, insurance), which doesn't
 // pay down the loan. Plan with the principal-and-interest part when we can
 // work it out: from the payoff date the lender reports, or the escrow you entered.
-function mortgageMinimum(a, today) {
+function mortgageMinimum(a: DebtRow, today: string): number | null {
   const pi = principalAndInterest(a.balance_current, a.interest_rate, monthsUntil(today, a.maturity_date));
-  if (pi != null) return a.min_payment > 0 ? Math.min(pi, a.min_payment) : pi;
-  if (a.min_payment > 0 && a.escrow_monthly > 0 && a.min_payment > a.escrow_monthly)
-    return a.min_payment - a.escrow_monthly;
+  const minPayment = a.min_payment ?? 0;
+  const escrow = a.escrow_monthly ?? 0;
+  if (pi != null) return minPayment > 0 ? Math.min(pi, minPayment) : pi;
+  if (minPayment > 0 && escrow > 0 && minPayment > escrow) return minPayment - escrow;
   return null;
 }
 
-function orderFor(strategy) {
+/** One debt as the simulation pays it down. */
+type SimulatedDebt = {
+  account_id: string;
+  name: string;
+  balance: number;
+  rate: number;
+  min: number;
+  interest: number;
+  paid_off_month: string | null;
+};
+
+/** What the strategies sort debts by. */
+type Ranked = { balance: number; rate: number };
+
+function orderFor(strategy: string): (a: Ranked, b: Ranked) => number {
   if (strategy === 'snowball') return (a, b) => a.balance - b.balance || b.rate - a.rate;
   return (a, b) => b.rate - a.rate || a.balance - b.balance;
 }
@@ -43,8 +59,11 @@ function orderFor(strategy) {
  * strategy 'minimum' pays only each debt's own minimum (no extra, no rollover),
  * as a baseline to compare against.
  */
-export function simulate(debts, { extra = 0, strategy = 'avalanche', startMonth }) {
-  const state = debts.map((d) => ({
+export function simulate(
+  debts: Pick<Debt, 'account_id' | 'name' | 'balance' | 'interest_rate' | 'plan_minimum'>[],
+  { extra = 0, strategy = 'avalanche', startMonth }: { extra?: number; strategy?: string; startMonth: string },
+): PayoffSimulation {
+  const state = debts.map((d): SimulatedDebt => ({
     account_id: d.account_id,
     name: d.name,
     balance: d.balance,
@@ -122,7 +141,10 @@ export function simulate(debts, { extra = 0, strategy = 'avalanche', startMonth 
 }
 
 // The debt that should get extra money first under a strategy.
-export function focusDebt(debts, strategy) {
+export function focusDebt<D extends Pick<Debt, 'balance' | 'interest_rate'>>(
+  debts: D[],
+  strategy: string,
+): (D & { rate: number }) | null {
   const compare = orderFor(strategy);
   return [...debts].map((d) => ({ ...d, rate: d.interest_rate ?? 0 })).sort(compare)[0] ?? null;
 }
@@ -144,6 +166,10 @@ export class DebtService implements IReadonlyDebtService {
 
   getDebts(today = new Date().toISOString().slice(0, 10)): Debt[] {
     return this.#debtReport.getDebtsByName().map((a) => {
+      const balance = round2(a.balance_current);
+      const minPayment = a.min_payment ?? 0;
+      const mortgagePI = a.subtype === 'mortgage' ? mortgageMinimum(a, today) : null;
+      const minPaymentEstimated = !(minPayment > 0) && mortgagePI == null;
       const d: Debt = {
         account_id: a.account_id,
         name: a.name,
@@ -151,30 +177,29 @@ export class DebtService implements IReadonlyDebtService {
         subtype: a.subtype,
         institution: a.institution_name,
         manual: a.item_kind === 'manual',
-        balance: round2(a.balance_current),
+        balance,
         interest_rate: a.interest_rate,
         min_payment: a.min_payment,
         next_payment_due: a.next_payment_due,
         from_lender: a.terms_source === 'plaid',
+        min_payment_estimated: minPaymentEstimated,
+        plan_minimum:
+          mortgagePI != null
+            ? round2(Math.min(mortgagePI, balance))
+            : minPaymentEstimated
+              ? estimateMinimum({ type: a.type, balance, interest_rate: a.interest_rate })
+              : Math.min(minPayment, balance),
       };
-      const mortgagePI = a.subtype === 'mortgage' ? mortgageMinimum(a, today) : null;
-      d.min_payment_estimated = !(a.min_payment > 0) && mortgagePI == null;
-      d.plan_minimum =
-        mortgagePI != null
-          ? round2(Math.min(mortgagePI, d.balance))
-          : d.min_payment_estimated
-            ? estimateMinimum(d)
-            : Math.min(a.min_payment, d.balance);
       if (mortgagePI != null) d.excludes_escrow = true;
       return d;
     });
   }
 
-  getDebtPlan(today, { extra, strategy }: { extra?: number | string; strategy?: string } = {}): DebtPlan {
+  getDebtPlan(today: string, { extra, strategy }: { extra?: number | string; strategy?: string } = {}): DebtPlan {
     const settings = this.#budgetSettingsService.getBudgetSettings();
     const debts = this.getDebts(today);
     const useExtra = Math.max(0, Number(extra ?? settings.debtExtra) || 0);
-    const chosen = STRATEGIES.includes(strategy) ? strategy : settings.debtStrategy;
+    const chosen = strategy !== undefined && STRATEGIES.includes(strategy) ? strategy : settings.debtStrategy;
     const startMonth = today.slice(0, 7);
     if (debts.length === 0) {
       return { debts, extra: useExtra, strategy: chosen, plans: null, missing_rates: [] };
@@ -184,7 +209,8 @@ export class DebtService implements IReadonlyDebtService {
       snowball: simulate(debts, { extra: useExtra, strategy: 'snowball', startMonth }),
       minimum: simulate(debts, { extra: 0, strategy: 'minimum', startMonth }),
     };
-    const plan = plans[chosen];
+    // The saved strategy is one of STRATEGIES too (SETTING_CHOICES).
+    const plan = chosen === 'snowball' ? plans.snowball : plans.avalanche;
     const base = plans.minimum;
     return {
       debts,

@@ -3,15 +3,16 @@
 import { addDays } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IReadonlyInvestmentReport } from '../../db/interfaces/investment-report.ts';
+import type { HoldingWithAccountName } from '../../db/types/account-report.ts';
 import type { IReadonlyInvestmentActivityStore } from '../../db/interfaces/investment-activity-store.ts';
 import type { IReadonlyNetWorthService } from '../insights/interfaces/net-worth-service.ts';
 import type { IReadonlyInvestmentService } from './interfaces/investment-service.ts';
 import type { InvestmentSummary, InvestmentHistory } from './types/investment.ts';
 
-const pct = (part, whole) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
+const pct = (part: number, whole: number): number => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
 
 // Plaid security types, in the order they're shown.
-export const ASSET_CLASSES = [
+export const ASSET_CLASSES: { id: string; label: string; types: string[] }[] = [
   { id: 'stocks', label: 'Stocks', types: ['equity'] },
   { id: 'etfs', label: 'ETFs', types: ['etf'] },
   { id: 'funds', label: 'Funds', types: ['mutual fund'] },
@@ -21,8 +22,10 @@ export const ASSET_CLASSES = [
   { id: 'cash', label: 'Cash', types: ['cash'] },
   { id: 'other', label: 'Other', types: [] },
 ];
-const CLASS_BY_TYPE = new Map(ASSET_CLASSES.flatMap((c) => c.types.map((t) => [t, c.id])));
-const classOf = (securityType) => CLASS_BY_TYPE.get(securityType) ?? 'other';
+const CLASS_BY_TYPE = new Map<string | null, string>(
+  ASSET_CLASSES.flatMap((c) => c.types.map((t): [string, string] => [t, c.id])),
+);
+const classOf = (securityType: string | null): string => CLASS_BY_TYPE.get(securityType) ?? 'other';
 
 export class InvestmentService implements IReadonlyInvestmentService {
   #investmentReport: IReadonlyInvestmentReport;
@@ -43,23 +46,23 @@ export class InvestmentService implements IReadonlyInvestmentService {
     this.#netWorthService = netWorthService;
   }
 
-  getInvestmentSummary(today): InvestmentSummary {
+  getInvestmentSummary(today: string): InvestmentSummary {
     const reads = this.#investmentReport;
     const accounts = reads.getInvestmentAccountsLargestFirst();
     const holdings = reads.getInvestmentHoldings();
 
-    const byAccount = new Map(accounts.map((a) => [a.account_id, []]));
+    const byAccount = new Map(accounts.map((a): [string, HoldingWithAccountName[]] => [a.account_id, []]));
     for (const h of holdings) byAccount.get(h.account_id)?.push(h);
 
-    const classTotals = new Map();
-    const addTo = (cls, v) => classTotals.set(cls, (classTotals.get(cls) ?? 0) + v);
+    const classTotals = new Map<string, number>();
+    const addTo = (cls: string, v: number) => classTotals.set(cls, (classTotals.get(cls) ?? 0) + v);
     let total = 0,
       costBasis = 0,
       gainValue = 0;
-    const accountRows = [];
+    const accountRows: InvestmentSummary['accounts'] = [];
 
     for (const a of accounts) {
-      const hs = byAccount.get(a.account_id);
+      const hs = byAccount.get(a.account_id) ?? [];
       const held = hs.reduce((s, h) => s + (h.institution_value ?? 0), 0);
       // The account balance is what net worth uses, so it's the total here too.
       // Anything the holdings don't cover is shown as cash.
@@ -72,7 +75,7 @@ export class InvestmentService implements IReadonlyInvestmentService {
         // A manual account or a brokerage with no holdings yet.
         addTo(a.subtype === 'crypto' ? 'crypto' : 'other', value);
       }
-      let accountGain = null;
+      let accountGain: number | null = null;
       for (const h of hs) {
         if (h.cost_basis == null || h.security_type === 'cash') continue;
         costBasis += h.cost_basis;
@@ -118,8 +121,8 @@ export class InvestmentService implements IReadonlyInvestmentService {
       .map((c) => ({
         id: c.id,
         label: c.label,
-        value: round2(classTotals.get(c.id)),
-        pct: pct(classTotals.get(c.id), total),
+        value: round2(classTotals.get(c.id) ?? 0),
+        pct: pct(classTotals.get(c.id) ?? 0, total),
       }))
       .sort((x, y) => y.value - x.value);
 
@@ -152,7 +155,7 @@ export class InvestmentService implements IReadonlyInvestmentService {
   }
 
   // The investments line from the daily net worth snapshots.
-  getInvestmentHistory(fromDate): InvestmentHistory {
+  getInvestmentHistory(fromDate: string): InvestmentHistory {
     const { points, current } = this.#netWorthService.getNetWorthHistory(fromDate);
     const series = points.map((p) => ({ date: p.date, value: p.investments }));
     const first = series[0];

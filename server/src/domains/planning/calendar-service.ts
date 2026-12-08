@@ -6,12 +6,19 @@ import { occurrencesBetween } from './recurring-service.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IReadonlyRecurringService } from './interfaces/recurring-service.ts';
-import type { Recurring } from './types/recurring.ts';
+import type { Recurring, RecurringItem } from './types/recurring.ts';
 import type { IReadonlyForecastService } from './interfaces/forecast-service.ts';
 import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
 import type { IReadonlyFundService } from '../funds/interfaces/fund-service.ts';
 import type { IReadonlyCalendarService } from './interfaces/calendar-service.ts';
-import type { BalanceProjection, BillCalendar } from './types/calendar.ts';
+import type {
+  BalanceProjection,
+  BillCalendar,
+  CalendarDay,
+  CalendarItem,
+  LowBalance,
+  ProjectionEvent,
+} from './types/calendar.ts';
 
 // How far ahead the calendar projects balances.
 export const MAX_MONTHS_AHEAD = 3;
@@ -21,7 +28,10 @@ export const MAX_MONTHS_AHEAD = 3;
  * under `threshold`: when it starts, its lowest point and the bill(s) that
  * push it there. Null when the balance stays above the threshold.
  */
-export function findLowBalance(projection, threshold) {
+export function findLowBalance(
+  projection: Pick<BalanceProjection, 'days' | 'events'>,
+  threshold: number,
+): LowBalance | null {
   const { days, events } = projection;
   const start = days.findIndex((d) => d.low < threshold);
   if (start === -1) return null;
@@ -72,12 +82,12 @@ export class CalendarService implements IReadonlyCalendarService {
    * bill and paycheck on its expected date, plus usual everyday spending.
    * Bills that are late (expected but not seen yet) are counted today.
    */
-  getBalanceProjection(today, to, { recurring }: { recurring?: Recurring } = {}): BalanceProjection {
+  getBalanceProjection(today: string, to: string, { recurring }: { recurring?: Recurring } = {}): BalanceProjection {
     const { bills, income } = recurring ?? this.#recurringService.getRecurring(today);
     const { accounts, balance: startBalance } = this.#forecastService.getCashAccounts();
     const dailySpend = this.#forecastService.getEverydaySpendPerDay(today, bills);
 
-    const events = [];
+    const events: ProjectionEvent[] = [];
     for (const b of bills) {
       if (b.overdue) events.push({ date: today, name: b.name, amount: -b.amount, type: 'bill', late: true });
       for (const date of occurrencesBetween(b, today, to))
@@ -91,7 +101,7 @@ export class CalendarService implements IReadonlyCalendarService {
 
     // Within a day bills come out before the paycheck lands, so the day's low
     // point is what's left after bills (the same rule the payday forecast uses).
-    const days = [];
+    const days: BalanceProjection['days'] = [];
     let balance = startBalance;
     for (let i = 0; i <= daysBetween(today, to); i++) {
       const date = addDays(today, i);
@@ -112,7 +122,7 @@ export class CalendarService implements IReadonlyCalendarService {
   }
 
   /** Everything the calendar screen shows for one month ('YYYY-MM'). */
-  getBillCalendar(today, month, { recurring }: { recurring?: Recurring } = {}): BillCalendar {
+  getBillCalendar(today: string, month: string, { recurring }: { recurring?: Recurring } = {}): BillCalendar {
     const settings = this.#budgetSettingsService.getBudgetSettings();
     const threshold = settings.lowBalanceAmount;
     const rec = recurring ?? this.#recurringService.getRecurring(today);
@@ -120,11 +130,17 @@ export class CalendarService implements IReadonlyCalendarService {
     const to = lastDayOfMonth(month);
     const maxDate = lastDayOfMonth(addMonths(`${today.slice(0, 7)}-01`, MAX_MONTHS_AHEAD).slice(0, 7));
 
-    const days = new Map();
+    const days = new Map<string, CalendarDay>();
     for (let d = from; d <= to; d = addDays(d, 1)) days.set(d, { date: d, items: [] });
+    // Every date from `from` to `to` has its day.
+    const dayOf = (date: string): CalendarDay => {
+      const day = days.get(date);
+      if (!day) throw new Error(`${date} is not in ${month}`);
+      return day;
+    };
 
     // Already paid or received: the actual transactions of known bills and paychecks.
-    const known = new Map();
+    const known = new Map<string, { item: RecurringItem; type: 'bill' | 'income' }>();
     for (const b of rec.bills) for (const id of b.transaction_ids) known.set(id, { item: b, type: 'bill' });
     for (const inc of rec.income) for (const id of inc.transaction_ids) known.set(id, { item: inc, type: 'income' });
     if (from <= today) {
@@ -132,7 +148,7 @@ export class CalendarService implements IReadonlyCalendarService {
       for (const t of rows) {
         const k = known.get(t.transaction_id);
         if (!k) continue;
-        days.get(t.date).items.push({
+        dayOf(t.date).items.push({
           key: k.item.key,
           name: k.item.name,
           category: k.type === 'income' ? 'Income' : k.item.category,
@@ -147,12 +163,12 @@ export class CalendarService implements IReadonlyCalendarService {
 
     // Still to come (from today on), plus bills that are late.
     if (to >= today && from <= maxDate) {
-      const add = (item, type) => {
+      const add = (item: RecurringItem, type: 'bill' | 'income') => {
         if (type === 'bill' && item.overdue && item.next_date >= from && item.next_date <= to) {
-          days.get(item.next_date).items.push(entry(item, type, 'late'));
+          dayOf(item.next_date).items.push(entry(item, type, 'late'));
         }
         for (const date of occurrencesBetween(item, from > today ? from : today, to)) {
-          const day = days.get(date);
+          const day = dayOf(date);
           // A bill paid today already shows as paid.
           if (date === today && day.items.some((x) => x.key === item.key)) continue;
           day.items.push(entry(item, type, 'upcoming'));
@@ -163,8 +179,8 @@ export class CalendarService implements IReadonlyCalendarService {
     }
 
     // Projected balance for today and the days ahead.
-    let projection = null;
-    let low = null;
+    let projection: BalanceProjection | null = null;
+    let low: LowBalance | null = null;
     if (to >= today && from <= maxDate) {
       projection = this.getBalanceProjection(today, to > maxDate ? maxDate : to, { recurring: rec });
       for (const p of projection.days) {
@@ -183,7 +199,8 @@ export class CalendarService implements IReadonlyCalendarService {
         name: fund.label,
         category: 'Sinking fund',
         type: 'fund',
-        amount: fund.target_amount,
+        // getFundDueDates lists only funds with a target above zero.
+        amount: fund.target_amount ?? 0,
         status: date < today ? 'past' : 'upcoming',
         saved: date === fund.next_due ? fund.balance : null,
         emoji: fund.emoji || '🪣',
@@ -191,10 +208,10 @@ export class CalendarService implements IReadonlyCalendarService {
     }
 
     const list = [...days.values()];
-    const order = { bill: 0, fund: 1, income: 2 };
+    const order: Record<CalendarItem['type'], number> = { bill: 0, fund: 1, income: 2 };
     for (const d of list)
       d.items.sort((a, b) => (a.type === b.type ? b.amount - a.amount : order[a.type] - order[b.type]));
-    const sum = (pred) =>
+    const sum = (pred: (x: CalendarItem) => boolean) =>
       round2(
         list
           .flatMap((d) => d.items)
@@ -224,7 +241,7 @@ export class CalendarService implements IReadonlyCalendarService {
   }
 }
 
-function entry(item, type, status) {
+function entry(item: RecurringItem, type: 'bill' | 'income', status: 'late' | 'upcoming'): CalendarItem {
   return {
     key: item.key,
     name: item.name,
