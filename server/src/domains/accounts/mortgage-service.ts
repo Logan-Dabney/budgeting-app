@@ -10,7 +10,7 @@
 //
 // Plaid Liabilities also fills in APRs, minimums and due dates for linked
 // credit cards and student loans, so those don't need typing in either.
-import { daysBetween } from '../../utils/dates.ts';
+import { approxMonthsUntil } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import type { MortgageRow, PaymentCandidate } from '../../db/types/mortgage-report.ts';
 import type { AccountRow } from '../../db/types/account.ts';
@@ -55,11 +55,6 @@ export function principalAndInterest(
   const r = (rate ?? 0) / 1200;
   if (r === 0) return round2(balance / months);
   return round2((balance * r) / (1 - (1 + r) ** -months));
-}
-
-export function monthsUntil(today: string, date: string | null): number | null {
-  if (!date) return null;
-  return Math.max(1, Math.round(daysBetween(today, date) / 30.4375));
 }
 
 // ---- Spotting mortgage payments in your transactions -------------------------
@@ -277,7 +272,7 @@ export class MortgageService implements IMortgageService {
     const mortgages = rows.map((m) => {
       const manual = m.item_kind === 'manual';
       const mine = byAccount.get(m.account_id) ?? [];
-      const remaining = monthsUntil(today, m.maturity_date);
+      const remaining = approxMonthsUntil(today, m.maturity_date);
       const pi = principalAndInterest(m.balance_current, m.interest_rate, remaining);
       const anchorDate = m.anchor_date;
       const originationPrincipal = m.origination_principal ?? 0;

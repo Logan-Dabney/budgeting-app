@@ -3,8 +3,8 @@
 //  - Avalanche: highest interest rate first. Pays the least interest.
 //  - Snowball: smallest balance first. Clears whole debts soonest.
 // When a debt is paid off, its minimum rolls into the extra for the next one.
-import { principalAndInterest, monthsUntil } from '../accounts/mortgage-service.ts';
-import { shiftMonth } from '../../utils/dates.ts';
+import { principalAndInterest } from '../accounts/mortgage-service.ts';
+import { approxMonthsUntil, shiftMonth, utcToday } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IReadonlyDebtReport } from '../../db/interfaces/debt-report.ts';
 import type { DebtRow } from '../../db/types/debt-report.ts';
@@ -27,7 +27,7 @@ function estimateMinimum(d: Pick<Debt, 'type' | 'balance' | 'interest_rate'>): n
 // pay down the loan. Plan with the principal-and-interest part when we can
 // work it out: from the payoff date the lender reports, or the escrow you entered.
 function mortgageMinimum(a: DebtRow, today: string): number | null {
-  const pi = principalAndInterest(a.balance_current, a.interest_rate, monthsUntil(today, a.maturity_date));
+  const pi = principalAndInterest(a.balance_current, a.interest_rate, approxMonthsUntil(today, a.maturity_date));
   const minPayment = a.min_payment ?? 0;
   const escrow = a.escrow_monthly ?? 0;
   if (pi != null) return minPayment > 0 ? Math.min(pi, minPayment) : pi;
@@ -164,7 +164,7 @@ export class DebtService implements IReadonlyDebtService {
     this.#budgetSettingsService = budgetSettingsService;
   }
 
-  getDebts(today = new Date().toISOString().slice(0, 10)): Debt[] {
+  getDebts(today = utcToday()): Debt[] {
     return this.#debtReport.getDebtsByName().map((a) => {
       const balance = round2(a.balance_current);
       const minPayment = a.min_payment ?? 0;

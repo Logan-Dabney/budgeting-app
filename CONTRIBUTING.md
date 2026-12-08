@@ -59,7 +59,7 @@ server/src/clients/ the outside services' libraries, wrapped, one folder each (p
                  IPushClient, IRentCastClient, IClaudeClient) and its types; built in wiring.ts
 server/src/db/      all SQL (see "Changing the database")
 server/src/jobs/    scheduler.ts: what runs after each sync and on a timer
-server/src/utils/   helpers every area uses: dates, money, encryption, HTTP errors
+server/src/utils/   helpers every area uses: dates, money, numbers, values of unknown type, encryption, HTTP errors
 server/test/     node:test tests, no network or keys needed, in the same folders as src/
                  (test/api/, test/domains/, test/db/, test/clients/)
 server/scripts/  demo data, backups, key generation, token recovery
@@ -133,15 +133,21 @@ new one, and don't keep a local copy of one that exists:
 | ---------------------------- | --------------------------------- | ------------------------------------------------------------------------------------- |
 | Dates, months, time zones    | `server/src/utils/dates.ts`       | `web/src/utils/dates.ts`                                                              |
 | Money (rounding, formatting) | `server/src/utils/money.ts`       | `web/src/utils/format.ts`                                                             |
+| Numbers (percent, median)    | `server/src/utils/numbers.ts`     |                                                                                       |
 | Fixed values and lists       | `server/src/config/constants.ts`  | `web/src/constants.ts`                                                                |
 | Values of unknown type       | `server/src/utils/values.ts`      |                                                                                       |
+| CSV files                    | `server/src/utils/csv.ts`         |                                                                                       |
 | Errors                       | `server/src/utils/http-errors.ts` |                                                                                       |
 | Talking to the server        |                                   | `web/src/api/client.ts` (token and `api()` only); one file per area in `web/src/api/` |
 | React hooks                  |                                   | `web/src/hooks/`, one file per hook                                                   |
 | Browser storage              |                                   | `web/src/utils/storage.ts`                                                            |
 | Shared UI pieces             |                                   | `web/src/components/`, one file per piece                                             |
 
-A helper used by one file only can stay in that file. When a second file needs it, move it.
+Generic helpers (number math and rounding, money and date formatting, checks on values of unknown
+type, string helpers) always live in the utility file, even when one file uses them. Only logic
+specific to one area (its validation, its rules, guards over its own constant lists) stays in
+that area's file. Where two helpers differ (one keeps the sign, one drops it), keep both, with
+names that say the difference (`formatMoneyWhole`, `formatMoneyWholeAbs`).
 A new domain with two or more helpers gets its own file, added to this table.
 
 The server uses Node's built-in SQLite (`node:sqlite`). Database code lives in `server/src/db/`

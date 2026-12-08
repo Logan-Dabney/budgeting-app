@@ -2,6 +2,8 @@
 // user's own rules and fixes taking priority: the auto-rules, and sorting every
 // transaction by them.
 import { badRequest, notFound } from '../../utils/http-errors.ts';
+import { serverLocalToday } from '../../utils/dates.ts';
+import { hasOwnKey, toNumberOrNull } from '../../utils/values.ts';
 import type { RuleFields, RuleRow, RuleWithCategory } from '../../db/types/rule.ts';
 import type { RuleTarget } from '../../db/types/rule-report.ts';
 import type { CategorySource } from '../../db/types/transaction.ts';
@@ -81,10 +83,14 @@ export function rulePatternFor(txn: Pick<RuleTarget, 'merchant_name' | 'name'>):
 export function ruleFields(
   body: Record<string, unknown> | null | undefined,
   existing: Partial<RuleRow> = {},
-  today = todayIso(),
+  today = serverLocalToday(),
 ): RuleFields {
-  const num = (v: unknown) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Math.abs(Number(v)));
-  const has = (k: string): boolean => Boolean(body) && Object.prototype.hasOwnProperty.call(body, k);
+  // An amount limit is a size: the sign is dropped, and a value that isn't a number clears it.
+  const num = (v: unknown) => {
+    const n = toNumberOrNull(v);
+    return n !== null && Number.isFinite(n) ? Math.abs(n) : null;
+  };
+  const has = (k: string): boolean => hasOwnKey(body, k);
   // Read only what has() found, so no body reads nothing.
   const values = body ?? {};
   const fields: RuleFields = {
@@ -93,22 +99,13 @@ export function ruleFields(
     min_amount: has('min_amount') ? num(values.min_amount) : (existing.min_amount ?? null),
     max_amount: has('max_amount') ? num(values.max_amount) : (existing.max_amount ?? null),
     starts_on: existing.starts_on ?? null,
-    fund_id: has('fund_id')
-      ? values.fund_id === '' || values.fund_id == null
-        ? null
-        : Number(values.fund_id)
-      : (existing.fund_id ?? null),
+    fund_id: has('fund_id') ? toNumberOrNull(values.fund_id) : (existing.fund_id ?? null),
   };
   if (has('apply_past')) {
     // Turning "past ones too" off starts the rule today (or keeps its old start day).
     fields.starts_on = values.apply_past === false ? existing.starts_on || today : null;
   }
   return fields;
-}
-
-function todayIso(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export class RuleService implements IRuleService {

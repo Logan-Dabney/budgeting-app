@@ -3,7 +3,7 @@
 // is an image and keeps it in the database, so it lives in the same Docker
 // volume as everything else and `npm run backup` copies it too. A transaction's
 // photos and one photo are read straight from the receipt store.
-import { HttpError } from '../../utils/http-errors.ts';
+import { HttpError, badRequest, notFound } from '../../utils/http-errors.ts';
 import type { IReceiptStore } from '../../db/interfaces/receipt-store.ts';
 import type { ReceiptInfo } from '../../db/types/receipt.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
@@ -38,18 +38,17 @@ export class ReceiptService implements IReceiptService {
   }
 
   addReceipt(transactionId: string, buf: Buffer | null): ReceiptInfo {
-    const fail = (status: number, message: string) => new HttpError(status, message);
     const receipts = this.#receiptStore;
     if (!this.#readonlyTransactionStore.hasTransaction(transactionId)) {
-      throw fail(404, 'Transaction not found');
+      throw notFound('Transaction not found');
     }
-    if (!Buffer.isBuffer(buf) || buf.length === 0) throw fail(400, 'No photo was sent');
-    if (buf.length > MAX_RECEIPT_BYTES) throw fail(413, 'That photo is too large');
+    if (!Buffer.isBuffer(buf) || buf.length === 0) throw badRequest('No photo was sent');
+    if (buf.length > MAX_RECEIPT_BYTES) throw new HttpError(413, 'That photo is too large');
     const mime = sniffImageType(buf);
-    if (!mime) throw fail(415, 'That file is not a JPEG, PNG or WebP photo');
+    if (!mime) throw new HttpError(415, 'That file is not a JPEG, PNG or WebP photo');
     const n = receipts.countReceiptsForTransaction(transactionId);
     if (n >= MAX_RECEIPTS_PER_TRANSACTION) {
-      throw fail(400, `A transaction can have up to ${MAX_RECEIPTS_PER_TRANSACTION} photos`);
+      throw badRequest(`A transaction can have up to ${MAX_RECEIPTS_PER_TRANSACTION} photos`);
     }
     const id = receipts.insertReceipt({ transaction_id: transactionId, mime, bytes: buf.length, data: buf });
     return receipts.getReceiptById(id)!; // the row just inserted

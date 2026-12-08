@@ -5,7 +5,8 @@
 // transaction into one row per part. One transaction's parts are read straight from the
 // transactions report (getSplitPartsInOrder).
 import { isTaxTag } from '../taxes/tax-service.ts';
-import { HttpError } from '../../utils/http-errors.ts';
+import { HttpError, badRequest } from '../../utils/http-errors.ts';
+import { toCents, fromCents } from '../../utils/money.ts';
 import type { ITransactionSplitStore } from '../../db/interfaces/transaction-split-store.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
@@ -15,17 +16,13 @@ import type { IReadonlyFundService } from '../funds/interfaces/fund-service.ts';
 import type { ISplitService } from './interfaces/split-service.ts';
 import type { SplitPartInput } from './types/split.ts';
 
-const cents = (n: number): number => Math.round(Number(n) * 100);
-const fromCents = (c: number): number => c / 100;
-const badRequest = (message: string) => new HttpError(400, message);
-
 // Rows from transaction_lines back to one row per transaction (the parts of a
 // split added up), for anything about the purchase rather than the category.
 export function wholeTransactions(lines: ExpenseLineWithCategory[]): ExpenseLineWithCategory[] {
   const byId = new Map<string, ExpenseLineWithCategory>();
   for (const t of lines) {
     const seen = byId.get(t.transaction_id);
-    if (seen) seen.amount = fromCents(cents(seen.amount) + cents(t.amount));
+    if (seen) seen.amount = fromCents(toCents(seen.amount) + toCents(t.amount));
     else byId.set(t.transaction_id, { ...t });
   }
   return [...byId.values()];
@@ -91,14 +88,14 @@ export class SplitService implements ISplitService {
     const clean = parts.map((p: SplitPartInput | null | undefined) => {
       const amount = Number(p?.amount);
       // A missing part has no amount either.
-      if (!p || !Number.isFinite(amount) || cents(amount) === 0) throw badRequest('Every part needs an amount');
+      if (!p || !Number.isFinite(amount) || toCents(amount) === 0) throw badRequest('Every part needs an amount');
       if (!categories.hasCategory(Number(p.category_id))) throw badRequest('Every part needs a category');
       const tag = p.tax_tag ?? null;
       if (tag !== null && tag !== 'none' && !isTaxTag(tag)) throw badRequest('Unknown tax tag');
       const note = p.note == null ? null : String(p.note).trim().slice(0, 200) || null;
       return {
         category_id: Number(p.category_id),
-        amount: cents(amount),
+        amount: toCents(amount),
         note,
         // Past the check above, a tag is a string ('none' or a tax tag) or null.
         tax_tag: typeof tag === 'string' ? tag : null,
@@ -106,8 +103,8 @@ export class SplitService implements ISplitService {
       };
     });
     const total = clean.reduce((s, p) => s + p.amount, 0);
-    if (total !== cents(txn.amount)) {
-      const diff = fromCents(cents(txn.amount) - total);
+    if (total !== toCents(txn.amount)) {
+      const diff = fromCents(toCents(txn.amount) - total);
       throw badRequest(
         `The parts add up to $${fromCents(total).toFixed(2)}, not $${Math.abs(txn.amount).toFixed(2)}` +
           ` (${diff > 0 ? `$${diff.toFixed(2)} left` : `$${(-diff).toFixed(2)} too much`})`,
@@ -158,13 +155,13 @@ export class SplitService implements ISplitService {
     const off = this.#transactionReport.getUnbalancedSplitTransactions();
     for (const t of off) {
       const parts = splits.getSplitAmountsInOrder(t.transaction_id);
-      const target = cents(t.amount);
-      const old = parts.reduce((s, p) => s + cents(p.amount), 0);
+      const target = toCents(t.amount);
+      const old = parts.reduce((s, p) => s + toCents(p.amount), 0);
       if (target === 0 || old === 0) {
         splits.deleteSplitsOfTransaction(t.transaction_id);
         continue;
       }
-      const scaled = parts.map((p) => Math.round((cents(p.amount) * target) / old));
+      const scaled = parts.map((p) => Math.round((toCents(p.amount) * target) / old));
       // Rounding leftovers go on the biggest part.
       const biggest = scaled.reduce((bi, v, i) => (Math.abs(v) > Math.abs(scaled[bi]) ? i : bi), 0);
       scaled[biggest] += target - scaled.reduce((s, v) => s + v, 0);

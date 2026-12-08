@@ -5,6 +5,8 @@
 import { randomUUID } from 'node:crypto';
 import { PROPERTY_TYPES } from '../home/home-value-service.ts';
 import { HttpError } from '../../utils/http-errors.ts';
+import { utcToday } from '../../utils/dates.ts';
+import { toNumberOrNull } from '../../utils/values.ts';
 import type { AccountRow, ManualAccountFields } from '../../db/types/account.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
@@ -49,8 +51,6 @@ export function isDebt(account: Pick<AccountRow, 'type'>): boolean {
   return account.type === 'credit' || account.type === 'loan';
 }
 
-const numOrNull = (v: unknown): number | null => (v === '' || v == null ? null : Number(v));
-
 /** What validate() accepts from a request body; `existing` is the account being changed, null for a new one. */
 function validate(body: Record<string, unknown>, existing: ManualAccount | null): ManualFields {
   const out: ManualFields = {};
@@ -71,7 +71,7 @@ function validate(body: Record<string, unknown>, existing: ManualAccount | null)
   }
   for (const key of ['interest_rate', 'min_payment'] as const) {
     if (body[key] === undefined) continue;
-    const v = numOrNull(body[key]);
+    const v = toNumberOrNull(body[key]);
     if (v !== null && (!Number.isFinite(v) || v < 0)) throw new HttpError(400, `${key} must be 0 or more`);
     out[key] = v;
   }
@@ -79,7 +79,7 @@ function validate(body: Record<string, unknown>, existing: ManualAccount | null)
   // Mortgages only: how much of each payment is escrow, and how the payment
   // reads on your bank statement (to pick it out when you have two).
   if (body.escrow_monthly !== undefined) {
-    const v = numOrNull(body.escrow_monthly);
+    const v = toNumberOrNull(body.escrow_monthly);
     if (v !== null && (!Number.isFinite(v) || v < 0)) throw new HttpError(400, 'escrow_monthly must be 0 or more');
     out.escrowMonthly = v;
   }
@@ -97,7 +97,7 @@ function validate(body: Record<string, unknown>, existing: ManualAccount | null)
   const limits = { bedrooms: 50, bathrooms: 50, square_footage: 100000 };
   for (const [key, max] of Object.entries(limits)) {
     if (body[key] === undefined) continue;
-    const v = numOrNull(body[key]);
+    const v = toNumberOrNull(body[key]);
     if (v !== null && (!Number.isFinite(v) || v < 0 || v > max))
       throw new HttpError(400, `${key.replace('_', ' ')} doesn't look right`);
     (out.details ??= {})[key] = v;
@@ -193,10 +193,7 @@ export class ManualAccountService implements IManualAccountService {
     });
   }
 
-  createManualAccount(
-    body: Record<string, unknown>,
-    today = new Date().toISOString().slice(0, 10),
-  ): ManualAccount | null {
+  createManualAccount(body: Record<string, unknown>, today = utcToday()): ManualAccount | null {
     const v = validate(body, null);
     const { name, kind: kindKey, balance } = v;
     // validate() requires all three for a new account.
@@ -224,11 +221,7 @@ export class ManualAccountService implements IManualAccountService {
     return a ? { ...a, manual_kind: kindOf(a) } : null;
   }
 
-  updateManualAccount(
-    id: string,
-    body: Record<string, unknown>,
-    today = new Date().toISOString().slice(0, 10),
-  ): ManualAccount | null {
+  updateManualAccount(id: string, body: Record<string, unknown>, today = utcToday()): ManualAccount | null {
     const existing = this.#getManualAccount(id);
     if (!existing) return null;
     const v = validate(body, existing);
@@ -264,8 +257,8 @@ export class ManualAccountService implements IManualAccountService {
     const account = accounts.getAccountById(id);
     if (!account) return null;
     if (!isDebt(account)) throw new HttpError(400, 'Only cards and loans have an interest rate here');
-    const rate = body.interest_rate !== undefined ? numOrNull(body.interest_rate) : account.interest_rate;
-    const min = body.min_payment !== undefined ? numOrNull(body.min_payment) : account.min_payment;
+    const rate = body.interest_rate !== undefined ? toNumberOrNull(body.interest_rate) : account.interest_rate;
+    const min = body.min_payment !== undefined ? toNumberOrNull(body.min_payment) : account.min_payment;
     for (const v of [rate, min]) {
       if (v !== null && (!Number.isFinite(v) || v < 0)) throw new HttpError(400, 'Values must be 0 or more');
     }

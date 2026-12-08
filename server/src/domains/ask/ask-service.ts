@@ -4,7 +4,7 @@
 // Claude itself is called through the IClaudeClient (clients/anthropic/claude-client.ts).
 import { ClaudeError } from '../../clients/anthropic/claude-client.ts';
 import type { IClaudeClient } from '../../clients/anthropic/interfaces/claude-client.ts';
-import { monthBounds } from '../../utils/dates.ts';
+import { dateShapedOrNull, monthBounds } from '../../utils/dates.ts';
 import { errorMessage } from '../../utils/http-errors.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IReadonlyAskReport } from '../../db/interfaces/ask-report.ts';
@@ -20,7 +20,7 @@ import type { IReadonlyAskService } from './interfaces/ask-service.ts';
 import type { AskAnswer, AskTurn } from './types/ask.ts';
 import type { AskSearchFilter } from '../../db/types/ask-report.ts';
 import type { RecurringItem } from '../planning/types/recurring.ts';
-import { finiteOrNull, isObject } from '../../utils/values.ts';
+import { finiteOrNull, isObject, trimmedOrNull } from '../../utils/values.ts';
 
 const MAX_TOOL_ROUNDS = 8;
 const MAX_ROWS = 200;
@@ -123,10 +123,6 @@ const TOOLS = [
     },
   },
 ];
-
-const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
-// Only a string can match (and one that matches has no spaces to trim).
-const validDate = (d: unknown): string | null => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
 
 // The status and message for a failed Ask call (a ClaudeError from the
 // client), or null for anything else.
@@ -290,10 +286,10 @@ export class AskService implements IReadonlyAskService {
 
   #searchTransactions(input: ToolInput) {
     const filter: AskSearchFilter = {
-      from: validDate(input.from),
-      to: validDate(input.to),
-      text: str(input.text),
-      category: str(input.category),
+      from: dateShapedOrNull(input.from),
+      to: dateShapedOrNull(input.to),
+      text: trimmedOrNull(input.text),
+      category: trimmedOrNull(input.category),
       minAmount: finiteOrNull(input.min_amount),
       maxAmount: finiteOrNull(input.max_amount),
     };
@@ -303,11 +299,11 @@ export class AskService implements IReadonlyAskService {
   }
 
   #getSpendingBreakdown(input: ToolInput) {
-    const from = validDate(input.from);
-    const to = validDate(input.to);
+    const from = dateShapedOrNull(input.from);
+    const to = dateShapedOrNull(input.to);
     if (!from || !to) return { error: 'from and to must be YYYY-MM-DD dates' };
     // The report looks the grouping up as a key, which is text either way.
-    const rows = this.#askReport.getSpendingBreakdown(String(input.group_by), from, to, str(input.category));
+    const rows = this.#askReport.getSpendingBreakdown(String(input.group_by), from, to, trimmedOrNull(input.category));
     if (!rows) return { error: 'group_by must be category, merchant or month' };
     return { from, to, total: round2(rows.reduce((s, r) => s + r.spent, 0)), groups: rows };
   }

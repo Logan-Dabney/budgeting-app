@@ -4,7 +4,7 @@ import { addDays, weekStart, daysInMonth, shortDate } from '../../utils/dates.ts
 import { merchantKey } from '../planning/recurring-service.ts';
 import { wholeTransactions } from '../transactions/split-service.ts';
 import { findLowBalance } from '../planning/calendar-service.ts';
-import { round2 } from '../../utils/money.ts';
+import { round2, formatMoneyAbs, formatMoneyWholeAbs } from '../../utils/money.ts';
 import type { IAlertStore } from '../../db/interfaces/alert-store.ts';
 import type { ExpenseLineWithCategory } from '../../db/types/transaction-report.ts';
 import type { IReadonlyAlertReport } from '../../db/interfaces/alert-report.ts';
@@ -19,10 +19,6 @@ import type { Recurring } from '../planning/types/recurring.ts';
 import type { IReadonlyCalendarService } from '../planning/interfaces/calendar-service.ts';
 import type { IAlertService } from './interfaces/alert-service.ts';
 import type { AlertCandidate, RaisedAlert, InboxAlert, WeeklyDigest } from './types/alert.ts';
-
-const money = (n: number) =>
-  `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const money0 = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 
 // How far ahead the low balance alert looks.
 const LOW_BALANCE_DAYS = 14;
@@ -128,7 +124,7 @@ export class AlertService implements IAlertService {
         kind: 'budget',
         title:
           level === 'over' ? `${c.name} is over budget` : `${c.name} is at ${Math.round(pct * 100)}% of its budget`,
-        body: `${money(c.spent)} of ${money0(c.budget)} spent, ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left this month.`,
+        body: `${formatMoneyAbs(c.spent)} of ${formatMoneyWholeAbs(c.budget)} spent, ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left this month.`,
         url: `#/activity?category_id=${c.id}&month=${month}`,
       });
     }
@@ -140,7 +136,7 @@ export class AlertService implements IAlertService {
       candidates.push({
         key: `large:${t.transaction_id}`,
         kind: 'large',
-        title: `Large charge: ${money(t.amount)}`,
+        title: `Large charge: ${formatMoneyAbs(t.amount)}`,
         body: `${t.merchant_name || t.name}${t.category ? ` · ${t.category}` : ''}${t.pending ? ' · pending' : ''}`,
         url: `#/activity?month=${t.date.slice(0, 7)}`,
       });
@@ -153,7 +149,7 @@ export class AlertService implements IAlertService {
         key: `price:${b.key}:${b.price_change.on}`,
         kind: 'price',
         title: `${b.name} went up`,
-        body: `${money(b.price_change.from)} → ${money(b.price_change.to)} (${b.cadence_label.toLowerCase()}).`,
+        body: `${formatMoneyAbs(b.price_change.from)} → ${formatMoneyAbs(b.price_change.to)} (${b.cadence_label.toLowerCase()}).`,
         url: '#/insights',
       });
     }
@@ -176,7 +172,7 @@ export class AlertService implements IAlertService {
     const when = shortDate(low.date);
     const biggest = [...low.bills].sort((a, b) => b.amount - a.amount)[0];
     const parts = [];
-    if (biggest) parts.push(`${biggest.name} (${money(biggest.amount)}) is due ${shortDate(biggest.date)}.`);
+    if (biggest) parts.push(`${biggest.name} (${formatMoneyAbs(biggest.amount)}) is due ${shortDate(biggest.date)}.`);
     if (low.payday) parts.push(`Next paycheck ${shortDate(low.payday.date)}.`);
     parts.push('Consider moving money into checking before then.');
     return {
@@ -184,8 +180,8 @@ export class AlertService implements IAlertService {
       kind: 'lowbalance',
       title:
         low.balance < 0
-          ? `Checking could go ${money0(low.balance)} negative around ${when}`
-          : `Checking could drop to ${money0(low.balance)} around ${when}`,
+          ? `Checking could go ${formatMoneyWholeAbs(low.balance)} negative around ${when}`
+          : `Checking could drop to ${formatMoneyWholeAbs(low.balance)} around ${when}`,
       body: parts.join(' '),
       data: low,
       url: `#/insights?view=bills&month=${low.date.slice(0, 7)}`,
@@ -273,7 +269,7 @@ export class AlertService implements IAlertService {
           name: t.merchant_name || t.name,
           amount: t.amount,
           date: t.date,
-          reason: `about ${Math.round(t.amount / med)}× your usual ${money0(med)}`,
+          reason: `about ${Math.round(t.amount / med)}× your usual ${formatMoneyWholeAbs(med)}`,
         });
       } else if (!past && t.amount >= 100) {
         unusual.push({ name: t.merchant_name || t.name, amount: t.amount, date: t.date, reason: 'first time here' });
@@ -291,7 +287,7 @@ export class AlertService implements IAlertService {
     const diff = spent - typicalWeek;
     const compare =
       typicalWeek > 0 && Math.abs(diff) >= typicalWeek * 0.1
-        ? `${money0(diff)} ${diff > 0 ? 'more' : 'less'} than a typical week`
+        ? `${formatMoneyWholeAbs(diff)} ${diff > 0 ? 'more' : 'less'} than a typical week`
         : 'about a typical week';
 
     return {
@@ -312,7 +308,7 @@ export class AlertService implements IAlertService {
       unusual,
       upcoming_bills: upcoming,
       price_increases: priceIncreases,
-      headline: `You spent ${money0(spent)} this week (not counting bills), ${compare}. ${left >= 0 ? `${money0(left)} left` : `${money0(left)} over`} in this month's budget.`,
+      headline: `You spent ${formatMoneyWholeAbs(spent)} this week (not counting bills), ${compare}. ${left >= 0 ? `${formatMoneyWholeAbs(left)} left` : `${formatMoneyWholeAbs(left)} over`} in this month's budget.`,
     };
   }
 

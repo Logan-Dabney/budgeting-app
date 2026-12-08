@@ -15,6 +15,7 @@
 import { badRequest } from '../../utils/http-errors.ts';
 import { shiftMonth } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
+import { percentOf } from '../../utils/numbers.ts';
 import type { IRetirementPlanStore } from '../../db/interfaces/retirement-plan-store.ts';
 import type { IReadonlyNetWorthService } from '../insights/interfaces/net-worth-service.ts';
 import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
@@ -31,7 +32,6 @@ import type {
   RetirementProjection,
 } from './types/retirement.ts';
 
-const round0 = (n: number): number => Math.round(n);
 const MAX_AGE = 110;
 
 export const PLAN_DEFAULTS: RetirementPlan = {
@@ -121,7 +121,7 @@ export function simulate({
   const r = Math.pow(1 + realRate, 1 / 12) - 1;
   let bal = start;
   let depletedAge: number | null = null;
-  const points = [{ age, balance: round0(bal) }];
+  const points = [{ age, balance: Math.round(bal) }];
   for (let a = age; a < endAge; a++) {
     if (a === retireAge) bal += homeEquity;
     for (let m = 0; m < 12; m++) {
@@ -136,7 +136,7 @@ export function simulate({
         bal = 0;
       }
     }
-    points.push({ age: a + 1, balance: round0(bal) });
+    points.push({ age: a + 1, balance: Math.round(bal) });
   }
   return { points, depleted_age: depletedAge == null ? null : Math.round(depletedAge * 10) / 10 };
 }
@@ -237,15 +237,15 @@ export function project(inputs: ProjectionInputs): RetirementProjection {
   return {
     age,
     real_return_pct: Math.round(realRate * 1000) / 10,
-    fi_number: round0(target),
+    fi_number: Math.round(target),
     fi_age: fiAge,
     fi_year: year(fiAge),
-    progress_pct: target > 0 ? Math.min(100, Math.round(((start + homeEquity) / target) * 1000) / 10) : 100,
+    progress_pct: target > 0 ? Math.min(100, percentOf(start + homeEquity, target)) : 100,
     retire_age: retireAt,
-    at_retirement: round0(atRetirement + (retireAt > age ? homeEquity : 0)),
+    at_retirement: Math.round(atRetirement + (retireAt > age ? homeEquity : 0)),
     lasts: run.depleted_age == null,
     depleted_age: run.depleted_age,
-    monthly_needed: needed == null ? null : round0(needed),
+    monthly_needed: needed == null ? null : Math.round(needed),
     range: { low_return: fiAgeAt(-2), high_return: fiAgeAt(2) },
     points: run.points.map((p) => ({ ...p, year: year(p.age) })),
   };
@@ -305,7 +305,7 @@ export class RetirementService implements IRetirementService {
       income: round2(income),
       spending: round2(spending),
       savings: round2(income - spending),
-      savings_rate: income > 0 ? Math.round(((income - spending) / income) * 1000) / 10 : null,
+      savings_rate: income > 0 ? percentOf(income - spending, income) : null,
     };
   }
 
@@ -335,8 +335,8 @@ export class RetirementService implements IRetirementService {
     const birthYear = plan.birth_year ?? thisYear - 30;
     const age = Math.max(16, thisYear - birthYear);
     const start = Math.max(0, actuals.investments) + (plan.include_cash ? actuals.spare_cash : 0);
-    const spending = plan.annual_spending ?? round0(actuals.spending * 12);
-    const monthlySavings = plan.monthly_savings ?? Math.max(0, round0(actuals.savings));
+    const spending = plan.annual_spending ?? Math.round(actuals.spending * 12);
+    const monthlySavings = plan.monthly_savings ?? Math.max(0, Math.round(actuals.savings));
     const homeEquity = plan.include_home ? Math.max(0, actuals.home_equity ?? 0) : 0;
 
     const projection = project({
@@ -355,10 +355,10 @@ export class RetirementService implements IRetirementService {
       is_preview: Boolean(overrides),
       needs_birth_year: plan.birth_year == null,
       used: {
-        start: round0(start),
+        start: Math.round(start),
         annual_spending: spending,
         monthly_savings: monthlySavings,
-        home_equity: round0(homeEquity),
+        home_equity: Math.round(homeEquity),
         spending_from: plan.annual_spending == null ? 'actual' : 'plan',
         savings_from: plan.monthly_savings == null ? 'actual' : 'plan',
       },

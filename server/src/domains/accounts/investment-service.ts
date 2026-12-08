@@ -2,14 +2,13 @@
 // what it cost, how it's split up, and dividends and deposits over time.
 import { addDays } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
+import { percentOf } from '../../utils/numbers.ts';
 import type { IReadonlyInvestmentReport } from '../../db/interfaces/investment-report.ts';
 import type { HoldingWithAccountName } from '../../db/types/account-report.ts';
 import type { IReadonlyInvestmentActivityStore } from '../../db/interfaces/investment-activity-store.ts';
 import type { IReadonlyNetWorthService } from '../insights/interfaces/net-worth-service.ts';
 import type { IReadonlyInvestmentService } from './interfaces/investment-service.ts';
 import type { InvestmentSummary, InvestmentHistory } from './types/investment.ts';
-
-const pct = (part: number, whole: number): number => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
 
 // Plaid security types, in the order they're shown.
 export const ASSET_CLASSES: { id: string; label: string; types: string[] }[] = [
@@ -111,8 +110,8 @@ export class InvestmentService implements IReadonlyInvestmentService {
           cost_basis: h.cost_basis,
           avg_cost: h.cost_basis != null && h.quantity ? round2(h.cost_basis / h.quantity) : null,
           gain,
-          gain_pct: gain == null || !h.cost_basis ? null : pct(gain, h.cost_basis),
-          weight_pct: pct(value, total),
+          gain_pct: gain == null || !h.cost_basis ? null : percentOf(gain, h.cost_basis),
+          weight_pct: percentOf(value, total),
         };
       })
       .sort((x, y) => y.value - x.value);
@@ -122,7 +121,7 @@ export class InvestmentService implements IReadonlyInvestmentService {
         id: c.id,
         label: c.label,
         value: round2(classTotals.get(c.id) ?? 0),
-        pct: pct(classTotals.get(c.id) ?? 0, total),
+        pct: percentOf(classTotals.get(c.id) ?? 0, total),
       }))
       .sort((x, y) => y.value - x.value);
 
@@ -144,7 +143,7 @@ export class InvestmentService implements IReadonlyInvestmentService {
       total: round2(total),
       cost_basis: round2(costBasis),
       gain,
-      gain_pct: costBasis ? pct(gain, costBasis) : null,
+      gain_pct: costBasis ? percentOf(gain, costBasis) : null,
       has_cost_basis: costBasis > 0,
       allocation,
       accounts: accountRows,
