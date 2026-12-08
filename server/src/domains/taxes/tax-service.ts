@@ -7,7 +7,7 @@
 // real numbers, and the app says so wherever it shows an estimate.
 import { assignPayments, rollForward } from '../accounts/mortgage-service.ts';
 import { HttpError, notFound } from '../../utils/http-errors.ts';
-import { round2 } from '../../utils/money.ts';
+import { round2, sumMoney } from '../../utils/money.ts';
 import { INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
 import type { ITaxTagStore } from '../../db/interfaces/tax-tag-store.ts';
 import type { ITaxSettingsStore } from '../../db/interfaces/tax-settings-store.ts';
@@ -37,10 +37,7 @@ import type {
   InvestmentIncome,
   InvestmentIncomeItem,
 } from './types/tax.ts';
-import { isObject } from '../../utils/values.ts';
-
-const sumBy = <T>(rows: T[], f: (r: T) => number | null): number => round2(rows.reduce((s, r) => s + (f(r) ?? 0), 0));
-const sum = (rows: { amount: number | null }[]): number => sumBy(rows, (r) => r.amount);
+import { finiteOrNull, isObject } from '../../utils/values.ts';
 
 // What a transaction can be tagged as. "group" decides where it's shown.
 export const TAX_TAGS: TaxTag[] = [
@@ -471,11 +468,10 @@ export class TaxService implements ITaxService {
   getTaxSettings(year: number): TaxSettings {
     const status = this.#readSetting('tax_filing_status', 'single');
     const entered = this.#readEntered(year);
-    const amount = (v: unknown): number | null => (typeof v === 'number' ? v : null);
     return {
       filing_status: typeof status === 'string' && FILING_STATUSES.includes(status) ? status : 'single',
-      mortgage_interest: amount(entered.mortgage_interest),
-      property_tax: amount(entered.property_tax),
+      mortgage_interest: finiteOrNull(entered.mortgage_interest),
+      property_tax: finiteOrNull(entered.property_tax),
     };
   }
 
@@ -584,14 +580,21 @@ export class TaxService implements ITaxService {
     const sales = realizedGains(txns, holdings, year);
 
     const known = sales.filter((s) => s.gain != null);
-    const termSum = (k: 'short_term_gain' | 'long_term_gain') => round2(known.reduce((s, x) => s + (x[k] ?? 0), 0));
+    const termSum = (k: 'short_term_gain' | 'long_term_gain') => sumMoney(known, (x) => x[k]);
     return {
-      dividends: { total: sum(dividends), qualified: sum(dividends.filter((d) => d.qualified)), items: dividends },
-      interest: { total: sum(interest), items: interest },
-      gain_distributions: { total: sum(distributions), items: distributions },
+      dividends: {
+        total: sumMoney(dividends, (r) => r.amount),
+        qualified: sumMoney(
+          dividends.filter((d) => d.qualified),
+          (r) => r.amount,
+        ),
+        items: dividends,
+      },
+      interest: { total: sumMoney(interest, (r) => r.amount), items: interest },
+      gain_distributions: { total: sumMoney(distributions, (r) => r.amount), items: distributions },
       sales: {
-        proceeds: sumBy(sales, (s) => s.proceeds),
-        gain: sumBy(known, (s) => s.gain),
+        proceeds: sumMoney(sales, (s) => s.proceeds),
+        gain: sumMoney(known, (s) => s.gain),
         short_term: termSum('short_term_gain'),
         long_term: termSum('long_term_gain'),
         unknown_count: sales.length - known.length,
@@ -629,7 +632,7 @@ export class TaxService implements ITaxService {
     });
     const tags = TAX_TAGS.map((tag): TaxTagTotal => {
       const items = txns.filter((t) => t.tag === tag.id).map(item);
-      return { ...tag, total: sum(items), count: items.length, items };
+      return { ...tag, total: sumMoney(items, (r) => r.amount), count: items.length, items };
     });
     // Every TAX_TAGS id is a key.
     const byTag: Record<string, TaxTagTotal> = Object.fromEntries(tags.map((t) => [t.id, t]));
@@ -642,13 +645,13 @@ export class TaxService implements ITaxService {
     // from your checking account would count the same money twice.
     if (hsaDeposits.length) byTag.hsa.items = byTag.hsa.items.filter((t) => t.source === 'you');
     byTag.hsa.items.push(...hsaDeposits);
-    byTag.hsa.total = sum(byTag.hsa.items);
+    byTag.hsa.total = sumMoney(byTag.hsa.items, (r) => r.amount);
     byTag.hsa.count = byTag.hsa.items.length;
 
     const mortgages = this.getMortgageInterest(y, today);
-    const estimatedInterest = mortgages.some((m) => m.amount != null) ? sum(mortgages) : null;
+    const estimatedInterest = mortgages.some((m) => m.amount != null) ? sumMoney(mortgages, (r) => r.amount) : null;
     const mortgageTotal = settings.mortgage_interest ?? estimatedInterest;
-    const escrowPaid = mortgages.some((m) => m.escrow_paid != null) ? sumBy(mortgages, (m) => m.escrow_paid) : null;
+    const escrowPaid = mortgages.some((m) => m.escrow_paid != null) ? sumMoney(mortgages, (m) => m.escrow_paid) : null;
     const propertyTotal = settings.property_tax ?? byTag.property_tax.total;
 
     // Standard deduction vs adding things up (itemizing), roughly.
@@ -695,7 +698,7 @@ export class TaxService implements ITaxService {
       paid: { federal_tax: byTag.federal_tax },
       income: {
         ...invest,
-        bank_interest: { total: sum(bankInterestItems), items: bankInterestItems },
+        bank_interest: { total: sumMoney(bankInterestItems, (r) => r.amount), items: bankInterestItems },
       },
       comparison: {
         standard,
