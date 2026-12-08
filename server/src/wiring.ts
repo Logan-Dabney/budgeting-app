@@ -355,6 +355,7 @@ export function buildServices(
     budgetReport: reports.budget,
     fundReport: reports.funds,
     monthBudgetStore: stores.monthBudgets,
+    readonlyTransactionStore: stores.transactions,
     categoryService,
     forecastService,
     transactionRunner,

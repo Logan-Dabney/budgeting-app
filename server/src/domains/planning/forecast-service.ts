@@ -110,15 +110,15 @@ export class ForecastService implements IReadonlyForecastService {
   }
 
   // Where today's month is heading: what came in and went out so far, plus the paychecks still
-  // expected, minus the bills still due and the usual everyday spending for the days left. A bill
-  // or paycheck expected today hasn't arrived yet (detection moves next_date on once it has).
+  // expected, minus the bills still due (RecurringService.getRecurringLeftThisMonth: late ones
+  // count, pending ones are paid) and the usual everyday spending for the days left.
   getMonthEndProjection(today: string, soFar: { income: number; spent: number }): MonthProjection {
     const end = lastDayOfMonth(monthOf(today));
-    const { bills, income } = this.#recurringService.getRecurring(today);
-    const totalBetween = (items: RecurringItem[]) =>
-      items.reduce((s, item) => s + occurrencesBetween(item, today, end).length * item.amount, 0);
-    const incomeExpected = totalBetween(income);
-    const billsDue = totalBetween(bills);
+    const {
+      bills,
+      bills_due: billsDue,
+      income_expected: incomeExpected,
+    } = this.#recurringService.getRecurringLeftThisMonth(today);
     const daysLeft = daysBetween(today, end);
     const everyday = this.getEverydaySpendPerDay(today, bills) * daysLeft;
     const leftover = soFar.income + incomeExpected - soFar.spent - billsDue - everyday;

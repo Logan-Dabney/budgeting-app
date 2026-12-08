@@ -114,3 +114,64 @@ test('setting every-month budgets: all of them, for this month and the ones afte
     assert.throws(() => services.budgetService.setEveryMonthBudgets('2026-11', bad), { status: 400 });
   }
 });
+
+// Rent on the 10th and pay on the 25th, July to October, and nothing else: $1,300 should be left
+// in November however far along the month's rent and paycheck are.
+function rentAndPay() {
+  const s = setup();
+  for (const m of ['2026-07', '2026-08', '2026-09', '2026-10']) {
+    s.add(`${m}-10`, 'Rent', 1700, 'RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_RENT');
+    s.add(`${m}-25`, 'Paycheck', -3000, 'INCOME');
+  }
+  const pending = (id: string, date: string, name: string, amount: number, primary: string) =>
+    s.db
+      .prepare(
+        `INSERT INTO transactions (transaction_id, account_id, date, name, amount, plaid_category_primary, pending)
+          VALUES (?, 'a', ?, ?, ?, ?, 1)`,
+      )
+      .run(id, date, name, amount, primary);
+  const projectionOn = (today: string) => {
+    const { services } = buildTestWiring(s.db);
+    services.ruleService.categorizeAllTransactions();
+    const p = services.budgetService.getMonthSummary('2026-11', { today }).projected;
+    assert.ok(p);
+    return p;
+  };
+  return { ...s, pending, projectionOn };
+}
+
+test('on track: a bill or paycheck still pending counts once, as paid', () => {
+  const r = rentAndPay();
+  r.pending('rent-p', '2026-11-10', 'Rent', 1700, 'RENT_AND_UTILITIES');
+  const p = r.projectionOn('2026-11-10');
+  assert.deepEqual([p.spent_so_far, p.bills_due, p.everyday_spending, p.leftover], [1700, 0, 0, 1300]);
+
+  r.pending('pay-p', '2026-11-25', 'Paycheck', -3000, 'INCOME');
+  const q = r.projectionOn('2026-11-25');
+  assert.deepEqual([q.income_so_far, q.income_expected, q.leftover], [3000, 0, 1300]);
+});
+
+test('on track: a bill that is late this month still counts as due', () => {
+  const p = rentAndPay().projectionOn('2026-11-12');
+  assert.deepEqual([p.bills_due, p.income_expected, p.leftover], [1700, 3000, 1300]);
+});
+
+test('suggested budgets: a quiet month after the first transaction still counts', () => {
+  const { add, db } = setup();
+  add('2026-08-04', 'Grocer', 300, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
+  add('2026-10-04', 'Grocer', 300, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
+  const { services } = buildTestWiring(db);
+  services.ruleService.categorizeAllTransactions();
+  // August, September (nothing) and October.
+  const r = services.budgetService.getSuggestedBudgets('2026-11-15', 3);
+  assert.equal(r.months, 3);
+  assert.equal(r.categories.find((c) => c.name === 'Groceries')?.suggested, 200);
+});
+
+test('setting every-month budgets: only spending categories', () => {
+  const { services, categoryId } = history();
+  assert.throws(
+    () => services.budgetService.setEveryMonthBudgets('2026-11', [{ category_id: categoryId('Income'), amount: 5 }]),
+    { status: 400 },
+  );
+});

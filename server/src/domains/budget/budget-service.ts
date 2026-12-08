@@ -1,12 +1,13 @@
 // Monthly budget summaries, and a category's budget for one month.
 import { monthBounds, monthOf, shiftMonth } from '../../utils/dates.ts';
 import { round2, roundUpToStep } from '../../utils/money.ts';
-import { badRequest } from '../../utils/http-errors.ts';
+import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { PROJECTION_FIRST_DAY, SUGGESTED_BUDGET_ROUNDING } from '../../config/constants.ts';
 import type { IReadonlyBudgetReport } from '../../db/interfaces/budget-report.ts';
 import type { IReadonlyFundReport } from '../../db/interfaces/fund-report.ts';
 import type { IMonthBudgetStore } from '../../db/interfaces/month-budget-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
+import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { ICategoryService } from '../transactions/interfaces/category-service.ts';
 import type { IReadonlyForecastService } from '../planning/interfaces/forecast-service.ts';
 import type { BudgetAmount, SuggestedBudgets } from '../../../../shared/types/budget.ts';
@@ -17,6 +18,7 @@ export class BudgetService implements IBudgetService {
   #budgetReport: IReadonlyBudgetReport;
   #fundReport: IReadonlyFundReport;
   #monthBudgetStore: IMonthBudgetStore;
+  #readonlyTransactionStore: IReadonlyTransactionStore;
   #categoryService: ICategoryService;
   #forecastService: IReadonlyForecastService;
   #transactionRunner: ITransactionRunner;
@@ -25,6 +27,7 @@ export class BudgetService implements IBudgetService {
     budgetReport,
     fundReport,
     monthBudgetStore,
+    readonlyTransactionStore,
     categoryService,
     forecastService,
     transactionRunner,
@@ -32,6 +35,7 @@ export class BudgetService implements IBudgetService {
     budgetReport: IReadonlyBudgetReport;
     fundReport: IReadonlyFundReport;
     monthBudgetStore: IMonthBudgetStore;
+    readonlyTransactionStore: IReadonlyTransactionStore;
     categoryService: ICategoryService;
     forecastService: IReadonlyForecastService;
     transactionRunner: ITransactionRunner;
@@ -39,6 +43,7 @@ export class BudgetService implements IBudgetService {
     this.#budgetReport = budgetReport;
     this.#fundReport = fundReport;
     this.#monthBudgetStore = monthBudgetStore;
+    this.#readonlyTransactionStore = readonlyTransactionStore;
     this.#categoryService = categoryService;
     this.#forecastService = forecastService;
     this.#transactionRunner = transactionRunner;
@@ -100,12 +105,15 @@ export class BudgetService implements IBudgetService {
 
   // Each expense category's average spending over the `months` full months before today's, counted
   // the way the summary counts it (split parts in their categories, fund-paid spending left out),
-  // rounded up to $5. Months before the first transaction don't count, so a new user's one month
-  // of history isn't divided by three. Categories with no spending are left out.
+  // rounded up to $5. Months before the first transaction's month don't count, so a new user's one
+  // month of history isn't divided by three (a quiet month after it does). Categories with no
+  // spending are left out.
   getSuggestedBudgets(today: string, months: number): SuggestedBudgets {
     const current = this.getMonthSummary(monthOf(today));
-    const past = Array.from({ length: months }, (_, i) => this.getMonthSummary(shiftMonth(monthOf(today), -(i + 1))));
-    const withHistory = past.filter((s) => s.spent !== 0 || s.income !== 0 || s.from_funds !== 0);
+    const first = this.#readonlyTransactionStore.getFirstTransactionDate();
+    const withHistory = Array.from({ length: months }, (_, i) => shiftMonth(monthOf(today), -(i + 1)))
+      .filter((m) => first && m >= monthOf(first))
+      .map((m) => this.getMonthSummary(m));
     const categories = current.categories
       .filter((c) => c.kind === 'expense')
       .flatMap((c) => {
@@ -136,6 +144,13 @@ export class BudgetService implements IBudgetService {
         throw badRequest('each amount must be 0 or more');
       return { category_id: id as number, amount: round2(amount) };
     });
+    // Only spending categories have budgets.
+    const kinds = new Map(this.getMonthSummary(month).categories.map((c) => [c.id, c.kind]));
+    for (const b of checked) {
+      const kind = kinds.get(b.category_id);
+      if (!kind) throw notFound();
+      if (kind !== 'expense') throw badRequest('only spending categories have budgets');
+    }
     this.#transactionRunner.runInTransaction(() => {
       for (const b of checked) {
         this.#categoryService.updateCategory(b.category_id, { monthly_budget: b.amount });

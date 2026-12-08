@@ -1,12 +1,12 @@
 // Finds bills, subscriptions and paychecks by looking for charges from the
 // same merchant that repeat on a regular schedule.
-import { addDays, addMonths, daysBetween } from '../../utils/dates.ts';
+import { addDays, addMonths, daysBetween, lastDayOfMonth, monthOf } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import { median } from '../../utils/numbers.ts';
 import type { IReadonlyRecurringReport } from '../../db/interfaces/recurring-report.ts';
 import type { RecurringCandidate } from '../../db/types/recurring-report.ts';
 import type { IReadonlyRecurringService } from './interfaces/recurring-service.ts';
-import type { Recurring, RecurringItem, RecurringSummary } from './types/recurring.ts';
+import type { Recurring, RecurringItem, RecurringLeft, RecurringSummary } from './types/recurring.ts';
 
 const CADENCES = [
   { id: 'weekly', label: 'Weekly', min: 6, max: 8, days: 7 },
@@ -206,6 +206,37 @@ export class RecurringService implements IReadonlyRecurringService {
       bills: bills.map(strip),
       income: income.map(strip),
       monthly_total: round2(bills.reduce((s, b) => s + b.monthly_cost, 0)),
+    };
+  }
+
+  // The bills and paychecks still to come this month, and what they add up to. An expected date
+  // counts from the first of the month, so one that's late (due earlier this month, not in yet)
+  // still counts. Detection leaves pending transactions out, so a pending one that matches a bill
+  // or paycheck pays its next date here, and joins its transaction_ids (so it isn't also counted
+  // as everyday spending).
+  getRecurringLeftThisMonth(today: string): RecurringLeft {
+    const txns = this.#recurringReport.getTransactionsSince(addDays(today, -760));
+    const { bills, income } = detectRecurring(txns, today);
+    const month = monthOf(today);
+    const first = `${month}-01`;
+    const last = lastDayOfMonth(month);
+    const pending = txns.filter((t) => t.pending && t.date >= first && t.category_kind !== 'transfer');
+    const left = (items: RecurringItem[]) =>
+      items.map((item) => {
+        const matched = pending.filter((t) => `${t.amount < 0 ? 'in' : 'out'}:${merchantKey(t)}` === item.key);
+        const paid = new Set(matched.map((t) => t.date)).size;
+        const dates = occurrencesBetween(item, first, last).slice(paid);
+        return {
+          item: { ...item, transaction_ids: [...item.transaction_ids, ...matched.map((t) => t.transaction_id)] },
+          total: dates.length * item.amount,
+        };
+      });
+    const billsLeft = left(bills);
+    const incomeLeft = left(income);
+    return {
+      bills: billsLeft.map((b) => b.item),
+      bills_due: round2(billsLeft.reduce((s, b) => s + b.total, 0)),
+      income_expected: round2(incomeLeft.reduce((s, b) => s + b.total, 0)),
     };
   }
 }

@@ -35,12 +35,14 @@ export function SpendingBudgetsSheet({
   const update = (i: number, change: Partial<Row>) =>
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...change } : r)));
   const included = rows.filter((r) => r.include);
+  // A ticked amount left empty or mistyped ('1.2.3') would save $0 for every month, so it can't be saved.
+  const invalid = included.filter((r) => r.amount === '' || !Number.isFinite(Number(r.amount)));
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
-      await onSave(included.map((r) => ({ category_id: r.category_id, amount: Number(r.amount) || 0 })));
+      await onSave(included.map((r) => ({ category_id: r.category_id, amount: Number(r.amount) })));
     } catch (err) {
       setError(err);
       setBusy(false);
@@ -82,8 +84,11 @@ export function SpendingBudgetsSheet({
               </li>
             ))}
           </ul>
+          {invalid.length > 0 && (
+            <p className="field-error">Enter an amount for {invalid.map((r) => r.name).join(', ')}.</p>
+          )}
           <ErrorNote error={error} />
-          <button className="primary" disabled={busy || included.length === 0}>
+          <button className="primary" disabled={busy || included.length === 0 || invalid.length > 0}>
             {included.length === 1 ? 'Set 1 budget' : `Set ${included.length} budgets`}
           </button>
         </form>
