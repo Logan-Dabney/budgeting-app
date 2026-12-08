@@ -44,7 +44,7 @@ export class GoalStore extends BaseStore implements IGoalStore {
   }
 
   countEmergencyFunds(): number {
-    return this.#countEmergencyFunds.getAggregate().n;
+    return this.#countEmergencyFunds.getOne().n;
   }
 
   getUnfinishedGoalsByTargetDate(): GoalRow[] {

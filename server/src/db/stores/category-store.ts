@@ -43,11 +43,11 @@ export class CategoryStore extends BaseStore implements ICategoryStore {
   }
 
   getMaxSortOrder(): number {
-    return this.#maxSortOrder.getAggregate().m;
+    return this.#maxSortOrder.getOne().m;
   }
 
   countCategories(): number {
-    return this.#count.getAggregate().n;
+    return this.#count.getOne().n;
   }
 
   insertCategory(category: NewCategory): number {

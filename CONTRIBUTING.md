@@ -351,8 +351,8 @@ export class AlertStore extends BaseStore implements IAlertStore {
   (`this.db.prepare<typeof values, Row>(sql)`). `V` is a tuple
   for `?` values (`[id: number]`, `[]` for none) or an object type for named values; `R` is the
   row a read returns, left out for a write. A row that is one number is still a row:
-  `prepare<[], { n: number }>`, then `.getAggregate().n` for an aggregate with no `GROUP BY`
-  (`COUNT(*)`, `SUM`, `MAX`), which always returns its one row; `.get()` (`R | undefined`) for anything else.
+  `prepare<[], { n: number }>`, then `.getOne().n` for SQL that always returns a row: an aggregate with no
+  `GROUP BY` (`COUNT(*)`, `SUM`, `MAX`) or `INSERT ... RETURNING`; `.get()` (`R | undefined`) for anything else.
 - Fields are private (`#name`). No constructor parameter properties (`constructor(private db)`):
   Node can't run them.
 - Never take a method off a store or service into a variable (`const get = store.getAlerts`): it
