@@ -103,7 +103,7 @@ web/src/components/ shared UI pieces, one per file (Sheet.tsx, Section.tsx, Mont
                  that save something call api/ themselves (AlertsBell, DebtTermsSheet,
                  FundsCard, SplitEditor)
 web/src/hooks/      React hooks, one per file (useApi.ts, useError.ts)
-web/src/utils/      helpers with no app imports: dates.ts, format.ts (money), storage.ts
+web/src/utils/      helpers with no app imports: dates.ts, errors.ts, format.ts (money), storage.ts
 web/src/constants.ts  fixed values and lists
 web/test/        Vitest tests, in the same folders as src/
 ```
