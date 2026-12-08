@@ -6,6 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-08
+
+**Back up `budget.db` before upgrading.** This release brings the database up to date on its
+first start (versioned SQL migrations, and `0002_blank_demo_tokens.sql`). Once that has run, an
+older version refuses to start on the database until the backup is restored, so the backup is
+your way back.
+
 ### Fixed
 - The Activity list's `limit` can no longer be negative, which SQLite read as no limit at all. Ask's spending breakdown refuses a grouping named like a built-in (`constructor`) instead of failing.
 - A large `AUTO_SYNC_HOURS` (597 or more) made the server sync with Plaid nonstop. It's now capped at 168 hours (#36).
@@ -133,5 +140,6 @@ Everything built before the first public release:
 - Docker Compose setup, a hardened server (local-only by default, passcode lockout,
   encrypted Plaid tokens) and nightly encrypted backups.
 
-[Unreleased]: https://github.com/Logan-Dabney/budgeting-app/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Logan-Dabney/budgeting-app/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Logan-Dabney/budgeting-app/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Logan-Dabney/budgeting-app/releases/tag/v1.0.0
