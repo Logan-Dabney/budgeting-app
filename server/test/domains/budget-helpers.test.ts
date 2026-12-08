@@ -175,3 +175,17 @@ test('setting every-month budgets: only spending categories', () => {
     { status: 400 },
   );
 });
+
+test('on track: a pending charge at the bill’s merchant for a different amount is not the bill', () => {
+  const r = rentAndPay();
+  r.pending('big', '2026-11-05', 'Rent', 600, 'RENT_AND_UTILITIES');
+  const p = r.projectionOn('2026-11-05');
+  assert.deepEqual([p.spent_so_far, p.bills_due], [600, 1700]);
+});
+
+test('on track: last month’s rent still pending is the bill, not everyday spending', () => {
+  const r = rentAndPay();
+  r.pending('late', '2026-10-30', 'Rent', 1700, 'RENT_AND_UTILITIES');
+  const p = r.projectionOn('2026-11-05');
+  assert.equal(p.everyday_spending, 0);
+});

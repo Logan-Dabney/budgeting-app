@@ -7,3 +7,6 @@ export const fmt0 = (n: number | null | undefined) => money0.format(n ?? 0);
 // '+$120' or '−$45', with a real minus sign. Pass fmt0 for whole dollars.
 export const signedMoney = (n: number, format: (n: number) => string = fmt) =>
   `${n < 0 ? '−' : '+'}${format(Math.abs(n))}`;
+
+// An amount typed into a money field ('212', '212.50'): not empty, one number, 0 or more.
+export const isAmountText = (text: string): boolean => text.trim() !== '' && Number(text) >= 0;

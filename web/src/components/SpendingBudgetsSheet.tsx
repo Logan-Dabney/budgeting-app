@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Sheet } from './Sheet.tsx';
 import { ErrorNote } from './ErrorNote.tsx';
-import { fmt0 } from '../utils/format.ts';
+import { fmt0, isAmountText } from '../utils/format.ts';
 import { useError } from '../hooks/useError.ts';
 import type { BudgetAmount, SuggestedBudgets } from '../../../shared/types/budget.ts';
 
@@ -36,7 +36,7 @@ export function SpendingBudgetsSheet({
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...change } : r)));
   const included = rows.filter((r) => r.include);
   // A ticked amount left empty or mistyped ('1.2.3') would save $0 for every month, so it can't be saved.
-  const invalid = included.filter((r) => r.amount === '' || !Number.isFinite(Number(r.amount)));
+  const invalid = included.filter((r) => !isAmountText(r.amount));
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
