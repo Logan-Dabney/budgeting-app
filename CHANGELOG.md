@@ -6,6 +6,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Budget shows where the month is heading from the 5th on: "At this pace you'll have about $640 left on Dec 31", from money in and out so far, paychecks and bills still due, and your usual everyday spending (#135).
+- Budgets from spending: "Use my average" in a category's sheet, and "Set budgets from spending" to set every category's budget from its last 3 months at once (#135).
+
 ## [1.1.0] - 2026-12-08
 
 **Back up `budget.db` before upgrading.** This release brings the database up to date on its
