@@ -29,9 +29,9 @@ test('a prepared Statement binds ? and named values and returns typed rows', () 
   );
 
   const count = db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM notes');
-  assert.equal(count.getOne().n, 2);
-  // getOne is for SQL that always returns a row; one that returned none is a mistake.
-  assert.throws(() => db.prepare<[], { n: number }>('SELECT 1 AS n WHERE 0').getOne(), /returned none/);
+  assert.equal(count.getOrThrow().n, 2);
+  // getOrThrow is for SQL that always returns a row; one that returned none is a mistake.
+  assert.throws(() => db.prepare<[], { n: number }>('SELECT 1 AS n WHERE 0').getOrThrow(), /returned none/);
 
   const remove = db.prepare<[id: number]>('DELETE FROM notes WHERE id = ?');
   assert.equal(remove.run(1).changes, 1);

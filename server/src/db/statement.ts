@@ -34,7 +34,7 @@ export class Statement<V extends StatementValues = [], R = never> {
    * The row the SQL always returns: an aggregate with no GROUP BY (`SELECT COUNT(*) AS n ...`),
    * which SQLite answers even over no rows, or `INSERT ... RETURNING`. Throws if there is none.
    */
-  getOne(...values: Args<V>): R {
+  getOrThrow(...values: Args<V>): R {
     const row = this.get(...values);
     if (row === undefined) throw new Error('A query that always returns a row returned none');
     return row;
