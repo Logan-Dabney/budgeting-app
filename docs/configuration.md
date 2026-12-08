@@ -69,7 +69,7 @@ With `ANTHROPIC_API_KEY` set, each question goes to Anthropic's API with up to 6
 | --- | --- |
 | Overview | Every account's name, type, institution, balance and interest rate; net worth; goals (name, target, saved, date); this month's budget summary |
 | Month | One month's income, spending and budget per category |
-| Search transactions | Up to 200 matching transactions: date, merchant, description, amount, category, account name, pending |
+| Search transactions | Up to 200 matching transactions: date, merchant (your own name for it when you gave one), description, amount, category, account name, pending. The search also matches your notes, but notes themselves are never sent, and hidden transactions are left out |
 | Spending breakdown | Spending totals by category, merchant or month for a date range |
 | Trends | Monthly spending per category, recent months |
 | Bills | Detected bills, subscriptions and paychecks with amounts, dates and internal account IDs |

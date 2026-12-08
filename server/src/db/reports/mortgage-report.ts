@@ -1,6 +1,6 @@
 // The mortgage report. Read-only: mortgages with their connection and details,
-// payoff plans with their mortgage, and money leaving your own accounts (hidden
-// transactions left out).
+// payoff plans with their mortgage, and money leaving your own accounts. Hidden
+// transactions are kept: a manual mortgage's balance, like a bank's, ignores hide.
 import type { IReadonlyMortgageReport } from '../interfaces/mortgage-report.ts';
 import type { MortgageRow, ActiveMortgagePlan, PaymentCandidate } from '../types/mortgage-report.ts';
 import { BaseReport } from './base-report.ts';
@@ -20,7 +20,7 @@ export class MortgageReport extends BaseReport implements IReadonlyMortgageRepor
   #paymentCandidates = this.db.prepare<[after: string], PaymentCandidate>(`
       SELECT t.transaction_id, t.date, t.name, t.merchant_name, t.amount, t.plaid_category_detailed, a.name AS account_name
       FROM transactions t JOIN accounts a USING (account_id)
-      WHERE t.amount > 0 AND t.pending = 0 AND t.hidden = 0 AND t.date > ?
+      WHERE t.amount > 0 AND t.pending = 0 AND t.date > ?
         AND COALESCE(a.type, '') NOT IN ('loan')
       ORDER BY t.date, t.transaction_id`);
 

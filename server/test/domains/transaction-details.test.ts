@@ -3,7 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from '../../src/db/index.ts';
+import { randomBytes } from 'node:crypto';
 import { buildTestWiring } from '../wiring.ts';
+import { encrypt } from '../../src/utils/crypto.ts';
+import { plaidClient } from '../../src/clients/plaid/plaid-client.ts';
+import type { LinkRow } from '../../src/db/types/link.ts';
 
 const AMAZON = 'AMZN MKTP US*2K4';
 
@@ -110,11 +114,11 @@ test('a hidden transaction counts nowhere that counts money', () => {
   );
   assert.equal(spent(), 100);
 
-  // The reads that use whole transactions.
+  // The reads that use whole transactions. (Mortgage payments keep hidden ones: a manual
+  // mortgage's balance, like the bank's balances and net worth, ignores hide.)
   const notDup = (rows: { transaction_id: string }[]) => !rows.some((r) => r.transaction_id === 'dup');
   assert.ok(notDup(stores.reports.recurring.getTransactionsSince('2026-01-01')), 'bills and paychecks');
   assert.ok(notDup(stores.reports.alerts.getLargeChargesSince(1, '2026-01-01')), 'large charge alerts');
-  assert.ok(notDup(stores.reports.mortgage.getPaymentCandidatesAfterOldestFirst('2026-01-01')), 'mortgage payments');
   assert.ok(notDup(stores.transactions.getTransactionsBetween('2026-11-01', '2026-11-30')), 'bill calendar');
   assert.equal(
     stores.reports.ask.getMatchingLinesNewestFirst(
@@ -157,4 +161,51 @@ test('a sync never overwrites your details, and they follow a pending charge to 
   stores.transactions.copyDetailsToPosted('t1', 'posted');
   const again = stores.transactions.getTransactionById('posted');
   assert.deepEqual([again?.note, again?.display_name], ['mine', 'Amazon']);
+});
+
+test('a bank sync carries your details from a pending charge to its posted one', async () => {
+  const { db, services } = setUp();
+  const encryptionKey = randomBytes(32);
+  db.prepare("UPDATE items SET access_token_enc = ? WHERE item_id = 'i'").run(encrypt('access', encryptionKey));
+  db.prepare("UPDATE transactions SET pending = 1 WHERE transaction_id = 't1'").run();
+  services.transactionService.changeTransactionDetails('t1', { display_name: 'Amazon', note: 'gift', hidden: true });
+  const base = { account_id: 'a', date: '2026-11-06', name: AMAZON, merchant_name: null, iso_currency_code: 'USD' };
+  let page = 0;
+  const pages = [
+    // Plaid updates the pending charge, then it posts under a new id.
+    { added: [], modified: [{ ...base, transaction_id: 't1', amount: 40, pending: true }], removed: [] },
+    {
+      added: [{ ...base, transaction_id: 'posted', pending_transaction_id: 't1', amount: 42, pending: false }],
+      modified: [],
+      removed: [{ transaction_id: 't1' }],
+    },
+  ];
+  const plaid = {
+    transactionsSync: async () => ({
+      data: { ...pages[page++], has_more: false, next_cursor: `c${page}`, accounts: [] },
+    }),
+    accountsGet: async () => ({
+      data: { accounts: [{ account_id: 'a', name: 'Checking', type: 'depository', balances: { current: 1 } }] },
+    }),
+    liabilitiesGet: async () => {
+      throw Object.assign(new Error('no'), { response: { data: { error_code: 'PRODUCTS_NOT_SUPPORTED' } } });
+    },
+  };
+  const { syncService } = buildTestWiring(db, {
+    plaid: plaidClient(plaid as never),
+    config: { encryptionKey },
+  } as never).services;
+  const item = () => db.prepare("SELECT * FROM items WHERE item_id = 'i'").get() as LinkRow;
+  const details = (id: string) =>
+    db.prepare('SELECT note, display_name, hidden FROM transactions WHERE transaction_id = ?').get(id);
+
+  await syncService.syncConnection(item());
+  assert.deepEqual({ ...details('t1') }, { note: 'gift', display_name: 'Amazon', hidden: 1 });
+  await syncService.syncConnection(item());
+  assert.equal(details('t1'), undefined);
+  assert.deepEqual({ ...details('posted') }, { note: 'gift', display_name: 'Amazon', hidden: 1 });
+  assert.deepEqual(
+    db.prepare('SELECT transaction_id FROM transaction_lines WHERE transaction_id = ?').all('posted'),
+    [],
+  );
 });

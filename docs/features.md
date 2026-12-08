@@ -75,6 +75,10 @@ Everything the app does, screen by screen. Want to see it first? Run the
   so they're in the Docker volume and in every backup, and the server only shows them to the
   unlocked app. A 📎 in Activity marks transactions that have one. When a pending charge posts,
   its photos move to the posted transaction.
+- **Notes, names and hide**: open a transaction in Activity to give it your own name (the bank's
+  stays underneath in small text), add a note (📝 in the list), or hide it so it counts nowhere:
+  for duplicates and charges refunded in full. Activity's search covers names and notes, and
+  "Show hidden" brings hidden ones back. They follow a pending charge when it posts.
 - **Alerts and notifications**: when a category passes 90% of its budget, a charge over $200 posts,
   or a bill goes up, plus a summary every Sunday at 6 PM. They appear under the bell, and as phone
   notifications once you turn them on in Settings. On iPhone this needs iOS 16.4+ and the app added

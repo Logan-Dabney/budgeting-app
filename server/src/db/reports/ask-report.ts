@@ -50,7 +50,7 @@ export class AskReport extends BaseReport implements IReadonlyAskReport {
     const found = this.db
       .prepare<typeof values, AskSearchRow>(
         `SELECT t.date, COALESCE(t.display_name, t.merchant_name, t.name) AS merchant, t.name AS description,
-      t.note, t.amount,
+      t.amount,
       c.name AS category, a.name AS account, t.pending,
       CASE WHEN t.split_id IS NULL THEN NULL ELSE t.total_amount END AS part_of_split_totaling
     ${base} ORDER BY t.date DESC, t.transaction_id LIMIT :limit`,

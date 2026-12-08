@@ -17,8 +17,6 @@ export type AskSearchRow = {
   /** Your name for it when you set one, else the merchant or the bank's description. */
   merchant: string;
   description: string;
-  /** Your note, null when none. */
-  note: string | null;
   amount: number;
   category: string | null;
   account: string;
