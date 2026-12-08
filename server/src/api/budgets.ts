@@ -2,6 +2,7 @@ import express from 'express';
 import type { IBudgetService } from '../domains/budget/interfaces/budget-service.ts';
 import type { IAllocationService } from '../domains/budget/interfaces/allocation-service.ts';
 import type { IGoalService } from '../domains/funds/interfaces/goal-service.ts';
+import { MAX_SUGGESTED_BUDGET_MONTHS, SUGGESTED_BUDGET_MONTHS } from '../config/constants.ts';
 
 // Monthly budgets, month-end leftovers and goals.
 export default function budgetsRoutes({
@@ -19,7 +20,24 @@ export default function budgetsRoutes({
 }) {
   const router = express.Router();
 
-  router.get('/summary', async (req, res) => res.json(budgetService.getMonthSummary(monthParam(req))));
+  // Today's month also gets `projected`: where it's heading (the Budget screen's on-track line).
+  router.get('/summary', async (req, res) =>
+    res.json(budgetService.getMonthSummary(monthParam(req), { today: today() })),
+  );
+
+  // ?months=3: each expense category's average spending over that many full months, as a budget.
+  router.get('/budgets/suggested', async (req, res) => {
+    const months = Math.min(
+      Math.max(Math.floor(Number(req.query.months)) || SUGGESTED_BUDGET_MONTHS, 1),
+      MAX_SUGGESTED_BUDGET_MONTHS,
+    );
+    res.json(budgetService.getSuggestedBudgets(today(), months));
+  });
+
+  // { budgets: [{ category_id, amount }] }: each category's budget for every month, this one included.
+  router.put('/budgets/:month', async (req, res) => {
+    res.json(budgetService.setEveryMonthBudgets(monthParam(req), req.body?.budgets));
+  });
 
   router.put('/budgets/:month/:categoryId', async (req, res) => {
     const month = monthParam(req);

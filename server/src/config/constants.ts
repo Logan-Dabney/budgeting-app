@@ -36,6 +36,17 @@ export const DEFAULT_AUTO_SYNC_HOURS = 6;
 export const MIN_AUTO_SYNC_HOURS = 0.25;
 export const MAX_AUTO_SYNC_HOURS = 168;
 
+// The Budget screen's on-track line: shown for the current month from this day on (earlier it's mostly
+// noise), rounded to this many dollars.
+export const PROJECTION_FIRST_DAY = 5;
+export const PROJECTION_ROUNDING = 10;
+
+// Budgets from spending: the average over this many full months by default (at most the max),
+// rounded up to this many dollars.
+export const SUGGESTED_BUDGET_MONTHS = 3;
+export const MAX_SUGGESTED_BUDGET_MONTHS = 12;
+export const SUGGESTED_BUDGET_ROUNDING = 5;
+
 // Budget settings (Settings screen) and their defaults. A key that isn't here
 // can't be saved through the budget settings (see db/stores/budget-settings-store.ts).
 export const SETTING_DEFAULTS = {

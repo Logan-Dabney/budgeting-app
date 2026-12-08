@@ -1,5 +1,6 @@
 // The shapes BudgetService takes and returns (../interfaces/budget-service.ts).
 import type { CategoryKind } from '../../../../../shared/types/categories.ts';
+import type { MonthProjection } from '../../../../../shared/types/budget.ts';
 
 /** One category's budget, spending and what's left in the month. */
 export type CategorySummary = {
@@ -24,4 +25,6 @@ export type MonthSummary = {
   from_funds: number;
   leftover: number;
   categories: CategorySummary[];
+  /** Where the month is heading. Only for today's month from PROJECTION_FIRST_DAY on, when asked for. */
+  projected?: MonthProjection;
 };

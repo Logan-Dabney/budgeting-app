@@ -338,11 +338,6 @@ export function buildServices(
   });
 
   const budgetSettingsService = new BudgetSettingsService({ budgetSettingsStore: stores.settings.budget });
-  const budgetService = new BudgetService({
-    budgetReport: reports.budget,
-    fundReport: reports.funds,
-    monthBudgetStore: stores.monthBudgets,
-  });
 
   // Net worth, bills and the planners.
   const netWorthService = new NetWorthService({
@@ -355,6 +350,14 @@ export function buildServices(
     readonlyTransactionStore: stores.transactions,
     forecastReport: reports.forecast,
     recurringService,
+  });
+  const budgetService = new BudgetService({
+    budgetReport: reports.budget,
+    fundReport: reports.funds,
+    monthBudgetStore: stores.monthBudgets,
+    categoryService,
+    forecastService,
+    transactionRunner,
   });
   const calendarService = new CalendarService({
     readonlyTransactionStore: stores.transactions,

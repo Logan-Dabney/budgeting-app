@@ -1,8 +1,9 @@
 // Projects the checking balance from today to the next paycheck: known bills
 // on their expected dates, plus your usual day-to-day spending.
-import { addDays, daysBetween } from '../../utils/dates.ts';
+import { addDays, daysBetween, lastDayOfMonth, monthOf } from '../../utils/dates.ts';
 import { occurrencesBetween } from './recurring-service.ts';
-import { round2 } from '../../utils/money.ts';
+import { round2, roundToStep } from '../../utils/money.ts';
+import { PROJECTION_ROUNDING } from '../../config/constants.ts';
 import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IReadonlyForecastReport } from '../../db/interfaces/forecast-report.ts';
@@ -10,6 +11,7 @@ import type { IReadonlyRecurringService } from './interfaces/recurring-service.t
 import type { Recurring, RecurringItem } from './types/recurring.ts';
 import type { IReadonlyForecastService } from './interfaces/forecast-service.ts';
 import type { CashAccounts, CashForecast, ForecastEvent } from './types/forecast.ts';
+import type { MonthProjection } from '../../../../shared/types/budget.ts';
 
 export class ForecastService implements IReadonlyForecastService {
   #readonlyAccountStore: IReadonlyAccountStore;
@@ -104,6 +106,32 @@ export class ForecastService implements IReadonlyForecastService {
       points,
       low: { date: low.date, balance: round2(low.balance) },
       end_balance: round2(balance),
+    };
+  }
+
+  // Where today's month is heading: what came in and went out so far, plus the paychecks still
+  // expected, minus the bills still due and the usual everyday spending for the days left. A bill
+  // or paycheck expected today hasn't arrived yet (detection moves next_date on once it has).
+  getMonthEndProjection(today: string, soFar: { income: number; spent: number }): MonthProjection {
+    const end = lastDayOfMonth(monthOf(today));
+    const { bills, income } = this.#recurringService.getRecurring(today);
+    const totalBetween = (items: RecurringItem[]) =>
+      items.reduce((s, item) => s + occurrencesBetween(item, today, end).length * item.amount, 0);
+    const incomeExpected = totalBetween(income);
+    const billsDue = totalBetween(bills);
+    const daysLeft = daysBetween(today, end);
+    const everyday = this.getEverydaySpendPerDay(today, bills) * daysLeft;
+    const leftover = soFar.income + incomeExpected - soFar.spent - billsDue - everyday;
+    return {
+      date: end,
+      // + 0 turns -0 into 0.
+      leftover: roundToStep(leftover, PROJECTION_ROUNDING) + 0,
+      income_so_far: round2(soFar.income),
+      spent_so_far: round2(soFar.spent),
+      income_expected: round2(incomeExpected),
+      bills_due: round2(billsDue),
+      everyday_spending: round2(everyday),
+      days_left: daysLeft,
     };
   }
 }
