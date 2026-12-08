@@ -9,7 +9,7 @@
 // Zillow's Zestimate API and Redfin have no public API any more, and
 // scraping them breaks their terms, so RentCast is the source here.
 import { addDays } from '../../utils/dates.ts';
-import { errorMessage } from '../../utils/http-errors.ts';
+import { errorMessage, errorStatus } from '../../utils/http-errors.ts';
 import { monthlyLimit } from '../../config/limits.ts';
 import type { HomeDetailFields, HomeValueRow } from '../../db/types/home-value.ts';
 import type { IRentCastClient } from '../../clients/rentcast/interfaces/rentcast-client.ts';
@@ -21,7 +21,6 @@ import type { IRentcastUsageStore } from '../../db/interfaces/rentcast-usage-sto
 import type { INetWorthService } from '../insights/interfaces/net-worth-service.ts';
 import type { IHomeValueService } from './interfaces/home-value-service.ts';
 import type { HomeDetailsInput, HomeRefreshResult, HomeSummary, RentcastUsage } from './types/home-value.ts';
-import { isObject } from '../../utils/values.ts';
 
 export const REFRESH_DAYS = 30;
 // RentCast requests this month against a hard cap that counts every try
@@ -31,13 +30,7 @@ export const REFRESH_DAYS = 30;
 // RentCast's property types. 'Single Family' is the default when you don't pick one.
 export const PROPERTY_TYPES = ['Single Family', 'Condo', 'Townhouse', 'Manufactured', 'Multi-Family'];
 
-const round0 = (n: number) => Math.round(n);
-
 const DETAIL_KEYS = ['bedrooms', 'bathrooms', 'square_footage'] as const;
-
-/** The status a failed lookup carries (RentCastError's), if any. */
-const statusOf = (err: unknown): number | undefined =>
-  isObject(err) && typeof err.status === 'number' ? err.status : undefined;
 
 export class HomeValueService implements IHomeValueService {
   #homeValueStore: IHomeValueStore;
@@ -183,7 +176,12 @@ export class HomeValueService implements IHomeValueService {
         results.push({ account_id: home.account_id, name: home.name, value: est.value, low: est.low, high: est.high });
       } catch (err) {
         homeValues.setHomeValueError(home.account_id, today, errorMessage(err));
-        results.push({ account_id: home.account_id, name: home.name, error: errorMessage(err), status: statusOf(err) });
+        results.push({
+          account_id: home.account_id,
+          name: home.name,
+          error: errorMessage(err),
+          status: errorStatus(err),
+        });
       }
     }
     return results;
@@ -216,7 +214,7 @@ export class HomeValueService implements IHomeValueService {
       return {
         account_id: h.account_id,
         name: h.name,
-        value: round0(value),
+        value: Math.round(value),
         address: h.address ?? null,
         property_type: h.property_type ?? null,
         details: {
@@ -236,10 +234,10 @@ export class HomeValueService implements IHomeValueService {
         mortgages: loans.map((m) => ({
           account_id: m.account_id,
           name: m.name,
-          balance: round0(m.balance_current ?? 0),
+          balance: Math.round(m.balance_current ?? 0),
         })),
-        owed: round0(owed),
-        equity: round0(value - owed),
+        owed: Math.round(owed),
+        equity: Math.round(value - owed),
         equity_percent: value > 0 ? Math.round(((value - owed) / value) * 100) : null,
       };
     });
@@ -247,8 +245,8 @@ export class HomeValueService implements IHomeValueService {
       homes: out,
       auto_available: autoAvailable,
       usage: today ? this.getRentcastUsage(today) : null,
-      total_value: round0(out.reduce((s, h) => s + h.value, 0)),
-      total_equity: round0(out.reduce((s, h) => s + h.equity, 0)),
+      total_value: Math.round(out.reduce((s, h) => s + h.value, 0)),
+      total_equity: Math.round(out.reduce((s, h) => s + h.equity, 0)),
     };
   }
 }

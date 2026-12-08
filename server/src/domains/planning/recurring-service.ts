@@ -2,6 +2,7 @@
 // same merchant that repeat on a regular schedule.
 import { addDays, addMonths, daysBetween } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
+import { median } from '../../utils/numbers.ts';
 import type { IReadonlyRecurringReport } from '../../db/interfaces/recurring-report.ts';
 import type { RecurringCandidate } from '../../db/types/recurring-report.ts';
 import type { IReadonlyRecurringService } from './interfaces/recurring-service.ts';
@@ -28,12 +29,6 @@ export function merchantKey(t: Pick<RecurringCandidate, 'merchant_name' | 'name'
     .replace(/\s+/g, ' ')
     .trim();
 }
-
-const median = (xs: number[]): number => {
-  const s = [...xs].sort((a, b) => a - b);
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
-};
 
 /** A cadence; twice-a-month ones also name their days of the month. */
 type Cadence = (typeof CADENCES)[number] & { monthDays?: number[] | null };
