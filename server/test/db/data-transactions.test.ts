@@ -9,7 +9,7 @@ function setup() {
   db.prepare("INSERT INTO items (item_id, access_token_enc, institution_name) VALUES ('item1', 'x', 'Bank')").run();
   db.prepare("INSERT INTO accounts (account_id, item_id, name) VALUES ('acc1', 'item1', 'Checking')").run();
   const row = (id: string) => db.prepare('SELECT * FROM transactions WHERE transaction_id = ?').get(id);
-  const categoryId = (name: string) => db.prepare('SELECT id FROM categories WHERE name = ?').get(name).id as number;
+  const categoryId = (name: string) => db.prepare('SELECT id FROM categories WHERE name = ?').get(name)?.id as number;
   const stores = buildStores(db);
   return {
     db,
@@ -44,18 +44,19 @@ test('a sync adds and updates Plaid columns, keeps your category, and removes', 
   transactions.upsertSyncedTransaction(plaid());
   assert.equal(transactions.hasTransaction('t1'), true);
   assert.equal(transactions.hasTransaction('nope'), false);
-  assert.equal(row('t1').pending, 1);
+  assert.equal(row('t1')?.pending, 1);
 
   transactions.setTransactionCategory('t1', categoryId('Shopping'), 'user');
   transactions.upsertSyncedTransaction(plaid({ amount: 90.5, pending: 0, name: 'COSTCO WHOLESALE' }));
   const t = transactions.getTransactionById('t1');
+  assert.ok(t);
   assert.equal(t.amount, 90.5);
   assert.equal(t.pending, 0);
   assert.equal(t.name, 'COSTCO WHOLESALE');
   assert.equal(t.category_id, categoryId('Shopping'));
   assert.equal(t.category_source, 'user');
-  assert.equal(reports.getTransactionWithCategory('t1').category, 'Shopping');
-  assert.equal(transactions.getTransactionById('t1').amount, 90.5);
+  assert.equal(reports.getTransactionWithCategory('t1')?.category, 'Shopping');
+  assert.equal(transactions.getTransactionById('t1')?.amount, 90.5);
 
   transactions.deleteTransaction('t1');
   assert.equal(row('t1'), undefined);
@@ -73,8 +74,8 @@ test('categorize sets, releases and counts without touching hand picks it is not
     ['t1', 't2'],
   );
   transactions.setTransactionCategory('t1', groceries, 'plaid');
-  assert.equal(row('t1').category_id, groceries);
-  assert.equal(row('t1').category_source, 'plaid');
+  assert.equal(row('t1')?.category_id, groceries);
+  assert.equal(row('t1')?.category_source, 'plaid');
 
   transactions.setTransactionCategory('t2', categoryId('Shopping'), 'user');
   assert.deepEqual(
@@ -90,8 +91,8 @@ test('categorize sets, releases and counts without touching hand picks it is not
   assert.equal(transactions.countOtherMatchingTransactions('t2', groceries, 'costco'), 0);
 
   transactions.releaseCategoryPick('t2');
-  assert.equal(row('t2').category_source, null);
-  assert.equal(row('t2').category_id, categoryId('Shopping'));
+  assert.equal(row('t2')?.category_source, null);
+  assert.equal(row('t2')?.category_id, categoryId('Shopping'));
 
   // A deleted category: its transactions go back to sorting, its split parts to Uncategorized.
   splits.insertSplit({
@@ -115,7 +116,7 @@ test('categorize sets, releases and counts without touching hand picks it is not
   db.prepare('DELETE FROM categories WHERE id = ?').run(groceries);
   transactions.releaseCategoryPicksWithoutCategory();
   splits.moveSplitsWithoutCategoryToUncategorized();
-  assert.equal(row('t1').category_source, null);
+  assert.equal(row('t1')?.category_source, null);
   assert.deepEqual(
     db
       .prepare('SELECT category_id FROM transaction_splits ORDER BY id')
@@ -133,7 +134,9 @@ test('fund assignment: rules, hand picks, carrying to a posted charge, and count
 
   transactions.setTransactionFund('t1', fund, 'rule');
   assert.deepEqual({ ...transactions.getTransactionFund('t1') }, { fund_id: fund, fund_source: 'rule' });
-  assert.notEqual(transactions.getTransactionFund('t1').fund_source, 'user');
+  const t1Fund = transactions.getTransactionFund('t1');
+  assert.ok(t1Fund);
+  assert.notEqual(t1Fund.fund_source, 'user');
   assert.equal(transactions.countTransactionsInFund(fund), 1);
   assert.equal(transactions.countTransactionsInFund(null), 1);
 
@@ -146,17 +149,17 @@ test('fund assignment: rules, hand picks, carrying to a posted charge, and count
 
   // Carrying never overwrites a hand pick.
   transactions.setTransactionFundUnlessPickedByHand('t2', fund, 'user');
-  assert.equal(row('t2').fund_id, fund);
+  assert.equal(row('t2')?.fund_id, fund);
   transactions.setTransactionFundUnlessPickedByHand('t2', null, null);
-  assert.equal(row('t2').fund_id, fund);
+  assert.equal(row('t2')?.fund_id, fund);
 
   transactions.setTransactionFund('t2', null, null);
-  assert.equal(row('t2').fund_id, null);
-  assert.equal(row('t2').fund_source, null);
+  assert.equal(row('t2')?.fund_id, null);
+  assert.equal(row('t2')?.fund_source, null);
 
   transactions.clearFundSourcesForFunds([fund]);
-  assert.equal(row('t1').fund_source, null);
-  assert.equal(row('t1').fund_id, fund);
+  assert.equal(row('t1')?.fund_source, null);
+  assert.equal(row('t1')?.fund_id, fund);
   assert.equal(transactions.hasTransaction('t1'), true);
 });
 
@@ -213,7 +216,7 @@ test('a split round-trip: insert, read, tag, carry to the posted charge, rebalan
   assert.deepEqual(reports.getUnbalancedSplitTransactions(), []);
 
   splits.deleteSplitsOfTransaction('t2');
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transaction_splits').get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transaction_splits').get()?.n, 0);
 });
 
 test('a receipt round-trip: insert, list, read, move, remove', () => {
@@ -224,16 +227,18 @@ test('a receipt round-trip: insert, list, read, move, remove', () => {
 
   const id = receipts.insertReceipt({ transaction_id: 't1', mime: 'image/jpeg', bytes: photo.length, data: photo });
   assert.equal(receipts.countReceiptsForTransaction('t1'), 1);
-  assert.equal(receipts.getReceiptById(id).bytes, photo.length);
+  assert.equal(receipts.getReceiptById(id)?.bytes, photo.length);
   assert.deepEqual(
     receipts.getReceiptsForTransaction('t1').map((r) => r.id),
     [id],
   );
-  assert.deepEqual(Buffer.from(receipts.getReceiptPhoto(id).data), photo);
+  const stored = receipts.getReceiptPhoto(id);
+  assert.ok(stored);
+  assert.deepEqual(Buffer.from(stored.data), photo);
 
   receipts.moveReceipts('t1', 't2');
   assert.equal(receipts.countReceiptsForTransaction('t1'), 0);
-  assert.equal(db.prepare('SELECT transaction_id FROM receipts WHERE id = ?').get(id).transaction_id, 't2');
+  assert.equal(db.prepare('SELECT transaction_id FROM receipts WHERE id = ?').get(id)?.transaction_id, 't2');
 
   assert.equal(receipts.deleteReceipt(id), true);
   assert.equal(receipts.deleteReceipt(id), false);
@@ -270,6 +275,7 @@ test('named writes store every column: a synced transaction, a split part, a rec
   });
   transactions.upsertSyncedTransaction(synced);
   const saved = row('full');
+  assert.ok(saved);
   assert.deepEqual(Object.fromEntries(Object.keys(synced).map((k) => [k, saved[k]])), synced);
 
   const fund = Number(db.prepare("INSERT INTO funds (name) VALUES ('Car')").run().lastInsertRowid);
@@ -304,6 +310,7 @@ test('named writes store every column: a synced transaction, a split part, a rec
   const photo = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
   const id = receipts.insertReceipt({ transaction_id: 'full', mime: 'image/png', bytes: 4, data: photo });
   const info = receipts.getReceiptById(id);
+  assert.ok(info);
   assert.deepEqual([info.transaction_id, info.mime, info.bytes], ['full', 'image/png', 4]);
 });
 
@@ -313,5 +320,5 @@ test('a sync keeps a fund you picked by hand', () => {
   transactions.upsertSyncedTransaction(plaid());
   transactions.setTransactionFund('t1', fund, 'user');
   transactions.upsertSyncedTransaction(plaid({ amount: 90.5, pending: 0 }));
-  assert.deepEqual([row('t1').fund_id, row('t1').fund_source, row('t1').amount], [fund, 'user', 90.5]);
+  assert.deepEqual([row('t1')?.fund_id, row('t1')?.fund_source, row('t1')?.amount], [fund, 'user', 90.5]);
 });

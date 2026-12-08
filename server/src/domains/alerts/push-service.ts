@@ -4,7 +4,8 @@
 // web-push library.
 import { generateVapidKeys } from '../../clients/web-push/push-client.ts';
 import { badRequest } from '../../utils/http-errors.ts';
-import type { IPushClient, VapidKeys } from '../../clients/web-push/interfaces/push-client.ts';
+import type { IPushClient } from '../../clients/web-push/interfaces/push-client.ts';
+import type { VapidKeys } from '../../clients/web-push/types/push-client.ts';
 import type { IVapidKeyStore } from '../../db/interfaces/vapid-key-store.ts';
 import type { IPushSubscriptionStore } from '../../db/interfaces/push-subscription-store.ts';
 import type { IPushService } from './interfaces/push-service.ts';

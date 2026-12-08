@@ -59,7 +59,7 @@ export class CategoryService implements ICategoryService {
       monthly_budget: Number(budget) || 0,
       sort_order: max + 1,
     });
-    return this.#getCategory(id);
+    return this.#getCategory(id)!; // the row just inserted
   }
 
   // Only name, kind, monthly_budget and sort_order can change.
@@ -78,7 +78,7 @@ export class CategoryService implements ICategoryService {
       monthly_budget: Number(next.monthly_budget) || 0,
       sort_order: Number(next.sort_order) || 0,
     });
-    return this.#getCategory(cat.id);
+    return this.#getCategory(cat.id)!; // the row just read and updated
   }
 
   // Its transactions go back to automatic sorting, and split parts in it move

@@ -24,6 +24,7 @@ test('passkeys: add (a second add keeps the first), look up, list, count, mark u
   assert.equal(passkeys.countPasskeys(), 2);
 
   const a = passkeys.getPasskeyById('key-a');
+  assert.ok(a);
   assert.deepEqual(
     [a.public_key, a.counter, a.transports, a.name, a.last_used_at],
     ['pub-a', 0, '["internal"]', 'Phone', null],
@@ -43,9 +44,10 @@ test('passkeys: add (a second add keeps the first), look up, list, count, mark u
 
   passkeys.markPasskeyUsed('key-a', 7);
   const used = passkeys.getPasskeyById('key-a');
+  assert.ok(used);
   assert.equal(used.counter, 7);
-  assert.match(used.last_used_at, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
-  assert.equal(passkeys.getPasskeyById('key-b').counter, 3, 'only that key');
+  assert.match(used.last_used_at ?? '', /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+  assert.equal(passkeys.getPasskeyById('key-b')?.counter, 3, 'only that key');
 
   assert.equal(passkeys.deletePasskey('key-a'), 1);
   assert.equal(passkeys.deletePasskey('key-a'), 0);
@@ -87,17 +89,17 @@ test('sessions: add, look up, keep alive, end; a removed key ends its sessions',
 
   sessions.setSessionLastUsedAt('h-face', 9000);
   assert.deepEqual(
-    [sessions.getSessionByHash('h-face').created_at, sessions.getSessionByHash('h-face').last_used_at],
+    [sessions.getSessionByHash('h-face')?.created_at, sessions.getSessionByHash('h-face')?.last_used_at],
     [1000, 9000],
   );
-  assert.equal(sessions.getSessionByHash('h-code').last_used_at, 2500, 'only that session');
+  assert.equal(sessions.getSessionByHash('h-code')?.last_used_at, 2500, 'only that session');
 
   sessions.deleteSession('h-code');
   assert.deepEqual(hashes(), ['h-face']);
 
   passkeys.deletePasskey('key-a');
   assert.deepEqual(hashes(), [], 'sessions opened with the key end with it');
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM passkeys').get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM passkeys').get()?.n, 0);
 });
 
 test('sessions: expired ones go, with longer limits for lasting ones', () => {

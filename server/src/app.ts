@@ -1,4 +1,5 @@
 import express from 'express';
+import type { Request } from 'express';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
@@ -7,6 +8,7 @@ import { securityHeaders } from './api/middleware/headers.ts';
 import { localToday, monthBounds } from './utils/dates.ts';
 import { afterSync } from './jobs/scheduler.ts';
 import type { Stores, Services } from './wiring.ts';
+import type { loadConfig } from './config/config.ts';
 import { apiErrorHandler } from './api/middleware/errors.ts';
 import { authRoutes } from './api/auth.ts';
 import accountsRoutes from './api/accounts.ts';
@@ -21,6 +23,17 @@ import alertsRoutes from './api/alerts.ts';
 import taxesRoutes from './api/taxes.ts';
 import settingsRoutes from './api/settings.ts';
 
+type Config = ReturnType<typeof loadConfig>;
+
+/** The settings the app reads. loadConfig's result has them all; tests pass the ones they use. */
+type AppConfig = Pick<Config, 'appPasscode'> &
+  Partial<
+    Pick<Config, 'timezone' | 'corsOrigin' | 'demo' | 'demoPasscodeHint' | 'plaidEnv' | 'askLimits' | 'backup'>
+  > & {
+    /** Where the built web app is; web/dist when not given. */
+    webDist?: string;
+  };
+
 // The stores and services are built once, by the caller (wiring.ts; the tests use test/wiring.ts),
 // and handed in.
 export function createApp({
@@ -32,7 +45,7 @@ export function createApp({
 }: {
   stores: Stores;
   services: Services;
-  config;
+  config: AppConfig;
   now?: () => Date;
   guardOptions?: object;
 }) {
@@ -43,8 +56,9 @@ export function createApp({
   const runAfterSync = () =>
     afterSync({ netWorthService, recurringService, alertService, pushService, config: { ...config, timezone }, now });
   // ?month=YYYY-MM (or :month), this month if not given.
-  const monthParam = (req) => {
-    const month = req.query.month || req.params.month || today().slice(0, 7);
+  const monthParam = (req: Request): string => {
+    // String(): a query value repeated (?month=a&month=b) arrives as a list, which then fails the check.
+    const month = String(req.query.month || req.params.month || today().slice(0, 7));
     monthBounds(month);
     return month;
   };

@@ -51,7 +51,7 @@ export class ReceiptService implements IReceiptService {
       throw fail(400, `A transaction can have up to ${MAX_RECEIPTS_PER_TRANSACTION} photos`);
     }
     const id = receipts.insertReceipt({ transaction_id: transactionId, mime, bytes: buf.length, data: buf });
-    return receipts.getReceiptById(id);
+    return receipts.getReceiptById(id)!; // the row just inserted
   }
 
   // Routes get only read-only stores, so this plain delete comes through here.
