@@ -31,12 +31,12 @@ export class Statement<V extends StatementValues = [], R = never> {
   }
 
   /**
-   * The one row of an aggregate with no GROUP BY (`SELECT COUNT(*) AS n ...`), which SQLite
-   * always returns, even over no rows. Throws if the SQL returned none, so it was not one.
+   * The row the SQL always returns: an aggregate with no GROUP BY (`SELECT COUNT(*) AS n ...`),
+   * which SQLite answers even over no rows, or `INSERT ... RETURNING`. Throws if there is none.
    */
-  getAggregate(...values: Args<V>): R {
+  getOne(...values: Args<V>): R {
     const row = this.get(...values);
-    if (row === undefined) throw new Error('An aggregate query returned no row');
+    if (row === undefined) throw new Error('A query that always returns a row returned none');
     return row;
   }
 
