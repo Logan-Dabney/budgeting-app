@@ -4,6 +4,7 @@
 // upgraded exactly as the old code did before 0001 is recorded for it (see
 // migrate.ts). A new schema change is a new file in migrations/, never an edit
 // here.
+// One exception, approved by Logan for strict mode: two type-only `!` marks, which Node strips.
 import type { DatabaseSync } from 'node:sqlite';
 import { changeSchema } from './connection.ts';
 
@@ -383,7 +384,7 @@ function fundForeignKeys(db: DatabaseSync) {
 export function upgradeLegacyDatabase(db: DatabaseSync): void {
   db.exec(SCHEMA);
   addMissingColumns(db);
-  const version = db.prepare('PRAGMA user_version').get().user_version as number;
+  const version = db.prepare('PRAGMA user_version').get()!.user_version as number;
   if (version < 1) {
     changeSchema(db, 'Database update 1', () => {
       fundForeignKeys(db);
@@ -395,7 +396,7 @@ export function upgradeLegacyDatabase(db: DatabaseSync): void {
 // SQLite's way to change a table's definition: make the new table, copy the
 // rows, swap it in and put its indexes back. Used by migration 1 above.
 function rebuildTable(db: DatabaseSync, table: string, changeSql: (sql: string) => string) {
-  const sql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table).sql as string;
+  const sql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)!.sql as string;
   const next = changeSql(sql);
   if (next === sql) return;
   const indexes = db

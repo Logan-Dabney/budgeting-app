@@ -29,7 +29,7 @@ export class BudgetService implements IBudgetService {
   // Budget, spending and what's left for every category in one month.
   // Spending paid from a sinking fund doesn't count against the budget (the
   // fund was saved up for it); it shows as from_funds instead.
-  getMonthSummary(month): MonthSummary {
+  getMonthSummary(month: string): MonthSummary {
     const { from, to } = monthBounds(month);
     const categories = this.#budgetReport.getMonthCategoriesInDisplayOrder(from, to, month);
 
@@ -75,7 +75,7 @@ export class BudgetService implements IBudgetService {
   }
 
   // A category's budget for one month; returns the month with it.
-  setMonthBudget(month, categoryId, amount): MonthSummary {
+  setMonthBudget(month: string, categoryId: unknown, amount: number): MonthSummary {
     this.#monthBudgetStore.upsertMonthBudget(month, Number(categoryId), amount);
     return this.getMonthSummary(month);
   }

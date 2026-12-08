@@ -185,6 +185,7 @@ test('alert and push routes: inbox, mark read, check now, key, subscribe, test n
         services.pushService.getVapidKeys(),
       ],
     ]);
+    assert.equal((await call('POST', '/push/unsubscribe', { endpoint: { endpoint } })).status, 400);
     assert.deepEqual((await call('POST', '/push/unsubscribe', { endpoint })).body, { subscribed: false });
     assert.deepEqual(stores.pushSubscriptions.getPushSubscriptions(), []);
     assert.deepEqual((await call('POST', '/push/test')).body, { sent: 0 });

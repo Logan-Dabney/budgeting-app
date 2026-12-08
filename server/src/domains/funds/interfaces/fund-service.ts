@@ -20,9 +20,9 @@ export interface IReadonlyFundService {
 
 export interface IFundService extends IReadonlyFundService {
   /** Returns the new fund's id. 400 for a bad fund. */
-  createFund(body: unknown): number;
+  createFund(body: Record<string, unknown> | undefined): number;
   /** Returns its id. 404 or 400. */
-  updateFund(id: unknown, body: unknown): number;
+  updateFund(id: unknown, body: Record<string, unknown> | undefined): number;
   /** Deletes the fund and its groups, and lets the rules pick funds again; returns the ids deleted. */
   deleteFund(id: unknown): number[];
   /** Money put in (positive) or taken out (negative) by hand; returns its id. */

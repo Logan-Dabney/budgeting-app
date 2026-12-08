@@ -18,12 +18,32 @@ import type { IReadonlyHoldingStore } from '../../db/interfaces/holding-store.ts
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IReadonlyMortgageService } from '../accounts/interfaces/mortgage-service.ts';
 import type { ITaxService } from './interfaces/tax-service.ts';
-import type { TaxSettings, TaxSettingsBody, MortgageInterest, TaxSummary } from './types/tax.ts';
+import type { TaxInvestmentActivity, TaxLineRow } from '../../db/types/tax-report.ts';
+import type { HoldingRow } from '../../db/types/holding.ts';
+import type { TaxSettingKey } from '../../db/types/setting.ts';
+import type {
+  TaxSettings,
+  TaxSettingsBody,
+  MortgageInterest,
+  TaxSummary,
+  TaxTag,
+  EffectiveTaxTag,
+  TaxTagTarget,
+  TaxItem,
+  TaxTagTotal,
+  TaxSource,
+  SaleTerm,
+  RealizedSale,
+  InvestmentIncome,
+  InvestmentIncomeItem,
+} from './types/tax.ts';
+import { isObject } from '../../utils/values.ts';
 
-const sum = (rows, f = (r) => r.amount) => round2(rows.reduce((s, r) => s + (f(r) ?? 0), 0));
+const sumBy = <T>(rows: T[], f: (r: T) => number | null): number => round2(rows.reduce((s, r) => s + (f(r) ?? 0), 0));
+const sum = (rows: { amount: number | null }[]): number => sumBy(rows, (r) => r.amount);
 
 // What a transaction can be tagged as. "group" decides where it's shown.
-export const TAX_TAGS = [
+export const TAX_TAGS: TaxTag[] = [
   { id: 'property_tax', label: 'Property tax', emoji: '🏡', group: 'deduction' },
   { id: 'state_local_tax', label: 'State & local tax', emoji: '🏛️', group: 'deduction' },
   { id: 'charity', label: 'Donations', emoji: '💝', group: 'deduction' },
@@ -32,23 +52,23 @@ export const TAX_TAGS = [
   { id: 'federal_tax', label: 'Federal tax payments', emoji: '🧾', group: 'paid' },
 ];
 const TAG_IDS = new Set(TAX_TAGS.map((t) => t.id));
-export const isTaxTag = (tag) => TAG_IDS.has(tag);
+export const isTaxTag = (tag: unknown): boolean => typeof tag === 'string' && TAG_IDS.has(tag);
 
 export const FILING_STATUSES = ['single', 'married_joint', 'married_separate', 'head'];
 
 // IRS figures (One Big Beautiful Bill Act amounts). A year we don't know yet
 // uses the newest year we do, and the summary says so.
-const STANDARD_DEDUCTION = {
+const STANDARD_DEDUCTION: Record<number, Record<string, number>> = {
   2025: { single: 15750, married_joint: 31500, married_separate: 15750, head: 23625 },
   2026: { single: 16100, married_joint: 32200, married_separate: 16100, head: 24150 },
 };
 // The cap on deducting state and local taxes (SALT), before the phase-down
 // for incomes over about $500,000.
-const SALT_CAP = {
+const SALT_CAP: Record<number, { normal: number; married_separate: number }> = {
   2025: { normal: 40000, married_separate: 20000 },
   2026: { normal: 40400, married_separate: 20200 },
 };
-const knownYear = (table, year) => {
+const knownYear = <V>(table: Record<number, V>, year: number): { values: V; year: number } => {
   const years = Object.keys(table).map(Number).sort();
   const y = years.includes(year) ? year : (years.filter((k) => k <= year).at(-1) ?? years[0]);
   return { values: table[y], year: y };
@@ -84,7 +104,8 @@ const TAX_ADVANTAGED = new Set([
   'resp',
   'rdsp',
 ]);
-export const isTaxAdvantaged = (subtype) => TAX_ADVANTAGED.has(String(subtype ?? '').toLowerCase());
+export const isTaxAdvantaged = (subtype: string | null | undefined): boolean =>
+  TAX_ADVANTAGED.has(String(subtype ?? '').toLowerCase());
 
 const CHARITY_WORDS =
   /\b(donat\w*|charit\w*|church|ministr(y|ies)|red cross|unicef|salvation army|st\.? jude|united way|habitat for humanity|food bank|humane society|public radio|npr|pbs|tithe|tithely|pushpay|givelify|wikimedia|aclu|doctors without borders)\b/i;
@@ -98,7 +119,7 @@ const STATE_TAX_WORDS = /\b(dept\.? of revenue|department of revenue|co dor|colo
  * Only money going out counts; refunds and transfers back in are left alone.
  * Pharmacy runs aren't counted on their own, since most aren't medical.
  */
-export function autoTaxTag(t) {
+export function autoTaxTag(t: Omit<TaxTagTarget, 'tax_tag'>): string | null {
   if (!(t.amount > 0) || t.pending) return null;
   if (t.account_type === 'loan') return null;
   const text = `${t.merchant_name ?? ''} ${t.name ?? ''}`;
@@ -125,7 +146,7 @@ export function autoTaxTag(t) {
 }
 
 /** The tag that counts: yours if you set one ('none' = not tax-related), else the app's guess. */
-export function effectiveTaxTag(t) {
+export function effectiveTaxTag(t: TaxTagTarget): EffectiveTaxTag {
   if (t.tax_tag === 'none') return { tag: null, source: 'you' };
   if (isTaxTag(t.tax_tag)) return { tag: t.tax_tag, source: 'you' };
   const auto = autoTaxTag(t);
@@ -142,14 +163,19 @@ const GAIN_DISTRIBUTIONS = new Set(['long-term capital gain', 'short-term capita
  * first (FIFO, the IRS default). Shares bought before the brokerage's history
  * starts use the average cost the brokerage reports for what you still hold.
  */
-export function realizedGains(txns, holdings, year) {
-  const lots = new Map();
-  const avgCost = new Map<string, number>(
-    holdings
-      .filter((h) => h.cost_basis != null && h.quantity > 0)
-      .map((h) => [`${h.account_id}|${h.security_id}`, h.cost_basis / h.quantity]),
-  );
-  const sales = [];
+export function realizedGains(
+  txns: TaxInvestmentActivity[],
+  holdings: Pick<HoldingRow, 'account_id' | 'security_id' | 'cost_basis' | 'quantity'>[],
+  year: number,
+): RealizedSale[] {
+  const lots = new Map<string, { date: string; qty: number; cost: number }[]>();
+  const avgCost = new Map<string, number>();
+  for (const h of holdings) {
+    if (h.cost_basis != null && h.quantity != null && h.quantity > 0) {
+      avgCost.set(`${h.account_id}|${h.security_id}`, h.cost_basis / h.quantity);
+    }
+  }
+  const sales: RealizedSale[] = [];
   const ordered = [...txns].sort(
     (a, b) => a.date.localeCompare(b.date) || (a.type === 'buy' ? -1 : 0) - (b.type === 'buy' ? -1 : 0),
   );
@@ -157,8 +183,11 @@ export function realizedGains(txns, holdings, year) {
     const key = `${t.account_id}|${t.security_id ?? t.ticker}`;
     const qty = Math.abs(t.quantity ?? 0);
     if (!qty) continue;
-    if (!lots.has(key)) lots.set(key, []);
-    const queue = lots.get(key);
+    let queue = lots.get(key);
+    if (!queue) {
+      queue = [];
+      lots.set(key, queue);
+    }
     if (t.type === 'buy') {
       queue.push({ date: t.date, qty, cost: Math.abs(t.amount) });
       continue;
@@ -170,7 +199,7 @@ export function realizedGains(txns, holdings, year) {
       longTerm = 0,
       shortTerm = 0,
       unknown = false;
-    const yearAfter = (d) => `${Number(d.slice(0, 4)) + 1}${d.slice(4)}`;
+    const yearAfter = (d: string) => `${Number(d.slice(0, 4)) + 1}${d.slice(4)}`;
     while (left > 1e-9 && queue.length) {
       const lot = queue[0];
       const take = Math.min(left, lot.qty);
@@ -192,7 +221,7 @@ export function realizedGains(txns, holdings, year) {
       }
     }
     if (t.date.slice(0, 4) !== String(year)) continue;
-    const term = unknown
+    const term: SaleTerm = unknown
       ? 'unknown'
       : left > 1e-9
         ? 'unknown_term'
@@ -221,7 +250,9 @@ export function realizedGains(txns, holdings, year) {
 
 // ---- CSV export --------------------------------------------------------------
 
-const csvCell = (v) => {
+type CsvCell = string | number | null;
+
+const csvCell = (v: CsvCell) => {
   if (v == null) return '';
   let s = String(v);
   // Stop spreadsheet apps treating a merchant name as a formula.
@@ -229,7 +260,7 @@ const csvCell = (v) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-const SOURCE_LABEL = {
+const SOURCE_LABEL: Record<TaxSource, string> = {
   auto: 'Found by the app',
   you: 'Tagged by you',
   lender: 'From your lender',
@@ -237,9 +268,9 @@ const SOURCE_LABEL = {
   entered: 'Entered by you',
 };
 
-export function taxCsv(summary) {
-  const rows = [['Section', 'Date', 'Description', 'Account', 'Amount', 'Source', 'Notes']];
-  const add = (...r) => rows.push(r);
+export function taxCsv(summary: TaxSummary): string {
+  const rows: CsvCell[][] = [['Section', 'Date', 'Description', 'Account', 'Amount', 'Source', 'Notes']];
+  const add = (...r: CsvCell[]) => rows.push(r);
   const d = summary.deductions;
 
   if (d.mortgage_interest.entered != null) {
@@ -278,17 +309,20 @@ export function taxCsv(summary) {
       'Your 1098 shows the property tax part',
     );
   }
-  const section = (label, items, notes = '') => {
+  const section = (label: string, items: TaxItem[], notes = '') => {
     for (const t of items) {
+      // split_of is set with split_id.
       const split =
-        t.split_id != null ? `Part of a $${t.split_of.toFixed(2)} split${t.split_note ? `: ${t.split_note}` : ''}` : '';
+        t.split_id != null && t.split_of != null
+          ? `Part of a $${t.split_of.toFixed(2)} split${t.split_note ? `: ${t.split_note}` : ''}`
+          : '';
       add(
         label,
         t.date,
         t.name,
         t.account_name,
         t.amount,
-        SOURCE_LABEL[t.source] ?? '',
+        t.source ? SOURCE_LABEL[t.source] : '',
         [notes, split].filter(Boolean).join('; '),
       );
     }
@@ -326,7 +360,7 @@ export function taxCsv(summary) {
     add('Interest', t.date, t.name, t.account_name, t.amount, 'From your brokerage', '');
   for (const t of inc.bank_interest.items)
     add('Interest', t.date, t.name, t.account_name, t.amount, 'From your bank', '');
-  const TERM = {
+  const TERM: Record<SaleTerm, string> = {
     long: 'Long term',
     short: 'Short term',
     mixed: 'Long and short term',
@@ -398,7 +432,7 @@ export class TaxService implements ITaxService {
   }
 
   /** Tag a transaction yourself. tag: a TAX_TAGS id, 'none', or null to let the app decide again. */
-  setTaxTag(transactionId, tag): void {
+  setTaxTag(transactionId: string, tag: string | null): void {
     if (tag === null || tag === undefined || tag === '') {
       this.#taxTagStore.deleteTaxTag(transactionId);
       return;
@@ -408,14 +442,14 @@ export class TaxService implements ITaxService {
   }
 
   // Tags one transaction from the app; a transaction that doesn't exist is a 404.
-  tagTransaction(transactionId, tag): void {
+  tagTransaction(transactionId: string, tag: string | null): void {
     if (!this.#readonlyTransactionStore.hasTransaction(transactionId)) throw notFound();
     this.setTaxTag(transactionId, tag);
   }
 
   // ---- Settings you enter: filing status, and numbers from your forms -----------
 
-  #readSetting(key, fallback) {
+  #readSetting(key: TaxSettingKey, fallback: unknown): unknown {
     const saved = this.#taxSettingsStore.getTaxSetting(key);
     try {
       return saved ? JSON.parse(saved) : fallback;
@@ -424,17 +458,24 @@ export class TaxService implements ITaxService {
     }
   }
 
-  #writeSetting(key, value) {
+  #writeSetting(key: TaxSettingKey, value: unknown): void {
     this.#taxSettingsStore.setTaxSetting(key, JSON.stringify(value));
   }
 
-  getTaxSettings(year): TaxSettings {
-    const status = this.#readSetting('tax_filing_status', 'single');
+  // The numbers entered for a year, as saved: an object of amounts (saveTaxSettings writes only those).
+  #readEntered(year: number): Record<string, unknown> {
     const entered = this.#readSetting(`tax_entered_${year}`, {});
+    return isObject(entered) ? { ...entered } : {};
+  }
+
+  getTaxSettings(year: number): TaxSettings {
+    const status = this.#readSetting('tax_filing_status', 'single');
+    const entered = this.#readEntered(year);
+    const amount = (v: unknown): number | null => (typeof v === 'number' ? v : null);
     return {
-      filing_status: FILING_STATUSES.includes(status) ? status : 'single',
-      mortgage_interest: entered.mortgage_interest ?? null,
-      property_tax: entered.property_tax ?? null,
+      filing_status: typeof status === 'string' && FILING_STATUSES.includes(status) ? status : 'single',
+      mortgage_interest: amount(entered.mortgage_interest),
+      property_tax: amount(entered.property_tax),
     };
   }
 
@@ -442,13 +483,13 @@ export class TaxService implements ITaxService {
    * Save what you entered. A number from your 1098 or tax bill replaces the
    * app's estimate for that year; null goes back to the estimate.
    */
-  saveTaxSettings(year, body: TaxSettingsBody = {}): TaxSettings {
+  saveTaxSettings(year: number, body: TaxSettingsBody = {}): TaxSettings {
     if (body.filing_status !== undefined) {
       if (!FILING_STATUSES.includes(body.filing_status)) throw new HttpError(400, 'Unknown filing status');
       this.#writeSetting('tax_filing_status', body.filing_status);
     }
-    const entered = this.#readSetting(`tax_entered_${year}`, {});
-    for (const key of ['mortgage_interest', 'property_tax']) {
+    const entered = this.#readEntered(year);
+    for (const key of ['mortgage_interest', 'property_tax'] as const) {
       if (body[key] === undefined) continue;
       if (body[key] === null || body[key] === '') {
         delete entered[key];
@@ -470,7 +511,7 @@ export class TaxService implements ITaxService {
    * themselves (for the current year). For a mortgage you added, it's worked
    * out from each payment: the month's interest on the balance at the time.
    */
-  getMortgageInterest(year, today): MortgageInterest[] {
+  getMortgageInterest(year: number, today: string): MortgageInterest[] {
     const rows = this.#mortgageReport.getMortgagesWithDetailsByName();
     if (!rows.length) return [];
     const from = `${year}-01-01`,
@@ -493,8 +534,9 @@ export class TaxService implements ITaxService {
       // Payments after the balance you entered: walk the balance forward.
       // Payments before it: interest on that balance, which is close enough.
       let interest = 0;
-      if (m.anchor_date) {
-        const after = payments.filter((p) => p.date > m.anchor_date);
+      const anchorDate = m.anchor_date;
+      if (anchorDate) {
+        const after = payments.filter((p) => p.date > anchorDate);
         const { applied } = rollForward(m.anchor_balance, m.interest_rate, m.escrow_monthly, after);
         interest += applied.filter((p) => p.date >= from && p.date <= to).reduce((s, p) => s + (p.interest ?? 0), 0);
       }
@@ -507,7 +549,7 @@ export class TaxService implements ITaxService {
 
   // ---- Investments: dividends, interest and what you sold -----------------------
 
-  #getInvestmentIncome(year) {
+  #getInvestmentIncome(year: number): InvestmentIncome {
     const from = `${year}-01-01`,
       to = `${year}-12-31`;
     const reads = this.#taxReport;
@@ -516,8 +558,8 @@ export class TaxService implements ITaxService {
     const sheltered = accounts.filter((a) => isTaxAdvantaged(a.subtype)).map((a) => a.name);
     const txns = reads.getInvestmentActivityOldestFirst().filter((t) => taxable.has(t.account_id));
     const inYear = txns.filter((t) => t.date >= from && t.date <= to);
-    const cashIn = (t) => -t.amount; // Plaid: negative = cash into the account
-    const row = (t) => ({
+    const cashIn = (t: TaxInvestmentActivity) => -t.amount; // Plaid: negative = cash into the account
+    const row = (t: TaxInvestmentActivity): InvestmentIncomeItem => ({
       id: t.investment_transaction_id,
       date: t.date,
       name: t.name,
@@ -527,27 +569,29 @@ export class TaxService implements ITaxService {
     });
 
     const dividends = inYear
-      .filter((t) => DIVIDEND_SUBTYPES.has(t.subtype))
+      .filter((t) => t.subtype != null && DIVIDEND_SUBTYPES.has(t.subtype))
       .map((t) => ({
         ...row(t),
         qualified: t.subtype === 'qualified dividend' ? true : t.subtype === 'non-qualified dividend' ? false : null,
       }));
     const interest = inYear.filter((t) => t.subtype === 'interest').map(row);
     const distributions = inYear
-      .filter((t) => GAIN_DISTRIBUTIONS.has(t.subtype))
-      .map((t) => ({ ...row(t), term: t.subtype.startsWith('long') ? 'long' : 'short' }));
+      .filter(
+        (t): t is TaxInvestmentActivity & { subtype: string } => t.subtype != null && GAIN_DISTRIBUTIONS.has(t.subtype),
+      )
+      .map((t) => ({ ...row(t), term: t.subtype.startsWith('long') ? ('long' as const) : ('short' as const) }));
     const holdings = this.#readonlyHoldingStore.getAllHoldings().filter((h) => taxable.has(h.account_id));
     const sales = realizedGains(txns, holdings, year);
 
     const known = sales.filter((s) => s.gain != null);
-    const termSum = (k) => round2(known.reduce((s, x) => s + (x[k] ?? 0), 0));
+    const termSum = (k: 'short_term_gain' | 'long_term_gain') => round2(known.reduce((s, x) => s + (x[k] ?? 0), 0));
     return {
       dividends: { total: sum(dividends), qualified: sum(dividends.filter((d) => d.qualified)), items: dividends },
       interest: { total: sum(interest), items: interest },
       gain_distributions: { total: sum(distributions), items: distributions },
       sales: {
-        proceeds: sum(sales, (s) => s.proceeds),
-        gain: sum(known, (s) => s.gain),
+        proceeds: sumBy(sales, (s) => s.proceeds),
+        gain: sumBy(known, (s) => s.gain),
         short_term: termSum('short_term_gain'),
         long_term: termSum('long_term_gain'),
         unknown_count: sales.length - known.length,
@@ -561,17 +605,17 @@ export class TaxService implements ITaxService {
 
   // One row per transaction, or per part of a split one: a part can have its own
   // tag (the medicine in a Target run), else it takes the transaction's.
-  #getTaggedTransactions(year) {
+  #getTaggedTransactions(year: number): (TaxLineRow & EffectiveTaxTag)[] {
     return this.#taxReport
       .getTaggedLinesNewestFirst(`${year}-01-01`, `${year}-12-31`)
       .map((t) => ({ ...t, ...effectiveTaxTag(t) }));
   }
 
-  getTaxSummary(year, today): TaxSummary {
+  getTaxSummary(year: number, today: string): TaxSummary {
     const y = Number(year);
     const settings = this.getTaxSettings(y);
     const txns = this.#getTaggedTransactions(y);
-    const item = (t) => ({
+    const item = (t: TaxLineRow & EffectiveTaxTag): TaxItem => ({
       transaction_id: t.transaction_id,
       date: t.date,
       name: t.merchant_name || t.name,
@@ -583,16 +627,17 @@ export class TaxService implements ITaxService {
         ? { split_id: t.split_id, split_note: t.split_note, split_of: round2(t.total_amount) }
         : {}),
     });
-    const tags = TAX_TAGS.map((tag) => {
+    const tags = TAX_TAGS.map((tag): TaxTagTotal => {
       const items = txns.filter((t) => t.tag === tag.id).map(item);
       return { ...tag, total: sum(items), count: items.length, items };
     });
-    const byTag = Object.fromEntries(tags.map((t) => [t.id, t]));
+    // Every TAX_TAGS id is a key.
+    const byTag: Record<string, TaxTagTotal> = Object.fromEntries(tags.map((t) => [t.id, t]));
 
     // HSA money moved into an HSA account you've linked counts too.
     const hsaDeposits = txns
       .filter((t) => t.account_subtype === 'hsa' && t.amount < 0 && t.tax_tag !== 'none')
-      .map((t) => ({ ...item(t), amount: round2(-t.amount), source: 'auto' }));
+      .map((t): TaxItem => ({ ...item(t), amount: round2(-t.amount), source: 'auto' }));
     // With an HSA linked, its deposits are the record; the app's own guesses
     // from your checking account would count the same money twice.
     if (hsaDeposits.length) byTag.hsa.items = byTag.hsa.items.filter((t) => t.source === 'you');
@@ -603,7 +648,7 @@ export class TaxService implements ITaxService {
     const mortgages = this.getMortgageInterest(y, today);
     const estimatedInterest = mortgages.some((m) => m.amount != null) ? sum(mortgages) : null;
     const mortgageTotal = settings.mortgage_interest ?? estimatedInterest;
-    const escrowPaid = mortgages.some((m) => m.escrow_paid != null) ? sum(mortgages, (m) => m.escrow_paid) : null;
+    const escrowPaid = mortgages.some((m) => m.escrow_paid != null) ? sumBy(mortgages, (m) => m.escrow_paid) : null;
     const propertyTotal = settings.property_tax ?? byTag.property_tax.total;
 
     // Standard deduction vs adding things up (itemizing), roughly.

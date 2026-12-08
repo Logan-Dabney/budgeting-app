@@ -17,8 +17,9 @@ export type HomeRefreshResult = {
   account_id: string;
   name: string;
   value?: number;
-  low?: number;
-  high?: number;
+  /** RentCast's range; null when it gave none. */
+  low?: number | null;
+  high?: number | null;
   limited?: boolean;
   status?: number;
   error?: string;

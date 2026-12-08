@@ -2,7 +2,7 @@
 // alerts to them. PushService (../push-service.ts) fills these; the shapes they take are in
 // ../types/push.ts.
 import type { VapidKeys } from '../../../clients/web-push/types/push-client.ts';
-import type { PushAlert } from '../types/push.ts';
+import type { PushAlert, PushSubscriptionInput } from '../types/push.ts';
 
 export interface IReadonlyPushService {
   /** The keys every notification is signed with. */
@@ -13,9 +13,9 @@ export interface IReadonlyPushService {
 
 export interface IPushService extends IReadonlyPushService {
   /** Saves a phone's subscription, keeping only the fields web push needs. 400 for a missing or unknown one. */
-  subscribePush(subscription: unknown): void;
+  subscribePush(subscription: PushSubscriptionInput | null | undefined): void;
   /** Forgets a phone's subscription; does nothing without an endpoint. */
-  unsubscribePush(endpoint: unknown): void;
+  unsubscribePush(endpoint: string | null | undefined): void;
   /** Sends each alert to every subscribed phone, and forgets phones whose push service says they are gone. */
   sendAlerts(alerts: PushAlert[]): Promise<{ sent: number }>;
   /** A notification to check that push works on this phone. */

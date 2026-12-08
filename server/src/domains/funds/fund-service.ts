@@ -11,7 +11,8 @@
 import { addMonths, isDate, monthOf, monthsBetween } from '../../utils/dates.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { round2 } from '../../utils/money.ts';
-import type { FundRow } from '../../db/types/fund.ts';
+import type { FundFields, FundRow } from '../../db/types/fund.ts';
+import type { TransactionFund } from '../../db/types/transaction.ts';
 import type { IFundStore } from '../../db/interfaces/fund-store.ts';
 import type { IFundContributionStore } from '../../db/interfaces/fund-contribution-store.ts';
 import type { IReadonlyFundReport } from '../../db/interfaces/fund-report.ts';
@@ -25,7 +26,7 @@ import type { FlatFund, FundLabel, FundActivityItem } from './types/fund.ts';
 export const REPEAT_CHOICES = [0, 1, 3, 6, 12, 24];
 
 /** The due date on or after `asOf`, for a fund that repeats. One-time funds keep theirs. */
-export function nextDueDate(fund, asOf) {
+export function nextDueDate(fund: Pick<FundRow, 'due_date' | 'repeat_months'>, asOf: string): string | null {
   if (!fund.due_date) return null;
   if (!fund.repeat_months || fund.due_date >= asOf) return fund.due_date;
   // Step from the first due date so the day of month never drifts (Jan 31 > Feb 28 > Mar 31).
@@ -38,10 +39,11 @@ export function nextDueDate(fund, asOf) {
 
 /** Every fund and group as one flat list, each with its full label, for pickers and month end. */
 export function flatFunds(plan: FundPlan): FlatFund[] {
-  const out = [];
+  const out: FlatFund[] = [];
   for (const f of plan.funds) {
     out.push({ ...f, label: f.name });
-    for (const g of f.groups) out.push({ ...g, label: `${f.name} › ${g.name}`, emoji: f.emoji });
+    // getFundPlan gives every fund its groups.
+    for (const g of f.groups ?? []) out.push({ ...g, label: `${f.name} › ${g.name}`, emoji: f.emoji });
   }
   return out;
 }
@@ -81,7 +83,7 @@ export class FundService implements IFundService {
   getFundLabels(): Map<number, FundLabel> {
     const rows = this.#fundStore.getFundsInDisplayOrder();
     const byId = new Map(rows.map((f) => [f.id, f]));
-    const out = new Map();
+    const out = new Map<number, FundLabel>();
     for (const f of rows) {
       const parent = f.parent_id ? byId.get(f.parent_id) : null;
       out.set(f.id, {
@@ -93,18 +95,20 @@ export class FundService implements IFundService {
   }
 
   /** Throws unless `id` is a fund (or group). Returns the id as a number, or null for none. */
-  checkFundId(id): number | null {
+  checkFundId(id: unknown): number | null {
     if (id === null || id === undefined || id === '') return null;
     const n = Number(id);
     if (!this.#fundStore.hasFund(n)) throw badRequest('Unknown fund');
     return n;
   }
 
-  #cleanFund(body, existing: Partial<FundRow> = {}) {
-    const has = (k) => body && Object.prototype.hasOwnProperty.call(body, k);
-    const pick = (k) => (has(k) ? body[k] : existing[k]);
+  #cleanFund(body: Record<string, unknown> | null | undefined, existing: Partial<FundRow> = {}): FundFields {
+    const has = (k: string): boolean => Boolean(body) && Object.prototype.hasOwnProperty.call(body, k);
+    // Read only what has() found, so no body reads nothing.
+    const values = body ?? {};
+    const pick = (k: keyof FundFields): unknown => (has(k) ? values[k] : existing[k]);
     const funds = this.#fundStore;
-    const money = (v, what) => {
+    const money = (v: unknown, what: string): number | null => {
       if (v === '' || v == null) return null;
       const n = Number(v);
       if (!Number.isFinite(n) || n < 0) throw badRequest(`${what} must be 0 or more`);
@@ -114,13 +118,16 @@ export class FundService implements IFundService {
       .trim()
       .slice(0, 60);
     if (!name) throw badRequest('Give the fund a name');
-    const due = pick('due_date') || null;
-    if (due !== null && !isDate(due)) throw badRequest('Due date must look like YYYY-MM-DD');
+    const pickedDue = pick('due_date') || null;
+    if (pickedDue !== null && !isDate(pickedDue)) throw badRequest('Due date must look like YYYY-MM-DD');
+    // Past the check, it is a date or null.
+    const due = isDate(pickedDue) ? pickedDue : null;
     const repeat = Number(pick('repeat_months') ?? 0);
     if (!REPEAT_CHOICES.includes(repeat)) throw badRequest('Repeat must be once, monthly, every 3, 6, 12 or 24 months');
-    let parentId = pick('parent_id') ?? null;
-    if (parentId !== null && parentId !== '') {
-      parentId = Number(parentId);
+    const pickedParent = pick('parent_id') ?? null;
+    let parentId: number | null = null;
+    if (pickedParent !== null && pickedParent !== '') {
+      parentId = Number(pickedParent);
       const parent = funds.getFundById(parentId);
       if (!parent) throw badRequest('Unknown fund');
       if (parent.parent_id) throw badRequest('Groups can’t have groups of their own');
@@ -128,7 +135,7 @@ export class FundService implements IFundService {
       if (existing.id && funds.getFundGroupIds(existing.id).length > 0) {
         throw badRequest('This fund has groups, so it can’t become a group itself');
       }
-    } else parentId = null;
+    }
     const emoji = pick('emoji') ? String(pick('emoji')).trim().slice(0, 8) : null;
     return {
       name,
@@ -142,12 +149,12 @@ export class FundService implements IFundService {
     };
   }
 
-  createFund(body): number {
+  createFund(body: Record<string, unknown> | undefined): number {
     const f = this.#cleanFund(body);
     return this.#fundStore.insertFund(f);
   }
 
-  updateFund(id, body): number {
+  updateFund(id: unknown, body: Record<string, unknown> | undefined): number {
     const existing = this.#fundStore.getFundById(Number(id));
     if (!existing) throw notFound();
     const f = this.#cleanFund(body, existing);
@@ -156,7 +163,7 @@ export class FundService implements IFundService {
   }
 
   /** Delete a fund and its groups. Transactions that drew from them go back to no fund (rules may pick them up again). */
-  deleteFund(id): number[] {
+  deleteFund(id: unknown): number[] {
     const fund = this.#fundStore.getFundById(Number(id));
     if (!fund) throw notFound();
     const ids = [fund.id, ...this.#fundStore.getFundGroupIds(fund.id)];
@@ -170,7 +177,11 @@ export class FundService implements IFundService {
   }
 
   /** Put money in (positive) or take it out (negative) by hand. */
-  addFundContribution(fundId, { amount, note, date }, today): number {
+  addFundContribution(
+    fundId: unknown,
+    { amount, note, date }: { amount?: unknown; note?: unknown; date?: string },
+    today: string,
+  ): number {
     this.checkFundId(fundId);
     const n = round2(Number(amount));
     if (!Number.isFinite(n) || n === 0) throw badRequest('Enter an amount');
@@ -184,7 +195,7 @@ export class FundService implements IFundService {
     });
   }
 
-  deleteFundContribution(id): void {
+  deleteFundContribution(id: unknown): void {
     const c = this.#fundContributionStore.getFundContributionById(Number(id));
     if (!c) throw notFound();
     if (c.allocation_id) throw badRequest('This came from a month-end plan. Undo that month in Month end instead.');
@@ -197,7 +208,7 @@ export class FundService implements IFundService {
    * Choose a transaction's fund by hand. fundId null = "not from a fund" (rules
    * leave it alone); 'auto' = let the rules decide again.
    */
-  setTransactionFund(transactionId, fundId) {
+  setTransactionFund(transactionId: string, fundId: unknown): TransactionFund | undefined {
     const transactions = this.#transactionStore;
     if (!transactions.hasTransaction(transactionId)) throw notFound();
     if (fundId === 'auto') {
@@ -211,7 +222,7 @@ export class FundService implements IFundService {
   }
 
   /** A pending charge posts under a new id: keep the fund you picked for it. */
-  carryFundsToPosted(added = []): void {
+  carryFundsToPosted(added: { transaction_id: string; pending_transaction_id?: string | null }[] = []): void {
     for (const t of added) {
       if (!t.pending_transaction_id || t.pending_transaction_id === t.transaction_id) continue;
       const old = this.#transactionStore.getTransactionFund(t.pending_transaction_id);
@@ -232,14 +243,14 @@ export class FundService implements IFundService {
    *   it's due, so it's ready by the month before. A repeating fund rolls to its
    *   next due date once one passes.
    */
-  getFundPlan(today): FundPlan {
+  getFundPlan(today: string): FundPlan {
     const month = monthOf(today);
     const monthStart = `${month}-01`;
     const rows = this.#fundStore.getFundsInDisplayOrder();
     const put = new Map(this.#fundContributionStore.getFundContributionTotals(monthStart).map((r) => [r.fund_id, r]));
     const spent = new Map(this.#fundReport.getFundSpentTotals(monthStart).map((r) => [r.fund_id, r]));
 
-    const plan = (f): Fund => {
+    const plan = (f: FundRow): Fund => {
       const contributed = put.get(f.id)?.total ?? 0;
       const contributedThisMonth = put.get(f.id)?.this_month ?? 0;
       const spentTotal = spent.get(f.id)?.total ?? 0;
@@ -249,7 +260,7 @@ export class FundService implements IFundService {
       const pastDue = Boolean(nextDue && nextDue < today); // one-time and the date has gone by
       const target = f.target_amount ?? 0;
       const need = Math.max(0, round2(target - balance));
-      let monthsLeft = null;
+      let monthsLeft: number | null = null;
       let monthly = 0;
       if (f.monthly_amount != null) {
         monthly = f.monthly_amount;
@@ -295,7 +306,8 @@ export class FundService implements IFundService {
     for (const f of top) {
       const groups = all.filter((g) => g.parent_id === f.id);
       f.groups = groups;
-      const sum = (k) => round2(f[k] + groups.reduce((s, g) => s + (g[k] ?? 0), 0));
+      const sum = (k: 'balance' | 'monthly' | 'still_this_month' | 'spent_this_month') =>
+        round2(f[k] + groups.reduce((s, g) => s + (g[k] ?? 0), 0));
       const dues = [f, ...groups]
         .filter((x) => x.next_due && !x.past_due)
         .map((x) => x.next_due)
@@ -313,7 +325,8 @@ export class FundService implements IFundService {
       month,
       funds: top,
       totals: {
-        balance: round2(top.reduce((s, f) => s + f.total.balance, 0)),
+        // Every top-level fund got its total in the loop above.
+        balance: round2(top.reduce((s, f) => s + (f.total?.balance ?? 0), 0)),
         monthly: round2(all.reduce((s, f) => s + f.monthly, 0)),
         still_this_month: round2(all.reduce((s, f) => s + f.still_this_month, 0)),
         spent_this_month: round2(all.reduce((s, f) => s + f.spent_this_month, 0)),
@@ -322,7 +335,7 @@ export class FundService implements IFundService {
   }
 
   /** What went in and out of a fund (and its groups), newest first. */
-  getFundActivity(id, limit = 100): FundActivityItem[] {
+  getFundActivity(id: unknown, limit = 100): FundActivityItem[] {
     const fund = this.#fundStore.getFundById(Number(id));
     if (!fund) throw notFound();
     const fundIds = [fund.id, ...this.#fundStore.getFundGroupIds(fund.id)];
@@ -353,11 +366,12 @@ export class FundService implements IFundService {
   }
 
   /** Fund due dates between two days, for the bill calendar. */
-  getFundDueDates(from, to, today): { date: string; fund: FlatFund }[] {
+  getFundDueDates(from: string, to: string, today: string): { date: string; fund: FlatFund }[] {
     const plan = flatFunds(this.getFundPlan(today));
-    const out = [];
+    const out: { date: string; fund: FlatFund }[] = [];
     for (const f of plan) {
-      if (!f.due_date || !(f.target_amount > 0)) continue;
+      // No target (null) is not above 0, as before.
+      if (!f.due_date || !((f.target_amount ?? 0) > 0)) continue;
       // Every due date in range (repeating funds can land more than once).
       let d = f.due_date;
       for (let k = 1; d <= to && k < 1200; k++) {
