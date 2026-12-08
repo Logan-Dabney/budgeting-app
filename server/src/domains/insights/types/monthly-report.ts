@@ -1,4 +1,17 @@
 // The shapes MonthlyReportService takes and returns (../interfaces/monthly-report-service.ts).
+import type { NetWorthSnapshotRow } from '../../../db/types/net-worth-snapshot.ts';
+
+/** Net worth at the start and end of a month, from the daily snapshots, and how each part moved. */
+export type NetWorthChange = {
+  start: NetWorthSnapshotRow;
+  end: NetWorthSnapshotRow;
+  change: number;
+  cash_change: number;
+  investments_change: number;
+  other_change: number;
+  /** Positive when you owe less. */
+  debt_paid_down: number;
+};
 
 /** The look back at one finished month. */
 export type MonthlyReport = {
@@ -31,7 +44,7 @@ export type MonthlyReport = {
   top_merchants: { name: string; amount: number; count: number }[];
   biggest: { name: string; amount: number; date: string; category: string }[];
   notable: { kind: string; category_id?: number; text: string }[];
-  net_worth: ({ change: number } & Record<string, unknown>) | null;
+  net_worth: NetWorthChange | null;
   investments: Record<string, unknown> | null;
   home: { value: number; equity: number; as_of: string } | null;
   leftover: { amount: number; suggestions: unknown[]; applied: unknown[]; shortfall: unknown };

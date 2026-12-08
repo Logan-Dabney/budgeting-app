@@ -59,7 +59,7 @@ server/src/clients/ the outside services' libraries, wrapped, one folder each (p
                  IPushClient, IRentCastClient, IClaudeClient) and its types; built in wiring.ts
 server/src/db/      all SQL (see "Changing the database")
 server/src/jobs/    scheduler.ts: what runs after each sync and on a timer
-server/src/utils/   helpers every area uses: dates, money, encryption, HTTP errors
+server/src/utils/   helpers every area uses: dates, money, numbers, values of unknown type, encryption, HTTP errors
 server/test/     node:test tests, no network or keys needed, in the same folders as src/
                  (test/api/, test/domains/, test/db/, test/clients/)
 server/scripts/  demo data, backups, key generation, token recovery
@@ -71,7 +71,7 @@ docs/            setup guides and reference
 ### Which folder may import which
 
 ESLint checks these (`npm run lint`), one block per folder in `server/eslint.config.js`. Importing
-only types (`import type`) is always allowed, so any folder may name a type from a client's `interfaces/`,
+only types (`import type`) is always allowed, so any folder may name a type from a client's `interfaces/` or `types/`,
 `db/` (a store's interfaces, row types) or `shared/types/`.
 
 | Folder           | May import                                                                 | Never                                                |
@@ -133,14 +133,21 @@ new one, and don't keep a local copy of one that exists:
 | ---------------------------- | --------------------------------- | ------------------------------------------------------------------------------------- |
 | Dates, months, time zones    | `server/src/utils/dates.ts`       | `web/src/utils/dates.ts`                                                              |
 | Money (rounding, formatting) | `server/src/utils/money.ts`       | `web/src/utils/format.ts`                                                             |
+| Numbers (percent, median)    | `server/src/utils/numbers.ts`     |                                                                                       |
 | Fixed values and lists       | `server/src/config/constants.ts`  | `web/src/constants.ts`                                                                |
+| Values of unknown type       | `server/src/utils/values.ts`      |                                                                                       |
+| CSV files                    | `server/src/utils/csv.ts`         |                                                                                       |
 | Errors                       | `server/src/utils/http-errors.ts` | `web/src/utils/errors.ts`                                                             |
 | Talking to the server        |                                   | `web/src/api/client.ts` (token and `api()` only); one file per area in `web/src/api/` |
 | React hooks                  |                                   | `web/src/hooks/`, one file per hook                                                   |
 | Browser storage              |                                   | `web/src/utils/storage.ts`                                                            |
 | Shared UI pieces             |                                   | `web/src/components/`, one file per piece                                             |
 
-A helper used by one file only can stay in that file. When a second file needs it, move it.
+Generic helpers (number math and rounding, money and date formatting, checks on values of unknown
+type, string helpers) always live in the utility file, even when one file uses them. Only logic
+specific to one area (its validation, its rules, guards over its own constant lists) stays in
+that area's file. Where two helpers differ (one keeps the sign, one drops it), keep both, with
+names that say the difference (`formatMoneyWhole`, `formatMoneyWholeAbs`).
 A new domain with two or more helpers gets its own file, added to this table.
 
 The server uses Node's built-in SQLite (`node:sqlite`). Database code lives in `server/src/db/`
@@ -163,6 +170,10 @@ side until then. New files are `.ts` (`.tsx` for React components).
   in `shared/` may hold a value, so neither app needs that folder when it runs.
 - `npm run typecheck` (also part of `npm run lint`) checks types with `tsconfig.json`. Types are
   never checked at run time, so request bodies keep their checks.
+- The server's check is strict (`"strict": true`): no implicit `any`, and a value that may be
+  `null` or `undefined` is checked before use. Read parsed JSON and caught errors as `unknown`
+  and narrow them (`errorMessage(err)` for a caught error's message). JSON this server wrote
+  itself (a saved setting) may be typed straight to its shape.
 - The web app's type check is strict (`"strict": true`). Type a `catch` value as `unknown`. A screen keeps
   the error it shows with `const [error, setError] = useError()` (`hooks/useError.ts`), whose `setError`
   takes the caught value as it is; elsewhere use `toError(err)` from `utils/errors.ts`, or check it
@@ -242,7 +253,8 @@ A contract that code implements and depends on (a store, report, service or clie
 | Its interfaces          | `domains/alerts/interfaces/alert-service.ts` | `IReadonlyAlertService` and `IAlertService extends IReadonlyAlertService`                                                    |
 | Its data shapes         | `domains/alerts/types/alert.ts`              | `type AlertCandidate = { ... }`: what the service takes and returns. Types only, imported with `import type`                 |
 | A client                | `clients/plaid/plaid-client.ts`              | `createPlaidClient(config): IPlaidClient` (clients stay builder functions: each wraps a library and has no stores to inject) |
-| Its interface and types | `clients/plaid/interfaces/plaid-client.ts`   | `IPlaidClient`, and the Plaid-only types it uses                                                                             |
+| Its interfaces          | `clients/plaid/interfaces/plaid-client.ts`   | `IPlaidClient`: interfaces only                                                                                              |
+| Its data shapes         | `clients/plaid/types/plaid-client.ts`        | `type LinkTokenOptions = { ... }`, the SDK stand-in type and Plaid's raw error. Types only, imported with `import type`     |
 
 - Store and service names are singular and name the table or subject: `TransactionStore`,
   `CategoryStore`, `SettingStore`, `AccountService`. A table that is always written together with
@@ -349,7 +361,8 @@ export class AlertStore extends BaseStore implements IAlertStore {
   (`this.db.prepare<typeof values, Row>(sql)`). `V` is a tuple
   for `?` values (`[id: number]`, `[]` for none) or an object type for named values; `R` is the
   row a read returns, left out for a write. A row that is one number is still a row:
-  `prepare<[], { n: number }>`, then `.get().n`.
+  `prepare<[], { n: number }>`, then `.getOrThrow().n` for SQL that always returns a row: an aggregate with no
+  `GROUP BY` (`COUNT(*)`, `SUM`, `MAX`) or `INSERT ... RETURNING`; `.get()` (`R | undefined`) for anything else.
 - Fields are private (`#name`). No constructor parameter properties (`constructor(private db)`):
   Node can't run them.
 - Never take a method off a store or service into a variable (`const get = store.getAlerts`): it

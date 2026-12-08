@@ -1,4 +1,5 @@
 import express from 'express';
+import { badRequest } from '../utils/http-errors.ts';
 import type { IAlertService } from '../domains/alerts/interfaces/alert-service.ts';
 import type { IPushService } from '../domains/alerts/interfaces/push-service.ts';
 
@@ -32,7 +33,9 @@ export default function alertsRoutes({
   });
 
   router.post('/push/unsubscribe', (req, res) => {
-    pushService.unsubscribePush(req.body?.endpoint);
+    const endpoint: unknown = req.body?.endpoint;
+    if (endpoint != null && typeof endpoint !== 'string') throw badRequest('endpoint must be text');
+    pushService.unsubscribePush(endpoint);
     res.json({ subscribed: false });
   });
 

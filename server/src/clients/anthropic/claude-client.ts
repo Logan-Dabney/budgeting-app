@@ -5,20 +5,16 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { HttpError } from '../../utils/http-errors.ts';
 import type { IClaudeClient } from './interfaces/claude-client.ts';
+import type { AnthropicSdk } from './types/claude-client.ts';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
-
-/** The SDK method the client uses (tests pass a stand-in shaped like Anthropic's SDK). */
-export type AnthropicSdk = {
-  beta: { messages: { create(params: object): Promise<unknown> } };
-};
 
 /** A failed Ask call: the status and message the app shows, and nothing from the request. */
 export class ClaudeError extends HttpError {}
 
 // Anthropic's errors in words the app can show. Anything else (not from the
 // API) is passed on as it is.
-export function toClaudeError(err) {
+export function toClaudeError(err: unknown): unknown {
   if (err instanceof Anthropic.AuthenticationError)
     return new ClaudeError(502, 'The Anthropic API key was rejected. Check ANTHROPIC_API_KEY in the server .env.');
   if (err instanceof Anthropic.PermissionDeniedError)

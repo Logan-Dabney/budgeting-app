@@ -16,7 +16,8 @@ export type ActivityQuery = {
 /** A row of the list, with what getTransactions fills in. */
 export type ActivityItem = ActivityRow & {
   fund?: string | null;
-  tax_tag_source?: string;
+  /** 'you', 'auto', or null when there is no tag. */
+  tax_tag_source?: string | null;
   tax_tag_set?: string | null;
   splits?: unknown[];
   category_amount?: number;
@@ -29,7 +30,10 @@ export type CategoryChange = Partial<TransactionWithCategory> & {
   offer: { pattern: string; category_id: number; others: number } | null;
 };
 
-/** A transaction's fund after it changed, with the rule made or changed. */
-export type FundChange = { transaction_id: string; fund: string | null } & Partial<TransactionFund> & {
+/**
+ * A transaction's fund after it changed, with the rule made or changed. `fund` is the fund's label:
+ * null with no fund, undefined (left out of the JSON) when the label isn't found.
+ */
+export type FundChange = { transaction_id: string; fund: string | null | undefined } & Partial<TransactionFund> & {
     rule: { id: number; pattern: string; moved: number } | null;
   };

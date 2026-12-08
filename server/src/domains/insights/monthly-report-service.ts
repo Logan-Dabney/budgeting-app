@@ -2,8 +2,8 @@
 // budget, income, how net worth and investments moved, what changed from the
 // month before, and where the leftover could go (from month end).
 import { wholeTransactions } from '../transactions/split-service.ts';
-import { shiftMonth, monthBounds } from '../../utils/dates.ts';
-import { round2 } from '../../utils/money.ts';
+import { shiftMonth, monthBounds, monthName } from '../../utils/dates.ts';
+import { round2, formatMoneyWholeAbs } from '../../utils/money.ts';
 import { INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
 import type { IReadonlyNetWorthSnapshotStore } from '../../db/interfaces/net-worth-snapshot-store.ts';
 import type { IReadonlyInvestmentActivityStore } from '../../db/interfaces/investment-activity-store.ts';
@@ -11,6 +11,7 @@ import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
 import type { IAlertStore } from '../../db/interfaces/alert-store.ts';
 import type { NewAlert } from '../../db/types/alert.ts';
+import type { NetWorthSnapshotRow } from '../../db/types/net-worth-snapshot.ts';
 import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
 import type { IReadonlyAllocationService } from '../budget/interfaces/allocation-service.ts';
 import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
@@ -18,14 +19,7 @@ import type { IReadonlyTrendService } from './interfaces/trend-service.ts';
 import type { IReadonlyRecurringService } from '../planning/interfaces/recurring-service.ts';
 import type { IReadonlyHomeValueService } from '../home/interfaces/home-value-service.ts';
 import type { IMonthlyReportService } from './interfaces/monthly-report-service.ts';
-import type { MonthlyReport, ReportAlert } from './types/monthly-report.ts';
-
-const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
-
-export const monthName = (month) => {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
-};
+import type { MonthlyReport, NetWorthChange, ReportAlert } from './types/monthly-report.ts';
 
 export class MonthlyReportService implements IMonthlyReportService {
   #readonlyNetWorthSnapshotStore: IReadonlyNetWorthSnapshotStore;
@@ -82,12 +76,12 @@ export class MonthlyReportService implements IMonthlyReportService {
   // Net worth at the start and end of the month, from the daily snapshots. The
   // start is the last snapshot before the 1st (or the first one in the month,
   // for the first month of history); the end is the last one in the month.
-  #getNetWorthChange(from, to) {
+  #getNetWorthChange(from: string, to: string): NetWorthChange | null {
     const snapshots = this.#readonlyNetWorthSnapshotStore;
     const before = snapshots.getLastNetWorthSnapshotBefore(from) ?? snapshots.getFirstNetWorthSnapshotBetween(from, to);
     const after = snapshots.getLastNetWorthSnapshotOnOrBefore(to);
     if (!before || !after || after.date <= before.date) return null;
-    const pick = (s) => ({
+    const pick = (s: NetWorthSnapshotRow): NetWorthSnapshotRow => ({
       date: s.date,
       net_worth: s.net_worth,
       cash: s.cash,
@@ -97,7 +91,7 @@ export class MonthlyReportService implements IMonthlyReportService {
     });
     const start = pick(before);
     const end = pick(after);
-    const delta = (k) => round2(end[k] - start[k]);
+    const delta = (k: 'net_worth' | 'cash' | 'investments' | 'other_assets') => round2(end[k] - start[k]);
     return {
       start,
       end,
@@ -110,7 +104,7 @@ export class MonthlyReportService implements IMonthlyReportService {
     };
   }
 
-  #getInvestmentMonth(from, to, nw) {
+  #getInvestmentMonth(from: string, to: string, nw: NetWorthChange | null) {
     const investmentActivity = this.#readonlyInvestmentActivityStore;
     const dividends = round2(investmentActivity.getInvestmentCashTotal('dividends', from, to) ?? 0);
     const deposits = round2(investmentActivity.getInvestmentCashTotal('deposits', from, to) ?? 0);
@@ -130,7 +124,7 @@ export class MonthlyReportService implements IMonthlyReportService {
     };
   }
 
-  getMonthlyReport(month): MonthlyReport {
+  getMonthlyReport(month: string): MonthlyReport {
     const { from, to } = monthBounds(month);
     const prev = shiftMonth(month, -1);
     const budget = this.#budgetService;
@@ -191,17 +185,19 @@ export class MonthlyReportService implements IMonthlyReportService {
       notable.push({
         kind: 'over',
         category_id: c.id,
-        text: `${c.name} went over budget by ${money0(c.spent - c.budget)} (${money0(c.spent)} of ${money0(c.budget)}).`,
+        text: `${c.name} went over budget by ${formatMoneyWholeAbs(c.spent - c.budget)} (${formatMoneyWholeAbs(c.spent)} of ${formatMoneyWholeAbs(c.budget)}).`,
       });
     }
     const trends = this.#trendService.getSpendingTrends(`${shiftMonth(month, 1)}-01`);
     for (const t of trends.callouts.filter((x) => x.period === 'last_month').slice(0, 4)) {
       notable.push({ kind: t.direction, category_id: t.category_id, text: t.text });
     }
-    for (const b of bills.filter((x) => x.price_change && x.price_change.on >= from && x.price_change.on <= to)) {
+    for (const b of bills) {
+      const change = b.price_change;
+      if (!change || change.on < from || change.on > to) continue;
       notable.push({
         kind: 'price',
-        text: `${b.name} went up from $${b.price_change.from.toFixed(2)} to $${b.price_change.to.toFixed(2)}.`,
+        text: `${b.name} went up from $${change.from.toFixed(2)} to $${change.to.toFixed(2)}.`,
       });
     }
 
@@ -219,13 +215,15 @@ export class MonthlyReportService implements IMonthlyReportService {
     };
 
     const spentDiff = round2(summary.spent - before.spent);
-    const parts = [`You brought in ${money0(summary.income)} and spent ${money0(summary.spent)}`];
+    const parts = [
+      `You brought in ${formatMoneyWholeAbs(summary.income)} and spent ${formatMoneyWholeAbs(summary.spent)}`,
+    ];
     parts[0] +=
       summary.leftover >= 0
-        ? `, keeping ${money0(summary.leftover)}${savedPct != null ? ` (${savedPct}%)` : ''}.`
-        : `, ${money0(summary.leftover)} more than you earned.`;
+        ? `, keeping ${formatMoneyWholeAbs(summary.leftover)}${savedPct != null ? ` (${savedPct}%)` : ''}.`
+        : `, ${formatMoneyWholeAbs(summary.leftover)} more than you earned.`;
     if (nw && Math.abs(nw.change) >= 1)
-      parts.push(`Net worth ${nw.change >= 0 ? 'rose' : 'fell'} ${money0(nw.change)}.`);
+      parts.push(`Net worth ${nw.change >= 0 ? 'rose' : 'fell'} ${formatMoneyWholeAbs(nw.change)}.`);
 
     return {
       month,
@@ -266,15 +264,15 @@ export class MonthlyReportService implements IMonthlyReportService {
   }
 
   // The alert (and push) for a finished month. Tapping it opens the report.
-  createMonthlyReportAlert(month): ReportAlert[] {
+  createMonthlyReportAlert(month: string): ReportAlert[] {
     const report = this.getMonthlyReport(month);
     if (!report.has_data) return [];
-    const extras = [];
+    const extras: string[] = [];
     if (report.over_budget)
       extras.push(`${report.over_budget} ${report.over_budget === 1 ? 'category' : 'categories'} over budget`);
     if (report.leftover.suggestions.length && !report.leftover.applied.length)
-      extras.push(`ideas for your ${money0(report.leftover.amount)} leftover inside`);
-    const alert: Omit<NewAlert, 'data'> = {
+      extras.push(`ideas for your ${formatMoneyWholeAbs(report.leftover.amount)} leftover inside`);
+    const alert: Omit<NewAlert, 'data'> & { url: string } = {
       key: `report:${month}`,
       kind: 'report',
       title: `Your ${report.label} report`,

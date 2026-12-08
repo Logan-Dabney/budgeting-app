@@ -4,7 +4,7 @@
 export type RecurringItem = {
   key: string;
   name: string;
-  category: string;
+  category: string | null;
   cadence: string;
   cadence_label: string;
   /** The two days of the month, for twice-a-month ones; otherwise null. */

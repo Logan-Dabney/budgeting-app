@@ -1,14 +1,6 @@
 // What the server asks of Claude (Anthropic's API) for Ask: the interface
-// claude-client.ts fills. Types only.
-
-/** One content block of Claude's reply: text, or a call to one of the tools. */
-export type ClaudeBlock = {
-  type: string;
-  text?: string;
-  id?: string;
-  name?: string;
-  input?: unknown;
-};
+// claude-client.ts fills. Interfaces only; the shapes are in ../types/.
+import type { ClaudeBlock } from '../types/claude-client.ts';
 
 export interface IClaudeClient {
   /**

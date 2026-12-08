@@ -7,7 +7,7 @@ export interface ICategoryService {
   /** 400 without a name or with an unknown kind. */
   createCategory(body?: { name?: string; kind?: CategoryKind; monthly_budget?: number | string }): CategoryRow;
   /** Changes only name, kind, monthly_budget and sort_order. 404 or 400. */
-  updateCategory(id: unknown, body?: object): CategoryRow;
+  updateCategory(id: unknown, body?: Record<string, unknown>): CategoryRow;
   /** Its transactions are sorted again and its split parts move to Uncategorized; returns its id. */
   deleteCategory(id: unknown): number;
 }

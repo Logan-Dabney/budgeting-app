@@ -9,12 +9,14 @@
 // Zillow's Zestimate API and Redfin have no public API any more, and
 // scraping them breaks their terms, so RentCast is the source here.
 import { addDays } from '../../utils/dates.ts';
+import { errorMessage, errorStatus } from '../../utils/http-errors.ts';
 import { monthlyLimit } from '../../config/limits.ts';
 import type { HomeDetailFields, HomeValueRow } from '../../db/types/home-value.ts';
 import type { IRentCastClient } from '../../clients/rentcast/interfaces/rentcast-client.ts';
 import type { IHomeValueStore } from '../../db/interfaces/home-value-store.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IReadonlyHomeReport } from '../../db/interfaces/home-report.ts';
+import type { HomeToRefresh } from '../../db/types/home-report.ts';
 import type { IRentcastUsageStore } from '../../db/interfaces/rentcast-usage-store.ts';
 import type { INetWorthService } from '../insights/interfaces/net-worth-service.ts';
 import type { IHomeValueService } from './interfaces/home-value-service.ts';
@@ -28,9 +30,7 @@ export const REFRESH_DAYS = 30;
 // RentCast's property types. 'Single Family' is the default when you don't pick one.
 export const PROPERTY_TYPES = ['Single Family', 'Condo', 'Townhouse', 'Manufactured', 'Multi-Family'];
 
-const round0 = (n) => Math.round(n);
-
-const DETAIL_KEYS = ['bedrooms', 'bathrooms', 'square_footage'];
+const DETAIL_KEYS = ['bedrooms', 'bathrooms', 'square_footage'] as const;
 
 export class HomeValueService implements IHomeValueService {
   #homeValueStore: IHomeValueStore;
@@ -74,7 +74,7 @@ export class HomeValueService implements IHomeValueService {
     return Boolean(this.#rentcastClient);
   }
 
-  getRentcastUsage(today): RentcastUsage {
+  getRentcastUsage(today: string): RentcastUsage {
     const limit = this.#monthlyLimit;
     const month = today.slice(0, 7);
     const used = this.#rentcastUsageStore.getRentcastRequestsUsed(month);
@@ -83,18 +83,18 @@ export class HomeValueService implements IHomeValueService {
 
   // Takes one request from this month's allowance, or returns false when none
   // are left. Runs before the request is sent, so nothing can slip past it.
-  #takeRequest(today) {
+  #takeRequest(today: string): boolean {
     return this.#rentcastUsageStore.takeRentcastRequest(today.slice(0, 7), monthlyLimit(this.#monthlyLimit));
   }
 
-  getHomeDetails(accountId): HomeValueRow | null {
+  getHomeDetails(accountId: string): HomeValueRow | null {
     return this.#homeValueStore.getHomeValue(accountId) ?? null;
   }
 
   // Save the address and options for a home. A new or changed address clears
   // the last estimate so the next refresh happens right away.
   saveHomeDetails(
-    accountId,
+    accountId: string,
     { address, propertyType, autoUpdate, mortgageAccountId, details = {} }: HomeDetailsInput,
   ): HomeValueRow | null {
     const existing = this.getHomeDetails(accountId);
@@ -124,7 +124,7 @@ export class HomeValueService implements IHomeValueService {
   // Homes due for a new estimate: automatic updates on, an address, no estimate
   // in the last 30 days, and not already tried today (so a bad address or an
   // outage costs one try a day, and failed requests aren't billed anyway).
-  #getDueHomes(today, { accountId, force }) {
+  #getDueHomes(today: string, { accountId, force }: { accountId?: string; force: boolean }): HomeToRefresh[] {
     const rows = this.#homeReport.getHomesToRefresh();
     return rows.filter((h) => {
       if (accountId) return h.account_id === accountId;
@@ -137,12 +137,12 @@ export class HomeValueService implements IHomeValueService {
   // Ask RentCast for every home that's due, within the monthly cap. Returns what
   // happened to each. Without a RentCast client (no API key) nothing is asked.
   async refreshHomeValues(
-    today,
+    today: string,
     { accountId, force = false }: { accountId?: string; force?: boolean } = {},
   ): Promise<HomeRefreshResult[]> {
     const rentcast = this.#rentcastClient;
     if (!rentcast) return [];
-    const results = [];
+    const results: HomeRefreshResult[] = [];
     const homeValues = this.#homeValueStore;
     const accounts = this.#accountStore;
     for (const home of this.#getDueHomes(today, { accountId, force })) {
@@ -175,8 +175,13 @@ export class HomeValueService implements IHomeValueService {
         });
         results.push({ account_id: home.account_id, name: home.name, value: est.value, low: est.low, high: est.high });
       } catch (err) {
-        homeValues.setHomeValueError(home.account_id, today, err.message);
-        results.push({ account_id: home.account_id, name: home.name, error: err.message, status: err.status });
+        homeValues.setHomeValueError(home.account_id, today, errorMessage(err));
+        results.push({
+          account_id: home.account_id,
+          name: home.name,
+          error: errorMessage(err),
+          status: errorStatus(err),
+        });
       }
     }
     return results;
@@ -185,7 +190,7 @@ export class HomeValueService implements IHomeValueService {
   // "Update now" for one home (one request, within the cap). Returns what
   // happened, or null when that home has no address or automatic updates off.
   // A new value is counted in today's net worth.
-  async refreshHome(accountId, today): Promise<HomeRefreshResult | null> {
+  async refreshHome(accountId: string, today: string): Promise<HomeRefreshResult | null> {
     const [result] = await this.refreshHomeValues(today, { accountId });
     if (!result) return null;
     if (!result.limited && !result.error) this.#netWorthService.recordNetWorth(today);
@@ -209,7 +214,7 @@ export class HomeValueService implements IHomeValueService {
       return {
         account_id: h.account_id,
         name: h.name,
-        value: round0(value),
+        value: Math.round(value),
         address: h.address ?? null,
         property_type: h.property_type ?? null,
         details: {
@@ -229,10 +234,10 @@ export class HomeValueService implements IHomeValueService {
         mortgages: loans.map((m) => ({
           account_id: m.account_id,
           name: m.name,
-          balance: round0(m.balance_current ?? 0),
+          balance: Math.round(m.balance_current ?? 0),
         })),
-        owed: round0(owed),
-        equity: round0(value - owed),
+        owed: Math.round(owed),
+        equity: Math.round(value - owed),
         equity_percent: value > 0 ? Math.round(((value - owed) / value) * 100) : null,
       };
     });
@@ -240,8 +245,8 @@ export class HomeValueService implements IHomeValueService {
       homes: out,
       auto_available: autoAvailable,
       usage: today ? this.getRentcastUsage(today) : null,
-      total_value: round0(out.reduce((s, h) => s + h.value, 0)),
-      total_equity: round0(out.reduce((s, h) => s + h.equity, 0)),
+      total_value: Math.round(out.reduce((s, h) => s + h.value, 0)),
+      total_equity: Math.round(out.reduce((s, h) => s + h.equity, 0)),
     };
   }
 }

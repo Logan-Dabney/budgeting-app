@@ -25,9 +25,18 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { localParts, daysBetween } from '../../utils/dates.ts';
+import { errorMessage } from '../../utils/http-errors.ts';
 import type { IBackupStatusStore } from '../../db/interfaces/backup-status-store.ts';
 import type { IBackupService } from './interfaces/backup-service.ts';
-import type { BackupSettings, BackupResult, BackupOutcome, BackupStatus, BackupAlert } from './types/backup.ts';
+import type {
+  BackupSettings,
+  BackupResult,
+  BackupOutcome,
+  BackupStatus,
+  BackupAlert,
+  BackupFile,
+  SavedBackupStatus,
+} from './types/backup.ts';
 
 const MAGIC = Buffer.from('BUDGETBK');
 const VERSION = 1;
@@ -45,9 +54,9 @@ export const STALE_HOURS = 36;
 // After a failed nightly backup, try again at most this often.
 const RETRY_MINUTES = 60;
 
-const deriveKey = (passphrase, salt) => scryptSync(passphrase, salt, 32, SCRYPT);
+const deriveKey = (passphrase: string, salt: Buffer): Buffer => scryptSync(passphrase, salt, 32, SCRYPT);
 
-export function encryptBackup(plain, passphrase) {
+export function encryptBackup(plain: Buffer, passphrase: string): Buffer {
   const salt = randomBytes(SALT_LEN);
   const iv = randomBytes(IV_LEN);
   const header = Buffer.concat([MAGIC, Buffer.from([VERSION]), salt, iv]);
@@ -56,7 +65,7 @@ export function encryptBackup(plain, passphrase) {
   return Buffer.concat([header, cipher.update(gzipSync(plain)), cipher.final(), cipher.getAuthTag()]);
 }
 
-export function decryptBackup(data, passphrase) {
+export function decryptBackup(data: Buffer, passphrase: string): Buffer {
   if (data.length < HEADER_LEN + TAG_LEN || !data.subarray(0, MAGIC.length).equals(MAGIC)) {
     throw new Error('Not a budget backup file');
   }
@@ -67,7 +76,7 @@ export function decryptBackup(data, passphrase) {
   const decipher = createDecipheriv('aes-256-gcm', deriveKey(passphrase, salt), iv);
   decipher.setAAD(header);
   decipher.setAuthTag(data.subarray(data.length - TAG_LEN));
-  let zipped;
+  let zipped: Buffer;
   try {
     zipped = Buffer.concat([decipher.update(data.subarray(HEADER_LEN, data.length - TAG_LEN)), decipher.final()]);
   } catch {
@@ -77,7 +86,7 @@ export function decryptBackup(data, passphrase) {
 }
 
 // Why backups can't run, or null when they're set up.
-export function setupProblem(cfg) {
+export function setupProblem(cfg: BackupSettings | undefined): string | null {
   if (!cfg?.dir) return 'BACKUP_DIR is not set';
   if (!cfg.passphrase) return 'BACKUP_PASSPHRASE is not set in server/.env';
   if (cfg.passphrase.length < MIN_PASSPHRASE_LENGTH)
@@ -85,35 +94,40 @@ export function setupProblem(cfg) {
   return null;
 }
 
-export function listBackups(dir) {
-  let names;
+export function listBackups(dir: string): BackupFile[] {
+  let names: string[];
   try {
     names = readdirSync(dir);
   } catch {
     return [];
   }
   return names
-    .map((name) => ({ name, m: FILE_RE.exec(name) }))
-    .filter((f) => f.m)
-    .map(({ name, m }) => ({ name, date: m[1], time: m[2], size: statSync(join(dir, name)).size }))
+    .flatMap((name) => {
+      const m = FILE_RE.exec(name);
+      return m ? [{ name, date: m[1], time: m[2], size: statSync(join(dir, name)).size }] : [];
+    })
     .sort((a, b) => b.name.localeCompare(a.name)); // newest first
 }
 
 // Which backups to delete: keep the newest one from each of the last
 // `keepDaily` days that have a backup, and the newest one from each of the
 // last `keepMonthly` months.
-export function pickExpired(files, { keepDaily, keepMonthly }: { keepDaily?: number; keepMonthly?: number }) {
+export function pickExpired<F extends Pick<BackupFile, 'name' | 'date'>>(
+  files: F[],
+  { keepDaily, keepMonthly }: { keepDaily?: number; keepMonthly?: number },
+): F[] {
   const sorted = [...files].sort((a, b) => b.name.localeCompare(a.name));
-  const keep = new Set();
-  const days = new Set();
-  const months = new Set();
+  const keep = new Set<string>();
+  const days = new Set<string>();
+  const months = new Set<string>();
+  // A count that isn't set keeps none, as comparing with undefined did.
   for (const f of sorted) {
-    if (!days.has(f.date) && days.size < keepDaily) {
+    if (!days.has(f.date) && keepDaily !== undefined && days.size < keepDaily) {
       days.add(f.date);
       keep.add(f.name);
     }
     const month = f.date.slice(0, 7);
-    if (!months.has(month) && months.size < keepMonthly) {
+    if (!months.has(month) && keepMonthly !== undefined && months.size < keepMonthly) {
       months.add(month);
       keep.add(f.name);
     }
@@ -137,57 +151,63 @@ export class BackupService implements IBackupService {
     this.#snapshot = snapshot;
   }
 
-  getSavedBackupStatus() {
+  getSavedBackupStatus(): SavedBackupStatus {
     const saved = this.#backupStatusStore.getBackupStatus();
     return saved ? JSON.parse(saved) : {};
   }
 
-  #writeStatus(status) {
+  #writeStatus(status: SavedBackupStatus): void {
     this.#backupStatusStore.setBackupStatus(JSON.stringify(status));
   }
 
   // Make one backup now. Returns { file, size, deleted }.
-  runBackup(cfg: BackupSettings, { now = new Date(), timezone = 'America/Denver' } = {}): BackupResult {
+  runBackup(
+    cfg: BackupSettings,
+    { now = new Date(), timezone = 'America/Denver' }: { now?: Date; timezone?: string } = {},
+  ): BackupResult {
     const problem = setupProblem(cfg);
     if (problem) throw new Error(problem);
+    // No problem means both are set.
+    const dir = cfg.dir!;
+    const passphrase = cfg.passphrase!;
     try {
-      accessSync(cfg.dir, constants.W_OK);
+      accessSync(dir, constants.W_OK);
     } catch {
-      throw new Error(`Can't write to the backup folder (${cfg.dir}). Check that it exists and is shared with Docker.`);
+      throw new Error(`Can't write to the backup folder (${dir}). Check that it exists and is shared with Docker.`);
     }
     const { date, hour, minute } = localParts(timezone, now);
     let name = `budget-${date}-${String(hour).padStart(2, '0')}${String(minute).padStart(2, '0')}.db.gz.enc`;
     // Two backups in the same minute: bump the minute so neither is lost.
-    for (let m = minute + 1; listBackups(cfg.dir).some((f) => f.name === name) && m < 60; m++) {
+    for (let m = minute + 1; listBackups(dir).some((f) => f.name === name) && m < 60; m++) {
       name = `budget-${date}-${String(hour).padStart(2, '0')}${String(m).padStart(2, '0')}.db.gz.enc`;
     }
 
     // The unencrypted copy goes in the container's own temp folder, never in
     // the backup folder (which may be syncing to the cloud).
     const tmp = mkdtempSync(join(tmpdir(), 'budget-backup-'));
-    let encrypted;
+    let encrypted: Buffer;
     try {
       const plainPath = join(tmp, 'budget.db');
       this.#snapshot(plainPath);
-      encrypted = encryptBackup(readFileSync(plainPath), cfg.passphrase);
+      encrypted = encryptBackup(readFileSync(plainPath), passphrase);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
     // Check it opens before trusting it.
-    if (!decryptBackup(encrypted, cfg.passphrase).subarray(0, 16).equals(Buffer.from('SQLite format 3\0'))) {
+    if (!decryptBackup(encrypted, passphrase).subarray(0, 16).equals(Buffer.from('SQLite format 3\0'))) {
       throw new Error('The backup did not check out; nothing was written');
     }
 
-    const target = join(cfg.dir, name);
+    const target = join(dir, name);
     const partial = `${target}.partial`;
     writeFileSync(partial, encrypted);
     renameSync(partial, target);
 
-    const deleted = [];
-    for (const f of pickExpired(listBackups(cfg.dir), cfg)) {
+    const deleted: string[] = [];
+    for (const f of pickExpired(listBackups(dir), cfg)) {
       if (f.name === name) continue;
       try {
-        unlinkSync(join(cfg.dir, f.name));
+        unlinkSync(join(dir, f.name));
         deleted.push(f.name);
       } catch {
         /* try again next time */
@@ -215,17 +235,21 @@ export class BackupService implements IBackupService {
       });
       return { ok: true as const, ...result };
     } catch (err) {
-      this.#writeStatus({ ...prev, lastAttempt: at, lastError: err.message });
-      return { ok: false as const, error: err.message };
+      this.#writeStatus({ ...prev, lastAttempt: at, lastError: errorMessage(err) });
+      return { ok: false as const, error: errorMessage(err) };
     }
   }
 
   // Called from the scheduled tick: one backup a night, at or after BACKUP_HOUR,
   // with a retry each hour if it failed.
-  runBackupIfDue(cfg: BackupSettings, { now = new Date(), timezone = 'America/Denver' } = {}): BackupOutcome | null {
+  runBackupIfDue(
+    cfg: BackupSettings,
+    { now = new Date(), timezone = 'America/Denver' }: { now?: Date; timezone?: string } = {},
+  ): BackupOutcome | null {
     if (setupProblem(cfg)) return null;
     const { date, hour } = localParts(timezone, now);
-    if (hour < cfg.hour) return null;
+    // No hour set never waits, as comparing with undefined didn't.
+    if (cfg.hour !== undefined && hour < cfg.hour) return null;
     const status = this.getSavedBackupStatus();
     if (status.lastSuccess && localParts(timezone, new Date(status.lastSuccess)).date === date) return null;
     if (status.lastAttempt && now.getTime() - new Date(status.lastAttempt).getTime() < RETRY_MINUTES * 60 * 1000)
@@ -234,7 +258,7 @@ export class BackupService implements IBackupService {
   }
 
   // What Settings shows.
-  getBackupStatus(cfg: BackupSettings | undefined, { now = new Date() } = {}): BackupStatus {
+  getBackupStatus(cfg: BackupSettings | undefined, { now = new Date() }: { now?: Date } = {}): BackupStatus {
     const status = this.getSavedBackupStatus();
     const problem = setupProblem(cfg);
     const files = cfg?.dir && !problem ? listBackups(cfg.dir) : [];
@@ -260,7 +284,7 @@ export class BackupService implements IBackupService {
   // stretch without a backup (keyed by the last good one).
   getBackupAlerts(
     cfg: BackupSettings | undefined,
-    { now = new Date(), timezone = 'America/Denver' } = {},
+    { now = new Date(), timezone = 'America/Denver' }: { now?: Date; timezone?: string } = {},
   ): BackupAlert[] {
     const s = this.getBackupStatus(cfg, { now });
     if (!s.stale) return [];

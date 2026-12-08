@@ -2,7 +2,14 @@ import { localToday, addDays } from '../../utils/dates.ts';
 import { decrypt } from '../../utils/crypto.ts';
 import { plaidErrorCode, describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { NO_LIABILITIES_ERRORS } from './mortgage-service.ts';
-import type { Security } from 'plaid/legacy';
+import type {
+  AccountBase,
+  InvestmentAccount,
+  InvestmentTransaction,
+  LiabilitiesGetResponse,
+  Security,
+  TransactionsSyncResponse,
+} from 'plaid/legacy';
 import type { IPlaidSync } from '../../clients/plaid/interfaces/plaid-client.ts';
 import type { LinkRow } from '../../db/types/link.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
@@ -17,41 +24,50 @@ import type { ISplitService } from '../transactions/interfaces/split-service.ts'
 import type { IFundService } from '../funds/interfaces/fund-service.ts';
 import type { IRuleService } from '../transactions/interfaces/rule-service.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
-import type { SyncResult } from './types/sync.ts';
+import type { AppliedLiabilities } from './types/mortgage.ts';
+import type { SyncResult, TransactionChanges } from './types/sync.ts';
 
 // Mortgage, card and student loan details, for banks that have them. Most
 // checking-only banks don't, and that's not an error. For a bank, a
 // liabilities problem never stops its transactions from syncing.
-async function fetchLiabilities(plaid: IPlaidSync, accessToken, { required = false } = {}) {
+async function fetchLiabilities(
+  plaid: IPlaidSync,
+  accessToken: string,
+  { required = false }: { required?: boolean } = {},
+): Promise<LiabilitiesGetResponse | null> {
   try {
     return await plaid.liabilities(accessToken);
   } catch (err) {
-    if (!required || NO_LIABILITIES_ERRORS.has(plaidErrorCode(err))) return null;
+    const code = plaidErrorCode(err);
+    if (!required || (code !== undefined && NO_LIABILITIES_ERRORS.has(code))) return null;
     throw err;
   }
 }
 
 // Fetch every page from /transactions/sync starting at `cursor`. If the data
 // changes mid-pagination Plaid asks us to restart from the original cursor.
-async function fetchTransactionChanges(plaid: IPlaidSync, accessToken, cursor) {
+async function fetchTransactionChanges(
+  plaid: IPlaidSync,
+  accessToken: string,
+  cursor: string | null,
+): Promise<TransactionChanges> {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const added = [],
-      modified = [],
-      removed = [];
+    const added: TransactionsSyncResponse['added'] = [],
+      modified: TransactionsSyncResponse['modified'] = [],
+      removed: TransactionsSyncResponse['removed'] = [];
     let next = cursor ?? undefined;
-    let accounts = [];
+    let accounts: AccountBase[] = [];
     try {
-      let hasMore = true;
-      while (hasMore) {
-        const page = await plaid.transactions(accessToken, { cursor: next, count: 500 });
+      let page: TransactionsSyncResponse;
+      do {
+        page = await plaid.transactions(accessToken, { cursor: next, count: 500 });
         added.push(...page.added);
         modified.push(...page.modified);
         removed.push(...page.removed);
         if (page.accounts?.length) accounts = page.accounts;
-        hasMore = page.has_more;
         next = page.next_cursor;
-      }
-      return { added, modified, removed, accounts, nextCursor: next };
+      } while (page.has_more);
+      return { added, modified, removed, accounts, nextCursor: page.next_cursor };
     } catch (err) {
       if (plaidErrorCode(err) === 'TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION') continue;
       throw err;
@@ -65,7 +81,7 @@ async function fetchTransactionChanges(plaid: IPlaidSync, accessToken, cursor) {
 export const UNREADABLE_TOKEN =
   "Can't read this connection: ENCRYPTION_KEY has changed since it was linked. Put the old key back, or remove it and link it again.";
 
-export function readAccessToken(item, encryptionKey) {
+export function readAccessToken(item: Pick<LinkRow, 'access_token_enc'>, encryptionKey: Buffer): string | null {
   // No token stored: nothing to send to Plaid.
   if (!item.access_token_enc) return null;
   try {
@@ -155,7 +171,7 @@ export class SyncService implements ISyncService {
     return promise;
   }
 
-  async #syncConnectionNow(staleItem) {
+  async #syncConnectionNow(staleItem: LinkRow): Promise<SyncResult> {
     const timezone = this.#timezone || DEFAULT_TIMEZONE;
     // Read the row again: another sync may have moved the cursor on, or the connection may have been
     // removed, since the caller read it.
@@ -182,14 +198,14 @@ export class SyncService implements ISyncService {
   async syncAllConnections(): Promise<Record<string, SyncResult>> {
     // Only connections with a stored token: manual accounts and made-up demo ones have none.
     const items = this.#linkStore.getSyncableLinks();
-    const results = {};
+    const results: Record<string, SyncResult> = {};
     for (const item of items) {
       results[item.institution_name || item.item_id] = await this.syncConnection(item);
     }
     return results;
   }
 
-  #upsertAccounts(itemId, accounts) {
+  #upsertAccounts(itemId: string, accounts: (AccountBase | InvestmentAccount)[]): void {
     for (const a of accounts) {
       this.#accountStore.upsertSyncedAccount(itemId, {
         account_id: a.account_id,
@@ -207,9 +223,9 @@ export class SyncService implements ISyncService {
   }
 
   // Plaid's columns only: a category or fund the user picked is never overwritten by a sync.
-  #upsertTransactions(txns) {
+  #upsertTransactions(txns: TransactionsSyncResponse['added']): void {
     for (const t of txns) {
-      const pfc = t.personal_finance_category || {};
+      const pfc = t.personal_finance_category;
       this.#transactionStore.upsertSyncedTransaction({
         transaction_id: t.transaction_id,
         account_id: t.account_id,
@@ -220,14 +236,14 @@ export class SyncService implements ISyncService {
         amount: t.amount,
         iso_currency_code: t.iso_currency_code ?? null,
         pending: t.pending ? 1 : 0,
-        plaid_category_primary: pfc.primary ?? null,
-        plaid_category_detailed: pfc.detailed ?? null,
-        plaid_category_confidence: pfc.confidence_level ?? null,
+        plaid_category_primary: pfc?.primary ?? null,
+        plaid_category_detailed: pfc?.detailed ?? null,
+        plaid_category_confidence: pfc?.confidence_level ?? null,
       });
     }
   }
 
-  async #syncBankItem(item, accessToken) {
+  async #syncBankItem(item: LinkRow, accessToken: string): Promise<SyncResult> {
     const plaid = this.#plaidClient;
     const changes = await fetchTransactionChanges(plaid, accessToken, item.cursor);
     // /transactions/sync only returns accounts on some responses; fetch them
@@ -242,6 +258,7 @@ export class SyncService implements ISyncService {
       this.#splitService.carryOverSplits(changes.added);
       this.#fundService.carryFundsToPosted(changes.added);
       for (const r of changes.removed) this.#transactionStore.deleteTransaction(r.transaction_id);
+      // Plaid always sends a cursor; the store keeps null for none.
       this.#linkStore.setLinkCursor(item.item_id, changes.nextCursor);
       this.#ruleService.categorizeAllTransactions();
       this.#mortgageService.updateManualMortgages();
@@ -256,11 +273,11 @@ export class SyncService implements ISyncService {
 
   // Mortgage lenders and loan servicers that only offer balances and loan
   // details (no spending to categorize).
-  async #syncLiabilitiesItem(item, accessToken) {
+  async #syncLiabilitiesItem(item: LinkRow, accessToken: string): Promise<SyncResult> {
     const plaid = this.#plaidClient;
     const liab = await fetchLiabilities(plaid, accessToken, { required: true });
     const accounts = liab?.accounts ?? (await plaid.balances(accessToken));
-    let counts = null;
+    let counts: AppliedLiabilities | null = null;
     this.#transactionRunner.runInTransaction(() => {
       this.#upsertAccounts(item.item_id, accounts);
       if (liab) counts = this.#mortgageService.applyLiabilities(liab.liabilities);
@@ -269,7 +286,7 @@ export class SyncService implements ISyncService {
     return { accounts: accounts.length, liabilities: counts };
   }
 
-  async #syncInvestmentItem(item, accessToken, timezone) {
+  async #syncInvestmentItem(item: LinkRow, accessToken: string, timezone: string): Promise<SyncResult> {
     const inv = await this.#plaidClient.holdings(accessToken);
     const securities = new Map<string, Security>(inv.securities.map((s) => [s.security_id, s]));
     const holdings = this.#holdingStore;
@@ -302,7 +319,12 @@ export class SyncService implements ISyncService {
   // Buys, sells, dividends and deposits. Two years back the first time, then the
   // last 30 days on each sync (Plaid can revise recent entries). Holdings are the
   // important part, so a failure here is noted but doesn't fail the sync.
-  async #syncInvestmentTransactions(item, accessToken, securities, timezone) {
+  async #syncInvestmentTransactions(
+    item: LinkRow,
+    accessToken: string,
+    securities: Map<string, Security>,
+    timezone: string,
+  ): Promise<SyncResult> {
     const plaid = this.#plaidClient;
     const accounts = this.#accountStore;
     const investmentActivity = this.#investmentActivityStore;
@@ -311,8 +333,9 @@ export class SyncService implements ISyncService {
     const end = localToday(timezone);
     const start = addDays(end, -(hasAny ? 30 : 730));
     try {
-      const txns = [];
-      const known = new Map<string, Security>(securities);
+      const txns: InvestmentTransaction[] = [];
+      // Keyed by string | null: an activity line with no security finds none.
+      const known = new Map<string | null, Security>(securities);
       let total = Infinity;
       while (txns.length < total) {
         const page = await plaid.investmentTransactions(accessToken, {
@@ -331,6 +354,10 @@ export class SyncService implements ISyncService {
         for (const t of txns) {
           if (!accountIds.has(t.account_id)) continue;
           const s: Partial<Security> = known.get(t.security_id) || {};
+          // The table needs both, so a line without them fails the whole save, as it always has.
+          if (t.name === null || t.amount === null) {
+            throw new Error(`Investment transaction ${t.investment_transaction_id} has no name or amount`);
+          }
           investmentActivity.upsertInvestmentActivity({
             investment_transaction_id: t.investment_transaction_id,
             account_id: t.account_id,

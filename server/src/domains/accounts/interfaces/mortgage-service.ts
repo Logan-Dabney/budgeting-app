@@ -15,7 +15,7 @@ export interface IMortgageService extends IReadonlyMortgageService {
   /** Saves /liabilities/get results: the lender's numbers replace typed-in ones. */
   applyLiabilities(liabilities?: Partial<LiabilitiesObject>): AppliedLiabilities;
   /** The balance you entered and the day, as the starting point for estimates. */
-  setManualMortgageAnchor(accountId: string, balance: number, date: string, options?: MortgageOptions): void;
+  setManualMortgageAnchor(accountId: string, balance: number | null, date: string, options?: MortgageOptions): void;
   setManualMortgageOptions(accountId: string, options?: MortgageOptions): void;
   /** Re-estimates every mortgage you added from its starting balance and the payments since. */
   updateManualMortgages(): { account_id: string; balance: number }[];

@@ -1,6 +1,7 @@
 import express from 'express';
 import type { IBackupService } from '../domains/backup/interfaces/backup-service.ts';
 import type { IBudgetSettingsService } from '../domains/budget/interfaces/budget-settings-service.ts';
+import type { BackupSettings } from '../domains/backup/types/backup.ts';
 
 // Backups and settings.
 export default function settingsRoutes({
@@ -12,7 +13,7 @@ export default function settingsRoutes({
 }: {
   backupService: IBackupService;
   budgetSettingsService: IBudgetSettingsService;
-  config;
+  config: { backup?: BackupSettings };
   now: () => Date;
   timezone: string;
 }) {

@@ -42,6 +42,6 @@ export function backupConfig(env: Record<string, string | undefined> = process.e
 }
 
 function clampInt(value: string | undefined, min: number, max: number, fallback: number): number {
-  const n = Number.parseInt(value, 10);
+  const n = Number.parseInt(value ?? '', 10); // unset: NaN, so the fallback
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 }

@@ -3,12 +3,14 @@
 // through the push client (clients/web-push/push-client.ts), the only code that calls the
 // web-push library.
 import { generateVapidKeys } from '../../clients/web-push/push-client.ts';
-import { badRequest } from '../../utils/http-errors.ts';
-import type { IPushClient, VapidKeys } from '../../clients/web-push/interfaces/push-client.ts';
+import { badRequest, errorMessage } from '../../utils/http-errors.ts';
+import type { IPushClient } from '../../clients/web-push/interfaces/push-client.ts';
+import type { VapidKeys } from '../../clients/web-push/types/push-client.ts';
 import type { IVapidKeyStore } from '../../db/interfaces/vapid-key-store.ts';
 import type { IPushSubscriptionStore } from '../../db/interfaces/push-subscription-store.ts';
 import type { IPushService } from './interfaces/push-service.ts';
-import type { PushAlert, VapidConfig } from './types/push.ts';
+import type { PushAlert, PushSubscriptionInput, VapidConfig } from './types/push.ts';
+import { isObject } from '../../utils/values.ts';
 
 // The server posts notifications to whatever endpoint a subscription names,
 // so only accept the real browser push services (Apple for iPhone).
@@ -66,7 +68,7 @@ export class PushService implements IPushService {
     return this.#keys.publicKey;
   }
 
-  subscribePush(sub): void {
+  subscribePush(sub: PushSubscriptionInput | null | undefined): void {
     if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
       throw badRequest('A push subscription is required');
     }
@@ -81,7 +83,7 @@ export class PushService implements IPushService {
     this.#pushSubscriptionStore.upsertPushSubscription(clean.endpoint, JSON.stringify(clean));
   }
 
-  unsubscribePush(endpoint): void {
+  unsubscribePush(endpoint: string | null | undefined): void {
     if (endpoint) this.#pushSubscriptionStore.deletePushSubscription(endpoint);
   }
 
@@ -104,12 +106,14 @@ export class PushService implements IPushService {
           );
           sent++;
         } catch (err) {
+          // web-push's WebPushError carries the push service's answer as statusCode.
+          const statusCode = isObject(err) ? err.statusCode : undefined;
           // The phone unsubscribed or the app was removed from the home screen.
-          if (err.statusCode === 404 || err.statusCode === 410) {
+          if (statusCode === 404 || statusCode === 410) {
             this.#pushSubscriptionStore.deletePushSubscription(sub.endpoint);
             break;
           }
-          console.error('Push failed:', err.statusCode || err.message);
+          console.error('Push failed:', statusCode || errorMessage(err));
         }
       }
     }

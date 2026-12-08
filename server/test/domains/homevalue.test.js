@@ -243,6 +243,8 @@ test('equity is the home value minus its mortgage', async () => {
       0,
       'untied mortgage with two homes counts against neither',
     );
+    const odd = await call('PUT', `/api/manual-accounts/${cabin.account_id}`, { mortgage_account_id: { id: mtg } });
+    assert.equal(odd.status, 400, 'a mortgage id that is not text or a number is refused');
     await call('PUT', `/api/manual-accounts/${cabin.account_id}`, { mortgage_account_id: mtg });
     two = (await call('GET', '/api/homes')).body;
     assert.equal(two.homes.find((h) => h.name === 'Cabin').equity, 150000 - 312346);

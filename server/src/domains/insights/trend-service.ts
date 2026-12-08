@@ -1,20 +1,19 @@
 // Spending trends: month-over-month by category, with plain-language callouts
 // like "30% more on Dining Out than in October".
-import { monthBounds, shiftMonth } from '../../utils/dates.ts';
-import { round2 } from '../../utils/money.ts';
+import { monthBounds, monthName, shiftMonth } from '../../utils/dates.ts';
+import { round2, formatMoneyWholeAbs } from '../../utils/money.ts';
 import type { IReadonlyCategoryStore } from '../../db/interfaces/category-store.ts';
 import type { IReadonlyTrendReport } from '../../db/interfaces/trend-report.ts';
 import type { IReadonlyTrendService } from './interfaces/trend-service.ts';
-import type { SpendingTrends } from './types/trend.ts';
-
-const money0 = (n) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
-const monthName = (month) => {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
-};
+import type { SpendingTrends, TrendCallout } from './types/trend.ts';
 
 // Which changes are worth pointing out: big in percent and in dollars.
-function compare(name, now, before, { minPct = 20, minDollars = 25 } = {}) {
+function compare(
+  name: string,
+  now: number,
+  before: number,
+  { minPct = 20, minDollars = 25 }: { minPct?: number; minDollars?: number } = {},
+): { direction: 'up' | 'down'; pct: number | null; diff: number } | null {
   const diff = now - before;
   if (Math.abs(diff) < minDollars) return null;
   if (before <= 0) return now >= 50 ? { direction: 'up', pct: null, diff } : null;
@@ -23,10 +22,10 @@ function compare(name, now, before, { minPct = 20, minDollars = 25 } = {}) {
   return { direction: diff > 0 ? 'up' : 'down', pct, diff };
 }
 
-function phrase(c) {
-  if (c.pct === null) return `${money0(c.now)} on ${c.name}, up from nothing`;
+function phrase(c: { name: string; now: number; before: number; direction: string; pct: number | null }): string {
+  if (c.pct === null) return `${formatMoneyWholeAbs(c.now)} on ${c.name}, up from nothing`;
   const word = c.direction === 'up' ? 'more' : 'less';
-  return `${Math.abs(c.pct)}% ${word} on ${c.name} (${money0(c.now)} vs ${money0(c.before)})`;
+  return `${Math.abs(c.pct)}% ${word} on ${c.name} (${formatMoneyWholeAbs(c.now)} vs ${formatMoneyWholeAbs(c.before)})`;
 }
 
 export class TrendService implements IReadonlyTrendService {
@@ -45,12 +44,12 @@ export class TrendService implements IReadonlyTrendService {
   }
 
   // Spending per expense category between two dates (inclusive).
-  #getSpendingByCategory(from, to) {
+  #getSpendingByCategory(from: string, to: string): Map<number, number> {
     const rows = this.#trendReport.getSpendingByCategory(from, to);
     return new Map(rows.map((r) => [r.id, round2(r.amount)]));
   }
 
-  getSpendingTrends(today, { months = 6 } = {}): SpendingTrends {
+  getSpendingTrends(today: string, { months = 6 }: { months?: number } = {}): SpendingTrends {
     const current = today.slice(0, 7);
     const day = Number(today.slice(8, 10));
     const list = Array.from({ length: months }, (_, i) => shiftMonth(current, i - months + 1));
@@ -101,7 +100,7 @@ export class TrendService implements IReadonlyTrendService {
       })
       .filter((r) => r.series.some((v) => v !== 0) || r.last_month || r.prev_month);
 
-    const callouts = [];
+    const callouts: TrendCallout[] = [];
     for (const r of rows) {
       const c = compare(r.name, r.last_month, r.prev_month);
       if (c) {
@@ -137,7 +136,7 @@ export class TrendService implements IReadonlyTrendService {
       (a, b) => (a.period === b.period ? 0 : a.period === 'so_far' ? -1 : 1) || Math.abs(b.diff) - Math.abs(a.diff),
     );
 
-    const total = (map) => round2([...map.values()].reduce((s, v) => s + v, 0));
+    const total = (map: Map<number, number>) => round2([...map.values()].reduce((s, v) => s + v, 0));
     return {
       today,
       months: list,

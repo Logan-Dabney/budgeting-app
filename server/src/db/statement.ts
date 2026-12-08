@@ -30,6 +30,16 @@ export class Statement<V extends StatementValues = [], R = never> {
     return this.#statement.get(...(values as SQLInputValue[])) as R | undefined;
   }
 
+  /**
+   * The row the SQL always returns: an aggregate with no GROUP BY (`SELECT COUNT(*) AS n ...`),
+   * which SQLite answers even over no rows, or `INSERT ... RETURNING`. Throws if there is none.
+   */
+  getOrThrow(...values: Args<V>): R {
+    const row = this.get(...values);
+    if (row === undefined) throw new Error('A query that always returns a row returned none');
+    return row;
+  }
+
   /** Every row. */
   all(...values: Args<V>): R[] {
     return this.#statement.all(...(values as SQLInputValue[])) as R[];

@@ -5,7 +5,7 @@ import { buildStores } from '../wiring.ts';
 
 function setup() {
   const db = openDatabase(':memory:');
-  const categoryId = (name: string) => db.prepare('SELECT id FROM categories WHERE name = ?').get(name).id as number;
+  const categoryId = (name: string) => db.prepare('SELECT id FROM categories WHERE name = ?').get(name)?.id as number;
   const rule = (id: number) => db.prepare('SELECT * FROM rules WHERE id = ?').get(id);
   const stores = buildStores(db);
   return {
@@ -32,7 +32,7 @@ test('opening a database seeds the default categories once, in order', () => {
   assert.equal(categories.countCategories(), 13);
   categories.insertCategory({ name: 'Pets', kind: 'expense', monthly_budget: 0, sort_order: 13 });
   assert.equal(categories.countCategories(), 14);
-  assert.equal(db.prepare("SELECT kind FROM categories WHERE name = 'Pets'").get().kind, 'expense');
+  assert.equal(db.prepare("SELECT kind FROM categories WHERE name = 'Pets'").get()?.kind, 'expense');
 });
 
 test('category lookups and edits: add, change, list in order, delete', () => {
@@ -60,12 +60,12 @@ test('category lookups and edits: add, change, list in order, delete', () => {
       .map((c) => c.name),
     ['Income', 'Pet care'],
   );
-  assert.equal(categories.getCategoryNamesInDisplayOrder().find((c) => c.name === 'Pet care').id, id);
+  assert.equal(categories.getCategoryNamesInDisplayOrder().find((c) => c.name === 'Pet care')?.id, id);
 
   db.prepare("INSERT INTO rules (pattern, category_id) VALUES ('Chewy', ?)").run(id);
   categories.deleteCategory(id);
   assert.equal(categories.getCategoryById(id), undefined);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM rules').get().n, 0, 'its rules go with it');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM rules').get()?.n, 0, 'its rules go with it');
   assert.equal(categories.getMaxSortOrder(), 12);
   assert.ok(categoryId('Groceries'));
 });
@@ -92,11 +92,12 @@ test('rules: add, find the same one, update, point at a fund, list, remove', () 
     fund_id: fund,
   });
   const saved = rule(b);
+  assert.ok(saved);
   assert.deepEqual(
     [saved.pattern, saved.category_id, saved.min_amount, saved.max_amount, saved.starts_on, saved.fund_id],
     ['Shell', categoryId('Transportation'), 10, 100, '2026-12-01', fund],
   );
-  assert.equal(rules.getRuleById(a).pattern, 'Costco');
+  assert.equal(rules.getRuleById(a)?.pattern, 'Costco');
   assert.equal(rules.getRuleById(9999), undefined);
 
   // Same words in any case and the same amount range; never the rule itself.
@@ -104,7 +105,7 @@ test('rules: add, find the same one, update, point at a fund, list, remove', () 
   assert.equal(rules.getSameRuleId({ pattern: 'costco', min_amount: null, max_amount: null }, a), undefined);
   assert.equal(rules.getSameRuleId({ pattern: 'shell', min_amount: 10, max_amount: 100 }, 0), b);
   assert.equal(rules.getSameRuleId({ pattern: 'shell', min_amount: null, max_amount: null }, 0), undefined);
-  assert.equal(rules.getPlainRuleForPattern('COSTCO').id, a);
+  assert.equal(rules.getPlainRuleForPattern('COSTCO')?.id, a);
   assert.equal(rules.getPlainRuleForPattern('shell'), undefined);
 
   assert.deepEqual(
@@ -124,7 +125,7 @@ test('rules: add, find the same one, update, point at a fund, list, remove', () 
   );
 
   rules.setRuleFund(a, fund);
-  assert.equal(rule(a).fund_id, fund);
+  assert.equal(rule(a)?.fund_id, fund);
   rules.updateRule(a, {
     pattern: 'Costco Gas',
     category_id: categoryId('Transportation'),
@@ -164,7 +165,7 @@ test('month budgets: set, replace, read, lower', () => {
   const amount = () =>
     db.prepare("SELECT amount FROM month_budgets WHERE month = '2026-12' AND category_id = ?").get(groceries)?.amount;
 
-  assert.equal(categories.getCategoryById(groceries).monthly_budget, 400);
+  assert.equal(categories.getCategoryById(groceries)?.monthly_budget, 400);
   assert.equal(categories.getCategoryById(9999), undefined);
   assert.equal(monthBudgets.getMonthBudgetAmount('2026-12', groceries), undefined);
 
@@ -172,18 +173,18 @@ test('month budgets: set, replace, read, lower', () => {
   assert.equal(amount(), 450);
   monthBudgets.upsertMonthBudget('2026-12', groceries, 500);
   assert.equal(amount(), 500);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM month_budgets').get().n, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM month_budgets').get()?.n, 1);
   assert.equal(monthBudgets.getMonthBudgetAmount('2026-12', groceries), 500);
 
   monthBudgets.lowerMonthBudget('2026-12', groceries, 120);
   assert.equal(amount(), 380);
   monthBudgets.lowerMonthBudget('2027-01', groceries, 120);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM month_budgets').get().n, 1, 'lowering never adds a month');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM month_budgets').get()?.n, 1, 'lowering never adds a month');
 });
 
 test('categories: one by name, and names of one kind or all, in display order', () => {
   const { db, categories, categoryId } = setup();
-  assert.equal(categories.getCategoryByName('Groceries').id, categoryId('Groceries'));
+  assert.equal(categories.getCategoryByName('Groceries')?.id, categoryId('Groceries'));
   assert.equal(categories.getCategoryByName('groceries'), undefined, 'names match exactly');
   assert.equal(categories.getCategoryByName('Nope'), undefined);
 
@@ -193,7 +194,7 @@ test('categories: one by name, and names of one kind or all, in display order', 
     expense.slice(0, 2).map((c) => c.name),
     ['Travel', 'Housing'],
   );
-  assert.ok(expense.every((c) => categories.getCategoryById(c.id).kind === 'expense'));
+  assert.ok(expense.every((c) => categories.getCategoryById(c.id)?.kind === 'expense'));
   assert.equal(expense.length, 11);
   const all = categories.getCategoryNamesInDisplayOrder();
   assert.equal(all.length, 13);
@@ -234,8 +235,8 @@ test('setRuleFund and updateCategory write to the right row and column', () => {
   const b = rules.insertRule({ ...fields, pattern: 'B', fund_id: null });
   assert.notEqual(fund, b);
   rules.setRuleFund(b, fund);
-  assert.equal(rule(b).fund_id, fund);
-  assert.equal(rule(a).fund_id, null, 'only that rule');
+  assert.equal(rule(b)?.fund_id, fund);
+  assert.equal(rule(a)?.fund_id, null, 'only that rule');
 
   const id = categoryId('Travel');
   categories.updateCategory({ id, name: 'Trips', kind: 'transfer', monthly_budget: 10, sort_order: 3 });

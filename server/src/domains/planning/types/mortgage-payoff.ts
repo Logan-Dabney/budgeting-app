@@ -14,6 +14,22 @@ export type PlanInput = {
   one_time?: unknown;
 };
 
+/**
+ * A loan to pay down from `startMonth` (amortize in ../mortgage-payoff-service.ts), with any
+ * extra payments on top: every month, once a year in `annualMonth` (1-12), and one-time ones.
+ */
+export type LoanTerms = {
+  balance: number;
+  /** APR in percent; none counts as 0. */
+  rate: number | null;
+  payment: number;
+  startMonth: string;
+  extraMonthly?: number;
+  extraAnnual?: number;
+  annualMonth?: number;
+  oneTime?: MortgagePlan['one_time'];
+};
+
 /** A loan paid down month by month (amortize in ../mortgage-payoff-service.ts). */
 export type Amortized = {
   months: number | null;
@@ -43,11 +59,12 @@ export type PayoffPlan = {
   plan: MortgagePlan;
   is_preview: boolean;
   missing: string[];
-  baseline?: Amortized;
-  with_plan?: Amortized;
+  baseline?: Amortized | null;
+  with_plan?: Amortized | null;
   savings?: Savings;
   has_extra?: boolean;
-  leftover_idea?: Savings & {
+  /** months_sooner and interest_saved are left out when either schedule never finishes. */
+  leftover_idea?: Partial<NonNullable<Savings>> & {
     typical_leftover: number;
     share_percent: number;
     amount: number;

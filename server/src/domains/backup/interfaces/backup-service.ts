@@ -1,10 +1,17 @@
 // Encrypted, rotated backups to a folder off the server, their status in Settings and the
 // alert when they stop. BackupService (../backup-service.ts) fills these.
-import type { BackupSettings, BackupResult, BackupOutcome, BackupStatus, BackupAlert } from '../types/backup.ts';
+import type {
+  BackupSettings,
+  BackupResult,
+  BackupOutcome,
+  BackupStatus,
+  BackupAlert,
+  SavedBackupStatus,
+} from '../types/backup.ts';
 
 export interface IReadonlyBackupService {
   /** The last attempt and the last good backup, as saved. */
-  getSavedBackupStatus(): Record<string, unknown> & { lastSuccess?: string; lastAttempt?: string };
+  getSavedBackupStatus(): SavedBackupStatus;
   getBackupStatus(cfg: BackupSettings | undefined, options?: { now?: Date }): BackupStatus;
   /** One alert per stretch without a good backup; none while they work or are off. */
   getBackupAlerts(cfg: BackupSettings | undefined, options?: { now?: Date; timezone?: string }): BackupAlert[];

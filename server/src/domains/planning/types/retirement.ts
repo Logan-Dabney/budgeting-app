@@ -33,6 +33,40 @@ export type RetirementActuals = SavingsHistory & {
   home_equity: number | null;
 };
 
+/**
+ * One run of the portfolio from `age` to `endAge` (simulate in ../retirement-service.ts): saving
+ * until `retireAge`, then withdrawing what `spending` (yearly) needs beyond `otherIncome`.
+ */
+export type SimulationInput = {
+  age: number;
+  start: number;
+  monthlySavings: number;
+  retireAge: number;
+  endAge: number;
+  realRate: number;
+  spending: number;
+  otherIncome?: number;
+  otherIncomeAge?: number;
+  homeEquity?: number;
+};
+
+/** The balance at each birthday, and the age the money runs out (null if it lasts). */
+export type Simulation = { points: { age: number; balance: number }[]; depleted_age: number | null };
+
+/**
+ * What project (../retirement-service.ts) works from: a cleaned plan with the spending and
+ * savings worked out, plus your age, what is invested today and the home equity counted.
+ */
+export type ProjectionInputs = RetirementPlan & {
+  age: number;
+  start: number;
+  annual_spending: number;
+  monthly_savings: number;
+  home_equity?: number;
+  /** The birth year used: the plan's, or one assumed from age 30. */
+  birth_year_assumed: number;
+};
+
 /** The projection for one set of inputs (project in ../retirement-service.ts). */
 export type RetirementProjection = {
   age: number;

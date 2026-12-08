@@ -3,6 +3,15 @@
 /** Escrow and "payment shows up as" text for a mortgage you added; undefined leaves one alone. */
 export type MortgageOptions = { escrowMonthly?: number | null; paymentMatch?: string | null };
 
+/**
+ * A balance walked forward through payments (rollForward in ../mortgage-service.ts): each payment
+ * with the interest and principal it paid; principal is null when there is no rate to split it.
+ */
+export type RolledForward<P> = {
+  balance: number;
+  applied: (P & { interest?: number; principal: number | null })[];
+};
+
 /** How many of each kind of liability Plaid sent. */
 export type AppliedLiabilities = { credit: number; student: number; mortgage: number };
 
