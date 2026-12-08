@@ -45,7 +45,7 @@ export class AskReport extends BaseReport implements IReadonlyAskReport {
       .prepare<typeof values, { n: number; total: number }>(
         `SELECT COUNT(*) AS n, COALESCE(SUM(t.amount), 0) AS total ${base}`,
       )
-      .getOne(values);
+      .getOrThrow(values);
     const found = this.db
       .prepare<typeof values, AskSearchRow>(
         `SELECT t.date, COALESCE(t.merchant_name, t.name) AS merchant, t.name AS description, t.amount,

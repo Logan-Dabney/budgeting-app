@@ -46,7 +46,7 @@ export class InvestmentActivityStore extends BaseStore implements IInvestmentAct
   getInvestmentCashTotal(kind: InvestmentCashKind, from: string, to?: string): number | null {
     const statement = this.#cashTotal[kind];
     if (!statement) throw new Error(`Unknown investment cash kind: ${kind}`);
-    return statement.getOne({ from, to: to ?? null }).n;
+    return statement.getOrThrow({ from, to: to ?? null }).n;
   }
 
   upsertInvestmentActivity(activity: SyncedActivity): void {
