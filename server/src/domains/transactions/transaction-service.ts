@@ -1,8 +1,11 @@
 // Transactions: the list the Activity screen shows, and changing one transaction by hand
-// (its category or its fund, optionally remembering the choice as a rule for the merchant).
+// (its category or its fund, optionally remembering the choice as a rule for the merchant;
+// or your note, your name for it and whether it is hidden).
 import { rulePatternFor, ruleFields } from './rule-service.ts';
 import { effectiveTaxTag } from '../taxes/tax-service.ts';
 import { round2 } from '../../utils/money.ts';
+import { hasOwnKey } from '../../utils/values.ts';
+import { MAX_TRANSACTION_NAME_LENGTH, MAX_TRANSACTION_NOTE_LENGTH } from '../../config/constants.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import type { IReadonlyActivityReport } from '../../db/interfaces/activity-report.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
@@ -15,7 +18,16 @@ import type { IRuleService } from './interfaces/rule-service.ts';
 import type { IReadonlySplitService } from './interfaces/split-service.ts';
 import type { IFundService } from '../funds/interfaces/fund-service.ts';
 import type { ITransactionService } from './interfaces/transaction-service.ts';
-import type { ActivityQuery, ActivityItem, CategoryChange, FundChange } from './types/transaction.ts';
+import type { ActivityQuery, ActivityItem, CategoryChange, FundChange, DetailsChange } from './types/transaction.ts';
+
+// A note or name from the app: a string (trimmed; blank clears it) or null. 400 when too long.
+function checkText(value: unknown, field: string, max: number): string | null {
+  if (value === null) return null;
+  if (typeof value !== 'string') throw badRequest(`${field} must be text or null`);
+  const text = value.trim();
+  if (text.length > max) throw badRequest(`${field} can be at most ${max} characters`);
+  return text || null;
+}
 
 export const MAX_TRANSACTIONS = 2000;
 
@@ -75,8 +87,9 @@ export class TransactionService implements ITransactionService {
     const limit = Math.max(1, Math.min(Number(query.limit) || 200, MAX_TRANSACTIONS));
     // A split transaction is in a category if one of its parts is.
     const categoryId = query.category_id ? Number(query.category_id) : null;
+    const showHidden = query.show_hidden === 'true' || query.show_hidden === '1';
     const rows: ActivityItem[] = this.#activityReport.getActivityNewestFirst(
-      { from, to, accountId, categoryId, q: query.q },
+      { from, to, accountId, categoryId, q: query.q, showHidden },
       limit,
     );
     const splits = this.#splitService.getSplitsOfTransactions(rows.map((t) => t.transaction_id));
@@ -153,6 +166,29 @@ export class TransactionService implements ITransactionService {
       rule,
       offer,
     };
+  }
+
+  // Your note, your name for it and hidden. Each of note, display_name and hidden is
+  // optional and a field left out keeps its value; note and display_name take null
+  // (or blank) to clear, hidden takes true or false.
+  changeTransactionDetails(transactionId: string, body: Record<string, unknown> | undefined): DetailsChange {
+    const txn = this.#transactionStore.getTransactionById(transactionId);
+    if (!txn) throw notFound();
+    const fields = body ?? {};
+    let hidden = txn.hidden;
+    if (hasOwnKey(fields, 'hidden')) {
+      if (typeof fields.hidden !== 'boolean') throw badRequest('hidden must be true or false');
+      hidden = fields.hidden ? 1 : 0;
+    }
+    const details = {
+      note: hasOwnKey(fields, 'note') ? checkText(fields.note, 'note', MAX_TRANSACTION_NOTE_LENGTH) : txn.note,
+      display_name: hasOwnKey(fields, 'display_name')
+        ? checkText(fields.display_name, 'display_name', MAX_TRANSACTION_NAME_LENGTH)
+        : txn.display_name,
+      hidden,
+    };
+    this.#transactionStore.setTransactionDetails(txn.transaction_id, details);
+    return { transaction_id: txn.transaction_id, ...details };
   }
 
   // Which sinking fund paid for this. fund_id: a fund or group, null = none,

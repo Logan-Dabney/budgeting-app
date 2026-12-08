@@ -24,7 +24,8 @@ export class AskReport extends BaseReport implements IReadonlyAskReport {
       values.to = filter.to;
     }
     if (filter.text != null) {
-      where.push("(t.name LIKE :words OR COALESCE(t.merchant_name, '') LIKE :words)");
+      where.push(`(t.name LIKE :words OR COALESCE(t.merchant_name, '') LIKE :words
+        OR COALESCE(t.display_name, '') LIKE :words OR COALESCE(t.note, '') LIKE :words)`);
       values.words = `%${filter.text}%`;
     }
     if (filter.category != null) {
@@ -48,7 +49,8 @@ export class AskReport extends BaseReport implements IReadonlyAskReport {
       .getOrThrow(values);
     const found = this.db
       .prepare<typeof values, AskSearchRow>(
-        `SELECT t.date, COALESCE(t.merchant_name, t.name) AS merchant, t.name AS description, t.amount,
+        `SELECT t.date, COALESCE(t.display_name, t.merchant_name, t.name) AS merchant, t.name AS description,
+      t.note, t.amount,
       c.name AS category, a.name AS account, t.pending,
       CASE WHEN t.split_id IS NULL THEN NULL ELSE t.total_amount END AS part_of_split_totaling
     ${base} ORDER BY t.date DESC, t.transaction_id LIMIT :limit`,

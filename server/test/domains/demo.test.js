@@ -223,7 +223,7 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
   const key = randomBytes(32);
   let db = openDatabase(path);
   demoFor(db).seedDemoData({});
-  // How seeding wrote them before: a made-up token, encrypted. Forget 0002 so
+  // How seeding wrote them before: a made-up token, encrypted. Below, forget 0002 so
   // the next start runs it, as on a database from before this update.
   db.prepare("UPDATE items SET access_token_enc = ? WHERE kind != 'manual' AND item_id LIKE 'demo-%'").run(
     encrypt('demo', key),
@@ -231,7 +231,6 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
   db.prepare(
     "INSERT INTO items (item_id, access_token_enc, institution_name, kind) VALUES ('real', ?, 'Real', 'bank')",
   ).run(encrypt('real-token', key));
-  db.prepare('DELETE FROM schema_migrations WHERE version = 2').run();
   assert.deepEqual(
     buildTestWiring(db)
       .stores.links.getSyncableLinks()
@@ -240,6 +239,12 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
     ['demo-bank', 'demo-brokerage', 'demo-lender', 'real'],
     'without 0002 the old demo rows would be synced',
   );
+  // Later files run again after it, so undo what they did too (0003: the transaction details).
+  db.prepare('DELETE FROM schema_migrations WHERE version >= 2').run();
+  db.exec(`DROP VIEW transaction_lines;
+    ALTER TABLE transactions DROP COLUMN note;
+    ALTER TABLE transactions DROP COLUMN display_name;
+    ALTER TABLE transactions DROP COLUMN hidden;`);
   db.close();
 
   db = openDatabase(path);

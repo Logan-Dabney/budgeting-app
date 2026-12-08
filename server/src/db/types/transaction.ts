@@ -22,13 +22,19 @@ export type TransactionRow = {
   updated_at: string;
   fund_id: number | null;
   fund_source: FundSource | null;
+  /** Your note, null when none. A sync never writes it. */
+  note: string | null;
+  /** The name you chose over the bank's, null to show the bank's. A sync never writes it. */
+  display_name: string | null;
+  /** 1: left out of everything that counts money (budgets, trends, alerts, taxes, Ask...). */
+  hidden: number;
 };
 
 /**
  * A transaction_lines row (the view in schema.ts): a transaction, or one part
  * of a split one with the part's amount, category and fund.
  */
-export type TransactionLineRow = Omit<TransactionRow, 'category_source' | 'fund_source'> & {
+export type TransactionLineRow = Omit<TransactionRow, 'category_source' | 'fund_source' | 'hidden'> & {
   category_source: CategorySource | 'split' | null;
   /** null unless it's a part of a split transaction. */
   split_id: number | null;
@@ -76,6 +82,9 @@ export type FundCandidate = Pick<
   TransactionRow,
   'transaction_id' | 'date' | 'amount' | 'name' | 'merchant_name' | 'fund_id' | 'fund_source'
 >;
+
+/** Your own details on a transaction. */
+export type TransactionDetails = Pick<TransactionRow, 'note' | 'display_name' | 'hidden'>;
 
 /** Which fund paid for a transaction, and who chose it. */
 export type TransactionFund = Pick<TransactionRow, 'fund_id' | 'fund_source'>;

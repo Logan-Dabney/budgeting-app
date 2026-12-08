@@ -6,8 +6,8 @@ import { BaseReport } from './base-report.ts';
 
 export class ActivityReport extends BaseReport implements IReadonlyActivityReport {
   getActivityNewestFirst(filter: ActivityFilter, limit: number): ActivityRow[] {
-    const { from, to, accountId, categoryId, q } = filter;
-    const where: string[] = [];
+    const { from, to, accountId, categoryId, q, showHidden } = filter;
+    const where: string[] = showHidden ? [] : ['t.hidden = 0'];
     const values: Record<string, string | number> = { limit };
     if (from) {
       where.push('t.date >= :from');
@@ -28,7 +28,8 @@ export class ActivityReport extends BaseReport implements IReadonlyActivityRepor
       values.categoryId = categoryId;
     }
     if (q) {
-      where.push("(t.name LIKE :words OR COALESCE(t.merchant_name, '') LIKE :words)");
+      where.push(`(t.name LIKE :words OR COALESCE(t.merchant_name, '') LIKE :words
+        OR COALESCE(t.display_name, '') LIKE :words OR COALESCE(t.note, '') LIKE :words)`);
       values.words = `%${q}%`;
     }
     const sql = `

@@ -10,7 +10,12 @@ import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
-import { TAX_TAG_OPTIONS, MAX_TRANSACTIONS } from '../constants.ts';
+import {
+  TAX_TAG_OPTIONS,
+  MAX_TRANSACTIONS,
+  MAX_TRANSACTION_NOTE_LENGTH,
+  MAX_TRANSACTION_NAME_LENGTH,
+} from '../constants.ts';
 import { uploadReceipt, receiptObjectUrl } from '../api/receipts.ts';
 import { SplitEditor } from '../components/SplitEditor.tsx';
 import { SplitParts, splitLabel } from '../components/SplitParts.tsx';
@@ -43,7 +48,23 @@ interface Txn {
   tax_tag_source: string | null;
   receipt_count: number;
   splits?: SplitPart[];
+  // Your own details: a note, the name you chose over the bank's, and hidden (1: not counted).
+  note: string | null;
+  display_name: string | null;
+  hidden: number;
 }
+
+// What saving a transaction's note, name and hidden sends back.
+interface DetailsSaved {
+  note: string | null;
+  display_name: string | null;
+  hidden: number;
+}
+
+// The bank's name for it: the merchant, else the description. Rules match on this.
+const bankName = (t: Txn) => t.merchant_name || t.name;
+// The name the list shows: yours when you set one.
+const shownName = (t: Txn) => t.display_name || bankName(t);
 
 // What changing a transaction's category sends back.
 interface CategorySaved {
@@ -70,6 +91,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   const month = params.get('month') || thisMonth();
   const categoryId = params.get('category_id') || '';
   const [q, setQ] = useState('');
+  const showHidden = params.get('hidden') === '1';
   const [selected, setSelected] = useState<Txn | null>(null);
   const [offer, setOffer] = useState<Offer | null>(null); // "make this a rule?" after a one-off change
   const [message, setMessage] = useState('');
@@ -87,15 +109,17 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     to,
     limit: String(MAX_TRANSACTIONS),
     ...(categoryId ? { category_id: categoryId } : {}),
+    ...(showHidden ? { show_hidden: 'true' } : {}),
   });
-  const txns = useApi<Txn[]>(() => api(`/transactions?${query}`), [month, categoryId]);
+  const txns = useApi<Txn[]>(() => api(`/transactions?${query}`), [month, categoryId, showHidden]);
   const cats = useApi<Category[]>(() => api('/categories'), []);
   const funds = useApi<FundPlan>(() => api('/funds'), []);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const list = txns.data ?? [];
-    return needle ? list.filter((t) => `${t.merchant_name || ''} ${t.name}`.toLowerCase().includes(needle)) : list;
+    const words = (t: Txn) => `${t.display_name || ''} ${t.merchant_name || ''} ${t.name} ${t.note || ''}`;
+    return needle ? list.filter((t) => words(t).toLowerCase().includes(needle)) : list;
   }, [txns.data, q]);
 
   const groups = useMemo(() => {
@@ -117,7 +141,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
       <div className="filters">
         <input
           type="search"
-          placeholder="Search merchants"
+          placeholder="Search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           aria-label="Search transactions"
@@ -135,6 +159,14 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           ))}
         </select>
       </div>
+      <label className="check show-hidden">
+        <input
+          type="checkbox"
+          checked={showHidden}
+          onChange={(e) => setParam({ hidden: e.target.checked ? '1' : '' })}
+        />
+        Show hidden
+      </label>
       <ErrorNote error={txns.error} onRetry={txns.reload} />
       {message && (
         <p className="note" role="status">
@@ -173,11 +205,13 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               const amount = part ? (t.category_amount ?? t.amount) : t.amount;
               return (
                 <li key={t.transaction_id}>
-                  <button className="txn" onClick={() => setSelected(t)}>
+                  <button className={t.hidden ? 'txn hidden-txn' : 'txn'} onClick={() => setSelected(t)}>
                     <CategoryIcon name={part ? categoryName : split ? 'Split' : t.category} small />
                     <div className="txn-main">
-                      <span className="txn-name">{t.merchant_name || t.name}</span>
+                      <span className="txn-name">{shownName(t)}</span>
+                      {t.display_name && <span className="txn-raw muted">{bankName(t)}</span>}
                       <span className="txn-meta muted">
+                        {t.hidden ? 'Hidden · ' : ''}
                         {part ? (
                           `Part of a ${fmt(Math.abs(t.amount))} split`
                         ) : split ? (
@@ -202,6 +236,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                             : ''}
                         {t.tax_tag || t.splits?.some((s) => s.tax_tag && s.tax_tag !== 'none') ? ' · 🧾 tax' : ''}
                         {t.receipt_count ? ` · 📎 ${t.receipt_count > 1 ? `${t.receipt_count} photos` : 'photo'}` : ''}
+                        {t.note ? ' · 📝 note' : ''}
                       </span>
                     </div>
                     <span className={amount < 0 ? 'amount pos' : 'amount'}>
@@ -250,6 +285,18 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             txns.reload();
           }}
           onChanged={txns.reload}
+          onDetailsSaved={(res) => {
+            setSelected(null);
+            setOffer(null);
+            setMessage(
+              res.hidden && !selected.hidden
+                ? 'Hidden. It no longer counts anywhere. Turn on Show hidden to find it again.'
+                : !res.hidden && selected.hidden
+                  ? 'Shown again. It counts in your budget once more.'
+                  : 'Saved.',
+            );
+            txns.reload();
+          }}
         />
       )}
     </>
@@ -264,6 +311,7 @@ function Recategorize({
   onSaved,
   onChanged,
   onFundSaved,
+  onDetailsSaved,
 }: {
   txn: Txn;
   categories: Category[];
@@ -272,6 +320,7 @@ function Recategorize({
   onSaved: (res?: CategorySaved) => void;
   onChanged: () => void;
   onFundSaved: (res: FundSaved) => void;
+  onDetailsSaved: (res: DetailsSaved) => void;
 }) {
   const split = (txn.splits?.length ?? 0) > 0;
   const [splitting, setSplitting] = useState(false);
@@ -280,7 +329,9 @@ function Recategorize({
   const [applyPast, setApplyPast] = useState(true);
   const [others, setOthers] = useState<number | null>(null);
   const [error, setError] = useError();
-  const who = txn.merchant_name || txn.name;
+  // Rules match the bank's name, not the one you gave it.
+  const who = bankName(txn);
+  const title = shownName(txn);
 
   // How many other transactions a rule for this merchant would catch.
   useEffect(() => {
@@ -300,7 +351,7 @@ function Recategorize({
 
   if (splitting) {
     return (
-      <Sheet title={split ? `Edit split · ${who}` : `Split · ${who}`} onClose={onClose}>
+      <Sheet title={split ? `Edit split · ${title}` : `Split · ${title}`} onClose={onClose}>
         <SplitEditor
           txn={txn}
           categories={categories}
@@ -313,7 +364,7 @@ function Recategorize({
   }
 
   return (
-    <Sheet title={who} onClose={onClose}>
+    <Sheet title={title} onClose={onClose}>
       <dl className="facts">
         <div>
           <dt>Amount</dt>
@@ -327,6 +378,12 @@ function Recategorize({
           <dt>Account</dt>
           <dd>{txn.account_name}</dd>
         </div>
+        {txn.display_name && (
+          <div>
+            <dt>Bank's name</dt>
+            <dd>{who}</dd>
+          </div>
+        )}
         {txn.name !== who && (
           <div>
             <dt>Description</dt>
@@ -381,6 +438,7 @@ function Recategorize({
           </button>
         )}
       </form>
+      <DetailsEditor txn={txn} onSaved={onDetailsSaved} />
       {funds && funds.funds.length > 0 && <FundPicker txn={txn} plan={funds} onDone={onFundSaved} />}
       <Receipts txn={txn} onChanged={onChanged} />
       <TaxTagPicker txn={txn} onSaved={onSaved} />
@@ -388,9 +446,71 @@ function Recategorize({
   );
 }
 
+// Your own details: a name you choose over the bank's, a note, and hide ("don't count this").
+function DetailsEditor({ txn, onSaved }: { txn: Txn; onSaved: (res: DetailsSaved) => void }) {
+  const [name, setName] = useState(txn.display_name ?? '');
+  const [note, setNote] = useState(txn.note ?? '');
+  const [hidden, setHidden] = useState(Boolean(txn.hidden));
+  const [error, setError] = useError();
+  const changed =
+    name.trim() !== (txn.display_name ?? '') || note.trim() !== (txn.note ?? '') || hidden !== Boolean(txn.hidden);
+  const save = async () => {
+    setError(null);
+    try {
+      onSaved(
+        await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/details`, {
+          method: 'PATCH',
+          body: { display_name: name.trim() || null, note: note.trim() || null, hidden },
+        }),
+      );
+    } catch (err) {
+      setError(err);
+    }
+  };
+  return (
+    <form
+      className="form details-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <label htmlFor="txn-name">Name</label>
+      <input
+        id="txn-name"
+        value={name}
+        maxLength={MAX_TRANSACTION_NAME_LENGTH}
+        placeholder={bankName(txn)}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <label htmlFor="txn-note">Note</label>
+      <textarea
+        id="txn-note"
+        rows={2}
+        value={note}
+        maxLength={MAX_TRANSACTION_NOTE_LENGTH}
+        placeholder="Who it was for, what it was…"
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <label className="check">
+        <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
+        Hide it: don't count it anywhere
+      </label>
+      {hidden && (
+        <p className="muted small">
+          For duplicates and charges refunded in full. It stays out of your budget, trends, bills, alerts, taxes and
+          Ask. For moving money between your own accounts, use the Transfers category instead.
+        </p>
+      )}
+      <ErrorNote error={error} />
+      {changed && <button className="primary">Save name, note and hide</button>}
+    </form>
+  );
+}
+
 // Pay this from a sinking fund (it then draws the fund down instead of the budget).
 function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (res: FundSaved) => void }) {
-  const who = txn.merchant_name || txn.name;
+  const who = bankName(txn);
   const [value, setValue] = useState(txn.fund_id ? String(txn.fund_id) : '');
   const [remember, setRemember] = useState(false);
   const [error, setError] = useError();

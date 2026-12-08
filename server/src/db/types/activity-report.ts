@@ -9,8 +9,10 @@ export type ActivityFilter = {
   accountId?: string;
   /** A split transaction counts if one of its parts is in the category. */
   categoryId?: number | null;
-  /** Words in the description or merchant. */
+  /** Words in the description, merchant, your name for it or your note. */
   q?: string;
+  /** true: hidden transactions too. Left out, they are. */
+  showHidden?: boolean;
 };
 
 export type ActivityRow = TransactionRow & {

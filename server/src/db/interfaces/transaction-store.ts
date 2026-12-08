@@ -13,6 +13,7 @@ import type {
   FundCandidate,
   TransactionFund,
   TransactionDay,
+  TransactionDetails,
 } from '../types/transaction.ts';
 
 export interface IReadonlyTransactionStore {
@@ -20,7 +21,7 @@ export interface IReadonlyTransactionStore {
   getTransactionById(transactionId: string): TransactionRow | undefined;
   /** The oldest transaction's date, null when there are none. */
   getFirstTransactionDate(): string | null;
-  /** Whole transactions between two days (inclusive). */
+  /** Whole transactions between two days (inclusive), hidden ones left out. */
   getTransactionsBetween(from: string, to: string): TransactionDay[];
   /** Every transaction (the rule preview). */
   getAllTransactions(): TransactionRow[];
@@ -38,9 +39,13 @@ export interface IReadonlyTransactionStore {
 }
 
 export interface ITransactionStore extends IReadonlyTransactionStore {
-  /** Adds the transaction, or updates Plaid's columns and keeps your category and fund. */
+  /** Adds the transaction, or updates Plaid's columns and keeps your category, fund, note, name and hidden. */
   upsertSyncedTransaction(transaction: SyncedTransaction): void;
   deleteTransaction(transactionId: string): void;
+  /** Your note, name and hidden, all three at once. */
+  setTransactionDetails(transactionId: string, details: TransactionDetails): void;
+  /** A pending charge posted under a new id: its note, name and hidden fill any the posted one lacks. */
+  copyDetailsToPosted(pendingId: string, postedId: string): void;
   /** source 'user' is your own pick from Activity. */
   setTransactionCategory(transactionId: string, categoryId: number | null, source: CategorySource): void;
   /** Hands one transaction back to automatic sorting. */
