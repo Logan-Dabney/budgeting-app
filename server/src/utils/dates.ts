@@ -30,6 +30,14 @@ export function localParts(
 
 export const localToday = (timeZone: string, now?: Date): string => localParts(timeZone, now).date;
 
+// Today in the server's own time zone (not TIMEZONE): what the clock of the machine says.
+export function serverLocalToday(now = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+// Today in UTC, which can already be tomorrow in the evening in the Americas.
+export const utcToday = (now = new Date()): string => now.toISOString().slice(0, 10);
+
 const toUTC = (date: string): number => {
   const [y, m, d] = date.split('-').map(Number);
   return Date.UTC(y, m - 1, d);
@@ -59,6 +67,11 @@ export function isDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   return fromUTC(toUTC(value)) === value;
 }
+
+// A string shaped like YYYY-MM-DD as it is, else null. Only the shape is checked
+// (2026-02-30 passes); isDate also checks that the day exists.
+export const dateShapedOrNull = (value: unknown): string | null =>
+  typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 
 // ---- Months ('YYYY-MM') ---------------------------------------------------------
 
@@ -99,12 +112,35 @@ export function monthsBetween(fromMonth: string, toMonth: string): number {
   return (y2 - y1) * 12 + (m2 - m1);
 }
 
+// Months from `today` to `date` at the average month length (30.4375 days), rounded and at
+// least 1; null without a date. Unlike monthsBetween, it counts days, not calendar months.
+export function approxMonthsUntil(today: string, date: string | null): number | null {
+  if (!date) return null;
+  return Math.max(1, Math.round(daysBetween(today, date) / 30.4375));
+}
+
+// 'December' for '2026-12', the same on any server time zone.
+export function monthName(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+}
+
 // 'Dec 5' for a 'YYYY-MM-DD' date, the same on any server time zone.
 export function shortDate(date: string): string {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+// 'Dec 5, 2026' for a 'YYYY-MM-DD' date, the same on any server time zone.
+export function shortDateWithYear(date: string): string {
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
     timeZone: 'UTC',
   });
 }

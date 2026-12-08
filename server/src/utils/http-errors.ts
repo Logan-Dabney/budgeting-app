@@ -23,3 +23,7 @@ export function errorMessage(err: unknown): string {
   if (isObject(err) && err.message) return String(err.message);
   return String(err);
 }
+
+/** The HTTP status a caught value carries (an outside client's error), if it has a numeric one. */
+export const errorStatus = (err: unknown): number | undefined =>
+  isObject(err) && typeof err.status === 'number' ? err.status : undefined;
