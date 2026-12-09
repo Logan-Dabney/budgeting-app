@@ -1,6 +1,7 @@
-// Transactions: the Activity list, and changing one transaction's category or fund by hand.
+// Transactions: the Activity list, and changing one transaction's category, fund, note,
+// name or hidden by hand.
 // TransactionService (../transaction-service.ts) fills these.
-import type { ActivityQuery, ActivityItem, CategoryChange, FundChange } from '../types/transaction.ts';
+import type { ActivityQuery, ActivityItem, CategoryChange, FundChange, DetailsChange } from '../types/transaction.ts';
 
 export interface IReadonlyTransactionService {
   /** Newest first, at most `limit` (200 by default, 2000 at most), with splits, funds and tax tags. */
@@ -14,6 +15,8 @@ export interface ITransactionService extends IReadonlyTransactionService {
     body: Record<string, unknown> | undefined,
     today: string,
   ): CategoryChange;
+  /** note, display_name (text or null) and hidden (true or false), each optional. 404 or 400. */
+  changeTransactionDetails(transactionId: string, body: Record<string, unknown> | undefined): DetailsChange;
   /** fund_id (a fund, null or 'auto'), remember and apply_past from the app. 404 or 400. */
   changeTransactionFund(transactionId: string, body: Record<string, unknown> | undefined, today: string): FundChange;
 }

@@ -1,5 +1,5 @@
 // What the Activity report takes and returns (db/reports/activity-report.ts).
-import type { TransactionRow } from './transaction.ts';
+import type { TransactionRow, TransactionNote } from './transaction.ts';
 import type { CategoryKind } from '../../../../shared/types/categories.ts';
 
 /** Filters; each one left out when empty. */
@@ -9,16 +9,19 @@ export type ActivityFilter = {
   accountId?: string;
   /** A split transaction counts if one of its parts is in the category. */
   categoryId?: number | null;
-  /** Words in the description or merchant. */
+  /** Words in the description, merchant, your name for it or your note. */
   q?: string;
+  /** true: hidden transactions too. Left out, they are. */
+  showHidden?: boolean;
 };
 
-export type ActivityRow = TransactionRow & {
-  account_name: string;
-  account_type: string | null;
-  category: string | null;
-  category_kind: CategoryKind | null;
-  /** Your own tax tag, null when none is set. */
-  tax_tag: string | null;
-  receipt_count: number;
-};
+export type ActivityRow = TransactionRow &
+  TransactionNote & {
+    account_name: string;
+    account_type: string | null;
+    category: string | null;
+    category_kind: CategoryKind | null;
+    /** Your own tax tag, null when none is set. */
+    tax_tag: string | null;
+    receipt_count: number;
+  };

@@ -4,7 +4,7 @@
 export type AskSearchFilter = {
   from: string | null;
   to: string | null;
-  /** Words in the description or merchant (trimmed). */
+  /** Words in the description, merchant, your name for it or your note (trimmed). */
   text: string | null;
   /** A category name, any case (trimmed). */
   category: string | null;
@@ -14,6 +14,7 @@ export type AskSearchFilter = {
 
 export type AskSearchRow = {
   date: string;
+  /** Your name for it when you set one, else the merchant or the bank's description. */
   merchant: string;
   description: string;
   amount: number;

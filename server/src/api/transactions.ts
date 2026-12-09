@@ -5,7 +5,7 @@ import type { ISplitService } from '../domains/transactions/interfaces/split-ser
 import type { IReceiptService } from '../domains/transactions/interfaces/receipt-service.ts';
 import type { IReadonlyReceiptStore } from '../db/interfaces/receipt-store.ts';
 
-// Transactions: the list, changing a category or fund, splits and receipt photos.
+// Transactions: the list, changing a category, fund, note, name or hidden, splits and receipt photos.
 export default function transactionsRoutes({
   transactionService,
   splitService,
@@ -34,6 +34,11 @@ export default function transactionsRoutes({
   router.put('/transactions/:id/splits', async (req, res) => {
     const saved = splitService.saveSplits(req.params.id, req.body?.splits);
     res.json({ transaction_id: req.params.id, splits: saved });
+  });
+
+  // Your note, your name for it and hidden ("don't count this"); see changeTransactionDetails.
+  router.patch('/transactions/:id/details', async (req, res) => {
+    res.json(transactionService.changeTransactionDetails(req.params.id, req.body));
   });
 
   router.put('/transactions/:id/fund', async (req, res) => {

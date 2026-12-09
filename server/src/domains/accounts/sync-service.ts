@@ -255,6 +255,11 @@ export class SyncService implements ISyncService {
       if (liab) this.#mortgageService.applyLiabilities(liab.liabilities);
       this.#upsertTransactions([...changes.added, ...changes.modified]);
       this.#receiptService.carryReceiptsToPosted(changes.added);
+      // Your note, name and hidden follow a pending charge to its posted transaction.
+      for (const t of changes.added) {
+        if (t.pending_transaction_id && t.pending_transaction_id !== t.transaction_id)
+          this.#transactionStore.copyDetailsToPosted(t.pending_transaction_id, t.transaction_id);
+      }
       this.#splitService.carryOverSplits(changes.added);
       this.#fundService.carryFundsToPosted(changes.added);
       for (const r of changes.removed) this.#transactionStore.deleteTransaction(r.transaction_id);

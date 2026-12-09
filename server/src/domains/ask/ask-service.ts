@@ -66,7 +66,11 @@ const TOOLS = [
       properties: {
         from: { type: 'string', description: 'Start date YYYY-MM-DD (inclusive)' },
         to: { type: 'string', description: 'End date YYYY-MM-DD (inclusive)' },
-        text: { type: 'string', description: 'Words in the merchant name or description, e.g. "starbucks"' },
+        text: {
+          type: 'string',
+          description:
+            'Words in the merchant name, description, the user\'s own name for it or their note, e.g. "starbucks"',
+        },
         category: { type: 'string', description: 'Category name, e.g. "Dining Out"' },
         min_amount: { type: 'number', description: 'Smallest amount (positive = money out)' },
         max_amount: { type: 'number' },

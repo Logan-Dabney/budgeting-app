@@ -1,4 +1,4 @@
-// The transactions table. Each caller writes only its own columns: a Plaid sync
+// The transactions table and its transaction_notes. Each caller writes only its own columns: a Plaid sync
 // never touches the category or fund you picked, the category sorter never
 // touches funds, and so on. Callers: domains/accounts/sync-service.ts,
 // domains/transactions/*, domains/funds/fund-service.ts, domains/taxes/tax-service.ts,
@@ -13,6 +13,7 @@ import type {
   FundCandidate,
   TransactionFund,
   TransactionDay,
+  TransactionNote,
 } from '../types/transaction.ts';
 
 export interface IReadonlyTransactionStore {
@@ -20,7 +21,7 @@ export interface IReadonlyTransactionStore {
   getTransactionById(transactionId: string): TransactionRow | undefined;
   /** The oldest transaction's date, null when there are none. */
   getFirstTransactionDate(): string | null;
-  /** Whole transactions between two days (inclusive). */
+  /** Whole transactions between two days (inclusive), hidden ones left out. */
   getTransactionsBetween(from: string, to: string): TransactionDay[];
   /** Every transaction (the rule preview). */
   getAllTransactions(): TransactionRow[];
@@ -30,6 +31,8 @@ export interface IReadonlyTransactionStore {
   getTransactionsWithHandPickedCategory(): HandPicked[];
   /** Other transactions the words match that sit in another category and weren't picked by hand. */
   countOtherMatchingTransactions(transactionId: string, categoryId: number, pattern: string): number;
+  /** Your note and name for it; undefined when you set neither. */
+  getTransactionNote(transactionId: string): TransactionNote | undefined;
   /** Every transaction whose fund you didn't pick by hand. */
   getTransactionsWithoutHandPickedFund(): FundCandidate[];
   getTransactionFund(transactionId: string): TransactionFund | undefined;
@@ -38,9 +41,14 @@ export interface IReadonlyTransactionStore {
 }
 
 export interface ITransactionStore extends IReadonlyTransactionStore {
-  /** Adds the transaction, or updates Plaid's columns and keeps your category and fund. */
+  /** Adds the transaction, or updates Plaid's columns and keeps your category, fund and hidden. */
   upsertSyncedTransaction(transaction: SyncedTransaction): void;
   deleteTransaction(transactionId: string): void;
+  setTransactionHidden(transactionId: string, hidden: boolean): void;
+  /** Both at once; both null removes the note row. */
+  setTransactionNote(transactionId: string, note: TransactionNote): void;
+  /** A pending charge posted under a new id: its note, name and hidden fill any the posted one lacks. */
+  copyDetailsToPosted(pendingId: string, postedId: string): void;
   /** source 'user' is your own pick from Activity. */
   setTransactionCategory(transactionId: string, categoryId: number | null, source: CategorySource): void;
   /** Hands one transaction back to automatic sorting. */
