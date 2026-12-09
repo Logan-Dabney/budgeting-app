@@ -529,7 +529,11 @@ function ManualSheet({
   };
   const remove = async () => {
     // Only an account that's already saved has Remove.
-    if (!account.account_id || !window.confirm(`Remove ${account.name}?`)) return;
+    if (
+      !account.account_id ||
+      !window.confirm(`Remove ${account.name}? Any transactions imported into it are removed too.`)
+    )
+      return;
     try {
       await api(`/manual-accounts/${encodeURIComponent(account.account_id)}`, { method: 'DELETE' });
       onSaved();

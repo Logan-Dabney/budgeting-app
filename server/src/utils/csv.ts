@@ -22,12 +22,13 @@ export function formatCsv(rows: CsvCell[][]): string {
 /**
  * The rows of a CSV file, each a list of cells. Handles quoted cells (with commas, quotes and
  * line breaks inside), CRLF or LF line ends and a byte order mark. The separator is a comma,
- * or a semicolon or tab when the first line has more of those. Blank lines are left out.
+ * or a semicolon or tab when the first lines have more of those. Blank lines are left out.
  */
 export function parseCsv(text: string): string[][] {
   const src = text.replace(/^\uFEFF/, '');
-  const firstLine = src.slice(0, src.search(/\r?\n|$/));
-  const count = (ch: string) => firstLine.split(ch).length - 1;
+  // Over the first lines, not just one: some banks put a line about the account first.
+  const head = src.split(/\r?\n/, 10).join('\n');
+  const count = (ch: string) => head.split(ch).length - 1;
   const sep = [';', '\t'].find((ch) => count(ch) > count(',')) ?? ',';
   const rows: string[][] = [];
   let row: string[] = [];

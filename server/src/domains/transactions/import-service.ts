@@ -7,7 +7,8 @@ import { looksLikeOfx, parseOfx, readCsvTable, guessColumnMap, readCsvRows } fro
 import { toCents } from '../../utils/money.ts';
 import { isObject } from '../../utils/values.ts';
 import { badRequest, notFound, HttpError } from '../../utils/http-errors.ts';
-import { MAX_IMPORT_BYTES, MAX_IMPORT_ROWS } from '../../config/constants.ts';
+import { MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, IMPORT_MATCH_DAYS, IMPORT_DATE_ORDERS } from '../../config/constants.ts';
+import { addDays, daysBetween } from '../../utils/dates.ts';
 import type { AccountRow } from '../../db/types/account.ts';
 import type { ExistingTransaction, ImportSource } from '../../db/types/transaction.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
@@ -27,7 +28,6 @@ import type { ParsedImportRow } from './types/import.ts';
 
 // Bank accounts and cards. Loans and investments have no spending to import.
 const IMPORTABLE_TYPES = ['depository', 'credit'];
-const DATE_ORDERS = ['ymd', 'mdy', 'dmy'];
 const PREVIEW_ROWS = 200;
 
 // An OFX row's id comes from the bank's own id for it, so importing the same row again finds it.
@@ -58,7 +58,7 @@ export function checkColumnMap(value: unknown, width: number): ImportColumnMap {
   if (amount === null && (debit === null || credit === null)) {
     throw badRequest('Choose the amount column, or both the money out and money in columns');
   }
-  if (typeof value.dateOrder !== 'string' || !DATE_ORDERS.includes(value.dateOrder)) {
+  if (typeof value.dateOrder !== 'string' || !(IMPORT_DATE_ORDERS as readonly string[]).includes(value.dateOrder)) {
     throw badRequest('Choose how the dates are written');
   }
   if (value.moneyOut !== 'negative' && value.moneyOut !== 'positive') {
@@ -88,14 +88,17 @@ function savedColumnMap(account: AccountRow, width: number): ImportColumnMap | n
 /**
  * What happens to each row. In order: no date or amount read; on or after the day the bank link
  * starts; an OFX row imported before (same bank id), or one the same file already has; then a
- * transaction already in the account on the same day for the same amount, matched one for one
- * (so two identical coffees in the file and one in the app leave one to add), the same name
- * first. A row with a bank id is never matched to another OFX row with a different one.
+ * transaction already in the account for the same amount, matched one for one (so two identical
+ * coffees in the file and one in the app leave one to add): first the same day and name, then
+ * the same day, then, against a row from a bank sync or the other kind of file, up to
+ * IMPORT_MATCH_DAYS apart (one dates a charge the day it was made, the other the day it posted),
+ * the closest first. A row with a bank id is never matched to another OFX row with a different one.
  */
 export function markImportRows(
   rows: (ParsedImportRow & { transactionId: string | null })[],
   existing: ExistingTransaction[],
   linkedFrom: string | null,
+  format: ImportSource,
 ): ImportRowStatus[] {
   const status: ImportRowStatus[] = rows.map((r) =>
     r.date === null || r.amount === null ? 'unreadable' : linkedFrom && r.date >= linkedFrom ? 'linked' : 'new',
@@ -110,23 +113,32 @@ export function markImportRows(
     }
     seen.add(r.transactionId);
   });
-  // What's left, by day and amount.
-  const key = (date: string, amount: number) => `${date}|${toCents(amount)}`;
-  const byDayAmount = new Map<string, ExistingTransaction[]>();
+  // What's left, by amount.
+  const byAmount = new Map<number, ExistingTransaction[]>();
   for (const t of pool.values()) {
-    const k = key(t.date, t.amount);
-    byDayAmount.set(k, [...(byDayAmount.get(k) ?? []), t]);
+    const k = toCents(t.amount);
+    byAmount.set(k, [...(byAmount.get(k) ?? []), t]);
   }
-  for (const strict of [true, false]) {
+  const passes: ((r: ParsedImportRow, t: ExistingTransaction) => boolean)[] = [
+    (r, t) => t.date === r.date && sameName(t.name, r.name),
+    (r, t) => t.date === r.date,
+    (r, t) => t.import_source !== format && Math.abs(daysBetween(t.date, r.date!)) <= IMPORT_MATCH_DAYS,
+  ];
+  for (const fits of passes) {
     rows.forEach((r, i) => {
       if (status[i] !== 'new' || r.date === null || r.amount === null) return;
-      const candidates = byDayAmount.get(key(r.date, r.amount));
-      const at = (candidates ?? []).findIndex(
-        (t) => !(r.bankId && t.transaction_id.startsWith(OFX_ID_PREFIX)) && (!strict || sameName(t.name, r.name)),
-      );
-      if (candidates && at >= 0) {
+      const candidates = byAmount.get(toCents(r.amount)) ?? [];
+      let best = -1;
+      candidates.forEach((t, j) => {
+        if (r.bankId && t.transaction_id.startsWith(OFX_ID_PREFIX)) return;
+        if (!fits(r, t)) return;
+        const closer =
+          best < 0 || Math.abs(daysBetween(t.date, r.date!)) < Math.abs(daysBetween(candidates[best].date, r.date!));
+        if (closer) best = j;
+      });
+      if (best >= 0) {
         status[i] = 'duplicate';
-        candidates.splice(at, 1);
+        candidates.splice(best, 1);
       }
     });
   }
@@ -216,14 +228,21 @@ export class ImportService implements IImportService {
       transactionId: r.bankId ? ofxTransactionId(account.account_id, r.bankId) : null,
     }));
     const dates = withIds.map((r) => r.date).filter((d) => d !== null);
+    // A few days either side, for the same charge dated differently (markImportRows).
     const existing = dates.length
       ? this.#transactionStore.getAccountTransactionsBetween(
           account.account_id,
-          dates.reduce((a, b) => (a < b ? a : b)),
-          dates.reduce((a, b) => (a > b ? a : b)),
+          addDays(
+            dates.reduce((a, b) => (a < b ? a : b)),
+            -IMPORT_MATCH_DAYS,
+          ),
+          addDays(
+            dates.reduce((a, b) => (a > b ? a : b)),
+            IMPORT_MATCH_DAYS,
+          ),
         )
       : [];
-    const status = markImportRows(withIds, existing, linkedFrom);
+    const status = markImportRows(withIds, existing, linkedFrom, format);
     const rows = withIds.map((r, i) => ({ ...r, status: status[i] }));
     const counts: Record<ImportRowStatus, number> = { new: 0, duplicate: 0, linked: 0, unreadable: 0 };
     for (const r of rows) counts[r.status]++;

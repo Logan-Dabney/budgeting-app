@@ -2,6 +2,9 @@
 // POST /api/imports take and send them (server/src/domains/transactions/import-service.ts).
 // Shared by the server and the web app. Types only, no values: import them with `import type`.
 
+/** The kind of file transactions came from: CSV, or OFX (which covers QFX, Quicken's name for it). */
+export type ImportFormat = 'csv' | 'ofx';
+
 /** The order a CSV file writes its dates in: 2026-01-31, 1/31/2026 or 31/1/2026. */
 export type ImportDateOrder = 'ymd' | 'mdy' | 'dmy';
 
@@ -39,7 +42,7 @@ export type ImportPreviewRow = {
 
 /** What a file would add, before anything is saved. */
 export type ImportPreview = {
-  format: 'csv' | 'ofx';
+  format: ImportFormat;
   /** CSV only: the header row, and the column map used (saved for the account, or guessed). */
   headers: string[] | null;
   columnMap: ImportColumnMap | null;

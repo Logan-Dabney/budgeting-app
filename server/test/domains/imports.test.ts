@@ -5,6 +5,9 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { randomBytes } from 'node:crypto';
+import { encrypt } from '../../src/utils/crypto.ts';
+import { plaidClient } from '../../src/clients/plaid/plaid-client.ts';
+import type { LinkRow } from '../../src/db/types/link.ts';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
@@ -154,25 +157,45 @@ test('a duplicate is matched one for one by day and amount, the same name first'
     bankId,
     transactionId: bankId ? `ofx-${bankId}` : null,
   });
-  const existing = [{ transaction_id: 'p1', date: '2026-01-05', amount: 5, name: 'Bagels' }];
+  const existing = [{ transaction_id: 'p1', date: '2026-01-05', amount: 5, name: 'Bagels', import_source: null }];
   // Two $5 rows, one $5 in the app: the one with its name is the duplicate.
-  assert.deepEqual(markImportRows([row(1, 'Coffee'), row(2, 'BAGELS')], existing, null), ['new', 'duplicate']);
+  assert.deepEqual(markImportRows([row(1, 'Coffee'), row(2, 'BAGELS')], existing, null, 'csv'), ['new', 'duplicate']);
   // An OFX row isn't matched to a different OFX row on day and amount: two coffees really happened.
   assert.deepEqual(
     markImportRows(
       [row(1, 'Coffee', 5, 'b')],
-      [{ transaction_id: 'ofx-a', date: '2026-01-05', amount: 5, name: 'Coffee' }],
+      [{ transaction_id: 'ofx-a', date: '2026-01-05', amount: 5, name: 'Coffee', import_source: 'ofx' }],
       null,
+      'ofx',
     ),
     ['new'],
   );
   // The same bank id twice in one file is one transaction.
-  assert.deepEqual(markImportRows([row(1, 'Coffee', 5, 'a'), row(2, 'Coffee', 5, 'a')], [], null), [
+  assert.deepEqual(markImportRows([row(1, 'Coffee', 5, 'a'), row(2, 'Coffee', 5, 'a')], [], null, 'ofx'), [
     'new',
     'duplicate',
   ]);
   // On or after the link's first day: left to the link.
-  assert.deepEqual(markImportRows([row(1, 'Coffee')], [], '2026-01-05'), ['linked']);
+  assert.deepEqual(markImportRows([row(1, 'Coffee')], [], '2026-01-05', 'csv'), ['linked']);
+  // Dated a few days apart: the same charge when the other copy came from a bank sync or the
+  // other kind of file (made one day, posted another), the closest first; not within one kind.
+  const synced = [
+    { transaction_id: 'p7', date: '2026-01-07', amount: 5, name: 'COFFEE', import_source: null },
+    { transaction_id: 'p8', date: '2026-01-08', amount: 5, name: 'COFFEE', import_source: null },
+  ];
+  assert.deepEqual(markImportRows([row(1, 'Coffee')], synced, null, 'csv'), ['duplicate']);
+  assert.deepEqual(markImportRows([row(1, 'Coffee'), row(2, 'Coffee'), row(3, 'Coffee')], synced, null, 'csv'), [
+    'duplicate',
+    'duplicate',
+    'new',
+  ]);
+  const csvTwoDaysOn = [
+    { transaction_id: 'c1', date: '2026-01-07', amount: 5, name: 'Coffee', import_source: 'csv' as const },
+  ];
+  assert.deepEqual(markImportRows([row(1, 'Coffee')], csvTwoDaysOn, null, 'csv'), ['new']);
+  assert.deepEqual(markImportRows([row(1, 'Coffee')], csvTwoDaysOn, null, 'ofx'), ['duplicate']);
+  const weekOn = [{ transaction_id: 'p', date: '2026-01-12', amount: 5, name: 'Coffee', import_source: null }];
+  assert.deepEqual(markImportRows([row(1, 'Coffee')], weekOn, null, 'csv'), ['new']);
 });
 
 test('an OFX file imports into an account you added, sorted by your rules, and again adds nothing', (t: TestContext) => {
@@ -324,4 +347,69 @@ test('the routes take the file as text, past the JSON size limit', async (t: Tes
 
   assert.equal((await post('/imports?account_id=cash&column_map=nope', big)).status, 400);
   assert.equal((await post('/imports?account_id=cash', big, 'Passcode wrong')).status, 401);
+});
+
+test('a sync that brings in history already imported replaces the imported copies', async () => {
+  const { db, rows, svc } = setUp();
+  const encryptionKey = randomBytes(32);
+  db.prepare("UPDATE items SET access_token_enc = ? WHERE item_id = 'bank'").run(encrypt('access', encryptionKey));
+  // Plaid's first sync brought only recent days.
+  db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount)
+    VALUES ('plaidpay', 'linked', '2026-01-15', 'PAYROLL', -2000)`);
+  assert.equal(svc.importTransactions('linked', OFX, null).added, 1); // the coffee on Jan 5
+  const base = { account_id: 'linked', merchant_name: null, iso_currency_code: 'USD', pending: false };
+  const plaid = {
+    // The rest of the history arrives: the same coffee, posted a day later, and an older charge.
+    transactionsSync: async () => ({
+      data: {
+        added: [
+          { ...base, transaction_id: 'plaidcoffee', date: '2026-01-06', name: 'Corner Coffee', amount: 4.5 },
+          { ...base, transaction_id: 'plaidold', date: '2025-12-20', name: 'Bookshop', amount: 4.5 },
+          { ...base, transaction_id: 'plaidpend', date: '2026-01-05', name: 'Pending', amount: 4.5, pending: true },
+        ],
+        modified: [],
+        removed: [],
+        has_more: false,
+        next_cursor: 'c1',
+        accounts: [],
+      },
+    }),
+    accountsGet: async () => ({
+      data: { accounts: [{ account_id: 'linked', name: 'Checking', type: 'depository', balances: { current: 1 } }] },
+    }),
+    liabilitiesGet: async () => {
+      throw Object.assign(new Error('no'), { response: { data: { error_code: 'PRODUCTS_NOT_SUPPORTED' } } });
+    },
+  };
+  const { syncService } = buildTestWiring(db, {
+    plaid: plaidClient(plaid as never),
+    config: { encryptionKey },
+  } as never).services;
+  await syncService.syncConnection(db.prepare("SELECT * FROM items WHERE item_id = 'bank'").get() as LinkRow);
+  assert.deepEqual(
+    rows('linked').map((r) => [r.date, r.name, r.import_source]),
+    [
+      ['2025-12-20', 'Bookshop', null],
+      ['2026-01-05', 'Pending', null],
+      ['2026-01-06', 'Corner Coffee', null],
+      ['2026-01-15', 'PAYROLL', null],
+    ],
+  );
+});
+
+test('a CSV row a day or two before the link starts is matched to the synced copy', () => {
+  const { db, svc } = setUp();
+  db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount)
+    VALUES ('p1', 'linked', '2026-01-21', 'FRESH MARKET', 60.25)`);
+  const map = { date: 0, description: 1, amount: 2, debit: null, credit: null, dateOrder: 'mdy', moneyOut: 'negative' };
+  // Fresh Market Jan 20 in the file is Plaid's Jan 21; the Jan 21 row is on the link's days.
+  assert.deepEqual(svc.previewImport('linked', CSV, map).counts, { new: 2, duplicate: 1, linked: 1, unreadable: 1 });
+});
+
+test('an OFX file over the row limit is refused before it is read', () => {
+  const { svc } = setUp();
+  const many = `<OFX><BANKTRANLIST>${'<STMTTRN><DTPOSTED>20260101<TRNAMT>-1<FITID>x</STMTTRN>'.repeat(20001)}</BANKTRANLIST></OFX>`;
+  const started = Date.now();
+  assert.throws(() => svc.previewImport('cash', many, null), /over 20,000 rows/);
+  assert.ok(Date.now() - started < 2000);
 });

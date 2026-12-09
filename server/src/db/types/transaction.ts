@@ -1,10 +1,11 @@
 // Rows of the transactions table, its transaction_notes, and the transaction_lines view built
 // on it (schema.ts).
+import type { ImportFormat } from '../../../../shared/types/imports.ts';
 
 export type CategorySource = 'plaid' | 'rule' | 'user';
 export type FundSource = 'rule' | 'user';
 /** The kind of file an imported transaction came from (OFX covers QFX too). */
-export type ImportSource = 'csv' | 'ofx';
+export type ImportSource = ImportFormat;
 
 /** A transactions row, as SELECT * returns it. amount: positive = money leaving the account. */
 export type TransactionRow = {
@@ -109,9 +110,12 @@ export type TransactionFund = Pick<TransactionRow, 'fund_id' | 'fund_source'>;
 export type TransactionDay = Pick<TransactionRow, 'transaction_id' | 'date' | 'amount' | 'pending'>;
 
 /** A transaction read back to check a file being imported against: is a row already there? */
-export type ExistingTransaction = Pick<TransactionRow, 'transaction_id' | 'date' | 'amount' | 'name'>;
+export type ExistingTransaction = Pick<TransactionRow, 'transaction_id' | 'date' | 'amount' | 'name' | 'import_source'>;
 
 /** What an import saves for one row of a bank file. Posted, with no Plaid category. */
 export type ImportedTransaction = Pick<TransactionRow, 'transaction_id' | 'account_id' | 'date' | 'name' | 'amount'> & {
   import_source: ImportSource;
 };
+
+/** A transaction a bank sync brings in, to find an imported copy of it by. */
+export type ImportedTwinQuery = Pick<TransactionRow, 'account_id' | 'date' | 'amount'>;

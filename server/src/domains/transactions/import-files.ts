@@ -3,6 +3,8 @@
 import { parseCsv } from '../../utils/csv.ts';
 import { parseDateInOrder, isDate } from '../../utils/dates.ts';
 import { parseMoney, round2 } from '../../utils/money.ts';
+import { withoutNegativeZero } from '../../utils/numbers.ts';
+import { MAX_IMPORT_ROWS } from '../../config/constants.ts';
 import { badRequest } from '../../utils/http-errors.ts';
 import type { ImportColumnMap, ImportDateOrder } from '../../../../shared/types/imports.ts';
 import type { CsvTable, ParsedImportRow } from './types/import.ts';
@@ -19,9 +21,6 @@ function cleanName(text: string | undefined): string {
     .replace(/^'(?=[=+\-@])/, '');
   return name.slice(0, MAX_NAME_LENGTH) || NO_NAME;
 }
-
-// -0 shows as "-$0.00"; keep it 0.
-const noNegativeZero = (n: number): number => (n === 0 ? 0 : n);
 
 // ---- OFX and QFX ---------------------------------------------------------------------
 
@@ -55,18 +54,28 @@ export function parseOfx(text: string): ParsedImportRow[] {
   if (accounts.size > 1) {
     throw badRequest(`This file holds ${accounts.size} accounts. Download one account at a time from your bank.`);
   }
+  // Counted before reading them, so an oversized file is refused at once.
+  const count = text.match(/<STMTTRN>/gi)?.length ?? 0;
+  if (count > MAX_IMPORT_ROWS) {
+    throw badRequest(`That file has over ${MAX_IMPORT_ROWS.toLocaleString('en-US')} rows. Import a shorter range.`);
+  }
   const rows: ParsedImportRow[] = [];
   const blocks = text.matchAll(/<STMTTRN>([\s\S]*?)(?=<\/STMTTRN>|<STMTTRN>|<\/BANKTRANLIST>|$)/gi);
+  // The line each block starts on, counted on from the last block's.
+  let line = 1,
+    at = 0;
   for (const m of blocks) {
+    for (let i = at; i < m.index; i++) if (text.charCodeAt(i) === 10) line++;
+    at = m.index;
     const block = m[1];
     const posted = /^(\d{4})(\d{2})(\d{2})/.exec(ofxField(block, 'DTPOSTED'));
     const date = posted ? `${posted[1]}-${posted[2]}-${posted[3]}` : null;
     const amount = parseMoney(ofxField(block, 'TRNAMT'));
     rows.push({
-      line: text.slice(0, m.index).split('\n').length,
+      line,
       date: date && isDate(date) ? date : null,
       name: cleanName(ofxField(block, 'NAME') || ofxField(block, 'MEMO')),
-      amount: amount === null ? null : noNegativeZero(-amount),
+      amount: amount === null ? null : withoutNegativeZero(-amount),
       bankId: ofxField(block, 'FITID') || null,
     });
   }
@@ -108,7 +117,9 @@ export function guessColumnMap(table: CsvTable): ImportColumnMap {
   const find = (pattern: RegExp, taken: number[] = []) =>
     headers.findIndex((h, i) => pattern.test(h) && !taken.includes(i));
   const column = (i: number) => rows.map((r) => r.cells[i] ?? '');
-  const datePicked = find(/date|posted/i);
+  // The day it posted, when the file has both, since that's the day a bank sync uses.
+  const postedAt = find(/post/i);
+  const datePicked = postedAt >= 0 ? postedAt : find(/date/i);
   const date = datePicked >= 0 ? datePicked : 0;
   const descPicked = find(/desc|payee|merchant|name|memo|details|narrative|transaction$/i, [date]);
   const description = descPicked >= 0 ? descPicked : headers.findIndex((_, i) => i !== date);
@@ -155,7 +166,7 @@ export function readCsvRows(table: CsvTable, map: ImportColumnMap): ParsedImport
       line,
       date: parseDateInOrder(cell(map.date), map.dateOrder),
       name: cleanName(cell(map.description)),
-      amount: amount === null ? null : noNegativeZero(amount),
+      amount: amount === null ? null : withoutNegativeZero(amount),
       bankId: null,
     };
   });

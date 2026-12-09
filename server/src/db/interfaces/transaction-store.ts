@@ -16,6 +16,7 @@ import type {
   TransactionNote,
   ExistingTransaction,
   ImportedTransaction,
+  ImportedTwinQuery,
 } from '../types/transaction.ts';
 
 export interface IReadonlyTransactionStore {
@@ -51,6 +52,11 @@ export interface ITransactionStore extends IReadonlyTransactionStore {
   upsertSyncedTransaction(transaction: SyncedTransaction): void;
   /** A row from a bank file; one whose id is already there is left as it is. */
   insertImportedTransaction(transaction: ImportedTransaction): void;
+  /**
+   * A bank sync brought in a transaction a file import already added: deletes the imported row
+   * closest in date with the same account and amount, at most `days` apart. False if none.
+   */
+  deleteImportedTwin(transaction: ImportedTwinQuery, days: number): boolean;
   deleteTransaction(transactionId: string): void;
   setTransactionHidden(transactionId: string, hidden: boolean): void;
   /** Both at once; both null removes the note row. */
