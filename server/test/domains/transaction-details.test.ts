@@ -33,7 +33,7 @@ const hide = (db: DatabaseSync, id: string) =>
   db.prepare('UPDATE transactions SET hidden = 1 WHERE transaction_id = ?').run(id);
 
 test('note, name and hidden are saved, cleared and kept when left out', () => {
-  const { services } = setUp();
+  const { stores, services } = setUp();
   const svc = services.transactionService;
 
   assert.deepEqual(svc.changeTransactionDetails('t1', { display_name: '  Amazon ', note: 'Birthday gift' }), {
@@ -49,13 +49,14 @@ test('note, name and hidden are saved, cleared and kept when left out', () => {
     note: 'Birthday gift',
     hidden: 1,
   });
-  // null and blank both clear.
+  // null and blank both clear, and with neither set there is no note row.
   assert.deepEqual(svc.changeTransactionDetails('t1', { display_name: null, note: '   ', hidden: false }), {
     transaction_id: 't1',
     display_name: null,
     note: null,
     hidden: 0,
   });
+  assert.equal(stores.transactions.getTransactionNote('t1'), undefined);
 });
 
 test('bad details are refused with a reason, and an unknown transaction is a 404', () => {
@@ -147,19 +148,22 @@ test('a sync never overwrites your details, and they follow a pending charge to 
     plaid_category_confidence: null,
   };
   stores.transactions.upsertSyncedTransaction(synced);
-  const t1 = stores.transactions.getTransactionById('t1');
-  assert.deepEqual([t1?.display_name, t1?.note, t1?.hidden, t1?.amount], ['Amazon', 'gift', 1, 42]);
+  const t1 = { ...stores.transactions.getTransactionById('t1'), ...stores.transactions.getTransactionNote('t1') };
+  assert.deepEqual([t1.display_name, t1.note, t1.hidden, t1.amount], ['Amazon', 'gift', 1, 42]);
 
   // The pending charge posts under a new id.
   stores.transactions.upsertSyncedTransaction({ ...synced, transaction_id: 'posted' });
   stores.transactions.copyDetailsToPosted('t1', 'posted');
-  const posted = stores.transactions.getTransactionById('posted');
-  assert.deepEqual([posted?.display_name, posted?.note, posted?.hidden], ['Amazon', 'gift', 1]);
+  const posted = stores.transactions.getTransactionNote('posted');
+  assert.deepEqual(
+    [posted?.display_name, posted?.note, stores.transactions.getTransactionById('posted')?.hidden],
+    ['Amazon', 'gift', 1],
+  );
 
   // A detail already set on the posted one wins.
   services.transactionService.changeTransactionDetails('posted', { note: 'mine', hidden: false });
   stores.transactions.copyDetailsToPosted('t1', 'posted');
-  const again = stores.transactions.getTransactionById('posted');
+  const again = stores.transactions.getTransactionNote('posted');
   assert.deepEqual([again?.note, again?.display_name], ['mine', 'Amazon']);
 });
 
@@ -197,12 +201,19 @@ test('a bank sync carries your details from a pending charge to its posted one',
   } as never).services;
   const item = () => db.prepare("SELECT * FROM items WHERE item_id = 'i'").get() as LinkRow;
   const details = (id: string) =>
-    db.prepare('SELECT note, display_name, hidden FROM transactions WHERE transaction_id = ?').get(id);
+    db
+      .prepare(
+        `SELECT n.note, n.display_name, t.hidden
+         FROM transactions t LEFT JOIN transaction_notes n USING (transaction_id) WHERE t.transaction_id = ?`,
+      )
+      .get(id);
 
   await syncService.syncConnection(item());
   assert.deepEqual({ ...details('t1') }, { note: 'gift', display_name: 'Amazon', hidden: 1 });
   await syncService.syncConnection(item());
   assert.equal(details('t1'), undefined);
+  // The pending one's note row went with it.
+  assert.deepEqual(db.prepare("SELECT transaction_id FROM transaction_notes WHERE transaction_id = 't1'").all(), []);
   assert.deepEqual({ ...details('posted') }, { note: 'gift', display_name: 'Amazon', hidden: 1 });
   assert.deepEqual(
     db.prepare('SELECT transaction_id FROM transaction_lines WHERE transaction_id = ?').all('posted'),

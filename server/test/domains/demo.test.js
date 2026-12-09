@@ -242,8 +242,7 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
   // Later files run again after it, so undo what they did too (0003: the transaction details).
   db.prepare('DELETE FROM schema_migrations WHERE version >= 2').run();
   db.exec(`DROP VIEW transaction_lines;
-    ALTER TABLE transactions DROP COLUMN note;
-    ALTER TABLE transactions DROP COLUMN display_name;
+    DROP TABLE transaction_notes;
     ALTER TABLE transactions DROP COLUMN hidden;`);
   db.close();
 

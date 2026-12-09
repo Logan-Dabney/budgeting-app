@@ -29,16 +29,17 @@ export class ActivityReport extends BaseReport implements IReadonlyActivityRepor
     }
     if (q) {
       where.push(`(t.name LIKE :words OR COALESCE(t.merchant_name, '') LIKE :words
-        OR COALESCE(t.display_name, '') LIKE :words OR COALESCE(t.note, '') LIKE :words)`);
+        OR COALESCE(n.display_name, '') LIKE :words OR COALESCE(n.note, '') LIKE :words)`);
       values.words = `%${q}%`;
     }
     const sql = `
     SELECT t.*, a.name AS account_name, a.type AS account_type, c.name AS category, c.kind AS category_kind,
-      x.tag AS tax_tag,
+      x.tag AS tax_tag, n.note, n.display_name,
       (SELECT COUNT(*) FROM receipts r WHERE r.transaction_id = t.transaction_id) AS receipt_count
     FROM transactions t JOIN accounts a USING (account_id)
     LEFT JOIN categories c ON c.id = t.category_id
     LEFT JOIN tax_tags x ON x.transaction_id = t.transaction_id
+    LEFT JOIN transaction_notes n ON n.transaction_id = t.transaction_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
     ORDER BY t.date DESC, t.transaction_id LIMIT :limit`;
     return this.db.prepare<typeof values, ActivityRow>(sql).all(values);

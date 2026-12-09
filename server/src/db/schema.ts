@@ -20,8 +20,6 @@ const LINE_COLUMNS = [
   'plaid_category_detailed',
   'plaid_category_confidence',
   'updated_at',
-  'note',
-  'display_name',
 ];
 
 export function createViews(db: DatabaseSync) {

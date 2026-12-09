@@ -175,20 +175,25 @@ export class TransactionService implements ITransactionService {
     const txn = this.#transactionStore.getTransactionById(transactionId);
     if (!txn) throw notFound();
     const fields = body ?? {};
-    let hidden = txn.hidden;
+    let hidden = Boolean(txn.hidden);
     if (hasOwnKey(fields, 'hidden')) {
       if (typeof fields.hidden !== 'boolean') throw badRequest('hidden must be true or false');
-      hidden = fields.hidden ? 1 : 0;
+      hidden = fields.hidden;
     }
-    const details = {
-      note: hasOwnKey(fields, 'note') ? checkText(fields.note, 'note', MAX_TRANSACTION_NOTE_LENGTH) : txn.note,
+    const was = this.#transactionStore.getTransactionNote(txn.transaction_id);
+    const note = {
+      note: hasOwnKey(fields, 'note')
+        ? checkText(fields.note, 'note', MAX_TRANSACTION_NOTE_LENGTH)
+        : (was?.note ?? null),
       display_name: hasOwnKey(fields, 'display_name')
         ? checkText(fields.display_name, 'display_name', MAX_TRANSACTION_NAME_LENGTH)
-        : txn.display_name,
-      hidden,
+        : (was?.display_name ?? null),
     };
-    this.#transactionStore.setTransactionDetails(txn.transaction_id, details);
-    return { transaction_id: txn.transaction_id, ...details };
+    this.#transactionRunner.runInTransaction(() => {
+      this.#transactionStore.setTransactionHidden(txn.transaction_id, hidden);
+      this.#transactionStore.setTransactionNote(txn.transaction_id, note);
+    });
+    return { transaction_id: txn.transaction_id, ...note, hidden: hidden ? 1 : 0 };
   }
 
   // Which sinking fund paid for this. fund_id: a fund or group, null = none,

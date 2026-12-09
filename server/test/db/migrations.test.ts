@@ -162,9 +162,11 @@ for (const [kind, make] of Object.entries(LEGACY)) {
     const after = allRows(db);
     delete after.schema_migrations;
     const expected = structuredClone(before);
-    // 0003 adds your note, name and hidden to every transaction, empty: check them, then
-    // compare the columns the rows had.
-    const details: Record<string, unknown> = { note: null, display_name: null, hidden: 0 };
+    // 0003 adds hidden to every transaction, not set, and an empty transaction_notes table:
+    // check them, then compare the columns and tables the database had.
+    assert.deepEqual(after.transaction_notes, []);
+    delete after.transaction_notes;
+    const details: Record<string, unknown> = { hidden: 0 };
     after.transactions = after.transactions.map((row) => {
       for (const [column, value] of Object.entries(details)) {
         assert.equal((row as Record<string, unknown>)[column], value, `transactions.${column}`);
