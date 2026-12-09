@@ -142,7 +142,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           label="More Activity options"
           items={[
             {
-              label: showHidden ? 'Stop showing hidden' : 'Show hidden transactions',
+              label: showHidden ? 'Hide hidden' : 'Show hidden',
               onSelect: () => setParam({ hidden: showHidden ? '' : '1' }),
             },
           ]}
@@ -170,14 +170,6 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           ))}
         </select>
       </div>
-      {showHidden && (
-        <p className="note showing-hidden" role="status">
-          <span>Showing hidden transactions too.</span>
-          <button type="button" className="link" onClick={() => setParam({ hidden: '' })}>
-            Stop
-          </button>
-        </p>
-      )}
       <ErrorNote error={txns.error} onRetry={txns.reload} />
       {message && (
         <p className="note" role="status">
@@ -301,7 +293,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             setOffer(null);
             setMessage(
               res.hidden && !selected.hidden
-                ? 'Hidden. It no longer counts anywhere. Find it again under ⋯ › Show hidden transactions.'
+                ? 'Hidden. It no longer counts anywhere. Find it again under ⋯ › Show hidden.'
                 : !res.hidden && selected.hidden
                   ? 'Shown again. It counts in your budget once more.'
                   : 'Saved.',
@@ -377,13 +369,10 @@ function Recategorize({
     <MoreMenu
       label="More for this transaction"
       items={[
-        {
-          label: txn.display_name || txn.note ? 'Edit name and note' : 'Rename or add a note',
-          onSelect: () => setEditing(true),
-        },
+        { label: 'Edit', onSelect: () => setEditing(true) },
         txn.hidden
-          ? { label: 'Count it again', onSelect: () => setHidden(false) }
-          : { label: "Hide: don't count it", onSelect: () => setHidden(true), danger: true },
+          ? { label: 'Unhide', onSelect: () => setHidden(false) }
+          : { label: 'Hide', onSelect: () => setHidden(true), danger: true },
       ]}
     />
   );
@@ -414,7 +403,7 @@ function Recategorize({
     <Sheet title={title} onClose={onClose} actions={menu}>
       {txn.hidden ? (
         <p className="note" role="status">
-          Hidden: it doesn't count anywhere. Use ⋯ › Count it again to bring it back.
+          Hidden: it doesn't count anywhere. Use ⋯ › Unhide to count it again.
         </p>
       ) : null}
       <dl className="facts">

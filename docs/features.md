@@ -78,7 +78,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
 - **Notes, names and hide**: open a transaction in Activity and tap ⋯ to give it your own name
   (the bank's stays underneath in small text), add a note (📝 in the list), or hide it so it
   counts nowhere: for duplicates and charges refunded in full. Activity's search covers names and
-  notes, and ⋯ › Show hidden transactions brings hidden ones back. They follow a pending charge
+  notes, and ⋯ › Show hidden brings hidden ones back. They follow a pending charge
   when it posts.
 - **Alerts and notifications**: when a category passes 90% of its budget, a charge over $200 posts,
   or a bill goes up, plus a summary every Sunday at 6 PM. They appear under the bell, and as phone

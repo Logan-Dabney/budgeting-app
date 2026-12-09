@@ -411,12 +411,6 @@ p {
 .hidden-txn {
   opacity: 0.55;
 }
-.showing-hidden {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
 .fact-note {
   white-space: pre-wrap;
   text-align: right;
