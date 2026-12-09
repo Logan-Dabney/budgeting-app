@@ -143,15 +143,29 @@ export class AllocationService implements IAllocationService {
    *  5. Split the rest between investing and savings.
    * Nothing moves money: these are suggestions you accept or edit.
    * The leftover leaves out what rollover categories keep for next month (summary.rolled_over):
-   * their unspent money stays in them. Overspending in one is paid back from its next month,
-   * so it adds back here.
+   * their unspent money stays in them. Overspending in one is paid back from its next month, but
+   * it isn't added back here: month end never suggests more than income minus spending.
    */
   suggestAllocations(month: string, { today }: { today?: string } = {}): AllocationPlan {
     const summary = this.#budgetService.getMonthSummary(month);
     const settings = this.#budgetSettingsService.getBudgetSettings();
     const suggestions: AllocationSuggestion[] = [];
-    const leftover = round2(summary.leftover - summary.rolled_over);
+    const leftover = round2(summary.leftover - Math.max(0, summary.rolled_over));
     let remaining = Math.floor(leftover);
+
+    // Money left over, all of it kept in rollover categories: nothing to divide up, but no overspending either.
+    if (remaining <= 0 && summary.leftover > 0) {
+      return {
+        summary,
+        settings,
+        leftover,
+        suggestions,
+        shortfall: {
+          amount: 0,
+          message: `Rollover categories are keeping ${formatMoneyWhole(summary.rolled_over)} for next month, which is all that was left over.`,
+        },
+      };
+    }
 
     if (remaining <= 0) {
       // Overruns of this month's own budget, not counting what rollover categories carried in.
@@ -166,7 +180,7 @@ export class AllocationService implements IAllocationService {
         leftover,
         suggestions,
         shortfall: {
-          amount: round2(-leftover),
+          amount: Math.abs(round2(leftover)),
           message: over.length
             ? `You spent more than you earned. The biggest overruns were ${over.map((c) => `${c.name} ($${c.over})`).join(', ')}.`
             : 'You spent more than you earned this month.',

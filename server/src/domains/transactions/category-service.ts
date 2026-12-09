@@ -1,7 +1,7 @@
 // The budget categories themselves: adding, changing and deleting them. The list is read
 // straight from the category store.
 import { badRequest, notFound } from '../../utils/http-errors.ts';
-import { isMonth } from '../../utils/dates.ts';
+import { isMonth, shiftMonth } from '../../utils/dates.ts';
 import { CATEGORY_KINDS } from '../../config/constants.ts';
 import type { CategoryKind } from '../../../../shared/types/categories.ts';
 import type { ICategoryStore } from '../../db/interfaces/category-store.ts';
@@ -9,6 +9,7 @@ import type { CategoryRow } from '../../db/types/category.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { ITransactionSplitStore } from '../../db/interfaces/transaction-split-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
+import type { IMonthBudgetStore } from '../../db/interfaces/month-budget-store.ts';
 import type { IRuleService } from './interfaces/rule-service.ts';
 import type { ICategoryService } from './interfaces/category-service.ts';
 
@@ -27,6 +28,7 @@ export class CategoryService implements ICategoryService {
   #transactionStore: ITransactionStore;
   #transactionSplitStore: ITransactionSplitStore;
   #ruleService: IRuleService;
+  #monthBudgetStore: IMonthBudgetStore;
   #transactionRunner: ITransactionRunner;
 
   constructor({
@@ -34,15 +36,18 @@ export class CategoryService implements ICategoryService {
     transactionStore,
     transactionSplitStore,
     ruleService,
+    monthBudgetStore,
     transactionRunner,
   }: {
     categoryStore: ICategoryStore;
     transactionStore: ITransactionStore;
     transactionSplitStore: ITransactionSplitStore;
     ruleService: IRuleService;
+    monthBudgetStore: IMonthBudgetStore;
     transactionRunner: ITransactionRunner;
   }) {
     this.#categoryStore = categoryStore;
+    this.#monthBudgetStore = monthBudgetStore;
     this.#transactionStore = transactionStore;
     this.#transactionSplitStore = transactionSplitStore;
     this.#ruleService = ruleService;
@@ -72,7 +77,11 @@ export class CategoryService implements ICategoryService {
   // Only name, kind, monthly_budget, sort_order and rollover_since can change. rollover_since is
   // the month rollover starts ('YYYY-MM') or null to turn it off; only spending categories roll
   // over, so changing the kind away from expense turns it off.
-  updateCategory(id: unknown, body: Record<string, unknown> = {}): CategoryRow {
+  // A rollover category's carry adds up every month's budget since rollover started, and a month
+  // without its own budget uses the usual one. So when the usual one changes, the months from
+  // rollover_since up to `budgetFrom` that have none get the old one written down first: changing a
+  // budget never rewrites what earlier months carried. All or nothing.
+  updateCategory(id: unknown, body: Record<string, unknown>, { budgetFrom }: { budgetFrom: string }): CategoryRow {
     const cat = this.#getCategory(id);
     if (!cat) throw notFound();
     const next: Record<string, unknown> = { ...cat };
@@ -83,13 +92,21 @@ export class CategoryService implements ICategoryService {
     if (next.rollover_since !== null && !isMonth(next.rollover_since))
       throw badRequest('rollover_since must be a month (YYYY-MM) or null');
     if (body.rollover_since && kind !== 'expense') throw badRequest('only spending categories roll over');
-    this.#categoryStore.updateCategory({
-      id: cat.id,
-      name: name.trim(),
-      kind,
-      monthly_budget: Number(next.monthly_budget) || 0,
-      sort_order: Number(next.sort_order) || 0,
-      rollover_since: kind === 'expense' ? (next.rollover_since as string | null) : null,
+    const monthlyBudget = Number(next.monthly_budget) || 0;
+    const rolloverSince = kind === 'expense' ? (next.rollover_since as string | null) : null;
+    this.#transactionRunner.runInTransaction(() => {
+      if (rolloverSince && monthlyBudget !== cat.monthly_budget) {
+        for (let m = rolloverSince; m < budgetFrom; m = shiftMonth(m, 1))
+          this.#monthBudgetStore.insertMonthBudgetIfMissing(m, cat.id, cat.monthly_budget);
+      }
+      this.#categoryStore.updateCategory({
+        id: cat.id,
+        name: name.trim(),
+        kind,
+        monthly_budget: monthlyBudget,
+        sort_order: Number(next.sort_order) || 0,
+        rollover_since: rolloverSince,
+      });
     });
     return this.#getCategory(cat.id)!; // the row just read and updated
   }

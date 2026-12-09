@@ -19,7 +19,10 @@ export default function categoriesRoutes({
 
   router.get('/categories', (req, res) => res.json(readonlyCategoryStore.getCategoriesInDisplayOrder()));
   router.post('/categories', (req, res) => res.status(201).json(categoryService.createCategory(req.body || {})));
-  router.put('/categories/:id', (req, res) => res.json(categoryService.updateCategory(req.params.id, req.body || {})));
+  // A new usual budget applies from this month on.
+  router.put('/categories/:id', (req, res) =>
+    res.json(categoryService.updateCategory(req.params.id, req.body || {}, { budgetFrom: today().slice(0, 7) })),
+  );
   router.delete('/categories/:id', (req, res) => res.json({ deleted: categoryService.deleteCategory(req.params.id) }));
 
   // Rules, newest first, with how many transactions each one sorts.

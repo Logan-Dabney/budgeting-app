@@ -147,7 +147,7 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
                       <Bar value={c.spent} max={c.available} over={c.remaining < 0} />
                       <div className="cat-sub muted">
                         {fmt(c.spent)}
-                        {c.available > 0 || c.carried ? ` of ${fmt0(c.available)}` : ', no budget set'}
+                        {c.available > 0 || c.carried ? ` of ${fmt0(Math.max(0, c.available))}` : ', no budget set'}
                         {c.from_funds ? ` · ${fmt0(c.from_funds)} from funds` : ''}
                       </div>
                       {c.carried ? (

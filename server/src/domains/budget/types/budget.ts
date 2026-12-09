@@ -38,7 +38,7 @@ export type MonthSummary = {
   /**
    * What rollover categories keep for next month out of this month's money: their budgets less their
    * spending (negative when they went over, since next month pays that back). Month end leaves it out
-   * of the leftover it divides up.
+   * of the leftover it divides up when it's more than 0.
    */
   rolled_over: number;
   /** income - spent. */

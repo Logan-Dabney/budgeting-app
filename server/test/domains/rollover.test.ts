@@ -25,7 +25,7 @@ function setUp() {
   const row = (month: string, category = groceries) =>
     wiring.services.budgetService.getMonthSummary(month).categories.find((c) => c.id === category)!;
   const turnOn = (since: string | null, category = groceries) =>
-    wiring.services.categoryService.updateCategory(category, { rollover_since: since });
+    wiring.services.categoryService.updateCategory(category, { rollover_since: since }, { budgetFrom: '2026-12' });
   return { db, id, groceries, add, row, turnOn, ...wiring };
 }
 
@@ -174,5 +174,67 @@ test('rollover_since is checked, and only spending categories roll over', () => 
 
   turnOn('2026-10');
   // Changing the kind away from spending turns it off.
-  assert.equal(services.categoryService.updateCategory(groceries, { kind: 'transfer' }).rollover_since, null);
+  assert.equal(
+    services.categoryService.updateCategory(groceries, { kind: 'transfer' }, { budgetFrom: '2026-12' }).rollover_since,
+    null,
+  );
+});
+
+test("changing the usual budget doesn't rewrite what earlier months carried", () => {
+  const { db, groceries, add, row, turnOn, services } = setUp();
+  turnOn('2026-06');
+  services.budgetService.setMonthBudget('2026-08', groceries, 500);
+  for (const m of ['06', '07', '08', '09', '10', '11']) add(`2026-${m}-10`, 400);
+  assert.equal(row('2026-12').carried, 100);
+
+  // Raised from December on, the way the Budget sheet's "future months too" does it.
+  services.categoryService.updateCategory(groceries, { monthly_budget: 450 }, { budgetFrom: '2026-12' });
+  services.budgetService.setMonthBudget('2026-12', groceries, 450);
+  assert.equal(row('2026-12').carried, 100);
+  assert.equal(row('2026-11').budget, 400);
+  assert.equal(row('2026-08').budget, 500, 'a month with its own budget keeps it');
+  assert.equal(row('2027-01').carried, 100 + 450, 'December spent nothing of its 450');
+  // Only the months that had none were written.
+  const written = db.prepare('SELECT COUNT(*) AS n FROM month_budgets WHERE category_id = ?').get(groceries) as {
+    n: number;
+  };
+  assert.equal(written.n, 7); // August's own, then June, July, September to November, and December
+
+  // A category that doesn't roll over writes nothing.
+  const dining = db.prepare("SELECT id FROM categories WHERE name = 'Dining Out'").get() as { id: number };
+  services.categoryService.updateCategory(dining.id, { monthly_budget: 200 }, { budgetFrom: '2026-12' });
+  assert.equal(
+    services.budgetService.getMonthSummary('2026-01').categories.find((c) => c.id === dining.id)?.budget,
+    200,
+  );
+});
+
+test("month end doesn't add back a rollover category's overspending, or call keeping money a shortfall", () => {
+  const { id, add, turnOn, services } = setUp();
+  turnOn('2026-10');
+  add('2026-10-01', -1000, id('Income'));
+  add('2026-10-10', 1100); // 700 over, more than came in
+  const over = services.allocationService.suggestAllocations('2026-10', { today: '2026-11-02' });
+  assert.equal(over.leftover, -100);
+  assert.deepEqual(over.suggestions, []);
+  assert.match(over.shortfall?.message ?? '', /spent more than you earned/);
+
+  turnOn('2026-11');
+  add('2026-11-01', -500, id('Income'));
+  add('2026-11-10', 100); // 400 left over, 300 of it kept in Groceries
+  add('2026-11-11', 300, id('Dining Out'));
+  const kept = services.allocationService.suggestAllocations('2026-11', { today: '2026-12-02' });
+  assert.equal(kept.leftover, -200);
+  assert.equal(kept.shortfall?.amount, 0);
+  assert.match(kept.shortfall?.message ?? '', /keeping \$300 for next month/);
+});
+
+test('a rollover category with no budget this month still alerts on what it carried in', () => {
+  const { groceries, add, turnOn, services } = setUp();
+  turnOn('2026-10');
+  add('2026-10-10', 300); // 100 carries
+  services.budgetService.setMonthBudget('2026-11', groceries, 0);
+  add('2026-11-05', 95);
+  const alerts = services.alertService.checkAlerts('2026-11-06').filter((a) => a.kind === 'budget');
+  assert.equal(alerts[0]?.title, 'Groceries is at 95% of its budget');
 });

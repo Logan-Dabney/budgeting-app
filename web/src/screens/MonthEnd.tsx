@@ -128,9 +128,11 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
             <section className="card">
               <h2>No leftover this month</h2>
               <p>{data.shortfall.message}</p>
-              <p className="muted">
-                Next month, try trimming those categories by a total of about {fmt0(data.shortfall.amount)}.
-              </p>
+              {data.shortfall.amount > 0 && (
+                <p className="muted">
+                  Next month, try trimming those categories by a total of about {fmt0(data.shortfall.amount)}.
+                </p>
+              )}
             </section>
           )}
 

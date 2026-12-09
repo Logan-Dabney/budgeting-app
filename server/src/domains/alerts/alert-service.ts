@@ -115,7 +115,7 @@ export class AlertService implements IAlertService {
     const daysLeft = daysInMonth(month) - Number(today.slice(8));
     const threshold = settings.budgetAlertPercent / 100;
     for (const c of summary.categories) {
-      if (c.kind !== 'expense' || c.budget <= 0) continue;
+      if (c.kind !== 'expense' || (c.budget <= 0 && !c.carried)) continue;
       // Carried-in overspending can leave nothing available: then any spending is over.
       const pct = c.available > 0 ? c.spent / c.available : c.spent > 0 ? Infinity : 0;
       const level = pct > 1.001 ? 'over' : pct >= threshold ? 'near' : null;

@@ -185,7 +185,7 @@ export class BudgetService implements IBudgetService {
     }
     this.#transactionRunner.runInTransaction(() => {
       for (const b of checked) {
-        this.#categoryService.updateCategory(b.category_id, { monthly_budget: b.amount });
+        this.#categoryService.updateCategory(b.category_id, { monthly_budget: b.amount }, { budgetFrom: month });
         this.#monthBudgetStore.upsertMonthBudget(month, b.category_id, b.amount);
       }
     });
