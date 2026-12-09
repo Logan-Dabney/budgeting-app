@@ -7,7 +7,7 @@ All notable changes to this project are listed here. The format follows
 ## [Unreleased]
 
 ### Added
-- Transactions can have a note, a name you choose over the bank's, and "hide" for duplicates and charges refunded in full. Hidden transactions stay out of budgets, trends, reports, bills, alerts, taxes and Ask; Activity shows them with "Show hidden" (#133). Adds migration `0003_add_transaction_details.sql`.
+- Transactions can have a note, a name you choose over the bank's, and "hide" for duplicates and charges refunded in full. Hidden transactions stay out of budgets, trends, reports, bills, alerts, taxes and Ask; Activity shows them again from its ⋯ menu (#133). Adds migration `0003_add_transaction_details.sql`.
 
 ## [1.1.0] - 2026-12-08
 
