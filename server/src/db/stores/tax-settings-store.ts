@@ -3,10 +3,10 @@
 import type { ITaxSettingsStore } from '../interfaces/tax-settings-store.ts';
 import type { ISettingStore } from '../interfaces/setting-store.ts';
 import type { TaxSettingKey } from '../types/setting.ts';
+import { TAX_SETTING_KEY } from '../../config/constants.ts';
 
-const TAX_KEY = /^tax_(filing_status|entered_\d{4})$/;
 const taxKey = (key: string) => {
-  if (!TAX_KEY.test(key)) throw new Error(`Not a tax setting: ${key}`);
+  if (!TAX_SETTING_KEY.test(key)) throw new Error(`Not a tax setting: ${key}`);
   return key;
 };
 

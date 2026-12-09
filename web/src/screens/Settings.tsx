@@ -11,7 +11,9 @@ import { Section } from '../components/Section.tsx';
 import { faceIdCancelled, faceIdSupported, setUpFaceId } from '../api/faceid.ts';
 import { FaceIdGlyph } from '../components/FaceIdGlyph.tsx';
 import { FundSelect } from '../components/FundSelect.tsx';
-import { dayLabel, shortDateFromTimestamp } from '../utils/dates.ts';
+import { dayLabel, localToday, shortDateFromTimestamp } from '../utils/dates.ts';
+import { shareOrSaveFile } from '../utils/files.ts';
+import { fetchFile } from '../api/files.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
@@ -79,6 +81,8 @@ export default function Settings({
       <FaceIdCard />
 
       <BackupsCard />
+
+      <ExportCard />
 
       <Notifications
         settings={settings.data}
@@ -521,6 +525,66 @@ function BackupsCard() {
           {message}
         </p>
       )}
+      <ErrorNote error={error} />
+    </Section>
+  );
+}
+
+// Taking your data out: transactions as a spreadsheet, or everything as one JSON file.
+function ExportCard() {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState<'csv' | 'json' | null>(null);
+  const [error, setError] = useError();
+
+  const download = async (kind: 'csv' | 'json') => {
+    setBusy(kind);
+    setError(null);
+    try {
+      if (kind === 'csv') {
+        const query = new URLSearchParams({ from, to }).toString();
+        const name = `transactions-${from || 'start'}-to-${to || localToday()}.csv`;
+        await shareOrSaveFile(await fetchFile(`/export/transactions.csv?${query}`, name, 'text/csv'), 'Transactions');
+      } else {
+        const name = `budget-export-${localToday()}.json`;
+        await shareOrSaveFile(await fetchFile('/export/all.json', name, 'application/json'), 'Budget export');
+      }
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Section id="settings.export" title="Export" defaultOpen={false}>
+      <div className="form">
+        <p className="muted small">
+          Transactions as a spreadsheet (CSV) for the dates you pick; leave a date empty for no limit. Amounts are as
+          your bank sends them: money out is positive.
+        </p>
+        <label htmlFor="export-from">From</label>
+        <input
+          id="export-from"
+          type="date"
+          value={from}
+          max={to || undefined}
+          onChange={(e) => setFrom(e.target.value)}
+        />
+        <label htmlFor="export-to">To</label>
+        <input id="export-to" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+        <button className="secondary" onClick={() => download('csv')} disabled={busy !== null}>
+          {busy === 'csv' ? 'Making file…' : 'Export transactions (CSV)'}
+        </button>
+        <p className="muted small">
+          Everything as one JSON file you can read without the app: accounts, transactions, splits, notes, categories,
+          rules, budgets, funds, goals, net worth history and your settings. No bank access tokens, keys, Face ID or
+          receipt photos.
+        </p>
+        <button className="secondary" onClick={() => download('json')} disabled={busy !== null}>
+          {busy === 'json' ? 'Making file…' : 'Export everything (JSON)'}
+        </button>
+      </div>
       <ErrorNote error={error} />
     </Section>
   );

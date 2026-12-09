@@ -53,6 +53,7 @@ import { InvestmentReport } from './db/reports/investment-report.ts';
 import { RuleReport } from './db/reports/rule-report.ts';
 import { ActivityReport } from './db/reports/activity-report.ts';
 import { AccountReport } from './db/reports/account-report.ts';
+import { ExportReport } from './db/reports/export-report.ts';
 import type { ITransactionRunner } from './db/interfaces/transaction-runner.ts';
 import { createServerPlaidClient } from './clients/plaid/plaid-client.ts';
 import { createPushClient } from './clients/web-push/push-client.ts';
@@ -90,6 +91,7 @@ import { SyncService } from './domains/accounts/sync-service.ts';
 import { LinkService } from './domains/accounts/link-service.ts';
 import { HomeValueService } from './domains/home/home-value-service.ts';
 import { TaxService } from './domains/taxes/tax-service.ts';
+import { ExportService } from './domains/export/export-service.ts';
 import { AskService } from './domains/ask/ask-service.ts';
 import { BackupService } from './domains/backup/backup-service.ts';
 import { PasskeyService } from './domains/auth/passkey-service.ts';
@@ -123,6 +125,7 @@ import type { ISyncService } from './domains/accounts/interfaces/sync-service.ts
 import type { ILinkService } from './domains/accounts/interfaces/link-service.ts';
 import type { IHomeValueService } from './domains/home/interfaces/home-value-service.ts';
 import type { ITaxService } from './domains/taxes/interfaces/tax-service.ts';
+import type { IReadonlyExportService } from './domains/export/interfaces/export-service.ts';
 import type { IReadonlyAskService } from './domains/ask/interfaces/ask-service.ts';
 import type { IBackupService } from './domains/backup/interfaces/backup-service.ts';
 import type { IPasskeyService } from './domains/auth/interfaces/passkey-service.ts';
@@ -193,6 +196,7 @@ export function buildStores(db: DatabaseSync) {
       rules: new RuleReport(database),
       activity: new ActivityReport(database),
       accounts: new AccountReport(database),
+      exports: new ExportReport(database),
     },
     /** Runs a function's writes all together or not at all (db/transaction-runner.ts). */
     transactionRunner,
@@ -253,6 +257,7 @@ export type Services = {
   syncService: ISyncService;
   linkService: ILinkService;
   taxService: ITaxService;
+  exportService: IReadonlyExportService;
   /** Null without ANTHROPIC_API_KEY: Ask is off. */
   askService: IReadonlyAskService | null;
   backupService: IBackupService;
@@ -474,6 +479,7 @@ export function buildServices(
     readonlyTransactionStore: stores.transactions,
     mortgageService,
   });
+  const exportService = new ExportService({ exportReport: reports.exports });
   const monthlyReportService = new MonthlyReportService({
     readonlyNetWorthSnapshotStore: stores.netWorthSnapshots,
     readonlyInvestmentActivityStore: stores.investmentActivity,
@@ -560,6 +566,7 @@ export function buildServices(
     syncService,
     linkService,
     taxService,
+    exportService,
     askService,
     backupService,
     passkeyService,
