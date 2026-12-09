@@ -69,6 +69,7 @@ import { CategoryService } from './domains/transactions/category-service.ts';
 import { SplitService } from './domains/transactions/split-service.ts';
 import { ReceiptService } from './domains/transactions/receipt-service.ts';
 import { TransactionService } from './domains/transactions/transaction-service.ts';
+import { ImportService } from './domains/transactions/import-service.ts';
 import { FundService } from './domains/funds/fund-service.ts';
 import { GoalService } from './domains/funds/goal-service.ts';
 import { BudgetSettingsService } from './domains/budget/budget-settings-service.ts';
@@ -102,6 +103,7 @@ import type { ICategoryService } from './domains/transactions/interfaces/categor
 import type { ISplitService } from './domains/transactions/interfaces/split-service.ts';
 import type { IReceiptService } from './domains/transactions/interfaces/receipt-service.ts';
 import type { ITransactionService } from './domains/transactions/interfaces/transaction-service.ts';
+import type { IImportService } from './domains/transactions/interfaces/import-service.ts';
 import type { IFundService } from './domains/funds/interfaces/fund-service.ts';
 import type { IGoalService } from './domains/funds/interfaces/goal-service.ts';
 import type { IBudgetSettingsService } from './domains/budget/interfaces/budget-settings-service.ts';
@@ -236,6 +238,7 @@ export type Services = {
   splitService: ISplitService;
   receiptService: IReceiptService;
   transactionService: ITransactionService;
+  importService: IImportService;
   netWorthService: INetWorthService;
   trendService: IReadonlyTrendService;
   monthlyReportService: IMonthlyReportService;
@@ -334,6 +337,13 @@ export function buildServices(
     ruleService,
     splitService,
     fundService,
+    transactionRunner,
+  });
+  const importService = new ImportService({
+    accountStore: stores.accounts,
+    readonlyLinkStore: stores.links,
+    transactionStore: stores.transactions,
+    ruleService,
     transactionRunner,
   });
 
@@ -544,6 +554,7 @@ export function buildServices(
     splitService,
     receiptService,
     transactionService,
+    importService,
     netWorthService,
     trendService,
     monthlyReportService,

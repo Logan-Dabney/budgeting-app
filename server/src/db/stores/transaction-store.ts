@@ -13,6 +13,8 @@ import type {
   TransactionFund,
   TransactionDay,
   TransactionNote,
+  ExistingTransaction,
+  ImportedTransaction,
 } from '../types/transaction.ts';
 import { BaseStore } from './base-store.ts';
 
@@ -63,6 +65,15 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
         plaid_category_detailed = excluded.plaid_category_detailed,
         plaid_category_confidence = excluded.plaid_category_confidence,
         updated_at = excluded.updated_at`);
+  #firstSyncedDate = this.db.prepare<[accountId: string], { d: string | null }>(
+    'SELECT MIN(date) AS d FROM transactions WHERE account_id = ? AND import_source IS NULL',
+  );
+  #accountBetween = this.db.prepare<{ accountId: string; from: string; to: string }, ExistingTransaction>(`
+      SELECT transaction_id, date, amount, name FROM transactions
+      WHERE account_id = :accountId AND date BETWEEN :from AND :to`);
+  #insertImported = this.db.prepare<ImportedTransaction>(`
+      INSERT OR IGNORE INTO transactions (transaction_id, account_id, date, name, amount, pending, import_source)
+      VALUES (:transaction_id, :account_id, :date, :name, :amount, 0, :import_source)`);
   #delete = this.db.prepare<[transactionId: string]>('DELETE FROM transactions WHERE transaction_id = ?');
   #setHidden = this.db.prepare<{ transactionId: string; hidden: number }>(
     'UPDATE transactions SET hidden = :hidden WHERE transaction_id = :transactionId',
@@ -142,6 +153,25 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
 
   getTransactionsWithoutHandPickedFund(): FundCandidate[] {
     return this.#withoutHandPickedFund.all();
+  }
+
+  getFirstSyncedTransactionDate(accountId: string): string | null {
+    return this.#firstSyncedDate.getOrThrow(accountId).d;
+  }
+
+  getAccountTransactionsBetween(accountId: string, from: string, to: string): ExistingTransaction[] {
+    return this.#accountBetween.all({ accountId, from, to });
+  }
+
+  insertImportedTransaction(t: ImportedTransaction): void {
+    this.#insertImported.run({
+      transaction_id: t.transaction_id,
+      account_id: t.account_id,
+      date: t.date,
+      name: t.name,
+      amount: t.amount,
+      import_source: t.import_source,
+    });
   }
 
   getTransactionFund(transactionId: string): TransactionFund | undefined {

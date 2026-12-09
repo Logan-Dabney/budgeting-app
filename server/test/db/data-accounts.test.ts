@@ -594,7 +594,13 @@ test('named writes: every column a write names is stored', () => {
     note: null,
     next_payment_due: null,
     terms_source: null,
+    import_column_map: null,
   });
+  accounts.setImportColumnMap('acc-1', '{"date":0}');
+  assert.equal(
+    one("SELECT import_column_map FROM accounts WHERE account_id = 'acc-1'")?.import_column_map,
+    '{"date":0}',
+  );
 
   links.insertManualLinkIfMissing('manual');
   accounts.insertManualAccount('m', 'manual', manualFields());

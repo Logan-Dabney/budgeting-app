@@ -10,6 +10,7 @@ All notable changes to this project are listed here. The format follows
 - Transactions can have a note, a name you choose over the bank's, and "hide" for duplicates and charges refunded in full. Hidden transactions stay out of budgets, trends, reports, bills, alerts, taxes and Ask; Activity shows them again from its ⋯ menu (#133). Adds migration `0003_add_transaction_details.sql`.
 - Budget shows where the month is heading from the 5th on: "At this pace you'll have about $640 left on Dec 31", from money in and out so far, paychecks and bills still due, and your usual everyday spending (#135).
 - Budgets from spending: "Use my average" in a category's sheet, and "Set budgets from spending" to set every category's budget from its last 3 months at once (#135).
+- Import transactions from a bank's CSV, OFX or QFX file (Accounts > Import transactions from a file), into an account you added yourself or into a linked one for the days before its link starts. Rows already in the app are skipped, a CSV's column layout is remembered per account, and auto-rules sort what comes in. New account kind "Bank account (not linked)" for banks Plaid can't reach (#139). Adds migration `0004_add_transaction_imports.sql`.
 
 ## [1.1.0] - 2026-12-08
 

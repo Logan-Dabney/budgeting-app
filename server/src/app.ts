@@ -15,6 +15,7 @@ import accountsRoutes from './api/accounts.ts';
 import planningRoutes from './api/planning.ts';
 import askRoutes from './api/ask.ts';
 import transactionsRoutes from './api/transactions.ts';
+import importsRoutes from './api/imports.ts';
 import categoriesRoutes from './api/categories.ts';
 import budgetsRoutes from './api/budgets.ts';
 import fundsRoutes from './api/funds.ts';
@@ -126,6 +127,7 @@ export function createApp({
     trendService,
     askService,
     transactionService,
+    importService,
     splitService,
     receiptService,
     categoryService,
@@ -171,6 +173,7 @@ export function createApp({
       today,
     }),
   );
+  app.use('/api', importsRoutes({ importService }));
   app.use('/api', categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, today }));
   app.use('/api', budgetsRoutes({ budgetService, allocationService, goalService, today, monthParam }));
   app.use('/api', fundsRoutes({ fundService, today }));

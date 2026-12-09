@@ -14,6 +14,8 @@ import type {
   TransactionFund,
   TransactionDay,
   TransactionNote,
+  ExistingTransaction,
+  ImportedTransaction,
 } from '../types/transaction.ts';
 
 export interface IReadonlyTransactionStore {
@@ -38,11 +40,17 @@ export interface IReadonlyTransactionStore {
   getTransactionFund(transactionId: string): TransactionFund | undefined;
   /** Transactions whose fund is this one (null: no fund). */
   countTransactionsInFund(fundId: number | null): number;
+  /** The oldest date a bank sync brought in for this account (imports left out), null when none. */
+  getFirstSyncedTransactionDate(accountId: string): string | null;
+  /** Every transaction of one account between two days (inclusive), hidden ones too. */
+  getAccountTransactionsBetween(accountId: string, from: string, to: string): ExistingTransaction[];
 }
 
 export interface ITransactionStore extends IReadonlyTransactionStore {
   /** Adds the transaction, or updates Plaid's columns and keeps your category, fund and hidden. */
   upsertSyncedTransaction(transaction: SyncedTransaction): void;
+  /** A row from a bank file; one whose id is already there is left as it is. */
+  insertImportedTransaction(transaction: ImportedTransaction): void;
   deleteTransaction(transactionId: string): void;
   setTransactionHidden(transactionId: string, hidden: boolean): void;
   /** Both at once; both null removes the note row. */

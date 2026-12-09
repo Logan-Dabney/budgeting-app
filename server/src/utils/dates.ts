@@ -1,6 +1,7 @@
 // Date helpers. Dates are 'YYYY-MM-DD' strings; "today" is taken in the
 // owner's time zone so a late-evening sync doesn't land on tomorrow.
 import { badRequest } from './http-errors.ts';
+import type { ImportDateOrder } from '../../../shared/types/imports.ts';
 
 export function localParts(
   timeZone: string,
@@ -72,6 +73,20 @@ export function isDate(value: unknown): value is string {
 // (2026-02-30 passes); isDate also checks that the day exists.
 export const dateShapedOrNull = (value: unknown): string | null =>
   typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+
+// A date as a bank file writes it, in the given order, as YYYY-MM-DD; null if it isn't a
+// real date. Separators may be / - or . and a two-digit year is in 2000-2069 or 1970-1999.
+// A time after the date (2026-01-31T10:00 or 1/31/2026 10:00) is ignored.
+export function parseDateInOrder(text: string, order: ImportDateOrder): string | null {
+  const m = /^\s*(\d{1,4})[/.-](\d{1,2})[/.-](\d{1,4})(?:[ T].*)?$/.exec(text);
+  if (!m) return null;
+  const [a, b, c] = [m[1], m[2], m[3]];
+  const [y, mo, d] = order === 'ymd' ? [a, b, c] : order === 'mdy' ? [c, a, b] : [c, b, a];
+  if (y.length !== 4 && y.length !== 2) return null;
+  const year = y.length === 2 ? (Number(y) < 70 ? 2000 : 1900) + Number(y) : Number(y);
+  const date = `${year}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  return isDate(date) ? date : null;
+}
 
 // ---- Months ('YYYY-MM') ---------------------------------------------------------
 

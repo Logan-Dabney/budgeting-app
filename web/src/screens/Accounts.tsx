@@ -10,6 +10,7 @@ import { Empty } from '../components/Empty.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Section } from '../components/Section.tsx';
 import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
+import { ImportSheet } from '../components/ImportSheet.tsx';
 import { fmt } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
@@ -132,6 +133,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
   const manual = useApi<ManualAccounts>(() => api('/manual-accounts'), []);
   const [editManual, setEditManual] = useState<Account | null>(null);
   const [editTerms, setEditTerms] = useState<ComponentProps<typeof DebtTermsSheet>['debt'] | null>(null);
+  const [importing, setImporting] = useState(false);
   const [link, setLink] = useState<{ token: string; kind: string; receivedRedirectUri?: string } | null>(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useError();
@@ -224,6 +226,11 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
       return sum + (isDebt(a) ? -a.balance_current : a.balance_current);
     }, 0);
   const total = net(accounts.data ?? []);
+  // Bank accounts and cards, linked or added by you, can take transactions from a file.
+  const importable = [...(accounts.data ?? []), ...(manual.data?.accounts ?? [])].filter(
+    (a, i, all) =>
+      (a.type === 'depository' || a.type === 'credit') && all.findIndex((b) => b.account_id === a.account_id) === i,
+  );
   const manualSum = net(manual.data?.accounts ?? []);
 
   return (
@@ -382,7 +389,18 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
         <button className="secondary" onClick={() => startLink('liabilities')} disabled={busy}>
           Link a mortgage or loan lender
         </button>
+        {importable.length > 0 && (
+          <button className="secondary" onClick={() => setImporting(true)} disabled={busy}>
+            Import transactions from a file
+          </button>
+        )}
       </section>
+      {!importable.length && (manual.data || accounts.data) && (
+        <p className="muted small">
+          To import transactions from a bank file (CSV, OFX or QFX), first add the account under "Added by you" as a
+          bank account or a credit card.
+        </p>
+      )}
 
       {editManual && manual.data && (
         <ManualSheet
@@ -404,6 +422,22 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
           onClose={() => setEditTerms(null)}
           onSaved={() => {
             setEditTerms(null);
+            reloadAll();
+          }}
+        />
+      )}
+
+      {importing && (
+        <ImportSheet
+          accounts={importable.map((a) => ({
+            account_id: a.account_id,
+            name: a.name ?? '',
+            mask: 'mask' in a ? a.mask : null,
+          }))}
+          onClose={() => setImporting(false)}
+          onImported={(added) => {
+            setImporting(false);
+            setStatus(`Added ${added} transaction${added === 1 ? '' : 's'}.`);
             reloadAll();
           }}
         />

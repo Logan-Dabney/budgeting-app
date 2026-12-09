@@ -25,6 +25,8 @@ export type AccountRow = {
   next_payment_due: string | null;
   /** 'plaid' when the rate and payment come from the lender. */
   terms_source: 'plaid' | null;
+  /** JSON: how this account's CSV files lay out their columns, saved by the last CSV import. */
+  import_column_map: string | null;
 };
 
 /** What Plaid sends for an account, as domains/accounts/sync-service.ts saves it. */

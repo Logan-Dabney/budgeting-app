@@ -31,4 +31,6 @@ export interface IAccountStore extends IReadonlyAccountStore {
   setDebtTerms(accountId: string, interestRate: number | null, minPayment: number | null): void;
   /** A balance the app keeps current for you: manual mortgages from payments, homes from RentCast. */
   setAccountBalance(accountId: string, balance: number): void;
+  /** JSON: the CSV column layout an import used, for this account's next file. */
+  setImportColumnMap(accountId: string, columnMap: string): void;
 }

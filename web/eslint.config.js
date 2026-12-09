@@ -23,6 +23,7 @@ const SAVING_COMPONENTS = [
   'src/components/AlertsBell.tsx',
   'src/components/DebtTermsSheet.tsx',
   'src/components/FundsCard.tsx',
+  'src/components/ImportSheet.tsx',
   'src/components/SplitEditor.tsx',
 ];
 const importRules = (files, ...patterns) => ({

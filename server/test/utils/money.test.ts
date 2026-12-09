@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  parseMoney,
   formatMoneyAbs,
   formatMoneyWhole,
   formatMoneyWholeAbs,
@@ -74,4 +75,19 @@ test('roundToStep and roundUpToStep: to the nearest step, and up to the next one
   assert.equal(roundUpToStep(210, 5), 210);
   // Rounded to cents first, so floating-point dust doesn't push a whole step up.
   assert.equal(roundUpToStep(70.000000001, 5), 70);
+});
+
+test('parseMoney keeps the sign and reads the ways banks write amounts', () => {
+  assert.equal(parseMoney('12.50'), 12.5);
+  assert.equal(parseMoney('-$1,234.56'), -1234.56);
+  assert.equal(parseMoney('$1,234'), 1234);
+  assert.equal(parseMoney('(12.00)'), -12);
+  assert.equal(parseMoney('12.00-'), -12);
+  assert.equal(parseMoney('+3'), 3);
+  assert.equal(parseMoney('-4,50'), -4.5);
+  assert.equal(parseMoney(' 0.00 '), 0);
+  assert.equal(parseMoney('-0'), 0);
+  assert.equal(parseMoney(''), null);
+  assert.equal(parseMoney('abc'), null);
+  assert.equal(parseMoney('1.2.3'), null);
 });

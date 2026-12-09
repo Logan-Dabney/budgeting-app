@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  parseDateInOrder,
   approxMonthsUntil,
   dateShapedOrNull,
   monthName,
@@ -54,4 +55,19 @@ test('dateShapedOrNull: a YYYY-MM-DD shaped string as it is, anything else null'
   assert.equal(dateShapedOrNull(20261208), null);
   assert.equal(dateShapedOrNull(null), null);
   assert.equal(dateShapedOrNull(undefined), null);
+});
+
+test('parseDateInOrder reads dates in the order the file writes them', () => {
+  assert.equal(parseDateInOrder('2026-01-31', 'ymd'), '2026-01-31');
+  assert.equal(parseDateInOrder('2026-01-31T10:00:00', 'ymd'), '2026-01-31');
+  assert.equal(parseDateInOrder('1/31/2026', 'mdy'), '2026-01-31');
+  assert.equal(parseDateInOrder('01/31/26', 'mdy'), '2026-01-31');
+  assert.equal(parseDateInOrder('12/31/99', 'mdy'), '1999-12-31');
+  assert.equal(parseDateInOrder('31.01.2026', 'dmy'), '2026-01-31');
+  assert.equal(parseDateInOrder('1/31/2026 10:00 AM', 'mdy'), '2026-01-31');
+  // Not a real day, the wrong order, or not a date at all.
+  assert.equal(parseDateInOrder('2/30/2026', 'mdy'), null);
+  assert.equal(parseDateInOrder('31/1/2026', 'mdy'), null);
+  assert.equal(parseDateInOrder('Jan 5', 'mdy'), null);
+  assert.equal(parseDateInOrder('', 'ymd'), null);
 });

@@ -2,7 +2,7 @@
   "userVersion": 1,
   "tables": {
     "accounts": {
-      "sql": "CREATE TABLE accounts (\n  account_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  official_name TEXT,\n  mask TEXT,\n  type TEXT,\n  subtype TEXT,\n  balance_current REAL,\n  balance_available REAL,\n  balance_limit REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, interest_rate REAL, min_payment REAL, note TEXT, next_payment_due TEXT, terms_source TEXT)",
+      "sql": "CREATE TABLE accounts (\n  account_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  official_name TEXT,\n  mask TEXT,\n  type TEXT,\n  subtype TEXT,\n  balance_current REAL,\n  balance_available REAL,\n  balance_limit REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, interest_rate REAL, min_payment REAL, note TEXT, next_payment_due TEXT, terms_source TEXT, import_column_map TEXT)",
       "columns": [
         {
           "name": "account_id",
@@ -28,6 +28,13 @@
         {
           "name": "balance_limit",
           "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "import_column_map",
+          "type": "TEXT",
           "notnull": 0,
           "default": null,
           "pk": 0
@@ -1654,7 +1661,7 @@
       ]
     },
     "transactions": {
-      "sql": "CREATE TABLE \"transactions\" (\n  transaction_id TEXT PRIMARY KEY,\n  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,\n  date TEXT NOT NULL,\n  authorized_date TEXT,\n  name TEXT NOT NULL,\n  merchant_name TEXT,\n  amount REAL NOT NULL,\n  iso_currency_code TEXT,\n  pending INTEGER NOT NULL DEFAULT 0,\n  plaid_category_primary TEXT,\n  plaid_category_detailed TEXT,\n  plaid_category_confidence TEXT,\n  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,\n  category_source TEXT,         -- 'plaid' | 'rule' | 'user'\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL, fund_source TEXT, hidden INTEGER NOT NULL DEFAULT 0)",
+      "sql": "CREATE TABLE \"transactions\" (\n  transaction_id TEXT PRIMARY KEY,\n  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,\n  date TEXT NOT NULL,\n  authorized_date TEXT,\n  name TEXT NOT NULL,\n  merchant_name TEXT,\n  amount REAL NOT NULL,\n  iso_currency_code TEXT,\n  pending INTEGER NOT NULL DEFAULT 0,\n  plaid_category_primary TEXT,\n  plaid_category_detailed TEXT,\n  plaid_category_confidence TEXT,\n  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,\n  category_source TEXT,         -- 'plaid' | 'rule' | 'user'\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL, fund_source TEXT, hidden INTEGER NOT NULL DEFAULT 0, import_source TEXT)",
       "columns": [
         {
           "name": "account_id",
@@ -1717,6 +1724,13 @@
           "type": "INTEGER",
           "notnull": 1,
           "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "import_source",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
           "pk": 0
         },
         {

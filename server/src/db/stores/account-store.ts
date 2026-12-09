@@ -53,6 +53,9 @@ export class AccountStore extends BaseStore implements IAccountStore {
   #setBalance = this.db.prepare<{ account_id: string; balance: number }>(
     "UPDATE accounts SET balance_current = :balance, updated_at = datetime('now') WHERE account_id = :account_id",
   );
+  #setImportColumnMap = this.db.prepare<{ account_id: string; column_map: string }>(
+    'UPDATE accounts SET import_column_map = :column_map WHERE account_id = :account_id',
+  );
 
   hasAccount(accountId: string): boolean {
     return Boolean(this.#has.get(accountId));
@@ -126,6 +129,10 @@ export class AccountStore extends BaseStore implements IAccountStore {
 
   setAccountBalance(accountId: string, balance: number): void {
     this.#setBalance.run({ account_id: accountId, balance });
+  }
+
+  setImportColumnMap(accountId: string, columnMap: string): void {
+    this.#setImportColumnMap.run({ account_id: accountId, column_map: columnMap });
   }
 }
 
