@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { ChangeEvent } from 'react';
 import type { Category, CategoryKind } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
 import type { Health, ServerInfo } from '../../../shared/types/server.ts';
@@ -30,11 +31,27 @@ interface AppSettings {
   budgetAlertPercent: number;
   largeChargeAmount: number;
   lowBalanceAmount: number | null;
+  refundAlertAmount: number;
+  budgetAlertsEnabled: boolean;
+  largeAlertsEnabled: boolean;
+  priceAlertsEnabled: boolean;
+  lowBalanceAlertsEnabled: boolean;
+  subscriptionAlertsEnabled: boolean;
+  refundAlertsEnabled: boolean;
   digestHour: number;
   digestEnabled: boolean;
   reportEnabled: boolean | null;
   reportHour: number | null;
 }
+
+// The on/off setting of each alert kind, in the order the Alerts card lists them.
+type AlertSwitch =
+  | 'budgetAlertsEnabled'
+  | 'largeAlertsEnabled'
+  | 'priceAlertsEnabled'
+  | 'lowBalanceAlertsEnabled'
+  | 'subscriptionAlertsEnabled'
+  | 'refundAlertsEnabled';
 
 // An auto-rule, as GET /api/rules sends it.
 interface Rule {
@@ -286,6 +303,15 @@ function Notifications({
   const [percent, setPercent] = useState('');
   const [large, setLarge] = useState('');
   const [lowBal, setLowBal] = useState('');
+  const [refund, setRefund] = useState('');
+  const [kinds, setKinds] = useState<Record<AlertSwitch, boolean>>({
+    budgetAlertsEnabled: true,
+    largeAlertsEnabled: true,
+    priceAlertsEnabled: true,
+    lowBalanceAlertsEnabled: true,
+    subscriptionAlertsEnabled: true,
+    refundAlertsEnabled: true,
+  });
   const [hour, setHour] = useState('18');
   const [digest, setDigest] = useState(true);
   const [report, setReport] = useState(true);
@@ -302,11 +328,23 @@ function Notifications({
     setPercent(String(settings.budgetAlertPercent));
     setLarge(String(settings.largeChargeAmount));
     setLowBal(String(settings.lowBalanceAmount ?? 100));
+    setRefund(String(settings.refundAlertAmount));
+    setKinds({
+      budgetAlertsEnabled: settings.budgetAlertsEnabled,
+      largeAlertsEnabled: settings.largeAlertsEnabled,
+      priceAlertsEnabled: settings.priceAlertsEnabled,
+      lowBalanceAlertsEnabled: settings.lowBalanceAlertsEnabled,
+      subscriptionAlertsEnabled: settings.subscriptionAlertsEnabled,
+      refundAlertsEnabled: settings.refundAlertsEnabled,
+    });
     setHour(String(settings.digestHour));
     setDigest(settings.digestEnabled);
     setReport(settings.reportEnabled ?? true);
     setReportHour(String(settings.reportHour ?? 9));
   }, [settings]);
+
+  const switchKind = (key: AlertSwitch) => (e: ChangeEvent<HTMLInputElement>) =>
+    setKinds((k) => ({ ...k, [key]: e.target.checked }));
 
   const toggle = async () => {
     setBusy(true);
@@ -340,7 +378,7 @@ function Notifications({
   return (
     <Section
       id="settings.notifications"
-      title="Notifications"
+      title="Alerts"
       defaultOpen={false}
       summary={support.supported ? (on ? 'On' : 'Off') : null}
     >
@@ -349,9 +387,7 @@ function Notifications({
       ) : (
         <div className="form">
           <p className="muted small">
-            Get a notification when a category is close to its limit, a large charge posts, a bill goes up, your
-            checking balance looks like it will run low before payday, every Sunday evening with your week, and on the
-            1st with last month's report.
+            Alerts show in the bell. Turn on notifications to get the ones you pick below on this phone too.
           </p>
           <button className={on ? 'secondary' : 'primary'} onClick={toggle} disabled={busy}>
             {busy ? 'One moment…' : on ? 'Turn off on this phone' : 'Turn on notifications'}
@@ -378,6 +414,8 @@ function Notifications({
               budgetAlertPercent: Number(percent),
               largeChargeAmount: Number(large),
               lowBalanceAmount: Number(lowBal),
+              refundAlertAmount: Number(refund),
+              ...kinds,
               digestHour: Number(hour),
               digestEnabled: digest,
               reportEnabled: report,
@@ -386,18 +424,71 @@ function Notifications({
             setMessage('Saved.');
           }}
         >
-          <label htmlFor="n-percent">Warn when a category reaches (% of budget)</label>
-          <input id="n-percent" inputMode="numeric" value={percent} onChange={(e) => setPercent(e.target.value)} />
-          <label htmlFor="n-large">Tell me about any charge over</label>
-          <div className="money-input">
-            <span>$</span>
-            <input id="n-large" inputMode="numeric" value={large} onChange={(e) => setLarge(e.target.value)} />
-          </div>
-          <label htmlFor="n-lowbal">Warn me if checking may drop below</label>
-          <div className="money-input">
-            <span>$</span>
-            <input id="n-lowbal" inputMode="numeric" value={lowBal} onChange={(e) => setLowBal(e.target.value)} />
-          </div>
+          <label className="check">
+            <input type="checkbox" checked={kinds.budgetAlertsEnabled} onChange={switchKind('budgetAlertsEnabled')} />
+            Category near its budget
+          </label>
+          {kinds.budgetAlertsEnabled && (
+            <>
+              <label htmlFor="n-percent">When it reaches (% of budget)</label>
+              <input id="n-percent" inputMode="numeric" value={percent} onChange={(e) => setPercent(e.target.value)} />
+            </>
+          )}
+          <label className="check">
+            <input type="checkbox" checked={kinds.largeAlertsEnabled} onChange={switchKind('largeAlertsEnabled')} />
+            Large charges
+          </label>
+          {kinds.largeAlertsEnabled && (
+            <>
+              <label htmlFor="n-large">Any charge over</label>
+              <div className="money-input">
+                <span>$</span>
+                <input id="n-large" inputMode="numeric" value={large} onChange={(e) => setLarge(e.target.value)} />
+              </div>
+            </>
+          )}
+          <label className="check">
+            <input type="checkbox" checked={kinds.priceAlertsEnabled} onChange={switchKind('priceAlertsEnabled')} />A
+            bill or subscription went up
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={kinds.lowBalanceAlertsEnabled}
+              onChange={switchKind('lowBalanceAlertsEnabled')}
+            />
+            Checking may run low
+          </label>
+          {kinds.lowBalanceAlertsEnabled && (
+            <>
+              <label htmlFor="n-lowbal">In the next two weeks, below</label>
+              <div className="money-input">
+                <span>$</span>
+                <input id="n-lowbal" inputMode="numeric" value={lowBal} onChange={(e) => setLowBal(e.target.value)} />
+              </div>
+            </>
+          )}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={kinds.subscriptionAlertsEnabled}
+              onChange={switchKind('subscriptionAlertsEnabled')}
+            />
+            New subscription found
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={kinds.refundAlertsEnabled} onChange={switchKind('refundAlertsEnabled')} />
+            Refund posted
+          </label>
+          {kinds.refundAlertsEnabled && (
+            <>
+              <label htmlFor="n-refund">Of at least</label>
+              <div className="money-input">
+                <span>$</span>
+                <input id="n-refund" inputMode="numeric" value={refund} onChange={(e) => setRefund(e.target.value)} />
+              </div>
+            </>
+          )}
           <label className="check">
             <input type="checkbox" checked={digest} onChange={(e) => setDigest(e.target.checked)} />
             Sunday summary of my week

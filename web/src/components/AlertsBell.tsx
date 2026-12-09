@@ -7,6 +7,8 @@ const ICON: Record<string, string> = {
   large: '$',
   price: '↑',
   lowbalance: '!',
+  subscription: '↻',
+  refund: '↩',
   digest: '✦',
   report: '★',
   test: '•',
@@ -76,7 +78,8 @@ export function AlertsBell() {
         >
           {data?.alerts.length === 0 && (
             <p className="empty">
-              No alerts yet. You'll see budget warnings, large charges, your Sunday digest and your monthly report here.
+              No alerts yet. You'll see budget warnings, large charges, new subscriptions, refunds, your Sunday digest
+              and your monthly report here.
             </p>
           )}
           <ul className="list">

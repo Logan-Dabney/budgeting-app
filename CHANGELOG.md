@@ -10,6 +10,7 @@ All notable changes to this project are listed here. The format follows
 - Transactions can have a note, a name you choose over the bank's, and "hide" for duplicates and charges refunded in full. Hidden transactions stay out of budgets, trends, reports, bills, alerts, taxes and Ask; Activity shows them again from its ⋯ menu (#133). Adds migration `0003_add_transaction_details.sql`.
 - Budget shows where the month is heading from the 5th on: "At this pace you'll have about $640 left on Dec 31", from money in and out so far, paychecks and bills still due, and your usual everyday spending (#135).
 - Budgets from spending: "Use my average" in a category's sheet, and "Set budgets from spending" to set every category's budget from its last 3 months at once (#135).
+- Each alert can be turned on or off in Settings > Alerts, with its threshold beside it. Two new alerts: "New subscription" when bill detection finds a repeating charge that started in the last 100 days, and "Refund" when money of $10 or more comes back from a merchant (#136).
 
 ## [1.1.0] - 2026-12-08
 

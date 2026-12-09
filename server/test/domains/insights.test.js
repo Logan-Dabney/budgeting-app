@@ -147,6 +147,88 @@ test('alerts: near budget, large charge, no repeats, rent ignored', () => {
   );
 });
 
+test('alerts: each kind can be turned off, and turning one off keeps what is already in the bell', () => {
+  const ctx = setup();
+  seed(ctx);
+  ctx.db.prepare("UPDATE categories SET monthly_budget = 140 WHERE name = 'Groceries'").run();
+  ctx.add('2026-12-08', 'Best Buy', 450, 'GENERAL_MERCHANDISE');
+  ctx.add('2026-12-08', 'King Soopers', 40, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
+  const { services } = buildTestWiring(ctx.db);
+  services.ruleService.categorizeAllTransactions();
+  services.budgetSettingsService.saveBudgetSettings({
+    budgetAlertsEnabled: false,
+    largeAlertsEnabled: false,
+    priceAlertsEnabled: false,
+    lowBalanceAlertsEnabled: false,
+  });
+  assert.deepEqual(services.alertService.checkAlerts(TODAY), []);
+
+  services.budgetSettingsService.saveBudgetSettings({ largeAlertsEnabled: true });
+  assert.deepEqual(
+    services.alertService.checkAlerts(TODAY).map((a) => a.kind),
+    ['large'],
+  );
+  services.budgetSettingsService.saveBudgetSettings({ largeAlertsEnabled: false });
+  services.alertService.checkAlerts(TODAY);
+  assert.deepEqual(
+    services.alertService.getAlertInbox(50).alerts.map((a) => a.kind),
+    ['large'],
+    'turning a kind off does not remove alerts already raised',
+  );
+});
+
+test('alerts: a new subscription is announced once, an old one never', () => {
+  const ctx = setup();
+  seed(ctx);
+  // Found at its third charge, today; the first was 61 days ago.
+  for (const date of ['2026-10-09', '2026-11-09', '2026-12-09']) ctx.add(date, 'Spotify', 11.99, 'ENTERTAINMENT');
+  const { services } = buildTestWiring(ctx.db);
+  services.ruleService.categorizeAllTransactions();
+
+  const subs = services.alertService.checkAlerts(TODAY).filter((a) => a.kind === 'subscription');
+  // Netflix and the others started six months ago, so only Spotify counts.
+  assert.deepEqual(
+    subs.map((a) => a.title),
+    ['New subscription: Spotify'],
+  );
+  assert.equal(subs[0].body, '$11.99 monthly, next on Jan 9.');
+  assert.equal(services.alertService.checkAlerts(TODAY).length, 0, 'announced once');
+
+  // First charged more than 100 days back: not new, no alert.
+  const late = setup();
+  seed(late);
+  for (const date of ['2026-08-20', '2026-09-20', '2026-10-20', '2026-11-20'])
+    late.add(date, 'Hulu', 7.99, 'ENTERTAINMENT');
+  const lateServices = buildTestWiring(late.db).services;
+  lateServices.ruleService.categorizeAllTransactions();
+  assert.ok(!lateServices.alertService.checkAlerts(TODAY).some((a) => a.kind === 'subscription'));
+});
+
+test('alerts: refunds over the threshold, not paychecks, transfers or pending ones', () => {
+  const ctx = setup();
+  seed(ctx);
+  ctx.add('2026-12-08', 'Best Buy', -129.99, 'GENERAL_MERCHANDISE'); // a return
+  ctx.add('2026-12-08', 'Target', -4.5, 'GENERAL_MERCHANDISE'); // under the $10 default
+  ctx.add('2026-12-08', 'Old Navy', -60, 'GENERAL_MERCHANDISE'); // made pending below
+  ctx.add('2026-12-08', 'Savings', -300, 'TRANSFER_IN');
+  ctx.add('2026-11-20', 'Amazon', -45, 'GENERAL_MERCHANDISE'); // too old
+  ctx.db.prepare("UPDATE transactions SET pending = 1 WHERE merchant_name = 'Old Navy'").run();
+  const { services } = buildTestWiring(ctx.db);
+  services.ruleService.categorizeAllTransactions();
+
+  const refunds = services.alertService.checkAlerts(TODAY).filter((a) => a.kind === 'refund');
+  assert.deepEqual(
+    refunds.map((a) => `${a.title} | ${a.body}`),
+    ['Refund: $129.99 back | Best Buy · Shopping'],
+  );
+
+  services.budgetSettingsService.saveBudgetSettings({ refundAlertAmount: 3 });
+  assert.deepEqual(
+    services.alertService.checkAlerts(TODAY).map((a) => a.title),
+    ['Refund: $4.50 back'],
+  );
+});
+
 test('weekly digest compares with a typical week and flags unusual charges', () => {
   const ctx = setup();
   seed(ctx);
