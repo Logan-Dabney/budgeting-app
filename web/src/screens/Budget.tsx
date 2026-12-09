@@ -11,8 +11,8 @@ import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { AlertsBell } from '../components/AlertsBell.tsx';
 import { FundsCard } from '../components/FundsCard.tsx';
 import { SpendingBudgetsSheet } from '../components/SpendingBudgetsSheet.tsx';
-import { shortDate, thisMonth } from '../utils/dates.ts';
-import { fmt, fmt0 } from '../utils/format.ts';
+import { monthLabel, monthName, shiftMonth, shortDate, thisMonth } from '../utils/dates.ts';
+import { fmt, fmt0, signedMoney } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import type { BudgetAmount, MonthProjection, SuggestedBudgets } from '../../../shared/types/budget.ts';
@@ -23,9 +23,16 @@ interface BudgetCategory {
   name: string;
   kind: string;
   budget: number;
+  /** budget + carried. */
+  available: number;
   spent: number;
+  /** available - spent. */
   remaining: number;
   from_funds: number;
+  /** The month it started rolling over, or null. */
+  rollover_since: string | null;
+  /** What it carried in from last month (negative when it went over); only when it rolls over this month. */
+  carried?: number;
 }
 
 // GET /api/summary: the month's totals and every category.
@@ -35,6 +42,8 @@ type BudgetSummary = {
   budgeted: number;
   leftover: number;
   from_funds: number;
+  /** What rollover categories carried in, together. */
+  carried: number;
   categories: BudgetCategory[];
   /** Where this month is heading; only for this month, from the 5th on. */
   projected?: MonthProjection;
@@ -50,8 +59,10 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
     [],
   );
   const [fromSpending, setFromSpending] = useState(false);
+  // What the month has to spend: the budgets plus what rollover categories carried in.
+  const available = data ? data.budgeted + data.carried : null;
 
-  const shown = (c: BudgetCategory) => c.budget > 0 || c.spent !== 0 || c.from_funds;
+  const shown = (c: BudgetCategory) => c.budget > 0 || c.spent !== 0 || c.from_funds || c.carried;
   const expenses = data?.categories.filter((c) => c.kind === 'expense' && shown(c)) ?? [];
   const unbudgeted = data?.categories.filter((c) => c.kind === 'expense' && !shown(c)) ?? [];
   // Offered up front while most categories you spend in have no budget; otherwise a small link.
@@ -74,7 +85,7 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
       </Header>
       <MonthPicker month={month} onChange={setMonth} />
       <ErrorNote error={error} onRetry={reload} />
-      {data && (
+      {data && available !== null && (
         <>
           <section className="card hero">
             <div className="budget-hero">
@@ -85,7 +96,7 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
                   {fmt0(data.income)} in, {fmt0(data.spent)} spent
                 </span>
               </div>
-              <Ring spent={data.spent} budget={data.budgeted} />
+              <Ring spent={data.spent} budget={available} />
             </div>
             {data.projected && <OnTrack projected={data.projected} />}
             {data.budgeted > 0 && (
@@ -93,9 +104,14 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
                 <span className="hero-pill">
                   Budgeted<b>{fmt0(data.budgeted)}</b>
                 </span>
+                {data.carried !== 0 && (
+                  <span className="hero-pill">
+                    Rolled over<b>{signedMoney(data.carried, fmt0)}</b>
+                  </span>
+                )}
                 <span className="hero-pill">
-                  {data.spent > data.budgeted ? 'Over budget' : 'Budget left'}
-                  <b>{fmt0(Math.abs(data.budgeted - data.spent))}</b>
+                  {data.spent > available ? 'Over budget' : 'Budget left'}
+                  <b>{fmt0(Math.abs(available - data.spent))}</b>
                 </span>
               </div>
             )}
@@ -104,7 +120,7 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
             <div className="row-head">
               <h2>Spending by category</h2>
               <span className="muted">
-                {fmt0(data.spent)} of {fmt0(data.budgeted)}
+                {fmt0(data.spent)} of {fmt0(available)}
               </span>
             </div>
             {suggestions.length > 0 && mostUnbudgeted && (
@@ -121,19 +137,24 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
                       <div className="cat-line">
                         <span>{c.name}</span>
                         <span className={c.remaining < 0 ? 'neg' : 'muted'}>
-                          {c.budget > 0
+                          {c.available > 0 || c.carried
                             ? c.remaining < 0
                               ? `${fmt0(-c.remaining)} over`
                               : `${fmt0(c.remaining)} left`
                             : `${fmt0(c.spent)} spent`}
                         </span>
                       </div>
-                      <Bar value={c.spent} max={c.budget} over={c.remaining < 0} />
+                      <Bar value={c.spent} max={c.available} over={c.remaining < 0} />
                       <div className="cat-sub muted">
                         {fmt(c.spent)}
-                        {c.budget > 0 ? ` of ${fmt0(c.budget)}` : ', no budget set'}
+                        {c.available > 0 || c.carried ? ` of ${fmt0(c.available)}` : ', no budget set'}
                         {c.from_funds ? ` · ${fmt0(c.from_funds)} from funds` : ''}
                       </div>
+                      {c.carried ? (
+                        <div className={`cat-sub carry ${c.carried < 0 ? 'neg' : 'pos'}`}>
+                          {signedMoney(c.carried, fmt0)} from {monthName(shiftMonth(month, -1))}
+                        </div>
+                      ) : null}
                     </div>
                   </button>
                 </li>
@@ -258,13 +279,18 @@ function EditBudget({
 }) {
   const [amount, setAmount] = useState(String(category.budget || ''));
   const [everyMonth, setEveryMonth] = useState(true);
+  const [rollover, setRollover] = useState(category.rollover_since !== null);
   const [error, setError] = useError();
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
     try {
       const value = Number(amount) || 0;
-      if (everyMonth) await api(`/categories/${category.id}`, { method: 'PUT', body: { monthly_budget: value } });
+      const changes: Record<string, unknown> = {};
+      if (everyMonth) changes.monthly_budget = value;
+      // Turned on here, it starts with the month on screen.
+      if (rollover !== (category.rollover_since !== null)) changes.rollover_since = rollover ? month : null;
+      if (Object.keys(changes).length) await api(`/categories/${category.id}`, { method: 'PUT', body: changes });
       await api(`/budgets/${month}/${category.id}`, { method: 'PUT', body: { amount: value } });
       onSaved();
     } catch (err) {
@@ -295,6 +321,17 @@ function EditBudget({
           <input type="checkbox" checked={everyMonth} onChange={(e) => setEveryMonth(e.target.checked)} />
           Use this for future months too
         </label>
+        <label className="check">
+          <input type="checkbox" checked={rollover} onChange={(e) => setRollover(e.target.checked)} />
+          Roll over unspent money
+        </label>
+        <p className="muted small">
+          {rollover
+            ? `What's left at the end of a month carries into the next, and going over comes out of it. Since ${monthLabel(
+                category.rollover_since ?? month,
+              )}.`
+            : "Each month starts fresh, and month end can put what's left anywhere."}
+        </p>
         <ErrorNote error={error} />
         <button className="primary">Save</button>
         <button type="button" className="secondary" onClick={onShow}>

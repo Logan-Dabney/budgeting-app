@@ -21,7 +21,8 @@ const TYPE_LABEL: Record<string, string> = {
 
 // GET /api/months/:month/suggestions: where the month's leftover could go, or what it was short by.
 type AllocationPlan = {
-  summary: { income: number; spent: number };
+  // rolled_over: what rollover categories keep for next month (left out of `leftover`).
+  summary: { income: number; spent: number; rolled_over: number };
   leftover: number;
   suggestions: { type: string; target_id: number | string | null; label: string; amount: number; reason: string }[];
   // What was already applied for the month (only when there was a leftover).
@@ -116,6 +117,9 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
             <strong className={leftover < 0 ? 'neg' : 'pos'}>{fmt0(data.leftover)}</strong>
             <span className="muted">
               {fmt0(data.summary.income)} in, {fmt0(data.summary.spent)} spent
+              {data.summary.rolled_over > 0 && `, ${fmt0(data.summary.rolled_over)} kept in rollover categories`}
+              {data.summary.rolled_over < 0 &&
+                `, ${fmt0(-data.summary.rolled_over)} rollover overspending comes out of next month`}
             </span>
             {isCurrent && <p className="note">This month isn't over yet, so these numbers will change.</p>}
           </section>
