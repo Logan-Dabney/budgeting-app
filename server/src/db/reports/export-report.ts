@@ -3,7 +3,8 @@
 //
 // Tables are listed one by one, so a new table is left out until someone adds it here (the export
 // test fails until it is listed here or in its list of tables never exported). Most are copied
-// whole, so new columns come along; the two with something secret name their columns.
+// whole; the two with something secret name their columns. The test also lists every exported
+// column, so a new column waits for someone to decide it may go out.
 import { SETTING_DEFAULTS, SETTING_KEYS, TAX_SETTING_KEY } from '../../config/constants.ts';
 import type { IReadonlyExportReport } from '../interfaces/export-report.ts';
 import type { ExportRow, ExportTransactionLine } from '../types/export-report.ts';
@@ -62,7 +63,10 @@ export class ExportReport extends BaseReport implements IReadonlyExportReport {
       WHERE (:from IS NULL OR t.date >= :from) AND (:to IS NULL OR t.date <= :to)
       ORDER BY t.date, t.transaction_id, split_part`);
   #tables = Object.entries(EXPORTED_TABLES).map(([name, sql]) => ({ name, rows: this.db.prepare<[], ExportRow>(sql) }));
-  #settings = this.db.prepare<[], SettingRow>('SELECT key, value FROM settings ORDER BY key');
+  // Only candidate keys are read (the push keys never leave the database), then checked exactly.
+  #settings = this.db.prepare<{ keys: string }, SettingRow>(`
+      SELECT key, value FROM settings
+      WHERE key IN (SELECT value FROM json_each(:keys)) OR key GLOB 'tax_*' ORDER BY key`);
 
   getTransactionLinesOldestFirst(from: string | null, to: string | null): ExportTransactionLine[] {
     return this.#lines.all({ from, to });
@@ -73,6 +77,8 @@ export class ExportReport extends BaseReport implements IReadonlyExportReport {
   }
 
   getExportedSettings(): SettingRow[] {
-    return this.#settings.all().filter((row) => isExportedSetting(row.key));
+    return this.#settings
+      .all({ keys: JSON.stringify(EXPORTED_SETTING_KEYS) })
+      .filter((row) => isExportedSetting(row.key));
   }
 }

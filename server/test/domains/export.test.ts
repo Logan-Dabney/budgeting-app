@@ -37,6 +37,143 @@ const NEVER_EXPORTED = [
   'schema_migrations', // the database's own record
 ];
 
+// Every exported column. A new column in an exported table fails this test until it is added
+// here, so nobody sends a new key or token out by accident: add it only if it's yours to take.
+const EXPORTED_COLUMNS: Record<string, string[]> = {
+  items: ['item_id', 'institution_id', 'institution_name', 'kind', 'last_synced_at', 'last_error', 'created_at'],
+  receipts: ['id', 'transaction_id', 'mime', 'bytes', 'created_at'],
+  accounts: [
+    'account_id',
+    'item_id',
+    'name',
+    'official_name',
+    'mask',
+    'type',
+    'subtype',
+    'balance_current',
+    'balance_available',
+    'balance_limit',
+    'iso_currency_code',
+    'updated_at',
+    'interest_rate',
+    'min_payment',
+    'note',
+    'next_payment_due',
+    'terms_source',
+  ],
+  transactions: [
+    'transaction_id',
+    'account_id',
+    'date',
+    'authorized_date',
+    'name',
+    'merchant_name',
+    'amount',
+    'iso_currency_code',
+    'pending',
+    'plaid_category_primary',
+    'plaid_category_detailed',
+    'plaid_category_confidence',
+    'category_id',
+    'category_source',
+    'updated_at',
+    'fund_id',
+    'fund_source',
+    'hidden',
+  ],
+  transaction_splits: ['id', 'transaction_id', 'category_id', 'amount', 'note', 'tax_tag', 'sort_order', 'fund_id'],
+  transaction_notes: ['transaction_id', 'note', 'display_name', 'updated_at'],
+  tax_tags: ['transaction_id', 'tag', 'updated_at'],
+  categories: ['id', 'name', 'kind', 'monthly_budget', 'sort_order'],
+  rules: ['id', 'pattern', 'category_id', 'created_at', 'starts_on', 'min_amount', 'max_amount', 'fund_id'],
+  month_budgets: ['month', 'category_id', 'amount'],
+  allocations: ['id', 'month', 'type', 'target_id', 'label', 'amount', 'applied_at'],
+  goals: ['id', 'name', 'target_amount', 'saved_amount', 'target_date', 'is_emergency_fund', 'created_at'],
+  funds: [
+    'id',
+    'parent_id',
+    'name',
+    'emoji',
+    'target_amount',
+    'due_date',
+    'repeat_months',
+    'monthly_amount',
+    'starting_balance',
+    'sort_order',
+    'created_at',
+  ],
+  fund_contributions: ['id', 'fund_id', 'date', 'amount', 'note', 'allocation_id', 'created_at'],
+  net_worth_snapshots: ['date', 'cash', 'investments', 'other_assets', 'liabilities', 'net_worth'],
+  holdings: [
+    'account_id',
+    'security_id',
+    'ticker',
+    'name',
+    'security_type',
+    'quantity',
+    'institution_price',
+    'institution_value',
+    'cost_basis',
+    'iso_currency_code',
+    'updated_at',
+  ],
+  investment_transactions: [
+    'investment_transaction_id',
+    'account_id',
+    'security_id',
+    'ticker',
+    'date',
+    'name',
+    'type',
+    'subtype',
+    'quantity',
+    'price',
+    'amount',
+    'fees',
+    'iso_currency_code',
+    'updated_at',
+  ],
+  mortgage_details: [
+    'account_id',
+    'source',
+    'rate_type',
+    'loan_type',
+    'escrow_balance',
+    'escrow_monthly',
+    'payment_match',
+    'maturity_date',
+    'origination_date',
+    'origination_principal',
+    'ytd_interest_paid',
+    'ytd_principal_paid',
+    'last_payment_amount',
+    'last_payment_date',
+    'past_due_amount',
+    'has_pmi',
+    'anchor_balance',
+    'anchor_date',
+    'updated_at',
+  ],
+  mortgage_plans: ['account_id', 'extra_monthly', 'extra_annual', 'annual_month', 'one_time', 'updated_at'],
+  home_values: [
+    'account_id',
+    'address',
+    'property_type',
+    'auto_update',
+    'mortgage_account_id',
+    'estimate_low',
+    'estimate_high',
+    'estimated_at',
+    'last_attempt_at',
+    'last_error',
+    'bedrooms',
+    'bathrooms',
+    'square_footage',
+    'rentcast_facts',
+    'comparables',
+  ],
+};
+
 function setUp() {
   const db = openDatabase(':memory:');
   db.exec(`INSERT INTO items (item_id, access_token_enc, cursor, institution_name) VALUES ('i', '${TOKEN}', '${SECRET}', 'Big Bank');
@@ -156,6 +293,19 @@ test('full export: every table but the secret ones, and no secret column or valu
     tables.filter((t) => !NEVER_EXPORTED.includes(t)).sort(),
     'each table is exported or listed in NEVER_EXPORTED',
   );
+
+  // A table with no rows here is copied whole, so its columns are the table's.
+  const columnsOf = (table: string, rows: Record<string, unknown>[]) =>
+    rows.length
+      ? Object.keys(rows[0]!)
+      : (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+  for (const [table, rows] of Object.entries(data.tables)) {
+    assert.deepEqual(
+      columnsOf(table, rows),
+      EXPORTED_COLUMNS[table],
+      `${table}: columns changed; list them in EXPORTED_COLUMNS`,
+    );
+  }
 
   const json = JSON.stringify(data);
   for (const column of SECRET_COLUMNS) {
