@@ -1,12 +1,12 @@
 // Finds bills, subscriptions and paychecks by looking for charges from the
 // same merchant that repeat on a regular schedule.
-import { addDays, addMonths, daysBetween } from '../../utils/dates.ts';
+import { addDays, addMonths, daysBetween, lastDayOfMonth, monthOf } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import { median } from '../../utils/numbers.ts';
 import type { IReadonlyRecurringReport } from '../../db/interfaces/recurring-report.ts';
 import type { RecurringCandidate } from '../../db/types/recurring-report.ts';
 import type { IReadonlyRecurringService } from './interfaces/recurring-service.ts';
-import type { Recurring, RecurringItem, RecurringSummary } from './types/recurring.ts';
+import type { Recurring, RecurringItem, RecurringLeft, RecurringSummary } from './types/recurring.ts';
 
 const CADENCES = [
   { id: 'weekly', label: 'Weekly', min: 6, max: 8, days: 7 },
@@ -68,6 +68,12 @@ function nextDate(cadence: Cadence, last: string, today: string): { next: string
   return { next, overdue: next < today };
 }
 
+// Paychecks may wobble 10% around their typical amount, bills 35% (utilities and the like).
+function isNearAmount(amount: number, typical: number, isIncome: boolean): boolean {
+  const tolerance = isIncome ? 0.1 : 0.35;
+  return Math.abs(Math.abs(amount) - typical) <= typical * tolerance + 0.01;
+}
+
 /**
  * @param txns transactions with date, amount, name, merchant_name, category, category_kind
  * @param today 'YYYY-MM-DD'
@@ -112,8 +118,7 @@ export function detectRecurring(txns: RecurringCandidate[], today: string): Recu
     if (isIncome || variableCategory) {
       // Paychecks and utilities wobble a bit around a typical amount.
       const typical = median(recent.map((t) => Math.abs(t.amount)));
-      const tolerance = isIncome ? 0.1 : 0.35;
-      if (!recent.every((t) => Math.abs(Math.abs(t.amount) - typical) <= typical * tolerance + 0.01)) continue;
+      if (!recent.every((t) => isNearAmount(t.amount, typical, isIncome))) continue;
       variable = variableCategory && new Set(recent.map((t) => Math.abs(t.amount).toFixed(2))).size > 1;
     } else {
       // Subscriptions charge the exact same amount each time. One step up or
@@ -206,6 +211,41 @@ export class RecurringService implements IReadonlyRecurringService {
       bills: bills.map(strip),
       income: income.map(strip),
       monthly_total: round2(bills.reduce((s, b) => s + b.monthly_cost, 0)),
+    };
+  }
+
+  // The bills and paychecks still to come this month, and what they add up to. An expected date
+  // counts from the first of the month, so one that's late (due earlier this month, not in yet)
+  // still counts. Detection leaves pending transactions out, so a pending one from the same
+  // merchant for about the same amount joins the item's transaction_ids (so it isn't also counted
+  // as everyday spending), and one dated this month pays its next date here.
+  getRecurringLeftThisMonth(today: string): RecurringLeft {
+    const txns = this.#recurringReport.getTransactionsSince(addDays(today, -760));
+    const { bills, income } = detectRecurring(txns, today);
+    const month = monthOf(today);
+    const first = `${month}-01`;
+    const last = lastDayOfMonth(month);
+    const pending = txns.filter((t) => t.pending && t.category_kind !== 'transfer');
+    const left = (items: RecurringItem[]) =>
+      items.map((item) => {
+        const matched = pending.filter(
+          (t) =>
+            `${t.amount < 0 ? 'in' : 'out'}:${merchantKey(t)}` === item.key &&
+            isNearAmount(t.amount, item.amount, t.amount < 0),
+        );
+        const paid = new Set(matched.filter((t) => t.date >= first).map((t) => t.date)).size;
+        const dates = occurrencesBetween(item, first, last).slice(paid);
+        return {
+          item: { ...item, transaction_ids: [...item.transaction_ids, ...matched.map((t) => t.transaction_id)] },
+          total: dates.length * item.amount,
+        };
+      });
+    const billsLeft = left(bills);
+    const incomeLeft = left(income);
+    return {
+      bills: billsLeft.map((b) => b.item),
+      bills_due: round2(billsLeft.reduce((s, b) => s + b.total, 0)),
+      income_expected: round2(incomeLeft.reduce((s, b) => s + b.total, 0)),
     };
   }
 }

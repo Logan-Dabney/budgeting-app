@@ -31,3 +31,11 @@ export type RecurringSummary = {
   income: Omit<RecurringItem, 'transaction_ids'>[];
   monthly_total: number;
 };
+
+/** The bills and paychecks still to come in today's month (getRecurringLeftThisMonth). */
+export type RecurringLeft = {
+  /** Every bill, with this month's pending charges added to its transaction_ids. */
+  bills: RecurringItem[];
+  bills_due: number;
+  income_expected: number;
+};

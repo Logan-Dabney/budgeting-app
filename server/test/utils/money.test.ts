@@ -5,6 +5,8 @@ import {
   formatMoneyWhole,
   formatMoneyWholeAbs,
   fromCents,
+  roundToStep,
+  roundUpToStep,
   sumMoney,
   toCents,
 } from '../../src/utils/money.ts';
@@ -63,4 +65,13 @@ test('formatMoneyWhole: whole dollars, sign kept, so -2.5 rounds to -2', () => {
   assert.equal(formatMoneyWhole(-2.5), '$-2');
   assert.equal(formatMoneyWhole(-0.4), '$-0'); // Math.round(-0.4) is -0, which en-US writes as -0
   assert.equal(formatMoneyWhole(0), '$0');
+});
+
+test('roundToStep and roundUpToStep: to the nearest step, and up to the next one', () => {
+  assert.equal(roundToStep(637, 10), 640);
+  assert.equal(roundToStep(-634, 10), -630);
+  assert.equal(roundUpToStep(211.4, 5), 215);
+  assert.equal(roundUpToStep(210, 5), 210);
+  // Rounded to cents first, so floating-point dust doesn't push a whole step up.
+  assert.equal(roundUpToStep(70.000000001, 5), 70);
 });

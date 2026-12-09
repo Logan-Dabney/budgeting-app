@@ -12,6 +12,7 @@ import type { MonthSummary } from '../../src/domains/budget/types/budget.ts';
 import type { BudgetSettings } from '../../src/domains/budget/types/budget-settings.ts';
 import type { GoalWithPace } from '../../src/domains/funds/types/goal.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
+import type { SuggestedBudgets } from '../../../shared/types/budget.ts';
 import type { AllocationRow } from '../../src/db/types/allocation.ts';
 
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
@@ -136,4 +137,29 @@ test('API: deleting a fund contribution', async (t) => {
   assert.equal(res.status, 200);
   assert.equal(res.body.funds[0].balance, 0);
   assert.equal((await call('DELETE', `/api/fund-contributions/${put}`)).status, 404);
+});
+
+test('API: budgets suggested from spending, then set for every month in one request', async (t) => {
+  const { db, call, categoryId } = await start(t);
+  const groceries = categoryId('Groceries');
+  db.prepare("UPDATE transactions SET category_id = ? WHERE transaction_id = 'food'").run(groceries);
+  db.prepare("UPDATE transactions SET category_id = ? WHERE transaction_id = 'pay'").run(categoryId('Income'));
+  const suggested = await call<SuggestedBudgets>('GET', '/api/budgets/suggested?months=3');
+  assert.equal(suggested.status, 200);
+  assert.equal(suggested.body.months, 1); // only November has spending
+  assert.deepEqual(suggested.body.categories, [
+    { category_id: groceries, name: 'Groceries', budget: 0, average: 200, suggested: 200 },
+  ]);
+  assert.equal((await call('GET', '/api/budgets/suggested?months=nope')).status, 200); // falls back to 3
+
+  assert.equal((await call('PUT', '/api/budgets/2026-12', { budgets: 'all' })).status, 400);
+  const res = await call<MonthSummary>('PUT', '/api/budgets/2026-12', {
+    budgets: [{ category_id: groceries, amount: 200 }],
+  });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.categories.find((c) => c.id === groceries)?.budget, 200);
+  const jan = await call<MonthSummary>('GET', '/api/summary?month=2027-01');
+  assert.equal(jan.body.categories.find((c) => c.id === groceries)?.budget, 200);
+  // The 4th: too early in the month for the on-track line.
+  assert.equal((await call<MonthSummary>('GET', '/api/summary')).body.projected, undefined);
 });

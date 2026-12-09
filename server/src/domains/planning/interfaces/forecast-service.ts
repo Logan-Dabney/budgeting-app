@@ -2,6 +2,7 @@
 // fills these; the bill calendar uses the same checking accounts and everyday spending.
 import type { Recurring, RecurringItem } from '../types/recurring.ts';
 import type { CashAccounts, CashForecast } from '../types/forecast.ts';
+import type { MonthProjection } from '../../../../../shared/types/budget.ts';
 
 export interface IReadonlyForecastService {
   /** The checking accounts (or everyday cash accounts when none is labelled checking). */
@@ -10,4 +11,6 @@ export interface IReadonlyForecastService {
   getEverydaySpendPerDay(today: string, bills: RecurringItem[]): number;
   /** Pass `recurring` when it's already been worked out for today. */
   getCashForecast(today: string, options?: { recurring?: Recurring }): CashForecast;
+  /** Where today's month is heading, from what came in (`income`) and went out (`spent`) so far. */
+  getMonthEndProjection(today: string, soFar: { income: number; spent: number }): MonthProjection;
 }
