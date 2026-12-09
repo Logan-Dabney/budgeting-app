@@ -7,8 +7,18 @@ export type CategorySummary = {
   name: string;
   kind: CategoryKind;
   budget: number;
+  /** budget + carried: what the month has to spend. */
+  available: number;
   spent: number;
+  /** available - spent. */
   remaining: number;
+  /** The month it started rolling over ('YYYY-MM'); null when it doesn't (always for income and transfers). */
+  rollover_since: string | null;
+  /**
+   * What it carried in from the month before: unspent budget, or negative for overspending, piling up
+   * from rollover_since on. Only for a category that rolls over in this month (0 in its first month).
+   */
+  carried?: number;
   /** Spending a sinking fund paid for (not counted in spent). Only when there was some. */
   from_funds?: number;
 };
@@ -22,6 +32,15 @@ export type MonthSummary = {
   spent: number;
   budgeted: number;
   from_funds: number;
+  /** What rollover categories carried in, together. */
+  carried: number;
+  /**
+   * What rollover categories keep for next month out of this month's money: their budgets less their
+   * spending (negative when they went over, since next month pays that back). Month end leaves it out
+   * of the leftover it divides up.
+   */
+  rolled_over: number;
+  /** income - spent. */
   leftover: number;
   categories: CategorySummary[];
 };

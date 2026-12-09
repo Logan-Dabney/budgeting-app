@@ -239,11 +239,13 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
     ['demo-bank', 'demo-brokerage', 'demo-lender', 'real'],
     'without 0002 the old demo rows would be synced',
   );
-  // Later files run again after it, so undo what they did too (0003: the transaction details).
+  // Later files run again after it, so undo what they did too (0003: the transaction details;
+  // 0004: category rollover).
   db.prepare('DELETE FROM schema_migrations WHERE version >= 2').run();
   db.exec(`DROP VIEW transaction_lines;
     DROP TABLE transaction_notes;
-    ALTER TABLE transactions DROP COLUMN hidden;`);
+    ALTER TABLE transactions DROP COLUMN hidden;
+    ALTER TABLE categories DROP COLUMN rollover_since;`);
   db.close();
 
   db = openDatabase(path);

@@ -1,6 +1,7 @@
 // The budget categories themselves: adding, changing and deleting them. The list is read
 // straight from the category store.
 import { badRequest, notFound } from '../../utils/http-errors.ts';
+import { isMonth } from '../../utils/dates.ts';
 import { CATEGORY_KINDS } from '../../config/constants.ts';
 import type { CategoryKind } from '../../../../shared/types/categories.ts';
 import type { ICategoryStore } from '../../db/interfaces/category-store.ts';
@@ -68,21 +69,27 @@ export class CategoryService implements ICategoryService {
     return this.#getCategory(id)!; // the row just inserted
   }
 
-  // Only name, kind, monthly_budget and sort_order can change.
+  // Only name, kind, monthly_budget, sort_order and rollover_since can change. rollover_since is
+  // the month rollover starts ('YYYY-MM') or null to turn it off; only spending categories roll
+  // over, so changing the kind away from expense turns it off.
   updateCategory(id: unknown, body: Record<string, unknown> = {}): CategoryRow {
     const cat = this.#getCategory(id);
     if (!cat) throw notFound();
     const next: Record<string, unknown> = { ...cat };
-    for (const key of ['name', 'kind', 'monthly_budget', 'sort_order']) {
+    for (const key of ['name', 'kind', 'monthly_budget', 'sort_order', 'rollover_since']) {
       if (body[key] !== undefined) next[key] = body[key];
     }
     const { name, kind } = checkCategory(next);
+    if (next.rollover_since !== null && !isMonth(next.rollover_since))
+      throw badRequest('rollover_since must be a month (YYYY-MM) or null');
+    if (body.rollover_since && kind !== 'expense') throw badRequest('only spending categories roll over');
     this.#categoryStore.updateCategory({
       id: cat.id,
       name: name.trim(),
       kind,
       monthly_budget: Number(next.monthly_budget) || 0,
       sort_order: Number(next.sort_order) || 0,
+      rollover_since: kind === 'expense' ? (next.rollover_since as string | null) : null,
     });
     return this.#getCategory(cat.id)!; // the row just read and updated
   }
