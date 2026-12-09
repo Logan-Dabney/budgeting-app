@@ -12,3 +12,8 @@ export const TAX_TAG_OPTIONS = [
 
 // The most transactions the server sends for one request (its limit too).
 export const MAX_TRANSACTIONS = 2000;
+
+// The longest note and name you can put on a transaction (the server's limits too,
+// server/src/config/constants.ts).
+export const MAX_TRANSACTION_NOTE_LENGTH = 500;
+export const MAX_TRANSACTION_NAME_LENGTH = 80;

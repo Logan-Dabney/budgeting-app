@@ -1,7 +1,7 @@
 // The shapes TransactionService takes and returns (../interfaces/transaction-service.ts).
 import type { ActivityRow } from '../../../db/types/activity-report.ts';
 import type { TransactionWithCategory, SplitPart } from '../../../db/types/transaction-report.ts';
-import type { TransactionFund } from '../../../db/types/transaction.ts';
+import type { TransactionFund, TransactionDetails } from '../../../db/types/transaction.ts';
 
 /** The Activity list's query string. */
 export type ActivityQuery = {
@@ -11,6 +11,8 @@ export type ActivityQuery = {
   limit?: number | string;
   category_id?: number | string;
   q?: string;
+  /** 'true' (or '1'): hidden transactions too. */
+  show_hidden?: string;
 };
 
 /** A row of the list, with what getTransactions fills in. */
@@ -37,3 +39,6 @@ export type CategoryChange = Partial<TransactionWithCategory> & {
 export type FundChange = { transaction_id: string; fund: string | null | undefined } & Partial<TransactionFund> & {
     rule: { id: number; pattern: string; moved: number } | null;
   };
+
+/** A transaction's note, name and hidden after they changed. */
+export type DetailsChange = { transaction_id: string } & TransactionDetails;

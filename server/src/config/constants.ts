@@ -93,3 +93,8 @@ export const DEFAULT_ASK_LIMITS = { perHour: 20, perDay: 100 };
 // RENTCAST_MONTHLY_LIMIT can lower or raise it, never past the free plan's 50.
 export const DEFAULT_RENTCAST_MONTHLY_LIMIT = 2;
 export const MAX_RENTCAST_MONTHLY_LIMIT = 50;
+
+// The longest note and name you can put on a transaction (TransactionService). The app's
+// boxes stop at the same lengths (web/src/constants.ts).
+export const MAX_TRANSACTION_NOTE_LENGTH = 500;
+export const MAX_TRANSACTION_NAME_LENGTH = 80;

@@ -1,4 +1,5 @@
-// Rows of the transactions table, and of the transaction_lines view built on it (schema.ts).
+// Rows of the transactions table, its transaction_notes, and the transaction_lines view built
+// on it (schema.ts).
 
 export type CategorySource = 'plaid' | 'rule' | 'user';
 export type FundSource = 'rule' | 'user';
@@ -22,13 +23,15 @@ export type TransactionRow = {
   updated_at: string;
   fund_id: number | null;
   fund_source: FundSource | null;
+  /** 1: left out of everything that counts money (budgets, trends, alerts, taxes, Ask...). */
+  hidden: number;
 };
 
 /**
  * A transaction_lines row (the view in schema.ts): a transaction, or one part
  * of a split one with the part's amount, category and fund.
  */
-export type TransactionLineRow = Omit<TransactionRow, 'category_source' | 'fund_source'> & {
+export type TransactionLineRow = Omit<TransactionRow, 'category_source' | 'fund_source' | 'hidden'> & {
   category_source: CategorySource | 'split' | null;
   /** null unless it's a part of a split transaction. */
   split_id: number | null;
@@ -76,6 +79,21 @@ export type FundCandidate = Pick<
   TransactionRow,
   'transaction_id' | 'date' | 'amount' | 'name' | 'merchant_name' | 'fund_id' | 'fund_source'
 >;
+
+/** A transaction_notes row: your note and your name for a transaction. No row = neither. */
+export type TransactionNoteRow = {
+  transaction_id: string;
+  note: string | null;
+  /** The name you chose over the bank's, null to show the bank's. */
+  display_name: string | null;
+  updated_at: string;
+};
+
+/** Your note and name; both null means no transaction_notes row. */
+export type TransactionNote = Pick<TransactionNoteRow, 'note' | 'display_name'>;
+
+/** Your own details on a transaction: its note and name, and hidden. */
+export type TransactionDetails = TransactionNote & Pick<TransactionRow, 'hidden'>;
 
 /** Which fund paid for a transaction, and who chose it. */
 export type TransactionFund = Pick<TransactionRow, 'fund_id' | 'fund_source'>;

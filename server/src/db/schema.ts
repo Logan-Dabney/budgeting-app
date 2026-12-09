@@ -5,7 +5,8 @@ import type { DatabaseSync } from 'node:sqlite';
 // Spending as it should be counted by category: one row per transaction, or
 // one row per split for a split transaction (amount and category from the
 // split, fund_id too). Budgets, trends, reports and the tax helper read this instead of
-// transactions. Rebuilt on every start so it picks up schema changes.
+// transactions. Hidden transactions (hidden = 1) are left out, so nothing that counts
+// money sees them. Rebuilt on every start so it picks up schema changes.
 const LINE_COLUMNS = [
   'transaction_id',
   'account_id',
@@ -28,9 +29,10 @@ export function createViews(db: DatabaseSync) {
       SELECT ${cols}, t.amount, t.category_id, t.category_source, t.fund_id,
         NULL AS split_id, NULL AS split_note, NULL AS split_tax_tag, t.amount AS total_amount
       FROM transactions t
-      WHERE NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)
+      WHERE t.hidden = 0 AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)
       UNION ALL
       SELECT ${cols}, s.amount, s.category_id, 'split', s.fund_id,
         s.id, s.note, s.tax_tag, t.amount
-      FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.transaction_id;`);
+      FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.transaction_id
+      WHERE t.hidden = 0;`);
 }

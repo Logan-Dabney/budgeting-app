@@ -24,7 +24,8 @@ export class AskReport extends BaseReport implements IReadonlyAskReport {
       values.to = filter.to;
     }
     if (filter.text != null) {
-      where.push("(t.name LIKE :words OR COALESCE(t.merchant_name, '') LIKE :words)");
+      where.push(`(t.name LIKE :words OR COALESCE(t.merchant_name, '') LIKE :words
+        OR COALESCE(n.display_name, '') LIKE :words OR COALESCE(n.note, '') LIKE :words)`);
       values.words = `%${filter.text}%`;
     }
     if (filter.category != null) {
@@ -40,6 +41,7 @@ export class AskReport extends BaseReport implements IReadonlyAskReport {
       values.maxAmount = filter.maxAmount;
     }
     const base = `FROM transaction_lines t JOIN accounts a USING (account_id) LEFT JOIN categories c ON c.id = t.category_id
+    LEFT JOIN transaction_notes n ON n.transaction_id = t.transaction_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`;
     const agg = this.db
       .prepare<typeof values, { n: number; total: number }>(
@@ -48,7 +50,8 @@ export class AskReport extends BaseReport implements IReadonlyAskReport {
       .getOrThrow(values);
     const found = this.db
       .prepare<typeof values, AskSearchRow>(
-        `SELECT t.date, COALESCE(t.merchant_name, t.name) AS merchant, t.name AS description, t.amount,
+        `SELECT t.date, COALESCE(n.display_name, t.merchant_name, t.name) AS merchant, t.name AS description,
+      t.amount,
       c.name AS category, a.name AS account, t.pending,
       CASE WHEN t.split_id IS NULL THEN NULL ELSE t.total_amount END AS part_of_split_totaling
     ${base} ORDER BY t.date DESC, t.transaction_id LIMIT :limit`,

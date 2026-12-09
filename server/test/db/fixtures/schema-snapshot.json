@@ -1545,6 +1545,45 @@
         "sqlite_autoindex_tax_tags_1 unique=1 origin=pk"
       ]
     },
+    "transaction_notes": {
+      "sql": "CREATE TABLE transaction_notes (\n  transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  note TEXT,\n  display_name TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "display_name",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "note",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "transaction_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "sqlite_autoindex_transaction_notes_1 unique=1 origin=pk"
+      ]
+    },
     "transaction_splits": {
       "sql": "CREATE TABLE \"transaction_splits\" (\n  id INTEGER PRIMARY KEY,\n  transaction_id TEXT NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,\n  amount REAL NOT NULL,\n  note TEXT,\n  tax_tag TEXT,                 -- like tax_tags.tag, for this part only; NULL = the transaction's tag\n  sort_order INTEGER NOT NULL DEFAULT 0\n, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL)",
       "columns": [
@@ -1615,7 +1654,7 @@
       ]
     },
     "transactions": {
-      "sql": "CREATE TABLE \"transactions\" (\n  transaction_id TEXT PRIMARY KEY,\n  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,\n  date TEXT NOT NULL,\n  authorized_date TEXT,\n  name TEXT NOT NULL,\n  merchant_name TEXT,\n  amount REAL NOT NULL,\n  iso_currency_code TEXT,\n  pending INTEGER NOT NULL DEFAULT 0,\n  plaid_category_primary TEXT,\n  plaid_category_detailed TEXT,\n  plaid_category_confidence TEXT,\n  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,\n  category_source TEXT,         -- 'plaid' | 'rule' | 'user'\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL, fund_source TEXT)",
+      "sql": "CREATE TABLE \"transactions\" (\n  transaction_id TEXT PRIMARY KEY,\n  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,\n  date TEXT NOT NULL,\n  authorized_date TEXT,\n  name TEXT NOT NULL,\n  merchant_name TEXT,\n  amount REAL NOT NULL,\n  iso_currency_code TEXT,\n  pending INTEGER NOT NULL DEFAULT 0,\n  plaid_category_primary TEXT,\n  plaid_category_detailed TEXT,\n  plaid_category_confidence TEXT,\n  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,\n  category_source TEXT,         -- 'plaid' | 'rule' | 'user'\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL, fund_source TEXT, hidden INTEGER NOT NULL DEFAULT 0)",
       "columns": [
         {
           "name": "account_id",
@@ -1671,6 +1710,13 @@
           "type": "TEXT",
           "notnull": 0,
           "default": null,
+          "pk": 0
+        },
+        {
+          "name": "hidden",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
           "pk": 0
         },
         {
@@ -1778,7 +1824,7 @@
   "views": [
     {
       "name": "transaction_lines",
-      "sql": "CREATE VIEW transaction_lines AS\n      SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.name, t.merchant_name, t.iso_currency_code, t.pending, t.plaid_category_primary, t.plaid_category_detailed, t.plaid_category_confidence, t.updated_at, t.amount, t.category_id, t.category_source, t.fund_id,\n        NULL AS split_id, NULL AS split_note, NULL AS split_tax_tag, t.amount AS total_amount\n      FROM transactions t\n      WHERE NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)\n      UNION ALL\n      SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.name, t.merchant_name, t.iso_currency_code, t.pending, t.plaid_category_primary, t.plaid_category_detailed, t.plaid_category_confidence, t.updated_at, s.amount, s.category_id, 'split', s.fund_id,\n        s.id, s.note, s.tax_tag, t.amount\n      FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.transaction_id"
+      "sql": "CREATE VIEW transaction_lines AS\n      SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.name, t.merchant_name, t.iso_currency_code, t.pending, t.plaid_category_primary, t.plaid_category_detailed, t.plaid_category_confidence, t.updated_at, t.amount, t.category_id, t.category_source, t.fund_id,\n        NULL AS split_id, NULL AS split_note, NULL AS split_tax_tag, t.amount AS total_amount\n      FROM transactions t\n      WHERE t.hidden = 0 AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)\n      UNION ALL\n      SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.name, t.merchant_name, t.iso_currency_code, t.pending, t.plaid_category_primary, t.plaid_category_detailed, t.plaid_category_confidence, t.updated_at, s.amount, s.category_id, 'split', s.fund_id,\n        s.id, s.note, s.tax_tag, t.amount\n      FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.transaction_id\n      WHERE t.hidden = 0"
     }
   ],
   "triggers": []

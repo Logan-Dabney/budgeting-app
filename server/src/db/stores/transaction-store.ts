@@ -1,4 +1,6 @@
-// The transactions table. Statements run inside whatever transaction the caller has open.
+// The transactions table, and transaction_notes (your note and your name for a transaction):
+// one row per transaction with no id of its own, written only together with its transaction,
+// so it shares this store. Statements run inside whatever transaction the caller has open.
 import type { ITransactionStore } from '../interfaces/transaction-store.ts';
 import type {
   TransactionRow,
@@ -10,6 +12,7 @@ import type {
   FundCandidate,
   TransactionFund,
   TransactionDay,
+  TransactionNote,
 } from '../types/transaction.ts';
 import { BaseStore } from './base-store.ts';
 
@@ -20,7 +23,7 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
   );
   #firstDate = this.db.prepare<[], { d: string | null }>('SELECT MIN(date) AS d FROM transactions');
   #between = this.db.prepare<{ from: string; to: string }, TransactionDay>(
-    'SELECT transaction_id, date, amount, pending FROM transactions WHERE date BETWEEN :from AND :to',
+    'SELECT transaction_id, date, amount, pending FROM transactions WHERE date BETWEEN :from AND :to AND hidden = 0',
   );
   #all = this.db.prepare<[], TransactionRow>('SELECT * FROM transactions');
   #notCategorizedByHand = this.db.prepare<[], CategorizeCandidate>(`
@@ -43,8 +46,8 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
   #countInFund = this.db.prepare<[fundId: number | null], { n: number }>(
     'SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?',
   );
-  // Keep our own category, fund and their sources when Plaid updates a
-  // transaction, so a category the user picked is never overwritten by a sync.
+  // Keep our own category, fund, their sources and hidden when Plaid updates a
+  // transaction, so nothing the user picked is overwritten by a sync.
   #upsertSynced = this.db.prepare<SyncedTransaction>(`
       INSERT INTO transactions (transaction_id, account_id, date, authorized_date, name, merchant_name,
         amount, iso_currency_code, pending, plaid_category_primary, plaid_category_detailed,
@@ -61,6 +64,29 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
         plaid_category_confidence = excluded.plaid_category_confidence,
         updated_at = excluded.updated_at`);
   #delete = this.db.prepare<[transactionId: string]>('DELETE FROM transactions WHERE transaction_id = ?');
+  #setHidden = this.db.prepare<{ transactionId: string; hidden: number }>(
+    'UPDATE transactions SET hidden = :hidden WHERE transaction_id = :transactionId',
+  );
+  #noteOf = this.db.prepare<[transactionId: string], TransactionNote>(
+    'SELECT note, display_name FROM transaction_notes WHERE transaction_id = ?',
+  );
+  #upsertNote = this.db.prepare<{ transactionId: string; note: string | null; displayName: string | null }>(`
+      INSERT INTO transaction_notes (transaction_id, note, display_name) VALUES (:transactionId, :note, :displayName)
+      ON CONFLICT(transaction_id) DO UPDATE SET note = excluded.note, display_name = excluded.display_name,
+        updated_at = datetime('now')`);
+  #deleteNote = this.db.prepare<[transactionId: string]>('DELETE FROM transaction_notes WHERE transaction_id = ?');
+  // A pending charge posted under a new id. What is already set on the posted one wins;
+  // the pending one's fill the gaps.
+  #carryHidden = this.db.prepare<{ pendingId: string; postedId: string }>(`
+      UPDATE transactions
+      SET hidden = MAX(hidden, COALESCE((SELECT hidden FROM transactions WHERE transaction_id = :pendingId), 0))
+      WHERE transaction_id = :postedId`);
+  #carryNote = this.db.prepare<{ pendingId: string; postedId: string }>(`
+      INSERT INTO transaction_notes (transaction_id, note, display_name)
+        SELECT :postedId, note, display_name FROM transaction_notes WHERE transaction_id = :pendingId
+      ON CONFLICT(transaction_id) DO UPDATE SET note = COALESCE(transaction_notes.note, excluded.note),
+        display_name = COALESCE(transaction_notes.display_name, excluded.display_name),
+        updated_at = datetime('now')`);
   #setCategory = this.db.prepare<{ transactionId: string; categoryId: number | null; source: CategorySource }>(
     'UPDATE transactions SET category_id = :categoryId, category_source = :source WHERE transaction_id = :transactionId',
   );
@@ -145,6 +171,27 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
 
   deleteTransaction(transactionId: string): void {
     this.#delete.run(transactionId);
+  }
+
+  getTransactionNote(transactionId: string): TransactionNote | undefined {
+    return this.#noteOf.get(transactionId);
+  }
+
+  setTransactionHidden(transactionId: string, hidden: boolean): void {
+    this.#setHidden.run({ transactionId, hidden: hidden ? 1 : 0 });
+  }
+
+  setTransactionNote(transactionId: string, note: TransactionNote): void {
+    if (note.note === null && note.display_name === null) {
+      this.#deleteNote.run(transactionId);
+    } else {
+      this.#upsertNote.run({ transactionId, note: note.note, displayName: note.display_name });
+    }
+  }
+
+  copyDetailsToPosted(pendingId: string, postedId: string): void {
+    this.#carryHidden.run({ pendingId, postedId });
+    this.#carryNote.run({ pendingId, postedId });
   }
 
   setTransactionCategory(transactionId: string, categoryId: number | null, source: CategorySource): void {

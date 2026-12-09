@@ -1,5 +1,6 @@
 // The mortgage report. Read-only: mortgages with their connection and details,
-// payoff plans with their mortgage, and money leaving your own accounts.
+// payoff plans with their mortgage, and money leaving your own accounts. Hidden
+// transactions are kept: a manual mortgage's balance, like a bank's, ignores hide.
 import type { IReadonlyMortgageReport } from '../interfaces/mortgage-report.ts';
 import type { MortgageRow, ActiveMortgagePlan, PaymentCandidate } from '../types/mortgage-report.ts';
 import { BaseReport } from './base-report.ts';

@@ -162,6 +162,17 @@ for (const [kind, make] of Object.entries(LEGACY)) {
     const after = allRows(db);
     delete after.schema_migrations;
     const expected = structuredClone(before);
+    // 0003 adds hidden to every transaction, not set, and an empty transaction_notes table:
+    // check them, then compare the columns and tables the database had.
+    assert.deepEqual(after.transaction_notes, []);
+    delete after.transaction_notes;
+    const details: Record<string, unknown> = { hidden: 0 };
+    after.transactions = after.transactions.map((row) => {
+      for (const [column, value] of Object.entries(details)) {
+        assert.equal((row as Record<string, unknown>)[column], value, `transactions.${column}`);
+      }
+      return Object.fromEntries(Object.entries(row as object).filter(([column]) => !(column in details)));
+    });
     if (kind === 'firstRelease') {
       // The old upgrade added the later columns, empty (none of these tables has
       // a row whose new column has a default): compare the columns the rows had.
