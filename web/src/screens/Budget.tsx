@@ -10,10 +10,12 @@ import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { AlertsBell } from '../components/AlertsBell.tsx';
 import { FundsCard } from '../components/FundsCard.tsx';
-import { thisMonth } from '../utils/dates.ts';
+import { SpendingBudgetsSheet } from '../components/SpendingBudgetsSheet.tsx';
+import { shortDate, thisMonth } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
+import type { BudgetAmount, MonthProjection, SuggestedBudgets } from '../../../shared/types/budget.ts';
 
 // A category's line in GET /api/summary.
 interface BudgetCategory {
@@ -34,16 +36,36 @@ type BudgetSummary = {
   leftover: number;
   from_funds: number;
   categories: BudgetCategory[];
+  /** Where this month is heading; only for this month, from the 5th on. */
+  projected?: MonthProjection;
 };
 
 export default function Budget({ navigate }: { navigate: Navigate }) {
   const [month, setMonth] = useState(thisMonth());
   const { data, error, reload } = useApi<BudgetSummary>(() => api(`/summary?month=${month}`), [month]);
   const [editing, setEditing] = useState<BudgetCategory | null>(null);
+  // Budgets from spending: the averages don't depend on the month shown, so they load once.
+  const { data: suggested, reload: reloadSuggested } = useApi<SuggestedBudgets>(
+    () => api('/budgets/suggested?months=3'),
+    [],
+  );
+  const [fromSpending, setFromSpending] = useState(false);
 
   const shown = (c: BudgetCategory) => c.budget > 0 || c.spent !== 0 || c.from_funds;
   const expenses = data?.categories.filter((c) => c.kind === 'expense' && shown(c)) ?? [];
   const unbudgeted = data?.categories.filter((c) => c.kind === 'expense' && !shown(c)) ?? [];
+  // Offered up front while most categories you spend in have no budget; otherwise a small link.
+  const suggestions = suggested?.categories ?? [];
+  const mostUnbudgeted = suggestions.filter((c) => c.budget === 0).length > suggestions.length / 2;
+  const averageOf = (id: number) => suggestions.find((c) => c.category_id === id)?.suggested;
+
+  const saveFromSpending = async (budgets: BudgetAmount[]) => {
+    // From this month on, whichever month is on screen.
+    await api(`/budgets/${thisMonth()}`, { method: 'PUT', body: { budgets } });
+    setFromSpending(false);
+    reload();
+    reloadSuggested();
+  };
 
   return (
     <>
@@ -65,6 +87,7 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
               </div>
               <Ring spent={data.spent} budget={data.budgeted} />
             </div>
+            {data.projected && <OnTrack projected={data.projected} />}
             {data.budgeted > 0 && (
               <div className="hero-pills">
                 <span className="hero-pill">
@@ -84,6 +107,11 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
                 {fmt0(data.spent)} of {fmt0(data.budgeted)}
               </span>
             </div>
+            {suggestions.length > 0 && mostUnbudgeted && (
+              <button className="secondary" onClick={() => setFromSpending(true)}>
+                Set budgets from spending
+              </button>
+            )}
             <ul className="list">
               {expenses.map((c) => (
                 <li key={c.id}>
@@ -133,6 +161,11 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
                 {fmt0(data.from_funds)} was paid from sinking funds, so it doesn't count against these budgets.
               </p>
             )}
+            {suggestions.length > 0 && !mostUnbudgeted && (
+              <button className="link" onClick={() => setFromSpending(true)}>
+                Set budgets from spending
+              </button>
+            )}
           </section>
           <FundsCard />
         </>
@@ -141,6 +174,7 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
         <EditBudget
           month={month}
           category={editing}
+          average={averageOf(editing.id)}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
@@ -149,7 +183,21 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
           onShow={() => navigate('activity', { category_id: editing.id, month })}
         />
       )}
+      {fromSpending && suggested && (
+        <SpendingBudgetsSheet suggested={suggested} onClose={() => setFromSpending(false)} onSave={saveFromSpending} />
+      )}
     </>
+  );
+}
+
+// "At this pace you'll have about $640 left on Nov 30."
+function OnTrack({ projected }: { projected: MonthProjection }) {
+  const over = projected.leftover < 0;
+  return (
+    <p className="on-track">
+      At this pace you'll {over ? 'be' : 'have'} about <b>{fmt0(Math.abs(projected.leftover))}</b>{' '}
+      {over ? 'over' : 'left'} on {shortDate(projected.date)}.
+    </p>
   );
 }
 
@@ -195,12 +243,15 @@ function Ring({ spent, budget }: { spent: number; budget: number }) {
 function EditBudget({
   month,
   category,
+  average,
   onClose,
   onSaved,
   onShow,
 }: {
   month: string;
   category: BudgetCategory;
+  /** The category's average spending as a budget (budgets from spending), when it has spending. */
+  average?: number;
   onClose: () => void;
   onSaved: () => void;
   onShow: () => void;
@@ -235,6 +286,11 @@ function EditBudget({
             autoFocus
           />
         </div>
+        {average !== undefined && (
+          <button type="button" className="link" onClick={() => setAmount(String(average))}>
+            Use my average ({fmt0(average)})
+          </button>
+        )}
         <label className="check">
           <input type="checkbox" checked={everyMonth} onChange={(e) => setEveryMonth(e.target.checked)} />
           Use this for future months too

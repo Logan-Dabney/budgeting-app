@@ -2671,3 +2671,15 @@ h3.sub {
 .demo-banner + .screen {
   padding-top: 12px;
 }
+
+/* ---- Budget: on-track line ---- */
+.on-track {
+  position: relative;
+  z-index: 1;
+  margin: 12px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.on-track b {
+  font-weight: 900;
+}

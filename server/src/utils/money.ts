@@ -25,3 +25,9 @@ export const formatMoneyWholeAbs = (n: number): string => `$${Math.round(Math.ab
  * -2.5 to -2, so this gives '$-2' where formatMoneyWholeAbs(-2.5) gives '$3'.
  */
 export const formatMoneyWhole = (n: number): string => `$${Math.round(n).toLocaleString('en-US')}`;
+
+/** Rounded to the nearest `step` dollars: roundToStep(637, 10) is 640. */
+export const roundToStep = (n: number, step: number): number => Math.round(n / step) * step;
+
+/** Rounded up to the next `step` dollars: roundUpToStep(211.4, 5) is 215. */
+export const roundUpToStep = (n: number, step: number): number => Math.ceil(round2(n) / step) * step;
