@@ -332,6 +332,9 @@ p {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
+.cat-sub.carry {
+  margin-top: 2px;
+}
 .cat-head {
   display: flex;
   align-items: center;
