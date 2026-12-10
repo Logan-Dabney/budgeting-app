@@ -1,4 +1,5 @@
-// Alerts (category near its limit, large charges, price increases, low balance ahead), the
+// Alerts (category near its limit, large charges, price increases, low balance ahead, new
+// subscriptions, refunds), each of which can be turned off in the budget settings, the
 // weekly digest, and the alerts inbox. New alerts go to the phones through the push service.
 import { addDays, weekStart, daysInMonth, shortDate } from '../../utils/dates.ts';
 import { merchantKey } from '../planning/recurring-service.ts';
@@ -15,13 +16,18 @@ import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service
 import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
 import type { BudgetSettings } from '../budget/types/budget-settings.ts';
 import type { IReadonlyRecurringService } from '../planning/interfaces/recurring-service.ts';
-import type { Recurring } from '../planning/types/recurring.ts';
+import type { Recurring, RecurringItem } from '../planning/types/recurring.ts';
 import type { IReadonlyCalendarService } from '../planning/interfaces/calendar-service.ts';
 import type { IAlertService } from './interfaces/alert-service.ts';
 import type { AlertCandidate, RaisedAlert, InboxAlert, WeeklyDigest } from './types/alert.ts';
 
 // How far ahead the low balance alert looks.
 const LOW_BALANCE_DAYS = 14;
+// A repeating charge counts as a new subscription only if its first charge is this recent, so
+// turning the alert on (or the first sync) doesn't announce every bill at once. A monthly one is
+// found at its third charge, when the first is about 60 days old, so this leaves room for that
+// and a late sync.
+const NEW_SUBSCRIPTION_DAYS = 100;
 
 export class AlertService implements IAlertService {
   #alertStore: IAlertStore;
@@ -100,16 +106,31 @@ export class AlertService implements IAlertService {
 
   checkAlerts(today: string, { recurring }: { recurring?: Recurring } = {}): RaisedAlert[] {
     const settings = this.#budgetSettingsService.getBudgetSettings();
-    const month = today.slice(0, 7);
     const candidates: AlertCandidate[] = [];
 
     const rec = recurring ?? this.#recurringService.getRecurring(today);
     const { bills } = rec;
     const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
 
-    // Categories near or over their budget this month. Categories that only hold
-    // a fixed bill so far (rent on the 1st) aren't worth an alert. A rollover category
-    // counts against what it has available (its budget plus what it carried in).
+    if (settings.budgetAlertsEnabled) candidates.push(...this.#getBudgetAlerts(today, billTxnIds, settings));
+    if (settings.largeAlertsEnabled) candidates.push(...this.#getLargeChargeAlerts(today, billTxnIds, settings));
+    if (settings.priceAlertsEnabled) candidates.push(...this.#getPriceAlerts(today, bills));
+    if (settings.subscriptionAlertsEnabled) candidates.push(...this.#getNewSubscriptionAlerts(today, bills));
+    if (settings.refundAlertsEnabled) candidates.push(...this.#getRefundAlerts(today, settings));
+    // Checking is projected to run low in the next two weeks. One alert per dip
+    // (keyed by the day it starts), so it isn't repeated every day until then.
+    const low = settings.lowBalanceAlertsEnabled ? this.#getLowBalanceWarning(today, rec, settings) : null;
+    if (low) candidates.push(low);
+
+    return this.addAlerts(candidates);
+  }
+
+  // Categories near or over their budget this month. Categories that only hold
+  // a fixed bill so far (rent on the 1st) aren't worth an alert. A rollover category
+  // counts against what it has available (its budget plus what it carried in).
+  #getBudgetAlerts(today: string, billTxnIds: Set<string>, settings: BudgetSettings): AlertCandidate[] {
+    const month = today.slice(0, 7);
+    const candidates: AlertCandidate[] = [];
     const summary = this.#budgetService.getMonthSummary(month);
     const monthTxns = this.#alertReport.getLineCategoriesBetween(`${month}-01`, `${month}-31`);
     const daysLeft = daysInMonth(month) - Number(today.slice(8));
@@ -130,8 +151,12 @@ export class AlertService implements IAlertService {
         url: `#/activity?category_id=${c.id}&month=${month}`,
       });
     }
+    return candidates;
+  }
 
-    // Large charges in the last 3 days (older ones were already seen, or came in with the first sync).
+  // Large charges in the last 3 days (older ones were already seen, or came in with the first sync).
+  #getLargeChargeAlerts(today: string, billTxnIds: Set<string>, settings: BudgetSettings): AlertCandidate[] {
+    const candidates: AlertCandidate[] = [];
     const large = this.#alertReport.getLargeChargesSince(settings.largeChargeAmount, addDays(today, -3));
     for (const t of large) {
       if (billTxnIds.has(t.transaction_id)) continue; // expected bills like rent
@@ -143,8 +168,12 @@ export class AlertService implements IAlertService {
         url: `#/activity?month=${t.date.slice(0, 7)}`,
       });
     }
+    return candidates;
+  }
 
-    // A subscription or bill that just went up.
+  // A subscription or bill that just went up.
+  #getPriceAlerts(today: string, bills: RecurringItem[]): AlertCandidate[] {
+    const candidates: AlertCandidate[] = [];
     for (const b of bills) {
       if (!b.price_change || b.price_change.on < addDays(today, -7)) continue;
       candidates.push({
@@ -155,13 +184,32 @@ export class AlertService implements IAlertService {
         url: '#/insights',
       });
     }
+    return candidates;
+  }
 
-    // Checking is projected to run low in the next two weeks. One alert per dip
-    // (keyed by the day it starts), so it isn't repeated every day until then.
-    const low = this.#getLowBalanceWarning(today, rec, settings);
-    if (low) candidates.push(low);
+  // A repeating charge bill detection just found, once per bill (keyed by the bill).
+  #getNewSubscriptionAlerts(today: string, bills: RecurringItem[]): AlertCandidate[] {
+    const since = addDays(today, -NEW_SUBSCRIPTION_DAYS);
+    return bills
+      .filter((b) => b.first_date >= since)
+      .map((b) => ({
+        key: `subscription:${b.key}`,
+        kind: 'subscription' as const,
+        title: `New subscription: ${b.name}`,
+        body: `${formatMoneyAbs(b.amount)} ${b.cadence_label.toLowerCase()}, next on ${shortDate(b.next_date)}.`,
+        url: '#/insights?view=bills',
+      }));
+  }
 
-    return this.addAlerts(candidates);
+  // Money back from a merchant in the last 3 days, so a return can be checked off.
+  #getRefundAlerts(today: string, settings: BudgetSettings): AlertCandidate[] {
+    return this.#alertReport.getRefundsSince(settings.refundAlertAmount, addDays(today, -3)).map((t) => ({
+      key: `refund:${t.transaction_id}`,
+      kind: 'refund' as const,
+      title: `Refund: ${formatMoneyAbs(t.amount)} back`,
+      body: `${t.merchant_name || t.name}${t.category ? ` · ${t.category}` : ''}`,
+      url: `#/activity?month=${t.date.slice(0, 7)}`,
+    }));
   }
 
   #getLowBalanceWarning(today: string, recurring: Recurring, settings: BudgetSettings): AlertCandidate | null {

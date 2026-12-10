@@ -1152,7 +1152,8 @@ button.secondary.danger {
   background: var(--neg-soft);
   color: var(--neg);
 }
-.alert-icon.digest {
+.alert-icon.digest,
+.alert-icon.refund {
   background: var(--pos-soft);
   color: var(--pos);
 }

@@ -56,6 +56,14 @@ export const SETTING_DEFAULTS = {
   budgetAlertPercent: 90, // alert when a category reaches this % of its budget
   largeChargeAmount: 200, // alert on any single charge this big or bigger
   lowBalanceAmount: 100, // warn when checking is projected to drop below this
+  refundAlertAmount: 10, // tell me about a refund this big or bigger
+  // Each alert kind can be turned off (AlertService skips it; alerts already raised stay).
+  budgetAlertsEnabled: true, // a category near or over its budget
+  largeAlertsEnabled: true, // a large charge
+  priceAlertsEnabled: true, // a bill or subscription went up
+  lowBalanceAlertsEnabled: true, // checking may run low in the next two weeks
+  subscriptionAlertsEnabled: true, // a new repeating charge was found
+  refundAlertsEnabled: true, // money back from a merchant
   digestEnabled: true, // weekly Sunday digest
   digestHour: 18, // hour of day (owner's time zone) the digest goes out
   reportEnabled: true, // monthly report on the 1st
@@ -79,7 +87,17 @@ export const SETTING_KEYS = {
 } as const;
 
 // Kinds of alert saved in the alerts table (kind column).
-export const ALERT_KINDS = ['budget', 'large', 'price', 'lowbalance', 'digest', 'report', 'backup'] as const;
+export const ALERT_KINDS = [
+  'budget',
+  'large',
+  'price',
+  'lowbalance',
+  'subscription',
+  'refund',
+  'digest',
+  'report',
+  'backup',
+] as const;
 
 // The shortest APP_PASSCODE the server starts with (config.ts).
 export const MIN_PASSCODE_LENGTH = 12;
