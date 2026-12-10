@@ -200,13 +200,13 @@ test("changing the usual budget doesn't rewrite what earlier months carried", ()
   };
   assert.equal(written.n, 7); // August's own, then June, July, September to November, and December
 
-  // A category that doesn't roll over writes nothing.
+  // A category that doesn't roll over keeps its earlier months too (issue #148), back to the first
+  // transaction's month; months before any data follow the new budget.
   const dining = db.prepare("SELECT id FROM categories WHERE name = 'Dining Out'").get() as { id: number };
   services.categoryService.updateCategory(dining.id, { monthly_budget: 200 }, { budgetFrom: '2026-12' });
-  assert.equal(
-    services.budgetService.getMonthSummary('2026-01').categories.find((c) => c.id === dining.id)?.budget,
-    200,
-  );
+  const diningIn = (month: string) =>
+    services.budgetService.getMonthSummary(month).categories.find((c) => c.id === dining.id)?.budget;
+  assert.deepEqual(['2026-06', '2026-11', '2026-12', '2026-01'].map(diningIn), [0, 0, 200, 200]);
 });
 
 test("month end doesn't add back a rollover category's overspending, or call keeping money a shortfall", () => {

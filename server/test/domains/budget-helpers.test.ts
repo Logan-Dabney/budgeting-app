@@ -168,6 +168,57 @@ test('suggested budgets: a quiet month after the first transaction still counts'
   assert.equal(r.categories.find((c) => c.name === 'Groceries')?.suggested, 200);
 });
 
+// Issue #148: a new every-month budget leaves earlier months as they were.
+test('setting every-month budgets: earlier months keep the budget and the left or over they had', () => {
+  const { services, categoryId, db } = history();
+  const groceries = categoryId('Groceries');
+  const rent = categoryId('Housing');
+  db.prepare('UPDATE categories SET monthly_budget = 250 WHERE id = ?').run(groceries);
+  services.budgetService.setMonthBudget('2026-09', groceries, 300); // September has its own
+  const row = (month: string, id: number) =>
+    services.budgetService.getMonthSummary(month).categories.find((c) => c.id === id)!;
+  const before = ['2026-07', '2026-08', '2026-09', '2026-10'].map((m) => row(m, groceries));
+
+  services.budgetService.setEveryMonthBudgets('2026-11', [
+    { category_id: groceries, amount: 400 },
+    { category_id: rent, amount: 1700 },
+  ]);
+  const after = ['2026-07', '2026-08', '2026-09', '2026-10'].map((m) => row(m, groceries));
+  assert.deepEqual(after, before);
+  assert.equal(row('2026-09', groceries).budget, 300, 'a month with its own budget keeps it');
+  assert.equal(row('2026-11', groceries).budget, 400);
+  assert.equal(row('2027-03', groceries).budget, 400);
+  // Rent had no budget before: earlier months still have none, so October's rent isn't "under budget".
+  assert.equal(row('2026-10', rent).budget, 0);
+  assert.equal(row('2026-11', rent).budget, 1700);
+  // Months before the first transaction (July) aren't written.
+  const firstWritten = db.prepare('SELECT MIN(month) AS m FROM month_budgets WHERE category_id = ?').get(groceries) as {
+    m: string;
+  };
+  assert.equal(firstWritten.m, '2026-07');
+
+  // Changed again from December: November keeps 400, and earlier months still keep theirs.
+  services.budgetService.setEveryMonthBudgets('2026-12', [{ category_id: groceries, amount: 500 }]);
+  assert.equal(row('2026-11', groceries).budget, 400);
+  assert.equal(row('2026-10', groceries).budget, 250);
+  assert.equal(row('2027-01', groceries).budget, 500);
+});
+
+test('setting every-month budgets: a failed list writes no earlier month either', () => {
+  const { services, categoryId, db } = history();
+  const groceries = categoryId('Groceries');
+  const count = () => (db.prepare('SELECT COUNT(*) AS n FROM month_budgets').get() as { n: number }).n;
+  assert.throws(
+    () =>
+      services.budgetService.setEveryMonthBudgets('2026-11', [
+        { category_id: groceries, amount: 400 },
+        { category_id: 99999, amount: 1 },
+      ]),
+    { status: 404 },
+  );
+  assert.equal(count(), 0);
+});
+
 test('setting every-month budgets: only spending categories', () => {
   const { services, categoryId } = history();
   assert.throws(

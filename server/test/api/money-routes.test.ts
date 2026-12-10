@@ -139,6 +139,18 @@ test('API: deleting a fund contribution', async (t) => {
   assert.equal((await call('DELETE', `/api/fund-contributions/${put}`)).status, 404);
 });
 
+// Issue #148: Settings' category editor changes the usual budget through PUT /categories/:id.
+test('API: changing a category budget in Settings leaves earlier months alone', async (t) => {
+  const { call, categoryId } = await start(t);
+  const groceries = categoryId('Groceries');
+  const budgetIn = async (month: string) =>
+    (await call<MonthSummary>('GET', `/api/summary?month=${month}`)).body.categories.find((c) => c.id === groceries)
+      ?.budget;
+  assert.equal((await call('PUT', `/api/categories/${groceries}`, { monthly_budget: 300 })).status, 200);
+  // Today is in December: November, the first month with data, keeps the old (no) budget.
+  assert.deepEqual([await budgetIn('2026-11'), await budgetIn('2026-12'), await budgetIn('2027-01')], [0, 300, 300]);
+});
+
 test('API: budgets suggested from spending, then set for every month in one request', async (t) => {
   const { db, call, categoryId } = await start(t);
   const groceries = categoryId('Groceries');

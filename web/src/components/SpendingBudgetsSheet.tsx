@@ -58,7 +58,7 @@ export function SpendingBudgetsSheet({
         <form className="form" onSubmit={save}>
           <p className="muted small">
             Your average spending over {span}, rounded up to $5. Ticked ones become the budget for this month and every
-            month after.
+            month after. Earlier months keep theirs.
           </p>
           <ul className="list">
             {rows.map((r, i) => (
@@ -77,7 +77,8 @@ export function SpendingBudgetsSheet({
                     inputMode="decimal"
                     value={r.amount}
                     aria-label={`Budget for ${r.name}`}
-                    onChange={(e) => update(i, { amount: e.target.value.replace(/[^0-9.]/g, '') })}
+                    // Changing an amount ticks the row, so the change is saved.
+                    onChange={(e) => update(i, { amount: e.target.value.replace(/[^0-9.]/g, ''), include: true })}
                   />
                 </div>
                 {r.budget > 0 && <p className="muted small">Budget now {fmt0(r.budget)}</p>}
