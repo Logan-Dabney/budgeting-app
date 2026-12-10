@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { api, authHeader } from '../api/client.ts';
+import { api } from '../api/client.ts';
+import { fetchFile } from '../api/files.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { TAX_TAG_OPTIONS } from '../constants.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { shortDate } from '../utils/dates.ts';
+import { shareOrSaveFile } from '../utils/files.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 
@@ -770,25 +772,8 @@ function ExportButton({ year }: { year: number }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/taxes/${year}/export.csv`, {
-        headers: authHeader(),
-      });
-      if (!res.ok) throw new Error(`Couldn't make the file (${res.status})`);
-      const name = `taxes-${year}.csv`;
-      const file = new File([await res.blob()], name, { type: 'text/csv' });
-      // On iPhone the share sheet has "Save to Files", Mail and so on.
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: `Taxes ${year}` }).catch((e) => {
-          if (e.name !== 'AbortError') throw e;
-        });
-      } else {
-        const url = URL.createObjectURL(file);
-        const a = Object.assign(document.createElement('a'), { href: url, download: name });
-        document.body.append(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }
+      const file = await fetchFile(`/taxes/${year}/export.csv`, `taxes-${year}.csv`, 'text/csv');
+      await shareOrSaveFile(file, `Taxes ${year}`);
     } catch (e) {
       setError(e);
     } finally {

@@ -51,7 +51,7 @@ server/src/api/middleware/  what runs around the routes: auth.ts (the Authorizat
                  the session check, the passcode lockout), errors.ts (the error handler),
                  headers.ts (the security headers)
 server/src/domains/ the logic, one folder per area (accounts/, transactions/, budget/, funds/,
-                 planning/, insights/, home/, taxes/, alerts/, ask/, auth/, backup/, demo/);
+                 planning/, insights/, home/, taxes/, export/, alerts/, ask/, auth/, backup/, demo/);
                  plain values in and out, no Express objects
 server/src/clients/ the outside services' libraries, wrapped, one folder each (plaid/, web-push/,
                  rentcast/, anthropic/): <name>-client.ts builds the client, and
@@ -96,14 +96,14 @@ the code to the folder it belongs in rather than turning the rule off.
 web/src/main.tsx  starts the app (index.html loads it); App.tsx: the tabs, sign-in and locking
 web/src/styles.css
 web/src/api/        talking to the server: client.ts (api(), the session token), auth.ts (signing
-                 in), faceid.ts, receipts.ts, push.ts
+                 in), faceid.ts, receipts.ts, push.ts, files.ts (downloading a file)
 web/src/screens/    one file per screen
 web/src/components/ shared UI pieces, one per file (Sheet.tsx, Section.tsx, MonthPicker.tsx,
                  LineChart.tsx, ErrorNote.tsx, ...) and the sheets (GoalSheet.tsx, ...); the ones
                  that save something call api/ themselves (AlertsBell, DebtTermsSheet,
                  FundsCard, SplitEditor)
 web/src/hooks/      React hooks, one per file (useApi.ts, useError.ts)
-web/src/utils/      helpers with no app imports: dates.ts, errors.ts, format.ts (money), storage.ts
+web/src/utils/      helpers with no app imports: dates.ts, errors.ts, files.ts (share or save a file), format.ts (money), storage.ts
 web/src/constants.ts  fixed values and lists
 web/test/        Vitest tests, in the same folders as src/
 ```
@@ -227,7 +227,7 @@ The services, by folder under `domains/`: `alerts/` (`PushService`,
 (`SyncService`, `LinkService`, `ManualAccountService`, `MortgageService`, `InvestmentService`);
 `home/` (`HomeValueService`); `planning/` (`RecurringService`, `ForecastService`,
 `CalendarService`, `DebtService`, `MortgagePayoffService`, `RetirementService`); `insights/`
-(`NetWorthService`, `MonthlyReportService`, `TrendService`); `taxes/` (`TaxService`); `ask/`
+(`NetWorthService`, `MonthlyReportService`, `TrendService`); `taxes/` (`TaxService`); `export/` (`ExportService`: the CSV and JSON export); `ask/`
 (`AskService`, none without `ANTHROPIC_API_KEY`); `backup/` (`BackupService`); `auth/`
 (`PasskeyService`: sessions and Face ID); and `demo/` (`DemoService`). One `SyncService` serves
 the routes, linking and the auto-sync timer, so a sync already running for a connection is waited

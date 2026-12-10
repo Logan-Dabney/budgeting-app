@@ -87,6 +87,14 @@ export const SETTING_KEYS = {
   vapidKeys: 'vapid',
 } as const;
 
+// The tax settings' keys: tax_filing_status and tax_entered_<year> (db/stores/tax-settings-store.ts).
+export const TAX_SETTING_KEY = /^tax_(filing_status|entered_\d{4})$/;
+
+// The full export's format (domains/export/export-service.ts). Raise it when a table or column
+// in the file changes meaning, so an import can tell old files from new.
+export const EXPORT_FORMAT = 'budgeting-app-export';
+export const EXPORT_FORMAT_VERSION = 1;
+
 // Kinds of alert saved in the alerts table (kind column).
 export const ALERT_KINDS = [
   'budget',

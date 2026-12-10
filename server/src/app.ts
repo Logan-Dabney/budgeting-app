@@ -22,6 +22,7 @@ import fundsRoutes from './api/funds.ts';
 import insightsRoutes from './api/insights.ts';
 import alertsRoutes from './api/alerts.ts';
 import taxesRoutes from './api/taxes.ts';
+import exportRoutes from './api/export.ts';
 import settingsRoutes from './api/settings.ts';
 
 type Config = ReturnType<typeof loadConfig>;
@@ -140,6 +141,7 @@ export function createApp({
     calendarService,
     monthlyReportService,
     taxService,
+    exportService,
     backupService,
     budgetSettingsService,
   } = services;
@@ -192,6 +194,7 @@ export function createApp({
   );
   app.use('/api', alertsRoutes({ alertService, pushService, today }));
   app.use('/api', taxesRoutes({ taxService, today }));
+  app.use('/api', exportRoutes({ exportService, now, today }));
   app.use('/api', settingsRoutes({ backupService, budgetSettingsService, config, now, timezone }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
