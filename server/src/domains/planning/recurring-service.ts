@@ -158,6 +158,7 @@ export function detectRecurring(txns: RecurringCandidate[], today: string): Recu
       amount: round2(lastAmount),
       monthly_cost: round2((lastAmount * 30.4) / cadence.days),
       variable,
+      first_date: byDate[0].date,
       last_date: last.date,
       next_date: next,
       overdue,
