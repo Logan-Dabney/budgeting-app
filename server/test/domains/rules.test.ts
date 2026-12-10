@@ -139,3 +139,73 @@ test('"N moved" counts only transactions whose category or fund changed (#153 bu
   const fun = services.fundService.createFund({ name: 'Fun', monthly_amount: 20 });
   assert.equal(services.ruleService.changeRule(made.id, { fund_id: fun }, TODAY).recategorized, 5);
 });
+
+test('"Put every X in Y?" and a suggestion keep the merchant rule\'s fund', () => {
+  const { db, add, cat, row, services } = setup();
+  for (let i = 1; i <= 3; i++) add(`c${i}`, `2026-11-0${i}`, 'Chipotle', 12, 'FOOD_AND_DRINK');
+  const fun = services.fundService.createFund({ name: 'Fun money', monthly_amount: 50 });
+  services.ruleService.addRule({ pattern: 'Chipotle', fund_id: fun }, TODAY);
+  // The offer and a suggestion both send only the words and a category.
+  services.ruleService.addRule({ pattern: 'Chipotle', category_id: cat('Groceries'), apply_past: true }, TODAY);
+  const rules = db.prepare('SELECT category_id, fund_id FROM rules').all();
+  assert.deepEqual(
+    rules.map((r) => ({ ...r })),
+    [{ category_id: cat('Groceries'), fund_id: fun }],
+  );
+  assert.equal(row('c1').fund_id, fun);
+});
+
+test("a fund-only rule from Settings keeps the merchant's category rule", () => {
+  const { db, add, cat, row, services } = setup();
+  add('t1', '2026-11-01', 'Target', 30, 'GENERAL_MERCHANDISE');
+  const home = services.fundService.createFund({ name: 'Home', monthly_amount: 50 });
+  services.ruleService.addRule({ pattern: 'Target', category_id: cat('Groceries') }, TODAY);
+  services.ruleService.addRule({ pattern: 'Target', category_id: null, fund_id: home }, TODAY);
+  const rules = db.prepare('SELECT category_id, fund_id FROM rules').all();
+  assert.deepEqual(
+    rules.map((r) => ({ ...r })),
+    [{ category_id: cat('Groceries'), fund_id: home }],
+  );
+  assert.deepEqual(row('t1'), {
+    category_id: cat('Groceries'),
+    category_source: 'rule',
+    fund_id: home,
+    fund_source: 'rule',
+  });
+});
+
+test('"Also change the ones I set by hand" on a fund-only rule leaves hand-picked categories', () => {
+  const { add, cat, row, services } = setup();
+  add('t1', '2026-11-01', 'Target', 30, 'GENERAL_MERCHANDISE');
+  services.ruleService.categorizeAllTransactions();
+  services.transactionService.changeTransactionCategory('t1', { category_id: cat('Groceries') }, TODAY);
+  const home = services.fundService.createFund({ name: 'Home', monthly_amount: 50 });
+  const res = services.ruleService.addRule({ pattern: 'Target', fund_id: home, include_by_hand: true }, TODAY);
+  assert.equal(res.released, 0);
+  assert.deepEqual(row('t1'), {
+    category_id: cat('Groceries'),
+    category_source: 'user',
+    fund_id: home,
+    fund_source: 'rule',
+  });
+});
+
+test('"Always use this fund" with an existing rule keeps its category', () => {
+  const { db, add, cat, services } = setup();
+  add('t1', '2026-11-01', 'Jiffy Lube', 80, 'TRANSPORTATION');
+  services.ruleService.addRule({ pattern: 'Jiffy Lube', category_id: cat('Bills & Services') }, TODAY);
+  const car = services.fundService.createFund({ name: 'Car', monthly_amount: 50 });
+  services.transactionService.changeTransactionFund('t1', { fund_id: car, remember: true }, TODAY);
+  const rule = db.prepare('SELECT category_id, fund_id FROM rules').get();
+  assert.deepEqual({ ...rule }, { category_id: cat('Bills & Services'), fund_id: car });
+});
+
+test("deleting a fund with groups deletes a group's fund-only rule; a raw delete that would leave one is refused", () => {
+  const { db, services } = setup();
+  const car = services.fundService.createFund({ name: 'Car', monthly_amount: 0 });
+  const maint = services.fundService.createFund({ name: 'Maintenance', parent_id: car, monthly_amount: 50 });
+  services.ruleService.addRule({ pattern: 'Jiffy Lube', fund_id: maint }, TODAY);
+  assert.throws(() => db.prepare('DELETE FROM funds WHERE id = ?').run(maint), /CHECK constraint failed/);
+  services.fundService.deleteFund(car);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM rules').get()!.n, 0);
+});

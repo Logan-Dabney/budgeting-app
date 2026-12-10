@@ -1041,7 +1041,7 @@ function RuleSheet({
             max_amount: maxAmount,
             fund_id: fundId ? Number(fundId) : null,
             apply_past: applyPast,
-            include_by_hand: applyPast && includeByHand,
+            include_by_hand: applyPast && Boolean(categoryId) && includeByHand,
           });
         })}
       >
@@ -1100,7 +1100,8 @@ function RuleSheet({
           <input type="checkbox" checked={applyPast} onChange={(e) => setApplyPast(e.target.checked)} />
           Re-sort past transactions too
         </label>
-        {applyPast && preview && preview.by_hand > 0 && (
+        {/* A fund-only rule leaves categories alone, so it has no hand-picked ones to change. */}
+        {applyPast && categoryId && preview && preview.by_hand > 0 && (
           <label className="check">
             <input type="checkbox" checked={includeByHand} onChange={(e) => setIncludeByHand(e.target.checked)} />
             Also change the {plural(preview.by_hand, 'one')} I set by hand
@@ -1111,7 +1112,7 @@ function RuleSheet({
             {applyPast
               ? `Matches ${plural(preview.matches, 'transaction')}${preview.examples.length ? `, like ${preview.examples.join(', ')}` : ''}.`
               : `Past transactions stay where they are (${preview.past} match). New ones from ${rule.starts_on ? dayLabel(rule.starts_on) : 'today'} on get sorted.`}
-            {applyPast && preview.by_hand > 0 && !includeByHand
+            {applyPast && preview.by_hand > 0 && (!includeByHand || !categoryId)
               ? ` ${plural(preview.by_hand, 'one')} you set by hand will stay put.`
               : ''}
           </p>

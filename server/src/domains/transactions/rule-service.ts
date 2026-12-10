@@ -310,9 +310,27 @@ export class RuleService implements IRuleService {
     this.#ruleStore.updateRule(id, { ...f, fund_id: f.fund_id ?? null });
   }
 
+  // A rule from the app replaces the one with the same words (saveRule,
+  // #updateRule). Keep what that one said and the app didn't: its fund when the
+  // body names none, and its category when the new rule only picks a fund. So
+  // "Put every X in Y?" or a suggestion doesn't drop the merchant's fund, and a
+  // fund-only rule doesn't throw away the merchant's category.
+  #keepFromSameRule(f: RuleFields, body: Record<string, unknown> | undefined, exceptId: number): RuleFields {
+    const sameId = this.#ruleStore.getSameRuleId(f, exceptId);
+    const same = sameId ? this.#ruleStore.getRuleById(sameId) : undefined;
+    if (!same) return f;
+    return {
+      ...f,
+      fund_id: hasOwnKey(body, 'fund_id') ? f.fund_id : same.fund_id,
+      category_id: f.category_id ?? same.category_id,
+    };
+  }
+
   // "Also change ones I picked by hand": hand them back to the rules, but only
-  // the ones this rule catches.
+  // the ones this rule catches. A fund-only rule leaves categories alone, so it
+  // releases none.
   #releaseHandPicked(rule: RuleRow): number {
+    if (rule.category_id == null) return 0;
     const picked = this.#transactionStore.getTransactionsWithHandPickedCategory().filter((t) => ruleMatches(rule, t));
     for (const t of picked) this.#transactionStore.releaseCategoryPick(t.transaction_id);
     return picked.length;
@@ -340,7 +358,7 @@ export class RuleService implements IRuleService {
   }
 
   addRule(body: Record<string, unknown> | undefined, today: string): SavedRule {
-    const f = ruleFields(body, {}, today);
+    const f = this.#keepFromSameRule(ruleFields(body, {}, today), body, 0);
     const problem = this.#checkRule(f);
     if (problem) throw badRequest(problem);
     return this.#transactionRunner.runInTransaction(() => this.#afterRuleSaved(this.saveRule(f), body));
@@ -349,7 +367,7 @@ export class RuleService implements IRuleService {
   changeRule(id: unknown, body: Record<string, unknown> | undefined, today: string): SavedRule {
     const rule = this.#ruleStore.getRuleById(Number(id));
     if (!rule) throw notFound();
-    const f = ruleFields(body, rule, today);
+    const f = this.#keepFromSameRule(ruleFields(body, rule, today), body, rule.id);
     const problem = this.#checkRule(f);
     if (problem) throw badRequest(problem);
     return this.#transactionRunner.runInTransaction(() => {

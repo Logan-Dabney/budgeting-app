@@ -11,7 +11,10 @@ CREATE TABLE rules_new (
   starts_on TEXT,
   min_amount REAL,
   max_amount REAL,
-  fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL
+  fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL,
+  -- A rule with neither would do nothing. Deleting a fund deletes its fund-only rules
+  -- first (FundService.deleteFund); any other delete that would leave one is refused.
+  CHECK (category_id IS NOT NULL OR fund_id IS NOT NULL)
 );
 INSERT INTO rules_new (id, pattern, category_id, created_at, starts_on, min_amount, max_amount, fund_id)
   SELECT id, pattern, category_id, created_at, starts_on, min_amount, max_amount, fund_id FROM rules;
