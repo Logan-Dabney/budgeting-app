@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import { useError } from './useError.ts';
 
 // The state of a Save button that keeps its form open: saving while the request runs, then
-// saved or an error. Show both beside the button, so the result is where you tapped.
+// saved or an error. Show both beside the button, so the result is where you tapped. Call
+// reset when the form changes again, so "Saved." doesn't stand for values that aren't.
 export function useSave() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -23,5 +24,6 @@ export function useSave() {
     },
     [setError],
   );
-  return { saving, saved, error, save };
+  const reset = useCallback(() => setSaved(false), []);
+  return { saving, saved, error, save, reset };
 }

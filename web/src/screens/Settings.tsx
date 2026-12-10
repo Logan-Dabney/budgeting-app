@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import type { Category, CategoryKind } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
@@ -100,7 +100,7 @@ export default function Settings({
   return (
     <>
       <Header title="Settings" />
-      <ErrorNote error={error} />
+      <ErrorNote error={editCat ? null : error} />
 
       <FaceIdCard />
 
@@ -160,7 +160,11 @@ export default function Settings({
       {editCat && (
         <CategorySheet
           category={editCat}
-          onClose={() => setEditCat(null)}
+          error={error}
+          onClose={() => {
+            setError(null);
+            setEditCat(null);
+          }}
           onSave={(body) =>
             run(async () => {
               await api(editCat.id ? `/categories/${editCat.id}` : '/categories', {
@@ -194,11 +198,14 @@ function CategorySheet({
   onClose,
   onSave,
   onDelete,
+  error,
 }: {
   category: Partial<Category>;
   onClose: () => void;
   onSave: (body: { name: string; kind: CategoryKind; monthly_budget: number }) => void;
   onDelete: (() => void) | null;
+  // A failed save or delete, shown in the sheet where you are.
+  error: Error | null;
 }) {
   const [name, setName] = useState(category.name || '');
   const [kind, setKind] = useState(category.kind || 'expense');
@@ -231,6 +238,7 @@ function CategorySheet({
             </div>
           </>
         )}
+        <ErrorNote error={error} />
         <button className="primary">Save</button>
         {onDelete && (
           <button type="button" className="secondary danger" onClick={onDelete}>
@@ -252,6 +260,7 @@ function Preferences({ value, onSave }: { value: AppSettings; onSave: (body: Par
     <Section id="settings.leftover" title="Leftover money" defaultOpen={false}>
       <form
         className="form"
+        onChange={result.reset}
         onSubmit={(e) => {
           e.preventDefault();
           result.save(() =>
@@ -284,19 +293,26 @@ function Preferences({ value, onSave }: { value: AppSettings; onSave: (body: Par
   );
 }
 
-// A card's Save button, with its result right under it.
+// A card's Save button, with its result right under it, scrolled into view so the floating
+// tab bar doesn't cover it.
 function SaveButton({ saving, saved, error }: { saving: boolean; saved: boolean; error: Error | null }) {
+  const result = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (saved || error) result.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [saved, error]);
   return (
     <>
       <button className="secondary" disabled={saving}>
         {saving ? 'Saving…' : 'Save'}
       </button>
-      {saved && (
-        <p className="note" role="status">
-          Saved.
-        </p>
-      )}
-      <ErrorNote error={error} />
+      <div ref={result} className="save-result">
+        {saved && (
+          <p className="note" role="status">
+            Saved.
+          </p>
+        )}
+        <ErrorNote error={error} />
+      </div>
     </>
   );
 }
@@ -422,6 +438,7 @@ function Notifications({
       {settings && (
         <form
           className="form"
+          onChange={result.reset}
           onSubmit={(e) => {
             e.preventDefault();
             result.save(() =>

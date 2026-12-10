@@ -335,7 +335,7 @@ function GoalsCard() {
           Add
         </button>
       </div>
-      <ErrorNote error={error || goals.error} />
+      <ErrorNote error={(editing ? null : error) || goals.error} />
       <ul className="list">
         {goals.data?.map((g) => (
           <li key={g.id}>
@@ -369,7 +369,11 @@ function GoalsCard() {
       {editing && (
         <GoalSheet
           goal={editing}
-          onClose={() => setEditing(null)}
+          error={error}
+          onClose={() => {
+            setError(null);
+            setEditing(null);
+          }}
           onSave={(body) =>
             run(async () => {
               await api(editing.id ? `/goals/${editing.id}` : '/goals', { method: editing.id ? 'PUT' : 'POST', body });

@@ -18,6 +18,7 @@
   --accent-fill-hi: #6c4df6;
   --hero-gradient: linear-gradient(140deg, #6c4df6 0%, #5b3de0 60%, #4a30c8 100%);
   --badge-bg: #c02b48; /* unread count, white text */
+  --accent-on-soft: #5b3de0; /* purple text on --accent-soft pills that must pass 4.5:1 */
   --hero-pop: #c93d86; /* the hero's bubblegum corner, dark enough for white text */
   --pop: #ff7ab6; /* bubblegum: accents, not under text */
   --pos: #0a7a58; /* mint */
@@ -47,6 +48,7 @@
     --accent: #937dff;
     --accent-soft: #2c2660;
     --accent-text: #ffffff;
+    --accent-on-soft: #b3a4ff;
     --pos: #4fd6a6;
     --pos-soft: #173a33;
     --neg: #ff7a92;
@@ -271,7 +273,7 @@ p {
   color: #fff;
 }
 .hero .note {
-  background: rgb(255 255 255 / 0.18);
+  background: rgb(0 0 0 / 0.16);
   color: #fff;
   margin-bottom: 0;
   position: relative;
@@ -279,7 +281,7 @@ p {
 }
 .hero .note.error {
   background: rgb(255 255 255 / 0.92);
-  color: var(--neg);
+  color: var(--badge-bg); /* a fixed dark red: dark mode's --neg is too light on white */
 }
 
 .row-head {
@@ -585,6 +587,13 @@ select {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+/* A card's save result: kept clear of the floating tab bar when scrolled into view. */
+.save-result {
+  scroll-margin-bottom: 120px;
+}
+.save-result:empty {
+  display: none;
 }
 .form label:not(.check) {
   font-size: 14px;
@@ -903,6 +912,8 @@ button.secondary.danger {
 }
 .sheet-head .link {
   background: var(--accent-soft);
+  color: var(--accent-on-soft);
+  min-height: 44px;
   padding: 6px 14px;
   border-radius: 999px;
 }
@@ -1594,7 +1605,7 @@ p .as-link {
   height: 26px;
   border-radius: 50%;
   margin-right: 10px;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-text);
   font-size: 13px;
   font-weight: 900;
