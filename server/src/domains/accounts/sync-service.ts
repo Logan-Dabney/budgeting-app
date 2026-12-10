@@ -2,6 +2,7 @@ import { localToday, addDays } from '../../utils/dates.ts';
 import { decrypt } from '../../utils/crypto.ts';
 import { plaidErrorCode, describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { NO_LIABILITIES_ERRORS } from './mortgage-service.ts';
+import { IMPORT_MATCH_DAYS } from '../../config/constants.ts';
 import type {
   AccountBase,
   InvestmentAccount,
@@ -253,6 +254,11 @@ export class SyncService implements ISyncService {
     this.#transactionRunner.runInTransaction(() => {
       this.#upsertAccounts(item.item_id, accounts);
       if (liab) this.#mortgageService.applyLiabilities(liab.liabilities);
+      // A posted transaction a file import already added (history imported before Plaid's
+      // first sync had all of it): Plaid's copy replaces the imported one.
+      for (const t of changes.added) {
+        if (!t.pending) this.#transactionStore.deleteImportedTwin(t, IMPORT_MATCH_DAYS);
+      }
       this.#upsertTransactions([...changes.added, ...changes.modified]);
       this.#receiptService.carryReceiptsToPosted(changes.added);
       // Your note, name and hidden follow a pending charge to its posted transaction.

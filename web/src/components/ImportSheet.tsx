@@ -1,0 +1,268 @@
+import { useState } from 'react';
+import type { ChangeEvent } from 'react';
+import { Sheet } from './Sheet.tsx';
+import { ErrorNote } from './ErrorNote.tsx';
+import { previewImport, importTransactions } from '../api/imports.ts';
+import { useError } from '../hooks/useError.ts';
+import { fmt } from '../utils/format.ts';
+import { shortDateWithYear } from '../utils/dates.ts';
+import { MAX_IMPORT_BYTES } from '../constants.ts';
+import type {
+  ImportColumnMap,
+  ImportDateOrder,
+  ImportPreview,
+  ImportRowStatus,
+} from '../../../shared/types/imports.ts';
+
+// How many rows the sheet lists; the counts cover the whole file.
+const SHOWN_ROWS = 30;
+
+const STATUS_LABEL: Record<ImportRowStatus, string> = {
+  new: 'New',
+  duplicate: 'Already there',
+  linked: 'From your bank link',
+  unreadable: "Couldn't read",
+};
+
+const DATE_ORDERS: { id: ImportDateOrder; label: string }[] = [
+  { id: 'mdy', label: '1/31/2026 (month first)' },
+  { id: 'dmy', label: '31/1/2026 (day first)' },
+  { id: 'ymd', label: '2026-01-31' },
+];
+
+export type ImportAccount = { account_id: string; name: string; mask?: string | null };
+
+// Import transactions from a bank file (CSV, OFX or QFX) into one of `accounts`. For CSV the
+// server guesses the columns (or uses the ones saved for the account) and you can change them;
+// nothing is saved until you press Add.
+export function ImportSheet({
+  accounts,
+  onClose,
+  onImported,
+}: {
+  accounts: ImportAccount[];
+  onClose: () => void;
+  onImported: (added: number) => void;
+}) {
+  const [accountId, setAccountId] = useState(accounts[0]?.account_id ?? '');
+  const [file, setFile] = useState<{ name: string; text: string } | null>(null);
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [map, setMap] = useState<ImportColumnMap | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useError();
+
+  const load = async (id: string, text: string, columnMap: ImportColumnMap | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const p = await previewImport(id, text, columnMap);
+      setPreview(p);
+      setMap(p.columnMap);
+    } catch (err) {
+      setPreview(null);
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pickFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    if (f.size > MAX_IMPORT_BYTES) {
+      setError(new Error('That file is too large. Download a shorter date range from your bank.'));
+      return;
+    }
+    const text = await f.text();
+    setFile({ name: f.name, text });
+    // A new file starts from the account's saved columns, or a fresh guess.
+    await load(accountId, text, null);
+  };
+
+  const pickAccount = async (id: string) => {
+    setAccountId(id);
+    if (file) await load(id, file.text, null);
+  };
+
+  const changeMap = (patch: Partial<ImportColumnMap>) => {
+    if (!map || !file) return;
+    const next = { ...map, ...patch };
+    setMap(next);
+    load(accountId, file.text, next);
+  };
+
+  const add = async () => {
+    if (!file || !preview) return;
+    setBusy(true);
+    try {
+      const res = await importTransactions(accountId, file.text, map);
+      onImported(res.added);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const columns = preview?.headers ?? [];
+  const columnSelect = (id: string, label: string, value: number | null, onPick: (v: number) => void) => (
+    <>
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value ?? ''} onChange={(e) => onPick(Number(e.target.value))} disabled={busy}>
+        {value === null && <option value="">Choose a column</option>}
+        {columns.map((h, i) => (
+          <option key={i} value={i}>
+            {h || `Column ${i + 1}`}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+  const twoColumns = map !== null && map.amount === null;
+  const counts = preview?.counts;
+
+  return (
+    <Sheet title="Import transactions" onClose={onClose}>
+      <div className="form">
+        <label htmlFor="imp-account">Into</label>
+        <select id="imp-account" value={accountId} onChange={(e) => pickAccount(e.target.value)} disabled={busy}>
+          {accounts.map((a) => (
+            <option key={a.account_id} value={a.account_id}>
+              {a.name}
+              {a.mask ? ` ••${a.mask}` : ''}
+            </option>
+          ))}
+        </select>
+        <label htmlFor="imp-file">File from your bank</label>
+        <input id="imp-file" type="file" accept=".csv,.ofx,.qfx,.txt,text/csv" onChange={pickFile} disabled={busy} />
+        <p className="muted small">
+          CSV, OFX or QFX (Quicken), from your bank's website. Rows already in the app are skipped, so it's fine if the
+          file overlaps an earlier one.
+        </p>
+
+        {preview?.format === 'csv' && map && (
+          <>
+            {columnSelect('imp-date', 'Date column', map.date, (v) => changeMap({ date: v }))}
+            <label htmlFor="imp-order">Dates are written like</label>
+            <select
+              id="imp-order"
+              value={map.dateOrder}
+              onChange={(e) => changeMap({ dateOrder: e.target.value as ImportDateOrder })}
+              disabled={busy}
+            >
+              {DATE_ORDERS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            {columnSelect('imp-desc', 'Description column', map.description, (v) => changeMap({ description: v }))}
+            <label>Amounts are in</label>
+            <div className="segmented wide" role="group" aria-label="Amounts are in">
+              <button
+                type="button"
+                className={twoColumns ? '' : 'on'}
+                onClick={() => changeMap({ amount: map.amount ?? map.debit ?? 0, debit: null, credit: null })}
+                disabled={busy}
+              >
+                One column
+              </button>
+              <button
+                type="button"
+                className={twoColumns ? 'on' : ''}
+                onClick={() =>
+                  changeMap({
+                    amount: null,
+                    debit: map.debit ?? map.amount ?? 0,
+                    credit: map.credit ?? map.amount ?? 0,
+                  })
+                }
+                disabled={busy}
+              >
+                Money out and in
+              </button>
+            </div>
+            {twoColumns ? (
+              <>
+                {columnSelect('imp-debit', 'Money out column', map.debit, (v) => changeMap({ debit: v }))}
+                {columnSelect('imp-credit', 'Money in column', map.credit, (v) => changeMap({ credit: v }))}
+              </>
+            ) : (
+              <>
+                {columnSelect('imp-amount', 'Amount column', map.amount, (v) => changeMap({ amount: v }))}
+                <label>Money you spent shows as</label>
+                <div className="segmented wide" role="group" aria-label="Money you spent shows as">
+                  <button
+                    type="button"
+                    className={map.moneyOut === 'negative' ? 'on' : ''}
+                    onClick={() => changeMap({ moneyOut: 'negative' })}
+                    disabled={busy}
+                  >
+                    Negative (-12.00)
+                  </button>
+                  <button
+                    type="button"
+                    className={map.moneyOut === 'positive' ? 'on' : ''}
+                    onClick={() => changeMap({ moneyOut: 'positive' })}
+                    disabled={busy}
+                  >
+                    Positive (12.00)
+                  </button>
+                </div>
+              </>
+            )}
+            <p className="muted small">Saved for this account, so its next file is ready to go.</p>
+          </>
+        )}
+
+        <ErrorNote error={error} />
+
+        {preview && counts && (
+          <>
+            <p className="note" role="status">
+              {[
+                `${counts.new} new`,
+                counts.duplicate > 0 && `${counts.duplicate} already there`,
+                counts.linked > 0 && `${counts.linked} left to your bank link`,
+                counts.unreadable > 0 && `${counts.unreadable} couldn't be read`,
+              ]
+                .filter(Boolean)
+                .join(', ')}
+            </p>
+            {preview.linkedFrom && (
+              <p className="muted small">
+                This account is linked, so only days before {shortDateWithYear(preview.linkedFrom)} are added. The link
+                brings in the rest.
+              </p>
+            )}
+            <ul className="list">
+              {preview.rows.slice(0, SHOWN_ROWS).map((r) => (
+                <li key={r.line}>
+                  <div className="txn">
+                    <div className="txn-main">
+                      <span className="txn-name">{r.name}</span>
+                      <span className="muted small">
+                        {[r.date ? shortDateWithYear(r.date) : `Row ${r.line}`, STATUS_LABEL[r.status]].join(' · ')}
+                      </span>
+                    </div>
+                    {r.amount !== null && (
+                      <span className={r.amount < 0 ? 'amount pos' : 'amount'}>
+                        {r.amount < 0 ? `+${fmt(-r.amount)}` : fmt(r.amount)}
+                      </span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {preview.rows.length > SHOWN_ROWS && (
+              <p className="muted small">The first {SHOWN_ROWS} rows are shown; the counts cover the whole file.</p>
+            )}
+            <button className="primary" onClick={add} disabled={busy || counts.new === 0}>
+              {counts.new === 0 ? 'Nothing new to add' : `Add ${counts.new} transaction${counts.new === 1 ? '' : 's'}`}
+            </button>
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}

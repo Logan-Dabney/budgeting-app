@@ -29,6 +29,8 @@ export const MANUAL_ITEM_ID = 'manual';
 
 export const MANUAL_KINDS: Record<ManualKindKey, ManualKind> = {
   cash: { label: 'Cash', type: 'depository', subtype: 'cash' },
+  // A bank that can't be linked: keep it current by importing its files.
+  bank_account: { label: 'Bank account (not linked)', type: 'depository', subtype: 'checking' },
   crypto: { label: 'Crypto', type: 'investment', subtype: 'crypto' },
   investment: { label: 'Other investment', type: 'investment', subtype: 'other investment' },
   vehicle: { label: 'Car or vehicle', type: 'other', subtype: 'vehicle' },

@@ -60,6 +60,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
     'note',
     'next_payment_due',
     'terms_source',
+    'import_column_map',
   ],
   transactions: [
     'transaction_id',
@@ -80,6 +81,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
     'fund_id',
     'fund_source',
     'hidden',
+    'import_source',
   ],
   transaction_splits: ['id', 'transaction_id', 'category_id', 'amount', 'note', 'tax_tag', 'sort_order', 'fund_id'],
   transaction_notes: ['transaction_id', 'note', 'display_name', 'updated_at'],

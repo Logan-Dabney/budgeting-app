@@ -9,6 +9,13 @@ Everything the app does, screen by screen. Want to see it first? Run the
   under "Added by you" and update the balance when it changes. These count toward net worth,
   and loans or cards you add go into the debt planner. Tap any card or loan to enter its
   interest rate and minimum payment.
+- **Import from a file** (Accounts > Import transactions from a file): bring in a bank's CSV,
+  OFX or QFX file, into an account you added yourself ("Bank account (not linked)" or a credit
+  card) or into a linked one for the history before its link starts. For CSV, pick which
+  column holds the date, description and amount once; it's remembered for that account. The
+  app shows how many rows are new and how many are already there before anything is added, and
+  skips rows it already has, so overlapping files are fine. Your auto-rules sort what comes in.
+  Importing doesn't change an account's balance.
 - **Categories**: each transaction gets a budget category from Plaid's own
   categories. Your rules win over Plaid ("anything from King Soopers is Groceries"),
   and a category you pick by hand always wins. Picking one with

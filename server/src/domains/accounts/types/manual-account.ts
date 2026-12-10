@@ -4,6 +4,7 @@ import type { ManualAccountRow } from '../../../db/types/account-report.ts';
 /** The kinds of account you can add (MANUAL_KINDS in ../manual-account-service.ts). */
 export type ManualKindKey =
   | 'cash'
+  | 'bank_account'
   | 'crypto'
   | 'investment'
   | 'vehicle'

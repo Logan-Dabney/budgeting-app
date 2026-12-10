@@ -9,3 +9,6 @@ export const median = (xs: number[]): number => {
   const mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 };
+
+/** n, with -0 made 0 (so it never shows as "-$0.00"). */
+export const withoutNegativeZero = (n: number): number => (n === 0 ? 0 : n);
