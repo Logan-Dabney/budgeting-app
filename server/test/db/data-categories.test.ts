@@ -43,14 +43,21 @@ test('category lookups and edits: add, change, list in order, delete', () => {
   assert.equal(categories.hasCategory(9999), false);
   assert.deepEqual(
     { ...categories.getCategoryById(id) },
-    { id, name: 'Pets', kind: 'expense', monthly_budget: 50, sort_order: 13 },
+    { id, name: 'Pets', kind: 'expense', monthly_budget: 50, sort_order: 13, rollover_since: null },
   );
   assert.equal(categories.getCategoryById(9999), undefined);
 
-  categories.updateCategory({ id, name: 'Pet care', kind: 'expense', monthly_budget: 75, sort_order: 0 });
+  categories.updateCategory({
+    id,
+    name: 'Pet care',
+    kind: 'expense',
+    monthly_budget: 75,
+    sort_order: 0,
+    rollover_since: '2026-11',
+  });
   assert.deepEqual(
-    { ...db.prepare('SELECT name, monthly_budget, sort_order FROM categories WHERE id = ?').get(id) },
-    { name: 'Pet care', monthly_budget: 75, sort_order: 0 },
+    { ...db.prepare('SELECT name, monthly_budget, sort_order, rollover_since FROM categories WHERE id = ?').get(id) },
+    { name: 'Pet care', monthly_budget: 75, sort_order: 0, rollover_since: '2026-11' },
   );
   // sort_order first, then name: Income and Pet care both have 0.
   assert.deepEqual(
@@ -239,9 +246,16 @@ test('setRuleFund and updateCategory write to the right row and column', () => {
   assert.equal(rule(a)?.fund_id, null, 'only that rule');
 
   const id = categoryId('Travel');
-  categories.updateCategory({ id, name: 'Trips', kind: 'transfer', monthly_budget: 10, sort_order: 3 });
+  categories.updateCategory({
+    id,
+    name: 'Trips',
+    kind: 'transfer',
+    monthly_budget: 10,
+    sort_order: 3,
+    rollover_since: null,
+  });
   assert.deepEqual(
     { ...categories.getCategoryById(id) },
-    { id, name: 'Trips', kind: 'transfer', monthly_budget: 10, sort_order: 3 },
+    { id, name: 'Trips', kind: 'transfer', monthly_budget: 10, sort_order: 3, rollover_since: null },
   );
 });

@@ -142,27 +142,47 @@ export class AllocationService implements IAllocationService {
    *  4. Stay on pace for goals with a target date, soonest first.
    *  5. Split the rest between investing and savings.
    * Nothing moves money: these are suggestions you accept or edit.
+   * The leftover leaves out what rollover categories keep for next month (summary.rolled_over):
+   * their unspent money stays in them. Overspending in one is paid back from its next month, but
+   * it isn't added back here: month end never suggests more than income minus spending.
    */
   suggestAllocations(month: string, { today }: { today?: string } = {}): AllocationPlan {
     const summary = this.#budgetService.getMonthSummary(month);
     const settings = this.#budgetSettingsService.getBudgetSettings();
     const suggestions: AllocationSuggestion[] = [];
-    let remaining = Math.floor(summary.leftover);
+    const leftover = round2(summary.leftover - Math.max(0, summary.rolled_over));
+    let remaining = Math.floor(leftover);
+
+    // Money left over, all of it kept in rollover categories: nothing to divide up, but no overspending either.
+    if (remaining <= 0 && summary.leftover > 0) {
+      return {
+        summary,
+        settings,
+        leftover,
+        suggestions,
+        shortfall: {
+          amount: 0,
+          message: `Rollover categories are keeping ${formatMoneyWhole(summary.rolled_over)} for next month, which is all that was left over.`,
+        },
+      };
+    }
 
     if (remaining <= 0) {
+      // Overruns of this month's own budget, not counting what rollover categories carried in.
       const over = summary.categories
-        .filter((c) => c.kind === 'expense' && c.remaining < 0)
-        .sort((a, b) => a.remaining - b.remaining)
+        .filter((c) => c.kind === 'expense' && c.spent > c.budget)
+        .map((c) => ({ name: c.name, over: round2(c.spent - c.budget) }))
+        .sort((a, b) => b.over - a.over)
         .slice(0, 3);
       return {
         summary,
         settings,
-        leftover: summary.leftover,
+        leftover,
         suggestions,
         shortfall: {
-          amount: round2(-summary.leftover),
+          amount: Math.abs(round2(leftover)),
           message: over.length
-            ? `You spent more than you earned. The biggest overruns were ${over.map((c) => `${c.name} ($${-c.remaining})`).join(', ')}.`
+            ? `You spent more than you earned. The biggest overruns were ${over.map((c) => `${c.name} ($${c.over})`).join(', ')}.`
             : 'You spent more than you earned this month.',
         },
       };
@@ -180,12 +200,13 @@ export class AllocationService implements IAllocationService {
       if (amount > 0) suggestions.push({ ...f, amount });
     }
 
-    // 1. Categories over budget in at least 2 of the last 3 months (this one included).
+    // 1. Categories over budget in at least 2 of the last 3 months (this one included), against
+    // each month's own budget: what a rollover category carried in doesn't count.
     const history = [0, -1, -2].map((d) => this.#budgetService.getMonthSummary(shiftMonth(month, d)));
     for (const cat of summary.categories.filter((c) => c.kind === 'expense' && c.budget > 0)) {
       const overages = history
         .map((h) => h.categories.find((c) => c.id === cat.id))
-        .flatMap((c) => (c && c.remaining < 0 ? [-c.remaining] : []));
+        .flatMap((c) => (c && c.spent > c.budget ? [round2(c.spent - c.budget)] : []));
       if (overages.length >= 2) {
         const avg = Math.ceil(overages.reduce((a, b) => a + b, 0) / overages.length);
         const amount = take(avg);
@@ -318,7 +339,7 @@ export class AllocationService implements IAllocationService {
     }
 
     const applied = this.#allocationStore.getAllocationsForMonthInAppliedOrder(month);
-    return { summary, settings, leftover: summary.leftover, suggestions, applied };
+    return { summary, settings, leftover, suggestions, applied };
   }
 
   // Each fund's set-aside for the month after `month` (the leftover of a
