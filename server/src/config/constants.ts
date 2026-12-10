@@ -1,6 +1,7 @@
 // Fixed values the server uses in more than one place, or that are worth
 // finding in one spot.
 import type { CategoryKind } from '../../../shared/types/categories.ts';
+import type { ImportDateOrder } from '../../../shared/types/imports.ts';
 
 // Category kinds: expense counts as spending, income as income, and transfer
 // (between your own accounts, card payments) is left out of both.
@@ -116,3 +117,12 @@ export const MAX_RENTCAST_MONTHLY_LIMIT = 50;
 // boxes stop at the same lengths (web/src/constants.ts).
 export const MAX_TRANSACTION_NOTE_LENGTH = 500;
 export const MAX_TRANSACTION_NAME_LENGTH = 80;
+
+// Importing transactions from bank files (domains/transactions/import-service.ts). Years of a
+// busy checking account's CSV are well under 2 MB.
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+export const MAX_IMPORT_ROWS = 20000;
+// How many days apart a bank's file and its sync may date the same transaction (the day it was
+// made against the day it posted).
+export const IMPORT_MATCH_DAYS = 3;
+export const IMPORT_DATE_ORDERS = ['ymd', 'mdy', 'dmy'] as const satisfies readonly ImportDateOrder[];

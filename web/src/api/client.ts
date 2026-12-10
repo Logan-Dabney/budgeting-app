@@ -39,14 +39,22 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path: string, { method = 'GET', body }: { method?: string; body?: unknown } = {}) {
+// body goes as JSON; text (a file's contents, past the server's JSON size limit) as plain text.
+export async function api(
+  path: string,
+  { method = 'GET', body, text }: { method?: string; body?: unknown; text?: string } = {},
+) {
   const res = await fetch(`/api${path}`, {
     method,
     headers: {
       ...authHeader(),
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(text !== undefined
+        ? { 'Content-Type': 'text/plain' }
+        : body !== undefined
+          ? { 'Content-Type': 'application/json' }
+          : {}),
     },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: text !== undefined ? text : body !== undefined ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
   // Signed out underneath us (e.g. the Face ID session ran out): show the lock screen.

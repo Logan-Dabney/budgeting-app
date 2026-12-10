@@ -17,3 +17,6 @@ export const MAX_TRANSACTIONS = 2000;
 // server/src/config/constants.ts).
 export const MAX_TRANSACTION_NOTE_LENGTH = 500;
 export const MAX_TRANSACTION_NAME_LENGTH = 80;
+
+// The largest bank file the app sends to import (the server's MAX_IMPORT_BYTES).
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;

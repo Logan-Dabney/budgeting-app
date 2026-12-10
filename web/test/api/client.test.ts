@@ -76,3 +76,15 @@ describe('api()', () => {
     window.removeEventListener('budget:locked', locked);
   });
 });
+
+describe('api() with text', () => {
+  test('sends a file as plain text, not JSON', async () => {
+    const fetch = vi.fn(async (..._args: FetchCall) => reply(201, { added: 2 }));
+    vi.stubGlobal('fetch', fetch);
+    mod.setToken('s_pass');
+    expect(await mod.api('/imports?account_id=a', { method: 'POST', text: 'Date,Amount\n' })).toEqual({ added: 2 });
+    const [, init] = fetch.mock.calls[0];
+    expect(init.headers['Content-Type']).toBe('text/plain');
+    expect(init.body).toBe('Date,Amount\n');
+  });
+});

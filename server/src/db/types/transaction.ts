@@ -1,8 +1,11 @@
 // Rows of the transactions table, its transaction_notes, and the transaction_lines view built
 // on it (schema.ts).
+import type { ImportFormat } from '../../../../shared/types/imports.ts';
 
 export type CategorySource = 'plaid' | 'rule' | 'user';
 export type FundSource = 'rule' | 'user';
+/** The kind of file an imported transaction came from (OFX covers QFX too). */
+export type ImportSource = ImportFormat;
 
 /** A transactions row, as SELECT * returns it. amount: positive = money leaving the account. */
 export type TransactionRow = {
@@ -25,13 +28,18 @@ export type TransactionRow = {
   fund_source: FundSource | null;
   /** 1: left out of everything that counts money (budgets, trends, alerts, taxes, Ask...). */
   hidden: number;
+  /** The file it was imported from; null for one a bank sync brought in. */
+  import_source: ImportSource | null;
 };
 
 /**
  * A transaction_lines row (the view in schema.ts): a transaction, or one part
  * of a split one with the part's amount, category and fund.
  */
-export type TransactionLineRow = Omit<TransactionRow, 'category_source' | 'fund_source' | 'hidden'> & {
+export type TransactionLineRow = Omit<
+  TransactionRow,
+  'category_source' | 'fund_source' | 'hidden' | 'import_source'
+> & {
   category_source: CategorySource | 'split' | null;
   /** null unless it's a part of a split transaction. */
   split_id: number | null;
@@ -100,3 +108,14 @@ export type TransactionFund = Pick<TransactionRow, 'fund_id' | 'fund_source'>;
 
 /** A whole transaction on the bill calendar. */
 export type TransactionDay = Pick<TransactionRow, 'transaction_id' | 'date' | 'amount' | 'pending'>;
+
+/** A transaction read back to check a file being imported against: is a row already there? */
+export type ExistingTransaction = Pick<TransactionRow, 'transaction_id' | 'date' | 'amount' | 'name' | 'import_source'>;
+
+/** What an import saves for one row of a bank file. Posted, with no Plaid category. */
+export type ImportedTransaction = Pick<TransactionRow, 'transaction_id' | 'account_id' | 'date' | 'name' | 'amount'> & {
+  import_source: ImportSource;
+};
+
+/** A transaction a bank sync brings in, to find an imported copy of it by. */
+export type ImportedTwinQuery = Pick<TransactionRow, 'account_id' | 'date' | 'amount'>;

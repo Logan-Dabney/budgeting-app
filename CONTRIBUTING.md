@@ -222,7 +222,7 @@ A route that only reads a table names the read-only store it reads (`readonlyCat
 
 The services, by folder under `domains/`: `alerts/` (`PushService`,
 `AlertService`); `transactions/` (`RuleService`, `CategoryService`, `TransactionService`,
-`SplitService`, `ReceiptService`); `funds/` (`FundService`, `GoalService`); `budget/`
+`SplitService`, `ReceiptService`, `ImportService` for bank files); `funds/` (`FundService`, `GoalService`); `budget/`
 (`BudgetService`, `AllocationService` for month end, `BudgetSettingsService`); `accounts/`
 (`SyncService`, `LinkService`, `ManualAccountService`, `MortgageService`, `InvestmentService`);
 `home/` (`HomeValueService`); `planning/` (`RecurringService`, `ForecastService`,
