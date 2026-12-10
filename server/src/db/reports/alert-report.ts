@@ -12,11 +12,21 @@ export class AlertReport extends BaseReport implements IReadonlyAlertReport {
       SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
       WHERE t.hidden = 0 AND t.amount >= :minAmount AND t.date >= :since AND COALESCE(c.kind, 'expense') != 'transfer'`);
 
+  // Money back on a spending category: not a paycheck, not a transfer. Pending ones are left
+  // out, because a refund matters once it posts and the posted one gets a new id.
+  #refunds = this.db.prepare<{ minAmount: number; since: string }, ChargeWithCategory>(`
+      SELECT t.*, c.name AS category FROM transactions t JOIN categories c ON c.id = t.category_id
+      WHERE t.hidden = 0 AND t.pending = 0 AND t.amount <= -:minAmount AND t.date >= :since AND c.kind = 'expense'`);
+
   getLineCategoriesBetween(from: string, to: string): LineCategory[] {
     return this.#lineCategories.all({ from, to });
   }
 
   getLargeChargesSince(minAmount: number, since: string): ChargeWithCategory[] {
     return this.#largeCharges.all({ minAmount, since });
+  }
+
+  getRefundsSince(minAmount: number, since: string): ChargeWithCategory[] {
+    return this.#refunds.all({ minAmount, since });
   }
 }

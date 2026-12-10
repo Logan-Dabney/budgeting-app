@@ -37,8 +37,8 @@ your data.
   and equity, and a year-round tax helper.
 - **Ask your budget** (optional): ask questions in plain English, answered by Claude with read-only
   access to your data.
-- **Notifications** on iPhone (iOS 16.4+): budget warnings, large charges, bill increases, a Sunday
-  summary and a monthly report.
+- **Notifications** on iPhone (iOS 16.4+): budget warnings, large charges, bill increases, new
+  subscriptions, refunds, a Sunday summary and a monthly report, each of which can be turned off.
 - **Face ID** unlock (passkeys), **nightly encrypted backups**, **CSV and JSON export**, and **light and dark** themes.
 
 The full list, screen by screen, is in [docs/features.md](docs/features.md).

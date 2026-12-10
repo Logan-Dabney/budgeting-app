@@ -12,6 +12,8 @@ export type RecurringItem = {
   amount: number;
   monthly_cost: number;
   variable: boolean;
+  /** The first charge or paycheck found. */
+  first_date: string;
   last_date: string;
   next_date: string;
   overdue: boolean;

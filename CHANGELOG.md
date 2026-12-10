@@ -11,6 +11,7 @@ All notable changes to this project are listed here. The format follows
 - Budget shows where the month is heading from the 5th on: "At this pace you'll have about $640 left on Dec 31", from money in and out so far, paychecks and bills still due, and your usual everyday spending (#135).
 - Budgets from spending: "Use my average" in a category's sheet, and "Set budgets from spending" to set every category's budget from its last 3 months at once (#135).
 - Budget rollover per category: turn on "Roll over unspent money" in a category's sheet and what it doesn't spend carries into next month's budget, while going over comes out of it ("+$42 from October"). Month end leaves a rollover category's unspent money in it, the budget alert counts against budget plus carry, and "raise this budget" still compares spending with the month's own budget. Changing a rollover category's usual budget writes the old one into its earlier months first, so what they carried doesn't change (#134). Adds migration `0004_add_category_rollover.sql`.
+- Each alert can be turned on or off in Settings > Alerts, with its threshold beside it. Two new alerts: "New subscription" when bill detection finds a repeating charge that started in the last 100 days, and "Refund" when money of $10 or more comes back from a merchant (#136).
 - Export in Settings: your transactions as a CSV for any dates, and everything as one JSON file you can read without the app. The JSON never includes bank access tokens, keys, Face ID, sign-ins or receipt photos (#137).
 
 ## [1.1.0] - 2026-12-08
