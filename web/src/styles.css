@@ -581,7 +581,7 @@ select {
   flex-direction: column;
   gap: 8px;
 }
-.form label:not(.check) {
+.form label:not(.check):not(.sugg-toggle) {
   font-size: 14px;
   color: var(--muted);
   margin-top: 8px;
@@ -646,6 +646,8 @@ select {
   border-radius: 999px;
 }
 .money-input.small input {
+  /* 16px: iOS zooms the page into a smaller field when it's tapped (.small would make it 13px). */
+  font-size: 16px;
   min-height: 40px;
   padding: 6px 12px 6px 2px;
   text-align: right;
@@ -781,10 +783,9 @@ button.secondary.danger {
   grid-column: 1 / -1;
   margin: 0;
 }
-.sugg.off .sugg-label,
-.sugg.off .money-input,
-.sugg.off .tag {
-  opacity: 0.4;
+/* Unticked: a muted name, not a faded row, so it stays readable (opacity took it under 2:1). */
+.sugg.off .sugg-label {
+  color: var(--muted);
 }
 .sugg-toggle {
   display: flex;

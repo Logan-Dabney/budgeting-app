@@ -1,7 +1,7 @@
 // The budget categories themselves: adding, changing and deleting them. The list is read
 // straight from the category store.
 import { badRequest, notFound } from '../../utils/http-errors.ts';
-import { isMonth, shiftMonth } from '../../utils/dates.ts';
+import { isMonth, monthOf, shiftMonth } from '../../utils/dates.ts';
 import { CATEGORY_KINDS } from '../../config/constants.ts';
 import type { CategoryKind } from '../../../../shared/types/categories.ts';
 import type { ICategoryStore } from '../../db/interfaces/category-store.ts';
@@ -15,6 +15,14 @@ import type { ICategoryService } from './interfaces/category-service.ts';
 
 const isCategoryKind = (kind: unknown): kind is CategoryKind =>
   typeof kind === 'string' && CATEGORY_KINDS.includes(kind);
+
+/** A monthly budget from a request: 0 when left out or blank, 400 when it isn't a number 0 or more ('45O'). */
+function checkMonthlyBudget(budget: unknown): number {
+  if (budget === undefined || budget === null || budget === '') return 0;
+  const n = Number(budget);
+  if (!Number.isFinite(n) || n < 0) throw badRequest('monthly_budget must be a number, 0 or more');
+  return n;
+}
 
 /** The name and kind, once they check out. */
 function checkCategory({ name, kind }: { name?: unknown; kind?: unknown }): { name: string; kind: CategoryKind } {
@@ -68,7 +76,7 @@ export class CategoryService implements ICategoryService {
     const id = this.#categoryStore.insertCategory({
       name: checked.name.trim(),
       kind: checked.kind,
-      monthly_budget: Number(budget) || 0,
+      monthly_budget: checkMonthlyBudget(budget),
       sort_order: max + 1,
     });
     return this.#getCategory(id)!; // the row just inserted
@@ -77,10 +85,12 @@ export class CategoryService implements ICategoryService {
   // Only name, kind, monthly_budget, sort_order and rollover_since can change. rollover_since is
   // the month rollover starts ('YYYY-MM') or null to turn it off; only spending categories roll
   // over, so changing the kind away from expense turns it off.
-  // A rollover category's carry adds up every month's budget since rollover started, and a month
-  // without its own budget uses the usual one. So when the usual one changes, the months from
-  // rollover_since up to `budgetFrom` that have none get the old one written down first: changing a
-  // budget never rewrites what earlier months carried. All or nothing.
+  // A month without its own budget uses the usual one, and a rollover category's carry adds up
+  // every month's budget since rollover started. So when a spending category's usual budget
+  // changes, each month before `budgetFrom` that has none gets the old one written down first:
+  // earlier months keep the budget, the left or over and the carry they had. It goes back to the
+  // first transaction's month (or rollover_since, if that's earlier); months before any data show
+  // nothing anyway. All or nothing.
   updateCategory(id: unknown, body: Record<string, unknown>, { budgetFrom }: { budgetFrom: string }): CategoryRow {
     const cat = this.#getCategory(id);
     if (!cat) throw notFound();
@@ -92,11 +102,14 @@ export class CategoryService implements ICategoryService {
     if (next.rollover_since !== null && !isMonth(next.rollover_since))
       throw badRequest('rollover_since must be a month (YYYY-MM) or null');
     if (body.rollover_since && kind !== 'expense') throw badRequest('only spending categories roll over');
-    const monthlyBudget = Number(next.monthly_budget) || 0;
+    const monthlyBudget = checkMonthlyBudget(next.monthly_budget);
     const rolloverSince = kind === 'expense' ? (next.rollover_since as string | null) : null;
     this.#transactionRunner.runInTransaction(() => {
-      if (rolloverSince && monthlyBudget !== cat.monthly_budget) {
-        for (let m = rolloverSince; m < budgetFrom; m = shiftMonth(m, 1))
+      if (cat.kind === 'expense' && monthlyBudget !== cat.monthly_budget) {
+        const first = this.#transactionStore.getFirstTransactionDate();
+        const starts = [first && monthOf(first), cat.rollover_since, rolloverSince].filter((m): m is string => !!m);
+        const start = starts.sort()[0];
+        for (let m = start; m && m < budgetFrom; m = shiftMonth(m, 1))
           this.#monthBudgetStore.insertMonthBudgetIfMissing(m, cat.id, cat.monthly_budget);
       }
       this.#categoryStore.updateCategory({

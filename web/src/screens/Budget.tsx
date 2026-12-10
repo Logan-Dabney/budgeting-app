@@ -12,7 +12,7 @@ import { AlertsBell } from '../components/AlertsBell.tsx';
 import { FundsCard } from '../components/FundsCard.tsx';
 import { SpendingBudgetsSheet } from '../components/SpendingBudgetsSheet.tsx';
 import { monthLabel, monthName, shiftMonth, shortDate, thisMonth } from '../utils/dates.ts';
-import { fmt, fmt0, signedMoney } from '../utils/format.ts';
+import { fmt, fmt0, isAmountText, signedMoney } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import type { BudgetAmount, MonthProjection, SuggestedBudgets } from '../../../shared/types/budget.ts';
@@ -200,6 +200,8 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
           onSaved={() => {
             setEditing(null);
             reload();
+            // The budgets-from-spending sheet shows each budget as it is now, and picks its button.
+            reloadSuggested();
           }}
           onShow={() => navigate('activity', { category_id: editing.id, month })}
         />
@@ -217,7 +219,7 @@ function OnTrack({ projected }: { projected: MonthProjection }) {
   return (
     <p className="on-track">
       At this pace you'll {over ? 'be' : 'have'} about <b>{fmt0(Math.abs(projected.leftover))}</b>{' '}
-      {over ? 'over' : 'left'} on {shortDate(projected.date)}.
+      {over ? 'over' : 'left'} on <span className="nowrap">{shortDate(projected.date)}</span>.
     </p>
   );
 }
@@ -278,20 +280,29 @@ function EditBudget({
   onShow: () => void;
 }) {
   const [amount, setAmount] = useState(String(category.budget || ''));
-  const [everyMonth, setEveryMonth] = useState(true);
+  // Only this month or a later one can change every month after it. A past month changes on its own,
+  // since the months after it up to now keep the budgets they had.
+  const canChangeLater = month >= thisMonth();
+  const [everyMonth, setEveryMonth] = useState(canChangeLater);
+  // Empty means no budget; mistyped ('4.5.0') would save $0, so it can't be saved.
+  const invalid = amount !== '' && !isAmountText(amount);
   const [rollover, setRollover] = useState(category.rollover_since !== null);
   const [error, setError] = useError();
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      const value = Number(amount) || 0;
-      const changes: Record<string, unknown> = {};
-      if (everyMonth) changes.monthly_budget = value;
+      const value = Number(amount);
       // Turned on here, it starts with the month on screen.
-      if (rollover !== (category.rollover_since !== null)) changes.rollover_since = rollover ? month : null;
-      if (Object.keys(changes).length) await api(`/categories/${category.id}`, { method: 'PUT', body: changes });
-      await api(`/budgets/${month}/${category.id}`, { method: 'PUT', body: { amount: value } });
+      if (rollover !== (category.rollover_since !== null))
+        await api(`/categories/${category.id}`, { method: 'PUT', body: { rollover_since: rollover ? month : null } });
+      // Every month from this one on (earlier months keep theirs), or this month only.
+      if (canChangeLater && everyMonth)
+        await api(`/budgets/${month}`, {
+          method: 'PUT',
+          body: { budgets: [{ category_id: category.id, amount: value }] },
+        });
+      else await api(`/budgets/${month}/${category.id}`, { method: 'PUT', body: { amount: value } });
       onSaved();
     } catch (err) {
       setError(err);
@@ -308,7 +319,7 @@ function EditBudget({
             id="budget-amount"
             inputMode="decimal"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
             autoFocus
           />
         </div>
@@ -317,10 +328,13 @@ function EditBudget({
             Use my average ({fmt0(average)})
           </button>
         )}
-        <label className="check">
-          <input type="checkbox" checked={everyMonth} onChange={(e) => setEveryMonth(e.target.checked)} />
-          Use this for future months too
-        </label>
+        {invalid && <p className="field-error">Enter an amount like 450 or 12.50.</p>}
+        {canChangeLater && (
+          <label className="check">
+            <input type="checkbox" checked={everyMonth} onChange={(e) => setEveryMonth(e.target.checked)} />
+            Use from {monthLabel(month)} on
+          </label>
+        )}
         <label className="check">
           <input type="checkbox" checked={rollover} onChange={(e) => setRollover(e.target.checked)} />
           Roll over unspent money
@@ -333,7 +347,9 @@ function EditBudget({
             : "Each month starts fresh, and month end can put what's left anywhere."}
         </p>
         <ErrorNote error={error} />
-        <button className="primary">Save</button>
+        <button className="primary" disabled={invalid}>
+          Save
+        </button>
         <button type="button" className="secondary" onClick={onShow}>
           See {category.name} transactions
         </button>

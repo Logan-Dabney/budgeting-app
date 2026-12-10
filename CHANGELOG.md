@@ -15,6 +15,11 @@ All notable changes to this project are listed here. The format follows
 - Import transactions from a bank's CSV, OFX or QFX file (Accounts > Import transactions from a file), into an account you added yourself or into a linked one for the days before its link starts. Rows already in the app are skipped, a CSV's column layout is remembered per account, and auto-rules sort what comes in. New account kind "Bank account (not linked)" for banks Plaid can't reach (#139). Adds migration `0005_add_transaction_imports.sql`.
 - Export in Settings: your transactions as a CSV for any dates, and everything as one JSON file you can read without the app. The JSON never includes bank access tokens, keys, Face ID, sign-ins or receipt photos (#137).
 
+### Fixed
+- Setting a budget for every month no longer changes earlier months: they keep the budget, and the left or over, they had. This covers "Set budgets from spending", the category sheet's "every month" box (now "Use from December 2026 on", offered only for this month or later; a past month changes on its own), and Settings > Categories. Budgets changed before this fix stay as they are now (#148).
+- A mistyped budget ("45O", "4.5.0") can no longer be saved as $0 for every month; budget fields take only digits and a point, say what's wrong, and keep Save off until the amount is valid. The server refuses a budget that isn't a number with a 400 (#150).
+- Budgets from spending: a budget you just set in a category's sheet now shows there ("Budget now $150") instead of the old average, and typing an amount on an unticked row ticks it, so it's saved. The same goes for Month end's suggestions. Unticked rows are readable (muted, not faded), and their amount fields no longer make iOS zoom (#148).
+
 ## [1.1.0] - 2026-12-08
 
 **Back up `budget.db` before upgrading.** This release brings the database up to date on its

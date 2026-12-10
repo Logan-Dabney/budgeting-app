@@ -15,7 +15,7 @@ import { FundSelect } from '../components/FundSelect.tsx';
 import { dayLabel, localToday, shortDateFromTimestamp } from '../utils/dates.ts';
 import { shareOrSaveFile } from '../utils/files.ts';
 import { fetchFile } from '../api/files.ts';
-import { fmt, fmt0 } from '../utils/format.ts';
+import { fmt, fmt0, isAmountText } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 
@@ -214,6 +214,8 @@ function CategorySheet({
   const [name, setName] = useState(category.name || '');
   const [kind, setKind] = useState(category.kind || 'expense');
   const [budget, setBudget] = useState(String(category.monthly_budget || ''));
+  // Empty means no budget; mistyped ('4.5.0') would save $0, so it can't be saved.
+  const invalid = kind === 'expense' && budget !== '' && !isAmountText(budget);
   return (
     <Sheet title={category.id ? 'Edit category' : 'New category'} onClose={onClose}>
       <form
@@ -238,11 +240,19 @@ function CategorySheet({
             <label htmlFor="cat-budget">Monthly budget</label>
             <div className="money-input">
               <span>$</span>
-              <input id="cat-budget" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} />
+              <input
+                id="cat-budget"
+                inputMode="decimal"
+                value={budget}
+                onChange={(e) => setBudget(e.target.value.replace(/[^0-9.]/g, ''))}
+              />
             </div>
           </>
         )}
-        <button className="primary">Save</button>
+        {invalid && <p className="field-error">Enter an amount like 450 or 12.50.</p>}
+        <button className="primary" disabled={invalid}>
+          Save
+        </button>
         {onDelete && (
           <button type="button" className="secondary danger" onClick={onDelete}>
             Delete category
