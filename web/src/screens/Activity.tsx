@@ -583,7 +583,13 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
     }
   };
   return (
-    <div className="form fund-form">
+    <form
+      className="form fund-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save(value ? Number(value) : null);
+      }}
+    >
       <label htmlFor="txn-fund">Paid from a sinking fund</label>
       <FundSelect id="txn-fund" plan={plan} value={value} onChange={setValue} noneLabel="No, it's everyday spending" />
       {txn.fund_source === 'rule' && !changed && <p className="muted small">Your auto-rule picked this.</p>}
@@ -594,17 +600,13 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
         </label>
       )}
       <ErrorNote error={error} />
-      {changed && (
-        <button type="button" className="primary" onClick={() => save(value ? Number(value) : null)}>
-          Save fund
-        </button>
-      )}
+      {changed && <button className="primary">Save fund</button>}
       {!changed && txn.fund_source === 'user' && (
         <button type="button" className="link" onClick={() => save('auto')}>
           Let my auto-rules decide
         </button>
       )}
-    </div>
+    </form>
   );
 }
 
