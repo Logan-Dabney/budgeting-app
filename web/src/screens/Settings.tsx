@@ -214,6 +214,8 @@ function CategorySheet({
   const [name, setName] = useState(category.name || '');
   const [kind, setKind] = useState(category.kind || 'expense');
   const [budget, setBudget] = useState(String(category.monthly_budget || ''));
+  // Empty means no budget; mistyped ('4.5.0') would save $0, so it can't be saved.
+  const invalid = kind === 'expense' && budget !== '' && !isAmountText(budget);
   return (
     <Sheet title={category.id ? 'Edit category' : 'New category'} onClose={onClose}>
       <form
@@ -247,8 +249,8 @@ function CategorySheet({
             </div>
           </>
         )}
-        {/* Empty means no budget; mistyped ('4.5.0') would save $0, so it can't be saved. */}
-        <button className="primary" disabled={kind === 'expense' && budget !== '' && !isAmountText(budget)}>
+        {invalid && <p className="field-error">Enter an amount like 450 or 12.50.</p>}
+        <button className="primary" disabled={invalid}>
           Save
         </button>
         {onDelete && (

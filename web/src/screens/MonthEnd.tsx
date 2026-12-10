@@ -178,8 +178,11 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                         inputMode="numeric"
                         value={r.amount}
                         aria-label={`Amount for ${r.label}`}
-                        // Changing an amount ticks the row, so the change is applied.
-                        onChange={(e) => update(i, { amount: e.target.value.replace(/[^0-9.]/g, ''), include: true })}
+                        // Typing an amount ticks the row, so the change is applied (clearing it doesn't).
+                        onChange={(e) => {
+                          const amount = e.target.value.replace(/[^0-9.]/g, '');
+                          update(i, amount ? { amount, include: true } : { amount });
+                        }}
                       />
                     </div>
                     <p className="muted small">

@@ -783,9 +783,8 @@ button.secondary.danger {
   grid-column: 1 / -1;
   margin: 0;
 }
-/* Unticked: muted, not faded, so the row stays readable (opacity took it under 2:1). */
-.sugg.off .sugg-label,
-.sugg.off .money-input input {
+/* Unticked: a muted name, not a faded row, so it stays readable (opacity took it under 2:1). */
+.sugg.off .sugg-label {
   color: var(--muted);
 }
 .sugg-toggle {

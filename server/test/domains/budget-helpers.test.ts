@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
 import { buildTestWiring } from '../wiring.ts';
 import { roundToStep } from '../../src/utils/money.ts';
+import { BudgetService } from '../../src/domains/budget/budget-service.ts';
+import type { IMonthBudgetStore } from '../../src/db/interfaces/month-budget-store.ts';
 
 function setup() {
   const db = openDatabase(':memory:');
@@ -204,19 +206,49 @@ test('setting every-month budgets: earlier months keep the budget and the left o
   assert.equal(row('2027-01', groceries).budget, 500);
 });
 
-test('setting every-month budgets: a failed list writes no earlier month either', () => {
-  const { services, categoryId, db } = history();
+test('setting every-month budgets: a write that fails part way undoes the earlier months written too', () => {
+  const { categoryId, db } = history();
+  const { stores, services } = buildTestWiring(db);
   const groceries = categoryId('Groceries');
-  const count = () => (db.prepare('SELECT COUNT(*) AS n FROM month_budgets').get() as { n: number }).n;
+  const rent = categoryId('Housing');
+  // A month-budget store that fails on the second category's own month, after the first category
+  // and its earlier months are written.
+  const failing: IMonthBudgetStore = {
+    getMonthBudgetAmount: (month, id) => stores.monthBudgets.getMonthBudgetAmount(month, id),
+    insertMonthBudgetIfMissing: (month, id, amount) =>
+      stores.monthBudgets.insertMonthBudgetIfMissing(month, id, amount),
+    lowerMonthBudget: (month, id, amount) => stores.monthBudgets.lowerMonthBudget(month, id, amount),
+    upsertMonthBudget: (month, id, amount) => {
+      if (id === rent) throw new Error('disk full');
+      stores.monthBudgets.upsertMonthBudget(month, id, amount);
+    },
+  };
+  const budgetService = new BudgetService({
+    budgetReport: stores.reports.budget,
+    fundReport: stores.reports.funds,
+    monthBudgetStore: failing,
+    readonlyTransactionStore: stores.transactions,
+    categoryService: services.categoryService,
+    forecastService: services.forecastService,
+    transactionRunner: stores.transactionRunner,
+  });
   assert.throws(
     () =>
-      services.budgetService.setEveryMonthBudgets('2026-11', [
+      budgetService.setEveryMonthBudgets('2026-11', [
         { category_id: groceries, amount: 400 },
-        { category_id: 99999, amount: 1 },
+        { category_id: rent, amount: 1700 },
       ]),
-    { status: 404 },
+    /disk full/,
   );
-  assert.equal(count(), 0);
+  const count = (db.prepare('SELECT COUNT(*) AS n FROM month_budgets').get() as { n: number }).n;
+  assert.equal(count, 0);
+  const budgets = db
+    .prepare('SELECT monthly_budget AS b FROM categories WHERE id IN (?, ?) ORDER BY id')
+    .all(groceries, rent) as { b: number }[];
+  assert.deepEqual(
+    budgets.map((r) => r.b),
+    [0, 0],
+  );
 });
 
 test('setting every-month budgets: only spending categories', () => {

@@ -77,8 +77,11 @@ export function SpendingBudgetsSheet({
                     inputMode="decimal"
                     value={r.amount}
                     aria-label={`Budget for ${r.name}`}
-                    // Changing an amount ticks the row, so the change is saved.
-                    onChange={(e) => update(i, { amount: e.target.value.replace(/[^0-9.]/g, ''), include: true })}
+                    // Typing an amount ticks the row, so the change is saved (clearing it doesn't).
+                    onChange={(e) => {
+                      const amount = e.target.value.replace(/[^0-9.]/g, '');
+                      update(i, amount ? { amount, include: true } : { amount });
+                    }}
                   />
                 </div>
                 {r.budget > 0 && <p className="muted small">Budget now {fmt0(r.budget)}</p>}

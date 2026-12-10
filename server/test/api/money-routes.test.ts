@@ -146,6 +146,9 @@ test('API: changing a category budget in Settings leaves earlier months alone', 
   const budgetIn = async (month: string) =>
     (await call<MonthSummary>('GET', `/api/summary?month=${month}`)).body.categories.find((c) => c.id === groceries)
       ?.budget;
+  // A typo is refused, not saved as $0.
+  assert.equal((await call('PUT', `/api/categories/${groceries}`, { monthly_budget: '45O' })).status, 400);
+  assert.equal((await call('POST', '/api/categories', { name: 'Pets', monthly_budget: '45O' })).status, 400);
   assert.equal((await call('PUT', `/api/categories/${groceries}`, { monthly_budget: 300 })).status, 200);
   // Today is in December: November, the first month with data, keeps the old (no) budget.
   assert.deepEqual([await budgetIn('2026-11'), await budgetIn('2026-12'), await budgetIn('2027-01')], [0, 300, 300]);

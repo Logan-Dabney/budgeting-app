@@ -280,8 +280,12 @@ function EditBudget({
   onShow: () => void;
 }) {
   const [amount, setAmount] = useState(String(category.budget || ''));
-  // Changing every month is the usual choice for this month or a later one, not for a past month.
-  const [everyMonth, setEveryMonth] = useState(month >= thisMonth());
+  // Only this month or a later one can change every month after it. A past month changes on its own,
+  // since the months after it up to now keep the budgets they had.
+  const canChangeLater = month >= thisMonth();
+  const [everyMonth, setEveryMonth] = useState(canChangeLater);
+  // Empty means no budget; mistyped ('4.5.0') would save $0, so it can't be saved.
+  const invalid = amount !== '' && !isAmountText(amount);
   const [rollover, setRollover] = useState(category.rollover_since !== null);
   const [error, setError] = useError();
 
@@ -293,7 +297,7 @@ function EditBudget({
       if (rollover !== (category.rollover_since !== null))
         await api(`/categories/${category.id}`, { method: 'PUT', body: { rollover_since: rollover ? month : null } });
       // Every month from this one on (earlier months keep theirs), or this month only.
-      if (everyMonth)
+      if (canChangeLater && everyMonth)
         await api(`/budgets/${month}`, {
           method: 'PUT',
           body: { budgets: [{ category_id: category.id, amount: value }] },
@@ -324,10 +328,13 @@ function EditBudget({
             Use my average ({fmt0(average)})
           </button>
         )}
-        <label className="check">
-          <input type="checkbox" checked={everyMonth} onChange={(e) => setEveryMonth(e.target.checked)} />
-          Use for {monthLabel(month)} and every month after
-        </label>
+        {invalid && <p className="field-error">Enter an amount like 450 or 12.50.</p>}
+        {canChangeLater && (
+          <label className="check">
+            <input type="checkbox" checked={everyMonth} onChange={(e) => setEveryMonth(e.target.checked)} />
+            Use from {monthLabel(month)} on
+          </label>
+        )}
         <label className="check">
           <input type="checkbox" checked={rollover} onChange={(e) => setRollover(e.target.checked)} />
           Roll over unspent money
@@ -340,8 +347,7 @@ function EditBudget({
             : "Each month starts fresh, and month end can put what's left anywhere."}
         </p>
         <ErrorNote error={error} />
-        {/* Empty or mistyped ('4.5.0') would save $0, so it can't be saved. */}
-        <button className="primary" disabled={!isAmountText(amount)}>
+        <button className="primary" disabled={invalid}>
           Save
         </button>
         <button type="button" className="secondary" onClick={onShow}>

@@ -16,6 +16,14 @@ import type { ICategoryService } from './interfaces/category-service.ts';
 const isCategoryKind = (kind: unknown): kind is CategoryKind =>
   typeof kind === 'string' && CATEGORY_KINDS.includes(kind);
 
+/** A monthly budget from a request: 0 when left out or blank, 400 when it isn't a number 0 or more ('45O'). */
+function checkMonthlyBudget(budget: unknown): number {
+  if (budget === undefined || budget === null || budget === '') return 0;
+  const n = Number(budget);
+  if (!Number.isFinite(n) || n < 0) throw badRequest('monthly_budget must be a number, 0 or more');
+  return n;
+}
+
 /** The name and kind, once they check out. */
 function checkCategory({ name, kind }: { name?: unknown; kind?: unknown }): { name: string; kind: CategoryKind } {
   if (typeof name !== 'string' || !name.trim()) throw badRequest('name is required');
@@ -68,7 +76,7 @@ export class CategoryService implements ICategoryService {
     const id = this.#categoryStore.insertCategory({
       name: checked.name.trim(),
       kind: checked.kind,
-      monthly_budget: Number(budget) || 0,
+      monthly_budget: checkMonthlyBudget(budget),
       sort_order: max + 1,
     });
     return this.#getCategory(id)!; // the row just inserted
@@ -94,7 +102,7 @@ export class CategoryService implements ICategoryService {
     if (next.rollover_since !== null && !isMonth(next.rollover_since))
       throw badRequest('rollover_since must be a month (YYYY-MM) or null');
     if (body.rollover_since && kind !== 'expense') throw badRequest('only spending categories roll over');
-    const monthlyBudget = Number(next.monthly_budget) || 0;
+    const monthlyBudget = checkMonthlyBudget(next.monthly_budget);
     const rolloverSince = kind === 'expense' ? (next.rollover_since as string | null) : null;
     this.#transactionRunner.runInTransaction(() => {
       if (cat.kind === 'expense' && monthlyBudget !== cat.monthly_budget) {
