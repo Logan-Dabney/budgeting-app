@@ -12,10 +12,6 @@ export class MonthBudgetStore extends BaseStore implements IMonthBudgetStore {
     amount: number;
   }>(`INSERT INTO month_budgets (month, category_id, amount) VALUES (:month, :categoryId, :amount)
         ON CONFLICT(month, category_id) DO UPDATE SET amount = excluded.amount`);
-  #insertIfMissing = this.db.prepare<{ month: string; categoryId: number; amount: number }>(
-    `INSERT INTO month_budgets (month, category_id, amount) VALUES (:month, :categoryId, :amount)
-        ON CONFLICT(month, category_id) DO NOTHING`,
-  );
   #lower = this.db.prepare<{ month: string; categoryId: number; amount: number }>(
     'UPDATE month_budgets SET amount = amount - :amount WHERE month = :month AND category_id = :categoryId',
   );
@@ -26,10 +22,6 @@ export class MonthBudgetStore extends BaseStore implements IMonthBudgetStore {
 
   upsertMonthBudget(month: string, categoryId: number, amount: number): void {
     this.#upsert.run({ month, categoryId, amount });
-  }
-
-  insertMonthBudgetIfMissing(month: string, categoryId: number, amount: number): void {
-    this.#insertIfMissing.run({ month, categoryId, amount });
   }
 
   lowerMonthBudget(month: string, categoryId: number, amount: number): void {

@@ -96,8 +96,11 @@ export class CategoryService implements ICategoryService {
     const rolloverSince = kind === 'expense' ? (next.rollover_since as string | null) : null;
     this.#transactionRunner.runInTransaction(() => {
       if (rolloverSince && monthlyBudget !== cat.monthly_budget) {
-        for (let m = rolloverSince; m < budgetFrom; m = shiftMonth(m, 1))
-          this.#monthBudgetStore.insertMonthBudgetIfMissing(m, cat.id, cat.monthly_budget);
+        // A month that already has its own budget keeps it.
+        for (let m = rolloverSince; m < budgetFrom; m = shiftMonth(m, 1)) {
+          if (this.#monthBudgetStore.getMonthBudgetAmount(m, cat.id) === undefined)
+            this.#monthBudgetStore.upsertMonthBudget(m, cat.id, cat.monthly_budget);
+        }
       }
       this.#categoryStore.updateCategory({
         id: cat.id,
