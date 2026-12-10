@@ -318,6 +318,7 @@ export function buildServices(
     fundContributionStore: stores.fundContributions,
     fundReport: reports.funds,
     transactionStore: stores.transactions,
+    ruleStore: stores.rules,
     ruleService,
     transactionRunner,
   });

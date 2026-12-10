@@ -1351,12 +1351,12 @@
       ]
     },
     "rules": {
-      "sql": "CREATE TABLE \"rules\" (\n  id INTEGER PRIMARY KEY,\n  pattern TEXT NOT NULL,\n  category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n, starts_on TEXT, min_amount REAL, max_amount REAL, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL)",
+      "sql": "CREATE TABLE \"rules\" (\n  id INTEGER PRIMARY KEY,\n  pattern TEXT NOT NULL,\n  -- NULL: a fund-only rule, which sets the fund and leaves the category alone.\n  category_id INTEGER REFERENCES categories(id) ON DELETE CASCADE,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  starts_on TEXT,\n  min_amount REAL,\n  max_amount REAL,\n  fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL\n)",
       "columns": [
         {
           "name": "category_id",
           "type": "INTEGER",
-          "notnull": 1,
+          "notnull": 0,
           "default": null,
           "pk": 0
         },

@@ -1,10 +1,12 @@
-// Rows of the rules table: "if the merchant or description contains pattern, use category_id".
+// Rows of the rules table: "if the merchant or description contains pattern, use category_id
+// (and draw from fund_id)".
 
 /** A rules row. */
 export type RuleRow = {
   id: number;
   pattern: string;
-  category_id: number;
+  /** The category it sorts into; null for a fund-only rule, which leaves the category alone. */
+  category_id: number | null;
   created_at: string;
   /** 'YYYY-MM-DD': only sorts transactions from this day on (null = past ones too). */
   starts_on: string | null;
@@ -20,5 +22,5 @@ export type RuleFields = Pick<
   'pattern' | 'category_id' | 'min_amount' | 'max_amount' | 'starts_on' | 'fund_id'
 >;
 
-/** A rule with its category's name (the rules list in Settings). */
-export type RuleWithCategory = RuleRow & { category: string };
+/** A rule with its category's name (the rules list in Settings); null for a fund-only rule. */
+export type RuleWithCategory = RuleRow & { category: string | null };

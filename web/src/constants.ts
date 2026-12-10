@@ -18,5 +18,8 @@ export const MAX_TRANSACTIONS = 2000;
 export const MAX_TRANSACTION_NOTE_LENGTH = 500;
 export const MAX_TRANSACTION_NAME_LENGTH = 80;
 
+// How many example merchant names a rule preview sends (the server's RULE_PREVIEW_EXAMPLES).
+export const RULE_PREVIEW_EXAMPLES = 5;
+
 // The largest bank file the app sends to import (the server's MAX_IMPORT_BYTES).
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;

@@ -333,7 +333,8 @@ test('API: funds, contributions, assigning a transaction and remembering it', as
   assert.equal(assigned.body.fund, 'Car › Maintenance');
   assert.equal(assigned.body.rule.pattern, 'JIFFY LUBE 123');
   const rule = db.prepare('SELECT * FROM rules WHERE id = ?').get(assigned.body.rule.id);
-  assert.deepEqual([rule.fund_id, rule.category_id], [maint, cat('Transportation')]);
+  // No category rule existed, so it is a fund-only rule: it leaves categories alone.
+  assert.deepEqual([rule.fund_id, rule.category_id], [maint, null]);
 
   const list = (await call('GET', '/api/transactions')).body;
   assert.equal(list.find((x) => x.transaction_id === 'oil').fund, 'Car › Maintenance');
