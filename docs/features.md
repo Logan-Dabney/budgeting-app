@@ -24,8 +24,10 @@ Everything the app does, screen by screen. Want to see it first? Run the
   it, or add one by hand with a live preview of what it would catch. Rules apply to new
   transactions as they sync and to past ones (except ones you picked by hand). When you move the
   same merchant to the same category by hand twice, the app suggests a rule for it.
-- **Budget**: a monthly budget per category with how much is spent and left.
-- **Month end**: works out income minus spending and suggests, in order:
+- **Budget**: a monthly budget per category with how much is spent and left. Turn on "Roll over
+  unspent money" in a category's sheet and what it doesn't spend carries into next month's budget,
+  while going over comes out of it ("+$42 from October"). It starts the month you turn it on.
+- **Month end**: works out income minus spending (leaving out what rollover categories keep) and suggests, in order:
   1. raising next month's budget for categories you overspent in 2 of the last 3 months,
   2. building your emergency fund (3 months of spending by default),
   3. the extra mortgage payments your mortgage payoff plan calls for that month, then paying extra on your debt with an interest rate of 5% or more, aimed at the debt your payoff plan targets first,

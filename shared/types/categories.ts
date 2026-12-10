@@ -13,4 +13,6 @@ export type Category = {
   kind: CategoryKind;
   monthly_budget: number;
   sort_order: number;
+  /** The month ('YYYY-MM') its unspent budget started rolling over into the next; null when it doesn't. */
+  rollover_since: string | null;
 };

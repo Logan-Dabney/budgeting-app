@@ -90,6 +90,10 @@ export function parseDateInOrder(text: string, order: ImportDateOrder): string |
 
 // ---- Months ('YYYY-MM') ---------------------------------------------------------
 
+// A real month written YYYY-MM (not 2026-13).
+export const isMonth = (value: unknown): value is string =>
+  typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+
 // First and last day of a month. Throws a 400 for anything that isn't YYYY-MM.
 export function monthBounds(month: string): { from: string; to: string } {
   if (!/^\d{4}-\d{2}$/.test(month)) throw badRequest('month must look like YYYY-MM');
