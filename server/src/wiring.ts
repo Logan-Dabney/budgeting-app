@@ -307,6 +307,7 @@ export function buildServices(
     transactionStore: stores.transactions,
     transactionSplitStore: stores.transactionSplits,
     ruleService,
+    monthBudgetStore: stores.monthBudgets,
     transactionRunner,
   });
   const fundService = new FundService({

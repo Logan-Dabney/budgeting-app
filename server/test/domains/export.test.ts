@@ -84,7 +84,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
   transaction_splits: ['id', 'transaction_id', 'category_id', 'amount', 'note', 'tax_tag', 'sort_order', 'fund_id'],
   transaction_notes: ['transaction_id', 'note', 'display_name', 'updated_at'],
   tax_tags: ['transaction_id', 'tag', 'updated_at'],
-  categories: ['id', 'name', 'kind', 'monthly_budget', 'sort_order'],
+  categories: ['id', 'name', 'kind', 'monthly_budget', 'sort_order', 'rollover_since'],
   rules: ['id', 'pattern', 'category_id', 'created_at', 'starts_on', 'min_amount', 'max_amount', 'fund_id'],
   month_budgets: ['month', 'category_id', 'amount'],
   allocations: ['id', 'month', 'type', 'target_id', 'label', 'amount', 'applied_at'],

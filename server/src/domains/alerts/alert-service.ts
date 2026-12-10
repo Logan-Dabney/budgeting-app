@@ -108,14 +108,16 @@ export class AlertService implements IAlertService {
     const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
 
     // Categories near or over their budget this month. Categories that only hold
-    // a fixed bill so far (rent on the 1st) aren't worth an alert.
+    // a fixed bill so far (rent on the 1st) aren't worth an alert. A rollover category
+    // counts against what it has available (its budget plus what it carried in).
     const summary = this.#budgetService.getMonthSummary(month);
     const monthTxns = this.#alertReport.getLineCategoriesBetween(`${month}-01`, `${month}-31`);
     const daysLeft = daysInMonth(month) - Number(today.slice(8));
     const threshold = settings.budgetAlertPercent / 100;
     for (const c of summary.categories) {
-      if (c.kind !== 'expense' || c.budget <= 0) continue;
-      const pct = c.spent / c.budget;
+      if (c.kind !== 'expense' || (c.budget <= 0 && !c.carried)) continue;
+      // Carried-in overspending can leave nothing available: then any spending is over.
+      const pct = c.available > 0 ? c.spent / c.available : c.spent > 0 ? Infinity : 0;
       const level = pct > 1.001 ? 'over' : pct >= threshold ? 'near' : null;
       if (!level) continue;
       if (monthTxns.filter((t) => t.category_id === c.id).every((t) => billTxnIds.has(t.transaction_id))) continue;
@@ -124,7 +126,7 @@ export class AlertService implements IAlertService {
         kind: 'budget',
         title:
           level === 'over' ? `${c.name} is over budget` : `${c.name} is at ${Math.round(pct * 100)}% of its budget`,
-        body: `${formatMoneyAbs(c.spent)} of ${formatMoneyWholeAbs(c.budget)} spent, ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left this month.`,
+        body: `${formatMoneyAbs(c.spent)} of ${formatMoneyWholeAbs(Math.max(0, c.available))} spent, ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left this month.`,
         url: `#/activity?category_id=${c.id}&month=${month}`,
       });
     }
@@ -240,12 +242,14 @@ export class AlertService implements IAlertService {
     const onlyBills = (catId: number) =>
       monthTxns.filter((t) => t.category_id === catId).every((t) => billTxnIds.has(t.transaction_id));
     const aheadOfPace = summary.categories
-      .filter((c) => c.kind === 'expense' && c.budget > 0 && c.spent / c.budget > monthShare + 0.15 && !onlyBills(c.id))
+      .filter(
+        (c) => c.kind === 'expense' && c.available > 0 && c.spent / c.available > monthShare + 0.15 && !onlyBills(c.id),
+      )
       .map((c) => ({
         name: c.name,
         spent: c.spent,
-        budget: c.budget,
-        percent: Math.round((c.spent / c.budget) * 100),
+        budget: c.available,
+        percent: Math.round((c.spent / c.available) * 100),
       }));
 
     // Unusual: much bigger than you normally pay that merchant, or a big first-time charge.
@@ -283,7 +287,8 @@ export class AlertService implements IAlertService {
       b.price_change && b.price_change.on >= addDays(from, -7) ? [{ name: b.name, ...b.price_change }] : [],
     );
 
-    const left = summary.budgeted - summary.spent;
+    // Rollover categories' carried-in money is theirs to spend this month too.
+    const left = summary.budgeted + summary.carried - summary.spent;
     const diff = spent - typicalWeek;
     const compare =
       typicalWeek > 0 && Math.abs(diff) >= typicalWeek * 0.1

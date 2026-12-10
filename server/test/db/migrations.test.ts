@@ -173,6 +173,12 @@ for (const [kind, make] of Object.entries(LEGACY)) {
       }
       return Object.fromEntries(Object.entries(row as object).filter(([column]) => !(column in details)));
     });
+    // 0004 adds rollover_since to every category, off (NULL).
+    after.categories = after.categories.map((row) => {
+      const { rollover_since: since, ...rest } = row as Record<string, unknown>;
+      assert.equal(since, null, 'categories.rollover_since');
+      return rest;
+    });
     if (kind === 'firstRelease') {
       // The old upgrade added the later columns, empty (none of these tables has
       // a row whose new column has a default): compare the columns the rows had.

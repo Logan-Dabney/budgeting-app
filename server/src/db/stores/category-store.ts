@@ -18,7 +18,8 @@ export class CategoryStore extends BaseStore implements ICategoryStore {
   #insert = this.db.prepare<NewCategory>(`INSERT INTO categories (name, kind, monthly_budget, sort_order)
         VALUES (:name, :kind, :monthly_budget, :sort_order)`);
   #update = this.db
-    .prepare<CategoryRow>(`UPDATE categories SET name = :name, kind = :kind, monthly_budget = :monthly_budget, sort_order = :sort_order
+    .prepare<CategoryRow>(`UPDATE categories SET name = :name, kind = :kind, monthly_budget = :monthly_budget, sort_order = :sort_order,
+          rollover_since = :rollover_since
         WHERE id = :id`);
   #delete = this.db.prepare<[id: number]>('DELETE FROM categories WHERE id = ?');
 
@@ -67,6 +68,7 @@ export class CategoryStore extends BaseStore implements ICategoryStore {
       kind: category.kind,
       monthly_budget: category.monthly_budget,
       sort_order: category.sort_order,
+      rollover_since: category.rollover_since,
     });
   }
 
