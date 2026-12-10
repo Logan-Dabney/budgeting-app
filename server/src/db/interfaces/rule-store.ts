@@ -19,4 +19,6 @@ export interface IRuleStore extends IReadonlyRuleStore {
   updateRule(id: number, rule: RuleFields): void;
   setRuleFund(id: number, fundId: number): void;
   deleteRule(id: number): void;
+  /** Deletes the fund-only rules (no category) that draw from one of these funds. */
+  deleteFundOnlyRulesForFunds(fundIds: number[]): void;
 }

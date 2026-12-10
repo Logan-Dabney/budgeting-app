@@ -6,7 +6,8 @@ import { BaseReport } from './base-report.ts';
 
 export class RuleReport extends BaseReport implements IReadonlyRuleReport {
   #withCategory = this.db.prepare<[], RuleWithCategory>(`
-      SELECT r.*, c.name AS category FROM rules r JOIN categories c ON c.id = r.category_id
+      SELECT r.*, c.name AS category FROM rules r LEFT JOIN categories c ON c.id = r.category_id
+      WHERE r.category_id IS NULL OR c.id IS NOT NULL
       ORDER BY r.id DESC`);
   #handPicked = this.db.prepare<[], HandPickedTarget>(`
       SELECT t.date, t.amount, t.name, t.merchant_name, t.category_id, c.name AS category

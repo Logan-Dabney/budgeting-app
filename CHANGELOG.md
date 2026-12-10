@@ -14,6 +14,13 @@ All notable changes to this project are listed here. The format follows
 - Each alert can be turned on or off in Settings > Alerts, with its threshold beside it. Two new alerts: "New subscription" when bill detection finds a repeating charge that started in the last 100 days, and "Refund" when money of $10 or more comes back from a merchant (#136).
 - Import transactions from a bank's CSV, OFX or QFX file (Accounts > Import transactions from a file), into an account you added yourself or into a linked one for the days before its link starts. Rows already in the app are skipped, a CSV's column layout is remembered per account, and auto-rules sort what comes in. New account kind "Bank account (not linked)" for banks Plaid can't reach (#139). Adds migration `0005_add_transaction_imports.sql`.
 - Export in Settings: your transactions as a CSV for any dates, and everything as one JSON file you can read without the app. The JSON never includes bank access tokens, keys, Face ID, sign-ins or receipt photos (#137).
+- An auto-rule can pick only a sinking fund and leave the category alone. "Always use this fund for X" makes one when X has no rule yet, and Settings > Auto-rules shows and edits them (#153). Adds migration `0006_allow_fund_only_rules.sql`.
+
+### Fixed
+- Changing a category with "Always put X here", accepting "Put every X in Y?" or a suggested rule no longer drops the sinking fund from X's rule (#153).
+- "Always use this fund for X" no longer moves every past X into this charge's category (#153).
+- "N other transactions moved" counts only ones whose category or fund changed (#153).
+- The "Always put X in Y" box names the category and lists other merchants the rule also catches, like Amazon Prime for "Amazon" (#153).
 
 ## [1.1.0] - 2026-12-08
 

@@ -59,8 +59,9 @@ type AlertSwitch =
 interface Rule {
   id: number;
   pattern: string;
-  category_id: number;
-  category: string;
+  // null for a fund-only rule, which leaves the category alone.
+  category_id: number | null;
+  category: string | null;
   min_amount: number | null;
   max_amount: number | null;
   fund_id: number | null;
@@ -859,7 +860,8 @@ function RulesCard({
       >
         <p className="muted small">
           Transactions that mention a rule’s words (and fit its amount range, if it has one) go to its category
-          automatically. Changing a category with “Always put it here” checked adds one for you.
+          automatically, and its sinking fund pays for them. A rule can pick only a fund and leave the category alone.
+          Changing a category or fund with “Always…” checked adds one for you.
         </p>
         {message && (
           <p className="note" role="status">
@@ -901,7 +903,7 @@ function RulesCard({
                     )}
                   </span>
                   <span className="muted small">
-                    → {r.category}
+                    {r.category ? `→ ${r.category}` : 'Category left as is'}
                     {r.fund_id && fundName(r.fund_id) ? ` · 🪣 ${fundName(r.fund_id)}` : ''} · {r.matches} transaction
                     {r.matches === 1 ? '' : 's'}
                     {r.starts_on ? ` · from ${dayLabel(r.starts_on)}` : ''}
@@ -955,7 +957,7 @@ function amountRange(min: number | null, max: number | null) {
 // What a rule is saved with.
 interface RuleBody {
   pattern: string;
-  category_id: number;
+  category_id: number | null;
   min_amount: number | string;
   max_amount: number | string;
   fund_id: number | null;
@@ -979,8 +981,9 @@ function RuleSheet({
   onDelete: (() => Promise<void>) | null;
 }) {
   const [pattern, setPattern] = useState(rule.pattern || '');
-  const [categoryId, setCategoryId] = useState<number | string | undefined>(
-    rule.category_id || categories.find((c) => c.kind === 'expense')?.id,
+  // '' (or null): leave the category alone, for a rule that only picks a fund.
+  const [categoryId, setCategoryId] = useState<number | string | null | undefined>(
+    rule.id ? rule.category_id : categories.find((c) => c.kind === 'expense')?.id,
   );
   const [minAmount, setMinAmount] = useState(rule.min_amount ?? '');
   const [maxAmount, setMaxAmount] = useState(rule.max_amount ?? '');
@@ -1033,12 +1036,12 @@ function RuleSheet({
           e.preventDefault();
           await onSave({
             pattern,
-            category_id: Number(categoryId),
+            category_id: categoryId ? Number(categoryId) : null,
             min_amount: minAmount,
             max_amount: maxAmount,
             fund_id: fundId ? Number(fundId) : null,
             apply_past: applyPast,
-            include_by_hand: applyPast && includeByHand,
+            include_by_hand: applyPast && Boolean(categoryId) && includeByHand,
           });
         })}
       >
@@ -1080,6 +1083,7 @@ function RuleSheet({
         </div>
         <label htmlFor="rule-cat">Put it in</label>
         <select id="rule-cat" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value)}>
+          {((funds?.funds.length ?? 0) > 0 || !categoryId) && <option value="">Leave the category as it is</option>}
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -1096,7 +1100,8 @@ function RuleSheet({
           <input type="checkbox" checked={applyPast} onChange={(e) => setApplyPast(e.target.checked)} />
           Re-sort past transactions too
         </label>
-        {applyPast && preview && preview.by_hand > 0 && (
+        {/* A fund-only rule leaves categories alone, so it has no hand-picked ones to change. */}
+        {applyPast && categoryId && preview && preview.by_hand > 0 && (
           <label className="check">
             <input type="checkbox" checked={includeByHand} onChange={(e) => setIncludeByHand(e.target.checked)} />
             Also change the {plural(preview.by_hand, 'one')} I set by hand
@@ -1107,7 +1112,7 @@ function RuleSheet({
             {applyPast
               ? `Matches ${plural(preview.matches, 'transaction')}${preview.examples.length ? `, like ${preview.examples.join(', ')}` : ''}.`
               : `Past transactions stay where they are (${preview.past} match). New ones from ${rule.starts_on ? dayLabel(rule.starts_on) : 'today'} on get sorted.`}
-            {applyPast && preview.by_hand > 0 && !includeByHand
+            {applyPast && preview.by_hand > 0 && (!includeByHand || !categoryId)
               ? ` ${plural(preview.by_hand, 'one')} you set by hand will stay put.`
               : ''}
           </p>
