@@ -20,3 +20,6 @@ export const MAX_TRANSACTION_NAME_LENGTH = 80;
 
 // The largest bank file the app sends to import (the server's MAX_IMPORT_BYTES).
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+
+// How long a toast (and its Undo) stays up, in milliseconds.
+export const TOAST_MS = 6000;

@@ -15,6 +15,9 @@ All notable changes to this project are listed here. The format follows
 - Import transactions from a bank's CSV, OFX or QFX file (Accounts > Import transactions from a file), into an account you added yourself or into a linked one for the days before its link starts. Rows already in the app are skipped, a CSV's column layout is remembered per account, and auto-rules sort what comes in. New account kind "Bank account (not linked)" for banks Plaid can't reach (#139). Adds migration `0005_add_transaction_imports.sql`.
 - Export in Settings: your transactions as a CSV for any dates, and everything as one JSON file you can read without the app. The JSON never includes bank access tokens, keys, Face ID, sign-ins or receipt photos (#137).
 
+### Changed
+- Deleting a receipt photo shows an Undo bar for a few seconds instead of deleting at once, and Delete moved to the top of the photo, away from Done (#152).
+
 ## [1.1.0] - 2026-12-08
 
 **Back up `budget.db` before upgrading.** This release brings the database up to date on its

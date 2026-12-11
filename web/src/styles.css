@@ -2198,7 +2198,7 @@ h3.sub {
 }
 .receipt-viewer-bar {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 10px;
   width: 100%;
   max-width: 420px;
@@ -2686,4 +2686,69 @@ h3.sub {
 }
 .on-track b {
   font-weight: 900;
+}
+
+/* A message pinned above the tab bar, with an optional Undo (components/Toast.tsx). Above the
+   sheets and the receipt viewer, so it shows wherever you are. */
+.toast {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(env(safe-area-inset-bottom) + 92px);
+  z-index: 40;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 16px;
+  border-radius: var(--r-md);
+  background: var(--text);
+  color: var(--bg);
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: var(--shadow-float);
+  animation: toast-in 0.18s ease-out;
+}
+.toast > span {
+  flex: 1;
+}
+.toast button.link {
+  color: var(--bg);
+  text-decoration: underline;
+  min-height: 44px;
+  padding: 0 8px;
+}
+.toast-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--bg);
+  font-size: 16px;
+}
+@keyframes toast-in {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}
+/* Delete sits at the top, away from Done, so a thumb on Done can't hit it. */
+.receipt-viewer-top {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  justify-content: flex-start;
+}
+.receipt-viewer-top button.link {
+  min-height: 44px;
+  padding: 0 4px;
+  /* The viewer is always dark, so the light-mode red would be too faint here. */
+  color: #ff9cb0 !important;
 }
