@@ -1658,8 +1658,9 @@ code {
 }
 
 /* ---- Investments ---- */
-.invest-hero {
-  margin-bottom: 14px;
+/* Every hero keeps a gap to the card below it (Retire and Taxes touched it). */
+.hero {
+  margin: 0 0 14px;
 }
 .invest-empty {
   text-align: center;
@@ -1772,7 +1773,8 @@ h3.sub {
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--tint) 18%, var(--surface));
-  color: var(--tint);
+  /* The asset colour mixed toward the text colour, so it reads in light and dark. */
+  color: color-mix(in srgb, var(--tint) 55%, var(--text));
   font-size: 12px;
   font-weight: 900;
   letter-spacing: -0.02em;
@@ -2117,17 +2119,21 @@ h3.sub {
   gap: 4px;
   flex: none;
 }
+/* background-color, not the background shorthand, so the select's chevron stays.
+   16px text so iOS doesn't zoom in on focus. */
 .tag-select {
   border: 0;
-  background: var(--accent-soft);
+  background-color: var(--accent-soft);
   color: var(--accent);
   border-radius: 999px;
-  padding: 4px 10px;
+  padding: 6px 30px 6px 12px;
+  background-position: right 10px center;
+  background-size: 10px;
   font: inherit;
-  font-size: 12px;
-  font-weight: 800;
-  max-width: 150px;
-  min-height: 0;
+  font-size: 16px;
+  font-weight: 700;
+  max-width: 170px;
+  min-height: 36px;
 }
 
 /* ---- Receipt photos ---- */
@@ -2410,12 +2416,22 @@ h3.sub {
 .retire-two .money-input {
   min-width: 0;
 }
+/* Shown while the plan has unsaved changes, held above the tab bar. */
 .retire-save {
+  position: sticky;
+  bottom: calc(env(safe-area-inset-bottom) + 86px);
+  z-index: 5;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
   margin: 4px 0 14px;
+  padding: 10px 12px 6px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-radius: var(--radius, 22px);
+  box-shadow: var(--shadow-float);
 }
 .retire-save .primary {
   width: 100%;

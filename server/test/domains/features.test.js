@@ -226,6 +226,8 @@ test('trends compare months and call out big changes', () => {
     texts.includes('In November you spent 30% more on Dining Out ($130 vs $100) than in October.'),
     texts.join('\n'),
   );
+  // Nothing the month before reads as a sentence, not "up from nothing than in October".
+  assert.ok(texts.includes('In November you spent $90 on Shopping; nothing in October.'), texts.join('\n'));
   // Groceries only moved 2.5%, so no callout.
   assert.ok(!t.callouts.some((c) => c.period === 'last_month' && c.name === 'Groceries'));
   // This month so far (Dec 1-15) vs Nov 1-15 for Shopping: $20 vs $90.

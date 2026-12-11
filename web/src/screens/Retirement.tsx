@@ -167,7 +167,7 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
       <section className="hero retire-hero">
         {yearsAway == null ? (
           <>
-            <span className="label">You could retire</span>
+            <span className="label">Your savings reach your number</span>
             <strong>Not yet</strong>
             <span className="muted">
               At these numbers your savings never reach {short(p.fi_number)}. Try saving more or spending less below.
@@ -175,12 +175,14 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
           </>
         ) : (
           <>
-            <span className="label">{yearsAway <= 0 ? 'You could retire' : 'You could retire at'}</span>
+            <span className="label">
+              {yearsAway <= 0 ? 'Your savings have reached your number' : 'Your savings reach your number at'}
+            </span>
             <strong>{yearsAway <= 0 ? 'Now' : `Age ${ageText(p.fi_age)}`}</strong>
             <span className="muted">
               {yearsAway <= 0
-                ? 'Your savings already cover your spending.'
-                : `In ${p.fi_year}, ${yearsMonths(yearsAway)} from now`}
+                ? `${short(p.fi_number)} covers ${fmt0(used.annual_spending)} a year${plan.other_income ? ' with your other income' : ''} at a ${pct(plan.withdrawal_pct ?? 4)} withdrawal rate.`
+                : `In ${p.fi_year}, ${yearsMonths(yearsAway)} from now. ${short(p.fi_number)} covers ${fmt0(used.annual_spending)} a year${plan.other_income ? ' with your other income' : ''} at a ${pct(plan.withdrawal_pct ?? 4)} withdrawal rate.`}
             </span>
           </>
         )}
@@ -256,14 +258,15 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
           )}
         </div>
         <p className="muted small" style={{ marginTop: 10 }}>
-          Retiring at {p.retire_age}, you'd have about <strong>{fmt0(p.at_retirement)}</strong>.{' '}
+          If you retire at {p.retire_age} (the slider below), you'd have about <strong>{fmt0(p.at_retirement)}</strong>.{' '}
           {p.lasts ? (
             <>
-              Spending {fmt0(used.annual_spending)} a year, it lasts past {plan.end_age ?? initial.plan.end_age}.
+              Spending {fmt0(used.annual_spending)} a year from {p.retire_age}, it lasts past{' '}
+              {plan.end_age ?? initial.plan.end_age}.
             </>
           ) : (
             <>
-              Spending {fmt0(used.annual_spending)} a year, it{' '}
+              Spending {fmt0(used.annual_spending)} a year from {p.retire_age}, it{' '}
               <strong className="neg">runs out at about {ageText(p.depleted_age)}</strong>.
             </>
           )}
@@ -466,11 +469,12 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
       </section>
 
       <ErrorNote error={error} />
-      <div className="retire-save">
-        <button className="primary" disabled={busy || !dirty} onClick={save}>
-          {busy ? 'Saving…' : dirty ? 'Save my plan' : 'Plan saved'}
-        </button>
-        {dirty && (
+      {dirty && (
+        <div className="retire-save">
+          <span className="muted small">Not saved yet. Leaving this view drops your changes.</span>
+          <button className="primary" disabled={busy} onClick={save}>
+            {busy ? 'Saving…' : 'Save my plan'}
+          </button>
           <button
             className="link"
             onClick={() => {
@@ -480,8 +484,8 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
           >
             Undo changes
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       <p className="muted small center">
         An estimate to plan with, not financial advice. Starts from {fmt0(used.start)} invested
