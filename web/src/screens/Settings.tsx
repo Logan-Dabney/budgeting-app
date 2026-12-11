@@ -835,9 +835,9 @@ function FaceIdCard({ onSignOut }: { onSignOut: () => void }) {
   return (
     <Section
       id="settings.faceid"
-      title="Face ID and lock"
+      title="Face ID"
       defaultOpen={false}
-      summary={on ? 'Face ID on' : 'Face ID off'}
+      summary={on ? 'On' : 'Off'}
     >
       {supported === false && !on ? (
         <p className="muted small">

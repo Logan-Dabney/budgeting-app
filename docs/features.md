@@ -9,7 +9,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
   under "Added by you" and update the balance when it changes. These count toward net worth,
   and loans or cards you add go into the debt planner. Tap any card or loan to enter its
   interest rate and minimum payment.
-- **Import from a file** (Accounts > Import transactions from a file): bring in a bank's CSV,
+- **Import from a file** (Settings > Accounts > Import transactions from a file): bring in a bank's CSV,
   OFX or QFX file, into an account you added yourself ("Bank account (not linked)" or a credit
   card) or into a linked one for the history before its link starts. For CSV, pick which
   column holds the date, description and amount once; it's remembered for that account. The
@@ -56,7 +56,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
     one-time lump sums. Numbers update as you type; "Save my plan" makes month end suggest each extra
     payment when it comes due. Escrow is left out, so only principal and interest count. It also shows
     what half your usual month-end leftover would do if it went to the mortgage too.
-  - *Home value*: add your home under Accounts (Add > Home or property) with its address. With a free
+  - *Home value*: add your home under Settings > Accounts (Add > Home or property) with its address. With a free
     [RentCast](https://app.rentcast.io/app/api) API key in `RENTCAST_API_KEY`, the server gets a new value
     estimate about once a month (1 of the free plan's 50 requests) and counts it in net worth. Zillow and
     Redfin have no public API, so RentCast is the source. Without a key, or with automatic updates off,

@@ -15,9 +15,20 @@ All notable changes to this project are listed here. The format follows
 - Import transactions from a bank's CSV, OFX or QFX file (Accounts > Import transactions from a file), into an account you added yourself or into a linked one for the days before its link starts. Rows already in the app are skipped, a CSV's column layout is remembered per account, and auto-rules sort what comes in. New account kind "Bank account (not linked)" for banks Plaid can't reach (#139). Adds migration `0005_add_transaction_imports.sql`.
 - Export in Settings: your transactions as a CSV for any dates, and everything as one JSON file you can read without the app. The JSON never includes bank access tokens, keys, Face ID, sign-ins or receipt photos (#137).
 
+### Changed
+- Settings moved from the tab bar to a gear at the top of every screen, leaving five tabs. The alerts bell is on every screen too, with a link to its settings (#149).
+- The Accounts tab shows balances and net worth only. Linking, unlinking, adding accounts yourself, editing an account and importing a file moved to Settings > Accounts. What you owe shows as a negative amount (#149, #151).
+- Settings is grouped (Accounts, Security, Alerts, Budgeting, Your data), "Lock the app" sits with Face ID, stopped backups show in red, and a Settings card's whole header opens it (#149).
+
 ### Fixed
 - Done on an edit sheet saves what you changed instead of throwing it away. Tapping outside or pressing Escape with unsaved changes asks "Discard changes?" first, and a save that failed is never dropped. The sheet's header stays in view while it scrolls (#149, #150, #151, #152).
 - White text on purple passes WCAG AA in dark mode: buttons, hero cards, selected pills, the calendar's selected day and the bell's unread badge use fixed dark fills. Red and green amounts in light mode are darker so they pass too (#149, #150, #151, #152).
+- After turning Face ID off on a phone, it can be turned on again. Turning it off now asks for the passcode and removes that phone's Face ID key; the app stays signed in. A wrong passcode while setting up Face ID no longer signs you out (#149).
+- Clearing a number in Settings > Alerts or Leftover money no longer saves 0 (#149).
+- "Delete rule" asks first and says how many transactions will be sorted again (#149).
+- "Can't reach your Budget server" and "The server isn't answering" instead of "Load failed" or "Request failed (502)"; the passcode lockout says how long it lasts (#149).
+- A crash on one screen shows "Something went wrong on this screen" with Reload, instead of a blank app (#149).
+- Coming back from a bank's own sign-in page (OAuth) finishes linking instead of landing on Budget (#149).
 - Settings > Alerts and Leftover money say "Saved." only when the save worked, and show the error under their own Save button (#149).
 
 ## [1.1.0] - 2026-12-08
