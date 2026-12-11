@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import type { Category, CategoryKind } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
@@ -18,6 +18,7 @@ import { fetchFile } from '../api/files.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
+import { useSave } from '../hooks/useSave.ts';
 
 const KINDS: Record<CategoryKind, string> = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
 
@@ -82,6 +83,12 @@ export default function Settings({
   const [editCat, setEditCat] = useState<Partial<Category> | null>(null);
   const [error, setError] = useError();
 
+  // Throws on failure: the card that saved shows the result beside its Save button.
+  const saveSettings = async (body: Partial<AppSettings>) => {
+    await api('/settings', { method: 'PUT', body });
+    await settings.reload();
+  };
+
   const run = async (fn: () => Promise<void>) => {
     setError(null);
     try {
@@ -94,7 +101,7 @@ export default function Settings({
   return (
     <>
       <Header title="Settings" />
-      <ErrorNote error={error} />
+      <ErrorNote error={editCat ? null : error} />
 
       <FaceIdCard />
 
@@ -102,15 +109,7 @@ export default function Settings({
 
       <ExportCard />
 
-      <Notifications
-        settings={settings.data}
-        onSave={(body) =>
-          run(async () => {
-            await api('/settings', { method: 'PUT', body });
-            await settings.reload();
-          })
-        }
-      />
+      <Notifications settings={settings.data} onSave={saveSettings} />
 
       <Section
         id="settings.categories"
@@ -142,17 +141,7 @@ export default function Settings({
 
       <RulesCard rules={rules} categories={cats.data} />
 
-      {settings.data && (
-        <Preferences
-          value={settings.data}
-          onSave={(body) =>
-            run(async () => {
-              await api('/settings', { method: 'PUT', body });
-              await settings.reload();
-            })
-          }
-        />
-      )}
+      {settings.data && <Preferences value={settings.data} onSave={saveSettings} />}
 
       <section className="actions">
         <button className="secondary" onClick={onSignOut}>
@@ -172,7 +161,11 @@ export default function Settings({
       {editCat && (
         <CategorySheet
           category={editCat}
-          onClose={() => setEditCat(null)}
+          error={error}
+          onClose={() => {
+            setError(null);
+            setEditCat(null);
+          }}
           onSave={(body) =>
             run(async () => {
               await api(editCat.id ? `/categories/${editCat.id}` : '/categories', {
@@ -206,11 +199,14 @@ function CategorySheet({
   onClose,
   onSave,
   onDelete,
+  error,
 }: {
   category: Partial<Category>;
   onClose: () => void;
   onSave: (body: { name: string; kind: CategoryKind; monthly_budget: number }) => void;
   onDelete: (() => void) | null;
+  // A failed save or delete, shown in the sheet where you are.
+  error: Error | null;
 }) {
   const [name, setName] = useState(category.name || '');
   const [kind, setKind] = useState(category.kind || 'expense');
@@ -243,6 +239,7 @@ function CategorySheet({
             </div>
           </>
         )}
+        <ErrorNote error={error} />
         <button className="primary">Save</button>
         {onDelete && (
           <button type="button" className="secondary danger" onClick={onDelete}>
@@ -254,7 +251,8 @@ function CategorySheet({
   );
 }
 
-function Preferences({ value, onSave }: { value: AppSettings; onSave: (body: Partial<AppSettings>) => void }) {
+function Preferences({ value, onSave }: { value: AppSettings; onSave: (body: Partial<AppSettings>) => Promise<void> }) {
+  const result = useSave();
   const [months, setMonths] = useState(String(value.emergencyFundMonths));
   const [invest, setInvest] = useState(String(Math.round(value.investShare * 100)));
   const [debtRate, setDebtRate] = useState(String(value.debtMinRate));
@@ -263,14 +261,17 @@ function Preferences({ value, onSave }: { value: AppSettings; onSave: (body: Par
     <Section id="settings.leftover" title="Leftover money" defaultOpen={false}>
       <form
         className="form"
+        onChange={result.reset}
         onSubmit={(e) => {
           e.preventDefault();
-          onSave({
-            emergencyFundMonths: Number(months),
-            investShare: Number(invest) / 100,
-            debtMinRate: Number(debtRate),
-            debtShare: Number(debtShare) / 100,
-          });
+          result.save(() =>
+            onSave({
+              emergencyFundMonths: Number(months),
+              investShare: Number(invest) / 100,
+              debtMinRate: Number(debtRate),
+              debtShare: Number(debtShare) / 100,
+            }),
+          );
         }}
       >
         <label htmlFor="pref-months">Emergency fund size (months of spending)</label>
@@ -287,9 +288,33 @@ function Preferences({ value, onSave }: { value: AppSettings; onSave: (body: Par
         <label htmlFor="pref-invest">Of what's left at the end, invest this share (%)</label>
         <input id="pref-invest" inputMode="numeric" value={invest} onChange={(e) => setInvest(e.target.value)} />
         <p className="muted small">The rest goes to savings, or to a goal without a date if you have one.</p>
-        <button className="secondary">Save</button>
+        <SaveButton {...result} />
       </form>
     </Section>
+  );
+}
+
+// A card's Save button, with its result right under it, scrolled into view so the floating
+// tab bar doesn't cover it.
+function SaveButton({ saving, saved, error }: { saving: boolean; saved: boolean; error: Error | null }) {
+  const result = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (saved || error) result.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [saved, error]);
+  return (
+    <>
+      <button className="secondary" disabled={saving}>
+        {saving ? 'Saving…' : 'Save'}
+      </button>
+      <div ref={result} className="save-result">
+        {saved && (
+          <p className="note" role="status">
+            Saved.
+          </p>
+        )}
+        <ErrorNote error={error} />
+      </div>
+    </>
   );
 }
 
@@ -298,8 +323,9 @@ function Notifications({
   onSave,
 }: {
   settings: AppSettings | null;
-  onSave: (body: Partial<AppSettings>) => void;
+  onSave: (body: Partial<AppSettings>) => Promise<void>;
 }) {
+  const result = useSave();
   const support = pushSupport();
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -413,20 +439,22 @@ function Notifications({
       {settings && (
         <form
           className="form"
+          onChange={result.reset}
           onSubmit={(e) => {
             e.preventDefault();
-            onSave({
-              budgetAlertPercent: Number(percent),
-              largeChargeAmount: Number(large),
-              lowBalanceAmount: Number(lowBal),
-              refundAlertAmount: Number(refund),
-              ...kinds,
-              digestHour: Number(hour),
-              digestEnabled: digest,
-              reportEnabled: report,
-              reportHour: Number(reportHour),
-            });
-            setMessage('Saved.');
+            result.save(() =>
+              onSave({
+                budgetAlertPercent: Number(percent),
+                largeChargeAmount: Number(large),
+                lowBalanceAmount: Number(lowBal),
+                refundAlertAmount: Number(refund),
+                ...kinds,
+                digestHour: Number(hour),
+                digestEnabled: digest,
+                reportEnabled: report,
+                reportHour: Number(reportHour),
+              }),
+            );
           }}
         >
           <label className="check">
@@ -526,7 +554,7 @@ function Notifications({
               </select>
             </>
           )}
-          <button className="secondary">Save</button>
+          <SaveButton {...result} />
         </form>
       )}
     </Section>

@@ -29,6 +29,11 @@ All notable changes to this project are listed here. The format follows
 - Activity shows a Pending pill on pending transactions, grey rows while a month loads, readable text on hidden rows, and a border on ⋯ menus. "Hide hidden" is now "Stop showing hidden" (#152).
 - The split editor says what still stops Save split ("Pick a category for part 2") and shows its green tick only when the split can be saved. A category can't be picked for two parts, every field is 16 px and at least 44 px tall (no iOS zoom), notes get their own line, and the tax and fund pickers have their chevron back. Saving a split says "Split saved.", and "Remove the split" offers Undo (#152).
 
+### Fixed
+- Done on an edit sheet saves what you changed instead of throwing it away. Tapping outside or pressing Escape with unsaved changes asks "Discard changes?" first, and a save that failed is never dropped. The sheet's header stays in view while it scrolls (#149, #150, #151, #152).
+- White text on purple passes WCAG AA in dark mode: buttons, hero cards, selected pills, the calendar's selected day and the bell's unread badge use fixed dark fills. Red and green amounts in light mode are darker so they pass too (#149, #150, #151, #152).
+- Settings > Alerts and Leftover money say "Saved." only when the save worked, and show the error under their own Save button (#149).
+
 ## [1.1.0] - 2026-12-08
 
 **Back up `budget.db` before upgrading.** This release brings the database up to date on its
