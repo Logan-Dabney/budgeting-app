@@ -161,6 +161,21 @@ test('debt plans: avalanche saves interest, snowball clears the smallest first',
   assert.equal(av.schedule.at(-1).balance, 0);
   assert.equal(av.debt_free_month, av.schedule.at(-1).month);
 
+  // Order is where extra money goes, not when each debt finishes: a small car
+  // loan with a big payment ends first, but the card still comes first.
+  const mixed = simulate(
+    [
+      { account_id: 'car', name: 'Car loan', balance: 1200, interest_rate: 6.9, plan_minimum: 300 },
+      { account_id: 'cc', name: 'Rewards Card', balance: 5000, interest_rate: 24.99, plan_minimum: 150 },
+    ],
+    { extra: 100, strategy: 'avalanche', startMonth: '2026-12' },
+  );
+  assert.deepEqual(
+    mixed.order.map((o) => o.account_id),
+    ['cc', 'car'],
+  );
+  assert.ok(mixed.order[1].paid_off_month < mixed.order[0].paid_off_month, 'the car loan still finishes first');
+
   // A minimum that doesn't cover the interest never finishes.
   const stuck = simulate([{ account_id: 'x', name: 'X', balance: 10000, interest_rate: 30, plan_minimum: 100 }], {
     extra: 0,

@@ -74,6 +74,8 @@ export function simulate(
   }));
   const budget = strategy === 'minimum' ? 0 : extra + state.reduce((s, d) => s + d.min, 0);
   const compare = orderFor(strategy);
+  // The order extra money goes to the debts, fixed by today's balances and rates.
+  const ranked = [...state].sort(compare);
   const schedule = [{ month: startMonth, balance: round2(state.reduce((s, d) => s + d.balance, 0)) }];
   let month = startMonth;
   let totalInterest = 0;
@@ -128,14 +130,12 @@ export function simulate(
     debt_free_month: done ? month : null,
     never: !done && (stuck || schedule.length > MAX_MONTHS),
     total_interest: round2(totalInterest),
-    order: [...state]
-      .sort((a, b) => (a.paid_off_month ?? '9999').localeCompare(b.paid_off_month ?? '9999'))
-      .map((d) => ({
-        account_id: d.account_id,
-        name: d.name,
-        paid_off_month: d.paid_off_month,
-        interest: round2(d.interest),
-      })),
+    order: ranked.map((d) => ({
+      account_id: d.account_id,
+      name: d.name,
+      paid_off_month: d.paid_off_month,
+      interest: round2(d.interest),
+    })),
     schedule,
   };
 }
