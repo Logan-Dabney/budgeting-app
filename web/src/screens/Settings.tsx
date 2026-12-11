@@ -77,8 +77,11 @@ interface Rule {
 export default function Settings({
   onSignOut,
   info,
+  params,
 }: {
   onSignOut: () => void;
+  // view=alerts opens the Alerts card (the bell's "Alert settings").
+  params: URLSearchParams;
   info: Partial<Health & ServerInfo> | null;
 }) {
   const cats = useApi<Category[]>(() => api('/categories'), []);
@@ -125,10 +128,18 @@ export default function Settings({
       </a>
 
       <h2 className="group-h">Security</h2>
-      <FaceIdCard onSignOut={onSignOut} />
+      <FaceIdCard />
+      <section className="card lock-card">
+        <button className="secondary" onClick={onSignOut}>
+          Lock the app
+        </button>
+        <p className="muted small">
+          {faceIdOnThisDevice() ? 'Unlock again with Face ID.' : "You'll need your passcode to get back in."}
+        </p>
+      </section>
 
       <h2 className="group-h">Alerts</h2>
-      <Notifications settings={settings.data} onSave={saveSettings} />
+      <Notifications settings={settings.data} onSave={saveSettings} show={params.get('view') === 'alerts'} />
 
       <h2 className="group-h">Budgeting</h2>
       <Section
@@ -280,15 +291,18 @@ function Preferences({ value, onSave }: { value: AppSettings; onSave: (body: Par
     <Section id="settings.leftover" title="Leftover money" defaultOpen={false}>
       <form
         className="form"
-        onChange={result.reset}
+        onChange={(e) => {
+          (e.target as HTMLElement).removeAttribute('aria-invalid');
+          result.reset();
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           result.save(async () => {
             checkNumbers([
-              [true, 'Emergency fund size', months],
-              [true, 'APR of at least', debtRate],
-              [true, 'Share toward that debt', debtShare],
-              [true, 'Share to invest', invest],
+              [true, 'pref-months', 'Emergency fund size', months],
+              [true, 'pref-debt-rate', 'The APR for paying extra on debt', debtRate],
+              [true, 'pref-debt-share', 'The share toward that debt', debtShare],
+              [true, 'pref-invest', 'The share to invest', invest],
             ]);
             await onSave({
               emergencyFundMonths: Number(months),
@@ -319,11 +333,16 @@ function Preferences({ value, onSave }: { value: AppSettings; onSave: (body: Par
   );
 }
 
-// Throws when a shown number field is empty or not a number, so an empty box isn't saved as 0.
-// Each entry: whether the field is shown, its label, what's typed.
-function checkNumbers(fields: [boolean, string, string][]) {
-  const bad = fields.find(([shown, , text]) => shown && !isAmountText(text));
-  if (bad) throw new Error(`Enter a number for "${bad[1]}".`);
+// Throws when a shown number field is empty or not a number, so an empty box isn't saved as 0,
+// and puts the cursor in that field. Each entry: whether the field is shown, its id, what it's
+// called in the message, what's typed.
+function checkNumbers(fields: [boolean, string, string, string][]) {
+  const bad = fields.find(([shown, , , text]) => shown && !isAmountText(text));
+  if (!bad) return;
+  const input = document.getElementById(bad[1]);
+  input?.setAttribute('aria-invalid', 'true');
+  input?.focus();
+  throw new Error(`${bad[2]} needs a number.`);
 }
 
 // A card's Save button, with its result right under it, scrolled into view so the floating
@@ -353,8 +372,11 @@ function SaveButton({ saving, saved, error }: { saving: boolean; saved: boolean;
 function Notifications({
   settings,
   onSave,
+  show,
 }: {
   settings: AppSettings | null;
+  // Open the card and scroll to it.
+  show: boolean;
   onSave: (body: Partial<AppSettings>) => Promise<void>;
 }) {
   const result = useSave();
@@ -443,6 +465,7 @@ function Notifications({
       id="settings.notifications"
       title="Alerts"
       defaultOpen={false}
+      show={show}
       summary={support.supported ? (on ? 'Phone: On' : 'Phone: Off') : null}
     >
       {!support.supported ? (
@@ -471,15 +494,18 @@ function Notifications({
       {settings && (
         <form
           className="form"
-          onChange={result.reset}
+          onChange={(e) => {
+            (e.target as HTMLElement).removeAttribute('aria-invalid');
+            result.reset();
+          }}
           onSubmit={(e) => {
             e.preventDefault();
             result.save(async () => {
               checkNumbers([
-                [kinds.budgetAlertsEnabled, 'When it reaches', percent],
-                [kinds.largeAlertsEnabled, 'Any charge over', large],
-                [kinds.lowBalanceAlertsEnabled, 'In the next two weeks, below', lowBal],
-                [kinds.refundAlertsEnabled, 'Of at least', refund],
+                [kinds.budgetAlertsEnabled, 'n-percent', 'Category near its budget: the percent', percent],
+                [kinds.largeAlertsEnabled, 'n-large', 'Large charges: the amount', large],
+                [kinds.lowBalanceAlertsEnabled, 'n-lowbal', 'Checking may run low: the amount', lowBal],
+                [kinds.refundAlertsEnabled, 'n-refund', 'Refund posted: the smallest amount', refund],
               ]);
               await onSave({
                 budgetAlertPercent: Number(percent),
@@ -753,8 +779,7 @@ function ExportCard() {
 }
 
 // Face ID lock: a passkey on this phone unlocks the app instead of the passcode.
-// "Lock the app" sits here too.
-function FaceIdCard({ onSignOut }: { onSignOut: () => void }) {
+function FaceIdCard() {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [on, setOn] = useState(faceIdOnThisDevice);
   const keys = useApi<PasskeyRow[]>(() => api('/passkeys'), []);
@@ -803,6 +828,7 @@ function FaceIdCard({ onSignOut }: { onSignOut: () => void }) {
       );
       await keys.reload();
     } catch (err) {
+      setOn(faceIdOnThisDevice());
       setError(wrongPasscode(err) ? new Error("That passcode didn't work.") : err);
     } finally {
       setBusy(false);
@@ -813,7 +839,9 @@ function FaceIdCard({ onSignOut }: { onSignOut: () => void }) {
     if (
       !window.confirm(
         mine
-          ? 'Remove the Face ID key for this phone? You will need your passcode to unlock the app here.'
+          ? on
+            ? 'Remove the Face ID key for this phone? This locks the app now, and you unlock it with your passcode.'
+            : 'Remove the Face ID key for this phone?'
           : `Remove the Face ID key for ${key.name}? That device will need the passcode to unlock the app.`,
       )
     )
@@ -833,12 +861,7 @@ function FaceIdCard({ onSignOut }: { onSignOut: () => void }) {
   };
 
   return (
-    <Section
-      id="settings.faceid"
-      title="Face ID"
-      defaultOpen={false}
-      summary={on ? 'On' : 'Off'}
-    >
+    <Section id="settings.faceid" title="Face ID" defaultOpen={false} summary={on ? 'On' : 'Off'}>
       {supported === false && !on ? (
         <p className="muted small">
           This browser can't use Face ID. Open the app from your home screen on your iPhone to turn it on.
@@ -909,12 +932,6 @@ function FaceIdCard({ onSignOut }: { onSignOut: () => void }) {
           </ul>
         </>
       )}
-      <div className="form lock-row">
-        <button className="secondary" onClick={onSignOut}>
-          Lock the app
-        </button>
-        <p className="muted small">{on ? 'Unlock again with Face ID.' : "You'll need your passcode to get back in."}</p>
-      </div>
     </Section>
   );
 }

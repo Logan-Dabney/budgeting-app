@@ -66,4 +66,16 @@ describe('turning Face ID off', () => {
     expect(await mod.turnOffFaceId('my-passcode')).toBe(true);
     expect(mod.faceIdKeyOnThisDevice()).toBe('');
   });
+
+  test("if removing the key fails, Face ID stays on and isn't kept signed in", async () => {
+    client.setFaceIdOnThisDevice(true);
+    localStorage.setItem('budget.faceid.key', 'cred-1');
+    vi.stubGlobal('fetch', async (url: string) =>
+      url === '/api/login' ? reply(200, { token: 's_passcode' }) : reply(500, { error: 'Database is busy' }),
+    );
+    await expect(mod.turnOffFaceId('my-passcode')).rejects.toThrow('Database is busy');
+    expect(client.faceIdOnThisDevice()).toBe(true);
+    expect(mod.faceIdKeyOnThisDevice()).toBe('cred-1');
+    expect(localStorage.getItem('budget.session')).toBeNull();
+  });
 });

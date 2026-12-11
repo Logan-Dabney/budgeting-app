@@ -55,7 +55,8 @@ export async function reach(url: string, init?: RequestInit): Promise<Response> 
 export const failedText = (status: number) =>
   status >= 500 ? "The server isn't answering right now. Try again in a minute." : `Request failed (${status})`;
 
-// Calls where a 401 answers a passcode you typed, not a session that ended.
+// Calls that check a passcode you typed. A 401 from them marked `passcode: true` means it
+// was wrong; an unmarked one still means the session ended.
 const PASSCODE_CHECKS = ['/login', '/passkey/register/options'];
 
 // body goes as JSON; text (a file's contents, past the server's JSON size limit) as plain text.
@@ -78,8 +79,8 @@ export async function api(
   const data = await res.json().catch(() => ({}));
   // Signed out underneath us (e.g. the Face ID session ran out): show the lock screen.
   // On the calls that check a typed passcode, a 401 means the passcode was wrong instead.
-  if (res.status === 401 && getToken() && !PASSCODE_CHECKS.includes(path))
-    window.dispatchEvent(new Event('budget:locked'));
+  const wrongPasscode = data.passcode === true && PASSCODE_CHECKS.includes(path);
+  if (res.status === 401 && getToken() && !wrongPasscode) window.dispatchEvent(new Event('budget:locked'));
   if (!res.ok) throw new ApiError(res.status, data.error || failedText(res.status));
   return data;
 }

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client.ts';
 import { Sheet } from './Sheet.tsx';
-import { store } from '../utils/storage.ts';
 
 const ICON: Record<string, string> = {
   budget: '◔',
@@ -98,15 +97,7 @@ export function AlertsBell() {
               </li>
             ))}
           </ul>
-          <a
-            className="link sheet-foot-link"
-            href="#/settings"
-            onClick={() => {
-              // Opens the Alerts card in Settings.
-              store.set('budget.open.settings.notifications', '1');
-              setOpen(false);
-            }}
-          >
+          <a className="link sheet-foot-link" href="#/settings?view=alerts" onClick={() => setOpen(false)}>
             Alert settings{' '}
             <span className="link-arrow" aria-hidden="true">
               ›

@@ -91,13 +91,24 @@ describe('api() with text', () => {
 
 describe('api() errors', () => {
   test('a wrong passcode while signed in does not lock the app', async () => {
-    vi.stubGlobal('fetch', async () => reply(401, { error: 'Unauthorized' }));
+    vi.stubGlobal('fetch', async () => reply(401, { error: 'Unauthorized', passcode: true }));
     const locked = vi.fn();
     window.addEventListener('budget:locked', locked);
     mod.setToken('s_signed_in');
     await expect(mod.api('/passkey/register/options', { method: 'POST', body: { passcode: 'x' } })).rejects.toThrow();
     await expect(mod.api('/login', { method: 'POST', body: { passcode: 'x' } })).rejects.toThrow();
     expect(locked).not.toHaveBeenCalled();
+    window.removeEventListener('budget:locked', locked);
+  });
+
+  test('an ended session on a passcode call still locks the app', async () => {
+    // requireSignIn answers before the passcode is checked, without the passcode mark.
+    vi.stubGlobal('fetch', async () => reply(401, { error: 'Unauthorized' }));
+    const locked = vi.fn();
+    window.addEventListener('budget:locked', locked);
+    mod.setToken('s_ended');
+    await expect(mod.api('/passkey/register/options', { method: 'POST', body: { passcode: 'x' } })).rejects.toThrow();
+    expect(locked).toHaveBeenCalledTimes(1);
     window.removeEventListener('budget:locked', locked);
   });
 

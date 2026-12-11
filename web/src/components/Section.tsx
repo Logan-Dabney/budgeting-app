@@ -1,15 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 // A card whose body folds away. Tap the title to open or close it; the choice
 // is remembered on this phone. `action` (like an Add button) stays tappable in
 // the header, and `summary` shows next to the title, handy when it's closed.
+// `show` opens it and scrolls to it, for a link that leads to this card.
 export function Section({
   id,
   title,
   summary,
   action,
   defaultOpen = true,
+  show = false,
   className = '',
   children,
 }: {
@@ -18,11 +20,14 @@ export function Section({
   summary?: ReactNode;
   action?: ReactNode;
   defaultOpen?: boolean;
+  show?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   const key = `budget.open.${id}`;
+  const box = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(() => {
+    if (show) return true;
     try {
       const saved = localStorage.getItem(key);
       return saved == null ? defaultOpen : saved === '1';
@@ -30,6 +35,9 @@ export function Section({
       return defaultOpen;
     }
   });
+  useEffect(() => {
+    if (show) box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [show]);
   const toggle = () => {
     setOpen((o) => {
       try {
@@ -42,7 +50,7 @@ export function Section({
   };
   const bodyId = `section-${id}`;
   return (
-    <section className={`card fold${open ? ' open' : ''}${className ? ` ${className}` : ''}`}>
+    <section ref={box} className={`card fold${open ? ' open' : ''}${className ? ` ${className}` : ''}`}>
       <div className="fold-head">
         <h2 className="fold-h">
           <button type="button" className="fold-toggle" onClick={toggle} aria-expanded={open} aria-controls={bodyId}>

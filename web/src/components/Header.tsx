@@ -7,7 +7,7 @@ const GEAR =
 
 // A screen's title, with the alerts bell and the Settings gear on the right.
 // `back` puts a link above the title, for a screen you reach from another one.
-// `settings` is true on the Settings screens, where the gear would lead nowhere new.
+// `settings` is true on the Settings screen, where the gear shows as the current page.
 export function Header({
   title,
   back,
@@ -31,13 +31,16 @@ export function Header({
         <div className="header-actions">
           {children}
           <AlertsBell />
-          {!settings && (
-            <a className="header-btn" href="#/settings" aria-label="Settings">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d={GEAR} />
-              </svg>
-            </a>
-          )}
+          <a
+            className={settings ? 'header-btn on' : 'header-btn'}
+            href="#/settings"
+            aria-label="Settings"
+            aria-current={settings ? 'page' : undefined}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={GEAR} />
+            </svg>
+          </a>
         </div>
       </header>
     </>

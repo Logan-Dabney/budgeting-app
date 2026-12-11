@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ComponentProps, FormEvent } from 'react';
 import { usePlaidLink } from 'react-plaid-link';
 import type { PlaidInstitution, PlaidLinkError } from 'react-plaid-link';
@@ -11,9 +11,8 @@ import { Sheet } from '../components/Sheet.tsx';
 import { Section } from '../components/Section.tsx';
 import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
 import { ImportSheet } from '../components/ImportSheet.tsx';
-import { fmt } from '../utils/format.ts';
 import { dayAndTime, shortDateFromTimestamp } from '../utils/dates.ts';
-import { Balance, isDebt, netBalance } from './Accounts.tsx';
+import { Balance, isDebt } from './Accounts.tsx';
 import type { Account, Item, LinkedAccount, ManualAccounts } from './Accounts.tsx';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
@@ -71,7 +70,8 @@ function PlaidLauncher({
 
 // Settings > Accounts: linking and unlinking banks, adding accounts by hand,
 // editing account details and importing a bank file. The Accounts tab only shows balances.
-export default function AccountSetup({ navigate }: { navigate: Navigate }) {
+// params: edit=<account id> opens that account's sheet; from=accounts or budget points the back link there.
+export default function AccountSetup({ navigate, params }: { navigate: Navigate; params: URLSearchParams }) {
   const items = useApi<Item[]>(() => api('/items'), []);
   const accounts = useApi<LinkedAccount[]>(() => api('/accounts'), []);
   const manual = useApi<ManualAccounts>(() => api('/manual-accounts'), []);
@@ -82,6 +82,25 @@ export default function AccountSetup({ navigate }: { navigate: Navigate }) {
   const [status, setStatus] = useState('');
   const [error, setError] = useError();
   const [busy, setBusy] = useState(false);
+
+  // A tap on an account on the Accounts tab opens its sheet here, once the lists are in.
+  const editId = params.get('edit');
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!editId || opened.current || !manual.data || !accounts.data) return;
+    opened.current = true;
+    const own = manual.data.accounts.find((a) => a.account_id === editId);
+    if (own) return setEditManual(own);
+    const linked = accounts.data.find((a) => a.account_id === editId);
+    if (linked && isDebt(linked)) setEditTerms(linked);
+  }, [editId, manual.data, accounts.data]);
+  const from = params.get('from');
+  const back =
+    from === 'accounts'
+      ? { href: '#/accounts', label: 'Accounts' }
+      : from === 'budget'
+        ? { href: '#/budget', label: 'Budget' }
+        : { href: '#/settings', label: 'Settings' };
 
   const reloadAll = () => Promise.all([items.reload(), accounts.reload(), manual.reload()]);
 
@@ -153,11 +172,10 @@ export default function AccountSetup({ navigate }: { navigate: Navigate }) {
     (a, i, all) =>
       (a.type === 'depository' || a.type === 'credit') && all.findIndex((b) => b.account_id === a.account_id) === i,
   );
-  const manualSum = netBalance(manual.data?.accounts ?? []);
 
   return (
     <>
-      <Header title="Accounts" back={{ href: '#/settings', label: 'Settings' }} settings />
+      <Header title="Manage accounts" back={back} />
       {status && (
         <p className="note" role="status">
           {status}
@@ -176,18 +194,12 @@ export default function AccountSetup({ navigate }: { navigate: Navigate }) {
 
       {items.data?.map((item) => {
         const accts = (accounts.data ?? []).filter((a) => a.item_id === item.item_id);
-        const sum = netBalance(accts);
         return (
-          <Section
-            key={item.item_id}
-            id={`accounts.${item.item_id}`}
-            title={item.institution_name || 'Institution'}
-            summary={accts.length ? <span className={sum < 0 ? 'neg' : undefined}>{fmt(sum)}</span> : null}
-          >
+          <Section key={item.item_id} id={`setup.${item.item_id}`} title={item.institution_name || 'Institution'}>
             {item.last_error && (
               <p className="note error">
                 {item.last_error.startsWith('ITEM_LOGIN_REQUIRED')
-                  ? 'This bank needs you to sign in again. Unlink and link it again.'
+                  ? 'This bank needs you to sign in again. Unlinking it and linking it again fixes that, but unlinking deletes its transactions from the app first.'
                   : item.last_error}
               </p>
             )}
@@ -245,13 +257,8 @@ export default function AccountSetup({ navigate }: { navigate: Navigate }) {
       })}
 
       <Section
-        id="accounts.manual"
+        id="setup.manual"
         title="Added by you"
-        summary={
-          manual.data?.accounts.length ? (
-            <span className={manualSum < 0 ? 'neg' : undefined}>{fmt(manualSum)}</span>
-          ) : null
-        }
         action={
           <button className="link add-btn" onClick={() => setEditManual({})}>
             Add

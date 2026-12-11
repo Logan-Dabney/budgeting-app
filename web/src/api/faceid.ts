@@ -81,18 +81,22 @@ export async function unlockWithFaceId() {
  */
 export async function turnOffFaceId(passcode: string): Promise<boolean> {
   const { token } = await api('/login', { method: 'POST', body: { passcode, remember: true } });
+  // In memory only until the key is gone: if removing it fails, Face ID stays fully on.
+  // The passcode session outlives the key; only sessions opened with the key end with it.
+  setToken(token);
+  const id = faceIdKeyOnThisDevice();
+  if (id) {
+    try {
+      await api(`/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    } catch (err) {
+      // Already removed, from another device.
+      if (!(err instanceof ApiError && err.status === 404)) throw err;
+    }
+    store.set(KEY_ID, '');
+  }
   setFaceIdOnThisDevice(false);
   setToken(token, { remember: true });
-  const id = faceIdKeyOnThisDevice();
-  if (!id) return false;
-  try {
-    await api(`/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  } catch (err) {
-    // Already removed, from another device.
-    if (!(err instanceof ApiError && err.status === 404)) throw err;
-  }
-  store.set(KEY_ID, '');
-  return true;
+  return Boolean(id);
 }
 
 /** Forgets this phone's key id, after its key was removed from the list. */

@@ -51,6 +51,10 @@ type BudgetSummary = {
 export default function Budget({ navigate }: { navigate: Navigate }) {
   const [month, setMonth] = useState(thisMonth());
   const { data, error, reload } = useApi<BudgetSummary>(() => api(`/summary?month=${month}`), [month]);
+  // Whether any bank is linked or account added, for the empty state's advice.
+  const linked = useApi<unknown[]>(() => api('/items'), []);
+  const own = useApi<{ accounts: unknown[] }>(() => api('/manual-accounts'), []);
+  const noAccounts = linked.data?.length === 0 && own.data?.accounts.length === 0;
   const [editing, setEditing] = useState<BudgetCategory | null>(null);
   // Budgets from spending: the averages don't depend on the month shown, so they load once.
   const { data: suggested, reload: reloadSuggested } = useApi<SuggestedBudgets>(
@@ -159,10 +163,16 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
             </ul>
             {expenses.length === 0 && (
               <div className="empty">
-                <p>Nothing yet. Link your bank so your spending shows up, then set budgets here.</p>
-                <button className="primary" onClick={() => navigate('settings/accounts')}>
-                  Link an account
-                </button>
+                {noAccounts ? (
+                  <>
+                    <p>Nothing yet. Link your bank so your spending shows up, then set budgets here.</p>
+                    <button className="primary" onClick={() => navigate('settings/accounts', { from: 'budget' })}>
+                      Link an account
+                    </button>
+                  </>
+                ) : (
+                  <p>No spending or budgets in {monthLabel(month)} yet.</p>
+                )}
               </div>
             )}
             {unbudgeted.length > 0 && (

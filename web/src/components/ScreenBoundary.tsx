@@ -1,8 +1,8 @@
 import { Component } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 
-// Catches a crash in one screen so the rest of the app (the tab bar, the
-// header's gear) keeps working. App.tsx gives each screen a new one by key,
+// Catches a crash in one screen so the rest of the app (the tab bar) keeps
+// working. The screen's header is inside it, so it goes too. App.tsx gives each screen a new one by key,
 // so moving to another tab clears it.
 export class ScreenBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
@@ -119,8 +120,10 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
     <>
       <Header title="Accounts">
         {!none && (
-          <button className="link" onClick={syncNow} disabled={busy}>
-            Sync
+          <button className="header-btn" onClick={syncNow} disabled={busy} aria-label="Sync now">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 11a8 8 0 00-14.3-4.9L4 8m0-4v4h4M4 13a8 8 0 0014.3 4.9L20 16m0 4v-4h-4" />
+            </svg>
           </button>
         )}
       </Header>
@@ -140,11 +143,23 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
         </section>
       )}
 
+      {loaded && !none && (
+        <a className="card settings-row" href={`#/${SETUP}?from=accounts`}>
+          <span>
+            <strong>Link, unlink or edit accounts</strong>
+            <span className="muted small">Update a balance or an APR, or import a bank file, in Settings</span>
+          </span>
+          <svg className="row-chevron" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+        </a>
+      )}
+
       {none && (
         <>
           <Empty>No accounts yet. Link your bank, or add an account yourself, and its balance shows here.</Empty>
           <section className="actions">
-            <button className="primary" onClick={() => navigate(SETUP)}>
+            <button className="primary" onClick={() => navigate(SETUP, { from: 'accounts' })}>
               Link an account
             </button>
           </section>
@@ -166,7 +181,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
                 {item.last_error.startsWith('ITEM_LOGIN_REQUIRED')
                   ? 'This bank needs you to sign in again.'
                   : item.last_error}{' '}
-                <a className="link" href={`#/${SETUP}`}>
+                <a className="link" href={`#/${SETUP}?from=accounts`}>
                   Fix it in Settings
                 </a>
               </p>
@@ -174,7 +189,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
             <ul className="list tight">
               {accts.map((a) => (
                 <li key={a.account_id}>
-                  <div className="acct">
+                  <AccountRow id={isDebt(a) ? a.account_id : null}>
                     <div>
                       <span>{a.name}</span>
                       <span className="muted small">
@@ -188,7 +203,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
                       </span>
                     </div>
                     <Balance account={a} />
-                  </div>
+                  </AccountRow>
                 </li>
               ))}
             </ul>
@@ -216,7 +231,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
           <ul className="list tight">
             {manual.data?.accounts.map((a) => (
               <li key={a.account_id}>
-                <div className="acct">
+                <AccountRow id={a.account_id}>
                   <div>
                     <span>{a.name}</span>
                     <span className="muted small">
@@ -225,23 +240,11 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
                     </span>
                   </div>
                   <Balance account={a} />
-                </div>
+                </AccountRow>
               </li>
             ))}
           </ul>
         </Section>
-      )}
-
-      {loaded && !none && (
-        <a className="card settings-row" href={`#/${SETUP}`}>
-          <span>
-            <strong>Link, unlink or edit accounts</strong>
-            <span className="muted small">Update a balance or an APR, or import a bank file, in Settings</span>
-          </span>
-          <svg className="row-chevron" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M9 6l6 6-6 6" />
-          </svg>
-        </a>
       )}
     </>
   );
@@ -252,7 +255,17 @@ export function Balance({ account }: { account: { type?: string | null; balance_
   if (!isDebt(account)) return <strong>{fmt(account.balance_current)}</strong>;
   return (
     <strong className="neg" aria-label={`${fmt(account.balance_current)} owed`}>
-      {fmt(-(account.balance_current ?? 0))}
+      {fmt(-(account.balance_current ?? 0) || 0)}
     </strong>
+  );
+}
+
+// An account you can edit (a card or loan, or one you added) opens its sheet in Settings › Accounts.
+function AccountRow({ id, children }: { id: string | null; children: ReactNode }) {
+  if (!id) return <div className="acct">{children}</div>;
+  return (
+    <a className="acct as-button" href={`#/${SETUP}?from=accounts&edit=${encodeURIComponent(id)}`}>
+      {children}
+    </a>
   );
 }

@@ -167,8 +167,8 @@ export default function App() {
     'month-end': <MonthEnd params={route.params} navigate={navigate} />,
     report: <Report params={route.params} navigate={navigate} />,
     accounts: <Accounts navigate={navigate} />,
-    settings: <Settings onSignOut={signOut} info={info} />,
-    'settings/accounts': <AccountSetup navigate={navigate} />,
+    settings: <Settings onSignOut={signOut} info={info} params={route.params} />,
+    'settings/accounts': <AccountSetup navigate={navigate} params={route.params} />,
   };
 
   const activeTab = PAGES[route.tab] ?? route.tab;

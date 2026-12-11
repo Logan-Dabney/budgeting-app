@@ -38,7 +38,8 @@ export function createPasscodeGuard(passcode: string, options?: PasscodeLockOpti
         error: `Too many wrong passcodes. Try again in ${waitText(result.retryAfter)}. Until then, even the right passcode won't work.`,
       });
     }
-    return res.status(401).json({ error: 'Unauthorized' });
+    // `passcode: true` tells the app the typed passcode was wrong, not that the session ended.
+    return res.status(401).json({ error: 'Unauthorized', passcode: true });
   };
 }
 
