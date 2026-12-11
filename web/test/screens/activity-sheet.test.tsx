@@ -75,8 +75,8 @@ test('one Save sends each part you changed, then closes with one message', async
   await openSheet();
   const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
   expect(save.disabled).toBe(true);
-  // Sinking fund and tax tag start folded away.
-  const toggle = screen.getByRole('button', { name: /Sinking fund and tax tag/ });
+  // Fund and tax tag start folded away.
+  const toggle = screen.getByRole('button', { name: /Fund and tax tag/ });
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   fireEvent.click(toggle);
   fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
@@ -95,11 +95,11 @@ test('one Save sends each part you changed, then closes with one message', async
 test('after a failure, Save sends only what is left', async () => {
   await openSheet();
   fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
-  fireEvent.click(screen.getByRole('button', { name: /Sinking fund and tax tag/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Fund and tax tag/ }));
   fireEvent.change(screen.getByLabelText('Paid from a sinking fund'), { target: { value: '5' } });
   failFund = true;
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  expect(await screen.findByText('Fund is closed')).toBeTruthy();
+  expect(await screen.findByText("Saved the category. The fund didn't save: Fund is closed")).toBeTruthy();
   failFund = false;
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -109,7 +109,7 @@ test('after a failure, Save sends only what is left', async () => {
 test('the fold opens by itself when a tax tag the app found is set', async () => {
   row = { tax_tag: 'medical', tax_tag_source: 'auto' };
   await openSheet();
-  expect(screen.getByRole('button', { name: /Sinking fund and tax tag/ }).getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('button', { name: /Fund and tax tag/ }).getAttribute('aria-expanded')).toBe('true');
   expect(screen.getByText("The app spotted this one. It's counted in Insights › Taxes.")).toBeTruthy();
 });
 
@@ -130,4 +130,62 @@ test('a hidden transaction says so with Unhide beside it, and focus starts in th
   expect(document.activeElement).toBe(dialog);
   fireEvent.click(screen.getByRole('button', { name: 'Unhide' }));
   await waitFor(() => expect(writes()).toEqual([['PATCH', '/transactions/t1/details', { hidden: false }]]));
+});
+
+test('a part that already saved is sent again when you change it after a failure', async () => {
+  await openSheet();
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  fireEvent.click(screen.getByRole('button', { name: /Fund and tax tag/ }));
+  fireEvent.change(screen.getByLabelText('Paid from a sinking fund'), { target: { value: '5' } });
+  failFund = true;
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByText(/The fund didn't save/);
+  failFund = false;
+  // Back to where it started: the server has Car now, so this is sent too.
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '2' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(
+    writes()
+      .filter((w) => w[1] === '/transactions/t1')
+      .map((w) => (w[2] as { category_id: number }).category_id),
+  ).toEqual([1, 2]);
+});
+
+test('closing after part of a Save went through still reports it', async () => {
+  await openSheet();
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  fireEvent.click(screen.getByRole('button', { name: /Fund and tax tag/ }));
+  fireEvent.change(screen.getByLabelText('Paid from a sinking fund'), { target: { value: '5' } });
+  failFund = true;
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByText(/The fund didn't save/);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+  expect(await screen.findByText('Moved to Car.')).toBeTruthy();
+});
+
+test('picking one category for a split does not make a rule unless you tick it', async () => {
+  row = {
+    splits: [
+      { id: 1, category_id: 1, category: 'Car', amount: 50, note: null, tax_tag: null, fund_id: null, fund: null },
+      { id: 2, category_id: 2, category: 'Shopping', amount: 30, note: null, tax_tag: null, fund_id: null, fund: null },
+    ],
+  };
+  await openSheet();
+  fireEvent.change(screen.getByLabelText('Or put it all in one category'), { target: { value: '1' } });
+  expect((screen.getByLabelText(/Always put/) as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Use one category' }));
+  await waitFor(() => expect(writes()).toEqual([['PATCH', '/transactions/t1', { category_id: 1, remember: false }]]));
+});
+
+test('what you picked is still there after Rename › Cancel', async () => {
+  await openSheet();
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  fireEvent.click(screen.getByLabelText('More for this transaction'));
+  fireEvent.click(screen.getByText('Rename or add note'));
+  fireEvent.click(screen.getByText('Cancel'));
+  expect((screen.getByLabelText('Category') as HTMLSelectElement).value).toBe('1');
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  await waitFor(() => expect(writes()).toEqual([['PATCH', '/transactions/t1', { category_id: 1, remember: true }]]));
 });

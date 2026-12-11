@@ -717,7 +717,8 @@ button.primary {
 }
 button.secondary {
   background: var(--accent-soft);
-  color: var(--accent);
+  /* --accent on --accent-soft is 4.3:1; this passes 4.5:1. */
+  color: var(--accent-on-soft);
 }
 button.primary:active,
 button.secondary:active,
@@ -2421,6 +2422,7 @@ h3.sub {
 }
 .split-part .link.small {
   align-self: flex-start;
+  color: var(--accent-on-soft);
   font-size: 14px;
   min-height: 44px;
   padding: 0;
@@ -2897,6 +2899,7 @@ h3.sub {
 .hidden-note button.link {
   flex: none;
   padding: 0 4px;
+  color: var(--accent-on-soft);
 }
 /* The transaction sheet's folded "Sinking fund and tax tag" section. */
 .sheet-more {
@@ -2906,6 +2909,9 @@ h3.sub {
 }
 .sheet-more select {
   background-color: var(--surface);
+}
+.sheet-more .fold-toggle {
+  min-height: 44px;
 }
 .sheet-more .fold-body {
   display: grid;
