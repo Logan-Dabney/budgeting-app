@@ -193,10 +193,10 @@ function MortgagePayoff({
         <h2>📉 Pay off {m.name} early</h2>
         <p className="note warn">
           Add the {m.missing.map((x) => (x === 'rate' ? 'interest rate' : 'monthly payment')).join(' and ')} for your
-          mortgage (Accounts, tap the mortgage) to see when it's paid off and what extra payments would save.
+          mortgage (Settings › Accounts, tap the mortgage) to see when it's paid off and what extra payments would save.
         </p>
-        <button className="secondary" onClick={() => navigate('accounts')}>
-          Go to Accounts
+        <button className="secondary" onClick={() => navigate('settings/accounts')}>
+          Go to account settings
         </button>
       </section>
     );
@@ -242,13 +242,13 @@ function MortgagePayoff({
       {now.never && (
         <p className="note error">
           This payment doesn't cover the monthly interest, so the loan never shrinks. Check the rate and payment under
-          Accounts.
+          Settings › Accounts.
         </p>
       )}
       {m.payment_from === 'payment_no_escrow' && (
         <p className="note warn">
           Planning with your full {fmt(m.monthly_payment)} payment. If part of it is escrow (taxes and insurance), add
-          that under Accounts so only principal and interest count.
+          that under Settings › Accounts so only principal and interest count.
         </p>
       )}
 

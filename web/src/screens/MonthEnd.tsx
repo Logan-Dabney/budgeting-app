@@ -208,7 +208,12 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
               </button>
             </section>
           ) : (
-            !data.shortfall && <Empty>No suggestions for this month.</Empty>
+            !data.shortfall && (
+              <Empty>
+                No suggestions for this month. They show up once the month has money left over after what you spent,
+                with ideas for where to put it.
+              </Empty>
+            )
           )}
         </>
       )}

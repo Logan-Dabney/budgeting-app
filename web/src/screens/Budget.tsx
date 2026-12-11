@@ -8,7 +8,6 @@ import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
-import { AlertsBell } from '../components/AlertsBell.tsx';
 import { FundsCard } from '../components/FundsCard.tsx';
 import { SpendingBudgetsSheet } from '../components/SpendingBudgetsSheet.tsx';
 import { monthLabel, monthName, shiftMonth, shortDate, thisMonth } from '../utils/dates.ts';
@@ -52,6 +51,11 @@ type BudgetSummary = {
 export default function Budget({ navigate }: { navigate: Navigate }) {
   const [month, setMonth] = useState(thisMonth());
   const { data, error, reload } = useApi<BudgetSummary>(() => api(`/summary?month=${month}`), [month]);
+  // Whether any bank is linked or account added, for the empty state's advice.
+  const linked = useApi<unknown[]>(() => api('/items'), []);
+  const own = useApi<{ accounts: unknown[] }>(() => api('/manual-accounts'), []);
+  const noAccounts = linked.data?.length === 0 && own.data?.accounts.length === 0;
+  const accountsKnown = Boolean(linked.data && own.data);
   const [editing, setEditing] = useState<BudgetCategory | null>(null);
   // Budgets from spending: the averages don't depend on the month shown, so they load once.
   const { data: suggested, reload: reloadSuggested } = useApi<SuggestedBudgets>(
@@ -80,9 +84,7 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
 
   return (
     <>
-      <Header title="Budget">
-        <AlertsBell />
-      </Header>
+      <Header title="Budget" />
       <MonthPicker month={month} onChange={setMonth} />
       <ErrorNote error={error} onRetry={reload} />
       {data && available !== null && (
@@ -161,7 +163,18 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
               ))}
             </ul>
             {expenses.length === 0 && (
-              <p className="empty">Nothing yet. Link an account under Accounts, then set budgets here.</p>
+              <div className="empty">
+                {!accountsKnown ? null : noAccounts ? (
+                  <>
+                    <p>Nothing yet. Link your bank so your spending shows up, then set budgets here.</p>
+                    <button className="primary" onClick={() => navigate('settings/accounts', { from: 'budget' })}>
+                      Link an account
+                    </button>
+                  </>
+                ) : (
+                  <p>No spending or budgets in {monthLabel(month)} yet.</p>
+                )}
+              </div>
             )}
             {unbudgeted.length > 0 && (
               <details className="more">

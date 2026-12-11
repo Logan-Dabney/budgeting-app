@@ -83,11 +83,16 @@ test('API responses carry security headers and are not cached', async (t) => {
 test('the server answers 429 after repeated wrong passcodes', async (t) => {
   const { server, call } = await start({ freeTries: 2, log: () => {} });
   t.after(() => server.close());
-  assert.equal((await call('GET', '/api/items', { pass: 'nope' })).status, 401);
+  const wrong = await call('GET', '/api/items', { pass: 'nope' });
+  assert.equal(wrong.status, 401);
+  // Marked as a wrong passcode, so the app doesn't take it for an ended session.
+  assert.equal(wrong.body.passcode, true);
   assert.equal((await call('GET', '/api/items', { pass: 'nope2' })).status, 401);
   const locked = await call('GET', '/api/items');
   assert.equal(locked.status, 429);
   assert.ok(Number(locked.headers.get('retry-after')) > 0);
+  // Says how long, and that the right passcode waits too.
+  assert.match(locked.body.error, /Try again in 1 minute\. Until then, even the right passcode/);
   assert.equal((await call('GET', '/api/health', { pass: null })).status, 200);
 });
 

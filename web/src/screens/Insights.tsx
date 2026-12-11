@@ -6,7 +6,6 @@ import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { LineChart } from '../components/LineChart.tsx';
-import { AlertsBell } from '../components/AlertsBell.tsx';
 import { GoalSheet } from '../components/GoalSheet.tsx';
 import Trends from './Trends.tsx';
 import Debt from './Debt.tsx';
@@ -114,9 +113,7 @@ export default function Insights({ params, navigate }: { params: URLSearchParams
   }, [view]);
   return (
     <>
-      <Header title="Insights">
-        <AlertsBell />
-      </Header>
+      <Header title="Insights" />
       <div className="segmented wide views" role="tablist" aria-label="Insights" ref={tabs}>
         {VIEWS.map((v) => (
           <button

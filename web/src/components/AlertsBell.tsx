@@ -59,7 +59,7 @@ export function AlertsBell() {
   return (
     <>
       <button
-        className="icon-btn bell"
+        className="header-btn bell"
         onClick={show}
         aria-label={`Alerts${data?.unread ? `, ${data.unread} new` : ''}`}
       >
@@ -85,25 +85,43 @@ export function AlertsBell() {
           <ul className="list">
             {data?.alerts.map((a) => (
               <li key={a.id}>
-                <a
-                  className={a.read ? 'alert-row' : 'alert-row unread'}
-                  href={a.url || '#/budget'}
-                  onClick={() => setOpen(false)}
-                >
-                  <span className={`alert-icon ${a.kind}`} aria-hidden="true">
-                    {ICON[a.kind] || '•'}
-                  </span>
-                  <span className="alert-text">
-                    <strong>{a.title}</strong>
-                    <span className="muted small">{a.body}</span>
-                  </span>
-                  <span className="muted small nowrap">{timeAgo(a.created_at)}</span>
-                </a>
+                {a.url ? (
+                  <a className={rowClass(a.read)} href={a.url} onClick={() => setOpen(false)}>
+                    <AlertRow alert={a} />
+                  </a>
+                ) : (
+                  <div className={rowClass(a.read)}>
+                    <AlertRow alert={a} />
+                  </div>
+                )}
               </li>
             ))}
           </ul>
+          <a className="link sheet-foot-link" href="#/settings?view=alerts" onClick={() => setOpen(false)}>
+            Alert settings{' '}
+            <span className="link-arrow" aria-hidden="true">
+              ›
+            </span>
+          </a>
         </Sheet>
       )}
+    </>
+  );
+}
+
+const rowClass = (read: boolean | number) => (read ? 'alert-row' : 'alert-row unread');
+
+function AlertRow({ alert: a }: { alert: AlertList['alerts'][number] }) {
+  return (
+    <>
+      <span className={`alert-icon ${a.kind}`} aria-hidden="true">
+        {ICON[a.kind] || '•'}
+      </span>
+      <span className="alert-text">
+        <strong>{a.title}</strong>
+        <span className="muted small">{a.body}</span>
+      </span>
+      <span className="muted small nowrap">{timeAgo(a.created_at)}</span>
     </>
   );
 }
