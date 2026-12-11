@@ -20,3 +20,6 @@ export const MAX_TRANSACTION_NAME_LENGTH = 80;
 
 // The largest bank file the app sends to import (the server's MAX_IMPORT_BYTES).
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+
+// Where the code, docs and release notes live.
+export const REPO_URL = 'https://github.com/Logan-Dabney/budgeting-app';

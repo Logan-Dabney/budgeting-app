@@ -8,7 +8,6 @@ import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
-import { AlertsBell } from '../components/AlertsBell.tsx';
 import { FundsCard } from '../components/FundsCard.tsx';
 import { SpendingBudgetsSheet } from '../components/SpendingBudgetsSheet.tsx';
 import { monthLabel, monthName, shiftMonth, shortDate, thisMonth } from '../utils/dates.ts';
@@ -80,9 +79,7 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
 
   return (
     <>
-      <Header title="Budget">
-        <AlertsBell />
-      </Header>
+      <Header title="Budget" />
       <MonthPicker month={month} onChange={setMonth} />
       <ErrorNote error={error} onRetry={reload} />
       {data && available !== null && (
@@ -161,7 +158,12 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
               ))}
             </ul>
             {expenses.length === 0 && (
-              <p className="empty">Nothing yet. Link an account under Accounts, then set budgets here.</p>
+              <div className="empty">
+                <p>Nothing yet. Link your bank so your spending shows up, then set budgets here.</p>
+                <button className="primary" onClick={() => navigate('settings/accounts')}>
+                  Link an account
+                </button>
+              </div>
             )}
             {unbudgeted.length > 0 && (
               <details className="more">

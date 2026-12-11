@@ -88,6 +88,8 @@ test('the server answers 429 after repeated wrong passcodes', async (t) => {
   const locked = await call('GET', '/api/items');
   assert.equal(locked.status, 429);
   assert.ok(Number(locked.headers.get('retry-after')) > 0);
+  // Says how long, and that the right passcode waits too.
+  assert.match(locked.body.error, /Try again in 1 minute\. Until then, even the right passcode/);
   assert.equal((await call('GET', '/api/health', { pass: null })).status, 200);
 });
 

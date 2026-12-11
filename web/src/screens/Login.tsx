@@ -11,11 +11,14 @@ export default function Login({
   faceId = false,
   autoFaceId = true,
   demoPasscode = '',
+  notice = '',
 }: {
   onDone: () => void;
   faceId?: boolean;
   autoFaceId?: boolean;
   demoPasscode?: string;
+  // Why you're seeing the lock screen, e.g. the session ended.
+  notice?: string;
 }) {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
@@ -62,6 +65,11 @@ export default function Login({
     <div className="login">
       <img src="/icon.svg" alt="" width="72" height="72" />
       <h1>Budget</h1>
+      {notice && (
+        <p className="muted small" role="status">
+          {notice}
+        </p>
+      )}
       {faceId && !usePasscode ? (
         <div className="lock-actions">
           <button className="primary faceid-button" onClick={faceIdUnlock} disabled={busy}>

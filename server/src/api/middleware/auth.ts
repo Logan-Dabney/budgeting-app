@@ -6,6 +6,7 @@ import type { Request, Response, NextFunction } from 'express';
 import type { IPasskeyService } from '../../domains/auth/interfaces/passkey-service.ts';
 import { isSessionShaped } from '../../domains/auth/passkey-service.ts';
 import { createPasscodeLock } from '../../domains/auth/lockout.ts';
+import { waitText } from '../../utils/dates.ts';
 
 /**
  * What the caller sent in the Authorization header, as { scheme, value }.
@@ -33,7 +34,9 @@ export function createPasscodeGuard(passcode: string, options?: PasscodeLockOpti
     if (result.ok) return next();
     if (result.retryAfter !== undefined) {
       res.set('Retry-After', String(result.retryAfter));
-      return res.status(429).json({ error: 'Too many wrong passcodes. Try again later.' });
+      return res.status(429).json({
+        error: `Too many wrong passcodes. Try again in ${waitText(result.retryAfter)}. Until then, even the right passcode won't work.`,
+      });
     }
     return res.status(401).json({ error: 'Unauthorized' });
   };

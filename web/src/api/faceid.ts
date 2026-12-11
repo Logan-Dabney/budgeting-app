@@ -1,6 +1,13 @@
 // Face ID unlock in the browser: passkeys (WebAuthn) via @simplewebauthn/browser.
 import { startRegistration, startAuthentication, platformAuthenticatorIsAvailable } from '@simplewebauthn/browser';
-import { api, setToken, setFaceIdOnThisDevice } from './client.ts';
+import { api, setToken, setFaceIdOnThisDevice, ApiError } from './client.ts';
+import { store } from '../utils/storage.ts';
+
+// The id of this phone's Face ID key (its passkey), so turning Face ID off can remove it.
+const KEY_ID = 'budget.faceid.key';
+
+/** This phone's Face ID key id, once it has set one up or unlocked with one; '' if unknown. */
+export const faceIdKeyOnThisDevice = () => store.get(KEY_ID);
 
 // Leave the app for longer than this and it asks for Face ID again.
 export const LOCK_AFTER_MS = 60 * 1000;
@@ -27,7 +34,11 @@ const friendly = (err: unknown) => {
   const name = typeof err === 'object' && err !== null && 'name' in err ? err.name : undefined;
   // The person cancelled the Face ID sheet, or it timed out.
   if (name === 'NotAllowedError') return Object.assign(new Error('Face ID was cancelled.'), { cancelled: true });
-  if (name === 'InvalidStateError') return new Error('Face ID is already set up on this device.');
+  // The server lists the keys it already has, and the phone refuses to make a second one.
+  if (name === 'InvalidStateError')
+    return new Error(
+      'This phone already has a Face ID key. Remove it from "Devices that can unlock the app" below, then turn Face ID on again.',
+    );
   return err;
 };
 
@@ -43,7 +54,8 @@ export async function setUpFaceId(passcode: string) {
   } catch (err) {
     throw friendly(err);
   }
-  await api('/passkey/register/verify', { method: 'POST', body: { response, name: deviceName() } });
+  const key = await api('/passkey/register/verify', { method: 'POST', body: { response, name: deviceName() } });
+  store.set(KEY_ID, key.id);
   setFaceIdOnThisDevice(true);
 }
 
@@ -58,7 +70,33 @@ export async function unlockWithFaceId() {
   }
   const { token } = await api('/passkey/login/verify', { method: 'POST', body: { response } });
   setToken(token);
+  store.set(KEY_ID, response.id);
 }
+
+/**
+ * Turns Face ID off on this phone: signs in with the passcode (remembered on the phone, as
+ * without Face ID), then removes this phone's key so Face ID can be turned on again later.
+ * Returns false when this phone's key isn't known (set up before keys were remembered).
+ * Throws ApiError 401 for a wrong passcode.
+ */
+export async function turnOffFaceId(passcode: string): Promise<boolean> {
+  const { token } = await api('/login', { method: 'POST', body: { passcode, remember: true } });
+  setFaceIdOnThisDevice(false);
+  setToken(token, { remember: true });
+  const id = faceIdKeyOnThisDevice();
+  if (!id) return false;
+  try {
+    await api(`/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  } catch (err) {
+    // Already removed, from another device.
+    if (!(err instanceof ApiError && err.status === 404)) throw err;
+  }
+  store.set(KEY_ID, '');
+  return true;
+}
+
+/** Forgets this phone's key id, after its key was removed from the list. */
+export const forgetFaceIdKey = () => store.set(KEY_ID, '');
 
 /** Locks the app or signs out: ends the session on the server and forgets it here. */
 export async function lockNow() {

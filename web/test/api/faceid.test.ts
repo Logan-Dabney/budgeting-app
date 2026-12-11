@@ -1,0 +1,69 @@
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
+
+// client.ts keeps the token in module state, so each test gets a fresh copy
+// (faceid.ts, imported after the reset, shares it).
+let client: typeof import('../../src/api/client.ts');
+let mod: typeof import('../../src/api/faceid.ts');
+beforeEach(async () => {
+  localStorage.clear();
+  vi.resetModules();
+  client = await import('../../src/api/client.ts');
+  mod = await import('../../src/api/faceid.ts');
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const reply = (status: number, body: unknown) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: async () => body,
+});
+type FetchCall = [string, { method?: string; body?: string }];
+
+describe('turning Face ID off', () => {
+  test("signs in with the passcode, then removes this phone's key so it can be turned on again", async () => {
+    client.setFaceIdOnThisDevice(true);
+    localStorage.setItem('budget.faceid.key', 'cred-1');
+    client.setToken('s_faceid');
+    const fetch = vi.fn(async (url: FetchCall[0], _init: FetchCall[1]) =>
+      url === '/api/login' ? reply(200, { token: 's_passcode' }) : reply(200, { ok: true }),
+    );
+    vi.stubGlobal('fetch', fetch);
+
+    expect(await mod.turnOffFaceId('my-passcode')).toBe(true);
+
+    const calls = fetch.mock.calls.map(([url, init]) => `${init?.method} ${url}`);
+    expect(calls).toEqual(['POST /api/login', 'DELETE /api/passkeys/cred-1']);
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ passcode: 'my-passcode', remember: true });
+    // The key is deleted with the new passcode session, which outlives the Face ID one.
+    expect(client.faceIdOnThisDevice()).toBe(false);
+    expect(localStorage.getItem('budget.session')).toBe('s_passcode');
+    expect(mod.faceIdKeyOnThisDevice()).toBe('');
+  });
+
+  test('a wrong passcode changes nothing', async () => {
+    client.setFaceIdOnThisDevice(true);
+    localStorage.setItem('budget.faceid.key', 'cred-1');
+    vi.stubGlobal('fetch', async () => reply(401, { error: 'Unauthorized' }));
+    await expect(mod.turnOffFaceId('wrong')).rejects.toMatchObject({ status: 401 });
+    expect(client.faceIdOnThisDevice()).toBe(true);
+    expect(mod.faceIdKeyOnThisDevice()).toBe('cred-1');
+  });
+
+  test('without a known key it still turns off, and says the key is left', async () => {
+    client.setFaceIdOnThisDevice(true);
+    const fetch = vi.fn(async () => reply(200, { token: 's_passcode' }));
+    vi.stubGlobal('fetch', fetch);
+    expect(await mod.turnOffFaceId('my-passcode')).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(client.faceIdOnThisDevice()).toBe(false);
+  });
+
+  test('a key already removed elsewhere is fine', async () => {
+    localStorage.setItem('budget.faceid.key', 'cred-1');
+    vi.stubGlobal('fetch', async (url: string) =>
+      url === '/api/login' ? reply(200, { token: 's_passcode' }) : reply(404, { error: 'Not found' }),
+    );
+    expect(await mod.turnOffFaceId('my-passcode')).toBe(true);
+    expect(mod.faceIdKeyOnThisDevice()).toBe('');
+  });
+});

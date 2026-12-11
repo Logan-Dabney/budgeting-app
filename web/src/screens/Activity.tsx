@@ -195,6 +195,9 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
       {txns.data && filtered.length === 0 && (
         <Empty>
           No transactions{categoryName ? ` in ${categoryName}` : ''} for {monthLabel(month)}.
+          {!q.trim() && !categoryId && txns.data.length === 0
+            ? ' They show up here once a linked bank syncs, or after you import a bank file under Settings › Accounts.'
+            : ''}
         </Empty>
       )}
       {groups.map(([date, list]) => (

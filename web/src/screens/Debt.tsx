@@ -146,7 +146,7 @@ export function HomeEquity({
             .filter(Boolean)
             .join(' · ')}
           {h.comparables ? `, compared with ${h.comparables} nearby homes` : ''}. If that's off, add your home's details
-          under Accounts.
+          under Settings › Accounts.
         </p>
       )}
       {h.last_error && <p className="note error">The last estimate failed: {h.last_error}</p>}
@@ -167,13 +167,13 @@ export function HomeEquity({
       ) : (
         <p className="muted small">
           {data.auto_available
-            ? 'Add the address and turn on automatic updates (Accounts, tap the home) to keep this current.'
-            : 'You set this value. Update it from Accounts any time.'}
+            ? 'Add the address and turn on automatic updates (Settings › Accounts, tap the home) to keep this current.'
+            : 'You set this value. Update it from Settings › Accounts any time.'}
         </p>
       )}
       {!h.auto_update && (
-        <button className="link" onClick={() => navigate('accounts')}>
-          Go to Accounts
+        <button className="link" onClick={() => navigate('settings/accounts')}>
+          Go to account settings
         </button>
       )}
     </section>
@@ -226,7 +226,7 @@ export function Mortgages({
           We see mortgage payments ({fmt0(p.amount)} to {p.name} on {longDate(p.date)}) but no mortgage. Link your
           lender, or add it yourself, and its balance will keep itself up to date.
         </p>
-        <button className="secondary" onClick={() => navigate('accounts')}>
+        <button className="secondary" onClick={() => navigate('settings/accounts')}>
           Set up my mortgage
         </button>
       </section>
@@ -323,8 +323,8 @@ export function Mortgages({
       {m.source === 'manual' && (
         <p className="muted small">
           {m.needs_rate
-            ? 'Add the interest rate (Accounts, tap the mortgage) so each payment can bring the balance down.'
-            : `You set the balance on ${longDate(m.balance_as_of)}. ${m.payments_since ? `${m.payments_since} payment${m.payments_since === 1 ? '' : 's'} since have` : 'Each mortgage payment from your bank will have'} its principal taken off. Correct it any time from Accounts.`}
+            ? 'Add the interest rate (Settings › Accounts, tap the mortgage) so each payment can bring the balance down.'
+            : `You set the balance on ${longDate(m.balance_as_of)}. ${m.payments_since ? `${m.payments_since} payment${m.payments_since === 1 ? '' : 's'} since have` : 'Each mortgage payment from your bank will have'} its principal taken off. Correct it any time from Settings › Accounts.`}
         </p>
       )}
     </section>
@@ -372,9 +372,11 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
       <>
         <section className="card">
           <h2>Debt payoff</h2>
-          <Empty>No cards or loans with a balance. If you have a loan that isn't linked, add it under Accounts.</Empty>
-          <button className="secondary" onClick={() => navigate('accounts')}>
-            Go to Accounts
+          <Empty>
+            No cards or loans with a balance. If you have a loan that isn't linked, add it under Settings › Accounts.
+          </Empty>
+          <button className="secondary" onClick={() => navigate('settings/accounts')}>
+            Go to account settings
           </button>
         </section>
         <HomeEquity data={homes.data} reload={homes.reload} navigate={navigate} />

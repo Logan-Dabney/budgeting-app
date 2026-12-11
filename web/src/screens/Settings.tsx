@@ -9,21 +9,26 @@ import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Section } from '../components/Section.tsx';
-import { faceIdCancelled, faceIdSupported, setUpFaceId } from '../api/faceid.ts';
+import {
+  faceIdCancelled,
+  faceIdKeyOnThisDevice,
+  faceIdSupported,
+  forgetFaceIdKey,
+  setUpFaceId,
+  turnOffFaceId,
+} from '../api/faceid.ts';
 import { FaceIdGlyph } from '../components/FaceIdGlyph.tsx';
 import { FundSelect } from '../components/FundSelect.tsx';
-import { dayLabel, localToday, shortDateFromTimestamp } from '../utils/dates.ts';
+import { dayAndTime, dayLabel, localToday, shortDateFromTimestamp } from '../utils/dates.ts';
 import { shareOrSaveFile } from '../utils/files.ts';
 import { fetchFile } from '../api/files.ts';
-import { fmt, fmt0 } from '../utils/format.ts';
+import { fmt, fmt0, isAmountText } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { useSave } from '../hooks/useSave.ts';
+import { REPO_URL } from '../constants.ts';
 
 const KINDS: Record<CategoryKind, string> = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
-
-// Where the code and release notes live.
-const REPO_URL = 'https://github.com/Logan-Dabney/budgeting-app';
 
 // GET /api/settings: the parts these cards change.
 interface AppSettings {
@@ -99,24 +104,40 @@ export default function Settings({
 
   return (
     <>
-      <Header title="Settings" />
+      <Header title="Settings" settings />
       <ErrorNote error={editCat ? null : error} />
+      <ErrorNote
+        error={cats.error || settings.error || rules.error}
+        onRetry={() => Promise.all([cats.reload(), settings.reload(), rules.reload()])}
+      />
 
-      <FaceIdCard />
+      <h2 className="group-h">Accounts</h2>
+      <a className="card settings-row" href="#/settings/accounts">
+        <span>
+          <strong>Accounts</strong>
+          <span className="muted small">
+            Link or unlink a bank, add an account yourself, edit details, import a file
+          </span>
+        </span>
+        <span className="link-arrow" aria-hidden="true">
+          ›
+        </span>
+      </a>
 
-      <BackupsCard />
+      <h2 className="group-h">Security</h2>
+      <FaceIdCard onSignOut={onSignOut} />
 
-      <ExportCard />
-
+      <h2 className="group-h">Alerts</h2>
       <Notifications settings={settings.data} onSave={saveSettings} />
 
+      <h2 className="group-h">Budgeting</h2>
       <Section
         id="settings.categories"
         title="Categories"
         defaultOpen={false}
         summary={cats.data ? String(cats.data.length) : null}
         action={
-          <button className="link" onClick={() => setEditCat({ kind: 'expense', monthly_budget: 0 })}>
+          <button className="link add-btn" onClick={() => setEditCat({ kind: 'expense', monthly_budget: 0 })}>
             Add
           </button>
         }
@@ -142,11 +163,10 @@ export default function Settings({
 
       {settings.data && <Preferences value={settings.data} onSave={saveSettings} />}
 
-      <section className="actions">
-        <button className="secondary" onClick={onSignOut}>
-          Lock the app
-        </button>
-      </section>
+      <h2 className="group-h">Your data</h2>
+      <BackupsCard />
+
+      <ExportCard />
 
       <p className="muted small about">
         {info?.version ? `Version ${info.version}` : 'Version unknown'}
@@ -263,14 +283,20 @@ function Preferences({ value, onSave }: { value: AppSettings; onSave: (body: Par
         onChange={result.reset}
         onSubmit={(e) => {
           e.preventDefault();
-          result.save(() =>
-            onSave({
+          result.save(async () => {
+            checkNumbers([
+              [true, 'Emergency fund size', months],
+              [true, 'APR of at least', debtRate],
+              [true, 'Share toward that debt', debtShare],
+              [true, 'Share to invest', invest],
+            ]);
+            await onSave({
               emergencyFundMonths: Number(months),
               investShare: Number(invest) / 100,
               debtMinRate: Number(debtRate),
               debtShare: Number(debtShare) / 100,
-            }),
-          );
+            });
+          });
         }}
       >
         <label htmlFor="pref-months">Emergency fund size (months of spending)</label>
@@ -291,6 +317,13 @@ function Preferences({ value, onSave }: { value: AppSettings; onSave: (body: Par
       </form>
     </Section>
   );
+}
+
+// Throws when a shown number field is empty or not a number, so an empty box isn't saved as 0.
+// Each entry: whether the field is shown, its label, what's typed.
+function checkNumbers(fields: [boolean, string, string][]) {
+  const bad = fields.find(([shown, , text]) => shown && !isAmountText(text));
+  if (bad) throw new Error(`Enter a number for "${bad[1]}".`);
 }
 
 // A card's Save button, with its result right under it, scrolled into view so the floating
@@ -410,7 +443,7 @@ function Notifications({
       id="settings.notifications"
       title="Alerts"
       defaultOpen={false}
-      summary={support.supported ? (on ? 'On' : 'Off') : null}
+      summary={support.supported ? (on ? 'Phone: On' : 'Phone: Off') : null}
     >
       {!support.supported ? (
         <p className="muted small">{support.reason}</p>
@@ -441,8 +474,14 @@ function Notifications({
           onChange={result.reset}
           onSubmit={(e) => {
             e.preventDefault();
-            result.save(() =>
-              onSave({
+            result.save(async () => {
+              checkNumbers([
+                [kinds.budgetAlertsEnabled, 'When it reaches', percent],
+                [kinds.largeAlertsEnabled, 'Any charge over', large],
+                [kinds.lowBalanceAlertsEnabled, 'In the next two weeks, below', lowBal],
+                [kinds.refundAlertsEnabled, 'Of at least', refund],
+              ]);
+              await onSave({
                 budgetAlertPercent: Number(percent),
                 largeChargeAmount: Number(large),
                 lowBalanceAmount: Number(lowBal),
@@ -452,8 +491,8 @@ function Notifications({
                 digestEnabled: digest,
                 reportEnabled: report,
                 reportHour: Number(reportHour),
-              }),
-            );
+              });
+            });
           }}
         >
           <label className="check">
@@ -563,14 +602,6 @@ function Notifications({
 // SQLite's datetime('now') is UTC without a zone marker.
 
 // Nightly encrypted backups to a folder off the server.
-const whenText = (iso: string) => {
-  const d = new Date(iso);
-  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  if (days === 0) return `today, ${time}`;
-  if (days === 1) return `yesterday, ${time}`;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + `, ${time}`;
-};
 const sizeText = (b: number) =>
   b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
 const hourText = (h: number) => (h === 0 ? '12 AM' : h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`);
@@ -597,27 +628,39 @@ function BackupsCard() {
     }
   };
 
-  const summary = !s ? null : !s.enabled ? 'Off' : s.stale ? 'Stopped' : s.lastSuccess ? 'On' : 'Waiting';
+  const summary = !s ? null : !s.enabled ? (
+    'Off'
+  ) : s.stale ? (
+    <span className="neg">⚠ Stopped</span>
+  ) : s.lastSuccess ? (
+    'On'
+  ) : (
+    'Waiting'
+  );
   return (
     <Section id="settings.backups" title="Backups" defaultOpen={false} summary={summary}>
       <ErrorNote error={status.error} />
       {s && !s.enabled && (
         <p className="note warn">
-          Backups are off: {s.problem}. The README's "Automatic backups" section shows how to turn them on.
+          Backups are off: {s.problem}. The{' '}
+          <a href={`${REPO_URL}/blob/main/docs/backups.md`} target="_blank" rel="noreferrer">
+            backups guide
+          </a>{' '}
+          shows how to turn them on.
         </p>
       )}
       {s?.enabled && (
         <div className="form">
           {s.stale && (
             <p className="note warn">
-              No backup since {s.lastSuccess ? whenText(s.lastSuccess) : 'they were turned on'}.
+              No backup since {s.lastSuccess ? dayAndTime(s.lastSuccess) : 'they were turned on'}.
               {s.lastError ? ` ${s.lastError}` : ''}
             </p>
           )}
           <p className="small">
             {s.lastSuccess ? (
               <>
-                Last backup <strong>{whenText(s.lastSuccess)}</strong>
+                Last backup <strong>{dayAndTime(s.lastSuccess)}</strong>
                 {s.lastSize ? ` (${sizeText(s.lastSize)})` : ''}.
               </>
             ) : (
@@ -631,8 +674,8 @@ function BackupsCard() {
           <p className="muted small">
             Every night around {hourText(s.hour)}, an encrypted copy of everything (receipt photos included) goes to
             your backup folder. It keeps one a day for {s.keepDaily} days and one a month for {s.keepMonthly} months.
-            Your passcode, ENCRYPTION_KEY and BACKUP_PASSPHRASE are not in it: keep server\.env's values in your
-            password manager.
+            Your passcode, ENCRYPTION_KEY and BACKUP_PASSPHRASE are not in it: keep the values in the server's .env file
+            in your password manager.
           </p>
           <button className="secondary" onClick={now} disabled={busy}>
             {busy ? 'Backing up…' : 'Back up now'}
@@ -710,18 +753,22 @@ function ExportCard() {
 }
 
 // Face ID lock: a passkey on this phone unlocks the app instead of the passcode.
-function FaceIdCard() {
+// "Lock the app" sits here too.
+function FaceIdCard({ onSignOut }: { onSignOut: () => void }) {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [on, setOn] = useState(faceIdOnThisDevice);
-  const keys = useApi(() => api('/passkeys'), []);
+  const keys = useApi<PasskeyRow[]>(() => api('/passkeys'), []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useError();
   const [passcode, setPasscode] = useState('');
+  const thisKey = faceIdKeyOnThisDevice();
 
   useEffect(() => {
     faceIdSupported().then(setSupported);
   }, []);
+
+  const wrongPasscode = (err: unknown) => err instanceof ApiError && err.status === 401;
 
   const turnOn = async () => {
     setBusy(true);
@@ -734,24 +781,51 @@ function FaceIdCard() {
       setMessage("Face ID is on. You'll use it whenever you open the app.");
       await keys.reload();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) setError(new Error("That passcode didn't work."));
+      if (wrongPasscode(err)) setError(new Error("That passcode didn't work."));
       else if (!faceIdCancelled(err)) setError(err);
     } finally {
       setBusy(false);
     }
   };
-  const turnOff = () => {
-    setFaceIdOnThisDevice(false);
-    setOn(false);
-    setMessage(
-      "Face ID is off on this phone. Next time you open the app, enter your passcode once and it'll be remembered.",
-    );
+  // Removes this phone's key too, so Face ID can be turned on here again.
+  const turnOff = async () => {
+    setBusy(true);
+    setError(null);
+    setMessage('');
+    try {
+      const removed = await turnOffFaceId(passcode);
+      setPasscode('');
+      setOn(false);
+      setMessage(
+        removed
+          ? 'Face ID is off on this phone, and its key is removed. The app stays signed in here.'
+          : 'Face ID is off on this phone. To turn it on here again later, first remove this phone from the list below.',
+      );
+      await keys.reload();
+    } catch (err) {
+      setError(wrongPasscode(err) ? new Error("That passcode didn't work.") : err);
+    } finally {
+      setBusy(false);
+    }
   };
-  const remove = async (key: { id: string; name: string }) => {
-    if (!window.confirm(`Remove the Face ID key for ${key.name}? That device will need the passcode.`)) return;
+  const remove = async (key: PasskeyRow) => {
+    const mine = key.id === thisKey;
+    if (
+      !window.confirm(
+        mine
+          ? 'Remove the Face ID key for this phone? You will need your passcode to unlock the app here.'
+          : `Remove the Face ID key for ${key.name}? That device will need the passcode to unlock the app.`,
+      )
+    )
+      return;
     setError(null);
     try {
       await api(`/passkeys/${encodeURIComponent(key.id)}`, { method: 'DELETE' });
+      if (mine) {
+        forgetFaceIdKey();
+        setFaceIdOnThisDevice(false);
+        setOn(false);
+      }
       await keys.reload();
     } catch (err) {
       setError(err);
@@ -759,43 +833,49 @@ function FaceIdCard() {
   };
 
   return (
-    <Section id="settings.faceid" title="Face ID" defaultOpen={false} summary={on ? 'On' : 'Off'}>
+    <Section
+      id="settings.faceid"
+      title="Face ID and lock"
+      defaultOpen={false}
+      summary={on ? 'Face ID on' : 'Face ID off'}
+    >
       {supported === false && !on ? (
         <p className="muted small">
           This browser can't use Face ID. Open the app from your home screen on your iPhone to turn it on.
         </p>
       ) : (
-        <div className="form">
+        <form
+          className="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (on) turnOff();
+            else turnOn();
+          }}
+        >
           <p className="muted small">
             {on
-              ? 'The app asks for Face ID when you open it and after a minute away. Your passcode still works if Face ID fails.'
+              ? 'The app asks for Face ID when you open it and after a minute away. Your passcode still works if Face ID fails. Enter your passcode to turn it off.'
               : "Unlock the app with Face ID instead of staying signed in on this phone. It's asked for each time you open the app. Enter your passcode to turn it on."}
           </p>
+          <label htmlFor="faceid-passcode">Passcode</label>
+          <input
+            id="faceid-passcode"
+            type="password"
+            autoComplete="current-password"
+            value={passcode}
+            onChange={(e) => setPasscode(e.target.value)}
+          />
           {on ? (
-            <button className="secondary" onClick={turnOff}>
-              Turn off on this phone
+            <button className="secondary" disabled={busy || !passcode}>
+              {busy ? 'One moment…' : 'Turn off on this phone'}
             </button>
           ) : (
-            <>
-              <label htmlFor="faceid-passcode">Passcode</label>
-              <input
-                id="faceid-passcode"
-                type="password"
-                autoComplete="current-password"
-                value={passcode}
-                onChange={(e) => setPasscode(e.target.value)}
-              />
-              <button
-                className="primary faceid-button"
-                onClick={turnOn}
-                disabled={busy || supported === null || !passcode}
-              >
-                <FaceIdGlyph />
-                {busy ? 'One moment…' : 'Turn on Face ID'}
-              </button>
-            </>
+            <button className="primary faceid-button" disabled={busy || supported === null || !passcode}>
+              <FaceIdGlyph />
+              {busy ? 'One moment…' : 'Turn on Face ID'}
+            </button>
           )}
-        </div>
+        </form>
       )}
       {message && (
         <p className="note" role="status">
@@ -803,15 +883,18 @@ function FaceIdCard() {
         </p>
       )}
       <ErrorNote error={error} />
-      {keys.data?.length > 0 && (
+      {(keys.data?.length ?? 0) > 0 && (
         <>
           <p className="muted small">Devices that can unlock the app</p>
           <ul className="list tight">
-            {keys.data.map((k: { id: string; name: string; created_at: string; last_used_at: string | null }) => (
+            {keys.data?.map((k) => (
               <li key={k.id}>
                 <div className="acct">
                   <div>
-                    <span>{k.name}</span>
+                    <span>
+                      {k.name}
+                      {k.id === thisKey ? ' (this phone)' : ''}
+                    </span>
                     <span className="muted small">
                       Added {shortDateFromTimestamp(k.created_at)}
                       {k.last_used_at ? `, last used ${shortDateFromTimestamp(k.last_used_at)}` : ''}
@@ -826,8 +909,22 @@ function FaceIdCard() {
           </ul>
         </>
       )}
+      <div className="form lock-row">
+        <button className="secondary" onClick={onSignOut}>
+          Lock the app
+        </button>
+        <p className="muted small">{on ? 'Unlock again with Face ID.' : "You'll need your passcode to get back in."}</p>
+      </div>
     </Section>
   );
+}
+
+// GET /api/passkeys: a device that can unlock the app with Face ID.
+interface PasskeyRow {
+  id: string;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
 }
 
 // Rules sort new transactions automatically: "if it mentions X, it's category Y".
@@ -880,7 +977,7 @@ function RulesCard({
           suggestions.data?.length ? `${suggestions.data.length} new` : rules.data ? String(rules.data.length) : null
         }
         action={
-          <button className="link" onClick={() => setEditing({})}>
+          <button className="link add-btn" onClick={() => setEditing({})}>
             Add
           </button>
         }
@@ -961,6 +1058,13 @@ function RulesCard({
           onDelete={
             editing.id
               ? async () => {
+                  const n = editing.matches ?? 0;
+                  if (
+                    !window.confirm(
+                      `Delete the "${editing.pattern}" rule?${n ? ` Its ${n} transaction${n === 1 ? '' : 's'} will be sorted again.` : ''}`,
+                    )
+                  )
+                    return;
                   const res = await api(`/rules/${editing.id}`, { method: 'DELETE' });
                   await after(res, 'removed');
                 }

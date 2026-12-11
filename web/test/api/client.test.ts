@@ -88,3 +88,34 @@ describe('api() with text', () => {
     expect(init.body).toBe('Date,Amount\n');
   });
 });
+
+describe('api() errors', () => {
+  test('a wrong passcode while signed in does not lock the app', async () => {
+    vi.stubGlobal('fetch', async () => reply(401, { error: 'Unauthorized' }));
+    const locked = vi.fn();
+    window.addEventListener('budget:locked', locked);
+    mod.setToken('s_signed_in');
+    await expect(mod.api('/passkey/register/options', { method: 'POST', body: { passcode: 'x' } })).rejects.toThrow();
+    await expect(mod.api('/login', { method: 'POST', body: { passcode: 'x' } })).rejects.toThrow();
+    expect(locked).not.toHaveBeenCalled();
+    window.removeEventListener('budget:locked', locked);
+  });
+
+  test("can't reach the server: says so, instead of the browser's text", async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Load failed');
+    });
+    await expect(mod.api('/items')).rejects.toThrow(mod.OFFLINE_TEXT);
+  });
+
+  test('a 5xx with no message of its own says the server is not answering', async () => {
+    vi.stubGlobal('fetch', async () => ({
+      ok: false,
+      status: 502,
+      json: async () => {
+        throw new SyntaxError('not JSON');
+      },
+    }));
+    await expect(mod.api('/items')).rejects.toThrow("The server isn't answering right now. Try again in a minute.");
+  });
+});

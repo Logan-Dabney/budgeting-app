@@ -86,7 +86,7 @@ export default function Investments({ navigate }: { navigate: Navigate }) {
         <p className="muted">
           Link Robinhood (or any brokerage) to see your holdings, gains, allocation and dividends here.
         </p>
-        <button className="primary" onClick={() => navigate('accounts')}>
+        <button className="primary" onClick={() => navigate('settings/accounts')}>
           Link a brokerage
         </button>
       </section>
