@@ -11,6 +11,7 @@ import { Empty } from '../components/Empty.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { MoreMenu } from '../components/MoreMenu.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
+import { Toast } from '../components/Toast.tsx';
 import {
   TAX_TAG_OPTIONS,
   MAX_TRANSACTIONS,
@@ -740,25 +741,46 @@ function Receipts({ txn, onChanged }: { txn: Txn; onChanged?: () => void }) {
     setBusy(false);
   };
 
-  const remove = async (r: { id: number }) => {
-    setError(null);
+  // Delete waits for the Undo bar to go away, so a mistaken tap loses nothing. Until then the
+  // photo is only out of view. Closing the sheet, or deleting another photo, deletes it then;
+  // if the app is closed first, the photo stays.
+  const [deleting, setDeleting] = useState<{ id: number } | null>(null);
+  const [removing, setRemoving] = useState<number[]>([]); // deletes on their way to the server
+  const deletingRef = useRef(deleting);
+  deletingRef.current = deleting;
+  const deleteNow = async (r: { id: number }) => {
+    setDeleting((d) => (d?.id === r.id ? null : d));
+    setRemoving((ids) => [...ids, r.id]);
     try {
       await api(`/receipts/${r.id}`, { method: 'DELETE' });
-      setReceipts((list) => (list ?? []).filter((x) => x.id !== r.id));
-      if (urls[r.id]) URL.revokeObjectURL(urls[r.id]);
-      setViewing(null);
+      setReceipts((list) => list?.filter((x) => x.id !== r.id) ?? list);
       onChanged?.();
     } catch (err) {
-      setError(err);
+      setError(err); // the photo shows again
+    } finally {
+      setRemoving((ids) => ids.filter((id) => id !== r.id));
     }
   };
+  useEffect(
+    () => () => {
+      if (deletingRef.current) deleteNow(deletingRef.current);
+    },
+    [], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const remove = (r: { id: number }) => {
+    setError(null);
+    if (deleting) deleteNow(deleting);
+    setDeleting(r);
+    setViewing(null);
+  };
+  const shown = receipts?.filter((r) => r.id !== deleting?.id && !removing.includes(r.id));
 
   return (
     <div className="form receipts">
       <label>Receipts</label>
-      {receipts && receipts.length > 0 && (
+      {shown && shown.length > 0 && (
         <ul className="receipt-grid">
-          {receipts.map((r, i) => (
+          {shown.map((r, i) => (
             <li key={r.id}>
               <button
                 className="receipt-thumb"
@@ -771,7 +793,7 @@ function Receipts({ txn, onChanged }: { txn: Txn; onChanged?: () => void }) {
           ))}
         </ul>
       )}
-      {receipts?.length === 0 && !busy && (
+      {shown?.length === 0 && !busy && (
         <p className="muted small">No photos yet. Snap the receipt so you have it for returns, warranties or taxes.</p>
       )}
       <div className="receipt-actions">
@@ -793,16 +815,25 @@ function Receipts({ txn, onChanged }: { txn: Txn; onChanged?: () => void }) {
           aria-label="Receipt photo"
           onClick={() => setViewing(null)}
         >
-          {urls[viewing.id] && <img src={urls[viewing.id]} alt="Receipt" onClick={(e) => e.stopPropagation()} />}
-          <div className="receipt-viewer-bar" onClick={(e) => e.stopPropagation()}>
-            <button className="secondary danger" onClick={() => remove(viewing)}>
+          <div className="receipt-viewer-top" onClick={(e) => e.stopPropagation()}>
+            <button className="link danger" onClick={() => remove(viewing)}>
               Delete photo
             </button>
+          </div>
+          {urls[viewing.id] && <img src={urls[viewing.id]} alt="Receipt" onClick={(e) => e.stopPropagation()} />}
+          <div className="receipt-viewer-bar" onClick={(e) => e.stopPropagation()}>
             <button className="primary" onClick={() => setViewing(null)}>
               Done
             </button>
           </div>
         </div>
+      )}
+      {deleting && (
+        <Toast
+          message="Photo deleted."
+          action={{ label: 'Undo', onSelect: () => setDeleting(null) }}
+          onClose={() => deleteNow(deleting)}
+        />
       )}
     </div>
   );
