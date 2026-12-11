@@ -7,7 +7,7 @@
   --surface: #ffffff;
   --surface-2: #eeebfb; /* lilac wash for wells, inputs, chips */
   --text: #221c47; /* midnight plum */
-  --muted: #625e80;
+  --muted: #5f5b7e; /* 4.5:1 on --surface-2 too (stat tile labels) */
   --line: #e7e4f5;
   --accent: #6c4df6; /* grape */
   --accent-soft: #ebe6ff;
