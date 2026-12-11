@@ -15,6 +15,12 @@ All notable changes to this project are listed here. The format follows
 - Import transactions from a bank's CSV, OFX or QFX file (Accounts > Import transactions from a file), into an account you added yourself or into a linked one for the days before its link starts. Rows already in the app are skipped, a CSV's column layout is remembered per account, and auto-rules sort what comes in. New account kind "Bank account (not linked)" for banks Plaid can't reach (#139). Adds migration `0005_add_transaction_imports.sql`.
 - Export in Settings: your transactions as a CSV for any dates, and everything as one JSON file you can read without the app. The JSON never includes bank access tokens, keys, Face ID, sign-ins or receipt photos (#137).
 
+### Fixed
+- Retire: the hero says what its age measures ("Your savings reach your number at 62.3", with the number and withdrawal rate), and the chart note names the slider's retirement age, so the two no longer read as two answers to one question. Unsaved changes show a "Save my plan / Undo" bar that stays above the tab bar, and "Plan saved" is no longer a faded button (#151).
+- Taxes: changing an item's tag keeps it in the list with "Moved to … Undo" instead of making it vanish. The tag picker has its chevron back, is easier to tap and uses 16px text so iOS doesn't zoom (#151).
+- Trends: "$460 on Shopping; nothing by this point last month" instead of "up from nothing than by this point last month". The bar legend says "faded" so it is right in dark mode too (#151).
+- Invest: ticker bubbles are readable in light and dark. Every hero card keeps a gap to the card below it (#151).
+
 ## [1.1.0] - 2026-12-08
 
 **Back up `budget.db` before upgrading.** This release brings the database up to date on its

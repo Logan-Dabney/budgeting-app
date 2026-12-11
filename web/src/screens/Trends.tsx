@@ -111,7 +111,7 @@ export default function Trends({ navigate }: { navigate: Navigate }) {
       {hasData && (
         <section className="card">
           <h2>By category</h2>
-          <p className="muted small">Last month vs the month before. The light bar is this month so far.</p>
+          <p className="muted small">Last month vs the month before. The faded bar is this month so far.</p>
           <ul className="list">
             {t.categories.map((c) => (
               <li key={c.id}>
