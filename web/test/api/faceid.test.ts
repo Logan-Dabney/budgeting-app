@@ -43,7 +43,7 @@ describe('turning Face ID off', () => {
   test('a wrong passcode changes nothing', async () => {
     client.setFaceIdOnThisDevice(true);
     localStorage.setItem('budget.faceid.key', 'cred-1');
-    vi.stubGlobal('fetch', async () => reply(401, { error: 'Unauthorized' }));
+    vi.stubGlobal('fetch', async () => reply(401, { error: 'Unauthorized', passcode: true }));
     await expect(mod.turnOffFaceId('wrong')).rejects.toMatchObject({ status: 401 });
     expect(client.faceIdOnThisDevice()).toBe(true);
     expect(mod.faceIdKeyOnThisDevice()).toBe('cred-1');

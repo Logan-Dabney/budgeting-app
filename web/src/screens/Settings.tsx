@@ -840,7 +840,7 @@ function FaceIdCard() {
       !window.confirm(
         mine
           ? on
-            ? 'Remove the Face ID key for this phone? This locks the app now, and you unlock it with your passcode.'
+            ? "Remove the Face ID key for this phone? You'll unlock the app here with your passcode. If you opened it with Face ID, it locks now."
             : 'Remove the Face ID key for this phone?'
           : `Remove the Face ID key for ${key.name}? That device will need the passcode to unlock the app.`,
       )
