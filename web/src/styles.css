@@ -7,7 +7,7 @@
   --surface: #ffffff;
   --surface-2: #eeebfb; /* lilac wash for wells, inputs, chips */
   --text: #221c47; /* midnight plum */
-  --muted: #6e6a8c;
+  --muted: #625e80;
   --line: #e7e4f5;
   --accent: #6c4df6; /* grape */
   --accent-soft: #ebe6ff;
@@ -441,7 +441,19 @@ p {
 }
 .fact-note {
   white-space: pre-wrap;
-  text-align: right;
+}
+/* A long fact (the note) sits under its label, left-aligned, at normal weight. */
+.facts .fact-block {
+  flex-direction: column;
+  gap: 2px;
+}
+.facts .fact-block dd {
+  text-align: left;
+  font-weight: 600;
+}
+.facts dd .pill.pending {
+  margin-left: 8px;
+  vertical-align: 2px;
 }
 .sheet-actions {
   display: flex;
@@ -454,8 +466,8 @@ p {
   position: relative;
 }
 .more-button {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent);
@@ -570,7 +582,6 @@ textarea:focus {
 input::placeholder,
 textarea::placeholder {
   color: var(--muted);
-  opacity: 0.8;
 }
 button:focus-visible,
 a:focus-visible {
@@ -638,7 +649,8 @@ select {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 8px 0;
+  min-height: 44px;
+  margin: 2px 0;
   font-weight: 600;
 }
 .check input,
@@ -915,9 +927,13 @@ button.secondary.danger {
   background: var(--surface);
 }
 .sheet-head h2 {
+  /* Long names wrap to a second line, then end in "…". */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: 22px;
 }
 /* "Discard changes?" takes the title's place; its buttons wrap under it on a narrow phone. */
@@ -2384,8 +2400,12 @@ h3.sub {
   background: var(--surface);
   border-radius: 999px;
 }
+.split-row.extra {
+  flex-wrap: wrap;
+}
+/* Side by side when they fit, one per line on a narrow phone. */
 .split-row.extra .tag-select {
-  flex: 1;
+  flex: 1 1 170px;
   min-width: 0;
   max-width: none;
   min-height: 44px;
@@ -2672,7 +2692,7 @@ h3.sub {
   margin-top: 12px;
 }
 .split-row.extra .fund-select {
-  flex: 1;
+  flex: 1 1 170px;
 }
 .emoji-pick {
   display: flex;
@@ -2852,4 +2872,47 @@ h3.sub {
 }
 .loading-lines span + span {
   width: 55%;
+}
+
+/* Every link-style button in a sheet is at least 44px tall to tap. */
+.sheet button.link {
+  min-height: 44px;
+}
+/* "Hidden: it doesn't count anywhere. Unhide" at the top of a hidden transaction's sheet. */
+.hidden-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.hidden-note button.link {
+  flex: none;
+  padding: 0 4px;
+}
+/* The transaction sheet's folded "Sinking fund and tax tag" section. */
+.sheet-more {
+  margin: 8px 0 4px;
+  background: var(--surface-2);
+  box-shadow: none;
+}
+.sheet-more select {
+  background-color: var(--surface);
+}
+.sheet-more .fold-body {
+  display: grid;
+  gap: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  /* The dropdown chevron in the dark accent, so it stands out on dark fields. */
+  select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%23a993ff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+}
+/* The sheet takes focus when it opens; the ring is for what's inside it. */
+.sheet:focus {
+  outline: none;
+}
+/* A folded body kept in the page (Section keepMounted) stays out of sight. */
+.fold-body[hidden] {
+  display: none !important;
 }

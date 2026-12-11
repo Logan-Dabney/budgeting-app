@@ -10,6 +10,7 @@ import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { MoreMenu } from '../components/MoreMenu.tsx';
+import { Section } from '../components/Section.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { Toast } from '../components/Toast.tsx';
 import type { ToastAction } from '../components/Toast.tsx';
@@ -24,7 +25,7 @@ import { uploadReceipt, receiptObjectUrl } from '../api/receipts.ts';
 import { SplitEditor } from '../components/SplitEditor.tsx';
 import { SplitParts, splitLabel } from '../components/SplitParts.tsx';
 import type { SplitPart } from '../components/SplitParts.tsx';
-import { FundSelect } from '../components/FundSelect.tsx';
+import { FundSelect, fundEmoji } from '../components/FundSelect.tsx';
 import { dayLabel, thisMonth, monthLabel, monthBounds } from '../utils/dates.ts';
 import { fmt } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
@@ -83,6 +84,19 @@ interface FundSaved {
   fund?: string | null;
   rule?: { pattern: string; moved: number };
 }
+
+// What the transaction sheet's Save sent back, for each part it changed.
+interface SheetSaved {
+  category?: CategorySaved;
+  fund?: FundSaved;
+  tax?: boolean;
+}
+
+// The value of "Let the app decide" in the category, fund and tax pickers, and its one wording.
+const AUTO = 'auto';
+const LET_THE_APP_DECIDE = 'Let the app decide';
+// The list's tax marker. Not 🧾, which is the Bills category's icon.
+const TAX_MARK = '🏛️';
 
 // "Make this a rule?" after a one-off change.
 interface Offer {
@@ -321,9 +335,11 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                             ? ' · 🪣 fund'
                             : ''
                           : t.fund
-                            ? ` · 🪣 ${t.fund}`
+                            ? ` · ${fundEmoji(funds.data, t.fund_id)} ${t.fund}`
                             : ''}
-                        {t.tax_tag || t.splits?.some((s) => s.tax_tag && s.tax_tag !== 'none') ? ' · 🧾 tax' : ''}
+                        {t.tax_tag || t.splits?.some((s) => s.tax_tag && s.tax_tag !== 'none')
+                          ? ` · ${TAX_MARK} tax`
+                          : ''}
                         {t.receipt_count ? ` · 📎 ${t.receipt_count > 1 ? `${t.receipt_count} photos` : 'photo'}` : ''}
                         {t.note ? ' · 📝 note' : ''}
                       </span>
@@ -344,33 +360,36 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           categories={cats.data}
           funds={funds.data}
           onClose={() => setSelected(null)}
-          onFundSaved={(res) => {
-            setSelected(null);
-            setOffer(null);
-            const n = res?.rule?.moved ?? 0;
-            say(
-              res?.rule
-                ? `Rule saved: “${res.rule.pattern}” is paid from ${res.fund}.${n > 0 ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`
-                : res?.fund
-                  ? `Paid from ${res.fund}. It no longer counts against your budget.`
-                  : 'Not paid from a fund.',
-            );
-            txns.reload();
-            funds.reload();
-          }}
           onSaved={(res) => {
             setSelected(null);
             setOffer(null);
-            const cat = cats.data?.find((c) => c.id === res?.category_id)?.name;
-            if (res?.rule) {
-              const n = res.rule.recategorized;
-              say(
-                `Rule made: “${res.rule.pattern}” goes to ${cat}.${n ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`,
+            const said: string[] = [];
+            const saved = res.category;
+            const cat = cats.data?.find((c) => c.id === saved?.category_id)?.name;
+            if (saved?.rule) {
+              const n = saved.rule.recategorized;
+              said.push(
+                `Rule made: “${saved.rule.pattern}” goes to ${cat}.${n ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`,
               );
-            } else {
-              say('');
-              if (res?.offer && res.offer.others > 0) setOffer({ ...res.offer, category: cat });
+            } else if (saved?.offer && saved.offer.others > 0) {
+              setOffer({ ...saved.offer, category: cat });
+            } else if (saved) {
+              said.push(cat ? `Moved to ${cat}.` : 'Saved.');
             }
+            const fund = res.fund;
+            if (fund) {
+              const n = fund.rule?.moved ?? 0;
+              said.push(
+                fund.rule
+                  ? `Rule saved: “${fund.rule.pattern}” is paid from ${fund.fund}.${n > 0 ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`
+                  : fund.fund
+                    ? `Paid from ${fund.fund}. It no longer counts against your budget.`
+                    : 'Not paid from a fund.',
+              );
+              funds.reload();
+            }
+            if (res.tax) said.push('Tax tag saved.');
+            say(said.join(' '));
             txns.reload();
           }}
           onSplitSaved={(removed) => {
@@ -413,33 +432,54 @@ function Recategorize({
   onSaved,
   onChanged,
   onSplitSaved,
-  onFundSaved,
   onDetailsSaved,
 }: {
   txn: Txn;
   categories: Category[];
   funds: FundPlan | null;
   onClose: () => void;
-  onSaved: (res?: CategorySaved) => void;
+  onSaved: (res: SheetSaved) => void;
   onChanged: () => void;
   /** A split saved, or removed (with the parts it had). */
   onSplitSaved: (removed?: SplitPart[]) => void;
-  onFundSaved: (res: FundSaved) => void;
   onDetailsSaved: (res: DetailsSaved) => void;
 }) {
   const split = (txn.splits?.length ?? 0) > 0;
   const [splitting, setSplitting] = useState(false);
-  const [categoryId, setCategoryId] = useState<number | string | null>(txn.category_id);
-  const [remember, setRemember] = useState(!split);
-  const [applyPast, setApplyPast] = useState(true);
-  const [others, setOthers] = useState<number | null>(null);
-  // Other merchants a rule for this one would also catch (it matches any name containing it).
-  const [alsoCatches, setAlsoCatches] = useState<{ names: string[]; more: boolean }>({ names: [], more: false });
-  const [error, setError] = useError();
   const [editing, setEditing] = useState(false);
   // Rules match the bank's name, not the one you gave it.
   const who = bankName(txn);
   const title = shownName(txn);
+
+  // Category. A split starts with no pick ("put it all in one category" is a choice you make);
+  // AUTO hands it back to the app.
+  const startCategory = split ? '' : String(txn.category_id ?? '');
+  const [categoryId, setCategoryId] = useState(startCategory);
+  const [remember, setRemember] = useState(true);
+  const [applyPast, setApplyPast] = useState(true);
+  const [others, setOthers] = useState<number | null>(null);
+  // Other merchants a rule for this one would also catch (it matches any name containing it).
+  const [alsoCatches, setAlsoCatches] = useState<{ names: string[]; more: boolean }>({ names: [], more: false });
+  // Sinking fund: a fund id, '' for none, or AUTO.
+  const startFund = txn.fund_id ? String(txn.fund_id) : '';
+  const [fundId, setFundId] = useState(startFund);
+  const [rememberFund, setRememberFund] = useState(false);
+  // Tax tag: a tag, 'none', or AUTO.
+  const startTax = txn.tax_tag_set ?? (txn.tax_tag_source === 'auto' ? (txn.tax_tag ?? 'none') : 'none');
+  const [taxTag, setTaxTag] = useState(startTax);
+
+  const categoryChanged = categoryId !== startCategory && categoryId !== '';
+  const fundChanged = fundId !== startFund;
+  const taxChanged = taxTag !== startTax;
+  const changed = categoryChanged || fundChanged || taxChanged;
+  // Rule options only once you pick a different category.
+  const showRule = categoryChanged && categoryId !== AUTO;
+  const chosenCategory = categories.find((c) => String(c.id) === categoryId)?.name;
+
+  // What Save has already sent, so a retry after a failure doesn't send it twice.
+  const sent = useRef<SheetSaved>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useError();
 
   // How many other transactions a rule for this merchant would catch, and which
   // other merchants' names it would catch too.
@@ -457,24 +497,51 @@ function Recategorize({
       })
       .catch(() => setOthers(null));
   }, [who, txn.category_source]);
-  const chosenCategory = categories.find((c) => String(c.id) === String(categoryId))?.name;
 
-  const save = async (body: { category_id: number | null; remember?: boolean; apply_past?: boolean }) => {
+  // One Save for the whole sheet: it sends each part you changed, in turn, then closes. If one
+  // fails, the sheet stays open with the error, and Save sends only what's left.
+  const path = `/transactions/${encodeURIComponent(txn.transaction_id)}`;
+  const save = async () => {
+    if (!changed) return onClose();
+    setSaving(true);
+    setError(null);
+    const done = sent.current;
     try {
-      onSaved(await api(`/transactions/${encodeURIComponent(txn.transaction_id)}`, { method: 'PATCH', body }));
+      if (categoryChanged && !done.category) {
+        done.category = await api(path, {
+          method: 'PATCH',
+          body:
+            categoryId === AUTO
+              ? { category_id: null }
+              : {
+                  category_id: Number(categoryId),
+                  remember,
+                  // apply_past only when the box was shown, so an existing rule keeps its start day otherwise.
+                  ...(remember && others != null && others > 0 ? { apply_past: applyPast } : {}),
+                },
+        });
+      }
+      if (fundChanged && !done.fund) {
+        const fund = fundId === AUTO ? AUTO : fundId ? Number(fundId) : null;
+        done.fund = await api(`${path}/fund`, {
+          method: 'PUT',
+          body: { fund_id: fund, remember: rememberFund && typeof fund === 'number' },
+        });
+      }
+      if (taxChanged && !done.tax) {
+        await api(`${path}/tax`, { method: 'PUT', body: { tag: taxTag === AUTO ? null : taxTag } });
+        done.tax = true;
+      }
+      onSaved(done);
     } catch (err) {
       setError(err);
+      setSaving(false);
     }
   };
 
   const setHidden = async (hidden: boolean) => {
     try {
-      onDetailsSaved(
-        await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/details`, {
-          method: 'PATCH',
-          body: { hidden },
-        }),
-      );
+      onDetailsSaved(await api(`${path}/details`, { method: 'PATCH', body: { hidden } }));
     } catch (err) {
       setError(err);
     }
@@ -483,10 +550,16 @@ function Recategorize({
     <MoreMenu
       label="More for this transaction"
       items={[
-        { label: 'Edit', onSelect: () => setEditing(true) },
+        { label: 'Rename or add note', onSelect: () => setEditing(true) },
+        ...(split
+          ? [{ label: 'Edit split', onSelect: () => setSplitting(true) }]
+          : txn.amount !== 0
+            ? [{ label: 'Split across categories', onSelect: () => setSplitting(true) }]
+            : []),
+        // Hiding can be undone, so it isn't red.
         txn.hidden
           ? { label: 'Unhide', onSelect: () => setHidden(false) }
-          : { label: 'Hide', onSelect: () => setHidden(true), danger: true },
+          : { label: 'Hide', onSelect: () => setHidden(true) },
       ]}
     />
   );
@@ -514,17 +587,28 @@ function Recategorize({
     );
   }
 
+  const hasFunds = (funds?.funds.length ?? 0) > 0;
+  // "More" opens by itself when something in it is set, so nothing you set is out of sight.
+  const moreSet = Boolean(txn.fund_id || txn.tax_tag || txn.tax_tag_set);
+  const autoTax = txn.tax_tag_source === 'auto' && !taxChanged;
+
   return (
     <Sheet title={title} onClose={onClose} actions={menu}>
       {txn.hidden ? (
-        <p className="note" role="status">
-          Hidden: it doesn't count anywhere. Use ⋯ › Unhide to count it again.
-        </p>
+        <div className="note warn hidden-note" role="status">
+          <span>Hidden: it doesn't count anywhere.</span>
+          <button type="button" className="link" onClick={() => setHidden(false)}>
+            Unhide
+          </button>
+        </div>
       ) : null}
       <dl className="facts">
         <div>
           <dt>Amount</dt>
-          <dd>{txn.amount < 0 ? `+${fmt(-txn.amount)}` : fmt(txn.amount)}</dd>
+          <dd>
+            {txn.amount < 0 ? `+${fmt(-txn.amount)}` : fmt(txn.amount)}
+            {txn.pending ? <span className="pill pending">Pending</span> : null}
+          </dd>
         </div>
         <div>
           <dt>Date</dt>
@@ -547,13 +631,12 @@ function Recategorize({
           </div>
         )}
         {txn.note && (
-          <div>
+          <div className="fact-block">
             <dt>Note</dt>
             <dd className="fact-note">{txn.note}</dd>
           </div>
         )}
       </dl>
-      <ErrorNote error={error} />
       {split && (
         <>
           <h3 className="sheet-sub">Split across {txn.splits?.length} categories</h3>
@@ -564,59 +647,124 @@ function Recategorize({
         </>
       )}
       <form
-        className="form"
+        className="form txn-form"
         onSubmit={(e) => {
           e.preventDefault();
-          // apply_past only when the box was shown, so an existing rule keeps its start day otherwise.
-          save({
-            category_id: Number(categoryId),
-            remember,
-            ...(remember && others != null && others > 0 ? { apply_past: applyPast } : {}),
-          });
+          save();
         }}
       >
         <label htmlFor="txn-cat">{split ? 'Or put it all in one category' : 'Category'}</label>
-        <select id="txn-cat" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value)}>
+        <select id="txn-cat" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+          {split && (
+            <option value="" disabled>
+              Pick a category…
+            </option>
+          )}
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
+          {!split && txn.category_source === 'user' && <option value={AUTO}>{LET_THE_APP_DECIDE}</option>}
         </select>
-        <label className="check">
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-          Always put “{who}” in {chosenCategory ?? 'this category'}
-        </label>
-        {remember && alsoCatches.names.length > 0 && (
-          <p className="muted small check-note">
-            Also catches: {alsoCatches.names.join(', ')}
-            {alsoCatches.more ? ', …' : ''}
-          </p>
+        {txn.category_source === 'rule' && !categoryChanged && (
+          <p className="muted small">Your auto-rule for “{who}” put this here.</p>
         )}
-        {remember && others != null && others > 0 && (
-          <label className="check sub">
-            <input type="checkbox" checked={applyPast} onChange={(e) => setApplyPast(e.target.checked)} />
-            Move the {others} past one{others === 1 ? '' : 's'} too
-          </label>
+        {showRule && (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+              {txn.category_source === 'rule' ? 'Change the rule: always put' : 'Always put'} “{who}” in{' '}
+              {chosenCategory ?? 'this category'}
+            </label>
+            {remember && alsoCatches.names.length > 0 && (
+              <p className="muted small check-note">
+                Also catches: {alsoCatches.names.join(', ')}
+                {alsoCatches.more ? ', …' : ''}
+              </p>
+            )}
+            {remember && others != null && others > 0 && (
+              <label className="check sub">
+                <input type="checkbox" checked={applyPast} onChange={(e) => setApplyPast(e.target.checked)} />
+                Move the {others} past one{others === 1 ? '' : 's'} too
+              </label>
+            )}
+          </>
         )}
+        <Section
+          id="activity.more"
+          title="Sinking fund and tax tag"
+          summary={moreSummary(txn)}
+          defaultOpen={false}
+          forceOpen={moreSet}
+          keepMounted
+          className="sheet-more"
+        >
+          {hasFunds && funds && (
+            <div className="form">
+              <label htmlFor="txn-fund">Paid from a sinking fund</label>
+              {split ? (
+                <p className="muted small">This one is split, so each part picks its own fund in Edit split.</p>
+              ) : (
+                <>
+                  <FundSelect
+                    id="txn-fund"
+                    plan={funds}
+                    value={fundId}
+                    onChange={setFundId}
+                    noneLabel="No, it's everyday spending"
+                    extra={txn.fund_source === 'user' && <option value={AUTO}>{LET_THE_APP_DECIDE}</option>}
+                  />
+                  {txn.fund_source === 'rule' && !fundChanged && (
+                    <p className="muted small">Your auto-rule picked this.</p>
+                  )}
+                  {fundChanged && fundId && fundId !== AUTO && (
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={rememberFund}
+                        onChange={(e) => setRememberFund(e.target.checked)}
+                      />
+                      Always use this fund for “{who}”
+                    </label>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          <div className="form">
+            <label htmlFor="txn-tax">Tax tag</label>
+            <select id="txn-tax" value={taxTag} onChange={(e) => setTaxTag(e.target.value)}>
+              <option value="none">Not tax-related</option>
+              {TAX_TAG_OPTIONS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+              {txn.tax_tag_set && <option value={AUTO}>{LET_THE_APP_DECIDE}</option>}
+            </select>
+            {autoTax && <p className="muted small">The app spotted this one. It's counted in Insights › Taxes.</p>}
+            {split && (
+              <p className="muted small">
+                Applies to every part that doesn't have its own tax tag (set those in Edit split).
+              </p>
+            )}
+          </div>
+        </Section>
         <ErrorNote error={error} />
-        <button className={split ? 'secondary' : 'primary'}>{split ? 'Use one category' : 'Save'}</button>
-        {!split && txn.amount !== 0 && (
-          <button type="button" className="secondary" onClick={() => setSplitting(true)}>
-            ✂️ Split across categories
-          </button>
-        )}
-        {!split && txn.category_source === 'user' && (
-          <button type="button" className="secondary" onClick={() => save({ category_id: null })}>
-            Let the app choose again
-          </button>
-        )}
+        <button className="primary" disabled={!changed || saving}>
+          {saving ? 'Saving…' : split && categoryChanged ? 'Use one category' : 'Save'}
+        </button>
       </form>
-      {funds && funds.funds.length > 0 && <FundPicker txn={txn} plan={funds} onDone={onFundSaved} />}
       <Receipts txn={txn} onChanged={onChanged} />
-      <TaxTagPicker txn={txn} onSaved={onSaved} />
     </Sheet>
   );
+}
+
+// "Car › Maintenance · Property tax" beside the folded More section.
+function moreSummary(txn: Txn) {
+  const tax = TAX_TAG_OPTIONS.find((o) => o.id === txn.tax_tag)?.label;
+  return [txn.fund, tax].filter(Boolean).join(' · ');
 }
 
 // Your own name for a transaction (over the bank's) and a note. Hide is in the sheet's ⋯ menu.
@@ -680,62 +828,6 @@ function DetailsEditor({
   );
 }
 
-// Pay this from a sinking fund (it then draws the fund down instead of the budget).
-function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (res: FundSaved) => void }) {
-  const who = bankName(txn);
-  const [value, setValue] = useState(txn.fund_id ? String(txn.fund_id) : '');
-  const [remember, setRemember] = useState(false);
-  const [error, setError] = useError();
-  const changed = value !== (txn.fund_id ? String(txn.fund_id) : '');
-  if ((txn.splits?.length ?? 0) > 0) {
-    return (
-      <div className="form fund-form">
-        <label>Sinking fund</label>
-        <p className="muted small">This one is split, so each part picks its own fund in Edit split.</p>
-      </div>
-    );
-  }
-  const save = async (fundId: number | null | 'auto') => {
-    setError(null);
-    try {
-      onDone(
-        await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/fund`, {
-          method: 'PUT',
-          body: { fund_id: fundId, remember: remember && fundId !== null && fundId !== 'auto' },
-        }),
-      );
-    } catch (err) {
-      setError(err);
-    }
-  };
-  return (
-    <form
-      className="form fund-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save(value ? Number(value) : null);
-      }}
-    >
-      <label htmlFor="txn-fund">Paid from a sinking fund</label>
-      <FundSelect id="txn-fund" plan={plan} value={value} onChange={setValue} noneLabel="No, it's everyday spending" />
-      {txn.fund_source === 'rule' && !changed && <p className="muted small">Your auto-rule picked this.</p>}
-      {changed && value && (
-        <label className="check">
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-          Always use this fund for “{who}”
-        </label>
-      )}
-      <ErrorNote error={error} />
-      {changed && <button className="primary">Save fund</button>}
-      {!changed && txn.fund_source === 'user' && (
-        <button type="button" className="link" onClick={() => save('auto')}>
-          Let my auto-rules decide
-        </button>
-      )}
-    </form>
-  );
-}
-
 // After a one-off change: "N other Kroger transactions are elsewhere. Make a rule?"
 function RuleOffer({ offer, onDone }: { offer: Offer; onDone: (text: string) => void }) {
   const [error, setError] = useError();
@@ -770,46 +862,6 @@ function RuleOffer({ offer, onDone }: { offer: Offer; onDone: (text: string) => 
           No thanks
         </button>
       </div>
-      <ErrorNote error={error} />
-    </div>
-  );
-}
-
-// For the tax helper: mark a transaction as tax-related (or not).
-function TaxTagPicker({ txn, onSaved }: { txn: Txn; onSaved: () => void }) {
-  const [error, setError] = useError();
-  const auto = txn.tax_tag_source === 'auto';
-  const value = txn.tax_tag_set ?? (auto ? txn.tax_tag : 'none');
-  const save = async (tag: string | null) => {
-    try {
-      await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/tax`, { method: 'PUT', body: { tag } });
-      onSaved();
-    } catch (err) {
-      setError(err);
-    }
-  };
-  return (
-    <div className="form tax-tag-form">
-      <label htmlFor="txn-tax">Tax tag</label>
-      <select
-        id="txn-tax"
-        value={value ?? undefined}
-        onChange={(e) => save(e.target.value === 'auto' ? null : e.target.value)}
-      >
-        <option value="none">Not tax-related</option>
-        {TAX_TAG_OPTIONS.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-          </option>
-        ))}
-        {txn.tax_tag_set && <option value="auto">Let the app decide</option>}
-      </select>
-      {auto && <p className="muted small">The app spotted this one. It's counted in Insights › Taxes.</p>}
-      {(txn.splits?.length ?? 0) > 0 && (
-        <p className="muted small">
-          Applies to every part that doesn't have its own tax tag (set those in Edit split).
-        </p>
-      )}
       <ErrorNote error={error} />
     </div>
   );

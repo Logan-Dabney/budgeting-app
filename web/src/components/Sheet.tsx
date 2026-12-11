@@ -1,5 +1,9 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+
+// What Tab can land on.
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
 
 // What a form holds right now: its field values and its picked radio buttons.
 const formValues = (form: HTMLFormElement) =>
@@ -55,6 +59,33 @@ export function Sheet({
     });
   });
 
+  // Opening moves focus into the sheet, and closing hands it back, so keyboard and VoiceOver
+  // users start where the sheet is and return to what opened it.
+  useEffect(() => {
+    const before = document.activeElement;
+    sheet.current?.focus();
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) before.focus();
+    };
+  }, []);
+
+  // Tab and Shift+Tab go round the sheet's own buttons and fields, never to the page behind it.
+  const keepFocusIn = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab' || !sheet.current) return;
+    const stops = [...sheet.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[hidden]'));
+    if (!stops.length) return;
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    const at = document.activeElement;
+    if (e.shiftKey && (at === first || at === sheet.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && at === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
   // Focus follows the prompt, so keyboard and VoiceOver users stay in the sheet.
   useEffect(() => {
     if (confirming) keepEditing.current?.focus();
@@ -104,6 +135,8 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        tabIndex={-1}
+        onKeyDown={keepFocusIn}
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           const form = e.target as HTMLFormElement;
