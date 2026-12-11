@@ -7,7 +7,7 @@
   --surface: #ffffff;
   --surface-2: #eeebfb; /* lilac wash for wells, inputs, chips */
   --text: #221c47; /* midnight plum */
-  --muted: #6e6a8c;
+  --muted: #5f5b7e; /* 4.5:1 on --surface-2 too (stat tile labels) */
   --line: #e7e4f5;
   --accent: #6c4df6; /* grape */
   --accent-soft: #ebe6ff;
@@ -706,7 +706,14 @@ button.link {
   color: var(--accent);
   font-weight: 800;
   padding: 6px 0;
+  min-height: 44px;
   cursor: pointer;
+}
+/* A link inside a sentence keeps the line's height. */
+p button.link,
+.note button.link,
+.small button.link {
+  min-height: 0;
 }
 .danger {
   color: var(--neg) !important;
@@ -1062,6 +1069,7 @@ button.secondary.danger {
 .segmented button {
   border: 0;
   background: none;
+  min-height: 44px;
   padding: 5px 12px;
   border-radius: 999px;
   font-size: 13px;
@@ -1286,7 +1294,6 @@ button.secondary.danger {
 }
 .dot.paid {
   background: var(--muted);
-  opacity: 0.55;
 }
 .dot.income {
   background: var(--pos);
@@ -1411,16 +1418,24 @@ button.secondary.danger {
   text-overflow: ellipsis;
   min-width: 0;
 }
-.agenda-item > span:last-child {
+.agenda-item > strong {
   flex: none;
+  font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
-.agenda-item.pos .muted {
+.agenda-item.pos strong {
   color: var(--pos);
 }
-.agenda-day > strong {
+/* What checking has left after the day: secondary to the bills themselves. */
+.agenda-left {
+  font-size: 13px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* Keep the day's detail clear of the floating tab bar when it scrolls into view. */
+.cal-detail {
+  scroll-margin: 16px 0 calc(env(safe-area-inset-bottom) + 96px);
 }
 .center {
   text-align: center;
@@ -1458,7 +1473,8 @@ button.secondary.danger {
   width: 100%;
   height: auto;
   display: block;
-  touch-action: none;
+  /* Sideways drags read values; an up-down swipe still scrolls the page. */
+  touch-action: pan-y;
   overflow: visible;
 }
 .chart-readout {
@@ -2667,7 +2683,7 @@ h3.sub {
   background: var(--accent-soft);
 }
 .dot.fund {
-  background: #f0a020;
+  background: #c47d00;
 }
 .status.fund {
   color: #c47d00;

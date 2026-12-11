@@ -19,6 +19,11 @@ All notable changes to this project are listed here. The format follows
 - Done on an edit sheet saves what you changed instead of throwing it away. Tapping outside or pressing Escape with unsaved changes asks "Discard changes?" first, and a save that failed is never dropped. The sheet's header stays in view while it scrolls (#149, #150, #151, #152).
 - White text on purple passes WCAG AA in dark mode: buttons, hero cards, selected pills, the calendar's selected day and the bell's unread badge use fixed dark fills. Red and green amounts in light mode are darker so they pass too (#149, #150, #151, #152).
 - Settings > Alerts and Leftover money say "Saved." only when the save worked, and show the error under their own Save button (#149).
+- Insights Overview: "Cash until payday" opens on the lowest point with its date, and says "Checking could go below $0 on …" when it does. A card that fails to load (cash forecast, bills, net worth) shows the error with Try again instead of vanishing (#151).
+- Deleting a goal asks first and says what's lost ("Delete Japan trip and its $800 saved?") (#151).
+- Bill calendar: tapping a day, a "Still to come" row or the low-balance warning brings that day's detail into view. "Still to come" puts the bill amounts first and shows the checking balance as "$2,704 left". Low days get the red dot the legend promises, paid dots are solid, and a day that goes negative says "below $0" (#151).
+- Charts on a phone: a tap keeps its value after your finger lifts, and an up-down swipe that starts on a chart scrolls the page (#151).
+- Segmented controls and link buttons are at least 44pt tall, and light-mode muted text passes 4.5:1 on stat tiles (#151).
 
 ## [1.1.0] - 2026-12-08
 

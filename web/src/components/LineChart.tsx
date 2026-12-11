@@ -67,7 +67,8 @@ export function LineChart({
         aria-label={label}
         onPointerDown={pick}
         onPointerMove={(e) => e.buttons && pick(e)}
-        onPointerLeave={() => setActive(null)}
+        // A finger lifting off counts as leaving; keep what it picked until the next tap.
+        onPointerLeave={(e) => e.pointerType === 'mouse' && setActive(null)}
       >
         <path d={area} className="chart-area" />
         {zeroLine && min < 0 && <line x1="0" x2={width} y1={y(0)} y2={y(0)} className="chart-zero" />}

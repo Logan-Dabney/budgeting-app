@@ -203,25 +203,47 @@ function WeekCard() {
   );
 }
 
+// A card that couldn't load: say so where it would be, with a retry, instead of leaving a gap.
+function CardError({ title, error, onRetry }: { title: string; error: Error; onRetry: () => void }) {
+  return (
+    <section className="card">
+      <h2>{title}</h2>
+      <ErrorNote error={error} onRetry={onRetry} />
+    </section>
+  );
+}
+
 function ForecastCard() {
-  const { data: f, error } = useApi<CashForecast>(() => api('/forecast'), []);
-  if (error || !f || f.accounts.length === 0) return null;
+  const { data: f, error, reload } = useApi<CashForecast>(() => api('/forecast'), []);
+  if (error) return <CardError title="Cash until payday" error={error} onRetry={reload} />;
+  if (!f || f.accounts.length === 0) return null;
   const points = f.points.map((p) => ({ y: p.balance, label: shortDate(p.date) }));
   const tight = f.low.balance < 200;
+  const negative = f.low.balance < 0;
+  // Open the chart on its lowest day, the number that matters before payday (not the balance after it).
+  const lowIndex = f.points.reduce((m, p, i) => (p.balance < f.points[m].balance ? i : m), 0);
   return (
     <section className="card">
       <div className="row-head">
         <h2>Cash until payday</h2>
         <span className="muted small">{f.payday ? `${shortDate(f.payday.date)} payday` : 'next 2 weeks'}</span>
       </div>
-      <LineChart points={points} format={fmt0} label="Projected checking balance" zeroLine height={110} />
+      {negative && <p className="note error">Checking could go below $0 on {dayLabel(f.low.date)}.</p>}
+      <LineChart
+        points={points}
+        format={fmt0}
+        label="Projected checking balance"
+        zeroLine
+        height={110}
+        defaultIndex={lowIndex}
+      />
       <div className="stats three">
         <div>
           <span className="label">Now</span>
           <strong>{fmt0(f.start_balance)}</strong>
         </div>
         <div>
-          <span className="label">Lowest</span>
+          <span className="label">Lowest, {shortDate(f.low.date)}</span>
           <strong className={tight ? 'neg' : ''}>{fmt0(f.low.balance)}</strong>
         </div>
         <div>
@@ -256,8 +278,9 @@ function ForecastCard() {
 }
 
 function BillsCard({ navigate }: { navigate: Navigate }) {
-  const { data, error } = useApi<RecurringSummary>(() => api('/recurring'), []);
-  if (error || !data) return null;
+  const { data, error, reload } = useApi<RecurringSummary>(() => api('/recurring'), []);
+  if (error) return <CardError title="Bills and subscriptions" error={error} onRetry={reload} />;
+  if (!data) return null;
   const increases = data.bills.filter(
     (b): b is RecurringItem & { price_change: NonNullable<RecurringItem['price_change']> } => b.price_change != null,
   );
@@ -406,8 +429,9 @@ const RANGES = [
 
 function NetWorthCard({ navigate }: { navigate: Navigate }) {
   const [days, setDays] = useState(180);
-  const { data, error } = useApi<NetWorthHistory>(() => api(`/net-worth?days=${days}`), [days]);
-  if (error || !data) return null;
+  const { data, error, reload } = useApi<NetWorthHistory>(() => api(`/net-worth?days=${days}`), [days]);
+  if (error) return <CardError title="Net worth" error={error} onRetry={reload} />;
+  if (!data) return null;
   const points = data.points.map((p) => ({ y: p.net_worth, label: shortDate(p.date) }));
   const c = data.current;
   return (

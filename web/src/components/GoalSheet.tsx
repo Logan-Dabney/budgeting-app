@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Sheet } from './Sheet.tsx';
 import { ErrorNote } from './ErrorNote.tsx';
+import { fmt0 } from '../utils/format.ts';
 
 // What a goal is saved with.
 export interface GoalBody {
@@ -35,6 +36,7 @@ export function GoalSheet({
   const [target, setTarget] = useState(goal.target_amount != null ? String(goal.target_amount) : '');
   const [saved, setSaved] = useState(String(goal.saved_amount || ''));
   const [date, setDate] = useState(goal.target_date || '');
+  const [confirm, setConfirm] = useState(false);
   return (
     <Sheet title={goal.id ? (goal.name ?? '') : 'New goal'} onClose={onClose}>
       <form
@@ -79,10 +81,25 @@ export function GoalSheet({
         )}
         <ErrorNote error={error} />
         <button className="primary">Save</button>
-        {onDelete && (
-          <button type="button" className="secondary danger" onClick={onDelete}>
+        {onDelete && !confirm && (
+          <button type="button" className="secondary danger" onClick={() => setConfirm(true)}>
             Delete goal
           </button>
+        )}
+        {onDelete && confirm && (
+          <div className="note warn">
+            <span>
+              Delete {goal.name}
+              {goal.saved_amount ? ` and its ${fmt0(goal.saved_amount)} saved` : ''}? This can't be undone. The money
+              itself stays in your accounts.
+            </span>
+            <button type="button" className="secondary danger" onClick={onDelete}>
+              Delete it
+            </button>
+            <button type="button" className="link" onClick={() => setConfirm(false)}>
+              Keep it
+            </button>
+          </div>
         )}
       </form>
     </Sheet>
