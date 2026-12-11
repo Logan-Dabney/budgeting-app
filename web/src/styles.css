@@ -411,8 +411,26 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.hidden-txn {
-  opacity: 0.55;
+/* A hidden transaction: the icon fades, the text stays readable in the muted colour. */
+.hidden-txn .cat-icon {
+  opacity: 0.4;
+}
+.hidden-txn .txn-name,
+.hidden-txn .amount {
+  color: var(--muted);
+}
+.txn-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.pill.pending {
+  flex: none;
+  padding: 1px 8px;
+  font-size: 11px;
+  background: var(--warn-bg);
+  color: var(--text);
 }
 .fact-note {
   white-space: pre-wrap;
@@ -450,8 +468,9 @@ p {
   padding: 6px;
   list-style: none;
   background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--r-md);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-float);
 }
 .more-list button {
   width: 100%;
@@ -2751,4 +2770,57 @@ h3.sub {
   padding: 0 4px;
   /* The viewer is always dark, so the light-mode red would be too faint here. */
   color: #ff9cb0 !important;
+}
+
+/* Activity searching every month: stands where the month picker was. */
+.all-months {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 4px 0 14px;
+  padding: 4px 16px;
+  min-height: 48px;
+  font-weight: 800;
+  background: var(--surface);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+}
+.empty button.link,
+.all-months button.link,
+.search-more button.link {
+  font-size: inherit;
+  min-height: 44px;
+}
+.search-more {
+  text-align: center;
+  margin: 4px 0 12px;
+}
+/* Grey rows while Activity loads a month. */
+/* The same size as a .txn row, so nothing jumps when the month arrives. */
+.loading-rows li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 63px;
+  padding: 10px 0;
+}
+.loading-dot {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.loading-lines {
+  flex: 1;
+  display: grid;
+  gap: 9px;
+}
+.loading-lines span {
+  height: 14px;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.loading-lines span + span {
+  width: 55%;
 }

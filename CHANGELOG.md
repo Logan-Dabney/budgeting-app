@@ -17,6 +17,9 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 - Deleting a receipt photo shows an Undo bar for a few seconds instead of deleting at once, and Delete moved to the top of the photo, away from Done (#152).
+- Activity messages ("Rule made…", "Hidden…") show in a bar above the tab bar wherever you scrolled to, and hiding a transaction there has Undo. "Make it a rule?" opens as a sheet where you are instead of at the top of the list (#152).
+- Activity search says "Nothing matches “x” in December" instead of looking like an empty month, keeps its text when you change month or category, and can search all months (#152).
+- Activity shows a Pending pill on pending transactions, grey rows while a month loads, readable text on hidden rows, and a border on ⋯ menus. "Hide hidden" is now "Stop showing hidden" (#152).
 
 ## [1.1.0] - 2026-12-08
 

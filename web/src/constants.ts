@@ -23,3 +23,6 @@ export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
 // How long a toast (and its Undo) stays up, in milliseconds.
 export const TOAST_MS = 6000;
+
+// How long Activity waits after you stop typing before it searches every month on the server.
+export const SEARCH_PAUSE_MS = 250;
