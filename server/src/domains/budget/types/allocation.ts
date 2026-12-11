@@ -2,6 +2,7 @@
 import type { AllocationRow } from '../../../db/types/allocation.ts';
 import type { MonthSummary } from './budget.ts';
 import type { BudgetSettings } from './budget-settings.ts';
+import type { Debt } from '../../planning/types/debt.ts';
 
 /** An extra mortgage payment a payoff plan calls for, and what it is made of. */
 export type PlannedMortgageExtra = {
@@ -12,6 +13,9 @@ export type PlannedMortgageExtra = {
 };
 
 /** Where some of the leftover could go. */
+/** The debt month end suggests putting leftover toward, with its rate as the strategies sort it. */
+export type MonthEndDebt = Debt & { rate: number };
+
 export type AllocationSuggestion = {
   type: string;
   target_id: number | string | null;

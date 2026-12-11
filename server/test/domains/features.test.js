@@ -206,6 +206,8 @@ test('debt plan uses saved terms, estimates missing minimums, and feeds month en
   assert.ok(debt, 'suggests paying down the card');
   assert.equal(debt.target_id, 'cc');
   assert.match(debt.reason, /24\.99% APR/);
+  // The Debt screen names the same debt month end aims at.
+  assert.equal(buildTestWiring(db).services.allocationService.getMonthEndDebt('2026-11').account_id, 'cc');
 
   // Below the minimum rate it's left to regular payments.
   buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ debtMinRate: 30 });
@@ -215,6 +217,7 @@ test('debt plan uses saved terms, estimates missing minimums, and feeds month en
       .suggestions.find((x) => x.type === 'debt'),
     undefined,
   );
+  assert.equal(buildTestWiring(db).services.allocationService.getMonthEndDebt('2026-11'), null);
   buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ debtStrategy: 'snowball' });
   assert.equal(buildTestWiring(db).services.debtService.getDebtPlan(TODAY).strategy, 'snowball');
   buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ debtStrategy: 'bogus' });

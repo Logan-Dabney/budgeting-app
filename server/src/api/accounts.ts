@@ -7,6 +7,7 @@ import type { IReadonlyMortgageService } from '../domains/accounts/interfaces/mo
 import type { IReadonlyInvestmentService } from '../domains/accounts/interfaces/investment-service.ts';
 import type { IHomeValueService } from '../domains/home/interfaces/home-value-service.ts';
 import type { IReadonlyDebtService } from '../domains/planning/interfaces/debt-service.ts';
+import type { IReadonlyAllocationService } from '../domains/budget/interfaces/allocation-service.ts';
 import type { IMortgagePayoffService } from '../domains/planning/interfaces/mortgage-payoff-service.ts';
 import type { IReadonlyLinkStore } from '../db/interfaces/link-store.ts';
 import type { IReadonlyAccountReport } from '../db/interfaces/account-report.ts';
@@ -18,6 +19,7 @@ export default function accountsRoutes({
   manualAccountService,
   homeValueService,
   debtService,
+  allocationService,
   mortgageService,
   mortgagePayoffService,
   investmentService,
@@ -32,6 +34,7 @@ export default function accountsRoutes({
   manualAccountService: IManualAccountService;
   homeValueService: IHomeValueService;
   debtService: IReadonlyDebtService;
+  allocationService: IReadonlyAllocationService;
   mortgageService: IReadonlyMortgageService;
   mortgagePayoffService: IMortgagePayoffService;
   investmentService: IReadonlyInvestmentService;
@@ -133,9 +136,14 @@ export default function accountsRoutes({
   // ---- Debt payoff planner ------------------------------------------------------
 
   router.get('/debt-plan', async (req, res) => {
-    res.json(
-      debtService.getDebtPlan(today(), { extra: req.query.extra as string, strategy: req.query.strategy as string }),
-    );
+    const now = today();
+    const plan = debtService.getDebtPlan(now, {
+      extra: req.query.extra as string,
+      strategy: req.query.strategy as string,
+    });
+    // What month end targets uses the saved plan, so it can differ from a preview.
+    const target = allocationService.getMonthEndDebt(now.slice(0, 7));
+    res.json({ ...plan, month_end_debt: target && { account_id: target.account_id, name: target.name } });
   });
 
   // Interest rate and minimum payment for any card or loan (linked or yours).

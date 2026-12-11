@@ -30,6 +30,7 @@ import type { AllocationRow } from '../../db/types/allocation.ts';
 import type { MortgagePlan } from '../planning/types/mortgage-payoff.ts';
 import type {
   PlannedMortgageExtra,
+  MonthEndDebt,
   AllocationPlan,
   AllocationSuggestion,
   AllocationInput,
@@ -105,6 +106,17 @@ export class AllocationService implements IAllocationService {
    * month after `month` (month end for November is decided in early December,
    * and the payment goes out in December).
    */
+  getMonthEndDebt(month: string): MonthEndDebt | null {
+    const settings = this.#budgetSettingsService.getBudgetSettings();
+    const planned = this.getPlannedMortgageExtras(month);
+    const debts = this.#debtService
+      .getDebts()
+      .filter(
+        (d) => (d.interest_rate ?? 0) >= settings.debtMinRate && !planned.some((p) => p.account_id === d.account_id),
+      );
+    return focusDebt(debts, settings.debtStrategy);
+  }
+
   getPlannedMortgageExtras(month: string): PlannedMortgageExtra[] {
     const next = shiftMonth(month, 1);
     const rows = this.#mortgageReport.getActiveMortgagePlans();
@@ -258,12 +270,7 @@ export class AllocationService implements IAllocationService {
     }
 
     // 3b. Debt with a meaningful interest rate (mortgages with a plan already got theirs).
-    const debts = this.#debtService
-      .getDebts()
-      .filter(
-        (d) => (d.interest_rate ?? 0) >= settings.debtMinRate && !planned.some((p) => p.account_id === d.account_id),
-      );
-    const focus = focusDebt(debts, settings.debtStrategy);
+    const focus = this.getMonthEndDebt(month);
     if (focus && remaining > 0) {
       const amount = take(Math.min(Math.ceil(focus.balance), remaining * settings.debtShare));
       if (amount > 0) {

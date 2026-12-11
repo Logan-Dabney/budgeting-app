@@ -403,11 +403,8 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
   const other = d.plans[d.strategy === 'avalanche' ? 'snowball' : 'avalanche'];
   const points = p.schedule.map((s: { month: string; balance: number }) => ({ y: s.balance, label: short(s.month) }));
   const cmp = d.compared_to_minimums;
-  // Month end aims leftover at the first debt in this order whose rate is worth it (allocation-service.ts).
-  const monthEndTarget = p.order.find((o: { account_id: string }) => {
-    const debt = d.debts.find((x: { account_id: string }) => x.account_id === o.account_id);
-    return (debt?.interest_rate ?? 0) >= (settings.data?.debtMinRate ?? 0);
-  });
+  // Worked out on the server from the saved plan, the same way month end does (allocation-service.ts).
+  const monthEndDebt: { account_id: string; name: string } | null = d.month_end_debt ?? null;
 
   return (
     <>
@@ -443,8 +440,8 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
           {['avalanche', 'snowball'].map((s) => (
             <button
               key={s}
-              className={d.strategy === s ? 'on' : ''}
-              aria-pressed={d.strategy === s}
+              className={strategy === s ? 'on' : ''}
+              aria-pressed={strategy === s}
               onClick={() => setStrategy(s)}
             >
               {s === 'avalanche' ? 'Avalanche' : 'Snowball'}
@@ -533,8 +530,10 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
             statement.
           </p>
         )}
-        {monthEndTarget ? (
-          <p className="muted small">Month end suggests putting part of your leftover toward {monthEndTarget.name}.</p>
+        {dirty ? (
+          <p className="muted small">Save your plan and month end will follow it.</p>
+        ) : monthEndDebt ? (
+          <p className="muted small">Month end suggests putting part of your leftover toward {monthEndDebt.name}.</p>
         ) : (
           <p className="muted small">
             Month end only suggests extra payments on debts at {settings.data?.debtMinRate}% APR or more.
