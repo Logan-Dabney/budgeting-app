@@ -119,9 +119,9 @@ export default function Settings({
             Link or unlink a bank, add an account yourself, edit details, import a file
           </span>
         </span>
-        <span className="link-arrow" aria-hidden="true">
-          ›
-        </span>
+        <svg className="row-chevron" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
       </a>
 
       <h2 className="group-h">Security</h2>

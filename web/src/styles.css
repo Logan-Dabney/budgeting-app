@@ -1017,7 +1017,7 @@ button.secondary.danger {
   background: none;
   border: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
@@ -2110,7 +2110,7 @@ h3.sub {
 /* "Add" in a card's header: a pill, clear of the chevron. */
 .fold-head .add-btn {
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 14px;
   margin-left: 4px;
   border-radius: 999px;
   background: var(--accent-soft);
@@ -2140,8 +2140,20 @@ h3.sub {
   flex-direction: column;
   gap: 2px;
 }
-.settings-row .link-arrow {
-  font-size: 22px;
+.row-chevron {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .lock-row {
   margin-top: 14px;

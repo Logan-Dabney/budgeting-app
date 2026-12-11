@@ -238,9 +238,9 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
             <strong>Link, unlink or edit accounts</strong>
             <span className="muted small">Update a balance or an APR, or import a bank file, in Settings</span>
           </span>
-          <span className="link-arrow" aria-hidden="true">
-            ›
-          </span>
+          <svg className="row-chevron" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 6l6 6-6 6" />
+          </svg>
         </a>
       )}
     </>
