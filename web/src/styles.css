@@ -2791,15 +2791,24 @@ h3.sub {
   border-radius: 999px;
   box-shadow: var(--shadow);
 }
-.empty button.link {
+.empty button.link,
+.all-months button.link,
+.search-more button.link {
   font-size: inherit;
+  min-height: 44px;
+}
+.search-more {
+  text-align: center;
+  margin: 4px 0 12px;
 }
 /* Grey rows while Activity loads a month. */
+/* The same size as a .txn row, so nothing jumps when the month arrives. */
 .loading-rows li {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 0;
+  min-height: 63px;
+  padding: 10px 0;
 }
 .loading-dot {
   flex: none;
@@ -2811,10 +2820,10 @@ h3.sub {
 .loading-lines {
   flex: 1;
   display: grid;
-  gap: 6px;
+  gap: 9px;
 }
 .loading-lines span {
-  height: 12px;
+  height: 14px;
   border-radius: 6px;
   background: var(--surface-2);
 }

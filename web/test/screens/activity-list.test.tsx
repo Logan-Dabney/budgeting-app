@@ -102,3 +102,17 @@ test('hiding shows a toast, and Undo shows it again', async () => {
   );
   expect(await screen.findByText('Shown again. It counts in your budget once more.')).toBeTruthy();
 });
+
+test('all months with nothing typed asks you to type, without loading everything', async () => {
+  show('month=2026-12&all=1');
+  expect(await screen.findByText('Type what to look for.')).toBeTruthy();
+  expect(calls.some((c) => c.path.startsWith('/transactions?'))).toBe(false);
+});
+
+test('a search with matches still offers every month', async () => {
+  const navigate = show('month=2026-12');
+  await screen.findByText('Amazon');
+  fireEvent.change(screen.getByLabelText('Search transactions'), { target: { value: 'amaz' } });
+  fireEvent.click(screen.getByText('Search all months for “amaz”'));
+  expect(navigate).toHaveBeenLastCalledWith('activity', { month: '2026-12', all: '1', q: 'amaz' });
+});
