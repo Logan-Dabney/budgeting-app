@@ -46,7 +46,13 @@ export function LineChart({
   const y = (v: number) => pad.top + (1 - (v - min) / (max - min)) * (height - pad.top - pad.bottom);
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join('');
   const area = `${line}L${width},${height}L0,${height}Z`;
-  const shown = active ?? (defaultIndex != null && points[defaultIndex] ? defaultIndex : points.length - 1);
+  // A kept tap can point past the end once the data changes (a shorter range); fall back then.
+  const shown =
+    active != null && points[active]
+      ? active
+      : defaultIndex != null && points[defaultIndex]
+        ? defaultIndex
+        : points.length - 1;
 
   const pick = (e: PointerEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();

@@ -220,8 +220,6 @@ function ForecastCard() {
   const points = f.points.map((p) => ({ y: p.balance, label: shortDate(p.date) }));
   const tight = f.low.balance < 200;
   const negative = f.low.balance < 0;
-  // Open the chart on its lowest day, the number that matters before payday (not the balance after it).
-  const lowIndex = f.points.reduce((m, p, i) => (p.balance < f.points[m].balance ? i : m), 0);
   return (
     <section className="card">
       <div className="row-head">
@@ -235,7 +233,7 @@ function ForecastCard() {
         label="Projected checking balance"
         zeroLine
         height={110}
-        defaultIndex={lowIndex}
+        defaultIndex={0}
       />
       <div className="stats three">
         <div>
