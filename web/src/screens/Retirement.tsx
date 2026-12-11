@@ -181,8 +181,8 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
             <strong>{yearsAway <= 0 ? 'Now' : `Age ${ageText(p.fi_age)}`}</strong>
             <span className="muted">
               {yearsAway <= 0
-                ? `${short(p.fi_number)} covers ${fmt0(used.annual_spending)} a year${plan.other_income ? ' with your other income' : ''} at a ${pct(plan.withdrawal_pct ?? 4)} withdrawal rate.`
-                : `In ${p.fi_year}, ${yearsMonths(yearsAway)} from now. ${short(p.fi_number)} covers ${fmt0(used.annual_spending)} a year${plan.other_income ? ' with your other income' : ''} at a ${pct(plan.withdrawal_pct ?? 4)} withdrawal rate.`}
+                ? `${short(p.fi_number)} covers ${fmt0(used.annual_spending)} a year${shown.plan.other_income ? ' with your other income' : ''} at a ${pct(shown.plan.withdrawal_pct ?? 4)} withdrawal rate.`
+                : `In ${p.fi_year}, ${yearsMonths(yearsAway)} from now. ${short(p.fi_number)} covers ${fmt0(used.annual_spending)} a year${shown.plan.other_income ? ' with your other income' : ''} at a ${pct(shown.plan.withdrawal_pct ?? 4)} withdrawal rate.`}
             </span>
           </>
         )}

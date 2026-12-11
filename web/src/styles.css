@@ -2336,6 +2336,8 @@ h3.sub {
 }
 .split-row.extra .tag-select {
   flex: none;
+  /* Matches the note field beside it. */
+  font-size: 14px;
   max-width: 50%;
   padding-right: 28px;
   background-position: right 10px center;
