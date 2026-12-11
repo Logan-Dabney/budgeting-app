@@ -20,6 +20,7 @@ All notable changes to this project are listed here. The format follows
 - Activity messages ("Rule made…", "Hidden…") show in a bar above the tab bar wherever you scrolled to, and hiding a transaction there has Undo. "Make it a rule?" opens as a sheet where you are instead of at the top of the list (#152).
 - Activity search says "Nothing matches “x” in December" instead of looking like an empty month, keeps its text when you change month or category, and can search all months (#152).
 - Activity shows a Pending pill on pending transactions, grey rows while a month loads, readable text on hidden rows, and a border on ⋯ menus. "Hide hidden" is now "Stop showing hidden" (#152).
+- The split editor says what still stops Save split ("Pick a category for part 2") and shows its green tick only when the split can be saved. A category can't be picked for two parts, every field is 16 px and at least 44 px tall (no iOS zoom), notes get their own line, and the tax and fund pickers have their chevron back. Saving a split says "Split saved.", and "Remove the split" offers Undo (#152).
 
 ## [1.1.0] - 2026-12-08
 

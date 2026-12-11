@@ -32,6 +32,7 @@ export function SplitEditor({
   funds,
   onCancel,
   onSaved,
+  onRemoved,
 }: {
   txn: {
     transaction_id: string;
@@ -44,6 +45,8 @@ export function SplitEditor({
   funds: FundPlan | null;
   onCancel: () => void;
   onSaved: () => void;
+  /** After "Remove the split", with the parts it had, so they can be put back. */
+  onRemoved: (previous: SplitPart[]) => void;
 }) {
   const sign = txn.amount < 0 ? -1 : 1;
   const totalCents = Math.abs(toCents(txn.amount));
@@ -101,7 +104,26 @@ export function SplitEditor({
     });
   const fillRest = (i: number) => update(i, { amount: fromCents(toCents(parts[i].amount) + left) });
 
-  const ready = parts.length >= 2 && left === 0 && parts.every((p) => p.category_id && toCents(p.amount) > 0);
+  // What still stops Save split, first problem first; null when it can be saved.
+  const missingCategory = parts.findIndex((p) => !p.category_id);
+  const missingAmount = parts.findIndex((p) => toCents(p.amount) <= 0);
+  const picked = parts.map((p) => String(p.category_id)).filter(Boolean);
+  const repeated = picked.length !== new Set(picked).size;
+  const problem =
+    left > 0
+      ? `${fmt(left / 100)} left to assign`
+      : left < 0
+        ? `${fmt(-left / 100)} too much`
+        : missingCategory >= 0
+          ? `Pick a category for part ${missingCategory + 1}`
+          : missingAmount >= 0
+            ? `Part ${missingAmount + 1} needs an amount`
+            : repeated
+              ? 'Each category can only be used once'
+              : parts.length < 2
+                ? 'Add another part'
+                : null;
+  const ready = problem === null;
 
   const save = async (
     splits: {
@@ -115,7 +137,8 @@ export function SplitEditor({
     setSaving(true);
     try {
       await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/splits`, { method: 'PUT', body: { splits } });
-      onSaved();
+      if (splits.length) onSaved();
+      else onRemoved(txn.splits ?? []);
     } catch (err) {
       setError(err);
       setSaving(false);
@@ -154,7 +177,12 @@ export function SplitEditor({
                 Category…
               </option>
               {categories.map((c) => (
-                <option key={c.id} value={c.id}>
+                // A category another part already has can't be picked twice.
+                <option
+                  key={c.id}
+                  value={c.id}
+                  disabled={parts.some((o, j) => j !== i && String(o.category_id) === String(c.id))}
+                >
                   {c.name}
                 </option>
               ))}
@@ -178,14 +206,15 @@ export function SplitEditor({
               </button>
             )}
           </div>
+          <input
+            className="split-note"
+            placeholder="Note (optional)"
+            value={p.note}
+            maxLength={200}
+            aria-label={`Note for part ${i + 1}`}
+            onChange={(e) => update(i, { note: e.target.value })}
+          />
           <div className="split-row extra">
-            <input
-              placeholder="Note (optional)"
-              value={p.note}
-              maxLength={200}
-              aria-label={`Note for part ${i + 1}`}
-              onChange={(e) => update(i, { note: e.target.value })}
-            />
             <select
               className="tag-select"
               value={p.tax_tag}
@@ -200,9 +229,7 @@ export function SplitEditor({
                 </option>
               ))}
             </select>
-          </div>
-          {(funds?.funds.length ?? 0) > 0 && (
-            <div className="split-row extra">
+            {(funds?.funds.length ?? 0) > 0 && (
               <FundSelect
                 plan={funds}
                 value={p.fund_id}
@@ -211,8 +238,8 @@ export function SplitEditor({
                 noneLabel="Fund: none"
                 className="tag-select fund-select"
               />
-            </div>
-          )}
+            )}
+          </div>
           {left > 0 && firstTouched && i === parts.length - 1 && (
             <button type="button" className="link small" onClick={() => fillRest(i)}>
               Put the {fmt(left / 100)} left here
@@ -220,12 +247,8 @@ export function SplitEditor({
           )}
         </fieldset>
       ))}
-      <div className={`split-left${left === 0 ? ' done' : left < 0 ? ' over' : ''}`} role="status">
-        {left === 0
-          ? 'All assigned ✓'
-          : left > 0
-            ? `${fmt(left / 100)} left to assign`
-            : `${fmt(-left / 100)} too much`}
+      <div className={`split-left${ready ? ' done' : left < 0 ? ' over' : ''}`} role="status">
+        {problem ?? 'All assigned ✓'}
       </div>
       {parts.length < 20 && (
         <button type="button" className="secondary" onClick={add}>
