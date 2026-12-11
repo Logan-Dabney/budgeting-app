@@ -16,9 +16,9 @@ export interface IReadonlyRuleService {
 }
 
 export interface IRuleService extends IReadonlyRuleService {
-  /** Sorts every transaction you didn't sort by hand, then lets rules pick funds; returns how many changed category. */
+  /** Sorts every transaction you didn't sort by hand, then lets rules pick funds; returns how many changed category or fund. */
   categorizeAllTransactions(): number;
-  /** Lets the rules pick the fund of every transaction you didn't set by hand; returns how many changed. */
+  /** Lets the rules pick the fund of every transaction you didn't set by hand; returns how many changed fund. */
   assignFundsByRules(): number;
   /**
    * Adds a rule (or replaces the one with the same words and amount range) as the newest;

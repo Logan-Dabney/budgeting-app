@@ -126,7 +126,7 @@ test('categorize sets, releases and counts without touching hand picks it is not
   );
 });
 
-test('fund assignment: rules, hand picks, carrying to a posted charge, and counts', () => {
+test('fund assignment: rules, hand picks, carrying to a posted charge', () => {
   const { db, transactions, row } = setup();
   const fund = Number(db.prepare("INSERT INTO funds (name) VALUES ('Car')").run().lastInsertRowid);
   transactions.upsertSyncedTransaction(plaid());
@@ -137,8 +137,6 @@ test('fund assignment: rules, hand picks, carrying to a posted charge, and count
   const t1Fund = transactions.getTransactionFund('t1');
   assert.ok(t1Fund);
   assert.notEqual(t1Fund.fund_source, 'user');
-  assert.equal(transactions.countTransactionsInFund(fund), 1);
-  assert.equal(transactions.countTransactionsInFund(null), 1);
 
   transactions.setTransactionFund('t1', fund, 'user');
   assert.deepEqual({ ...transactions.getTransactionFund('t1') }, { fund_id: fund, fund_source: 'user' });

@@ -18,6 +18,7 @@ import {
   MAX_TRANSACTIONS,
   MAX_TRANSACTION_NOTE_LENGTH,
   MAX_TRANSACTION_NAME_LENGTH,
+  RULE_PREVIEW_EXAMPLES,
 } from '../constants.ts';
 import { uploadReceipt, receiptObjectUrl } from '../api/receipts.ts';
 import { SplitEditor } from '../components/SplitEditor.tsx';
@@ -432,19 +433,31 @@ function Recategorize({
   const [remember, setRemember] = useState(!split);
   const [applyPast, setApplyPast] = useState(true);
   const [others, setOthers] = useState<number | null>(null);
+  // Other merchants a rule for this one would also catch (it matches any name containing it).
+  const [alsoCatches, setAlsoCatches] = useState<{ names: string[]; more: boolean }>({ names: [], more: false });
   const [error, setError] = useError();
   const [editing, setEditing] = useState(false);
   // Rules match the bank's name, not the one you gave it.
   const who = bankName(txn);
   const title = shownName(txn);
 
-  // How many other transactions a rule for this merchant would catch.
+  // How many other transactions a rule for this merchant would catch, and which
+  // other merchants' names it would catch too.
   useEffect(() => {
     if (!who) return;
     api(`/rules/preview?${new URLSearchParams({ pattern: who })}`)
-      .then((p) => setOthers(Math.max(0, p.matches - p.by_hand - (txn.category_source === 'user' ? 0 : 1))))
+      .then((p) => {
+        setOthers(Math.max(0, p.matches - p.by_hand - (txn.category_source === 'user' ? 0 : 1)));
+        const examples: string[] = p.examples ?? [];
+        setAlsoCatches({
+          names: examples.filter((name) => name.toLowerCase() !== who.toLowerCase()),
+          // The preview sends at most 5 names, so 5 may mean there are more.
+          more: examples.length >= RULE_PREVIEW_EXAMPLES,
+        });
+      })
       .catch(() => setOthers(null));
   }, [who, txn.category_source]);
+  const chosenCategory = categories.find((c) => String(c.id) === String(categoryId))?.name;
 
   const save = async (body: { category_id: number | null; remember?: boolean; apply_past?: boolean }) => {
     try {
@@ -554,7 +567,12 @@ function Recategorize({
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          save({ category_id: Number(categoryId), remember, apply_past: applyPast });
+          // apply_past only when the box was shown, so an existing rule keeps its start day otherwise.
+          save({
+            category_id: Number(categoryId),
+            remember,
+            ...(remember && others != null && others > 0 ? { apply_past: applyPast } : {}),
+          });
         }}
       >
         <label htmlFor="txn-cat">{split ? 'Or put it all in one category' : 'Category'}</label>
@@ -567,8 +585,14 @@ function Recategorize({
         </select>
         <label className="check">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-          Always put “{who}” here
+          Always put “{who}” in {chosenCategory ?? 'this category'}
         </label>
+        {remember && alsoCatches.names.length > 0 && (
+          <p className="muted small check-note">
+            Also catches: {alsoCatches.names.join(', ')}
+            {alsoCatches.more ? ', …' : ''}
+          </p>
+        )}
         {remember && others != null && others > 0 && (
           <label className="check sub">
             <input type="checkbox" checked={applyPast} onChange={(e) => setApplyPast(e.target.checked)} />

@@ -18,6 +18,7 @@ import type { IFundStore } from '../../db/interfaces/fund-store.ts';
 import type { IFundContributionStore } from '../../db/interfaces/fund-contribution-store.ts';
 import type { IReadonlyFundReport } from '../../db/interfaces/fund-report.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
+import type { IRuleStore } from '../../db/interfaces/rule-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { IRuleService } from '../transactions/interfaces/rule-service.ts';
 import type { IFundService } from './interfaces/fund-service.ts';
@@ -54,6 +55,7 @@ export class FundService implements IFundService {
   #fundContributionStore: IFundContributionStore;
   #fundReport: IReadonlyFundReport;
   #transactionStore: ITransactionStore;
+  #ruleStore: IRuleStore;
   #ruleService: IRuleService;
   #transactionRunner: ITransactionRunner;
 
@@ -62,6 +64,7 @@ export class FundService implements IFundService {
     fundContributionStore,
     fundReport,
     transactionStore,
+    ruleStore,
     ruleService,
     transactionRunner,
   }: {
@@ -69,6 +72,7 @@ export class FundService implements IFundService {
     fundContributionStore: IFundContributionStore;
     fundReport: IReadonlyFundReport;
     transactionStore: ITransactionStore;
+    ruleStore: IRuleStore;
     ruleService: IRuleService;
     transactionRunner: ITransactionRunner;
   }) {
@@ -76,6 +80,7 @@ export class FundService implements IFundService {
     this.#fundContributionStore = fundContributionStore;
     this.#fundReport = fundReport;
     this.#transactionStore = transactionStore;
+    this.#ruleStore = ruleStore;
     this.#ruleService = ruleService;
     this.#transactionRunner = transactionRunner;
   }
@@ -170,7 +175,9 @@ export class FundService implements IFundService {
     const ids = [fund.id, ...this.#fundStore.getFundGroupIds(fund.id)];
     this.#transactionRunner.runInTransaction(() => {
       this.#transactionStore.clearFundSourcesForFunds(ids);
-      // fund_id on transactions, splits and rules is cleared by the foreign key.
+      // A fund-only rule has nothing left to do without its fund.
+      this.#ruleStore.deleteFundOnlyRulesForFunds(ids);
+      // fund_id on transactions, splits and other rules is cleared by the foreign key.
       this.#fundStore.deleteFunds(ids);
       this.#ruleService.assignFundsByRules();
     });

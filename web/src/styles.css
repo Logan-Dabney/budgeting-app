@@ -2242,6 +2242,10 @@ h3.sub {
   font-weight: 500;
   font-size: 15px;
 }
+/* "Also catches: Amazon Prime, …" under a rule's checkbox */
+.check-note {
+  margin: -4px 0 0 34px;
+}
 .offer {
   display: grid;
   gap: 8px;
