@@ -343,6 +343,7 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
     [query && JSON.stringify(query)],
   );
   const [editing, setEditing] = useState<ComponentProps<typeof DebtTermsSheet>['debt'] | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useError();
 
   useEffect(() => {
@@ -352,15 +353,30 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
     setQuery({ strategy: settings.data.debtStrategy, extra: settings.data.debtExtra || 0 });
   }, [settings.data, strategy]);
 
-  // Save choices so month end and the next visit use them.
-  const save = async (changes: { strategy?: string }) => {
+  // Try a strategy or an extra amount without saving it, as the mortgage plan does.
+  useEffect(() => {
+    if (!strategy) return undefined;
+    const timer = setTimeout(() => setQuery({ strategy, extra: Number(extra) || 0 }), 350);
+    return () => clearTimeout(timer);
+  }, [strategy, extra]);
+
+  const dirty =
+    !!settings.data &&
+    !!strategy &&
+    (strategy !== settings.data.debtStrategy || (Number(extra) || 0) !== (Number(settings.data.debtExtra) || 0));
+
+  // Save the plan so month end and the next visit use it.
+  const save = async () => {
     setError(null);
-    const next = { strategy, extra: Number(extra) || 0, ...changes };
-    setQuery(next);
+    setBusy(true);
     try {
-      await api('/settings', { method: 'PUT', body: { debtStrategy: next.strategy, debtExtra: next.extra } });
+      await api('/settings', { method: 'PUT', body: { debtStrategy: strategy, debtExtra: Number(extra) || 0 } });
+      // The plan too: month end's debt comes with it and follows the saved strategy.
+      await Promise.all([settings.reload(), plan.reload()]);
     } catch (err) {
       setError(err);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -388,6 +404,8 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
   const other = d.plans[d.strategy === 'avalanche' ? 'snowball' : 'avalanche'];
   const points = p.schedule.map((s: { month: string; balance: number }) => ({ y: s.balance, label: short(s.month) }));
   const cmp = d.compared_to_minimums;
+  // Worked out on the server from the saved plan, the same way month end does (allocation-service.ts).
+  const monthEndDebt: { account_id: string; name: string } | null = d.month_end_debt ?? null;
 
   return (
     <>
@@ -405,6 +423,12 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
           </p>
         )}
         {cmp?.minimums_never_finish && <p className="note">Paying only the minimums would never clear this debt.</p>}
+        {d.debts.some((x: { subtype: string | null }) => x.subtype === 'mortgage') && (
+          <span className="muted small">
+            This date assumes each payment you free up moves to the next debt, so the mortgage finishes sooner here than
+            on its own schedule below.
+          </span>
+        )}
       </section>
 
       <HomeEquity data={homes.data} reload={homes.reload} navigate={navigate} />
@@ -417,12 +441,9 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
           {['avalanche', 'snowball'].map((s) => (
             <button
               key={s}
-              className={d.strategy === s ? 'on' : ''}
-              aria-pressed={d.strategy === s}
-              onClick={() => {
-                setStrategy(s);
-                save({ strategy: s });
-              }}
+              className={strategy === s ? 'on' : ''}
+              aria-pressed={strategy === s}
+              onClick={() => setStrategy(s)}
             >
               {s === 'avalanche' ? 'Avalanche' : 'Snowball'}
             </button>
@@ -443,30 +464,40 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
           className="form"
           onSubmit={(e) => {
             e.preventDefault();
-            save({});
+            save();
           }}
         >
           <label htmlFor="debt-extra">Extra each month, on top of minimums</label>
-          <div className="inline-input">
-            <div className="money-input">
-              <span>$</span>
-              <input
-                id="debt-extra"
-                inputMode="numeric"
-                value={extra}
-                onChange={(e) => setExtra(e.target.value.replace(/[^0-9.]/g, ''))}
-                placeholder="0"
-              />
-            </div>
-            <button className="secondary">Update</button>
+          <div className="money-input">
+            <span>$</span>
+            <input
+              id="debt-extra"
+              inputMode="decimal"
+              value={extra}
+              onChange={(e) => setExtra(e.target.value.replace(/[^0-9.]/g, ''))}
+              placeholder="0"
+            />
           </div>
+          <ErrorNote error={error} />
+          {dirty ? (
+            <button className="primary" disabled={busy}>
+              {busy ? 'Saving…' : 'Save my plan'}
+            </button>
+          ) : (
+            <p className="muted small">Plan saved. Month end uses it.</p>
+          )}
         </form>
-        <ErrorNote error={error} />
-        {points.length > 1 && <LineChart points={points} format={fmt0} label="Total debt over time" height={110} />}
+        {points.length > 1 && (
+          <LineChart points={points} format={fmt0} label="Total debt over time" height={110} defaultIndex={0} />
+        )}
       </section>
 
       <section className="card">
         <h2>Payoff order</h2>
+        <p className="muted small">
+          {d.strategy === 'avalanche' ? 'Highest rate first.' : 'Smallest balance first.'} Pay the minimum on
+          everything, and put anything extra toward number 1. When it's paid off, its payment moves to the next one.
+        </p>
         <ol className="list payoff">
           {p.order.map((o: { account_id: string; paid_off_month: string | null }, i: number) => {
             const debt = d.debts.find((x: { account_id: string }) => x.account_id === o.account_id);
@@ -477,6 +508,7 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
                     <span>
                       <span className="step">{i + 1}</span>
                       {debt.name}
+                      {i === 0 && <span className="tag">Pay extra here</span>}
                     </span>
                     <span>{fmt0(debt.balance)}</span>
                   </div>
@@ -499,7 +531,15 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
             statement.
           </p>
         )}
-        <p className="muted small">Month end suggests putting part of your leftover toward the first debt here.</p>
+        {dirty ? (
+          <p className="muted small">Save your plan and month end will follow it.</p>
+        ) : monthEndDebt ? (
+          <p className="muted small">Month end suggests putting part of your leftover toward {monthEndDebt.name}.</p>
+        ) : (
+          <p className="muted small">
+            Month end only suggests extra payments on debts at {settings.data?.debtMinRate}% APR or more.
+          </p>
+        )}
       </section>
 
       {editing && (

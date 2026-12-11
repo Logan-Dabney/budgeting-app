@@ -252,7 +252,9 @@ function MortgagePayoff({
         </p>
       )}
 
-      {points.length > 1 && <LineChart points={points} format={fmt0} label="Mortgage balance" height={110} />}
+      {points.length > 1 && (
+        <LineChart points={points} format={fmt0} label="Mortgage balance" height={110} defaultIndex={0} />
+      )}
 
       <form className="form" onSubmit={save}>
         <label htmlFor={`mp-monthly-${m.account_id}`}>Extra each month</label>
@@ -321,9 +323,13 @@ function MortgagePayoff({
         )}
 
         <ErrorNote error={error} />
-        <button className="primary" disabled={busy || !dirty}>
-          {busy ? 'Saving…' : dirty ? 'Save my plan' : saved ? 'Saved' : 'Plan saved'}
-        </button>
+        {dirty ? (
+          <button className="primary" disabled={busy}>
+            {busy ? 'Saving…' : 'Save my plan'}
+          </button>
+        ) : (
+          saved && <p className="muted small">Saved.</p>
+        )}
         <p className="muted small">
           {m.saved_plan.extra_monthly > 0 || m.saved_plan.extra_annual > 0 || m.saved_plan.one_time.length
             ? 'Month end will suggest these extra payments when they come due. Ask your lender to put them toward principal.'
