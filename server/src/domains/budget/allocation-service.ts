@@ -101,11 +101,6 @@ export class AllocationService implements IAllocationService {
     return totals.length ? totals.reduce((a, b) => a + b, 0) / totals.length : 0;
   }
 
-  /**
-   * Extra mortgage payments your saved payoff plan (domains/planning/mortgage-payoff-service.ts) calls for in the
-   * month after `month` (month end for November is decided in early December,
-   * and the payment goes out in December).
-   */
   getMonthEndDebt(month: string): MonthEndDebt | null {
     const settings = this.#budgetSettingsService.getBudgetSettings();
     const planned = this.getPlannedMortgageExtras(month);
@@ -117,6 +112,11 @@ export class AllocationService implements IAllocationService {
     return focusDebt(debts, settings.debtStrategy);
   }
 
+  /**
+   * Extra mortgage payments your saved payoff plan (domains/planning/mortgage-payoff-service.ts) calls for in the
+   * month after `month` (month end for November is decided in early December,
+   * and the payment goes out in December).
+   */
   getPlannedMortgageExtras(month: string): PlannedMortgageExtra[] {
     const next = shiftMonth(month, 1);
     const rows = this.#mortgageReport.getActiveMortgagePlans();

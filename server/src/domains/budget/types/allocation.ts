@@ -12,10 +12,10 @@ export type PlannedMortgageExtra = {
   parts: { amount: number; what: string }[];
 };
 
-/** Where some of the leftover could go. */
 /** The debt month end suggests putting leftover toward, with its rate as the strategies sort it. */
 export type MonthEndDebt = Debt & { rate: number };
 
+/** Where some of the leftover could go. */
 export type AllocationSuggestion = {
   type: string;
   target_id: number | string | null;

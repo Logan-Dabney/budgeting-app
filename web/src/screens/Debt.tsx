@@ -371,7 +371,8 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
     setBusy(true);
     try {
       await api('/settings', { method: 'PUT', body: { debtStrategy: strategy, debtExtra: Number(extra) || 0 } });
-      await settings.reload();
+      // The plan too: month end's debt comes with it and follows the saved strategy.
+      await Promise.all([settings.reload(), plan.reload()]);
     } catch (err) {
       setError(err);
     } finally {

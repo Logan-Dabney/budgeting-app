@@ -50,7 +50,10 @@ const plan = (strategy: string) => ({
   compared_to_minimums: null,
   missing_rates: [],
   // From the saved plan, as the server works it out.
-  month_end_debt: { account_id: 'cc', name: 'Rewards Card' },
+  month_end_debt:
+    saved.debtStrategy === 'snowball'
+      ? { account_id: 'car', name: 'Car loan' }
+      : { account_id: 'cc', name: 'Rewards Card' },
 });
 
 afterEach(cleanup);
@@ -84,4 +87,5 @@ test('a strategy tap previews without saving until "Save my plan"', async () => 
     expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ debtStrategy: 'snowball', debtExtra: 0 }),
   );
   await screen.findByText('Plan saved. Month end uses it.');
+  await screen.findByText(/toward Car loan\./);
 });

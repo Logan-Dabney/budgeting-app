@@ -1,5 +1,5 @@
 import express from 'express';
-import { addDays } from '../utils/dates.ts';
+import { addDays, monthOf, shiftMonth } from '../utils/dates.ts';
 import type { ISyncService } from '../domains/accounts/interfaces/sync-service.ts';
 import type { ILinkService } from '../domains/accounts/interfaces/link-service.ts';
 import type { IManualAccountService } from '../domains/accounts/interfaces/manual-account-service.ts';
@@ -141,8 +141,9 @@ export default function accountsRoutes({
       extra: req.query.extra as string,
       strategy: req.query.strategy as string,
     });
-    // What month end targets uses the saved plan, so it can differ from a preview.
-    const target = allocationService.getMonthEndDebt(now.slice(0, 7));
+    // What month end targets uses the saved plan, so it can differ from a preview. The Month end
+    // screen opens on last month, so ask about that one.
+    const target = allocationService.getMonthEndDebt(shiftMonth(monthOf(now), -1));
     res.json({ ...plan, month_end_debt: target && { account_id: target.account_id, name: target.name } });
   });
 
