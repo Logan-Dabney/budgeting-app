@@ -70,6 +70,8 @@ async function deletePhoto() {
 test('deleting asks the server at once, and Undo puts the photo back', async () => {
   await deletePhoto();
   expect(writes()).toEqual(['DELETE /receipts/7']);
+  // Inside the sheet, so keyboard and VoiceOver users kept in the sheet can reach Undo.
+  expect(screen.getByRole('dialog').contains(screen.getByText('Undo'))).toBe(true);
   expect(screen.queryByLabelText('Open receipt photo 1')).toBeNull();
   fireEvent.click(screen.getByText('Undo'));
   expect(await screen.findByLabelText('Open receipt photo 1')).toBeTruthy();

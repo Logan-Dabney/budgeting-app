@@ -107,6 +107,15 @@ test('a deleted photo is removed for good once Undo has passed', () => {
   assert.equal(receiptService.restoreReceipt(id), false);
 });
 
+test('Undo is refused once its window has passed, even before the scheduler purges', () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const { receiptService } = buildTestWiring(db).services;
+  const id = receiptService.addReceipt('t1', JPEG).id;
+  receiptService.deleteReceipt(id, new Date('2026-12-11T10:00:00Z'));
+  assert.equal(receiptService.restoreReceipt(id, new Date('2026-12-11T10:10:00Z')), false);
+});
+
 test('a photo waiting on Undo does not count toward the limit of photos', () => {
   const db = openDatabase(':memory:');
   seed(db);

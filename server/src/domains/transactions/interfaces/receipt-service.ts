@@ -12,7 +12,7 @@ export interface IReceiptService {
   /** Deletes it in a way Undo can reverse for RECEIPT_UNDO_MINUTES. False if there was no such receipt. */
   deleteReceipt(id: unknown, now?: Date): boolean;
   /** Undo: puts a deleted photo back. False if it isn't deleted, or was purged. */
-  restoreReceipt(id: unknown): boolean;
+  restoreReceipt(id: unknown, now?: Date): boolean;
   /** Removes for good the photos deleted more than RECEIPT_UNDO_MINUTES ago. Returns how many. */
   purgeDeletedReceipts(now?: Date): number;
   /** After a sync: a pending charge that posted under a new id keeps its photos. */

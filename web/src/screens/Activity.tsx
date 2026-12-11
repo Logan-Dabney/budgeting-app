@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
 import type { Category } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
 import type { Navigate } from '../App.tsx';
@@ -154,6 +154,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     async () => (allMonths && !serverNeedle ? [] : api(`/transactions?${query}`)),
     [month, categoryId, showHidden, allMonths, allMonths && serverNeedle],
   );
+  // Typed text the server hasn't searched yet, or is still searching.
+  const searching = allMonths && Boolean(needle) && (serverNeedle !== needle || txns.loading);
   const cats = useApi<Category[]>(() => api('/categories'), []);
   const funds = useApi<FundPlan>(() => api('/funds'), []);
 
@@ -173,6 +175,12 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     }
     return [...map.entries()];
   }, [filtered]);
+
+  // The message bar. While a sheet is open it goes inside the sheet, so keyboard and VoiceOver
+  // users, who are kept in the sheet, can reach its Undo.
+  const toastBar = toast && (
+    <Toast key={toast.id} message={toast.message} action={toast.action} onClose={() => setToast(null)} />
+  );
 
   const categoryName = cats.data?.find((c) => String(c.id) === categoryId)?.name;
   const inCategory = categoryName ? ` in ${categoryName}` : '';
@@ -260,10 +268,11 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           {allMonths ? '' : ` for ${monthLabel(month)}`}.{categoryId ? '' : ' Pick a category to see older ones.'}
         </p>
       )}
-      {!txns.data && txns.loading && <LoadingRows />}
+      {/* Waiting on the server for a search of every month counts as loading too. */}
+      {(searching || (!txns.data && txns.loading)) && <LoadingRows />}
       {allMonths && !needle ? (
         <Empty>Type what to look for.</Empty>
-      ) : txns.data && filtered.length === 0 ? (
+      ) : txns.data && !searching && filtered.length === 0 ? (
         <Empty>
           {needle ? (
             <>
@@ -398,6 +407,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             txns.reload();
           }}
           onChanged={txns.reload}
+          toastBar={toastBar}
           onReceiptDeleted={(id, putBack) =>
             say('Photo deleted.', {
               label: 'Undo',
@@ -430,7 +440,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           }}
         />
       )}
-      {toast && <Toast key={toast.id} message={toast.message} action={toast.action} onClose={() => setToast(null)} />}
+      {!selected && toastBar}
     </>
   );
 }
@@ -442,6 +452,7 @@ function Recategorize({
   onClose,
   onSaved,
   onChanged,
+  toastBar,
   onReceiptDeleted,
   onSplitSaved,
   onDetailsSaved,
@@ -452,6 +463,8 @@ function Recategorize({
   onClose: () => void;
   onSaved: (res: SheetSaved) => void;
   onChanged: () => void;
+  /** Activity's message bar, shown inside the sheet while it's open. */
+  toastBar: ReactNode;
   onReceiptDeleted: (id: number, putBack: () => void) => void;
   /** A split saved, or removed (with the parts it had). */
   onSplitSaved: (removed?: SplitPart[]) => void;
@@ -800,6 +813,7 @@ function Recategorize({
         </form>
         <Receipts txn={txn} onChanged={onChanged} onDeleted={onReceiptDeleted} />
       </div>
+      {toastBar}
     </Sheet>
   );
 }
