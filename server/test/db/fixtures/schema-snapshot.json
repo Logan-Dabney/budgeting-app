@@ -1275,7 +1275,7 @@
       ]
     },
     "receipts": {
-      "sql": "CREATE TABLE receipts (\n  id INTEGER PRIMARY KEY,\n  transaction_id TEXT NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  mime TEXT NOT NULL,\n  bytes INTEGER NOT NULL,\n  data BLOB NOT NULL,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "sql": "CREATE TABLE receipts (\n  id INTEGER PRIMARY KEY,\n  transaction_id TEXT NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  mime TEXT NOT NULL,\n  bytes INTEGER NOT NULL,\n  data BLOB NOT NULL,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n, deleted_at TEXT)",
       "columns": [
         {
           "name": "bytes",
@@ -1295,6 +1295,13 @@
           "name": "data",
           "type": "BLOB",
           "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "deleted_at",
+          "type": "TEXT",
+          "notnull": 0,
           "default": null,
           "pk": 0
         },

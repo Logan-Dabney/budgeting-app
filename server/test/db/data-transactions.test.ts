@@ -238,9 +238,22 @@ test('a receipt round-trip: insert, list, read, move, remove', () => {
   assert.equal(receipts.countReceiptsForTransaction('t1'), 0);
   assert.equal(db.prepare('SELECT transaction_id FROM receipts WHERE id = ?').get(id)?.transaction_id, 't2');
 
-  assert.equal(receipts.deleteReceipt(id), true);
-  assert.equal(receipts.deleteReceipt(id), false);
+  // Delete marks it; reads leave it out until Undo puts it back; a purge removes it for good.
+  assert.equal(receipts.markReceiptDeleted(id, '2026-12-11 10:00:00'), true);
+  assert.equal(receipts.markReceiptDeleted(id, '2026-12-11 10:00:01'), false);
   assert.equal(receipts.getReceiptPhoto(id), undefined);
+  assert.equal(receipts.getReceiptById(id), undefined);
+  assert.equal(receipts.countReceiptsForTransaction('t2'), 0);
+  assert.deepEqual(receipts.getReceiptsForTransaction('t2'), []);
+  assert.equal(receipts.restoreReceipt(id), true);
+  assert.equal(receipts.restoreReceipt(id), false);
+  assert.equal(receipts.getReceiptById(id)?.id, id);
+
+  assert.equal(receipts.markReceiptDeleted(id, '2026-12-11 10:00:00'), true);
+  assert.equal(receipts.purgeDeletedReceipts('2026-12-11 09:59:59'), 0);
+  assert.equal(receipts.purgeDeletedReceipts('2026-12-11 10:00:00'), 1);
+  assert.equal(receipts.restoreReceipt(id), false);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM receipts').get()?.n, 0);
 });
 
 test('tax tags: set, change and clear', () => {

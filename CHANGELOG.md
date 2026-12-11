@@ -23,7 +23,7 @@ All notable changes to this project are listed here. The format follows
 - The "Always put X in Y" box names the category and lists other merchants the rule also catches, like Amazon Prime for "Amazon" (#153).
 
 ### Changed
-- Deleting a receipt photo shows an Undo bar for a few seconds instead of deleting at once, and Delete moved to the top of the photo, away from Done (#152).
+- Deleting a receipt photo can be undone: an Undo bar shows for a few seconds, even after the sheet closes, and the server keeps the photo out of sight for 10 minutes before removing it for good. Delete moved to the top of the photo, away from Done (#152). Adds migration `0007_add_receipt_deleted_at.sql`.
 - Activity messages ("Rule made…", "Hidden…") show in a bar above the tab bar wherever you scrolled to, and hiding a transaction there has Undo. "Make it a rule?" opens as a sheet where you are instead of at the top of the list (#152).
 - Activity search says "Nothing matches “x” in December" instead of looking like an empty month, keeps its text when you change month or category, and can search all months (#152).
 - Activity shows a Pending pill on pending transactions, grey rows while a month loads, readable text on hidden rows, and a border on ⋯ menus. "Hide hidden" is now "Stop showing hidden" (#152).

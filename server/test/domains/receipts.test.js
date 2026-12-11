@@ -77,9 +77,46 @@ test('attach, list, view and delete a receipt photo', async (t) => {
     401,
   );
 
+  // Delete can be undone: the photo is out of sight until Undo puts it back.
   assert.equal((await req('DELETE', `/api/receipts/${receipt.id}`)).status, 200);
   assert.equal((await req('GET', `/api/receipts/${receipt.id}`)).status, 404);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM receipts').get().n, 0);
+  assert.deepEqual(await (await req('GET', '/api/transactions/t1/receipts')).json(), []);
+  const after = await (await req('GET', '/api/transactions')).json();
+  assert.equal(after.find((x) => x.transaction_id === 't1').receipt_count, 0);
+  assert.equal((await req('POST', `/api/receipts/${receipt.id}/restore`)).status, 200);
+  assert.equal((await req('GET', `/api/receipts/${receipt.id}`)).status, 200);
+  assert.equal((await req('POST', `/api/receipts/${receipt.id}/restore`)).status, 404);
+  assert.equal((await req('POST', `/api/receipts/${receipt.id}/restore`, { auth: false })).status, 401);
+
+  assert.equal((await req('DELETE', `/api/receipts/${receipt.id}`)).status, 200);
+  assert.equal((await req('DELETE', `/api/receipts/${receipt.id}`)).status, 404);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM receipts').get().n, 1);
+});
+
+test('a deleted photo is removed for good once Undo has passed', () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const { receiptService } = buildTestWiring(db).services;
+  const id = receiptService.addReceipt('t1', JPEG).id;
+  receiptService.deleteReceipt(id, new Date('2026-12-11T10:00:00Z'));
+  const count = () => db.prepare('SELECT COUNT(*) AS n FROM receipts').get().n;
+  assert.equal(receiptService.purgeDeletedReceipts(new Date('2026-12-11T10:09:59Z')), 0);
+  assert.equal(count(), 1);
+  assert.equal(receiptService.purgeDeletedReceipts(new Date('2026-12-11T10:10:00Z')), 1);
+  assert.equal(count(), 0);
+  assert.equal(receiptService.restoreReceipt(id), false);
+});
+
+test('a photo waiting on Undo does not count toward the limit of photos', () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const { receiptService } = buildTestWiring(db).services;
+  const ids = Array.from({ length: 10 }, () => receiptService.addReceipt('t1', JPEG).id);
+  assert.throws(() => receiptService.addReceipt('t1', JPEG), /up to 10 photos/);
+  receiptService.deleteReceipt(ids[0]);
+  assert.ok(receiptService.addReceipt('t1', JPEG).id);
+  // Its place is taken now, so Undo can't put it back over the limit.
+  assert.throws(() => receiptService.restoreReceipt(ids[0]), /up to 10 photos/);
 });
 
 test('rejects things that are not photos, too big, or for unknown transactions', async (t) => {

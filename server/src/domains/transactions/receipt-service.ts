@@ -8,6 +8,10 @@ import type { IReceiptStore } from '../../db/interfaces/receipt-store.ts';
 import type { ReceiptInfo } from '../../db/types/receipt.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IReceiptService } from './interfaces/receipt-service.ts';
+import { RECEIPT_UNDO_MINUTES } from '../../config/constants.ts';
+
+// A time as SQLite's datetime('now') writes it: "2026-12-11 01:30:00", UTC.
+const sqliteTime = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ');
 
 export const MAX_RECEIPT_BYTES = 3 * 1024 * 1024; // a shrunk photo is ~200-500 KB
 export const MAX_RECEIPTS_PER_TRANSACTION = 10;
@@ -54,9 +58,24 @@ export class ReceiptService implements IReceiptService {
     return receipts.getReceiptById(id)!; // the row just inserted
   }
 
-  // Routes get only read-only stores, so this plain delete comes through here.
-  deleteReceipt(id: unknown): boolean {
-    return this.#receiptStore.deleteReceipt(Number(id));
+  // A delete can be undone for RECEIPT_UNDO_MINUTES: the photo is only marked deleted, and
+  // photos marked longer ago than that are removed for good now.
+  deleteReceipt(id: unknown, now: Date = new Date()): boolean {
+    this.purgeDeletedReceipts(now);
+    return this.#receiptStore.markReceiptDeleted(Number(id), sqliteTime(now));
+  }
+
+  restoreReceipt(id: unknown): boolean {
+    // Photos added since the delete may have used its place.
+    const deleted = this.#receiptStore.getDeletedReceiptTransaction(Number(id));
+    if (deleted && this.#receiptStore.countReceiptsForTransaction(deleted) >= MAX_RECEIPTS_PER_TRANSACTION) {
+      throw badRequest(`A transaction can have up to ${MAX_RECEIPTS_PER_TRANSACTION} photos`);
+    }
+    return this.#receiptStore.restoreReceipt(Number(id));
+  }
+
+  purgeDeletedReceipts(now: Date = new Date()): number {
+    return this.#receiptStore.purgeDeletedReceipts(sqliteTime(new Date(now.getTime() - RECEIPT_UNDO_MINUTES * 60_000)));
   }
 
   // Plaid replaces a pending transaction with a new, posted one (new id, with
