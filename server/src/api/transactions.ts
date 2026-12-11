@@ -84,5 +84,11 @@ export default function transactionsRoutes({
     res.json({ removed: Number(req.params.id) });
   });
 
+  // Undo a delete, for a few minutes after it.
+  router.post('/receipts/:id/restore', (req, res) => {
+    if (!receiptService.restoreReceipt(req.params.id)) return res.status(404).json({ error: 'That photo is gone' });
+    res.json({ restored: Number(req.params.id) });
+  });
+
   return router;
 }

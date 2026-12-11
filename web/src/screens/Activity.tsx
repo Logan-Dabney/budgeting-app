@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
 import type { Category } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
 import type { Navigate } from '../App.tsx';
@@ -154,6 +154,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     async () => (allMonths && !serverNeedle ? [] : api(`/transactions?${query}`)),
     [month, categoryId, showHidden, allMonths, allMonths && serverNeedle],
   );
+  // Typed text the server hasn't searched yet, or is still searching.
+  const searching = allMonths && Boolean(needle) && (serverNeedle !== needle || txns.loading);
   const cats = useApi<Category[]>(() => api('/categories'), []);
   const funds = useApi<FundPlan>(() => api('/funds'), []);
 
@@ -173,6 +175,12 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     }
     return [...map.entries()];
   }, [filtered]);
+
+  // The message bar. While a sheet is open it goes inside the sheet, so keyboard and VoiceOver
+  // users, who are kept in the sheet, can reach its Undo.
+  const toastBar = toast && (
+    <Toast key={toast.id} message={toast.message} action={toast.action} onClose={() => setToast(null)} />
+  );
 
   const categoryName = cats.data?.find((c) => String(c.id) === categoryId)?.name;
   const inCategory = categoryName ? ` in ${categoryName}` : '';
@@ -260,10 +268,11 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           {allMonths ? '' : ` for ${monthLabel(month)}`}.{categoryId ? '' : ' Pick a category to see older ones.'}
         </p>
       )}
-      {!txns.data && txns.loading && <LoadingRows />}
+      {/* Waiting on the server for a search of every month counts as loading too. */}
+      {(searching || (!txns.data && txns.loading)) && <LoadingRows />}
       {allMonths && !needle ? (
         <Empty>Type what to look for.</Empty>
-      ) : txns.data && filtered.length === 0 ? (
+      ) : txns.data && !searching && filtered.length === 0 ? (
         <Empty>
           {needle ? (
             <>
@@ -398,6 +407,22 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             txns.reload();
           }}
           onChanged={txns.reload}
+          toastBar={toastBar}
+          onReceiptDeleted={(id, putBack) =>
+            say('Photo deleted.', {
+              label: 'Undo',
+              onSelect: async () => {
+                try {
+                  await api(`/receipts/${id}/restore`, { method: 'POST' });
+                  putBack();
+                  say('Photo put back.');
+                } catch (err) {
+                  say(`Couldn't undo: ${toError(err).message}`);
+                }
+                txns.reload();
+              },
+            })
+          }
           onDetailsSaved={(res) => {
             const txn = selected;
             setSelected(null);
@@ -415,7 +440,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           }}
         />
       )}
-      {toast && <Toast key={toast.id} message={toast.message} action={toast.action} onClose={() => setToast(null)} />}
+      {!selected && toastBar}
     </>
   );
 }
@@ -427,6 +452,8 @@ function Recategorize({
   onClose,
   onSaved,
   onChanged,
+  toastBar,
+  onReceiptDeleted,
   onSplitSaved,
   onDetailsSaved,
 }: {
@@ -436,6 +463,9 @@ function Recategorize({
   onClose: () => void;
   onSaved: (res: SheetSaved) => void;
   onChanged: () => void;
+  /** Activity's message bar, shown inside the sheet while it's open. */
+  toastBar: ReactNode;
+  onReceiptDeleted: (id: number, putBack: () => void) => void;
   /** A split saved, or removed (with the parts it had). */
   onSplitSaved: (removed?: SplitPart[]) => void;
   onDetailsSaved: (res: DetailsSaved) => void;
@@ -781,8 +811,9 @@ function Recategorize({
             {saving ? 'Saving…' : split && categoryChanged ? 'Use one category' : 'Save'}
           </button>
         </form>
-        <Receipts txn={txn} onChanged={onChanged} />
+        <Receipts txn={txn} onChanged={onChanged} onDeleted={onReceiptDeleted} />
       </div>
+      {toastBar}
     </Sheet>
   );
 }
@@ -856,7 +887,16 @@ function DetailsEditor({
 
 // Receipt photos: take one with the camera or pick from the library. They're
 // shrunk on the phone, kept on your server, and only shown once you're signed in.
-function Receipts({ txn, onChanged }: { txn: Txn; onChanged?: () => void }) {
+function Receipts({
+  txn,
+  onChanged,
+  onDeleted,
+}: {
+  txn: Txn;
+  onChanged?: () => void;
+  /** After a delete: the photo's id, and how to show it again here if Undo puts it back. */
+  onDeleted?: (id: number, putBack: () => void) => void;
+}) {
   const [receipts, setReceipts] = useState<{ id: number }[] | null>(null);
   const [urls, setUrls] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
@@ -907,39 +947,24 @@ function Receipts({ txn, onChanged }: { txn: Txn; onChanged?: () => void }) {
     setBusy(false);
   };
 
-  // Delete waits for the Undo bar to go away, so a mistaken tap loses nothing. Until then the
-  // photo is only out of view. Closing the sheet, or deleting another photo, deletes it then;
-  // if the app is closed first, the photo stays.
-  const [deleting, setDeleting] = useState<{ id: number } | null>(null);
-  const [removing, setRemoving] = useState<number[]>([]); // deletes on their way to the server
-  const deletingRef = useRef(deleting);
-  deletingRef.current = deleting;
-  const deleteNow = async (r: { id: number }) => {
-    setDeleting((d) => (d?.id === r.id ? null : d));
-    setRemoving((ids) => [...ids, r.id]);
+  // Delete is undone from the Activity screen's message bar: the server keeps the photo, out
+  // of sight, for a few minutes (RECEIPT_UNDO_MINUTES) so Undo can put it back, even after the
+  // sheet has closed.
+  const remove = async (r: { id: number }) => {
+    setError(null);
+    setViewing(null);
     try {
       await api(`/receipts/${r.id}`, { method: 'DELETE' });
       setReceipts((list) => list?.filter((x) => x.id !== r.id) ?? list);
       onChanged?.();
+      onDeleted?.(r.id, () => setReceipts((list) => [...(list ?? []), r].sort((x, y) => x.id - y.id)));
     } catch (err) {
-      setError(err); // the photo shows again
-    } finally {
-      setRemoving((ids) => ids.filter((id) => id !== r.id));
+      setError(err);
     }
+    // The viewer, which had focus, is gone: carry on from the photo buttons.
+    library.current?.closest('.receipts')?.querySelector<HTMLButtonElement>('.receipt-actions button')?.focus();
   };
-  useEffect(
-    () => () => {
-      if (deletingRef.current) deleteNow(deletingRef.current);
-    },
-    [], // eslint-disable-line react-hooks/exhaustive-deps
-  );
-  const remove = (r: { id: number }) => {
-    setError(null);
-    if (deleting) deleteNow(deleting);
-    setDeleting(r);
-    setViewing(null);
-  };
-  const shown = receipts?.filter((r) => r.id !== deleting?.id && !removing.includes(r.id));
+  const shown = receipts;
 
   return (
     <div className="form receipts">
@@ -993,13 +1018,6 @@ function Receipts({ txn, onChanged }: { txn: Txn; onChanged?: () => void }) {
             </button>
           </div>
         </div>
-      )}
-      {deleting && (
-        <Toast
-          message="Photo deleted."
-          action={{ label: 'Undo', onSelect: () => setDeleting(null) }}
-          onClose={() => deleteNow(deleting)}
-        />
       )}
     </div>
   );

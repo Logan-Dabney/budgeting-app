@@ -2291,18 +2291,6 @@ h3.sub {
 .check-note {
   margin: -4px 0 0 34px;
 }
-.offer {
-  display: grid;
-  gap: 8px;
-}
-.offer .row {
-  display: flex;
-  gap: 8px;
-}
-.offer .row button {
-  flex: 1;
-  min-height: 44px;
-}
 /* Mortgage payoff planner */
 .form .label-like {
   font-size: 14px;

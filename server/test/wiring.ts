@@ -69,5 +69,6 @@ export function tickDeps({ stores, services }: ReturnType<typeof buildTestWiring
     alertService: services.alertService,
     pushService: services.pushService,
     budgetSettingsService: services.budgetSettingsService,
+    receiptService: services.receiptService,
   };
 }

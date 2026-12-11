@@ -9,8 +9,12 @@ export interface IReceiptService {
    * 404 unknown transaction, 400 no photo or too many, 413 too large, 415 not an image.
    */
   addReceipt(transactionId: string, photo: Buffer | null): ReceiptInfo;
-  /** False if there was no such receipt. */
-  deleteReceipt(id: unknown): boolean;
+  /** Deletes it in a way Undo can reverse for RECEIPT_UNDO_MINUTES. False if there was no such receipt. */
+  deleteReceipt(id: unknown, now?: Date): boolean;
+  /** Undo: puts a deleted photo back. False if it isn't deleted, or was purged. */
+  restoreReceipt(id: unknown, now?: Date): boolean;
+  /** Removes for good the photos deleted more than RECEIPT_UNDO_MINUTES ago. Returns how many. */
+  purgeDeletedReceipts(now?: Date): number;
   /** After a sync: a pending charge that posted under a new id keeps its photos. */
   carryReceiptsToPosted(plaidTransactions: { transaction_id: string; pending_transaction_id?: string | null }[]): void;
 }
