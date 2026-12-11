@@ -126,6 +126,9 @@ export const MAX_RENTCAST_MONTHLY_LIMIT = 50;
 export const MAX_TRANSACTION_NOTE_LENGTH = 500;
 export const MAX_TRANSACTION_NAME_LENGTH = 80;
 
+// How many example merchant names a rule preview sends (web/src/constants.ts has it too).
+export const RULE_PREVIEW_EXAMPLES = 5;
+
 // Importing transactions from bank files (domains/transactions/import-service.ts). Years of a
 // busy checking account's CSV are well under 2 MB.
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;

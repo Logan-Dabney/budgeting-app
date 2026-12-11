@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Sheet } from './Sheet.tsx';
+import { ErrorNote } from './ErrorNote.tsx';
 
 // What a goal is saved with.
 export interface GoalBody {
@@ -14,6 +15,7 @@ export function GoalSheet({
   onClose,
   onSave,
   onDelete,
+  error = null,
 }: {
   goal: {
     id?: number;
@@ -26,6 +28,8 @@ export function GoalSheet({
   onClose: () => void;
   onSave: (body: GoalBody) => void;
   onDelete?: () => void;
+  // A failed save or delete, shown in the sheet where you are.
+  error?: Error | null;
 }) {
   const [name, setName] = useState(goal.name || '');
   const [target, setTarget] = useState(goal.target_amount != null ? String(goal.target_amount) : '');
@@ -73,6 +77,7 @@ export function GoalSheet({
             <input id="goal-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </>
         )}
+        <ErrorNote error={error} />
         <button className="primary">Save</button>
         {onDelete && (
           <button type="button" className="secondary danger" onClick={onDelete}>

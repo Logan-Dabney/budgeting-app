@@ -25,6 +25,7 @@ export class RuleStore extends BaseStore implements IRuleStore {
         WHERE id = :id`);
   #setFund = this.db.prepare<{ id: number; fundId: number }>('UPDATE rules SET fund_id = :fundId WHERE id = :id');
   #delete = this.db.prepare<[id: number]>('DELETE FROM rules WHERE id = ?');
+  #deleteFundOnly = this.db.prepare<[fundId: number]>('DELETE FROM rules WHERE category_id IS NULL AND fund_id = ?');
 
   getRulesNewestFirst(options: { onlyWithFund?: boolean } = {}): RuleRow[] {
     const statement = options.onlyWithFund ? this.#withFundNewestFirst : this.#newestFirst;
@@ -63,6 +64,10 @@ export class RuleStore extends BaseStore implements IRuleStore {
 
   deleteRule(id: number): void {
     this.#delete.run(id);
+  }
+
+  deleteFundOnlyRulesForFunds(fundIds: number[]): void {
+    for (const id of fundIds) this.#deleteFundOnly.run(id);
   }
 }
 

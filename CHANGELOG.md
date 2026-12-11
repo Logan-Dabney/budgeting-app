@@ -14,6 +14,13 @@ All notable changes to this project are listed here. The format follows
 - Each alert can be turned on or off in Settings > Alerts, with its threshold beside it. Two new alerts: "New subscription" when bill detection finds a repeating charge that started in the last 100 days, and "Refund" when money of $10 or more comes back from a merchant (#136).
 - Import transactions from a bank's CSV, OFX or QFX file (Accounts > Import transactions from a file), into an account you added yourself or into a linked one for the days before its link starts. Rows already in the app are skipped, a CSV's column layout is remembered per account, and auto-rules sort what comes in. New account kind "Bank account (not linked)" for banks Plaid can't reach (#139). Adds migration `0005_add_transaction_imports.sql`.
 - Export in Settings: your transactions as a CSV for any dates, and everything as one JSON file you can read without the app. The JSON never includes bank access tokens, keys, Face ID, sign-ins or receipt photos (#137).
+- An auto-rule can pick only a sinking fund and leave the category alone. "Always use this fund for X" makes one when X has no rule yet, and Settings > Auto-rules shows and edits them (#153). Adds migration `0006_allow_fund_only_rules.sql`.
+
+### Fixed
+- Changing a category with "Always put X here", accepting "Put every X in Y?" or a suggested rule no longer drops the sinking fund from X's rule (#153).
+- "Always use this fund for X" no longer moves every past X into this charge's category (#153).
+- "N other transactions moved" counts only ones whose category or fund changed (#153).
+- The "Always put X in Y" box names the category and lists other merchants the rule also catches, like Amazon Prime for "Amazon" (#153).
 
 ### Changed
 - Deleting a receipt photo shows an Undo bar for a few seconds instead of deleting at once, and Delete moved to the top of the photo, away from Done (#152).
@@ -21,6 +28,13 @@ All notable changes to this project are listed here. The format follows
 - Activity search says "Nothing matches “x” in December" instead of looking like an empty month, keeps its text when you change month or category, and can search all months (#152).
 - Activity shows a Pending pill on pending transactions, grey rows while a month loads, readable text on hidden rows, and a border on ⋯ menus. "Hide hidden" is now "Stop showing hidden" (#152).
 - The split editor says what still stops Save split ("Pick a category for part 2") and shows its green tick only when the split can be saved. A category can't be picked for two parts, every field is 16 px and at least 44 px tall (no iOS zoom), notes get their own line, and the tax and fund pickers have their chevron back. Saving a split says "Split saved.", and "Remove the split" offers Undo (#152).
+- The transaction sheet is tidier (#143): category and one Save stay in view; the sinking fund and tax tag fold into "Sinking fund and tax tag", which opens by itself when one is set; Save sends whatever you changed at once instead of the tax tag saving (and closing the sheet) on its own. "Always put X in Y" shows only after you pick a different category, and says when your auto-rule already sorted it. Rename, Split and Hide are in ⋯; "Let the app decide" is a choice in each picker. A one-off category change no longer asks "Make it a rule?" afterwards, since the sheet already offered the rule. A hidden transaction's sheet has Unhide right in its notice, a pending one says Pending, long names wrap to two lines, and the sheet keeps keyboard focus inside it (#152).
+- Secondary text is a little darker in light mode, so it passes WCAG AA on the lilac fields, and the dropdown chevron is lighter in dark mode (#152).
+
+### Fixed
+- Done on an edit sheet saves what you changed instead of throwing it away. Tapping outside or pressing Escape with unsaved changes asks "Discard changes?" first, and a save that failed is never dropped. The sheet's header stays in view while it scrolls (#149, #150, #151, #152).
+- White text on purple passes WCAG AA in dark mode: buttons, hero cards, selected pills, the calendar's selected day and the bell's unread badge use fixed dark fills. Red and green amounts in light mode are darker so they pass too (#149, #150, #151, #152).
+- Settings > Alerts and Leftover money say "Saved." only when the save worked, and show the error under their own Save button (#149).
 
 ## [1.1.0] - 2026-12-08
 
