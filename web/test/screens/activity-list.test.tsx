@@ -1,0 +1,104 @@
+// The Activity list (issue #152): search that says what it searched and can search every
+// month, messages in a toast with Undo, and a pending pill.
+import { test, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import Activity from '../../src/screens/Activity.tsx';
+
+const calls: { path: string; method?: string; body?: unknown }[] = [];
+
+const txn = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
+  transaction_id: id,
+  date: '2026-12-01',
+  name,
+  merchant_name: name,
+  account_name: 'Card',
+  amount: 25,
+  pending: 0,
+  category: 'Shopping',
+  category_id: 2,
+  category_source: 'plaid',
+  fund: null,
+  fund_id: null,
+  fund_source: null,
+  tax_tag: null,
+  tax_tag_set: null,
+  tax_tag_source: null,
+  receipt_count: 0,
+  splits: [],
+  note: null,
+  display_name: null,
+  hidden: 0,
+  ...extra,
+});
+
+vi.mock('../../src/api/client.ts', () => ({
+  api: vi.fn(async (path: string, options?: { method?: string; body?: { hidden?: boolean } }) => {
+    calls.push({ path, method: options?.method, body: options?.body });
+    if (path.startsWith('/transactions?')) {
+      if (path.includes('q=')) return [txn('t9', 'Target', { date: '2026-10-03' })];
+      return [txn('t1', 'Amazon', { pending: 1 }), txn('t2', 'Kroger')];
+    }
+    if (path === '/categories') return [{ id: 2, name: 'Shopping', kind: 'expense' }];
+    if (path === '/funds') return { funds: [] };
+    if (path.startsWith('/rules/preview')) return { matches: 1, by_hand: 0, past: 1, examples: [] };
+    if (path.endsWith('/receipts')) return [];
+    if (path.endsWith('/details')) return { note: null, display_name: null, hidden: options?.body?.hidden ? 1 : 0 };
+    return {};
+  }),
+}));
+
+afterEach(() => {
+  cleanup();
+  calls.length = 0;
+});
+
+const show = (query: string, navigate = vi.fn()) => {
+  render(<Activity params={new URLSearchParams(query)} navigate={navigate} />);
+  return navigate;
+};
+
+test('a search with no match says so, keeps itself across months, and can search them all', async () => {
+  const navigate = show('month=2026-12');
+  await screen.findByText('Amazon');
+  fireEvent.change(screen.getByLabelText('Search transactions'), { target: { value: 'target' } });
+  expect(screen.getByText(/Nothing matches “target” in December 2026/)).toBeTruthy();
+
+  fireEvent.click(screen.getByLabelText('Previous month'));
+  expect(navigate).toHaveBeenLastCalledWith('activity', { month: '2026-11', q: 'target' });
+
+  fireEvent.click(screen.getByText('Search all months'));
+  expect(navigate).toHaveBeenLastCalledWith('activity', { month: '2026-12', all: '1', q: 'target' });
+});
+
+test('searching every month asks the server, with no dates', async () => {
+  show('month=2026-12&all=1&q=target');
+  expect(await screen.findByText('Target')).toBeTruthy();
+  expect(screen.getByText('Sat, Oct 3, 2026')).toBeTruthy();
+  const list = calls.find((c) => c.path.startsWith('/transactions?'))!;
+  const sent = new URLSearchParams(list.path.split('?')[1]);
+  expect(sent.get('q')).toBe('target');
+  expect(sent.get('from')).toBeNull();
+  expect(screen.getByText('Back to December 2026')).toBeTruthy();
+});
+
+test('pending transactions get a pill', async () => {
+  show('month=2026-12');
+  await screen.findByText('Amazon');
+  expect(screen.getAllByText('Pending')).toHaveLength(1);
+});
+
+test('hiding shows a toast, and Undo shows it again', async () => {
+  show('month=2026-12');
+  fireEvent.click(await screen.findByText('Kroger'));
+  fireEvent.click(screen.getByLabelText('More for this transaction'));
+  fireEvent.click(screen.getByText('Hide'));
+  expect(await screen.findByText('Hidden. It no longer counts anywhere.')).toBeTruthy();
+  fireEvent.click(screen.getByText('Undo'));
+  await waitFor(() =>
+    expect(calls.filter((c) => c.path === '/transactions/t2/details').map((c) => c.body)).toEqual([
+      { hidden: true },
+      { hidden: false },
+    ]),
+  );
+  expect(await screen.findByText('Shown again. It counts in your budget once more.')).toBeTruthy();
+});

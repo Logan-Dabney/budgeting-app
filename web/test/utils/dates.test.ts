@@ -34,6 +34,7 @@ describe('dates and months', () => {
     expect(mod.monthLabel('2026-02')).toBe('February 2026');
     expect(mod.monthName('2026-10')).toBe('October');
     expect(mod.dayLabel('2026-12-05')).toBe('Sat, Dec 5');
+    expect(mod.dayLabel('2026-12-05', { withYear: true })).toBe('Sat, Dec 5, 2026');
     expect(fmtMod.fmt(1234.5)).toBe('$1,234.50');
     expect(fmtMod.fmt0(null)).toBe('$0');
   });

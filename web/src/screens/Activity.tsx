@@ -12,6 +12,7 @@ import { Sheet } from '../components/Sheet.tsx';
 import { MoreMenu } from '../components/MoreMenu.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { Toast } from '../components/Toast.tsx';
+import type { ToastAction } from '../components/Toast.tsx';
 import {
   TAX_TAG_OPTIONS,
   MAX_TRANSACTIONS,
@@ -27,6 +28,7 @@ import { dayLabel, thisMonth, monthLabel, monthBounds } from '../utils/dates.ts'
 import { fmt } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
+import { toError } from '../utils/errors.ts';
 
 // A transaction, as GET /api/transactions sends it.
 interface Txn {
@@ -92,11 +94,32 @@ interface Offer {
 export default function Activity({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
   const month = params.get('month') || thisMonth();
   const categoryId = params.get('category_id') || '';
-  const [q, setQ] = useState('');
+  // The search text lives here while you type, and rides along in the address when the month
+  // changes (the screen starts afresh for each month).
+  const [q, setQ] = useState(params.get('q') || '');
+  // Search every month on the server, not just this one.
+  const allMonths = params.get('all') === '1';
   const showHidden = params.get('hidden') === '1';
   const [selected, setSelected] = useState<Txn | null>(null);
   const [offer, setOffer] = useState<Offer | null>(null); // "make this a rule?" after a one-off change
-  const [message, setMessage] = useState('');
+  const [toast, setToast] = useState<{ id: number; message: string; action?: ToastAction } | null>(null);
+  // A message above the tab bar. Its action closes it first.
+  const say = (message: string, action?: ToastAction) =>
+    setToast(
+      message
+        ? {
+            id: Date.now(),
+            message,
+            action: action && {
+              label: action.label,
+              onSelect: () => {
+                setToast(null);
+                action.onSelect();
+              },
+            },
+          }
+        : null,
+    );
 
   const setParam = (changes: Record<string, string>) => {
     const next = Object.fromEntries(params);
@@ -106,23 +129,26 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   };
 
   const { from, to } = monthBounds(month);
+  const needle = q.trim();
   const query = new URLSearchParams({
-    from,
-    to,
+    ...(allMonths ? { q: needle } : { from, to }),
     limit: String(MAX_TRANSACTIONS),
     ...(categoryId ? { category_id: categoryId } : {}),
     ...(showHidden ? { show_hidden: 'true' } : {}),
   });
-  const txns = useApi<Txn[]>(() => api(`/transactions?${query}`), [month, categoryId, showHidden]);
+  const txns = useApi<Txn[]>(
+    () => api(`/transactions?${query}`),
+    [month, categoryId, showHidden, allMonths, allMonths && needle],
+  );
   const cats = useApi<Category[]>(() => api('/categories'), []);
   const funds = useApi<FundPlan>(() => api('/funds'), []);
 
   const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const lower = needle.toLowerCase();
     const list = txns.data ?? [];
     const words = (t: Txn) => `${t.display_name || ''} ${t.merchant_name || ''} ${t.name} ${t.note || ''}`;
-    return needle ? list.filter((t) => words(t).toLowerCase().includes(needle)) : list;
-  }, [txns.data, q]);
+    return lower ? list.filter((t) => words(t).toLowerCase().includes(lower)) : list;
+  }, [txns.data, needle]);
 
   const groups = useMemo(() => {
     const map = new Map<string, Txn[]>();
@@ -135,6 +161,17 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   }, [filtered]);
 
   const categoryName = cats.data?.find((c) => String(c.id) === categoryId)?.name;
+  const inCategory = categoryName ? ` in ${categoryName}` : '';
+
+  const setHidden = async (t: Txn, hidden: boolean) => {
+    try {
+      await api(`/transactions/${encodeURIComponent(t.transaction_id)}/details`, { method: 'PATCH', body: { hidden } });
+      say(hidden ? 'Hidden again.' : 'Shown again. It counts in your budget once more.');
+    } catch (err) {
+      say(`Couldn't undo: ${toError(err).message}`);
+    }
+    txns.reload();
+  };
 
   return (
     <>
@@ -143,13 +180,22 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           label="More Activity options"
           items={[
             {
-              label: showHidden ? 'Hide hidden' : 'Show hidden',
-              onSelect: () => setParam({ hidden: showHidden ? '' : '1' }),
+              label: showHidden ? 'Stop showing hidden' : 'Show hidden',
+              onSelect: () => setParam({ hidden: showHidden ? '' : '1', q: needle }),
             },
           ]}
         />
       </Header>
-      <MonthPicker month={month} onChange={(m) => setParam({ month: m })} />
+      {allMonths ? (
+        <div className="all-months">
+          <span>All months</span>
+          <button className="link" onClick={() => setParam({ all: '', q: needle })}>
+            Back to {monthLabel(month)}
+          </button>
+        </div>
+      ) : (
+        <MonthPicker month={month} onChange={(m) => setParam({ month: m, q: needle })} />
+      )}
       <div className="filters">
         <input
           type="search"
@@ -160,7 +206,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         />
         <select
           value={categoryId}
-          onChange={(e) => setParam({ category_id: e.target.value })}
+          onChange={(e) => setParam({ category_id: e.target.value, q: needle })}
           aria-label="Filter by category"
         >
           <option value="">All categories</option>
@@ -172,35 +218,49 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         </select>
       </div>
       <ErrorNote error={txns.error} onRetry={txns.reload} />
-      {message && (
-        <p className="note" role="status">
-          {message}
-        </p>
-      )}
       {offer && (
-        <RuleOffer
-          offer={offer}
-          onDone={(text) => {
-            setOffer(null);
-            setMessage(text || '');
-            if (text) txns.reload();
-          }}
-        />
+        <Sheet title="Make it a rule?" onClose={() => setOffer(null)}>
+          <RuleOffer
+            offer={offer}
+            onDone={(text) => {
+              setOffer(null);
+              say(text);
+              if (text) txns.reload();
+            }}
+          />
+        </Sheet>
       )}
       {(txns.data?.length ?? 0) >= MAX_TRANSACTIONS && (
         <p className="note" role="status">
-          Showing the newest {MAX_TRANSACTIONS.toLocaleString()} transactions for {monthLabel(month)}.
-          {categoryId ? '' : ' Pick a category to see older ones.'}
+          Showing the newest {MAX_TRANSACTIONS.toLocaleString()} transactions
+          {allMonths ? '' : ` for ${monthLabel(month)}`}.{categoryId ? '' : ' Pick a category to see older ones.'}
         </p>
       )}
+      {!txns.data && txns.loading && <LoadingRows />}
       {txns.data && filtered.length === 0 && (
         <Empty>
-          No transactions{categoryName ? ` in ${categoryName}` : ''} for {monthLabel(month)}.
+          {allMonths && !needle ? (
+            'Type what to look for.'
+          ) : needle ? (
+            <>
+              Nothing matches “{needle}”{inCategory} {allMonths ? 'in any month' : `in ${monthLabel(month)}`}.
+              {!allMonths && (
+                <>
+                  {' '}
+                  <button className="link" onClick={() => setParam({ all: '1', q: needle })}>
+                    Search all months
+                  </button>
+                </>
+              )}
+            </>
+          ) : (
+            `No transactions${inCategory} for ${monthLabel(month)}.`
+          )}
         </Empty>
       )}
       {groups.map(([date, list]) => (
         <section key={date} className="day">
-          <h3>{dayLabel(date)}</h3>
+          <h3>{dayLabel(date, { withYear: allMonths })}</h3>
           <ul className="card list tight">
             {list.map((t) => {
               const split = (t.splits?.length ?? 0) > 0;
@@ -212,7 +272,10 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                   <button className={t.hidden ? 'txn hidden-txn' : 'txn'} onClick={() => setSelected(t)}>
                     <CategoryIcon name={part ? categoryName : split ? 'Split' : t.category} small />
                     <div className="txn-main">
-                      <span className="txn-name">{shownName(t)}</span>
+                      <span className="txn-name-row">
+                        <span className="txn-name">{shownName(t)}</span>
+                        {t.pending ? <span className="pill pending">Pending</span> : null}
+                      </span>
                       {t.display_name && <span className="txn-raw muted">{bankName(t)}</span>}
                       <span className="txn-meta muted">
                         {t.hidden ? 'Hidden · ' : ''}
@@ -230,7 +293,6 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                                 : ''}
                           </>
                         )}
-                        {t.pending ? ' · pending' : ''}
                         {t.splits?.length
                           ? t.splits.some((s) => s.fund)
                             ? ' · 🪣 fund'
@@ -263,7 +325,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             setSelected(null);
             setOffer(null);
             const n = res?.rule?.moved ?? 0;
-            setMessage(
+            say(
               res?.rule
                 ? `Rule saved: “${res.rule.pattern}” is paid from ${res.fund}.${n > 0 ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`
                 : res?.fund
@@ -279,30 +341,35 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             const cat = cats.data?.find((c) => c.id === res?.category_id)?.name;
             if (res?.rule) {
               const n = res.rule.recategorized;
-              setMessage(
+              say(
                 `Rule made: “${res.rule.pattern}” goes to ${cat}.${n ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`,
               );
             } else {
-              setMessage('');
+              say('');
               if (res?.offer && res.offer.others > 0) setOffer({ ...res.offer, category: cat });
             }
             txns.reload();
           }}
           onChanged={txns.reload}
           onDetailsSaved={(res) => {
+            const txn = selected;
             setSelected(null);
             setOffer(null);
-            setMessage(
-              res.hidden && !selected.hidden
-                ? 'Hidden. It no longer counts anywhere. Find it again under ⋯ › Show hidden.'
-                : !res.hidden && selected.hidden
-                  ? 'Shown again. It counts in your budget once more.'
-                  : 'Saved.',
-            );
+            if (res.hidden && !txn.hidden) {
+              say('Hidden. It no longer counts anywhere.', { label: 'Undo', onSelect: () => setHidden(txn, false) });
+            } else if (!res.hidden && txn.hidden) {
+              say('Shown again. It counts in your budget once more.', {
+                label: 'Undo',
+                onSelect: () => setHidden(txn, true),
+              });
+            } else {
+              say('Saved.');
+            }
             txns.reload();
           }}
         />
       )}
+      {toast && <Toast key={toast.id} message={toast.message} action={toast.action} onClose={() => setToast(null)} />}
     </>
   );
 }
@@ -627,7 +694,7 @@ function RuleOffer({ offer, onDone }: { offer: Offer; onDone: (text: string) => 
     }
   };
   return (
-    <div className="note offer" role="status">
+    <div className="offer">
       <span>
         Put every “{offer.pattern}” in {offer.category}? {offer.others} other{offer.others === 1 ? ' is' : 's are'}{' '}
         somewhere else.
@@ -836,5 +903,22 @@ function Receipts({ txn, onChanged }: { txn: Txn; onChanged?: () => void }) {
         />
       )}
     </div>
+  );
+}
+
+// Grey rows while a month loads, so a blank screen doesn't read as an empty month.
+function LoadingRows() {
+  return (
+    <ul className="card list tight loading-rows" aria-busy="true" aria-label="Loading transactions">
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <li key={i}>
+          <span className="loading-dot" />
+          <span className="loading-lines">
+            <span />
+            <span />
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
