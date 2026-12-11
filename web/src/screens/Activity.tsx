@@ -15,6 +15,7 @@ import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { Toast } from '../components/Toast.tsx';
 import type { ToastAction } from '../components/Toast.tsx';
 import {
+  SEARCH_PAUSE_MS,
   TAX_TAG_OPTIONS,
   MAX_TRANSACTIONS,
   MAX_TRANSACTION_NOTE_LENGTH,
@@ -145,15 +146,23 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
 
   const { from, to } = monthBounds(month);
   const needle = q.trim();
+  // Searching every month asks the server, once typing pauses for a moment.
+  const [serverNeedle, setServerNeedle] = useState(needle);
+  useEffect(() => {
+    if (!allMonths) return;
+    const timer = setTimeout(() => setServerNeedle(needle), SEARCH_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [allMonths, needle]);
   const query = new URLSearchParams({
-    ...(allMonths ? { q: needle } : { from, to }),
+    ...(allMonths ? { q: serverNeedle } : { from, to }),
     limit: String(MAX_TRANSACTIONS),
     ...(categoryId ? { category_id: categoryId } : {}),
     ...(showHidden ? { show_hidden: 'true' } : {}),
   });
   const txns = useApi<Txn[]>(
-    () => api(`/transactions?${query}`),
-    [month, categoryId, showHidden, allMonths, allMonths && needle],
+    // All months with nothing typed: nothing to look for yet.
+    async () => (allMonths && !serverNeedle ? [] : api(`/transactions?${query}`)),
+    [month, categoryId, showHidden, allMonths, allMonths && serverNeedle],
   );
   const cats = useApi<Category[]>(() => api('/categories'), []);
   const funds = useApi<FundPlan>(() => api('/funds'), []);
@@ -274,11 +283,11 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         </p>
       )}
       {!txns.data && txns.loading && <LoadingRows />}
-      {txns.data && filtered.length === 0 && (
+      {allMonths && !needle ? (
+        <Empty>Type what to look for.</Empty>
+      ) : txns.data && filtered.length === 0 ? (
         <Empty>
-          {allMonths && !needle ? (
-            'Type what to look for.'
-          ) : needle ? (
+          {needle ? (
             <>
               Nothing matches “{needle}”{inCategory} {allMonths ? 'in any month' : `in ${monthLabel(month)}`}.
               {!allMonths && (
@@ -294,8 +303,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             `No transactions${inCategory} for ${monthLabel(month)}.`
           )}
         </Empty>
-      )}
-      {groups.map(([date, list]) => (
+      ) : null}
+      {(allMonths && !needle ? [] : groups).map(([date, list]) => (
         <section key={date} className="day">
           <h3>{dayLabel(date, { withYear: allMonths })}</h3>
           <ul className="card list tight">
@@ -354,6 +363,13 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           </ul>
         </section>
       ))}
+      {!allMonths && needle && filtered.length > 0 && (
+        <p className="search-more">
+          <button className="link" onClick={() => setParam({ all: '1', q: needle })}>
+            Search all months for “{needle}”
+          </button>
+        </p>
+      )}
       {selected && cats.data && (
         <Recategorize
           txn={selected}
