@@ -221,12 +221,15 @@ test("month end doesn't add back a rollover category's overspending, or call kee
 
   turnOn('2026-11');
   add('2026-11-01', -500, id('Income'));
-  add('2026-11-10', 100); // 400 left over, 300 of it kept in Groceries
+  add('2026-11-10', 100); // 100 left over after Dining Out, while Groceries keeps 300
   add('2026-11-11', 300, id('Dining Out'));
   const kept = services.allocationService.suggestAllocations('2026-11', { today: '2026-12-02' });
   assert.equal(kept.leftover, -200);
   assert.equal(kept.shortfall?.amount, 0);
-  assert.match(kept.shortfall?.message ?? '', /keeping \$300 for next month/);
+  assert.equal(
+    kept.shortfall?.message,
+    'Rollover categories are keeping $300 for next month, more than the $100 left over.',
+  );
 
   // Income matched spending, with Groceries' unspent 400 kept: nothing left over, but no overspending.
   add('2026-12-01', -500, id('Income'));
@@ -252,6 +255,11 @@ test("month end doesn't add back a rollover category's overspending, or call kee
     amount: 0,
     message: 'Rollover categories are keeping $400 for next month, more than the $300 left over.',
   });
+
+  // 40 cents over with no income: an overrun that shows as "$0" isn't named.
+  add('2027-03-11', 0.4, id('Dining Out'));
+  const tiny = services.allocationService.suggestAllocations('2027-03', { today: '2027-04-02' });
+  assert.equal(tiny.shortfall?.message, 'You spent more than you earned this month.');
 });
 
 test('a rollover category with no budget this month still alerts on what it carried in', () => {

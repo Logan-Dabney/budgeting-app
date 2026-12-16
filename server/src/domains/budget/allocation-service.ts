@@ -350,6 +350,8 @@ export class AllocationService implements IAllocationService {
       const over = summary.categories
         .filter((c) => c.kind === 'expense' && c.spent > c.budget)
         .map((c) => ({ name: c.name, over: round2(c.spent - c.budget) }))
+        // Shown in whole dollars, so an overrun under 50 cents would read "$0".
+        .filter((c) => Math.round(c.over) >= 1)
         .sort((a, b) => b.over - a.over)
         .slice(0, 3);
       return {
