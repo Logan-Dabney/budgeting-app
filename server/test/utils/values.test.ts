@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { finiteOrNull, hasOwnKey, isObject, toNumberOrNull, trimmedOrNull } from '../../src/utils/values.ts';
+import {
+  finiteOrNull,
+  hasOwnKey,
+  isObject,
+  isPlainNumber,
+  toNumberOrNull,
+  trimmedOrNull,
+} from '../../src/utils/values.ts';
 
 test('isObject: objects and arrays, never null or a plain value', () => {
   assert.equal(isObject({}), true);
@@ -41,6 +48,13 @@ test('toNumberOrNull: blank and missing are null, anything else goes through Num
   assert.equal(toNumberOrNull(' '), 0); // Number(' ') is 0: only '' counts as blank
   assert.equal(toNumberOrNull(false), 0);
   assert.ok(Number.isNaN(toNumberOrNull('abc')), 'left to the caller to check');
+});
+
+test('isPlainNumber: a number, or a string that writes one plainly', () => {
+  for (const ok of [0, -2.5, NaN, '12', '12.50', '12.', '.5', '-3', ' 7 '])
+    assert.equal(isPlainNumber(ok), true, `${ok}`);
+  for (const bad of ['', ' ', '.', '0x10', '1e3', '45O', '4.5.0', '+5', true, null, undefined, [5]])
+    assert.equal(isPlainNumber(bad), false, String(bad));
 });
 
 test('hasOwnKey: own properties only, false for a missing value', () => {

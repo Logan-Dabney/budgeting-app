@@ -66,17 +66,20 @@ export function Sheet({
   const opened = useRef(new WeakMap<Element, string>());
   const submitted = useRef(new WeakMap<Element, string>());
   const submittedForms = useRef(new WeakSet<HTMLFormElement>());
+  // Each form's fields when it first appeared (or was last submitted): one of them gone is a change.
+  const fieldsAt = useRef(new WeakMap<HTMLFormElement, Element[]>());
   const [confirming, setConfirming] = useState(false);
   const wasConfirming = useRef(false);
 
   // Note each field's value as it first appears: when the sheet draws (it can swap views, e.g.
   // to Edit), and when a part inside it adds fields on its own (a new split part).
   const noteNewFields = () =>
-    sheet.current?.querySelectorAll('form').forEach((f) =>
+    sheet.current?.querySelectorAll('form').forEach((f) => {
+      if (!fieldsAt.current.has(f)) fieldsAt.current.set(f, formFields(f));
       formFields(f).forEach((el) => {
         if (!opened.current.has(el)) opened.current.set(el, fieldValue(el));
-      }),
-    );
+      });
+    });
   useLayoutEffect(noteNewFields);
   useEffect(() => {
     const watch = new MutationObserver(noteNewFields);
@@ -92,11 +95,12 @@ export function Sheet({
   }, [confirming]);
 
   const forms = () => [...(sheet.current?.querySelectorAll('form') ?? [])];
+  const lostField = (f: HTMLFormElement) => (fieldsAt.current.get(f) ?? []).some((el) => !f.contains(el));
   const changedSinceSubmit = (f: HTMLFormElement) =>
-    differs(f, (el) => submitted.current.get(el) ?? opened.current.get(el));
+    lostField(f) || differs(f, (el) => submitted.current.get(el) ?? opened.current.get(el));
   const changedForms = () =>
     forms().filter((f) => {
-      if (!differs(f, (el) => opened.current.get(el))) return false;
+      if (!lostField(f) && !differs(f, (el) => opened.current.get(el))) return false;
       if (!submittedForms.current.has(f)) return true;
       // Already submitted as it is: still unsaved only if the form shows an error.
       return changedSinceSubmit(f) || f.querySelector('[role="alert"]') !== null;
@@ -141,6 +145,7 @@ export function Sheet({
         onSubmit={(e) => {
           const form = e.target as HTMLFormElement;
           submittedForms.current.add(form);
+          fieldsAt.current.set(form, formFields(form));
           formFields(form).forEach((el) => submitted.current.set(el, fieldValue(el)));
         }}
       >

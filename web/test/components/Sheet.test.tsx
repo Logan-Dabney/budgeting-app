@@ -170,6 +170,42 @@ function AddsAField() {
   );
 }
 
+// A part of a form that can add a field and take it away again.
+function TogglesAField() {
+  const [shown, setShown] = useState(false);
+  return (
+    <>
+      {shown && <input aria-label="Extra note" defaultValue="" />}
+      <button type="button" onClick={() => setShown((s) => !s)}>
+        {shown ? 'Remove the note' : 'Add a note'}
+      </button>
+    </>
+  );
+}
+
+// A form with split parts, each with its own field and a button to remove it.
+function SplitParts({ onSave }: { onSave: (parts: string[]) => void }) {
+  const [parts, setParts] = useState(['30', '70']);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave(parts);
+      }}
+    >
+      {parts.map((p, i) => (
+        <div key={i}>
+          <input aria-label={`Part ${i + 1}`} value={p} onChange={() => {}} />
+          <button type="button" onClick={() => setParts(parts.filter((_, j) => j !== i))}>
+            Remove part {i + 1}
+          </button>
+        </div>
+      ))}
+      <button>Save</button>
+    </form>
+  );
+}
+
 const done = () => fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 const backdrop = () => fireEvent.click(screen.getByRole('dialog').parentElement!);
 
@@ -387,5 +423,46 @@ describe('Sheet', () => {
     expect(screen.queryByText('Discard changes?')).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
     expect((screen.getByLabelText('Monthly budget') as HTMLInputElement).value).toBe('450');
+  });
+
+  it('counts a field that was removed: remove a field, then Done asks', () => {
+    const onClose = vi.fn();
+    const onSave = vi.fn();
+    render(
+      <Sheet title="Kroger" onClose={onClose}>
+        <SplitParts onSave={onSave} />
+      </Sheet>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Remove part 2' }));
+    expect(screen.queryByLabelText('Part 2')).toBeNull();
+    done();
+    expect(onSave).toHaveBeenCalledWith(['30']);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('asks before a tap outside throws away a removed field', () => {
+    const onClose = vi.fn();
+    render(
+      <Sheet title="Kroger" onClose={onClose}>
+        <SplitParts onSave={vi.fn()} />
+      </Sheet>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Remove part 2' }));
+    backdrop();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText('Discard changes?')).toBeTruthy();
+  });
+
+  it('doesn’t count a field that appeared later and then went away', async () => {
+    const onClose = vi.fn();
+    const onSave = vi.fn();
+    render(<LateBoxSheet onClose={onClose} onSave={onSave} others={3} extra={<TogglesAField />} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the note' }));
+    expect(screen.queryByLabelText('Extra note')).toBeNull();
+    done();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });
