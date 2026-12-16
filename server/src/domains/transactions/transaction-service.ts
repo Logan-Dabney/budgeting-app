@@ -118,7 +118,9 @@ export class TransactionService implements ITransactionService {
 
   // Change one transaction's category (null: back to automatic). With remember:
   // true, also create a rule so future transactions from the same merchant land
-  // there too (apply_past: false keeps past ones where they are). Without it, the
+  // there too (apply_past: false keeps past ones where they are; left out, an
+  // existing rule keeps its start day). The merchant's existing rule keeps its
+  // fund. Without it, the
   // reply says how many other transactions from the merchant sit elsewhere, so
   // the app can offer a rule.
   changeTransactionCategory(
@@ -146,8 +148,19 @@ export class TransactionService implements ITransactionService {
         this.#transactionSplitStore.deleteSplitsOfTransaction(txn.transaction_id);
         const pattern = rulePatternFor(txn);
         if (remember && pattern) {
+          // Start from the merchant's plain category rule, if there is one, so its fund
+          // stays. A fund-only rule for the merchant stays as it is, with its own start day.
+          const existing = this.#ruleStore.getPlainRuleForPattern(pattern, { fundOnly: false });
           const id = this.#ruleService.saveRule(
-            ruleFields({ pattern, category_id: categoryId, apply_past: applyPast !== false }, {}, today),
+            ruleFields(
+              {
+                pattern,
+                category_id: categoryId,
+                ...(hasOwnKey(body, 'apply_past') ? { apply_past: applyPast !== false } : {}),
+              },
+              existing,
+              today,
+            ),
           );
           rule = { id, pattern, recategorized: this.#ruleService.categorizeAllTransactions() };
         } else if (pattern) {
@@ -198,7 +211,8 @@ export class TransactionService implements ITransactionService {
 
   // Which sinking fund paid for this. fund_id: a fund or group, null = none,
   // 'auto' = let auto-rules decide. remember: true also makes the merchant's
-  // rule (or a new one) send future ones to the same fund.
+  // rule send future ones to the same fund, or adds a fund-only rule (no
+  // category, so it leaves every category where it is).
   changeTransactionFund(transactionId: string, body: Record<string, unknown> | undefined, today: string): FundChange {
     const txn = this.#transactionStore.getTransactionById(transactionId);
     if (!txn) throw notFound();
@@ -208,8 +222,12 @@ export class TransactionService implements ITransactionService {
     const out = this.#transactionRunner.runInTransaction(() => {
       const saved = this.#fundService.setTransactionFund(txn.transaction_id, fundId);
       if (body?.remember && fundId != null && fundId !== 'auto' && pattern) {
-        // Reuse the merchant's plain rule if there is one, so its category and start day stay.
-        const existing = this.#ruleStore.getPlainRuleForPattern(pattern);
+        // Reuse the merchant's plain rule if there is one, so its category and start day
+        // stay: its fund-only rule first (the one that already picks the fund), then its
+        // category rule.
+        const existing =
+          this.#ruleStore.getPlainRuleForPattern(pattern, { fundOnly: true }) ??
+          this.#ruleStore.getPlainRuleForPattern(pattern, { fundOnly: false });
         let id: number;
         if (existing) {
           this.#ruleStore.setRuleFund(existing.id, fundId);
@@ -217,19 +235,13 @@ export class TransactionService implements ITransactionService {
         } else {
           id = this.#ruleService.saveRule(
             ruleFields(
-              { pattern, category_id: txn.category_id, fund_id: fundId, apply_past: body.apply_past !== false },
+              { pattern, category_id: null, fund_id: fundId, apply_past: body.apply_past !== false },
               {},
               today,
             ),
           );
         }
-        const before = this.#transactionStore.countTransactionsInFund(fundId);
-        this.#ruleService.categorizeAllTransactions();
-        rule = {
-          id,
-          pattern,
-          moved: this.#transactionStore.countTransactionsInFund(fundId) - before,
-        };
+        rule = { id, pattern, moved: this.#ruleService.categorizeAllTransactions() };
       }
       return saved;
     });

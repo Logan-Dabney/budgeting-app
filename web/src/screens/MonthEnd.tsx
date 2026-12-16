@@ -6,7 +6,7 @@ import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { thisMonth, shiftMonth, monthLabel } from '../utils/dates.ts';
-import { fmt0 } from '../utils/format.ts';
+import { fmt0, keepAmountChars } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 
@@ -178,7 +178,11 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                         inputMode="numeric"
                         value={r.amount}
                         aria-label={`Amount for ${r.label}`}
-                        onChange={(e) => update(i, { amount: e.target.value.replace(/[^0-9.]/g, '') })}
+                        // Typing an amount ticks the row, so the change is applied (clearing it doesn't).
+                        onChange={(e) => {
+                          const amount = keepAmountChars(e.target.value);
+                          update(i, amount ? { amount, include: true } : { amount });
+                        }}
                       />
                     </div>
                     <p className="muted small">

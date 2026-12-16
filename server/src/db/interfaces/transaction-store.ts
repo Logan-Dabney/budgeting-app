@@ -39,8 +39,6 @@ export interface IReadonlyTransactionStore {
   /** Every transaction whose fund you didn't pick by hand. */
   getTransactionsWithoutHandPickedFund(): FundCandidate[];
   getTransactionFund(transactionId: string): TransactionFund | undefined;
-  /** Transactions whose fund is this one (null: no fund). */
-  countTransactionsInFund(fundId: number | null): number;
   /** The oldest date a bank sync brought in for this account (imports left out), null when none. */
   getFirstSyncedTransactionDate(accountId: string): string | null;
   /** Every transaction of one account between two days (inclusive), hidden ones too. */
