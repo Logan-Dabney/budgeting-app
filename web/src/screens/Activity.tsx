@@ -228,28 +228,37 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   // transaction's tax tag, fund and category (and the split it had) go back to how they were.
   const undoSave = async (t: Txn, res: SheetSaved) => {
     const path = `/transactions/${encodeURIComponent(t.transaction_id)}`;
-    try {
+    // A step that fails doesn't stop the transaction's own steps; the first error is shown.
+    let failed: unknown = null;
+    const step = async (run: () => Promise<unknown>) => {
+      try {
+        await run();
+      } catch (err) {
+        failed ??= err;
+      }
+    };
+    // Each rule undo needs the one after it to have gone back, so they stop at a failure.
+    await step(async () => {
       for (const rule of [...res.rules].reverse()) {
         await api(`/rules/${rule.id}/undo`, { method: 'POST', body: { previous: rule.previous } });
       }
-      if (res.tax) await api(`${path}/tax`, { method: 'PUT', body: { tag: t.tax_tag_set } });
-      if (res.fund) {
-        await api(`${path}/fund`, {
-          method: 'PUT',
-          body: { fund_id: t.fund_source === 'user' ? t.fund_id : AUTO },
-        });
-      }
-      if (res.category) {
+    });
+    if (res.tax) await step(() => api(`${path}/tax`, { method: 'PUT', body: { tag: t.tax_tag_set } }));
+    if (res.fund) {
+      await step(() =>
+        api(`${path}/fund`, { method: 'PUT', body: { fund_id: t.fund_source === 'user' ? t.fund_id : AUTO } }),
+      );
+    }
+    if (res.category) {
+      await step(async () => {
         await api(path, {
           method: 'PATCH',
           body: { category_id: t.category_source === 'user' ? t.category_id : null },
         });
         if (t.splits?.length) await sendSplits(t, t.splits);
-      }
-      say('Put back as it was.');
-    } catch (err) {
-      say(`Couldn't undo all of it: ${toError(err).message}`);
+      });
     }
+    say(failed ? `Couldn't undo all of it: ${toError(failed).message}` : 'Put back as it was.');
     txns.reload();
     if (res.fund) funds.reload();
   };

@@ -84,6 +84,9 @@ export function rulePatternFor(txn: Pick<RuleTarget, 'merchant_name' | 'name'>):
   return (txn.merchant_name || txn.name || '').trim();
 }
 
+// SQLite's CURRENT_TIMESTAMP, as rules.created_at holds it.
+const SQLITE_TIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
 // Turn what the app sent into a clean rule: trimmed text, a category (or none,
 // for a rule that only picks a fund), an optional amount range, and whether it
 // re-sorts past transactions.
@@ -386,17 +389,24 @@ export class RuleService implements IRuleService {
     if (previous != null) {
       if (typeof previous !== 'object') throw badRequest('previous must be a rule or null');
       const p = previous as Record<string, unknown>;
-      if (!Number.isInteger(p.id) || typeof p.created_at !== 'string')
-        throw badRequest('previous needs its id and created_at');
+      // The rule it replaced is older (a lower id), or it is the same rule changed in place.
+      const oldId = Number(p.id);
+      if (!Number.isInteger(oldId) || oldId < 1 || oldId > rule.id) throw badRequest('previous needs its id');
+      if (typeof p.created_at !== 'string' || !SQLITE_TIME.test(p.created_at)) {
+        throw badRequest('previous needs its created_at');
+      }
       const f = { ...ruleFields(p), starts_on: dateShapedOrNull(p.starts_on) };
       const problem = this.#checkRule(f);
       if (problem) throw badRequest(problem);
-      restore = { ...f, id: Number(p.id), created_at: p.created_at };
+      restore = { ...f, id: oldId, created_at: p.created_at };
     }
     return this.#transactionRunner.runInTransaction(() => {
       this.#ruleStore.deleteRule(rule.id);
       if (restore) {
-        if (this.#ruleStore.getRuleById(restore.id)) throw badRequest('That rule is already there');
+        // Never two rules with the same words and amount range.
+        if (this.#ruleStore.getRuleById(restore.id) || this.#ruleStore.getSameRuleId(restore, 0)) {
+          throw badRequest('That rule is already there');
+        }
         this.#ruleStore.restoreRule(restore);
       }
       return { recategorized: this.categorizeAllTransactions() };

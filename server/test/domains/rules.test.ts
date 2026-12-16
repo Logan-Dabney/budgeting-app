@@ -286,17 +286,31 @@ test('Undo of a rule change is refused for a rule that is gone or a previous rul
   add('t1', '2026-11-01', 'Kroger', 50, 'FOOD_AND_DRINK');
   const id = services.ruleService.addRule({ pattern: 'Kroger', category_id: cat('Groceries') }, TODAY).id;
   assert.throws(() => services.ruleService.undoRuleChange(id + 1, null), /That rule is gone/);
-  assert.throws(() => services.ruleService.undoRuleChange(id, { pattern: 'Kroger' }), /id and created_at/);
+  assert.throws(() => services.ruleService.undoRuleChange(id, { pattern: 'Kroger' }), /its id/);
   assert.throws(
     () =>
       services.ruleService.undoRuleChange(id, {
-        id: 99,
-        created_at: '2026-01-01',
+        id: 1,
+        created_at: '2026-01-01 10:00:00',
         pattern: 'Kroger',
         category_id: 999,
       }),
     /Unknown category/,
   );
+  // An id newer than the rule's own, or a made-up time, is not a rule it replaced.
+  const ok = { id: 1, created_at: '2026-01-01 10:00:00', pattern: 'Costco', category_id: cat('Groceries') };
+  assert.throws(() => services.ruleService.undoRuleChange(id, { ...ok, id: Number.MAX_SAFE_INTEGER }), /its id/);
+  assert.throws(() => services.ruleService.undoRuleChange(id, { ...ok, id: 0 }), /its id/);
+  assert.throws(() => services.ruleService.undoRuleChange(id, { ...ok, created_at: 'garbage' }), /created_at/);
+  // Never a second rule with the same words.
+  services.ruleService.addRule({ pattern: 'Costco', category_id: cat('Shopping') }, TODAY);
+  const costco = rulesNow(db).find((r) => r.pattern === 'Costco')!;
+  assert.throws(
+    () => services.ruleService.undoRuleChange(costco.id, { ...ok, id: id, pattern: 'kroger' }),
+    /already there/,
+  );
+  assert.equal(rulesNow(db).length, 2);
+  db.prepare("DELETE FROM rules WHERE pattern = 'Costco'").run();
   // A refused undo changes nothing.
   assert.equal(rulesNow(db).length, 1);
 });
