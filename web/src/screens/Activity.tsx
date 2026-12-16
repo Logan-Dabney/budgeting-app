@@ -20,7 +20,6 @@ import {
   MAX_TRANSACTIONS,
   MAX_TRANSACTION_NOTE_LENGTH,
   MAX_TRANSACTION_NAME_LENGTH,
-  RULE_PREVIEW_EXAMPLES,
 } from '../constants.ts';
 import { uploadReceipt, receiptObjectUrl } from '../api/receipts.ts';
 import { SplitEditor } from '../components/SplitEditor.tsx';
@@ -617,8 +616,8 @@ function Recategorize({
         const examples: string[] = p.examples ?? [];
         setAlsoCatches({
           names: examples.filter((name) => name.toLowerCase() !== who.toLowerCase()),
-          // The preview sends at most 5 names, so 5 may mean there are more.
-          more: examples.length >= RULE_PREVIEW_EXAMPLES,
+          // The preview sends a few names and says whether it catches more.
+          more: Boolean(p.more_examples),
         });
       })
       .catch(() => setOthers(null));
@@ -930,9 +929,11 @@ function DetailsEditor({
 }) {
   const [name, setName] = useState(txn.display_name ?? '');
   const [note, setNote] = useState(txn.note ?? '');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const save = async () => {
     setError(null);
+    setSaving(true);
     try {
       onSaved(
         await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/details`, {
@@ -942,6 +943,8 @@ function DetailsEditor({
       );
     } catch (err) {
       setError(err);
+    } finally {
+      setSaving(false);
     }
   };
   return (
@@ -971,7 +974,9 @@ function DetailsEditor({
         onChange={(e) => setNote(e.target.value)}
       />
       <ErrorNote error={error} />
-      <button className="primary">Save</button>
+      <button className="primary" disabled={saving}>
+        Save
+      </button>
       <button type="button" className="secondary" onClick={onCancel}>
         Cancel
       </button>

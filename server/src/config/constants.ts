@@ -130,7 +130,7 @@ export const MAX_TRANSACTION_NAME_LENGTH = 80;
 // (ReceiptService.purgeDeletedReceipts, run on the scheduler's tick and on each delete).
 export const RECEIPT_UNDO_MINUTES = 10;
 
-// How many example merchant names a rule preview sends (web/src/constants.ts has it too).
+// How many example merchant names a rule preview sends.
 export const RULE_PREVIEW_EXAMPLES = 5;
 
 // Importing transactions from bank files (domains/transactions/import-service.ts). Years of a

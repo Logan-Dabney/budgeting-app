@@ -13,6 +13,9 @@ export interface IReadonlyBudgetService {
 export interface IBudgetService extends IReadonlyBudgetService {
   /** Sets the category's budget for that month only; returns the month's summary. */
   setMonthBudget(month: string, categoryId: unknown, amount: number): MonthSummary;
-  /** Sets each category's every-month budget, and `month`'s, in one go; 400 or 404 changes none. */
-  setEveryMonthBudgets(month: string, budgets: unknown): MonthSummary;
+  /**
+   * Sets each category's budget from `month` on; earlier months keep theirs. `month` ('YYYY-MM') must be
+   * the month of `options.today` ('YYYY-MM-DD'). 400 or 404 changes none.
+   */
+  setEveryMonthBudgets(month: string, budgets: unknown, options: { today: string }): MonthSummary;
 }

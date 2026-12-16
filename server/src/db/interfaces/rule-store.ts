@@ -7,10 +7,16 @@ export interface IReadonlyRuleStore {
   /** Newest first (the newest matching rule wins); only rules that name a fund when onlyWithFund. */
   getRulesNewestFirst(options?: { onlyWithFund?: boolean }): RuleRow[];
   getRuleById(id: number): RuleRow | undefined;
-  /** The id of another rule (not exceptId) with the same words (any case) and the same amount range. */
-  getSameRuleId(rule: Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount'>, exceptId: number): number | undefined;
-  /** The rule for these words (any case) with no amount range. */
-  getPlainRuleForPattern(pattern: string): RuleRow | undefined;
+  /**
+   * The id of another rule (not exceptId) with the same words (any case), the same amount range and
+   * the same kind: fund-only (no category) or one that sets a category.
+   */
+  getSameRuleId(
+    rule: Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount' | 'category_id'>,
+    exceptId: number,
+  ): number | undefined;
+  /** The rule for these words (any case) with no amount range: the fund-only one, or the one with a category. */
+  getPlainRuleForPattern(pattern: string, options: { fundOnly: boolean }): RuleRow | undefined;
 }
 
 export interface IRuleStore extends IReadonlyRuleStore {

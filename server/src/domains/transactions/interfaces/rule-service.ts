@@ -6,11 +6,14 @@ import type { RuleQuery, RuleSuggestion, SavedRule } from '../types/rule.ts';
 export interface IReadonlyRuleService {
   /** Every rule, newest first, with how many transactions it sorts now. */
   getRulesWithCounts(): (RuleWithCategory & { matches: number })[];
-  /** What a rule would catch before it is saved; `today` starts a rule that only looks forward. */
+  /**
+   * What a rule would catch before it is saved; `today` starts a rule that only looks forward.
+   * more_examples: it catches more merchant names than `examples` lists.
+   */
   previewRule(
     query?: RuleQuery,
     today?: string,
-  ): { matches: number; by_hand: number; past?: number; examples: string[] };
+  ): { matches: number; by_hand: number; past?: number; examples: string[]; more_examples: boolean };
   /** Merchants moved to the same category by hand at least twice without a rule, most first. */
   getRuleSuggestions(): RuleSuggestion[];
 }

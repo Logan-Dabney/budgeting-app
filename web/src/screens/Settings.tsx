@@ -15,7 +15,7 @@ import { FundSelect } from '../components/FundSelect.tsx';
 import { dayLabel, localToday, shortDateFromTimestamp } from '../utils/dates.ts';
 import { shareOrSaveFile } from '../utils/files.ts';
 import { fetchFile } from '../api/files.ts';
-import { fmt, fmt0 } from '../utils/format.ts';
+import { fmt, fmt0, isAmountText, keepAmountChars } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { useSave } from '../hooks/useSave.ts';
@@ -203,7 +203,7 @@ function CategorySheet({
 }: {
   category: Partial<Category>;
   onClose: () => void;
-  onSave: (body: { name: string; kind: CategoryKind; monthly_budget: number }) => void;
+  onSave: (body: { name: string; kind: CategoryKind; monthly_budget: number }) => Promise<void>;
   onDelete: (() => void) | null;
   // A failed save or delete, shown in the sheet where you are.
   error: Error | null;
@@ -211,13 +211,17 @@ function CategorySheet({
   const [name, setName] = useState(category.name || '');
   const [kind, setKind] = useState(category.kind || 'expense');
   const [budget, setBudget] = useState(String(category.monthly_budget || ''));
+  const [saving, setSaving] = useState(false);
+  // Empty means no budget; mistyped ('4.5.0') would save $0, so it can't be saved.
+  const invalid = kind === 'expense' && budget !== '' && !isAmountText(budget);
   return (
     <Sheet title={category.id ? 'Edit category' : 'New category'} onClose={onClose}>
       <form
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          onSave({ name, kind, monthly_budget: Number(budget) || 0 });
+          setSaving(true);
+          onSave({ name, kind, monthly_budget: Number(budget) || 0 }).finally(() => setSaving(false));
         }}
       >
         <label htmlFor="cat-name">Name</label>
@@ -235,12 +239,20 @@ function CategorySheet({
             <label htmlFor="cat-budget">Monthly budget</label>
             <div className="money-input">
               <span>$</span>
-              <input id="cat-budget" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} />
+              <input
+                id="cat-budget"
+                inputMode="decimal"
+                value={budget}
+                onChange={(e) => setBudget(keepAmountChars(e.target.value))}
+              />
             </div>
           </>
         )}
+        {invalid && <p className="field-error">Enter an amount like 450 or 12.50.</p>}
         <ErrorNote error={error} />
-        <button className="primary">Save</button>
+        <button className="primary" disabled={saving || invalid}>
+          Save
+        </button>
         {onDelete && (
           <button type="button" className="secondary danger" onClick={onDelete}>
             Delete category
@@ -1013,11 +1025,16 @@ function RuleSheet({
   const [categoryId, setCategoryId] = useState<number | string | null | undefined>(
     rule.id ? rule.category_id : categories.find((c) => c.kind === 'expense')?.id,
   );
+  // Only a new rule, or one that is already fund-only, may leave the category alone: turning a
+  // category rule into one would hand its past transactions back to the bank's category, even
+  // with re-sorting off.
+  const canLeaveCategory = rule.id ? rule.category_id == null : (funds?.funds.length ?? 0) > 0;
   const [minAmount, setMinAmount] = useState(rule.min_amount ?? '');
   const [maxAmount, setMaxAmount] = useState(rule.max_amount ?? '');
   const [applyPast, setApplyPast] = useState(!rule.starts_on);
   const [fundId, setFundId] = useState(rule.fund_id ? String(rule.fund_id) : '');
   const [includeByHand, setIncludeByHand] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<{
     matches: number;
     by_hand: number;
@@ -1062,15 +1079,20 @@ function RuleSheet({
         className="form"
         onSubmit={guard(async (e) => {
           e.preventDefault();
-          await onSave({
-            pattern,
-            category_id: categoryId ? Number(categoryId) : null,
-            min_amount: minAmount,
-            max_amount: maxAmount,
-            fund_id: fundId ? Number(fundId) : null,
-            apply_past: applyPast,
-            include_by_hand: applyPast && Boolean(categoryId) && includeByHand,
-          });
+          setSaving(true);
+          try {
+            await onSave({
+              pattern,
+              category_id: categoryId ? Number(categoryId) : null,
+              min_amount: minAmount,
+              max_amount: maxAmount,
+              fund_id: fundId ? Number(fundId) : null,
+              apply_past: applyPast,
+              include_by_hand: applyPast && Boolean(categoryId) && includeByHand,
+            });
+          } finally {
+            setSaving(false);
+          }
         })}
       >
         <label htmlFor="rule-pattern">If the merchant or description mentions</label>
@@ -1111,7 +1133,7 @@ function RuleSheet({
         </div>
         <label htmlFor="rule-cat">Put it in</label>
         <select id="rule-cat" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value)}>
-          {((funds?.funds.length ?? 0) > 0 || !categoryId) && <option value="">Leave the category as it is</option>}
+          {canLeaveCategory && <option value="">Leave the category as it is</option>}
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -1146,7 +1168,9 @@ function RuleSheet({
           </p>
         )}
         <ErrorNote error={error} />
-        <button className="primary">Save</button>
+        <button className="primary" disabled={saving}>
+          Save
+        </button>
         {onDelete && (
           <button type="button" className="secondary danger" onClick={guard(onDelete)}>
             Delete rule

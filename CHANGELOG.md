@@ -21,6 +21,12 @@ All notable changes to this project are listed here. The format follows
 - "Always use this fund for X" no longer moves every past X into this charge's category (#153).
 - "N other transactions moved" counts only ones whose category or fund changed (#153).
 - The "Always put X in Y" box names the category and lists other merchants the rule also catches, like Amazon Prime for "Amazon" (#153).
+- Setting a budget for every month no longer changes earlier months: they keep the budget, and the left or over, they had. This covers "Set budgets from spending", the category sheet's "every month" box (now "Use from" this month's name "on", and offered only on this month; any other month changes on its own, and the server refuses an every-month budget from another month), and Settings > Categories. Budgets changed before this fix stay as they are now (#148).
+- A mistyped budget ("45O", "4.5.0") can no longer be saved as $0 for every month; budget fields take only digits and a point, say what's wrong, and keep Save off until the amount is valid. The server refuses a budget that isn't a plain number ("0x10", " ") with a 400, and rounds it to cents (#150).
+- Budgets from spending: a budget you just set in a category's sheet now shows there ("Budget now $150") instead of the old average, and typing an amount on an unticked row ticks it, so it's saved. The same goes for Month end's suggestions. Unticked rows are readable (muted, not faded), and their amount fields no longer make iOS zoom (#148).
+- Done on an edit sheet saves what you changed instead of throwing it away. Tapping outside or pressing Escape with unsaved changes asks "Discard changes?" first, and a save that failed is never dropped. The sheet's header stays in view while it scrolls (#149, #150, #151, #152).
+- White text on purple passes WCAG AA in dark mode: buttons, hero cards, selected pills, the calendar's selected day and the bell's unread badge use fixed dark fills. Red and green amounts in light mode are darker so they pass too (#149, #150, #151, #152).
+- Settings > Alerts and Leftover money say "Saved." only when the save worked, and show the error under their own Save button (#149).
 
 ### Changed
 - Deleting a receipt photo can be undone: an Undo bar shows for a few seconds, even after the sheet closes, and the server keeps the photo out of sight for 10 minutes before removing it for good. Delete moved to the top of the photo, away from Done (#152). Adds migration `0007_add_receipt_deleted_at.sql`.
@@ -31,11 +37,6 @@ All notable changes to this project are listed here. The format follows
 - The transaction sheet is tidier (#143): category and one Save stay in view; the sinking fund and tax tag fold into "Fund and tax tag", which opens by itself when one is set; Save sends whatever you changed at once instead of the tax tag saving (and closing the sheet) on its own. "Always put X in Y" shows only after you pick a different category, and says when your auto-rule already sorted it. Rename, Split and Hide are in ⋯; "Let the app decide" is a choice in each picker. A one-off category change no longer asks "Make it a rule?" afterwards, since the sheet already offered the rule. A hidden transaction's sheet has Unhide right in its notice, a pending one says Pending, long names wrap to two lines, and the sheet keeps keyboard focus inside it (#152).
 - Saving the transaction sheet has Undo in its message: a rule it made goes away, a rule it changed goes back to what it said (start day and fund too), and the transactions it moved go back with it, as do the charge's category, fund and tax tag (#152). Undo puts a changed rule back in its old place among your rules (new route `POST /rules/:id/undo`). The server no longer works out the old "Make it a rule?" offer.
 - Secondary text is a little darker in light mode, so it passes WCAG AA on the lilac fields, and the dropdown chevron is lighter in dark mode (#152).
-
-### Fixed
-- Done on an edit sheet saves what you changed instead of throwing it away. Tapping outside or pressing Escape with unsaved changes asks "Discard changes?" first, and a save that failed is never dropped. The sheet's header stays in view while it scrolls (#149, #150, #151, #152).
-- White text on purple passes WCAG AA in dark mode: buttons, hero cards, selected pills, the calendar's selected day and the bell's unread badge use fixed dark fills. Red and green amounts in light mode are darker so they pass too (#149, #150, #151, #152).
-- Settings > Alerts and Leftover money say "Saved." only when the save worked, and show the error under their own Save button (#149).
 
 ## [1.1.0] - 2026-12-08
 

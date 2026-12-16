@@ -7,13 +7,17 @@ export class RuleStore extends BaseStore implements IRuleStore {
   #newestFirst = this.db.prepare<[], RuleRow>('SELECT * FROM rules ORDER BY id DESC');
   #withFundNewestFirst = this.db.prepare<[], RuleRow>('SELECT * FROM rules WHERE fund_id IS NOT NULL ORDER BY id DESC');
   #byId = this.db.prepare<[id: number], RuleRow>('SELECT * FROM rules WHERE id = ?');
+  // A fund-only rule (no category) and a rule that sets a category are never the same rule,
+  // so each keeps its own start day.
   #sameId = this.db.prepare<
-    Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount'> & { exceptId: number },
+    Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount' | 'category_id'> & { exceptId: number },
     { id: number }
   >(`SELECT id FROM rules WHERE lower(pattern) = lower(:pattern) AND id != :exceptId
-        AND min_amount IS :min_amount AND max_amount IS :max_amount`);
-  #plainFor = this.db.prepare<[pattern: string], RuleRow>(
-    'SELECT * FROM rules WHERE lower(pattern) = lower(?) AND min_amount IS NULL AND max_amount IS NULL',
+        AND min_amount IS :min_amount AND max_amount IS :max_amount
+        AND (category_id IS NULL) = (:category_id IS NULL)`);
+  #plainFor = this.db.prepare<{ pattern: string; fundOnly: number }, RuleRow>(
+    `SELECT * FROM rules WHERE lower(pattern) = lower(:pattern) AND min_amount IS NULL AND max_amount IS NULL
+        AND (category_id IS NULL) = :fundOnly`,
   );
   #insert = this.db
     .prepare<RuleFields>(`INSERT INTO rules (pattern, category_id, min_amount, max_amount, starts_on, fund_id)
@@ -39,18 +43,22 @@ export class RuleStore extends BaseStore implements IRuleStore {
     return this.#byId.get(id);
   }
 
-  getSameRuleId(rule: Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount'>, exceptId: number): number | undefined {
+  getSameRuleId(
+    rule: Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount' | 'category_id'>,
+    exceptId: number,
+  ): number | undefined {
     const found = this.#sameId.get({
       pattern: rule.pattern,
       exceptId,
       min_amount: rule.min_amount,
       max_amount: rule.max_amount,
+      category_id: rule.category_id,
     });
     return found?.id;
   }
 
-  getPlainRuleForPattern(pattern: string): RuleRow | undefined {
-    return this.#plainFor.get(pattern);
+  getPlainRuleForPattern(pattern: string, options: { fundOnly: boolean }): RuleRow | undefined {
+    return this.#plainFor.get({ pattern, fundOnly: options.fundOnly ? 1 : 0 });
   }
 
   insertRule(rule: RuleFields): number {

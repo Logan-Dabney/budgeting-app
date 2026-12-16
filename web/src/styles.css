@@ -17,7 +17,7 @@
   --accent-fill: #5b3de0;
   --accent-fill-hi: #6c4df6;
   --hero-gradient: linear-gradient(140deg, #6c4df6 0%, #5b3de0 60%, #4a30c8 100%);
-  --badge-bg: #c02b48; /* unread count, white text */
+  --neg-fixed: #c02b48; /* red that stays dark in both modes: white text on it (the unread count), or it on white */
   --accent-on-soft: #5b3de0; /* purple text on --accent-soft pills that must pass 4.5:1 */
   --hero-pop: #c93d86; /* the hero's bubblegum corner, dark enough for white text */
   --pop: #ff7ab6; /* bubblegum: accents, not under text */
@@ -281,7 +281,7 @@ p {
 }
 .hero .note.error {
   background: rgb(255 255 255 / 0.92);
-  color: var(--badge-bg); /* a fixed dark red: dark mode's --neg is too light on white */
+  color: var(--neg-fixed); /* dark mode's --neg is too light on white */
 }
 
 .row-head {
@@ -625,7 +625,7 @@ select {
 .save-result:empty {
   display: none;
 }
-.form label:not(.check) {
+.form label:not(.check):not(.sugg-toggle) {
   font-size: 14px;
   color: var(--muted);
   margin-top: 8px;
@@ -691,6 +691,8 @@ select {
   border-radius: 999px;
 }
 .money-input.small input {
+  /* 16px: iOS zooms the page into a smaller field when it's tapped (.small would make it 13px). */
+  font-size: 16px;
   min-height: 40px;
   padding: 6px 12px 6px 2px;
   text-align: right;
@@ -827,10 +829,9 @@ button.secondary.danger {
   grid-column: 1 / -1;
   margin: 0;
 }
-.sugg.off .sugg-label,
-.sugg.off .money-input,
-.sugg.off .tag {
-  opacity: 0.4;
+/* Unticked: a muted name, not a faded row, so it stays readable (opacity took it under 2:1). */
+.sugg.off .sugg-label {
+  color: var(--muted);
 }
 .sugg-toggle {
   display: flex;
@@ -1170,7 +1171,7 @@ button.secondary.danger {
   height: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--badge-bg);
+  background: var(--neg-fixed);
   color: #fff;
   font-size: 11px;
   font-weight: 800;
