@@ -165,9 +165,14 @@ export class BudgetService implements IBudgetService {
     return { months: withHistory.length, categories };
   }
 
-  // Each category's budget for every month (monthly_budget) and for `month` itself, so a month
-  // given its own budget earlier shows the new one too (the category sheet does the same). All or nothing.
-  setEveryMonthBudgets(month: string, budgets: unknown): MonthSummary {
+  // Each category's budget for `month` and every month after it (monthly_budget, plus `month`'s own,
+  // so a month given its own budget earlier shows the new one too). Months before `month` keep the
+  // budget they had (CategoryService.updateCategory writes it down). The budgets-from-spending
+  // sheet and the category sheet's "every month" box both save through here. All or nothing.
+  // Only from today's month: from a later one, the months it writes down would be out of reach of
+  // a later change from this month; from an earlier one, it would rewrite the months between.
+  setEveryMonthBudgets(month: string, budgets: unknown, { today }: { today: string }): MonthSummary {
+    if (month !== monthOf(today)) throw badRequest('budgets for every month can only be set from this month');
     if (!Array.isArray(budgets) || budgets.length === 0) throw badRequest('budgets must be a list');
     const checked: BudgetAmount[] = budgets.map((b: unknown) => {
       const { category_id: id, amount } = (b ?? {}) as Record<string, unknown>;
