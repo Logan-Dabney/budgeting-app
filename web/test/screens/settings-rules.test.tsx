@@ -39,6 +39,17 @@ vi.mock('../../src/api/client.ts', () => ({
           starts_on: null,
           matches: 6,
         },
+        {
+          id: 4,
+          pattern: 'Costco',
+          category_id: 1,
+          category: 'Groceries',
+          min_amount: null,
+          max_amount: null,
+          fund_id: null,
+          starts_on: null,
+          matches: 3,
+        },
       ];
     }
     if (path === '/funds') return { funds: [{ id: 3, name: 'Fun money', groups: [] }] };
@@ -82,4 +93,21 @@ test('saves a fund-only rule with no category and no hand-picked release', async
     fund_id: 3,
     include_by_hand: false,
   });
+});
+
+// Review of #153, finding 2: an existing category rule can't be turned into a
+// fund-only one, which would move its past transactions back to the bank's category.
+test('offers no "Leave the category as it is" on an existing category rule', async () => {
+  render(<Settings onSignOut={() => {}} info={null} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Costco/ }));
+  const sheet = await screen.findByRole('dialog');
+  expect(within(sheet).getByRole('option', { name: 'Groceries' })).toBeTruthy();
+  expect(within(sheet).queryByRole('option', { name: 'Leave the category as it is' })).toBeNull();
+});
+
+test('offers "Leave the category as it is" on a rule that is already fund-only', async () => {
+  render(<Settings onSignOut={() => {}} info={null} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Chipotle/ }));
+  const sheet = await screen.findByRole('dialog');
+  expect(within(sheet).getByRole('option', { name: 'Leave the category as it is' })).toBeTruthy();
 });
