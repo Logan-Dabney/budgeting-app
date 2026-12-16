@@ -21,7 +21,7 @@ const EXPORTED_TABLES: Record<string, string> = {
   transaction_notes: 'SELECT * FROM transaction_notes ORDER BY transaction_id',
   tax_tags: 'SELECT * FROM tax_tags ORDER BY transaction_id',
   // That a receipt is there, never the photo itself.
-  receipts: 'SELECT id, transaction_id, mime, bytes, created_at FROM receipts ORDER BY id',
+  receipts: 'SELECT id, transaction_id, mime, bytes, created_at FROM receipts WHERE deleted_at IS NULL ORDER BY id',
   categories: 'SELECT * FROM categories ORDER BY sort_order, id',
   rules: 'SELECT * FROM rules ORDER BY id',
   month_budgets: 'SELECT * FROM month_budgets ORDER BY month, category_id',

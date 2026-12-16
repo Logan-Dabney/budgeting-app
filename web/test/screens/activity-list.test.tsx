@@ -116,3 +116,15 @@ test('a search with matches still offers every month', async () => {
   fireEvent.click(screen.getByText('Search all months for “amaz”'));
   expect(navigate).toHaveBeenLastCalledWith('activity', { month: '2026-12', all: '1', q: 'amaz' });
 });
+
+test('switching to every month shows loading rows, not a false "nothing matches"', async () => {
+  const { rerender } = render(<Activity params={new URLSearchParams('month=2026-12')} navigate={() => {}} />);
+  await screen.findByText('Amazon');
+  fireEvent.change(screen.getByLabelText('Search transactions'), { target: { value: 'target' } });
+  // The same screen, now searching every month (App keeps it mounted).
+  rerender(<Activity params={new URLSearchParams('month=2026-12&all=1&q=target')} navigate={() => {}} />);
+  expect(screen.queryByText(/Nothing matches/)).toBeNull();
+  expect(screen.getByLabelText('Loading transactions')).toBeTruthy();
+  expect(await screen.findByText('Target')).toBeTruthy();
+  expect(screen.queryByText(/Nothing matches/)).toBeNull();
+});

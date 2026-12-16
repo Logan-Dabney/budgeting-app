@@ -66,6 +66,7 @@ const tick = () =>
     alertService: services.alertService,
     pushService: services.pushService,
     budgetSettingsService: services.budgetSettingsService,
+    receiptService: services.receiptService,
     config,
   }).catch((err) => console.error('Scheduled job failed:', err.message));
 tick();

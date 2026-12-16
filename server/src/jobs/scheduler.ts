@@ -10,6 +10,7 @@ import type { IReadonlyRecurringService } from '../domains/planning/interfaces/r
 import type { IHomeValueService } from '../domains/home/interfaces/home-value-service.ts';
 import type { IMonthlyReportService } from '../domains/insights/interfaces/monthly-report-service.ts';
 import type { IBackupService } from '../domains/backup/interfaces/backup-service.ts';
+import type { IReceiptService } from '../domains/transactions/interfaces/receipt-service.ts';
 
 type Config = ReturnType<typeof loadConfig>;
 
@@ -49,6 +50,7 @@ export async function scheduledTick({
   alertService,
   pushService,
   budgetSettingsService,
+  receiptService,
   config,
   now = () => new Date(),
 }: {
@@ -60,9 +62,17 @@ export async function scheduledTick({
   alertService: IAlertService;
   pushService: Pick<IPushService, 'sendAlerts'>;
   budgetSettingsService: IReadonlyBudgetSettingsService;
+  receiptService: Pick<IReceiptService, 'purgeDeletedReceipts'>;
   config: Config;
   now?: () => Date;
 }) {
+  // Receipt photos deleted long enough ago that Undo has passed go for good. A failure here
+  // mustn't stop the alerts and backups below.
+  try {
+    receiptService.purgeDeletedReceipts(now());
+  } catch (err) {
+    console.error('Clearing deleted receipt photos failed:', err);
+  }
   const parts = localParts(config.timezone, now());
   if (homeValueService.hasHomeValueLookups()) {
     const homes = await homeValueService.refreshHomeValues(parts.date);

@@ -39,6 +39,10 @@ export function serverLocalToday(now = new Date()): string {
 // Today in UTC, which can already be tomorrow in the evening in the Americas.
 export const utcToday = (now = new Date()): string => now.toISOString().slice(0, 10);
 
+// A time as SQLite's datetime('now') writes it, "2026-12-11 01:30:00" in UTC, so the two sort
+// and compare as text.
+export const sqliteUtcTime = (date: Date): string => date.toISOString().slice(0, 19).replace('T', ' ');
+
 const toUTC = (date: string): number => {
   const [y, m, d] = date.split('-').map(Number);
   return Date.UTC(y, m - 1, d);

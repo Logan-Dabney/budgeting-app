@@ -84,7 +84,9 @@ Everything the app does, screen by screen. Want to see it first? Run the
   phone shrinks each photo (about 200-500 KB) before uploading it. Photos are kept in the database,
   so they're in the Docker volume and in every backup, and the server only shows them to the
   unlocked app. A 📎 in Activity marks transactions that have one. When a pending charge posts,
-  its photos move to the posted transaction.
+  its photos move to the posted transaction. Deleting a photo has Undo: the server keeps a
+  deleted photo out of sight for 10 minutes before removing it for good, so a backup taken in
+  those minutes still holds it.
 - **Notes, names and hide**: open a transaction in Activity and tap ⋯ to give it your own name
   (the bank's stays underneath in small text), add a note (📝 in the list), or hide it so it
   counts nowhere: for duplicates and charges refunded in full. Activity's search covers names and

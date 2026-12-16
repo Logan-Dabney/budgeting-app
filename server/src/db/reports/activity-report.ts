@@ -35,7 +35,7 @@ export class ActivityReport extends BaseReport implements IReadonlyActivityRepor
     const sql = `
     SELECT t.*, a.name AS account_name, a.type AS account_type, c.name AS category, c.kind AS category_kind,
       x.tag AS tax_tag, n.note, n.display_name,
-      (SELECT COUNT(*) FROM receipts r WHERE r.transaction_id = t.transaction_id) AS receipt_count
+      (SELECT COUNT(*) FROM receipts r WHERE r.transaction_id = t.transaction_id AND r.deleted_at IS NULL) AS receipt_count
     FROM transactions t JOIN accounts a USING (account_id)
     LEFT JOIN categories c ON c.id = t.category_id
     LEFT JOIN tax_tags x ON x.transaction_id = t.transaction_id

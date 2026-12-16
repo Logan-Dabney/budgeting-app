@@ -199,7 +199,8 @@ function setUp() {
       ('target', ${cat('Groceries')}, 60, 'food', NULL, 0), ('target', ${cat('Shopping')}, 30, NULL, 'charity', 1);
     INSERT INTO transaction_notes (transaction_id, note, display_name) VALUES ('flight', 'Mom, visit', 'Flight home');
     INSERT INTO tax_tags (transaction_id, tag) VALUES ('target', 'medical');
-    INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES ('target', 'image/jpeg', 3, X'${Buffer.from(SECRET).toString('hex')}');`);
+    INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES ('target', 'image/jpeg', 3, X'${Buffer.from(SECRET).toString('hex')}');
+    INSERT INTO receipts (transaction_id, mime, bytes, data, deleted_at) VALUES ('target', 'image/png', 4, X'00', '2026-12-01 10:00:00');`);
   return { db, ...buildTestWiring(db) };
 }
 
@@ -337,6 +338,11 @@ test('full export: every table but the secret ones, and no secret column or valu
   );
   assert.equal(data.tables.transactions!.length, 5);
   assert.equal(data.tables.transaction_splits!.length, 2);
+  // A deleted photo (waiting out its Undo) is left out.
+  assert.deepEqual(
+    data.tables.receipts!.map((r) => r.mime),
+    ['image/jpeg'],
+  );
   assert.deepEqual(Object.keys(data.tables.receipts![0]!).sort(), [
     'bytes',
     'created_at',
