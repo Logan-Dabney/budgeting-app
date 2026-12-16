@@ -2167,7 +2167,7 @@ h3.sub {
 .tag-select {
   border: 0;
   background-color: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
   border-radius: 999px;
   padding: 6px 30px 6px 12px;
   background-position: right 10px center;
