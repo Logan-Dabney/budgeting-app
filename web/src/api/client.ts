@@ -1,5 +1,6 @@
 // Talking to the server: the session token and api().
 import { store } from '../utils/storage.ts';
+import { OFFLINE_TEXT, failedText } from '../utils/errors.ts';
 
 const SESSION_KEY = 'budget.session';
 const FACE_ID_KEY = 'budget.faceid';
@@ -39,12 +40,25 @@ export class ApiError extends Error {
   }
 }
 
+/** fetch(), with a readable error when the server can't be reached. */
+export async function reach(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new Error(OFFLINE_TEXT);
+  }
+}
+
+// Calls that check a passcode you typed. A 401 from them marked `passcode: true` means it
+// was wrong; an unmarked one still means the session ended.
+const PASSCODE_CHECKS = ['/login', '/passkey/register/options'];
+
 // body goes as JSON; text (a file's contents, past the server's JSON size limit) as plain text.
 export async function api(
   path: string,
   { method = 'GET', body, text }: { method?: string; body?: unknown; text?: string } = {},
 ) {
-  const res = await fetch(`/api${path}`, {
+  const res = await reach(`/api${path}`, {
     method,
     headers: {
       ...authHeader(),
@@ -58,7 +72,9 @@ export async function api(
   });
   const data = await res.json().catch(() => ({}));
   // Signed out underneath us (e.g. the Face ID session ran out): show the lock screen.
-  if (res.status === 401 && getToken()) window.dispatchEvent(new Event('budget:locked'));
-  if (!res.ok) throw new ApiError(res.status, data.error || `Request failed (${res.status})`);
+  // On the calls that check a typed passcode, a 401 means the passcode was wrong instead.
+  const wrongPasscode = data.passcode === true && PASSCODE_CHECKS.includes(path);
+  if (res.status === 401 && getToken() && !wrongPasscode) window.dispatchEvent(new Event('budget:locked'));
+  if (!res.ok) throw new ApiError(res.status, data.error || failedText(res.status));
   return data;
 }

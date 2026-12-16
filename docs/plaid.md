@@ -9,9 +9,9 @@ own window; your bank password never reaches this app.
 1. Create a free account at https://dashboard.plaid.com/signup.
 2. Under **Developers > Keys**, copy your **client ID** and **sandbox secret** into your
    `.env` as `PLAID_CLIENT_ID` and `PLAID_SECRET`, with `PLAID_ENV=sandbox`.
-3. Restart (`docker compose up -d`) and tap **Link a bank** on the Accounts screen. Pick
-   any bank and sign in with username `user_good`, password `pass_good`. Fake accounts and
-   transactions appear after a few seconds.
+3. Restart (`docker compose up -d`) and tap **Link a bank or card** in Settings > Accounts
+   (the gear at the top). Pick any bank and sign in with username `user_good`, password
+   `pass_good`. Fake accounts and transactions appear after a few seconds.
 
 Sandbox is free and unlimited. Use it to check everything works before linking real
 accounts.
@@ -23,7 +23,7 @@ accounts.
    doesn't give the slot back. Check the dashboard for the current terms before you
    link, so you don't use up slots testing.
 2. Set `PLAID_ENV=production` and `PLAID_SECRET` to the production secret, then restart.
-3. If you linked sandbox banks, remove them in Accounts first; they won't sync against
+3. If you linked sandbox banks, unlink them in Settings > Accounts first; they won't sync against
    production.
 
 ### Banks that sign in on their own site (OAuth)
@@ -36,7 +36,7 @@ under **Developers > API > Allowed redirect URIs**. It must be HTTPS (see
 
 ## What gets linked
 
-From the Accounts screen:
+From Settings > Accounts:
 
 - **Link a bank**: checking, savings and cards (transactions and balances). Pulls up to 2
   years of history the first time.
@@ -47,7 +47,7 @@ From the Accounts screen:
 
 New transactions sync every 6 hours (`AUTO_SYNC_HOURS`), or tap **Sync**. Anything Plaid
 can't reach (cash, a car, a lender Plaid doesn't support) can be added by hand under
-**Add** on the Accounts screen.
+**Add** in Settings > Accounts.
 
 The app only asks Plaid for read-only products. It can't move money.
 

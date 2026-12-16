@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 // A card whose body folds away. Tap the title to open or close it; the choice
@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 // the header, and `summary` shows next to the title, handy when it's closed. `forceOpen` opens
 // it whatever was remembered (a section that holds something already set); you can still close it.
 // `keepMounted` only hides the body when closed, so form fields in it stay part of their form.
+// `show` opens it and scrolls to it, for a link that leads to this card.
 export function Section({
   id,
   title,
@@ -14,6 +15,7 @@ export function Section({
   defaultOpen = true,
   forceOpen = false,
   keepMounted = false,
+  show = false,
   className = '',
   children,
 }: {
@@ -24,12 +26,14 @@ export function Section({
   defaultOpen?: boolean;
   forceOpen?: boolean;
   keepMounted?: boolean;
+  show?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   const key = `budget.open.${id}`;
+  const box = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(() => {
-    if (forceOpen) return true;
+    if (forceOpen || show) return true;
     try {
       const saved = localStorage.getItem(key);
       return saved == null ? defaultOpen : saved === '1';
@@ -37,6 +41,9 @@ export function Section({
       return defaultOpen;
     }
   });
+  useEffect(() => {
+    if (show) box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [show]);
   const toggle = () => {
     setOpen((o) => {
       try {
@@ -49,7 +56,7 @@ export function Section({
   };
   const bodyId = `section-${id}`;
   return (
-    <section className={`card fold${open ? ' open' : ''}${className ? ` ${className}` : ''}`}>
+    <section ref={box} className={`card fold${open ? ' open' : ''}${className ? ` ${className}` : ''}`}>
       <div className="fold-head">
         <h2 className="fold-h">
           <button type="button" className="fold-toggle" onClick={toggle} aria-expanded={open} aria-controls={bodyId}>
