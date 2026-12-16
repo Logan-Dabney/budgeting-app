@@ -71,9 +71,11 @@ async function openSheet() {
 test('names the category and lists the other merchants the rule also catches', async () => {
   preview = { matches: 4, by_hand: 0, past: 4, examples: ['Amazon', 'Amazon Prime', 'AMAZON MKTPLACE'] };
   await openSheet();
-  expect(await screen.findByText('Also catches: Amazon Prime, AMAZON MKTPLACE')).toBeTruthy();
-  expect(screen.getByLabelText('Always put “Amazon” in Shopping')).toBeTruthy();
+  await waitFor(() => expect(calls.some((c) => c.path.startsWith('/rules/preview'))).toBe(true));
+  // The rule options show only once you pick a different category (#143).
+  expect(screen.queryByText(/Always put/)).toBeNull();
   fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  expect(await screen.findByText('Also catches: Amazon Prime, AMAZON MKTPLACE')).toBeTruthy();
   expect(screen.getByLabelText('Always put “Amazon” in Groceries')).toBeTruthy();
 });
 
@@ -86,6 +88,7 @@ test('says there are more when the preview catches more names than it sent', asy
     more_examples: true,
   };
   await openSheet();
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
   expect(
     await screen.findByText('Also catches: Amazon Prime, Amazon Fresh, Amazon Music, Amazon Kindle, …'),
   ).toBeTruthy();
@@ -100,6 +103,7 @@ test('adds no "…" when the preview sent every name, this merchant among them',
     more_examples: false,
   };
   await openSheet();
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
   expect(await screen.findByText('Also catches: Amazon Prime, Amazon Fresh, Amazon Music, Amazon Kindle')).toBeTruthy();
 });
 
@@ -107,8 +111,9 @@ test('shows no list when the rule catches only this merchant, and leaves apply_p
   preview = { matches: 1, by_hand: 0, past: 1, examples: ['Amazon'] };
   await openSheet();
   await waitFor(() => expect(calls.some((c) => c.path.startsWith('/rules/preview'))).toBe(true));
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
   expect(screen.queryByText(/Also catches/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(calls.some((c) => c.path === '/transactions/t1')).toBe(true));
-  expect(calls.find((c) => c.path === '/transactions/t1')?.body).toEqual({ category_id: 2, remember: true });
+  expect(calls.find((c) => c.path === '/transactions/t1')?.body).toEqual({ category_id: 1, remember: true });
 });

@@ -15,6 +15,12 @@ export function fundOptions(plan: FundPlan | null | undefined) {
   return out;
 }
 
+/** A fund's emoji (a group shows its fund's), the same one the pickers show. */
+export function fundEmoji(plan: FundPlan | null | undefined, id: number | null | undefined) {
+  const fund = plan?.funds.find((f) => f.id === id || f.groups?.some((g) => g.id === id));
+  return fund?.emoji || '🪣';
+}
+
 /** A fund picker. value: a fund id or ''. */
 export function FundSelect({
   plan,

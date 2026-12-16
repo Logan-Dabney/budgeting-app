@@ -3,7 +3,9 @@ import type { ReactNode } from 'react';
 
 // A card whose body folds away. Tap the title to open or close it; the choice
 // is remembered on this phone. `action` (like an Add button) stays tappable in
-// the header, and `summary` shows next to the title, handy when it's closed.
+// the header, and `summary` shows next to the title, handy when it's closed. `forceOpen` opens
+// it whatever was remembered (a section that holds something already set); you can still close it.
+// `keepMounted` only hides the body when closed, so form fields in it stay part of their form.
 // `show` opens it and scrolls to it, for a link that leads to this card.
 export function Section({
   id,
@@ -11,6 +13,8 @@ export function Section({
   summary,
   action,
   defaultOpen = true,
+  forceOpen = false,
+  keepMounted = false,
   show = false,
   className = '',
   children,
@@ -20,6 +24,8 @@ export function Section({
   summary?: ReactNode;
   action?: ReactNode;
   defaultOpen?: boolean;
+  forceOpen?: boolean;
+  keepMounted?: boolean;
   show?: boolean;
   className?: string;
   children: ReactNode;
@@ -27,7 +33,7 @@ export function Section({
   const key = `budget.open.${id}`;
   const box = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(() => {
-    if (show) return true;
+    if (forceOpen || show) return true;
     try {
       const saved = localStorage.getItem(key);
       return saved == null ? defaultOpen : saved === '1';
@@ -74,8 +80,8 @@ export function Section({
         </h2>
         {action}
       </div>
-      {open && (
-        <div id={bodyId} className="fold-body">
+      {(open || keepMounted) && (
+        <div id={bodyId} className="fold-body" hidden={!open}>
           {children}
         </div>
       )}

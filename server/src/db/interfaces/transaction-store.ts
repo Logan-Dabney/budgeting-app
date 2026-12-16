@@ -32,8 +32,6 @@ export interface IReadonlyTransactionStore {
   getTransactionsWithoutHandPickedCategory(): CategorizeCandidate[];
   /** Every transaction whose category you picked by hand. */
   getTransactionsWithHandPickedCategory(): HandPicked[];
-  /** Other transactions the words match that sit in another category and weren't picked by hand. */
-  countOtherMatchingTransactions(transactionId: string, categoryId: number, pattern: string): number;
   /** Your note and name for it; undefined when you set neither. */
   getTransactionNote(transactionId: string): TransactionNote | undefined;
   /** Every transaction whose fund you didn't pick by hand. */

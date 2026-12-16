@@ -4,6 +4,7 @@ import {
   parseDateInOrder,
   approxMonthsUntil,
   dateShapedOrNull,
+  isSqliteTime,
   monthName,
   serverLocalToday,
   shortDateWithYear,
@@ -71,6 +72,13 @@ test('parseDateInOrder reads dates in the order the file writes them', () => {
   assert.equal(parseDateInOrder('31/1/2026', 'mdy'), null);
   assert.equal(parseDateInOrder('Jan 5', 'mdy'), null);
   assert.equal(parseDateInOrder('', 'ymd'), null);
+});
+
+test('isSqliteTime takes only the way SQLite writes CURRENT_TIMESTAMP', () => {
+  assert.equal(isSqliteTime('2026-12-16 03:14:38'), true);
+  for (const bad of ['2026-12-16', '2026-12-16T03:14:38Z', 'garbage', 20261216, null]) {
+    assert.equal(isSqliteTime(bad), false, String(bad));
+  }
 });
 
 test('waitText rounds a wait up to minutes, then hours', () => {

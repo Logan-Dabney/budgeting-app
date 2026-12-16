@@ -22,6 +22,9 @@ export class RuleStore extends BaseStore implements IRuleStore {
   #insert = this.db
     .prepare<RuleFields>(`INSERT INTO rules (pattern, category_id, min_amount, max_amount, starts_on, fund_id)
         VALUES (:pattern, :category_id, :min_amount, :max_amount, :starts_on, :fund_id)`);
+  #restore = this.db.prepare<RuleRow>(`INSERT INTO rules
+        (id, pattern, category_id, created_at, min_amount, max_amount, starts_on, fund_id)
+        VALUES (:id, :pattern, :category_id, :created_at, :min_amount, :max_amount, :starts_on, :fund_id)`);
   #update = this.db.prepare<
     RuleFields & { id: number }
   >(`UPDATE rules SET pattern = :pattern, category_id = :category_id, min_amount = :min_amount,
@@ -60,6 +63,10 @@ export class RuleStore extends BaseStore implements IRuleStore {
 
   insertRule(rule: RuleFields): number {
     return Number(this.#insert.run(ruleValues(rule)).lastInsertRowid);
+  }
+
+  restoreRule(rule: RuleRow): void {
+    this.#restore.run({ ...ruleValues(rule), id: rule.id, created_at: rule.created_at });
   }
 
   updateRule(id: number, rule: RuleFields): void {

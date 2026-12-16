@@ -2,7 +2,7 @@
 // user's own rules and fixes taking priority: the auto-rules, and sorting every
 // transaction by them.
 import { badRequest, notFound } from '../../utils/http-errors.ts';
-import { serverLocalToday } from '../../utils/dates.ts';
+import { dateShapedOrNull, isSqliteTime, serverLocalToday } from '../../utils/dates.ts';
 import { RULE_PREVIEW_EXAMPLES } from '../../config/constants.ts';
 import { hasOwnKey, toNumberOrNull } from '../../utils/values.ts';
 import type { RuleFields, RuleRow, RuleWithCategory } from '../../db/types/rule.ts';
@@ -251,6 +251,15 @@ export class RuleService implements IRuleService {
     return rules.map((r) => ({ ...r, matches: counts.get(r.id) ?? 0 }));
   }
 
+  // The category rule that sorted this transaction (the newest one that catches it), or null
+  // when no rule did. The sheet names it, since "Shell" also catches "Shell Oil Change".
+  getCategoryRuleForTransaction(transactionId: string): RuleRow | null {
+    const txn = this.#transactionStore.getTransactionById(transactionId);
+    if (!txn) throw notFound();
+    if (txn.category_source !== 'rule') return null;
+    return matchRule(withCategory(this.#ruleStore.getRulesNewestFirst()), txn) ?? null;
+  }
+
   // What a rule would catch, before saving it: how many past transactions it
   // would sort (none if it only looks forward), how many of those you picked by
   // hand (left alone unless you say so), and a few example merchants (and
@@ -391,6 +400,43 @@ export class RuleService implements IRuleService {
     return this.#transactionRunner.runInTransaction(() => {
       this.#updateRule(rule.id, f);
       return this.#afterRuleSaved(rule.id, body);
+    });
+  }
+
+  // Undo of a Save that made or changed this rule: it goes away, and the rule it replaced
+  // (previous, as the Save reported it) comes back with its own id and age, so its place
+  // among the rules (newest wins) is the same as before. Then everything is re-sorted.
+  undoRuleChange(id: unknown, previous: unknown): { recategorized: number } {
+    const rule = this.#ruleStore.getRuleById(Number(id));
+    if (!rule) throw notFound('That rule is gone');
+    let restore: RuleRow | null = null;
+    if (previous != null) {
+      if (typeof previous !== 'object') throw badRequest('previous must be a rule or null');
+      const p = previous as Record<string, unknown>;
+      // The rule it replaced is older (a lower id), or it is the same rule changed in place.
+      const oldId = Number(p.id);
+      if (!Number.isInteger(oldId) || oldId < 1 || oldId > rule.id) throw badRequest('previous needs its id');
+      if (typeof p.created_at !== 'string' || !isSqliteTime(p.created_at)) {
+        throw badRequest('previous needs its created_at');
+      }
+      const f = { ...ruleFields(p), starts_on: dateShapedOrNull(p.starts_on) };
+      // The rule a Save replaced or changed always had the same words.
+      if (f.pattern.toLowerCase() !== rule.pattern.toLowerCase())
+        throw badRequest('previous is a rule for other words');
+      const problem = this.#checkRule(f);
+      if (problem) throw badRequest(problem);
+      restore = { ...f, id: oldId, created_at: p.created_at };
+    }
+    return this.#transactionRunner.runInTransaction(() => {
+      this.#ruleStore.deleteRule(rule.id);
+      if (restore) {
+        // Never two rules with the same words and amount range.
+        if (this.#ruleStore.getRuleById(restore.id) || this.#ruleStore.getSameRuleId(restore, 0)) {
+          throw badRequest('That rule is already there');
+        }
+        this.#ruleStore.restoreRule(restore);
+      }
+      return { recategorized: this.categorizeAllTransactions() };
     });
   }
 
