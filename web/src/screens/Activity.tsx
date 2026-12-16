@@ -334,6 +334,7 @@ function Recategorize({
   const [remember, setRemember] = useState(!split);
   const [applyPast, setApplyPast] = useState(true);
   const [others, setOthers] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const [editing, setEditing] = useState(false);
   // Rules match the bank's name, not the one you gave it.
@@ -349,10 +350,13 @@ function Recategorize({
   }, [who, txn.category_source]);
 
   const save = async (body: { category_id: number | null; remember?: boolean; apply_past?: boolean }) => {
+    setSaving(true);
     try {
       onSaved(await api(`/transactions/${encodeURIComponent(txn.transaction_id)}`, { method: 'PATCH', body }));
     } catch (err) {
       setError(err);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -477,7 +481,9 @@ function Recategorize({
           </label>
         )}
         <ErrorNote error={error} />
-        <button className={split ? 'secondary' : 'primary'}>{split ? 'Use one category' : 'Save'}</button>
+        <button className={split ? 'secondary' : 'primary'} disabled={saving}>
+          {split ? 'Use one category' : 'Save'}
+        </button>
         {!split && txn.amount !== 0 && (
           <button type="button" className="secondary" onClick={() => setSplitting(true)}>
             ✂️ Split across categories
@@ -508,9 +514,11 @@ function DetailsEditor({
 }) {
   const [name, setName] = useState(txn.display_name ?? '');
   const [note, setNote] = useState(txn.note ?? '');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const save = async () => {
     setError(null);
+    setSaving(true);
     try {
       onSaved(
         await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/details`, {
@@ -520,6 +528,8 @@ function DetailsEditor({
       );
     } catch (err) {
       setError(err);
+    } finally {
+      setSaving(false);
     }
   };
   return (
@@ -549,7 +559,9 @@ function DetailsEditor({
         onChange={(e) => setNote(e.target.value)}
       />
       <ErrorNote error={error} />
-      <button className="primary">Save</button>
+      <button className="primary" disabled={saving}>
+        Save
+      </button>
       <button type="button" className="secondary" onClick={onCancel}>
         Cancel
       </button>
@@ -562,6 +574,7 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
   const who = bankName(txn);
   const [value, setValue] = useState(txn.fund_id ? String(txn.fund_id) : '');
   const [remember, setRemember] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const changed = value !== (txn.fund_id ? String(txn.fund_id) : '');
   if ((txn.splits?.length ?? 0) > 0) {
@@ -574,6 +587,7 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
   }
   const save = async (fundId: number | null | 'auto') => {
     setError(null);
+    setSaving(true);
     try {
       onDone(
         await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/fund`, {
@@ -583,6 +597,8 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
       );
     } catch (err) {
       setError(err);
+    } finally {
+      setSaving(false);
     }
   };
   return (
@@ -603,7 +619,11 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
         </label>
       )}
       <ErrorNote error={error} />
-      {changed && <button className="primary">Save fund</button>}
+      {changed && (
+        <button className="primary" disabled={saving}>
+          Save fund
+        </button>
+      )}
       {!changed && txn.fund_source === 'user' && (
         <button type="button" className="link" onClick={() => save('auto')}>
           Let my auto-rules decide

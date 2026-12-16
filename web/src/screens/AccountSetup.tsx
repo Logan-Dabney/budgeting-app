@@ -419,6 +419,7 @@ function ManualSheet({
   const [beds, setBeds] = useState(account.bedrooms ?? '');
   const [baths, setBaths] = useState(account.bathrooms ?? '');
   const [sqft, setSqft] = useState(account.square_footage ?? '');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const debt = kinds.find((k) => k.id === kind)?.debt;
   const home = kind === 'property';
@@ -446,6 +447,7 @@ function ManualSheet({
           }
         : {}),
     };
+    setSaving(true);
     try {
       await api(
         account.account_id ? `/manual-accounts/${encodeURIComponent(account.account_id)}` : '/manual-accounts',
@@ -454,6 +456,8 @@ function ManualSheet({
       onSaved();
     } catch (err) {
       setError(err);
+    } finally {
+      setSaving(false);
     }
   };
   const remove = async () => {
@@ -665,7 +669,9 @@ function ManualSheet({
           {kind === 'mortgage' || autoValue ? '' : ' Update the amount whenever it changes.'}
         </p>
         <ErrorNote error={error} />
-        <button className="primary">Save</button>
+        <button className="primary" disabled={saving}>
+          Save
+        </button>
         {account.account_id && (
           <button type="button" className="secondary danger" onClick={remove}>
             Remove

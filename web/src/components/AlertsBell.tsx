@@ -61,7 +61,7 @@ export function AlertsBell() {
       <button
         className="header-btn bell"
         onClick={show}
-        aria-label={`Alerts${data?.unread ? `, ${data.unread} new` : ''}`}
+        aria-label={`Open alerts${data?.unread ? `, ${data.unread} new` : ''}`}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M6 16V11a6 6 0 1112 0v5l1.5 2h-15zM10 20a2 2 0 004 0" />

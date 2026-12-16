@@ -414,10 +414,12 @@ function MoneySheet({
 }) {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const save = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSaving(true);
     try {
       await api(`/funds/${fund.id}/contributions`, {
         method: 'POST',
@@ -426,6 +428,8 @@ function MoneySheet({
       await onSaved();
     } catch (err) {
       setError(err);
+    } finally {
+      setSaving(false);
     }
   };
   return (
@@ -457,7 +461,7 @@ function MoneySheet({
             : 'Month end adds the set-aside for you when you use its plan. Add money here for anything extra. Remember to move it in your bank too.'}
         </p>
         <ErrorNote error={error} />
-        <button className="primary" disabled={!(Number(amount) > 0)}>
+        <button className="primary" disabled={saving || !(Number(amount) > 0)}>
           {out ? 'Take it out' : 'Add it'}
         </button>
         <button type="button" className="link" onClick={onClose}>
@@ -492,6 +496,7 @@ function FundEditor({
   const [monthly, setMonthly] = useState(fund.monthly_amount != null ? String(fund.monthly_amount) : '');
   const [start, setStart] = useState(fund.starting_balance ? String(fund.starting_balance) : '');
   const [confirm, setConfirm] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const [preview, setPreview] = useState<{ months: number; monthly: number } | null>(null);
 
@@ -525,11 +530,14 @@ function FundEditor({
       monthly_amount: fixed && monthly !== '' ? Number(monthly) : null,
       starting_balance: Number(start) || 0,
     };
+    setSaving(true);
     try {
       const res = await api(fund.id ? `/funds/${fund.id}` : '/funds', { method: fund.id ? 'PUT' : 'POST', body });
       await onSaved(res);
     } catch (err) {
       setError(err);
+    } finally {
+      setSaving(false);
     }
   };
   const remove = async () => {
@@ -638,7 +646,9 @@ function FundEditor({
           />
         </div>
         <ErrorNote error={error} />
-        <button className="primary">{fund.id ? 'Save' : `Add ${what}`}</button>
+        <button className="primary" disabled={saving}>
+          {fund.id ? 'Save' : `Add ${what}`}
+        </button>
         {fund.id && !confirm && (
           <button type="button" className="secondary danger" onClick={() => setConfirm(true)}>
             Delete {what}
