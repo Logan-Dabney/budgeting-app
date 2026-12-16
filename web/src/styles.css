@@ -2543,34 +2543,36 @@ a.as-button {
 .split-row .money-input.small {
   background: var(--surface);
 }
-.split-row.extra input {
-  flex: 1;
-  min-width: 0;
-  min-height: 36px;
-  padding: 6px 12px;
-  font-size: 14px;
+/* Split fields are 16px so iOS doesn't zoom in when you tap one, and 44px tall to tap. */
+.split-editor input,
+.split-editor select {
+  font-size: 16px;
+}
+.split-editor .split-note {
+  min-height: 44px;
+  padding: 6px 14px;
   background: var(--surface);
   border-radius: 999px;
 }
 .split-row.extra .tag-select {
-  flex: none;
-  /* Matches the note field beside it. */
-  font-size: 14px;
-  max-width: 50%;
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  min-height: 44px;
   padding-right: 28px;
-  background-position: right 10px center;
-  background-size: 10px;
+  background-position: right 12px center;
 }
 .split-row .icon-btn {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   flex: none;
   background: var(--surface);
   color: var(--neg);
 }
 .split-part .link.small {
   align-self: flex-start;
-  font-size: 13px;
+  font-size: 14px;
+  min-height: 44px;
   padding: 0;
 }
 .split-left {
@@ -2850,7 +2852,6 @@ a.as-button {
   margin-top: 12px;
 }
 .split-row.extra .fund-select {
-  max-width: 100%;
   flex: 1;
 }
 .emoji-pick {

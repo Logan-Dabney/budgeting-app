@@ -182,6 +182,28 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     txns.reload();
   };
 
+  // Undo "Remove the split": save the parts it had again.
+  const putSplitBack = async (t: Txn, parts: SplitPart[]) => {
+    try {
+      await api(`/transactions/${encodeURIComponent(t.transaction_id)}/splits`, {
+        method: 'PUT',
+        body: {
+          splits: parts.map((p) => ({
+            category_id: p.category_id,
+            amount: p.amount,
+            note: p.note,
+            tax_tag: p.tax_tag,
+            fund_id: p.fund_id,
+          })),
+        },
+      });
+      say('Split put back.');
+    } catch (err) {
+      say(`Couldn't undo: ${toError(err).message}`);
+    }
+    txns.reload();
+  };
+
   return (
     <>
       <Header title="Activity">
@@ -371,6 +393,14 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             }
             txns.reload();
           }}
+          onSplitSaved={(removed) => {
+            const txn = selected;
+            setSelected(null);
+            setOffer(null);
+            if (removed) say('Split removed.', { label: 'Undo', onSelect: () => putSplitBack(txn, removed) });
+            else say('Split saved.');
+            txns.reload();
+          }}
           onChanged={txns.reload}
           onDetailsSaved={(res) => {
             const txn = selected;
@@ -402,6 +432,7 @@ function Recategorize({
   onClose,
   onSaved,
   onChanged,
+  onSplitSaved,
   onFundSaved,
   onDetailsSaved,
 }: {
@@ -411,6 +442,8 @@ function Recategorize({
   onClose: () => void;
   onSaved: (res?: CategorySaved) => void;
   onChanged: () => void;
+  /** A split saved, or removed (with the parts it had). */
+  onSplitSaved: (removed?: SplitPart[]) => void;
   onFundSaved: (res: FundSaved) => void;
   onDetailsSaved: (res: DetailsSaved) => void;
 }) {
@@ -498,7 +531,8 @@ function Recategorize({
           categories={categories}
           funds={funds}
           onCancel={() => setSplitting(false)}
-          onSaved={() => onSaved()}
+          onSaved={() => onSplitSaved()}
+          onRemoved={onSplitSaved}
         />
       </Sheet>
     );
