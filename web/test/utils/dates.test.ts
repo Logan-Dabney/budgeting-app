@@ -54,3 +54,16 @@ describe('short dates', () => {
     expect(mod.longDate('')).toBeNull();
   });
 });
+
+describe('dayAndTime', () => {
+  const now = new Date(2026, 11, 10, 15, 0);
+  test('today, yesterday, then the date', () => {
+    expect(mod.dayAndTime(new Date(2026, 11, 10, 9, 5).toISOString(), now)).toBe('today, 9:05 AM');
+    expect(mod.dayAndTime(new Date(2026, 11, 9, 14, 25).toISOString(), now)).toBe('yesterday, 2:25 PM');
+    expect(mod.dayAndTime(new Date(2026, 11, 3, 14, 25).toISOString(), now)).toBe('Dec 3, 2:25 PM');
+  });
+  test('reads a server timestamp as UTC', () => {
+    const utc = new Date(Date.UTC(2026, 11, 3, 14, 25));
+    expect(mod.dayAndTime('2026-12-03 14:25:00', now)).toBe(mod.dayAndTime(utc.toISOString(), now));
+  });
+});

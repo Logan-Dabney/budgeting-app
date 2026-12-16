@@ -12,9 +12,14 @@ All notable changes to this project are listed here. The format follows
 - Budgets from spending: "Use my average" in a category's sheet, and "Set budgets from spending" to set every category's budget from its last 3 months at once (#135).
 - Budget rollover per category: turn on "Roll over unspent money" in a category's sheet and what it doesn't spend carries into next month's budget, while going over comes out of it ("+$42 from October"). Month end leaves a rollover category's unspent money in it, the budget alert counts against budget plus carry, and "raise this budget" still compares spending with the month's own budget. Changing a rollover category's usual budget writes the old one into its earlier months first, so what they carried doesn't change (#134). Adds migration `0004_add_category_rollover.sql`.
 - Each alert can be turned on or off in Settings > Alerts, with its threshold beside it. Two new alerts: "New subscription" when bill detection finds a repeating charge that started in the last 100 days, and "Refund" when money of $10 or more comes back from a merchant (#136).
-- Import transactions from a bank's CSV, OFX or QFX file (Accounts > Import transactions from a file), into an account you added yourself or into a linked one for the days before its link starts. Rows already in the app are skipped, a CSV's column layout is remembered per account, and auto-rules sort what comes in. New account kind "Bank account (not linked)" for banks Plaid can't reach (#139). Adds migration `0005_add_transaction_imports.sql`.
+- Import transactions from a bank's CSV, OFX or QFX file (Settings > Accounts > Import transactions from a file), into an account you added yourself or into a linked one for the days before its link starts. Rows already in the app are skipped, a CSV's column layout is remembered per account, and auto-rules sort what comes in. New account kind "Bank account (not linked)" for banks Plaid can't reach (#139). Adds migration `0005_add_transaction_imports.sql`.
 - Export in Settings: your transactions as a CSV for any dates, and everything as one JSON file you can read without the app. The JSON never includes bank access tokens, keys, Face ID, sign-ins or receipt photos (#137).
 - An auto-rule can pick only a sinking fund and leave the category alone. "Always use this fund for X" makes one when X has no rule yet, and Settings > Auto-rules shows and edits them (#153). Adds migration `0006_allow_fund_only_rules.sql`.
+
+### Changed
+- Settings moved from the tab bar to a gear at the top of every screen, leaving five tabs. The alerts bell is on every screen too, with a link to its settings (#149).
+- The Accounts tab shows balances and net worth only. Linking, unlinking, adding accounts yourself, editing an account and importing a file moved to Settings > Accounts. What you owe shows as a negative amount (#149, #151).
+- Settings is grouped (Accounts, Security, Alerts, Budgeting, Your data), "Lock the app" sits with Face ID, stopped backups show in red, and a Settings card's whole header opens it (#149).
 
 ### Fixed
 - Changing a category with "Always put X here", accepting "Put every X in Y?" or a suggested rule no longer drops the sinking fund from X's rule (#153).
@@ -26,6 +31,12 @@ All notable changes to this project are listed here. The format follows
 - Budgets from spending: a budget you just set in a category's sheet now shows there ("Budget now $150") instead of the old average, and typing an amount on an unticked row ticks it, so it's saved. The same goes for Month end's suggestions. Unticked rows are readable (muted, not faded), and their amount fields no longer make iOS zoom (#148).
 - Done on an edit sheet saves what you changed instead of throwing it away. Tapping outside or pressing Escape with unsaved changes asks "Discard changes?" first, and a save that failed is never dropped. The sheet's header stays in view while it scrolls (#149, #150, #151, #152).
 - White text on purple passes WCAG AA in dark mode: buttons, hero cards, selected pills, the calendar's selected day and the bell's unread badge use fixed dark fills. Red and green amounts in light mode are darker so they pass too (#149, #150, #151, #152).
+- After turning Face ID off on a phone, it can be turned on again. Turning it off now asks for the passcode and removes that phone's Face ID key; the app stays signed in. A wrong passcode while setting up Face ID no longer signs you out (#149).
+- Clearing a number in Settings > Alerts or Leftover money no longer saves 0 (#149).
+- "Delete rule" asks first and says how many transactions will be sorted again (#149).
+- "Can't reach your Budget server" and "The server isn't answering" instead of "Load failed" or "Request failed (502)"; the passcode lockout says how long it lasts (#149).
+- A crash on one screen shows "Something went wrong on this screen" with Reload, instead of a blank app (#149).
+- Coming back from a bank's own sign-in page (OAuth) finishes linking instead of landing on Budget (#149).
 - Settings > Alerts and Leftover money say "Saved." only when the save worked, and show the error under their own Save button (#149).
 - Insights Overview: "Cash until payday" opens on today's balance and shows the lowest point with its date, and says "Checking could go below $0 on …" when it does. A card that fails to load (cash forecast, bills, net worth) shows the error with Try again instead of vanishing (#151).
 - Deleting a goal asks first and says what's lost ("Delete Japan trip and its $800 saved?") (#151).

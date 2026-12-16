@@ -633,7 +633,7 @@ function MortgageSheet({ data, onClose, onChanged }: { data: TaxYear; onClose: (
           </div>
         )}
       </dl>
-      {mi.mortgages.length === 0 && <p className="muted">Add your mortgage in Accounts to estimate this.</p>}
+      {mi.mortgages.length === 0 && <p className="muted">Add your mortgage in Settings › Accounts to estimate this.</p>}
       {mi.mortgages.some((m) => m.source === 'estimate') && (
         <p className="muted small">
           Worked out from each mortgage payment and your rate. Your lender's 1098 (box 1) is the real number; enter it

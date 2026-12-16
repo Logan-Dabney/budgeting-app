@@ -17,6 +17,9 @@ vi.mock('../../src/api/faceid.ts', () => ({
   faceIdCancelled: () => false,
   faceIdSupported: async () => false,
   setUpFaceId: async () => {},
+  faceIdKeyOnThisDevice: () => '',
+  forgetFaceIdKey: () => {},
+  turnOffFaceId: async () => false,
 }));
 vi.mock('../../src/api/client.ts', () => ({
   ApiError: class extends Error {},

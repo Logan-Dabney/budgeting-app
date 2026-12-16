@@ -163,3 +163,11 @@ export function shortDateWithYear(date: string): string {
     timeZone: 'UTC',
   });
 }
+
+/** A wait in seconds as words, rounded up: "1 minute", "5 minutes", "1 hour". */
+export function waitText(seconds: number): string {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'}`;
+  const hours = Math.ceil(minutes / 60);
+  return `${hours} hour${hours === 1 ? '' : 's'}`;
+}
