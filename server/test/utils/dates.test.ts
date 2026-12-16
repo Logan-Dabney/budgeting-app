@@ -9,6 +9,7 @@ import {
   serverLocalToday,
   shortDateWithYear,
   utcToday,
+  waitText,
 } from '../../src/utils/dates.ts';
 
 test('monthName: the full English name of a YYYY-MM month', () => {
@@ -78,4 +79,12 @@ test('isSqliteTime takes only the way SQLite writes CURRENT_TIMESTAMP', () => {
   for (const bad of ['2026-12-16', '2026-12-16T03:14:38Z', 'garbage', 20261216, null]) {
     assert.equal(isSqliteTime(bad), false, String(bad));
   }
+});
+
+test('waitText rounds a wait up to minutes, then hours', () => {
+  assert.equal(waitText(1), '1 minute');
+  assert.equal(waitText(60), '1 minute');
+  assert.equal(waitText(61), '2 minutes');
+  assert.equal(waitText(3600), '1 hour');
+  assert.equal(waitText(3601), '2 hours');
 });

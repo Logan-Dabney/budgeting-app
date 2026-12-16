@@ -1,4 +1,5 @@
-import { getToken, authHeader, ApiError } from './client.ts';
+import { getToken, authHeader, ApiError, reach } from './client.ts';
+import { failedText } from '../utils/errors.ts';
 
 // Longest side and JPEG quality for stored receipts: still easy to read the
 // small print, and usually 200-500 KB instead of a 3-5 MB camera photo.
@@ -51,14 +52,14 @@ export async function shrinkPhoto(file: Blob): Promise<Blob> {
 }
 
 async function request(path: string, init: RequestInit = {}) {
-  const res = await fetch(`/api${path}`, {
+  const res = await reach(`/api${path}`, {
     ...init,
     headers: { ...(init.headers || {}), ...authHeader() },
   });
   if (res.status === 401 && getToken()) window.dispatchEvent(new Event('budget:locked'));
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new ApiError(res.status, data.error || `Request failed (${res.status})`);
+    throw new ApiError(res.status, data.error || failedText(res.status));
   }
   return res;
 }

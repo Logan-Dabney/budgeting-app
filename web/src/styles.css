@@ -105,6 +105,14 @@ p {
 
 .splash {
   min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.splash img {
+  border-radius: 28px;
 }
 .app {
   min-height: 100dvh;
@@ -135,8 +143,61 @@ p {
 }
 .header-actions > .link {
   background: var(--accent-soft);
-  padding: 8px 16px;
+  color: var(--accent-on-soft);
+  padding: 0 16px;
+  min-height: 44px;
   border-radius: 999px;
+}
+/* One look for every round header button: the bell, the Settings gear and ⋯. */
+.header-btn,
+.header-actions .more-button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-on-soft);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.header-btn:active {
+  transform: scale(0.92);
+}
+.header-btn:disabled {
+  opacity: 0.5;
+}
+/* The gear on the Settings screen: you are here. */
+.header-btn.on {
+  background: var(--accent-fill);
+  color: #fff;
+}
+.header-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* "‹ Settings" above a screen you reached from Settings. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 800;
+  text-decoration: none;
+}
+.back-link span {
+  font-size: 24px;
+  line-height: 1;
 }
 
 .month-picker {
@@ -245,6 +306,8 @@ p {
   background: radial-gradient(120% 140% at 100% 0%, var(--hero-pop) 0%, transparent 50%), var(--hero-gradient);
   color: #fff;
   box-shadow: var(--shadow-float);
+  /* Every hero keeps a gap to the card below it. */
+  margin: 0 0 14px;
 }
 .hero::after {
   content: '';
@@ -600,6 +663,12 @@ select {
   background-repeat: no-repeat;
   background-position: right 16px center;
 }
+/* The chevron in the dark accent, so it shows on dark fields. */
+@media (prefers-color-scheme: dark) {
+  select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%23b3a4ff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+}
 .filters input {
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -740,7 +809,14 @@ button.link {
   color: var(--accent);
   font-weight: 800;
   padding: 6px 0;
+  min-height: 44px;
   cursor: pointer;
+}
+/* A link inside a sentence keeps the line's height. */
+p button.link,
+.note button.link,
+.small button.link {
+  min-height: 0;
 }
 .danger {
   color: var(--neg) !important;
@@ -976,7 +1052,7 @@ button.secondary.danger {
   max-width: 536px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 2px;
   padding: 6px;
   background: color-mix(in srgb, var(--surface) 82%, transparent);
@@ -997,6 +1073,7 @@ button.secondary.danger {
   color: var(--muted);
   font-size: 10px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   border-radius: 22px;
   min-height: 52px;
@@ -1099,6 +1176,7 @@ button.secondary.danger {
 .segmented button {
   border: 0;
   background: none;
+  min-height: 44px;
   padding: 5px 12px;
   border-radius: 999px;
   font-size: 13px;
@@ -1149,20 +1227,6 @@ button.secondary.danger {
 }
 
 /* ---- Alerts ---- */
-.bell {
-  position: relative;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-.bell svg {
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
 .badge {
   position: absolute;
   top: -2px;
@@ -1323,7 +1387,6 @@ button.secondary.danger {
 }
 .dot.paid {
   background: var(--muted);
-  opacity: 0.55;
 }
 .dot.income {
   background: var(--pos);
@@ -1448,16 +1511,24 @@ button.secondary.danger {
   text-overflow: ellipsis;
   min-width: 0;
 }
-.agenda-item > span:last-child {
+.agenda-item > strong {
   flex: none;
+  font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
-.agenda-item.pos .muted {
+.agenda-item.pos strong {
   color: var(--pos);
 }
-.agenda-day > strong {
+/* What checking has left after the day: secondary to the bills themselves. */
+.agenda-left {
+  font-size: 13px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* Keep the day's detail clear of the floating tab bar when it scrolls into view. */
+.cal-detail {
+  scroll-margin: 16px 0 calc(env(safe-area-inset-bottom) + 96px);
 }
 .center {
   text-align: center;
@@ -1495,7 +1566,8 @@ button.secondary.danger {
   width: 100%;
   height: auto;
   display: block;
-  touch-action: none;
+  /* Sideways drags read values; an up-down swipe still scrolls the page. */
+  touch-action: pan-y;
   overflow: visible;
 }
 .chart-readout {
@@ -1726,9 +1798,6 @@ code {
 }
 
 /* ---- Investments ---- */
-.invest-hero {
-  margin-bottom: 14px;
-}
 .invest-empty {
   text-align: center;
   display: flex;
@@ -1840,7 +1909,8 @@ h3.sub {
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--tint) 18%, var(--surface));
-  color: var(--tint);
+  /* The asset colour mixed toward the text colour, so it reads in light and dark. */
+  color: color-mix(in srgb, var(--tint) 55%, var(--text));
   font-size: 12px;
   font-weight: 900;
   letter-spacing: -0.02em;
@@ -2010,14 +2080,15 @@ h3.sub {
   margin: 0;
 }
 .fold-toggle {
-  width: 100%;
+  /* The whole header row is the tap target, out to the card's edges. */
+  width: calc(100% + 18px);
   display: flex;
   align-items: center;
   gap: 10px;
   background: none;
   border: 0;
-  padding: 2px 0;
-  margin: 0;
+  padding: 20px 0 20px 18px;
+  margin: -18px 0 -18px -18px;
   color: inherit;
   font: inherit;
   text-align: left;
@@ -2026,9 +2097,7 @@ h3.sub {
 }
 .fold-title {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .fold-summary {
   margin-left: auto;
@@ -2096,6 +2165,101 @@ h3.sub {
 }
 .fold-summary .neg {
   color: var(--neg);
+}
+/* "Add" in a card's header: a pill, clear of the chevron. */
+.fold-head .add-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-on-soft);
+}
+
+/* ---- Settings ---- */
+.group-h {
+  font-size: 13px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 22px 4px 8px;
+}
+/* A row that opens another screen, like Settings › Accounts. */
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+.settings-row > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.row-chevron {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+a.as-button {
+  color: inherit;
+  text-decoration: none;
+}
+.lock-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lock-card p {
+  margin: 0;
+}
+.sheet-foot-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+  color: var(--accent);
+  font-weight: 800;
+  text-decoration: none;
+}
+.note a.link {
+  color: inherit;
+  font-weight: 800;
+}
+.empty .primary {
+  margin-top: 12px;
+  width: 100%;
+}
+.empty p {
+  margin: 0;
+}
+.lock-actions .field-error {
+  text-align: center;
+}
+/* What a screen shows instead of itself when it crashed (ScreenBoundary). */
+.screen-crash {
+  text-align: center;
+  padding: 48px 8px;
+}
+.screen-crash h1 {
+  font-size: 24px;
+  font-weight: 900;
+}
+.screen-crash .primary {
+  margin-top: 16px;
 }
 
 /* Monthly report */
@@ -2182,20 +2346,21 @@ h3.sub {
   gap: 4px;
   flex: none;
 }
+/* background-color, not the background shorthand, so the select's chevron stays.
+   16px text so iOS doesn't zoom in on focus. */
 .tag-select {
   border: 0;
-  /* background-color, not background: the shorthand would drop the select's chevron. */
   background-color: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
   border-radius: 999px;
-  padding: 4px 26px 4px 10px;
-  background-position: right 9px center;
+  padding: 6px 30px 6px 12px;
+  background-position: right 10px center;
   background-size: 10px;
   font: inherit;
-  font-size: 12px;
-  font-weight: 800;
-  max-width: 150px;
-  min-height: 0;
+  font-size: 16px;
+  font-weight: 700;
+  max-width: 170px;
+  min-height: 36px;
 }
 
 /* ---- Receipt photos ---- */
@@ -2483,12 +2648,22 @@ h3.sub {
 .retire-two .money-input {
   min-width: 0;
 }
+/* Shown while the plan has unsaved changes, held above the tab bar. */
 .retire-save {
+  position: sticky;
+  bottom: calc(env(safe-area-inset-bottom) + 86px);
+  z-index: 5;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
   margin: 4px 0 14px;
+  padding: 10px 12px 6px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-radius: var(--radius, 22px);
+  box-shadow: var(--shadow-float);
 }
 .retire-save .primary {
   width: 100%;
@@ -2548,8 +2723,8 @@ h3.sub {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 28px;
-  margin: 4px 0 0;
+  height: 44px;
+  margin: 0;
   padding: 0;
   background: transparent;
   border: 0;
@@ -2711,7 +2886,7 @@ h3.sub {
   background: var(--accent-soft);
 }
 .dot.fund {
-  background: #f0a020;
+  background: #c47d00;
 }
 .status.fund {
   color: #c47d00;

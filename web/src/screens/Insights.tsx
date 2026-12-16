@@ -6,7 +6,6 @@ import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { LineChart } from '../components/LineChart.tsx';
-import { AlertsBell } from '../components/AlertsBell.tsx';
 import { GoalSheet } from '../components/GoalSheet.tsx';
 import Trends from './Trends.tsx';
 import Debt from './Debt.tsx';
@@ -19,17 +18,7 @@ import { dayLabel, shortDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
-
-const VIEWS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'bills', label: 'Bills' },
-  { id: 'trends', label: 'Trends' },
-  { id: 'invest', label: 'Invest' },
-  { id: 'retire', label: 'Retire' },
-  { id: 'debt', label: 'Debt' },
-  { id: 'taxes', label: 'Taxes' },
-  { id: 'ask', label: 'Ask' },
-];
+import { INSIGHT_VIEWS } from '../constants.ts';
 
 // GET /api/digest: the last week in short.
 type Digest = {
@@ -106,7 +95,7 @@ type NetWorthHistory = {
 const inDays = (n: number) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
 
 export default function Insights({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
-  const view = VIEWS.some((v) => v.id === params?.get('view')) ? params.get('view') : 'overview';
+  const view = INSIGHT_VIEWS.some((v) => v.id === params?.get('view')) ? params.get('view') : 'overview';
   // The views scroll sideways on a phone; keep the open one in sight.
   const tabs = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -114,11 +103,9 @@ export default function Insights({ params, navigate }: { params: URLSearchParams
   }, [view]);
   return (
     <>
-      <Header title="Insights">
-        <AlertsBell />
-      </Header>
+      <Header title="Insights" />
       <div className="segmented wide views" role="tablist" aria-label="Insights" ref={tabs}>
-        {VIEWS.map((v) => (
+        {INSIGHT_VIEWS.map((v) => (
           <button
             key={v.id}
             role="tab"
@@ -203,25 +190,45 @@ function WeekCard() {
   );
 }
 
+// A card that couldn't load: say so where it would be, with a retry, instead of leaving a gap.
+function CardError({ title, error, onRetry }: { title: string; error: Error; onRetry: () => void }) {
+  return (
+    <section className="card">
+      <h2>{title}</h2>
+      <ErrorNote error={error} onRetry={onRetry} />
+    </section>
+  );
+}
+
 function ForecastCard() {
-  const { data: f, error } = useApi<CashForecast>(() => api('/forecast'), []);
-  if (error || !f || f.accounts.length === 0) return null;
+  const { data: f, error, reload } = useApi<CashForecast>(() => api('/forecast'), []);
+  if (error) return <CardError title="Cash until payday" error={error} onRetry={reload} />;
+  if (!f || f.accounts.length === 0) return null;
   const points = f.points.map((p) => ({ y: p.balance, label: shortDate(p.date) }));
   const tight = f.low.balance < 200;
+  const negative = f.low.balance < 0;
   return (
     <section className="card">
       <div className="row-head">
         <h2>Cash until payday</h2>
         <span className="muted small">{f.payday ? `${shortDate(f.payday.date)} payday` : 'next 2 weeks'}</span>
       </div>
-      <LineChart points={points} format={fmt0} label="Projected checking balance" zeroLine height={110} />
+      {negative && <p className="note error">Checking could go below $0 on {dayLabel(f.low.date)}.</p>}
+      <LineChart
+        points={points}
+        format={fmt0}
+        label="Projected checking balance"
+        zeroLine
+        height={110}
+        defaultIndex={0}
+      />
       <div className="stats three">
         <div>
           <span className="label">Now</span>
           <strong>{fmt0(f.start_balance)}</strong>
         </div>
         <div>
-          <span className="label">Lowest</span>
+          <span className="label">Lowest, {shortDate(f.low.date)}</span>
           <strong className={tight ? 'neg' : ''}>{fmt0(f.low.balance)}</strong>
         </div>
         <div>
@@ -256,8 +263,9 @@ function ForecastCard() {
 }
 
 function BillsCard({ navigate }: { navigate: Navigate }) {
-  const { data, error } = useApi<RecurringSummary>(() => api('/recurring'), []);
-  if (error || !data) return null;
+  const { data, error, reload } = useApi<RecurringSummary>(() => api('/recurring'), []);
+  if (error) return <CardError title="Bills and subscriptions" error={error} onRetry={reload} />;
+  if (!data) return null;
   const increases = data.bills.filter(
     (b): b is RecurringItem & { price_change: NonNullable<RecurringItem['price_change']> } => b.price_change != null,
   );
@@ -406,8 +414,9 @@ const RANGES = [
 
 function NetWorthCard({ navigate }: { navigate: Navigate }) {
   const [days, setDays] = useState(180);
-  const { data, error } = useApi<NetWorthHistory>(() => api(`/net-worth?days=${days}`), [days]);
-  if (error || !data) return null;
+  const { data, error, reload } = useApi<NetWorthHistory>(() => api(`/net-worth?days=${days}`), [days]);
+  if (error) return <CardError title="Net worth" error={error} onRetry={reload} />;
+  if (!data) return null;
   const points = data.points.map((p) => ({ y: p.net_worth, label: shortDate(p.date) }));
   const c = data.current;
   return (
