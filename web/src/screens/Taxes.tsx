@@ -459,10 +459,19 @@ function DetailSheet({
   );
 }
 
+const itemKey = (t: TaxItem) => `${t.transaction_id}:${t.split_id ?? ''}`;
+const tagLabel = (id: string) =>
+  TAX_TAG_OPTIONS.find((o) => o.id === id)?.label ??
+  (id === 'none' ? 'Not tax-related' : id === 'auto' ? 'the app' : id);
+
 function TaggedList({ items, tag, onChanged }: { items: TaxItem[]; tag: string; onChanged: () => void }) {
   const [error, setError] = useError();
-  if (!items.length) return <p className="muted">Nothing here yet. Open a transaction in Activity to tag it.</p>;
+  // The rows as the sheet opened, so a retagged row stays put (with Undo) while the totals reload.
+  const [rows] = useState(items);
+  const [moved, setMoved] = useState<Record<string, string>>({});
+  if (!rows.length) return <p className="muted">Nothing here yet. Open a transaction in Activity to tag it.</p>;
   const retag = async (t: TaxItem, value: string) => {
+    setError(null);
     try {
       // A part of a split transaction has its own tag.
       const path =
@@ -470,6 +479,12 @@ function TaggedList({ items, tag, onChanged }: { items: TaxItem[]; tag: string; 
           ? `/transactions/${encodeURIComponent(t.transaction_id)}/splits/${t.split_id}/tax`
           : `/transactions/${encodeURIComponent(t.transaction_id)}/tax`;
       await api(path, { method: 'PUT', body: { tag: value === 'auto' ? null : value } });
+      setMoved((m) => {
+        const next = { ...m };
+        if (value === tag || (value === 'auto' && t.source !== 'you')) delete next[itemKey(t)];
+        else next[itemKey(t)] = value;
+        return next;
+      });
       onChanged();
     } catch (e) {
       setError(e);
@@ -479,8 +494,8 @@ function TaggedList({ items, tag, onChanged }: { items: TaxItem[]; tag: string; 
     <>
       <ErrorNote error={error} />
       <ul className="list tight">
-        {items.map((t) => (
-          <li key={`${t.transaction_id}:${t.split_id ?? ''}`} className="acct tax-item">
+        {rows.map((t) => (
+          <li key={itemKey(t)} className="acct tax-item">
             <div>
               <span>{t.name}</span>
               <span className="muted small">
@@ -488,12 +503,22 @@ function TaggedList({ items, tag, onChanged }: { items: TaxItem[]; tag: string; 
                 {t.source === 'you' ? ' · tagged by you' : ''}
                 {t.split_id != null && ` · part of ${fmt(t.split_of)}${t.split_note ? ` (${t.split_note})` : ''}`}
               </span>
+              {moved[itemKey(t)] && (
+                <span className="small" role="status">
+                  {moved[itemKey(t)] === 'auto'
+                    ? 'Left to the app to decide.'
+                    : `Moved to ${tagLabel(moved[itemKey(t)])}.`}{' '}
+                  <button className="link" onClick={() => retag(t, t.source === 'you' ? tag : 'auto')}>
+                    Undo
+                  </button>
+                </span>
+              )}
             </div>
             <div className="tax-item-end">
               <strong>{fmt(t.amount)}</strong>
               <select
                 className="tag-select"
-                value={tag}
+                value={moved[itemKey(t)] ?? tag}
                 onChange={(e) => retag(t, e.target.value)}
                 aria-label={`Tax tag for ${t.name}`}
               >

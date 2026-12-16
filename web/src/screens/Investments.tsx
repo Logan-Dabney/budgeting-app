@@ -95,7 +95,7 @@ export default function Investments({ navigate }: { navigate: Navigate }) {
 
   return (
     <>
-      <section className="hero invest-hero">
+      <section className="hero">
         <span className="label">Invested</span>
         <strong>{fmt(data.total)}</strong>
         <div className="hero-pills">

@@ -29,6 +29,10 @@ All notable changes to this project are listed here. The format follows
 - Settings > Alerts and Leftover money say "Saved." only when the save worked, and show the error under their own Save button (#149).
 - Debt "Payoff order" now lists debts in the order extra money goes to them, with "Pay extra here" on the first, instead of the order they finish. Under Avalanche a 24.99% card now comes before a 6.9% car loan that happens to finish sooner. The footer names the debt month end aims at (#151).
 - Debt plan: choosing Avalanche or Snowball, or typing an extra amount, previews the plan without saving it, the same as the mortgage plan; "Save my plan" saves both. The debt and mortgage charts open on today's balance instead of $0 at the end, and the hero explains why its debt-free date beats the mortgage's own schedule (#151).
+- Retire: the hero says what its age measures ("Your savings reach your number at 62.3", with the number and withdrawal rate), and the chart note names the slider's retirement age, so the two no longer read as two answers to one question. Unsaved changes show a "Save my plan / Undo" bar that stays above the tab bar, and "Plan saved" is no longer a faded button (#151).
+- Taxes: changing an item's tag keeps it in the list with "Moved to … Undo" instead of making it vanish. The tag picker has its chevron back, is easier to tap and uses 16px text so iOS doesn't zoom (#151).
+- Trends: "$460 on Shopping; nothing by this point last month" instead of "up from nothing than by this point last month". The bar legend says "faded" so it is right in dark mode too (#151).
+- Invest: ticker bubbles are readable in light and dark. Every hero card keeps a gap to the card below it (#151).
 
 ## [1.1.0] - 2026-12-08
 
