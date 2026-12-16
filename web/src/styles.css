@@ -21,7 +21,7 @@
   --accent-on-soft: #5b3de0; /* purple text on --accent-soft pills that must pass 4.5:1 */
   --hero-pop: #c93d86; /* the hero's bubblegum corner, dark enough for white text */
   --pop: #ff7ab6; /* bubblegum: accents, not under text */
-  --fund-amber: #c47d00; /* sinking funds on the bill calendar: dots and the "Fund" label */
+  --fund-amber: #9a6200; /* sinking funds on the bill calendar: dots (4.3:1 on a calendar cell) and the "Fund due" label (5.1:1 on white) */
   --pos: #0a7a58; /* mint */
   --pos-soft: #dcf5ea;
   --neg: #c02b48; /* coral */
@@ -1297,7 +1297,8 @@ button.secondary.danger {
 }
 .alert-icon.large,
 .alert-icon.price,
-.alert-icon.lowbalance {
+.alert-icon.lowbalance,
+.alert-icon.backup {
   background: var(--neg-soft);
   color: var(--neg);
 }
@@ -2891,8 +2892,8 @@ a.as-button {
   margin: 2px 0 6px;
 }
 .emoji-pick button {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 2px solid transparent;
   background: var(--surface-2);

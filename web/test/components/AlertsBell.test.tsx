@@ -2,6 +2,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AlertsBell } from '../../src/components/AlertsBell.tsx';
+import { AlertIcon } from '../../src/components/AlertIcon.tsx';
 
 const KINDS = ['budget', 'large', 'price', 'lowbalance', 'subscription', 'refund', 'digest', 'report', 'backup'];
 
@@ -36,4 +37,19 @@ test('every alert kind shows an SVG icon, not a text glyph', async () => {
     expect(icon.querySelector('svg path')?.getAttribute('d')).toBeTruthy();
     expect(icon.textContent).toBe('');
   }
+});
+
+test('no alert kind falls back to the near-invisible dot', async () => {
+  const dot = render(<AlertIcon shape="dot" />)
+    .container.querySelector('path')
+    ?.getAttribute('d');
+  cleanup();
+  render(<AlertsBell />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open alerts' }));
+  await screen.findByText('A budget alert');
+  expect(dot).toBeTruthy();
+  const bad = [...document.querySelectorAll('.alert-icon')]
+    .filter((icon) => icon.querySelector('svg path')?.getAttribute('d') === dot)
+    .map((icon) => icon.className);
+  expect(bad).toEqual([]);
 });
