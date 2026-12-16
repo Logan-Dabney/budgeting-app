@@ -263,7 +263,12 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               )}
             </>
           ) : (
-            `No transactions${inCategory} for ${monthLabel(month)}.`
+            <>
+              No transactions{inCategory} for {monthLabel(month)}.
+              {!categoryId && txns.data.length === 0
+                ? ' They show up here once a linked bank syncs, or after you import a bank file under Settings › Accounts.'
+                : ''}
+            </>
           )}
         </Empty>
       ) : null}

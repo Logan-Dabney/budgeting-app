@@ -1,6 +1,7 @@
 import { test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fetchFile } from '../../src/api/files.ts';
 import { ApiError, setToken } from '../../src/api/client.ts';
+import { OFFLINE_TEXT } from '../../src/utils/errors.ts';
 
 beforeEach(() => setToken('s_token'));
 afterEach(() => {
@@ -32,4 +33,15 @@ test("the server's message is the error, and a 401 locks the app", async () => {
   await expect(fetchFile('/export/all.json', 'a.json', 'application/json')).rejects.toBeInstanceOf(ApiError);
   expect(locked).toHaveBeenCalledOnce();
   window.removeEventListener('budget:locked', locked);
+});
+
+test("can't reach the server, or a proxy's 502: says so in words", async () => {
+  vi.stubGlobal('fetch', async () => {
+    throw new TypeError('Load failed');
+  });
+  await expect(fetchFile('/export/all.json', 'a.json', 'application/json')).rejects.toThrow(OFFLINE_TEXT);
+  vi.stubGlobal('fetch', async () => new Response('<html>Bad gateway</html>', { status: 502 }));
+  await expect(fetchFile('/export/all.json', 'a.json', 'application/json')).rejects.toThrow(
+    "The server isn't answering right now. Try again in a minute.",
+  );
 });

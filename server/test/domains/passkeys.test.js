@@ -151,7 +151,10 @@ test('Face ID: set up with the passcode, then unlock without it', async (t) => {
 
   assert.deepEqual((await call('GET', '/api/passkey/status', null, { token: null })).body, { enabled: false });
   // Setting up needs you to be signed in.
-  assert.equal((await call('POST', '/api/passkey/register/options', null, { token: null })).status, 401);
+  const signedOut = await call('POST', '/api/passkey/register/options', null, { token: null });
+  assert.equal(signedOut.status, 401);
+  // Not marked as a wrong passcode, so the app shows the lock screen.
+  assert.equal(signedOut.body.passcode, undefined);
 
   const reg = await register(call, phone);
   assert.equal(reg.status, 200, JSON.stringify(reg.body));
@@ -164,10 +167,10 @@ test('Face ID: set up with the passcode, then unlock without it', async (t) => {
   // Adding another key needs the passcode again, even when signed in.
   const asSession = { token: session.body.token };
   assert.equal((await call('POST', '/api/passkey/register/options', null, asSession)).status, 400);
-  assert.equal(
-    (await call('POST', '/api/passkey/register/options', { passcode: 'wrong-pass' }, asSession)).status,
-    401,
-  );
+  const wrongPass = await call('POST', '/api/passkey/register/options', { passcode: 'wrong-pass' }, asSession);
+  assert.equal(wrongPass.status, 401);
+  // Marked, so the app says the passcode was wrong instead of locking.
+  assert.equal(wrongPass.body.passcode, true);
   assert.equal((await call('POST', '/api/passkey/register/options', { passcode: 'test-pass' }, asSession)).status, 200);
 
   // The session token opens the API like the passcode does.
@@ -179,6 +182,10 @@ test('Face ID: set up with the passcode, then unlock without it', async (t) => {
   // Locking ends it.
   await call('POST', '/api/passkey/logout', null, { token: session.body.token });
   assert.equal((await call('GET', '/api/accounts', null, { token: session.body.token })).status, 401);
+  // An ended session on a passcode check is not marked as a wrong passcode either.
+  const ended = await call('POST', '/api/passkey/register/options', { passcode: 'wrong-pass' }, asSession);
+  assert.equal(ended.status, 401);
+  assert.equal(ended.body.passcode, undefined);
 });
 
 test('Face ID: a challenge works once, and a made-up token does nothing', async (t) => {
