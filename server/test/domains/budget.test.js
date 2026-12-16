@@ -140,6 +140,12 @@ test('a month with nothing left over, or no transactions, is not called overspen
   assert.deepEqual(plan('2026-10').shortfall, nothingLeft);
   assert.deepEqual(plan('2026-11').shortfall, nothingLeft, '40 cents left over');
   assert.deepEqual(plan('2025-09').shortfall, { amount: 0, message: 'No income or spending was recorded this month.' });
+  // Spending a sinking fund paid for is still spending.
+  add('2025-08-12', 'Oil change', 80, 'TRANSPORTATION');
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
+  const car = buildTestWiring(db).services.fundService.createFund({ name: 'Car', monthly_amount: 50 });
+  buildTestWiring(db).services.fundService.setTransactionFund('t7', car);
+  assert.deepEqual(plan('2025-08').shortfall, nothingLeft, 'only fund-paid spending');
   // 40 cents over is still overspending.
   assert.match(plan('2026-12').shortfall.message, /spent more than you earned/);
 });

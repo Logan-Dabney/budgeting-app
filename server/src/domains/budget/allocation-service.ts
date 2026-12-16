@@ -185,7 +185,7 @@ export class AllocationService implements IAllocationService {
     let remaining = Math.floor(leftover);
 
     if (remaining <= 0) {
-      return { summary, settings, leftover, suggestions, shortfall: this.#getShortfall(summary, leftover) };
+      return { summary, settings, leftover, suggestions, shortfall: this.#getShortfall(summary) };
     }
 
     const take = (amount: number) => {
@@ -339,9 +339,10 @@ export class AllocationService implements IAllocationService {
   }
 
   // Why a month has nothing to divide up (its leftover, less what rollover categories keep, is under $1),
-  // and, only when spending was more than income, what to trim next month.
-  #getShortfall(summary: MonthSummary, leftover: number): NonNullable<AllocationPlan['shortfall']> {
-    if (summary.income === 0 && summary.spent === 0) {
+  // and, only when spending was more than income, what to trim next month: the amount it was more by.
+  #getShortfall(summary: MonthSummary): NonNullable<AllocationPlan['shortfall']> {
+    // Spending a sinking fund paid for isn't in `spent`, but it was still spending.
+    if (summary.income === 0 && summary.spent === 0 && summary.from_funds === 0) {
       return { amount: 0, message: 'No income or spending was recorded this month.' };
     }
     if (summary.leftover < 0) {
@@ -352,7 +353,7 @@ export class AllocationService implements IAllocationService {
         .sort((a, b) => b.over - a.over)
         .slice(0, 3);
       return {
-        amount: Math.abs(leftover),
+        amount: round2(-summary.leftover),
         message: over.length
           ? `You spent more than you earned. The biggest overruns were ${over.map((c) => `${c.name} (${formatMoneyWhole(c.over)})`).join(', ')}.`
           : 'You spent more than you earned this month.',
@@ -360,9 +361,14 @@ export class AllocationService implements IAllocationService {
     }
     // Money left over, all of it kept in rollover categories: no overspending either.
     if (summary.leftover >= 1 && summary.rolled_over >= 1) {
+      const kept = `Rollover categories are keeping ${formatMoneyWhole(summary.rolled_over)} for next month`;
       return {
         amount: 0,
-        message: `Rollover categories are keeping ${formatMoneyWhole(summary.rolled_over)} for next month, which is all that was left over.`,
+        message:
+          // Compared in whole dollars, as they're shown.
+          Math.round(summary.rolled_over) > Math.round(summary.leftover)
+            ? `${kept}, more than the ${formatMoneyWhole(summary.leftover)} left over.`
+            : `${kept}, which is all that was left over.`,
       };
     }
     // Under a dollar left over, or none.

@@ -237,6 +237,21 @@ test("month end doesn't add back a rollover category's overspending, or call kee
     amount: 0,
     message: 'You spent about what you earned, so nothing was left over.',
   });
+
+  // 40 cents more spent than earned, with Groceries' unspent 400 kept: trim about 40 cents, not $400.40.
+  add('2027-01-01', -1000, id('Income'));
+  add('2027-01-11', 1000.4, id('Dining Out'));
+  const cents = services.allocationService.suggestAllocations('2027-01', { today: '2027-02-02' });
+  assert.equal(cents.shortfall?.amount, 0.4);
+  assert.doesNotMatch(cents.shortfall?.message ?? '', /\$400/);
+
+  // Groceries keeps 400 of a month with 300 left over: it keeps more than was left over, not "all" of it.
+  add('2027-02-01', -300, id('Income'));
+  const more = services.allocationService.suggestAllocations('2027-02', { today: '2027-03-02' });
+  assert.deepEqual(more.shortfall, {
+    amount: 0,
+    message: 'Rollover categories are keeping $400 for next month, more than the $300 left over.',
+  });
 });
 
 test('a rollover category with no budget this month still alerts on what it carried in', () => {
