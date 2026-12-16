@@ -50,6 +50,9 @@ All notable changes to this project are listed here. The format follows
 - Trends: "$460 on Shopping; nothing by this point last month" instead of "up from nothing than by this point last month". The bar legend says "faded" so it is right in dark mode too (#151).
 - Invest: ticker bubbles are readable in light and dark. Every hero card keeps a gap to the card below it (#151).
 
+### Changed
+- Deleting a receipt photo shows an Undo bar for a few seconds instead of deleting at once, and Delete moved to the top of the photo, away from Done (#152).
+
 ## [1.1.0] - 2026-12-08
 
 **Back up `budget.db` before upgrading.** This release brings the database up to date on its
