@@ -311,3 +311,79 @@ test('a rule preview says whether it catches more merchant names than it lists',
   assert.equal(preview.examples.length, 5);
   assert.equal(preview.more_examples, true);
 });
+
+// Second review of #155, finding 1: a fund-only rule picks the fund before a
+// category rule's fund, so re-saving the category rule as newest doesn't take
+// the fund away.
+test("a recategorize that re-saves a category rule with a fund keeps a newer fund-only rule's fund", () => {
+  const { db, add, cat, row, services } = setup();
+  add('s1', '2026-11-01', 'Starbucks', 6, 'FOOD_AND_DRINK');
+  add('s2', '2026-12-05', 'Starbucks', 7, 'FOOD_AND_DRINK');
+  add('s3', '2026-12-06', 'Starbucks', 8, 'FOOD_AND_DRINK');
+  const x = services.fundService.createFund({ name: 'X', monthly_amount: 20 });
+  const y = services.fundService.createFund({ name: 'Y', monthly_amount: 20 });
+  services.ruleService.addRule(
+    { pattern: 'Starbucks', category_id: cat('Groceries'), fund_id: x, apply_past: true },
+    TODAY,
+  );
+  services.ruleService.addRule({ pattern: 'Starbucks', fund_id: y, apply_past: false }, TODAY);
+  assert.equal(row('s1').fund_id, x);
+  assert.equal(row('s2').fund_id, y);
+
+  services.transactionService.changeTransactionCategory(
+    's3',
+    { category_id: cat('Dining Out'), remember: true },
+    TODAY,
+  );
+  assert.deepEqual(row('s2'), {
+    category_id: cat('Dining Out'),
+    category_source: 'rule',
+    fund_id: y,
+    fund_source: 'rule',
+  });
+  assert.equal(row('s1').fund_id, x);
+  // The rules list counts the same way: the fund-only rule picks the fund for s2 and s3.
+  const fundOnly = services.ruleService.getRulesWithCounts().find((r) => r.category_id == null);
+  assert.equal(fundOnly?.matches, 2);
+  const rules = db.prepare('SELECT category_id, fund_id, starts_on FROM rules ORDER BY id').all();
+  assert.deepEqual(
+    rules.map((r) => ({ ...r })),
+    [
+      { category_id: null, fund_id: y, starts_on: TODAY },
+      { category_id: cat('Dining Out'), fund_id: x, starts_on: null },
+    ],
+  );
+});
+
+// Second review of #155, finding 2: giving a fund-only rule a category in
+// Settings would replace the category rule for the same words, so it is refused.
+test('giving a rule the other kind is refused when a rule of that kind has the same words', () => {
+  const { db, add, cat, row, services } = setup();
+  add('s1', '2026-11-01', 'Starbucks', 6, 'FOOD_AND_DRINK');
+  services.ruleService.addRule({ pattern: 'Starbucks', category_id: cat('Groceries'), apply_past: true }, TODAY);
+  const y = services.fundService.createFund({ name: 'Y', monthly_amount: 20 });
+  const fundOnly = services.ruleService.addRule({ pattern: 'Starbucks', fund_id: y, apply_past: false }, TODAY);
+  const rulesBefore = db.prepare('SELECT * FROM rules ORDER BY id').all();
+  const edit = {
+    pattern: 'Starbucks',
+    category_id: cat('Groceries'),
+    fund_id: y,
+    min_amount: null,
+    max_amount: null,
+    apply_past: false,
+  };
+  assert.throws(() => services.ruleService.changeRule(fundOnly.id, edit, TODAY), {
+    status: 400,
+    message: 'There is already a rule for these words that sets a category; change that one',
+  });
+  assert.deepEqual(db.prepare('SELECT * FROM rules ORDER BY id').all(), rulesBefore);
+  assert.equal(row('s1').category_id, cat('Groceries'));
+
+  // And the other way: a category rule made fund-only onto a fund-only rule's words.
+  const categoryRule = (rulesBefore[0] as { id: number }).id;
+  assert.throws(() => services.ruleService.changeRule(categoryRule, { category_id: null, fund_id: y }, TODAY), {
+    status: 400,
+    message: 'There is already a fund-only rule for these words; change that one',
+  });
+  assert.deepEqual(db.prepare('SELECT * FROM rules ORDER BY id').all(), rulesBefore);
+});

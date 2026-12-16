@@ -71,6 +71,14 @@ function withCategory<R extends Pick<RuleFields, 'category_id'>>(rules: R[]): (R
   return rules.filter((r): r is R & { category_id: number } => r.category_id != null);
 }
 
+// The rules that pick a fund, in the order they are matched: fund-only rules first,
+// as they are there only to pick the fund, then the category rules that name one.
+// Each group stays newest first.
+function inFundOrder<R extends Pick<RuleFields, 'category_id' | 'fund_id'>>(rules: R[]): R[] {
+  const withFund = rules.filter((r) => r.fund_id != null);
+  return [...withFund.filter((r) => r.category_id == null), ...withFund.filter((r) => r.category_id != null)];
+}
+
 // Rules are matched newest first, so a newer rule wins over an older one.
 export function matchRule<R extends Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount' | 'starts_on'>>(
   rules: R[],
@@ -192,7 +200,8 @@ export class RuleService implements IRuleService {
 
   /**
    * Let auto-rules choose the sinking fund for every transaction you haven't set by
-   * hand: the newest matching rule that names a fund wins. Split transactions
+   * hand: the newest matching fund-only rule wins, then the newest matching
+   * category rule that names a fund. Split transactions
    * use each part's own fund instead.
    */
   assignFundsByRules(): number {
@@ -201,7 +210,7 @@ export class RuleService implements IRuleService {
 
   // The ids of the transactions whose fund changed.
   #assignFundsNow(): Set<string> {
-    const rules = this.#ruleStore.getRulesNewestFirst({ onlyWithFund: true });
+    const rules = inFundOrder(this.#ruleStore.getRulesNewestFirst({ onlyWithFund: true }));
     const txns = this.#transactionStore.getTransactionsWithoutHandPickedFund();
     const moved = new Set<string>();
     for (const t of txns) {
@@ -231,7 +240,7 @@ export class RuleService implements IRuleService {
     for (const t of this.#transactionStore.getTransactionsWithoutHandPickedCategory()) {
       count(matchRule(categoryRules, t));
     }
-    const fundRules = rules.filter((r) => r.fund_id != null);
+    const fundRules = inFundOrder(rules);
     if (rules.some((r) => r.category_id == null)) {
       for (const t of this.#transactionStore.getTransactionsWithoutHandPickedFund()) {
         const rule = matchRule(fundRules, t);
@@ -368,6 +377,15 @@ export class RuleService implements IRuleService {
     const rule = this.#ruleStore.getRuleById(Number(id));
     if (!rule) throw notFound();
     const f = this.#keepFromSameRule(ruleFields(body, rule, today), body, rule.id);
+    // Changing a rule's kind (fund-only or not) onto the words of a rule of that
+    // kind would replace that rule and move its past transactions: change that one.
+    if ((rule.category_id == null) !== (f.category_id == null) && this.#ruleStore.getSameRuleId(f, rule.id)) {
+      throw badRequest(
+        f.category_id == null
+          ? 'There is already a fund-only rule for these words; change that one'
+          : 'There is already a rule for these words that sets a category; change that one',
+      );
+    }
     const problem = this.#checkRule(f);
     if (problem) throw badRequest(problem);
     return this.#transactionRunner.runInTransaction(() => {
