@@ -46,9 +46,6 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
   #fundOf = this.db.prepare<[transactionId: string], TransactionFund>(
     'SELECT fund_id, fund_source FROM transactions WHERE transaction_id = ?',
   );
-  #countInFund = this.db.prepare<[fundId: number | null], { n: number }>(
-    'SELECT COUNT(*) AS n FROM transactions WHERE fund_id IS ?',
-  );
   // Keep our own category, fund, their sources and hidden when Plaid updates a
   // transaction, so nothing the user picked is overwritten by a sync.
   #upsertSynced = this.db.prepare<SyncedTransaction>(`
@@ -194,10 +191,6 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
 
   getTransactionFund(transactionId: string): TransactionFund | undefined {
     return this.#fundOf.get(transactionId);
-  }
-
-  countTransactionsInFund(fundId: number | null): number {
-    return this.#countInFund.getOrThrow(fundId).n;
   }
 
   upsertSyncedTransaction(transaction: SyncedTransaction): void {
