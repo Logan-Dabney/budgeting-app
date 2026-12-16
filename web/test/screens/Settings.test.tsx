@@ -67,7 +67,7 @@ describe('Settings cards that save', () => {
   it.each([['Leftover money'], ['Alerts']])(
     '%s shows the error under its own Save, then Saved. once a save works',
     async (title) => {
-      render(<Settings onSignOut={() => {}} info={null} />);
+      render(<Settings onSignOut={() => {}} info={null} params={new URLSearchParams()} />);
       const card = await openCard(title);
       const save = await within(card).findByRole('button', { name: 'Save' });
 
@@ -92,7 +92,7 @@ describe('Settings cards that save', () => {
 
 describe('Settings rule sheet', () => {
   it('closes on Done when only the preview’s “set by hand” box appeared', async () => {
-    render(<Settings onSignOut={() => {}} info={null} />);
+    render(<Settings onSignOut={() => {}} info={null} params={new URLSearchParams()} />);
     const card = await openCard(/^Auto-rules/);
     fireEvent.click(await within(card).findByRole('button', { name: /Kroger/ }));
     expect(await screen.findByLabelText('Also change the 2 ones I set by hand')).toBeTruthy();

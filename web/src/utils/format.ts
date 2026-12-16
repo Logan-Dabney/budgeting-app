@@ -13,3 +13,13 @@ export const keepAmountChars = (text: string): string => text.replace(/[^0-9.]/g
 
 // An amount typed into a money field ('212', '212.50'): not empty, one number, 0 or more.
 export const isAmountText = (text: string): boolean => text.trim() !== '' && Number(text) >= 0;
+
+// A card or loan: its balance is what you owe.
+export const isDebt = (a: { type?: string | null }) => a.type === 'credit' || a.type === 'loan';
+
+// What a list of accounts adds up to: what you have, less what you owe.
+export const netBalance = (list: { type: string | null; balance_current: number | null }[]) =>
+  list.reduce((sum, a) => {
+    if (a.balance_current == null) return sum;
+    return sum + (isDebt(a) ? -a.balance_current : a.balance_current);
+  }, 0);

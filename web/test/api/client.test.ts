@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
+import { OFFLINE_TEXT } from '../../src/utils/errors.ts';
 
 // client.ts keeps the token in module state, so each test gets a fresh copy.
 let mod: typeof import('../../src/api/client.ts');
@@ -86,5 +87,47 @@ describe('api() with text', () => {
     const [, init] = fetch.mock.calls[0];
     expect(init.headers['Content-Type']).toBe('text/plain');
     expect(init.body).toBe('Date,Amount\n');
+  });
+});
+
+describe('api() errors', () => {
+  test('a wrong passcode while signed in does not lock the app', async () => {
+    vi.stubGlobal('fetch', async () => reply(401, { error: 'Unauthorized', passcode: true }));
+    const locked = vi.fn();
+    window.addEventListener('budget:locked', locked);
+    mod.setToken('s_signed_in');
+    await expect(mod.api('/passkey/register/options', { method: 'POST', body: { passcode: 'x' } })).rejects.toThrow();
+    await expect(mod.api('/login', { method: 'POST', body: { passcode: 'x' } })).rejects.toThrow();
+    expect(locked).not.toHaveBeenCalled();
+    window.removeEventListener('budget:locked', locked);
+  });
+
+  test('an ended session on a passcode call still locks the app', async () => {
+    // requireSignIn answers before the passcode is checked, without the passcode mark.
+    vi.stubGlobal('fetch', async () => reply(401, { error: 'Unauthorized' }));
+    const locked = vi.fn();
+    window.addEventListener('budget:locked', locked);
+    mod.setToken('s_ended');
+    await expect(mod.api('/passkey/register/options', { method: 'POST', body: { passcode: 'x' } })).rejects.toThrow();
+    expect(locked).toHaveBeenCalledTimes(1);
+    window.removeEventListener('budget:locked', locked);
+  });
+
+  test("can't reach the server: says so, instead of the browser's text", async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Load failed');
+    });
+    await expect(mod.api('/items')).rejects.toThrow(OFFLINE_TEXT);
+  });
+
+  test('a 5xx with no message of its own says the server is not answering', async () => {
+    vi.stubGlobal('fetch', async () => ({
+      ok: false,
+      status: 502,
+      json: async () => {
+        throw new SyntaxError('not JSON');
+      },
+    }));
+    await expect(mod.api('/items')).rejects.toThrow("The server isn't answering right now. Try again in a minute.");
   });
 });

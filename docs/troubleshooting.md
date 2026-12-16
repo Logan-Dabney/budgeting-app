@@ -38,9 +38,9 @@ plans every link uses one of a limited number of connections. Instead:
    docker compose run --rm --no-deps budget node scripts/restore-tokens.js access-production-... access-production-...
    docker compose restart budget
    ```
-3. Only as a last resort, remove the connection in Accounts and link the bank again. This
-   pulls in up to 2 years of history; categories picked by hand on single transactions
-   are lost. Remove first, so accounts don't show up twice.
+3. Only as a last resort, unlink the connection in Settings > Accounts and link the bank
+   again. This pulls in up to 2 years of history; categories picked by hand on single
+   transactions are lost. Unlink first, so accounts don't show up twice.
 
 ## Backups say "Off" or keep failing
 

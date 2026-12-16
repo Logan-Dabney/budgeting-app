@@ -8,6 +8,7 @@ import {
   serverLocalToday,
   shortDateWithYear,
   utcToday,
+  waitText,
 } from '../../src/utils/dates.ts';
 
 test('monthName: the full English name of a YYYY-MM month', () => {
@@ -70,4 +71,12 @@ test('parseDateInOrder reads dates in the order the file writes them', () => {
   assert.equal(parseDateInOrder('31/1/2026', 'mdy'), null);
   assert.equal(parseDateInOrder('Jan 5', 'mdy'), null);
   assert.equal(parseDateInOrder('', 'ymd'), null);
+});
+
+test('waitText rounds a wait up to minutes, then hours', () => {
+  assert.equal(waitText(1), '1 minute');
+  assert.equal(waitText(60), '1 minute');
+  assert.equal(waitText(61), '2 minutes');
+  assert.equal(waitText(3600), '1 hour');
+  assert.equal(waitText(3601), '2 hours');
 });
