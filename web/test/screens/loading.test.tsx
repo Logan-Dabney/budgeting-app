@@ -1,7 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { api } from '../../src/api/client.ts';
+import { LoadingRows } from '../../src/components/LoadingRows.tsx';
 import Accounts from '../../src/screens/Accounts.tsx';
 import Budget from '../../src/screens/Budget.tsx';
 import Debt from '../../src/screens/Debt.tsx';
@@ -23,6 +24,14 @@ afterEach(() => {
 
 const navigate = () => {};
 const params = (view?: string) => new URLSearchParams(view ? { view } : {});
+// The placeholder that says, to screen readers, this label.
+const placeholder = (label: string) => {
+  const found = screen.getAllByRole('status').find((el) => el.textContent === label);
+  if (!found) throw new Error(`No placeholder for "${label}"`);
+  return found;
+};
+// The card under this heading.
+const card = async (name: string) => (await screen.findByRole('heading', { name })).closest('section') as HTMLElement;
 
 // While the server hasn't answered, every screen shows grey rows instead of a blank page.
 const screens: [string, () => ReactElement, string][] = [
@@ -41,8 +50,16 @@ const screens: [string, () => ReactElement, string][] = [
 ];
 test.each(screens)('%s shows a loading placeholder until the server answers', (_, ui, label) => {
   render(ui());
-  const placeholder = screen.getByRole('list', { name: label });
-  expect(placeholder.getAttribute('aria-busy')).toBe('true');
+  expect(placeholder(label)).toBeTruthy();
+});
+
+test('a placeholder reads as its label once, not as a list of empty rows', () => {
+  render(<LoadingRows label="Loading net worth" />);
+  const status = screen.getByRole('status');
+  expect(status.textContent).toBe('Loading net worth');
+  expect(status.querySelector('.sr-only')?.textContent).toBe('Loading net worth');
+  expect(screen.queryByRole('list')).toBeNull();
+  expect(status.querySelector('ul')?.getAttribute('aria-hidden')).toBe('true');
 });
 
 test('every Overview card has a placeholder while it loads', () => {
@@ -51,10 +68,27 @@ test('every Overview card has a placeholder while it loads', () => {
     'Loading this week',
     'Loading cash until payday',
     'Loading bills and subscriptions',
+    'Loading savings goals',
     'Loading net worth',
   ]) {
-    expect(screen.getByRole('list', { name: label })).toBeTruthy();
+    expect(placeholder(label)).toBeTruthy();
   }
+});
+
+test("Overview's savings goals card says it failed, with a retry", async () => {
+  let goalsCalls = 0;
+  vi.mocked(api).mockImplementation(async (path: string) => {
+    if (path === '/goals') {
+      goalsCalls += 1;
+      if (goalsCalls === 1) throw new Error('The server isn’t answering');
+      return [];
+    }
+    return new Promise(() => {});
+  });
+  render(<Insights params={params()} navigate={navigate} />);
+  fireEvent.click(within(await card('Savings goals')).getByRole('button', { name: 'Try again' }));
+  expect(goalsCalls).toBe(2);
+  expect(await screen.findByText(/Month end suggests/)).toBeTruthy();
 });
 
 test("Debt's retry after the settings failed to load asks for the settings again", async () => {
@@ -99,6 +133,25 @@ test("Investments' history card says it failed, with a retry, instead of disappe
     return new Promise(() => {});
   });
   render(<Investments navigate={navigate} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+  fireEvent.click(within(await card('Over time')).getByRole('button', { name: 'Try again' }));
   expect(historyCalls).toBe(2);
+});
+
+test("Debt's home equity and mortgage cards say they failed, with a retry, instead of disappearing", async () => {
+  const calls = { '/homes': 0, '/mortgages': 0 };
+  vi.mocked(api).mockImplementation(async (path: string) => {
+    if (path === '/settings') return { debtStrategy: 'avalanche', debtExtra: 0 };
+    if (path.startsWith('/debt-plan')) return { debts: [], months: 0, total_interest: 0, schedule: [] };
+    if (path === '/homes' || path === '/mortgages') {
+      calls[path] += 1;
+      throw new Error('The server isn’t answering');
+    }
+    if (path === '/mortgage-payoff') return { mortgages: [] };
+    return new Promise(() => {});
+  });
+  render(<Debt navigate={navigate} />);
+  fireEvent.click(within(await card('Home equity')).getByRole('button', { name: 'Try again' }));
+  expect(calls).toEqual({ '/homes': 2, '/mortgages': 1 });
+  fireEvent.click(within(await card('Mortgage')).getByRole('button', { name: 'Try again' }));
+  expect(calls).toEqual({ '/homes': 2, '/mortgages': 2 });
 });

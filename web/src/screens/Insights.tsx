@@ -4,6 +4,7 @@ import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { CardError } from '../components/CardError.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { LineChart } from '../components/LineChart.tsx';
@@ -191,16 +192,6 @@ function WeekCard() {
   );
 }
 
-// A card that couldn't load: say so where it would be, with a retry, instead of leaving a gap.
-function CardError({ title, error, onRetry }: { title: string; error: Error; onRetry: () => void }) {
-  return (
-    <section className="card">
-      <h2>{title}</h2>
-      <ErrorNote error={error} onRetry={onRetry} />
-    </section>
-  );
-}
-
 function ForecastCard() {
   const { data: f, error, reload } = useApi<CashForecast>(() => api('/forecast'), []);
   if (error) return <CardError title="Cash until payday" error={error} onRetry={reload} />;
@@ -337,6 +328,8 @@ function GoalsCard() {
     }
   };
 
+  if (goals.error) return <CardError title="Savings goals" error={goals.error} onRetry={goals.reload} />;
+  if (!goals.data) return <LoadingRows label="Loading savings goals" />;
   return (
     <section className="card">
       <div className="row-head">
@@ -345,9 +338,9 @@ function GoalsCard() {
           Add
         </button>
       </div>
-      <ErrorNote error={(editing ? null : error) || goals.error} />
+      <ErrorNote error={editing ? null : error} />
       <ul className="list">
-        {goals.data?.map((g) => (
+        {goals.data.map((g) => (
           <li key={g.id}>
             <button className="cat-row" onClick={() => setEditing(g)}>
               <div className="cat-line">

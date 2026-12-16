@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { CardError } from '../components/CardError.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { Sheet } from '../components/Sheet.tsx';
@@ -136,7 +137,7 @@ export default function Investments({ navigate }: { navigate: Navigate }) {
 function HistoryCard() {
   const [days, setDays] = useState(180);
   const { data, error, reload } = useApi(() => api(`/investments/history?days=${days}`), [days]);
-  if (error) return <ErrorNote error={error} onRetry={reload} />;
+  if (error) return <CardError title="Over time" error={error} onRetry={reload} />;
   if (!data) return <LoadingRows label="Loading investments over time" />;
   const points = data.points.map((p: { date: string; value: number }) => ({ y: p.value, label: shortDate(p.date) }));
   return (
