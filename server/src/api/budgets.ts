@@ -34,9 +34,9 @@ export default function budgetsRoutes({
     res.json(budgetService.getSuggestedBudgets(today(), months));
   });
 
-  // { budgets: [{ category_id, amount }] }: each category's budget for every month, this one included.
+  // { budgets: [{ category_id, amount }] }: each category's budget from this month on (400 for any other month).
   router.put('/budgets/:month', async (req, res) => {
-    res.json(budgetService.setEveryMonthBudgets(monthParam(req), req.body?.budgets));
+    res.json(budgetService.setEveryMonthBudgets(monthParam(req), req.body?.budgets, { today: today() }));
   });
 
   router.put('/budgets/:month/:categoryId', async (req, res) => {
@@ -48,6 +48,11 @@ export default function budgetsRoutes({
 
   router.get('/months/:month/suggestions', async (req, res) => {
     res.json(allocationService.suggestAllocations(monthParam(req), { today: today() }));
+  });
+
+  // The debt month end aims leftover at under the saved plan, and the debts it leaves out (the Debt screen).
+  router.get('/month-end-debt', async (req, res) => {
+    res.json(allocationService.getMonthEndDebt(today()));
   });
 
   router.post('/months/:month/apply', async (req, res) => {

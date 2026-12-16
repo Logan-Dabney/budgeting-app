@@ -27,6 +27,7 @@ export type PayoffSimulation = {
   debt_free_month: string | null;
   never: boolean;
   total_interest: number;
+  /** The debts in the order the strategy aims extra money at them; the first gets it now. */
   order: { account_id: string; name: string; paid_off_month: string | null; interest: number }[];
   schedule?: { month: string; balance: number }[];
 };

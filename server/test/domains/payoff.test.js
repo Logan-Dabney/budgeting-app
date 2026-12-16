@@ -175,6 +175,11 @@ test('the Debt tab shows the payoff date, saves a plan, previews other numbers, 
     assert.match(extra.reason, /payoff plan/);
     // The mortgage isn't suggested twice.
     assert.equal(suggestions.filter((s) => s.target_id === mtg.account_id).length, 1);
+    // The Debt screen hears month end leaves it out of "Pay extra here", and why.
+    assert.deepEqual((await call('GET', '/api/month-end-debt')).body, {
+      debt: null,
+      left_out: [{ account_id: mtg.account_id, name: 'Home', reason: 'own_payoff_plan' }],
+    });
 
     // With leftover history, the planner shows what part of it would do.
     m = (await call('GET', '/api/mortgage-payoff')).body.mortgages[0];

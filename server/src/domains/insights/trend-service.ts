@@ -22,10 +22,14 @@ function compare(
   return { direction: diff > 0 ? 'up' : 'down', pct, diff };
 }
 
-function phrase(c: { name: string; now: number; before: number; direction: string; pct: number | null }): string {
-  if (c.pct === null) return `${formatMoneyWholeAbs(c.now)} on ${c.name}, up from nothing`;
+// "20% more on Dining ($300 vs $250) than <when>", or "$460 on Shopping; nothing <when>".
+function phrase(
+  c: { name: string; now: number; before: number; direction: string; pct: number | null },
+  when: string,
+): string {
+  if (c.pct === null) return `${formatMoneyWholeAbs(c.now)} on ${c.name}; nothing ${when}`;
   const word = c.direction === 'up' ? 'more' : 'less';
-  return `${Math.abs(c.pct)}% ${word} on ${c.name} (${formatMoneyWholeAbs(c.now)} vs ${formatMoneyWholeAbs(c.before)})`;
+  return `${Math.abs(c.pct)}% ${word} on ${c.name} (${formatMoneyWholeAbs(c.now)} vs ${formatMoneyWholeAbs(c.before)}) than ${when}`;
 }
 
 export class TrendService implements IReadonlyTrendService {
@@ -112,7 +116,7 @@ export class TrendService implements IReadonlyTrendService {
           direction: c.direction,
           pct: c.pct,
           diff: round2(c.diff),
-          text: `In ${monthName(lastMonth)} you spent ${phrase(x)} than in ${monthName(prevMonth)}.`,
+          text: `In ${monthName(lastMonth)} you spent ${phrase(x, `in ${monthName(prevMonth)}`)}.`,
         });
       }
       // Early in the month there's too little to compare.
@@ -127,7 +131,7 @@ export class TrendService implements IReadonlyTrendService {
             direction: s.direction,
             pct: s.pct,
             diff: round2(s.diff),
-            text: `So far this month: ${phrase(x)} than by this point last month.`,
+            text: `So far this month: ${phrase(x, 'by this point last month')}.`,
           });
         }
       }
