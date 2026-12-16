@@ -531,13 +531,18 @@ function EnteredAmount({
   onChanged: () => void;
 }) {
   const [text, setText] = useState(value != null ? String(value) : '');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const save = async (v: number | null) => {
+    setError(null);
+    setSaving(true);
     try {
       await api(`/taxes/${year}`, { method: 'PUT', body: { [field]: v } });
       onChanged();
     } catch (e) {
       setError(e);
+    } finally {
+      setSaving(false);
     }
   };
   return (
@@ -561,7 +566,9 @@ function EnteredAmount({
       </div>
       {hint && <p className="muted small">{hint}</p>}
       <ErrorNote error={error} />
-      <button className="primary">Save</button>
+      <button className="primary" disabled={saving}>
+        Save
+      </button>
       {value != null && (
         <button
           type="button"

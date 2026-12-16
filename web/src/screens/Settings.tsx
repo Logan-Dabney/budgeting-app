@@ -202,7 +202,7 @@ function CategorySheet({
 }: {
   category: Partial<Category>;
   onClose: () => void;
-  onSave: (body: { name: string; kind: CategoryKind; monthly_budget: number }) => void;
+  onSave: (body: { name: string; kind: CategoryKind; monthly_budget: number }) => Promise<void>;
   onDelete: (() => void) | null;
   // A failed save or delete, shown in the sheet where you are.
   error: Error | null;
@@ -210,13 +210,15 @@ function CategorySheet({
   const [name, setName] = useState(category.name || '');
   const [kind, setKind] = useState(category.kind || 'expense');
   const [budget, setBudget] = useState(String(category.monthly_budget || ''));
+  const [saving, setSaving] = useState(false);
   return (
     <Sheet title={category.id ? 'Edit category' : 'New category'} onClose={onClose}>
       <form
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          onSave({ name, kind, monthly_budget: Number(budget) || 0 });
+          setSaving(true);
+          onSave({ name, kind, monthly_budget: Number(budget) || 0 }).finally(() => setSaving(false));
         }}
       >
         <label htmlFor="cat-name">Name</label>
@@ -239,7 +241,9 @@ function CategorySheet({
           </>
         )}
         <ErrorNote error={error} />
-        <button className="primary">Save</button>
+        <button className="primary" disabled={saving}>
+          Save
+        </button>
         {onDelete && (
           <button type="button" className="secondary danger" onClick={onDelete}>
             Delete category
@@ -1015,6 +1019,7 @@ function RuleSheet({
   const [applyPast, setApplyPast] = useState(!rule.starts_on);
   const [fundId, setFundId] = useState(rule.fund_id ? String(rule.fund_id) : '');
   const [includeByHand, setIncludeByHand] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<{
     matches: number;
     by_hand: number;
@@ -1059,15 +1064,20 @@ function RuleSheet({
         className="form"
         onSubmit={guard(async (e) => {
           e.preventDefault();
-          await onSave({
-            pattern,
-            category_id: Number(categoryId),
-            min_amount: minAmount,
-            max_amount: maxAmount,
-            fund_id: fundId ? Number(fundId) : null,
-            apply_past: applyPast,
-            include_by_hand: applyPast && includeByHand,
-          });
+          setSaving(true);
+          try {
+            await onSave({
+              pattern,
+              category_id: Number(categoryId),
+              min_amount: minAmount,
+              max_amount: maxAmount,
+              fund_id: fundId ? Number(fundId) : null,
+              apply_past: applyPast,
+              include_by_hand: applyPast && includeByHand,
+            });
+          } finally {
+            setSaving(false);
+          }
         })}
       >
         <label htmlFor="rule-pattern">If the merchant or description mentions</label>
@@ -1141,7 +1151,9 @@ function RuleSheet({
           </p>
         )}
         <ErrorNote error={error} />
-        <button className="primary">Save</button>
+        <button className="primary" disabled={saving}>
+          Save
+        </button>
         {onDelete && (
           <button type="button" className="secondary danger" onClick={guard(onDelete)}>
             Delete rule
