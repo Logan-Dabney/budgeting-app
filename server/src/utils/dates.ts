@@ -69,6 +69,10 @@ export function isDate(value: unknown): value is string {
   return fromUTC(toUTC(value)) === value;
 }
 
+// A time written the way SQLite's CURRENT_TIMESTAMP writes it: 'YYYY-MM-DD HH:MM:SS' (UTC).
+export const isSqliteTime = (value: unknown): value is string =>
+  typeof value === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value);
+
 // A string shaped like YYYY-MM-DD as it is, else null. Only the shape is checked
 // (2026-02-30 passes); isDate also checks that the day exists.
 export const dateShapedOrNull = (value: unknown): string | null =>

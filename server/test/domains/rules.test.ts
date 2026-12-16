@@ -302,13 +302,14 @@ test('Undo of a rule change is refused for a rule that is gone or a previous rul
   assert.throws(() => services.ruleService.undoRuleChange(id, { ...ok, id: Number.MAX_SAFE_INTEGER }), /its id/);
   assert.throws(() => services.ruleService.undoRuleChange(id, { ...ok, id: 0 }), /its id/);
   assert.throws(() => services.ruleService.undoRuleChange(id, { ...ok, created_at: 'garbage' }), /created_at/);
-  // Never a second rule with the same words.
+  // Only a rule with the same words, and never one whose id is taken.
   services.ruleService.addRule({ pattern: 'Costco', category_id: cat('Shopping') }, TODAY);
   const costco = rulesNow(db).find((r) => r.pattern === 'Costco')!;
   assert.throws(
     () => services.ruleService.undoRuleChange(costco.id, { ...ok, id: id, pattern: 'kroger' }),
-    /already there/,
+    /other words/,
   );
+  assert.throws(() => services.ruleService.undoRuleChange(costco.id, { ...ok, id: id }), /already there/);
   assert.equal(rulesNow(db).length, 2);
   db.prepare("DELETE FROM rules WHERE pattern = 'Costco'").run();
   // A refused undo changes nothing.

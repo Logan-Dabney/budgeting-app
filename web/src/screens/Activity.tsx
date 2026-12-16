@@ -93,6 +93,14 @@ interface FundSaved {
   rule?: RuleChange & { moved: number };
 }
 
+// The auto-rule that sorted a transaction into its category.
+interface SortingRule {
+  id: number;
+  pattern: string;
+  min_amount: number | null;
+  max_amount: number | null;
+}
+
 // What the transaction sheet's Save sent back, for each part it changed, and every rule change
 // it made in order (a retry after a failure can change the same rule again).
 interface SheetSaved {
@@ -190,6 +198,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   const setHidden = async (t: Txn, hidden: boolean) => {
     try {
       await api(`/transactions/${encodeURIComponent(t.transaction_id)}/details`, { method: 'PATCH', body: { hidden } });
+      // The sheet may still be open on it.
+      setSelected((s) => (s?.transaction_id === t.transaction_id ? { ...s, hidden: hidden ? 1 : 0 } : s));
       say(hidden ? 'Hidden again.' : 'Shown again. It counts in your budget once more.');
     } catch (err) {
       say(`Couldn't undo: ${toError(err).message}`);
@@ -453,9 +463,10 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             txns.reload();
           }}
           onChanged={txns.reload}
-          onDetailsSaved={(res) => {
+          onDetailsSaved={(res, keepOpen) => {
             const txn = selected;
-            setSelected(null);
+            // With picks not saved yet, the sheet stays open on them.
+            setSelected(keepOpen ? { ...txn, ...res } : null);
             if (res.hidden && !txn.hidden) {
               say('Hidden. It no longer counts anywhere.', { label: 'Undo', onSelect: () => setHidden(txn, false) });
             } else if (!res.hidden && txn.hidden) {
@@ -493,7 +504,8 @@ function Recategorize({
   onChanged: () => void;
   /** A split saved, or removed (with the parts it had). */
   onSplitSaved: (removed?: SplitPart[]) => void;
-  onDetailsSaved: (res: DetailsSaved) => void;
+  /** Rename or Hide saved; keepOpen when the sheet has picks you haven't saved yet. */
+  onDetailsSaved: (res: DetailsSaved, keepOpen: boolean) => void;
 }) {
   const split = (txn.splits?.length ?? 0) > 0;
   const [splitting, setSplitting] = useState(false);
@@ -510,6 +522,14 @@ function Recategorize({
   const [remember, setRemember] = useState(!split);
   const [applyPast, setApplyPast] = useState(true);
   const [others, setOthers] = useState<number | null>(null);
+  // The auto-rule that sorted it, when one did. Its words may be shorter than this name
+  // ("Shell" for "Shell Oil Change"); only the plain rule for this name is changed by "Always put".
+  const [sortedBy, setSortedBy] = useState<SortingRule | null>(null);
+  const ownRule =
+    sortedBy != null &&
+    sortedBy.min_amount == null &&
+    sortedBy.max_amount == null &&
+    sortedBy.pattern.toLowerCase() === who.toLowerCase();
   // Other merchants a rule for this one would also catch (it matches any name containing it).
   const [alsoCatches, setAlsoCatches] = useState<{ names: string[]; more: boolean }>({ names: [], more: false });
   // Sinking fund: a fund id, '' for none, or AUTO.
@@ -549,6 +569,13 @@ function Recategorize({
   const close = () => (sentAnything() ? onSaved(result()) : onClose());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
+
+  useEffect(() => {
+    if (txn.category_source !== 'rule') return;
+    api(`/transactions/${encodeURIComponent(txn.transaction_id)}/rule`)
+      .then((rule: SortingRule | null) => setSortedBy(rule?.pattern ? rule : null))
+      .catch(() => setSortedBy(null));
+  }, [txn.transaction_id, txn.category_source]);
 
   // How many other transactions a rule for this merchant would catch, and which
   // other merchants' names it would catch too.
@@ -628,9 +655,15 @@ function Recategorize({
     }
   };
 
+  // Rename or Hide closes the sheet, unless you've picked something not saved yet: then it
+  // goes back to the picks.
+  const detailsSaved = (res: DetailsSaved) => {
+    setEditing(false);
+    onDetailsSaved(res, changed);
+  };
   const setHidden = async (hidden: boolean) => {
     try {
-      onDetailsSaved(await api(`${path}/details`, { method: 'PATCH', body: { hidden } }));
+      detailsSaved(await api(`${path}/details`, { method: 'PATCH', body: { hidden } }));
     } catch (err) {
       setError(err);
     }
@@ -667,7 +700,7 @@ function Recategorize({
       onClose={close}
       actions={main ? menu : undefined}
     >
-      {editing && <DetailsEditor txn={txn} onSaved={onDetailsSaved} onCancel={() => setEditing(false)} />}
+      {editing && <DetailsEditor txn={txn} onSaved={detailsSaved} onCancel={() => setEditing(false)} />}
       {splitting && (
         <SplitEditor
           txn={txn}
@@ -753,14 +786,15 @@ function Recategorize({
             {!split && txn.category_source === 'user' && <option value={AUTO}>{LET_THE_APP_DECIDE}</option>}
           </select>
           {txn.category_source === 'rule' && !categoryChanged && (
-            <p className="muted small">Your auto-rule for “{who}” put this here.</p>
+            <p className="muted small">
+              {sortedBy ? `Your auto-rule for “${sortedBy.pattern}” put this here.` : 'An auto-rule put this here.'}
+            </p>
           )}
           {showRule && (
             <>
               <label className="check">
                 <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-                {txn.category_source === 'rule' ? 'Change the rule: always put' : 'Always put'} “{who}” in{' '}
-                {chosenCategory ?? 'this category'}
+                {ownRule ? 'Change the rule: always put' : 'Always put'} “{who}” in {chosenCategory ?? 'this category'}
               </label>
               {remember && alsoCatches.names.length > 0 && (
                 <p className="muted small check-note">

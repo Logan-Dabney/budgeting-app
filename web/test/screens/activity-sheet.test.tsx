@@ -10,6 +10,8 @@ let failFund = false;
 let ruleBefore: Record<string, unknown> | null = null;
 // The id the next rule a Save makes gets.
 let ruleId = 8;
+// The auto-rule that sorted t1.
+let sortingRule: Record<string, unknown> | null = null;
 let row: Record<string, unknown> = {};
 
 const txn = () => ({
@@ -60,6 +62,8 @@ vi.mock('../../src/api/client.ts', () => ({
           : {}),
       };
     }
+    if (path === '/transactions/t1/rule') return sortingRule;
+    if (path === '/transactions/t1/details') return { note: null, display_name: null, ...(options?.body as object) };
     if (path.endsWith('/fund')) {
       if (failFund) throw new Error('Fund is closed');
       return { fund: '🚗 Car upkeep' };
@@ -74,6 +78,7 @@ afterEach(() => {
   failFund = false;
   ruleBefore = null;
   ruleId = 8;
+  sortingRule = null;
   row = {};
   localStorage.clear();
 });
@@ -270,4 +275,30 @@ test('Undo after a retry undoes every rule change, last first', async () => {
     ['POST', '/rules/10/undo', { previous: ruleBefore }],
     ['POST', '/rules/9/undo', { previous: null }],
   ]);
+});
+
+test("the sheet names the rule that sorted it, and offers to change it only when it is this name's rule", async () => {
+  row = { category_source: 'rule' };
+  sortingRule = { id: 4, pattern: 'Jiffy', min_amount: null, max_amount: null };
+  await openSheet();
+  expect(await screen.findByText('Your auto-rule for “Jiffy” put this here.')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  expect(screen.getByLabelText(/^Always put “Jiffy Lube” in Car/)).toBeTruthy();
+  cleanup();
+
+  sortingRule = { id: 4, pattern: 'jiffy lube', min_amount: null, max_amount: null };
+  await openSheet();
+  await screen.findByText('Your auto-rule for “jiffy lube” put this here.');
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  expect(screen.getByLabelText(/^Change the rule: always put “Jiffy Lube” in Car/)).toBeTruthy();
+});
+
+test('Hide keeps the sheet open on a pick you have not saved', async () => {
+  await openSheet();
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'More for this transaction' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Hide' }));
+  expect(await screen.findByText(/Hidden\. It no longer counts anywhere\./)).toBeTruthy();
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect((screen.getByLabelText('Category') as HTMLSelectElement).value).toBe('1');
 });

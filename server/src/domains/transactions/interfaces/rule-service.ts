@@ -1,6 +1,6 @@
 // The auto-rules and sorting every transaction by them. RuleService (../rule-service.ts)
 // fills these.
-import type { RuleFields, RuleWithCategory } from '../../../db/types/rule.ts';
+import type { RuleFields, RuleRow, RuleWithCategory } from '../../../db/types/rule.ts';
 import type { RuleQuery, RuleSuggestion, SavedRule } from '../types/rule.ts';
 
 export interface IReadonlyRuleService {
@@ -29,6 +29,8 @@ export interface IRuleService extends IReadonlyRuleService {
   addRule(body: Record<string, unknown> | undefined, today: string): SavedRule;
   /** From the app: checks and changes a rule in place, then re-sorts. 404 or 400. */
   changeRule(id: unknown, body: Record<string, unknown> | undefined, today: string): SavedRule;
+  /** The category rule that sorted this transaction, or null when no rule did. */
+  getCategoryRuleForTransaction(transactionId: string): RuleRow | null;
   /** Undo of a Save: deletes the rule, puts back the rule it replaced (with its id) if any, and re-sorts. */
   undoRuleChange(id: unknown, previous: unknown): { recategorized: number };
   /** Deletes a rule and re-sorts. */
