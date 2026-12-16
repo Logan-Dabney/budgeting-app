@@ -238,6 +238,8 @@ p {
     linear-gradient(140deg, #7b5cff 0%, var(--accent) 60%, #5137d8 100%);
   color: #fff;
   box-shadow: var(--shadow-float);
+  /* Every hero keeps a gap to the card below it. */
+  margin: 0 0 14px;
 }
 .hero::after {
   content: '';
@@ -1658,10 +1660,6 @@ code {
 }
 
 /* ---- Investments ---- */
-/* Every hero keeps a gap to the card below it (Retire and Taxes touched it). */
-.hero {
-  margin: 0 0 14px;
-}
 .invest-empty {
   text-align: center;
   display: flex;
