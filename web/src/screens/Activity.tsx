@@ -331,25 +331,41 @@ function Recategorize({
   const [remember, setRemember] = useState(!split);
   const [applyPast, setApplyPast] = useState(true);
   const [others, setOthers] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  // Other merchants a rule for this one would also catch (it matches any name containing it).
+  const [alsoCatches, setAlsoCatches] = useState<{ names: string[]; more: boolean }>({ names: [], more: false });
   const [error, setError] = useError();
   const [editing, setEditing] = useState(false);
   // Rules match the bank's name, not the one you gave it.
   const who = bankName(txn);
   const title = shownName(txn);
 
-  // How many other transactions a rule for this merchant would catch.
+  // How many other transactions a rule for this merchant would catch, and which
+  // other merchants' names it would catch too.
   useEffect(() => {
     if (!who) return;
     api(`/rules/preview?${new URLSearchParams({ pattern: who })}`)
-      .then((p) => setOthers(Math.max(0, p.matches - p.by_hand - (txn.category_source === 'user' ? 0 : 1))))
+      .then((p) => {
+        setOthers(Math.max(0, p.matches - p.by_hand - (txn.category_source === 'user' ? 0 : 1)));
+        const examples: string[] = p.examples ?? [];
+        setAlsoCatches({
+          names: examples.filter((name) => name.toLowerCase() !== who.toLowerCase()),
+          // The preview sends a few names and says whether it catches more.
+          more: Boolean(p.more_examples),
+        });
+      })
       .catch(() => setOthers(null));
   }, [who, txn.category_source]);
+  const chosenCategory = categories.find((c) => String(c.id) === String(categoryId))?.name;
 
   const save = async (body: { category_id: number | null; remember?: boolean; apply_past?: boolean }) => {
+    setSaving(true);
     try {
       onSaved(await api(`/transactions/${encodeURIComponent(txn.transaction_id)}`, { method: 'PATCH', body }));
     } catch (err) {
       setError(err);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -452,7 +468,12 @@ function Recategorize({
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          save({ category_id: Number(categoryId), remember, apply_past: applyPast });
+          // apply_past only when the box was shown, so an existing rule keeps its start day otherwise.
+          save({
+            category_id: Number(categoryId),
+            remember,
+            ...(remember && others != null && others > 0 ? { apply_past: applyPast } : {}),
+          });
         }}
       >
         <label htmlFor="txn-cat">{split ? 'Or put it all in one category' : 'Category'}</label>
@@ -465,8 +486,14 @@ function Recategorize({
         </select>
         <label className="check">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-          Always put “{who}” here
+          Always put “{who}” in {chosenCategory ?? 'this category'}
         </label>
+        {remember && alsoCatches.names.length > 0 && (
+          <p className="muted small check-note">
+            Also catches: {alsoCatches.names.join(', ')}
+            {alsoCatches.more ? ', …' : ''}
+          </p>
+        )}
         {remember && others != null && others > 0 && (
           <label className="check sub">
             <input type="checkbox" checked={applyPast} onChange={(e) => setApplyPast(e.target.checked)} />
@@ -474,7 +501,9 @@ function Recategorize({
           </label>
         )}
         <ErrorNote error={error} />
-        <button className={split ? 'secondary' : 'primary'}>{split ? 'Use one category' : 'Save'}</button>
+        <button className={split ? 'secondary' : 'primary'} disabled={saving}>
+          {split ? 'Use one category' : 'Save'}
+        </button>
         {!split && txn.amount !== 0 && (
           <button type="button" className="secondary" onClick={() => setSplitting(true)}>
             ✂️ Split across categories
@@ -505,9 +534,11 @@ function DetailsEditor({
 }) {
   const [name, setName] = useState(txn.display_name ?? '');
   const [note, setNote] = useState(txn.note ?? '');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const save = async () => {
     setError(null);
+    setSaving(true);
     try {
       onSaved(
         await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/details`, {
@@ -517,6 +548,8 @@ function DetailsEditor({
       );
     } catch (err) {
       setError(err);
+    } finally {
+      setSaving(false);
     }
   };
   return (
@@ -546,7 +579,9 @@ function DetailsEditor({
         onChange={(e) => setNote(e.target.value)}
       />
       <ErrorNote error={error} />
-      <button className="primary">Save</button>
+      <button className="primary" disabled={saving}>
+        Save
+      </button>
       <button type="button" className="secondary" onClick={onCancel}>
         Cancel
       </button>
@@ -559,6 +594,7 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
   const who = bankName(txn);
   const [value, setValue] = useState(txn.fund_id ? String(txn.fund_id) : '');
   const [remember, setRemember] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const changed = value !== (txn.fund_id ? String(txn.fund_id) : '');
   if ((txn.splits?.length ?? 0) > 0) {
@@ -571,6 +607,7 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
   }
   const save = async (fundId: number | null | 'auto') => {
     setError(null);
+    setSaving(true);
     try {
       onDone(
         await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/fund`, {
@@ -580,10 +617,18 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
       );
     } catch (err) {
       setError(err);
+    } finally {
+      setSaving(false);
     }
   };
   return (
-    <div className="form fund-form">
+    <form
+      className="form fund-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save(value ? Number(value) : null);
+      }}
+    >
       <label htmlFor="txn-fund">Paid from a sinking fund</label>
       <FundSelect id="txn-fund" plan={plan} value={value} onChange={setValue} noneLabel="No, it's everyday spending" />
       {txn.fund_source === 'rule' && !changed && <p className="muted small">Your auto-rule picked this.</p>}
@@ -595,7 +640,7 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
       )}
       <ErrorNote error={error} />
       {changed && (
-        <button type="button" className="primary" onClick={() => save(value ? Number(value) : null)}>
+        <button className="primary" disabled={saving}>
           Save fund
         </button>
       )}
@@ -604,7 +649,7 @@ function FundPicker({ txn, plan, onDone }: { txn: Txn; plan: FundPlan; onDone: (
           Let my auto-rules decide
         </button>
       )}
-    </div>
+    </form>
   );
 }
 

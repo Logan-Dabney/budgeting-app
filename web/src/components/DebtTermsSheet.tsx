@@ -29,9 +29,11 @@ export function DebtTermsSheet({
 }) {
   const [rate, setRate] = useState(debt.interest_rate ?? '');
   const [min, setMin] = useState(debt.min_payment ?? '');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const save = async (e: FormEvent) => {
     e.preventDefault();
+    setSaving(true);
     try {
       await api(`/accounts/${encodeURIComponent(debt.account_id)}/debt`, {
         method: 'PUT',
@@ -40,6 +42,8 @@ export function DebtTermsSheet({
       onSaved();
     } catch (err) {
       setError(err);
+    } finally {
+      setSaving(false);
     }
   };
   const fromLender = debt.from_lender ?? debt.terms_source === 'plaid';
@@ -104,7 +108,9 @@ export function DebtTermsSheet({
           />
         </div>
         <ErrorNote error={error} />
-        <button className="primary">Save</button>
+        <button className="primary" disabled={saving}>
+          Save
+        </button>
       </form>
     </Sheet>
   );
