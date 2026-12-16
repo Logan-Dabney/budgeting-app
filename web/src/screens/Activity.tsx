@@ -73,8 +73,8 @@ const bankName = (t: Txn) => t.merchant_name || t.name;
 // The name the list shows: yours when you set one.
 const shownName = (t: Txn) => t.display_name || bankName(t);
 
-// A rule a Save made or changed, with what the merchant's rule said before (null: there was none).
-// Undo sends `previous` back as the rule, or deletes a rule that is new.
+// A rule a Save made or changed, with the merchant's rule as it was before (null: there was none).
+// Undo hands both back to the server, which puts the old rule back in its place.
 interface RuleChange {
   id: number;
   pattern: string;
@@ -93,11 +93,13 @@ interface FundSaved {
   rule?: RuleChange & { moved: number };
 }
 
-// What the transaction sheet's Save sent back, for each part it changed.
+// What the transaction sheet's Save sent back, for each part it changed, and every rule change
+// it made in order (a retry after a failure can change the same rule again).
 interface SheetSaved {
   category?: CategorySaved;
   fund?: FundSaved;
   tax?: boolean;
+  rules: RuleChange[];
 }
 
 // The value of "Let the app decide" in the category, fund and tax pickers, and its one wording.
@@ -221,29 +223,23 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     txns.reload();
   };
 
-  // A rule a Save made goes away; one it changed says what it said before. The server re-sorts
-  // the transactions it moved.
-  const putRuleBack = async (rule: RuleChange | undefined) => {
-    if (!rule) return;
-    const url = `/rules/${rule.id}`;
-    await (rule.previous ? api(url, { method: 'PUT', body: rule.previous }) : api(url, { method: 'DELETE' }));
-  };
-
-  // Undo the sheet's Save: in the reverse order it saved, each rule goes back, then the
+  // Undo the sheet's Save: each rule change, last first (a rule the Save made goes away, one it
+  // changed comes back as it was, and the server re-sorts what they moved), then the
   // transaction's tax tag, fund and category (and the split it had) go back to how they were.
   const undoSave = async (t: Txn, res: SheetSaved) => {
     const path = `/transactions/${encodeURIComponent(t.transaction_id)}`;
     try {
+      for (const rule of [...res.rules].reverse()) {
+        await api(`/rules/${rule.id}/undo`, { method: 'POST', body: { previous: rule.previous } });
+      }
       if (res.tax) await api(`${path}/tax`, { method: 'PUT', body: { tag: t.tax_tag_set } });
       if (res.fund) {
-        await putRuleBack(res.fund.rule);
         await api(`${path}/fund`, {
           method: 'PUT',
           body: { fund_id: t.fund_source === 'user' ? t.fund_id : AUTO },
         });
       }
       if (res.category) {
-        await putRuleBack(res.category.rule);
         await api(path, {
           method: 'PATCH',
           body: { category_id: t.category_source === 'user' ? t.category_id : null },
@@ -252,7 +248,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
       }
       say('Put back as it was.');
     } catch (err) {
-      say(`Couldn't undo: ${toError(err).message}`);
+      say(`Couldn't undo all of it: ${toError(err).message}`);
     }
     txns.reload();
     if (res.fund) funds.reload();
@@ -531,11 +527,14 @@ function Recategorize({
     fund?: { body: string; res: FundSaved };
     tax?: { body: string; res: true };
   }>({});
+  // Every rule change Save made, in order, for Undo.
+  const ruleChanges = useRef<RuleChange[]>([]);
   const sentAnything = () => Object.keys(sent.current).length > 0;
   const result = (): SheetSaved => ({
     category: sent.current.category?.res,
     fund: sent.current.fund?.res,
     tax: Boolean(sent.current.tax),
+    rules: [...ruleChanges.current],
   });
   // Closing after part of a Save went through still reports it and refreshes the list.
   const close = () => (sentAnything() ? onSaved(result()) : onClose());
@@ -581,6 +580,8 @@ function Recategorize({
       const last = sent.current[name];
       if (last ? last.body === key : !changedFromStart) return;
       const res: T = await api(url, { method, body });
+      const rule = (res as { rule?: RuleChange } | null)?.rule;
+      if (rule) ruleChanges.current.push(rule);
       (sent.current as Record<string, { body: string; res: unknown }>)[name] = { body: key, res: res ?? true };
     };
     try {

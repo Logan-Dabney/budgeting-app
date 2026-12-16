@@ -29,6 +29,8 @@ export interface IRuleService extends IReadonlyRuleService {
   addRule(body: Record<string, unknown> | undefined, today: string): SavedRule;
   /** From the app: checks and changes a rule in place, then re-sorts. 404 or 400. */
   changeRule(id: unknown, body: Record<string, unknown> | undefined, today: string): SavedRule;
+  /** Undo of a Save: deletes the rule, puts back the rule it replaced (with its id) if any, and re-sorts. */
+  undoRuleChange(id: unknown, previous: unknown): { recategorized: number };
   /** Deletes a rule and re-sorts. */
   deleteRule(id: unknown): { recategorized: number };
 }

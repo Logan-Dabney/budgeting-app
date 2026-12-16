@@ -42,6 +42,12 @@ export default function categoriesRoutes({
     res.json(ruleService.changeRule(req.params.id, req.body, today()));
   });
 
+  // Undo of a transaction sheet Save that made or changed this rule; previous is the
+  // rule as the Save reported it before (null: the Save made this one).
+  router.post('/rules/:id/undo', async (req, res) => {
+    res.json(ruleService.undoRuleChange(req.params.id, req.body?.previous ?? null));
+  });
+
   router.delete('/rules/:id', async (req, res) => {
     res.json(ruleService.deleteRule(req.params.id));
   });

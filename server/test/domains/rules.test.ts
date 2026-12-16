@@ -210,71 +210,93 @@ test("deleting a fund with groups deletes a group's fund-only rule; a raw delete
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM rules').get()!.n, 0);
 });
 
-test('Undo: a rule change reports the merchant rule as it was, and PUT /rules puts it back, start day too', () => {
+const rulesNow = (db: ReturnType<typeof setup>['db']) =>
+  db
+    .prepare(
+      'SELECT id, pattern, category_id, created_at, min_amount, max_amount, starts_on, fund_id FROM rules ORDER BY id',
+    )
+    .all()
+    .map((r) => ({ ...r }));
+
+test('Undo of "Always put X here" puts the old rule back in its place, so other charges go back too', () => {
   const { db, add, cat, row, services } = setup();
   add('t1', '2026-11-01', 'Shell', 40, 'TRANSPORTATION');
   add('t2', '2026-11-20', 'Shell', 30, 'TRANSPORTATION');
+  add('oil', '2026-11-21', 'Shell Oil Change', 70, 'TRANSPORTATION');
   const car = services.fundService.createFund({ name: 'Car', monthly_amount: 50 });
-  const before = {
-    pattern: 'Shell',
-    category_id: cat('Transportation'),
-    min_amount: null,
-    max_amount: null,
-    starts_on: '2026-11-15',
-    fund_id: car,
-  };
-  services.ruleService.saveRule(before);
+  // "Shell" is older than "Shell Oil", so Shell Oil Change goes to Bills.
+  services.ruleService.saveRule(
+    ruleFields(
+      { pattern: 'Shell', category_id: cat('Transportation'), fund_id: car, apply_past: false },
+      {},
+      '2026-11-15',
+    ),
+  );
+  services.ruleService.saveRule(ruleFields({ pattern: 'Shell Oil', category_id: cat('Bills & Services') }));
   services.ruleService.categorizeAllTransactions();
+  const before = rulesNow(db);
+  const rowsBefore = ['t1', 't2', 'oil'].map(row);
+  assert.equal(row('oil').category_id, cat('Bills & Services'));
 
   const saved = services.transactionService.changeTransactionCategory(
     't2',
     { category_id: cat('Travel'), remember: true, apply_past: true },
     TODAY,
   );
-  assert.deepEqual(saved.rule?.previous, before);
-  // Undo: the rule as it was, then the transaction back to automatic.
-  services.ruleService.changeRule(saved.rule!.id, saved.rule!.previous!, TODAY);
-  services.transactionService.changeTransactionCategory('t2', { category_id: null }, TODAY);
-  const rules = db.prepare('SELECT pattern, category_id, min_amount, max_amount, starts_on, fund_id FROM rules').all();
-  assert.deepEqual(
-    rules.map((r) => ({ ...r })),
-    [before],
-  );
-  assert.deepEqual(row('t2'), {
-    category_id: cat('Transportation'),
-    category_source: 'rule',
-    fund_id: car,
-    fund_source: 'rule',
-  });
-  // t1 is before the start day, so the bank's category again.
-  assert.equal(row('t1').category_source, 'plaid');
+  assert.deepEqual({ ...saved.rule?.previous }, before[0]);
+  assert.equal(row('oil').category_id, cat('Travel'));
 
-  // A new rule reports no previous one: Undo deletes it.
-  add('t3', '2026-11-02', 'Costco', 90, 'GENERAL_MERCHANDISE');
-  const made = services.transactionService.changeTransactionCategory(
-    't3',
-    { category_id: cat('Groceries'), remember: true },
-    TODAY,
-  );
-  assert.equal(made.rule?.previous, null);
+  // Undo: the rule, then the transaction back to automatic.
+  services.ruleService.undoRuleChange(saved.rule!.id, saved.rule!.previous);
+  services.transactionService.changeTransactionCategory('t2', { category_id: null }, TODAY);
+  assert.deepEqual(rulesNow(db), before);
+  assert.deepEqual(['t1', 't2', 'oil'].map(row), rowsBefore);
 });
 
-test('Undo: "Always use this fund" reports the merchant rule as it was, or none', () => {
-  const { add, cat, services } = setup();
+test('Undo of one Save that made a category rule and then a fund rule leaves no rule', () => {
+  const { db, add, cat, row, services } = setup();
   add('t1', '2026-11-01', 'Jiffy Lube', 80, 'TRANSPORTATION');
+  add('t2', '2026-11-20', 'Jiffy Lube', 60, 'TRANSPORTATION');
   const car = services.fundService.createFund({ name: 'Car', monthly_amount: 50 });
-  const made = services.transactionService.changeTransactionFund('t1', { fund_id: car, remember: true }, TODAY);
-  assert.equal(made.rule?.previous, null);
+  services.ruleService.categorizeAllTransactions();
+  const rowsBefore = ['t1', 't2'].map(row);
+  const category = services.transactionService.changeTransactionCategory(
+    't2',
+    { category_id: cat('Bills & Services'), remember: true },
+    TODAY,
+  );
+  assert.equal(category.rule?.previous, null);
+  const fund = services.transactionService.changeTransactionFund('t2', { fund_id: car, remember: true }, TODAY);
+  // The fund went onto the rule the category made.
+  assert.equal(fund.rule?.id, category.rule?.id);
+  assert.equal(fund.rule?.previous?.fund_id, null);
+  assert.equal(row('t1').fund_id, car);
 
-  add('t2', '2026-11-01', 'Kroger', 50, 'FOOD_AND_DRINK');
-  services.ruleService.addRule({ pattern: 'Kroger', category_id: cat('Groceries') }, TODAY);
-  const changed = services.transactionService.changeTransactionFund('t2', { fund_id: car, remember: true }, TODAY);
-  assert.deepEqual(changed.rule?.previous, {
-    pattern: 'Kroger',
-    category_id: cat('Groceries'),
-    min_amount: null,
-    max_amount: null,
-    starts_on: null,
-    fund_id: null,
-  });
+  // Undo, last first: the fund rule, then the category rule, then the transaction.
+  services.ruleService.undoRuleChange(fund.rule!.id, fund.rule!.previous);
+  services.ruleService.undoRuleChange(category.rule!.id, category.rule!.previous);
+  services.transactionService.changeTransactionFund('t2', { fund_id: 'auto' }, TODAY);
+  services.transactionService.changeTransactionCategory('t2', { category_id: null }, TODAY);
+  assert.deepEqual(rulesNow(db), []);
+  assert.deepEqual(['t1', 't2'].map(row), rowsBefore);
+});
+
+test('Undo of a rule change is refused for a rule that is gone or a previous rule that is not one', () => {
+  const { db, add, cat, services } = setup();
+  add('t1', '2026-11-01', 'Kroger', 50, 'FOOD_AND_DRINK');
+  const id = services.ruleService.addRule({ pattern: 'Kroger', category_id: cat('Groceries') }, TODAY).id;
+  assert.throws(() => services.ruleService.undoRuleChange(id + 1, null), /That rule is gone/);
+  assert.throws(() => services.ruleService.undoRuleChange(id, { pattern: 'Kroger' }), /id and created_at/);
+  assert.throws(
+    () =>
+      services.ruleService.undoRuleChange(id, {
+        id: 99,
+        created_at: '2026-01-01',
+        pattern: 'Kroger',
+        category_id: 999,
+      }),
+    /Unknown category/,
+  );
+  // A refused undo changes nothing.
+  assert.equal(rulesNow(db).length, 1);
 });

@@ -1,7 +1,7 @@
 // Transactions: the list the Activity screen shows, and changing one transaction by hand
 // (its category or its fund, optionally remembering the choice as a rule for the merchant;
 // or your note, your name for it and whether it is hidden).
-import { rulePatternFor, ruleFields, ruleFieldsOf } from './rule-service.ts';
+import { rulePatternFor, ruleFields } from './rule-service.ts';
 import { effectiveTaxTag } from '../taxes/tax-service.ts';
 import { round2 } from '../../utils/money.ts';
 import { hasOwnKey } from '../../utils/values.ts';
@@ -120,8 +120,8 @@ export class TransactionService implements ITransactionService {
   // true, also create a rule so future transactions from the same merchant land
   // there too (apply_past: false keeps past ones where they are; left out, an
   // existing rule keeps its start day). The merchant's existing rule keeps its
-  // fund. The reply's rule.previous is what the merchant's rule said before
-  // (null when there was none), so the app can undo it.
+  // fund. The reply's rule.previous is the merchant's rule as it was before
+  // (null when there was none), so the app can undo it (POST /rules/:id/undo).
   changeTransactionCategory(
     transactionId: string,
     body: Record<string, unknown> | undefined,
@@ -163,7 +163,7 @@ export class TransactionService implements ITransactionService {
             id,
             pattern,
             recategorized: this.#ruleService.categorizeAllTransactions(),
-            previous: existing ? ruleFieldsOf(existing) : null,
+            previous: existing ? { ...existing } : null,
           };
         }
       }
@@ -219,7 +219,7 @@ export class TransactionService implements ITransactionService {
         // Reuse the merchant's plain rule if there is one, so its category and start day stay.
         const existing = this.#ruleStore.getPlainRuleForPattern(pattern);
         let id: number;
-        const previous = existing ? ruleFieldsOf(existing) : null;
+        const previous = existing ? { ...existing } : null;
         if (existing) {
           this.#ruleStore.setRuleFund(existing.id, fundId);
           id = existing.id;

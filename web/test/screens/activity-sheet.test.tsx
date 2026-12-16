@@ -8,6 +8,8 @@ const calls: { path: string; method?: string; body?: unknown }[] = [];
 let failFund = false;
 // What the merchant's rule said before a Save changed it (null: the Save made it).
 let ruleBefore: Record<string, unknown> | null = null;
+// The id the next rule a Save makes gets.
+let ruleId = 8;
 let row: Record<string, unknown> = {};
 
 const txn = () => ({
@@ -43,6 +45,7 @@ vi.mock('../../src/api/client.ts', () => ({
       return [
         { id: 1, name: 'Car', kind: 'expense' },
         { id: 2, name: 'Shopping', kind: 'expense' },
+        { id: 3, name: 'Gas', kind: 'expense' },
       ];
     }
     if (path === '/funds') return { funds: [{ id: 5, name: 'Car upkeep', emoji: '🚗', groups: [] }] };
@@ -52,7 +55,9 @@ vi.mock('../../src/api/client.ts', () => ({
       const body = options?.body as { category_id: number; remember?: boolean };
       return {
         category_id: body.category_id,
-        ...(body.remember ? { rule: { id: 9, pattern: 'Jiffy Lube', recategorized: 2, previous: ruleBefore } } : {}),
+        ...(body.remember
+          ? { rule: { id: ++ruleId, pattern: 'Jiffy Lube', recategorized: 2, previous: ruleBefore } }
+          : {}),
       };
     }
     if (path.endsWith('/fund')) {
@@ -68,6 +73,7 @@ afterEach(() => {
   calls.length = 0;
   failFund = false;
   ruleBefore = null;
+  ruleId = 8;
   row = {};
   localStorage.clear();
 });
@@ -201,6 +207,8 @@ test('what you picked is still there after Rename › Cancel', async () => {
 
 test('Undo after a Save puts the rule and the transaction back as they were', async () => {
   ruleBefore = {
+    id: 3,
+    created_at: '2026-11-01 10:00:00',
     pattern: 'Jiffy Lube',
     category_id: 2,
     min_amount: null,
@@ -217,10 +225,11 @@ test('Undo after a Save puts the rule and the transaction back as they were', as
   calls.length = 0;
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
   expect(await screen.findByText('Put back as it was.')).toBeTruthy();
-  // Last saved, first undone: the fund goes back to the app's pick, then the rule, then the category.
+  // The rule goes back first (the server puts the old one back in its place), then the
+  // transaction's fund and category go back to the app's picks.
   expect(writes()).toEqual([
+    ['POST', '/rules/9/undo', { previous: ruleBefore }],
     ['PUT', '/transactions/t1/fund', { fund_id: 'auto' }],
-    ['PUT', '/rules/9', ruleBefore],
     ['PATCH', '/transactions/t1', { category_id: null }],
   ]);
 });
@@ -235,7 +244,30 @@ test('Undo deletes a rule the Save made and puts back a category you picked', as
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
   await screen.findByText('Put back as it was.');
   expect(writes()).toEqual([
-    ['DELETE', '/rules/9', undefined],
+    ['POST', '/rules/9/undo', { previous: null }],
     ['PATCH', '/transactions/t1', { category_id: 2 }],
+  ]);
+});
+
+test('Undo after a retry undoes every rule change, last first', async () => {
+  await openSheet();
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  fireEvent.click(screen.getByRole('button', { name: /Fund and tax tag/ }));
+  fireEvent.change(screen.getByLabelText('Paid from a sinking fund'), { target: { value: '5' } });
+  failFund = true;
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByText(/The fund didn't save/);
+  // The first rule (9) is new. The retry changes the category again, so it replaces rule 9.
+  failFund = false;
+  ruleBefore = { id: 9, pattern: 'Jiffy Lube', category_id: 1, created_at: '2026-12-16 10:00:00' };
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '3' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByText(/Paid from/);
+  calls.length = 0;
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await screen.findByText('Put back as it was.');
+  expect(writes().filter(([, path]) => String(path).startsWith('/rules/'))).toEqual([
+    ['POST', '/rules/10/undo', { previous: ruleBefore }],
+    ['POST', '/rules/9/undo', { previous: null }],
   ]);
 });

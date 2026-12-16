@@ -84,17 +84,9 @@ export function rulePatternFor(txn: Pick<RuleTarget, 'merchant_name' | 'name'>):
   return (txn.merchant_name || txn.name || '').trim();
 }
 
-// What a saved rule says, without its id and when it was made: what Undo sends
-// back to put a rule as it was.
-export function ruleFieldsOf(rule: RuleRow): RuleFields {
-  const { pattern, category_id, min_amount, max_amount, starts_on, fund_id } = rule;
-  return { pattern, category_id, min_amount, max_amount, starts_on, fund_id };
-}
-
 // Turn what the app sent into a clean rule: trimmed text, a category (or none,
 // for a rule that only picks a fund), an optional amount range, and whether it
-// re-sorts past transactions: apply_past, or starts_on (a day, or null for past
-// ones too) to set the start day itself, as Undo does.
+// re-sorts past transactions.
 export function ruleFields(
   body: Record<string, unknown> | null | undefined,
   existing: Partial<RuleRow> = {},
@@ -113,7 +105,7 @@ export function ruleFields(
     category_id: has('category_id') ? toNumberOrNull(values.category_id) : (existing.category_id ?? null),
     min_amount: has('min_amount') ? num(values.min_amount) : (existing.min_amount ?? null),
     max_amount: has('max_amount') ? num(values.max_amount) : (existing.max_amount ?? null),
-    starts_on: has('starts_on') ? dateShapedOrNull(values.starts_on) : (existing.starts_on ?? null),
+    starts_on: existing.starts_on ?? null,
     fund_id: has('fund_id') ? toNumberOrNull(values.fund_id) : (existing.fund_id ?? null),
   };
   if (has('apply_past')) {
@@ -381,6 +373,33 @@ export class RuleService implements IRuleService {
     return this.#transactionRunner.runInTransaction(() => {
       this.#updateRule(rule.id, f);
       return this.#afterRuleSaved(rule.id, body);
+    });
+  }
+
+  // Undo of a Save that made or changed this rule: it goes away, and the rule it replaced
+  // (previous, as the Save reported it) comes back with its own id and age, so its place
+  // among the rules (newest wins) is the same as before. Then everything is re-sorted.
+  undoRuleChange(id: unknown, previous: unknown): { recategorized: number } {
+    const rule = this.#ruleStore.getRuleById(Number(id));
+    if (!rule) throw notFound('That rule is gone');
+    let restore: RuleRow | null = null;
+    if (previous != null) {
+      if (typeof previous !== 'object') throw badRequest('previous must be a rule or null');
+      const p = previous as Record<string, unknown>;
+      if (!Number.isInteger(p.id) || typeof p.created_at !== 'string')
+        throw badRequest('previous needs its id and created_at');
+      const f = { ...ruleFields(p), starts_on: dateShapedOrNull(p.starts_on) };
+      const problem = this.#checkRule(f);
+      if (problem) throw badRequest(problem);
+      restore = { ...f, id: Number(p.id), created_at: p.created_at };
+    }
+    return this.#transactionRunner.runInTransaction(() => {
+      this.#ruleStore.deleteRule(rule.id);
+      if (restore) {
+        if (this.#ruleStore.getRuleById(restore.id)) throw badRequest('That rule is already there');
+        this.#ruleStore.restoreRule(restore);
+      }
+      return { recategorized: this.categorizeAllTransactions() };
     });
   }
 
