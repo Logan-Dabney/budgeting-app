@@ -96,7 +96,7 @@ export function GoalSheet({
             <button type="button" className="secondary danger" onClick={onDelete}>
               Delete it
             </button>
-            <button type="button" className="link" onClick={() => setConfirm(false)}>
+            <button type="button" className="secondary" onClick={() => setConfirm(false)}>
               Keep it
             </button>
           </div>

@@ -23,3 +23,16 @@ test('deleting a goal asks first and says what is lost', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Delete it' }));
   expect(onDelete).toHaveBeenCalledOnce();
 });
+
+test('Keep it is a full-size secondary button, not a small link', () => {
+  render(
+    <GoalSheet
+      goal={{ id: 1, name: 'Japan trip', target_amount: 3000, saved_amount: 800, target_date: null }}
+      onClose={() => {}}
+      onSave={() => {}}
+      onDelete={() => {}}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Delete goal' }));
+  expect(screen.getByRole('button', { name: 'Keep it' }).className).toBe('secondary');
+});

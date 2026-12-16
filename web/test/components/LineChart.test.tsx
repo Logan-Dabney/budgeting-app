@@ -27,3 +27,19 @@ test('a kept tap past the end of shorter data falls back instead of crashing', (
   rerender(<LineChart points={series(30)} format={(v) => `$${v}`} />);
   expect(readout(container)).toBe('$290');
 });
+
+test('a kept tap is dropped when the data changes, even to the same length', () => {
+  const dated = (n: number, month: string) =>
+    Array.from({ length: n }, (_, i) => ({ y: i * 10, label: `${month} ${i}` }));
+  const { container, rerender } = render(<LineChart points={dated(11, 'Jan')} format={(v) => `$${v}`} />);
+  const svg = container.querySelector('svg')!;
+  svg.getBoundingClientRect = () => ({ left: 0, width: 100, top: 0, height: 50 }) as DOMRect;
+  fireEvent.pointerDown(svg, { clientX: 50, pointerType: 'touch' });
+  expect(readout(container)).toBe('$50');
+  rerender(<LineChart points={dated(11, 'Feb')} format={(v) => `$${v}`} />);
+  expect(readout(container)).toBe('$100');
+  // The same data again keeps the tap.
+  fireEvent.pointerDown(svg, { clientX: 50, pointerType: 'touch' });
+  rerender(<LineChart points={dated(11, 'Feb')} format={(v) => `$${v}`} />);
+  expect(readout(container)).toBe('$50');
+});

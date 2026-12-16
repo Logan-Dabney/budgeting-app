@@ -23,8 +23,11 @@ export function LineChart({
   targetLabel?: string;
   defaultIndex?: number | null;
 }) {
-  const [active, setActive] = useState<number | null>(null);
+  // A kept tap belongs to the data it was made on; new data (another range) drops it.
+  const [tap, setTap] = useState<{ index: number; dataKey: string } | null>(null);
   if (!points?.length) return null;
+  const dataKey = `${points.length}|${points[0].label}|${points[points.length - 1].label}`;
+  const active = tap?.dataKey === dataKey ? tap.index : null;
   const width = 340;
   const pad = { top: 8, bottom: 8 };
   const ys = points.map((p) => p.y);
@@ -46,18 +49,12 @@ export function LineChart({
   const y = (v: number) => pad.top + (1 - (v - min) / (max - min)) * (height - pad.top - pad.bottom);
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join('');
   const area = `${line}L${width},${height}L0,${height}Z`;
-  // A kept tap can point past the end once the data changes (a shorter range); fall back then.
-  const shown =
-    active != null && points[active]
-      ? active
-      : defaultIndex != null && points[defaultIndex]
-        ? defaultIndex
-        : points.length - 1;
+  const shown = active ?? (defaultIndex != null && points[defaultIndex] ? defaultIndex : points.length - 1);
 
   const pick = (e: PointerEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const rel = (e.clientX - rect.left) / rect.width;
-    setActive(Math.max(0, Math.min(points.length - 1, Math.round(rel * (points.length - 1)))));
+    setTap({ index: Math.max(0, Math.min(points.length - 1, Math.round(rel * (points.length - 1)))), dataKey });
   };
 
   return (
@@ -74,7 +71,7 @@ export function LineChart({
         onPointerDown={pick}
         onPointerMove={(e) => e.buttons && pick(e)}
         // A finger lifting off counts as leaving; keep what it picked until the next tap.
-        onPointerLeave={(e) => e.pointerType === 'mouse' && setActive(null)}
+        onPointerLeave={(e) => e.pointerType === 'mouse' && setTap(null)}
       >
         <path d={area} className="chart-area" />
         {zeroLine && min < 0 && <line x1="0" x2={width} y1={y(0)} y2={y(0)} className="chart-zero" />}
