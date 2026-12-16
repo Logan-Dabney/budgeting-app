@@ -28,4 +28,37 @@ describe('GoalSheet', () => {
     expect(screen.getByRole('alert').textContent).toBe('Request failed (500)');
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('deleting a goal asks first and says what is lost', () => {
+    const onDelete = vi.fn();
+    render(
+      <GoalSheet
+        goal={{ id: 1, name: 'Japan trip', target_amount: 3000, saved_amount: 800, target_date: null }}
+        onClose={() => {}}
+        onSave={async () => {}}
+        onDelete={onDelete}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete goal' }));
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.getByText(/Delete Japan trip and its \$800 saved\?/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(screen.queryByText(/Delete Japan trip/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete goal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete it' }));
+    expect(onDelete).toHaveBeenCalledOnce();
+  });
+
+  it('Keep it is a full-size secondary button, not a small link', () => {
+    render(
+      <GoalSheet
+        goal={{ id: 1, name: 'Japan trip', target_amount: 3000, saved_amount: 800, target_date: null }}
+        onClose={() => {}}
+        onSave={async () => {}}
+        onDelete={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete goal' }));
+    expect(screen.getByRole('button', { name: 'Keep it' }).className).toBe('secondary');
+  });
 });

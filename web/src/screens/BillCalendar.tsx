@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
@@ -76,6 +76,15 @@ export default function BillCalendar({ params }: { params: URLSearchParams }) {
   const [month, setMonth] = useState(/^\d{4}-\d{2}$/.test(initial) && initial <= maxMonth ? initial : thisMonth());
   const { data: cal, error, reload } = useApi<BillCalendarData>(() => api(`/bill-calendar?month=${month}`), [month]);
   const [picked, setPicked] = useState<string | null>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  // Picking a day from further down (Still to come, the warning) brings its detail into view.
+  const pick = (date: string) => {
+    setPicked(date);
+    requestAnimationFrame(() => {
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      detail.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'nearest' });
+    });
+  };
 
   const changeMonth = (m: string) => {
     setMonth(m);
@@ -108,7 +117,7 @@ export default function BillCalendar({ params }: { params: URLSearchParams }) {
     <>
       <MonthPicker month={month} onChange={changeMonth} max={maxMonth} />
 
-      {cal.low && <LowWarning low={cal.low} threshold={cal.threshold} onPick={setPicked} />}
+      {cal.low && <LowWarning low={cal.low} threshold={cal.threshold} onPick={pick} />}
 
       <section className="card">
         <div className="stats three cal-stats">
@@ -153,7 +162,7 @@ export default function BillCalendar({ params }: { params: URLSearchParams }) {
               <span key={`e${i}`} className="cal-cell empty" aria-hidden="true" />
             ))}
             {cal.days.map((d) => (
-              <DayCell key={d.date} day={d} today={cal.today} selected={d.date === selected.date} onPick={setPicked} />
+              <DayCell key={d.date} day={d} today={cal.today} selected={d.date === selected.date} onPick={pick} />
             ))}
           </div>
         </div>
@@ -180,18 +189,20 @@ export default function BillCalendar({ params }: { params: URLSearchParams }) {
         </p>
       </section>
 
-      <DayDetail day={selected} today={cal.today} threshold={cal.threshold} />
+      <div ref={detail} className="cal-detail">
+        <DayDetail day={selected} today={cal.today} threshold={cal.threshold} />
+      </div>
 
       {upcoming.length > 0 && (
         <section className="card">
           <div className="row-head">
             <h2>{inMonth ? 'Still to come' : 'Coming up'}</h2>
-            <span className="muted small">checking after</span>
+            <span className="muted small">checking left after</span>
           </div>
           <ul className="list agenda">
             {upcoming.map((d) => (
               <li key={d.date}>
-                <button className={d.below ? 'agenda-day low' : 'agenda-day'} onClick={() => setPicked(d.date)}>
+                <button className={d.below ? 'agenda-day low' : 'agenda-day'} onClick={() => pick(d.date)}>
                   <span className="agenda-date">
                     <strong>{Number(d.date.slice(8))}</strong>
                     <span>{dayLabel(d.date).slice(0, 3)}</span>
@@ -200,15 +211,17 @@ export default function BillCalendar({ params }: { params: URLSearchParams }) {
                     {d.items.filter(isDue).map((x) => (
                       <span key={x.key} className={x.type === 'income' ? 'agenda-item pos' : 'agenda-item'}>
                         <span>{x.name}</span>
-                        <span className="muted">
+                        <strong>
                           {x.type === 'income' ? `+${fmt0(x.amount)}` : `${x.variable ? '~' : ''}${fmt0(x.amount)}`}
-                        </span>
+                        </strong>
                       </span>
                     ))}
                   </span>
-                  <strong className={d.balance !== undefined && d.balance < cal.threshold ? 'neg' : ''}>
-                    {d.balance !== undefined ? fmt0(d.balance) : ''}
-                  </strong>
+                  {d.balance !== undefined && (
+                    <span className={d.balance < cal.threshold ? 'agenda-left neg' : 'agenda-left muted'}>
+                      {fmt0(d.balance)} left
+                    </span>
+                  )}
                 </button>
               </li>
             ))}
@@ -269,6 +282,7 @@ function DayCell({
         {paid.length > 0 && <i className="dot paid" />}
         {income && <i className="dot income" />}
         {fund && <i className="dot fund" />}
+        {day.below && <i className="dot low" />}
       </span>
     </button>
   );
@@ -339,7 +353,8 @@ function DayDetail({ day, today, threshold }: { day: CalendarDay; today: string;
       )}
       {day.below && (
         <p className="note warn">
-          Checking is projected to be under {fmt0(threshold)}{' '}
+          Checking is projected to be{' '}
+          {Math.min(day.low ?? Infinity, day.balance ?? Infinity) < 0 ? 'below $0' : `under ${fmt0(threshold)}`}{' '}
           {day.low !== undefined && day.balance !== undefined && day.low < day.balance
             ? 'before the paycheck lands'
             : 'by the end of'}{' '}

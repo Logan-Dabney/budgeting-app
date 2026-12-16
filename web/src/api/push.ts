@@ -32,7 +32,9 @@ export async function currentSubscription() {
 export async function enablePush() {
   const permission = await Notification.requestPermission();
   if (permission !== 'granted')
-    throw new Error('Notifications were not allowed. You can turn them on in Settings → Notifications → Budget.');
+    throw new Error(
+      "Notifications were not allowed. To allow them, open your iPhone's Settings app, then Notifications → Budget.",
+    );
   const reg = await navigator.serviceWorker.ready;
   const { publicKey } = await api('/push/key');
   const sub =

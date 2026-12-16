@@ -74,7 +74,7 @@ export function FundsCard() {
         title="Sinking funds"
         summary={t?.monthly ? `${fmt0(t.monthly)}/mo` : null}
         action={
-          <button className="link" onClick={() => setOpen({ new: true })}>
+          <button className="link add-btn" onClick={() => setOpen({ new: true })}>
             Add
           </button>
         }
