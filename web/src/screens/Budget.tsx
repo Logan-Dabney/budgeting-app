@@ -289,10 +289,12 @@ export function EditBudget({
   // Empty means no budget; mistyped ('4.5.0') would save $0, so it can't be saved.
   const invalid = amount !== '' && !isAmountText(amount);
   const [rollover, setRollover] = useState(category.rollover_since !== null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
+    setSaving(true);
     try {
       const value = Number(amount);
       // Turned on here, it starts with the month on screen.
@@ -308,6 +310,8 @@ export function EditBudget({
       onSaved();
     } catch (err) {
       setError(err);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -349,7 +353,7 @@ export function EditBudget({
             : "Each month starts fresh, and month end can put what's left anywhere."}
         </p>
         <ErrorNote error={error} />
-        <button className="primary" disabled={invalid}>
+        <button className="primary" disabled={saving || invalid}>
           Save
         </button>
         <button type="button" className="secondary" onClick={onShow}>

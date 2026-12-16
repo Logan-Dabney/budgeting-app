@@ -27,6 +27,11 @@ All notable changes to this project are listed here. The format follows
 - A mistyped budget ("45O", "4.5.0") can no longer be saved as $0 for every month; budget fields take only digits and a point, say what's wrong, and keep Save off until the amount is valid. The server refuses a budget that isn't a plain number ("0x10", " ") with a 400, and rounds it to cents (#150).
 - Budgets from spending: a budget you just set in a category's sheet now shows there ("Budget now $150") instead of the old average, and typing an amount on an unticked row ticks it, so it's saved. The same goes for Month end's suggestions. Unticked rows are readable (muted, not faded), and their amount fields no longer make iOS zoom (#148).
 
+### Fixed
+- Done on an edit sheet saves what you changed instead of throwing it away. Tapping outside or pressing Escape with unsaved changes asks "Discard changes?" first, and a save that failed is never dropped. The sheet's header stays in view while it scrolls (#149, #150, #151, #152).
+- White text on purple passes WCAG AA in dark mode: buttons, hero cards, selected pills, the calendar's selected day and the bell's unread badge use fixed dark fills. Red and green amounts in light mode are darker so they pass too (#149, #150, #151, #152).
+- Settings > Alerts and Leftover money say "Saved." only when the save worked, and show the error under their own Save button (#149).
+
 ## [1.1.0] - 2026-12-08
 
 **Back up `budget.db` before upgrading.** This release brings the database up to date on its
