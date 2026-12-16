@@ -91,3 +91,23 @@ test('Remove the split hands back the parts it had', async () => {
   expect(onSaved).not.toHaveBeenCalled();
   expect(calls).toEqual([{ path: '/transactions/t1/splits', body: { splits: [] } }]);
 });
+
+test('an older split with one category on two parts says which part to change', () => {
+  const parts = [
+    { id: 1, category_id: 1, category: 'Groceries', amount: 30, note: null, tax_tag: null, fund_id: null, fund: null },
+    { id: 2, category_id: 1, category: 'Groceries', amount: 20, note: null, tax_tag: null, fund_id: null, fund: null },
+  ];
+  render(
+    <SplitEditor
+      txn={{ ...base, splits: parts } as never}
+      categories={categories}
+      funds={null}
+      onCancel={() => {}}
+      onSaved={() => {}}
+      onRemoved={() => {}}
+    />,
+  );
+  expect(screen.getByRole('status').textContent).toBe('Part 2 has the same category as part 1: pick another');
+  fireEvent.change(screen.getByLabelText('Category for part 2'), { target: { value: '2' } });
+  expect(screen.getByRole('status').textContent).toBe('All assigned ✓');
+});

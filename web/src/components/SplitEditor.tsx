@@ -107,8 +107,12 @@ export function SplitEditor({
   // What still stops Save split, first problem first; null when it can be saved.
   const missingCategory = parts.findIndex((p) => !p.category_id);
   const missingAmount = parts.findIndex((p) => toCents(p.amount) <= 0);
-  const picked = parts.map((p) => String(p.category_id)).filter(Boolean);
-  const repeated = picked.length !== new Set(picked).size;
+  // A split saved before this check may have two parts in one category: say which to change.
+  const repeated = parts.findIndex(
+    (p, i) => p.category_id && parts.findIndex((o) => String(o.category_id) === String(p.category_id)) < i,
+  );
+  const repeatOf =
+    repeated >= 0 ? parts.findIndex((o) => String(o.category_id) === String(parts[repeated].category_id)) : -1;
   const problem =
     left > 0
       ? `${fmt(left / 100)} left to assign`
@@ -118,8 +122,8 @@ export function SplitEditor({
           ? `Pick a category for part ${missingCategory + 1}`
           : missingAmount >= 0
             ? `Part ${missingAmount + 1} needs an amount`
-            : repeated
-              ? 'Each category can only be used once'
+            : repeated >= 0
+              ? `Part ${repeated + 1} has the same category as part ${repeatOf + 1}: pick another`
               : parts.length < 2
                 ? 'Add another part'
                 : null;
