@@ -27,6 +27,8 @@ All notable changes to this project are listed here. The format follows
 - Done on an edit sheet saves what you changed instead of throwing it away. Tapping outside or pressing Escape with unsaved changes asks "Discard changes?" first, and a save that failed is never dropped. The sheet's header stays in view while it scrolls (#149, #150, #151, #152).
 - White text on purple passes WCAG AA in dark mode: buttons, hero cards, selected pills, the calendar's selected day and the bell's unread badge use fixed dark fills. Red and green amounts in light mode are darker so they pass too (#149, #150, #151, #152).
 - Settings > Alerts and Leftover money say "Saved." only when the save worked, and show the error under their own Save button (#149).
+- Debt "Payoff order" now lists debts in the order extra money goes to them, with "Pay extra here" on the first, instead of the order they finish. Under Avalanche a 24.99% card now comes before a 6.9% car loan that happens to finish sooner. The footer names the debt month end aims at (#151).
+- Debt plan: choosing Avalanche or Snowball, or typing an extra amount, previews the plan without saving it, the same as the mortgage plan; "Save my plan" saves both. The debt and mortgage charts open on today's balance instead of $0 at the end, and the hero explains why its debt-free date beats the mortgage's own schedule (#151).
 
 ### Changed
 - Deleting a receipt photo shows an Undo bar for a few seconds instead of deleting at once, and Delete moved to the top of the photo, away from Done (#152).
