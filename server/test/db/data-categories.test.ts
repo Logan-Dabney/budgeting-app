@@ -107,13 +107,23 @@ test('rules: add, find the same one, update, point at a fund, list, remove', () 
   assert.equal(rules.getRuleById(a)?.pattern, 'Costco');
   assert.equal(rules.getRuleById(9999), undefined);
 
-  // Same words in any case and the same amount range; never the rule itself.
-  assert.equal(rules.getSameRuleId({ pattern: 'COSTCO', min_amount: null, max_amount: null }, 0), a);
-  assert.equal(rules.getSameRuleId({ pattern: 'costco', min_amount: null, max_amount: null }, a), undefined);
-  assert.equal(rules.getSameRuleId({ pattern: 'shell', min_amount: 10, max_amount: 100 }, 0), b);
-  assert.equal(rules.getSameRuleId({ pattern: 'shell', min_amount: null, max_amount: null }, 0), undefined);
-  assert.equal(rules.getPlainRuleForPattern('COSTCO')?.id, a);
-  assert.equal(rules.getPlainRuleForPattern('shell'), undefined);
+  // Same words in any case, the same amount range and the same kind; never the rule itself.
+  const plain = { min_amount: null, max_amount: null, category_id: groceries };
+  assert.equal(rules.getSameRuleId({ ...plain, pattern: 'COSTCO' }, 0), a);
+  assert.equal(rules.getSameRuleId({ ...plain, pattern: 'costco' }, a), undefined);
+  assert.equal(rules.getSameRuleId({ ...plain, pattern: 'shell', min_amount: 10, max_amount: 100 }, 0), b);
+  assert.equal(rules.getSameRuleId({ ...plain, pattern: 'shell' }, 0), undefined);
+  assert.equal(rules.getPlainRuleForPattern('COSTCO', { fundOnly: false })?.id, a);
+  assert.equal(rules.getPlainRuleForPattern('shell', { fundOnly: false }), undefined);
+  // A fund-only rule for the same words is a rule of its own kind.
+  assert.equal(rules.getSameRuleId({ ...plain, pattern: 'Costco', category_id: null }, 0), undefined);
+  assert.equal(rules.getPlainRuleForPattern('Costco', { fundOnly: true }), undefined);
+  const fundOnly = rules.insertRule({ ...plain, pattern: 'Costco', category_id: null, starts_on: null, fund_id: fund });
+  assert.equal(rules.getSameRuleId({ ...plain, pattern: 'costco', category_id: null }, 0), fundOnly);
+  assert.equal(rules.getSameRuleId({ ...plain, pattern: 'costco' }, 0), a);
+  assert.equal(rules.getPlainRuleForPattern('COSTCO', { fundOnly: true })?.id, fundOnly);
+  assert.equal(rules.getPlainRuleForPattern('COSTCO', { fundOnly: false })?.id, a);
+  rules.deleteRule(fundOnly);
 
   assert.deepEqual(
     rules.getRulesNewestFirst().map((r) => r.id),
