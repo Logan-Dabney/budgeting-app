@@ -16,23 +16,19 @@ All notable changes to this project are listed here. The format follows
 - Export in Settings: your transactions as a CSV for any dates, and everything as one JSON file you can read without the app. The JSON never includes bank access tokens, keys, Face ID, sign-ins or receipt photos (#137).
 - An auto-rule can pick only a sinking fund and leave the category alone. "Always use this fund for X" makes one when X has no rule yet, and Settings > Auto-rules shows and edits them (#153). Adds migration `0006_allow_fund_only_rules.sql`.
 
-### Fixed
-- Changing a category with "Always put X here", accepting "Put every X in Y?" or a suggested rule no longer drops the sinking fund from X's rule (#153).
-- "Always use this fund for X" no longer moves every past X into this charge's category (#153).
-- "N other transactions moved" counts only ones whose category or fund changed (#153).
-- The "Always put X in Y" box names the category and lists other merchants the rule also catches, like Amazon Prime for "Amazon" (#153).
-
-### Fixed
-- Setting a budget for every month no longer changes earlier months: they keep the budget, and the left or over, they had. This covers "Set budgets from spending", the category sheet's "every month" box (now "Use from" this month's name "on", and offered only on this month; any other month changes on its own, and the server refuses an every-month budget from another month), and Settings > Categories. Budgets changed before this fix stay as they are now (#148).
-- A mistyped budget ("45O", "4.5.0") can no longer be saved as $0 for every month; budget fields take only digits and a point, say what's wrong, and keep Save off until the amount is valid. The server refuses a budget that isn't a plain number ("0x10", " ") with a 400, and rounds it to cents (#150).
-- Budgets from spending: a budget you just set in a category's sheet now shows there ("Budget now $150") instead of the old average, and typing an amount on an unticked row ticks it, so it's saved. The same goes for Month end's suggestions. Unticked rows are readable (muted, not faded), and their amount fields no longer make iOS zoom (#148).
-
 ### Changed
 - Settings moved from the tab bar to a gear at the top of every screen, leaving five tabs. The alerts bell is on every screen too, with a link to its settings (#149).
 - The Accounts tab shows balances and net worth only. Linking, unlinking, adding accounts yourself, editing an account and importing a file moved to Settings > Accounts. What you owe shows as a negative amount (#149, #151).
 - Settings is grouped (Accounts, Security, Alerts, Budgeting, Your data), "Lock the app" sits with Face ID, stopped backups show in red, and a Settings card's whole header opens it (#149).
 
 ### Fixed
+- Changing a category with "Always put X here", accepting "Put every X in Y?" or a suggested rule no longer drops the sinking fund from X's rule (#153).
+- "Always use this fund for X" no longer moves every past X into this charge's category (#153).
+- "N other transactions moved" counts only ones whose category or fund changed (#153).
+- The "Always put X in Y" box names the category and lists other merchants the rule also catches, like Amazon Prime for "Amazon" (#153).
+- Setting a budget for every month no longer changes earlier months: they keep the budget, and the left or over, they had. This covers "Set budgets from spending", the category sheet's "every month" box (now "Use from" this month's name "on", and offered only on this month; any other month changes on its own, and the server refuses an every-month budget from another month), and Settings > Categories. Budgets changed before this fix stay as they are now (#148).
+- A mistyped budget ("45O", "4.5.0") can no longer be saved as $0 for every month; budget fields take only digits and a point, say what's wrong, and keep Save off until the amount is valid. The server refuses a budget that isn't a plain number ("0x10", " ") with a 400, and rounds it to cents (#150).
+- Budgets from spending: a budget you just set in a category's sheet now shows there ("Budget now $150") instead of the old average, and typing an amount on an unticked row ticks it, so it's saved. The same goes for Month end's suggestions. Unticked rows are readable (muted, not faded), and their amount fields no longer make iOS zoom (#148).
 - Done on an edit sheet saves what you changed instead of throwing it away. Tapping outside or pressing Escape with unsaved changes asks "Discard changes?" first, and a save that failed is never dropped. The sheet's header stays in view while it scrolls (#149, #150, #151, #152).
 - White text on purple passes WCAG AA in dark mode: buttons, hero cards, selected pills, the calendar's selected day and the bell's unread badge use fixed dark fills. Red and green amounts in light mode are darker so they pass too (#149, #150, #151, #152).
 - After turning Face ID off on a phone, it can be turned on again. Turning it off now asks for the passcode and removes that phone's Face ID key; the app stays signed in. A wrong passcode while setting up Face ID no longer signs you out (#149).
@@ -42,6 +38,12 @@ All notable changes to this project are listed here. The format follows
 - A crash on one screen shows "Something went wrong on this screen" with Reload, instead of a blank app (#149).
 - Coming back from a bank's own sign-in page (OAuth) finishes linking instead of landing on Budget (#149).
 - Settings > Alerts and Leftover money say "Saved." only when the save worked, and show the error under their own Save button (#149).
+- Debt "Payoff order" now lists debts in the order extra money goes to them, with "Pay extra here" on the first, instead of the order they finish. Under Avalanche a 24.99% card now comes before a 6.9% car loan that happens to finish sooner. The footer names the debt month end aims at (#151).
+- Debt plan: choosing Avalanche or Snowball, or typing an extra amount, previews the plan without saving it, the same as the mortgage plan; "Save my plan" saves both. The debt and mortgage charts open on today's balance instead of $0 at the end, and the hero explains why its debt-free date beats the mortgage's own schedule (#151).
+- Retire: the hero says what its age measures ("Your savings reach your number at 62.3", with the number and withdrawal rate), and the chart note names the slider's retirement age, so the two no longer read as two answers to one question. Unsaved changes show a "Save my plan / Undo" bar that stays above the tab bar, and "Plan saved" is no longer a faded button (#151).
+- Taxes: changing an item's tag keeps it in the list with "Moved to … Undo" instead of making it vanish. The tag picker has its chevron back, is easier to tap and uses 16px text so iOS doesn't zoom (#151).
+- Trends: "$460 on Shopping; nothing by this point last month" instead of "up from nothing than by this point last month". The bar legend says "faded" so it is right in dark mode too (#151).
+- Invest: ticker bubbles are readable in light and dark. Every hero card keeps a gap to the card below it (#151).
 
 ## [1.1.0] - 2026-12-08
 
