@@ -73,23 +73,33 @@ const bankName = (t: Txn) => t.merchant_name || t.name;
 // The name the list shows: yours when you set one.
 const shownName = (t: Txn) => t.display_name || bankName(t);
 
+// A rule a Save made or changed, with the merchant's rule as it was before (null: there was none).
+// Undo hands both back to the server, which puts the old rule back in its place.
+interface RuleChange {
+  id: number;
+  pattern: string;
+  previous: Record<string, unknown> | null;
+}
+
 // What changing a transaction's category sends back.
 interface CategorySaved {
   category_id?: number;
-  rule?: { pattern: string; recategorized: number };
+  rule?: RuleChange & { recategorized: number };
 }
 
 // What picking a fund for a transaction sends back.
 interface FundSaved {
   fund?: string | null;
-  rule?: { pattern: string; moved: number };
+  rule?: RuleChange & { moved: number };
 }
 
-// What the transaction sheet's Save sent back, for each part it changed.
+// What the transaction sheet's Save sent back, for each part it changed, and every rule change
+// it made in order (a retry after a failure can change the same rule again).
 interface SheetSaved {
   category?: CategorySaved;
   fund?: FundSaved;
   tax?: boolean;
+  rules: RuleChange[];
 }
 
 // The value of "Let the app decide" in the category, fund and tax pickers, and its one wording.
@@ -195,26 +205,70 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     txns.reload();
   };
 
+  // Save a transaction's split parts again.
+  const sendSplits = (t: Txn, parts: SplitPart[]) =>
+    api(`/transactions/${encodeURIComponent(t.transaction_id)}/splits`, {
+      method: 'PUT',
+      body: {
+        splits: parts.map((p) => ({
+          category_id: p.category_id,
+          amount: p.amount,
+          note: p.note,
+          tax_tag: p.tax_tag,
+          fund_id: p.fund_id,
+        })),
+      },
+    });
+
   // Undo "Remove the split": save the parts it had again.
   const putSplitBack = async (t: Txn, parts: SplitPart[]) => {
     try {
-      await api(`/transactions/${encodeURIComponent(t.transaction_id)}/splits`, {
-        method: 'PUT',
-        body: {
-          splits: parts.map((p) => ({
-            category_id: p.category_id,
-            amount: p.amount,
-            note: p.note,
-            tax_tag: p.tax_tag,
-            fund_id: p.fund_id,
-          })),
-        },
-      });
+      await sendSplits(t, parts);
       say('Split put back.');
     } catch (err) {
       say(`Couldn't undo: ${toError(err).message}`);
     }
     txns.reload();
+  };
+
+  // Undo the sheet's Save: each rule change, last first (a rule the Save made goes away, one it
+  // changed comes back as it was, and the server re-sorts what they moved), then the
+  // transaction's tax tag, fund and category (and the split it had) go back to how they were.
+  const undoSave = async (t: Txn, res: SheetSaved) => {
+    const path = `/transactions/${encodeURIComponent(t.transaction_id)}`;
+    // A step that fails doesn't stop the transaction's own steps; the first error is shown.
+    let failed: unknown = null;
+    const step = async (run: () => Promise<unknown>) => {
+      try {
+        await run();
+      } catch (err) {
+        failed ??= err;
+      }
+    };
+    // Each rule undo needs the one after it to have gone back, so they stop at a failure.
+    await step(async () => {
+      for (const rule of [...res.rules].reverse()) {
+        await api(`/rules/${rule.id}/undo`, { method: 'POST', body: { previous: rule.previous } });
+      }
+    });
+    if (res.tax) await step(() => api(`${path}/tax`, { method: 'PUT', body: { tag: t.tax_tag_set } }));
+    if (res.fund) {
+      await step(() =>
+        api(`${path}/fund`, { method: 'PUT', body: { fund_id: t.fund_source === 'user' ? t.fund_id : AUTO } }),
+      );
+    }
+    if (res.category) {
+      await step(async () => {
+        await api(path, {
+          method: 'PATCH',
+          body: { category_id: t.category_source === 'user' ? t.category_id : null },
+        });
+        if (t.splits?.length) await sendSplits(t, t.splits);
+      });
+    }
+    say(failed ? `Couldn't undo all of it: ${toError(failed).message}` : 'Put back as it was.');
+    txns.reload();
+    if (res.fund) funds.reload();
   };
 
   return (
@@ -371,6 +425,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           funds={funds.data}
           onClose={() => setSelected(null)}
           onSaved={(res) => {
+            const txn = selected;
             setSelected(null);
             const said: string[] = [];
             const saved = res.category;
@@ -396,7 +451,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               funds.reload();
             }
             if (res.tax) said.push('Tax tag saved.');
-            say(said.join(' '));
+            say(said.join(' '), { label: 'Undo', onSelect: () => undoSave(txn, res) });
             txns.reload();
           }}
           onSplitSaved={(removed) => {
@@ -511,11 +566,14 @@ function Recategorize({
     fund?: { body: string; res: FundSaved };
     tax?: { body: string; res: true };
   }>({});
+  // Every rule change Save made, in order, for Undo.
+  const ruleChanges = useRef<RuleChange[]>([]);
   const sentAnything = () => Object.keys(sent.current).length > 0;
   const result = (): SheetSaved => ({
     category: sent.current.category?.res,
     fund: sent.current.fund?.res,
     tax: Boolean(sent.current.tax),
+    rules: [...ruleChanges.current],
   });
   // Closing after part of a Save went through still reports it and refreshes the list.
   const close = () => (sentAnything() ? onSaved(result()) : onClose());
@@ -561,6 +619,8 @@ function Recategorize({
       const last = sent.current[name];
       if (last ? last.body === key : !changedFromStart) return;
       const res: T = await api(url, { method, body });
+      const rule = (res as { rule?: RuleChange } | null)?.rule;
+      if (rule) ruleChanges.current.push(rule);
       (sent.current as Record<string, { body: string; res: unknown }>)[name] = { body: key, res: res ?? true };
     };
     try {

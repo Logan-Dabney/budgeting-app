@@ -120,9 +120,8 @@ export class TransactionService implements ITransactionService {
   // true, also create a rule so future transactions from the same merchant land
   // there too (apply_past: false keeps past ones where they are; left out, an
   // existing rule keeps its start day). The merchant's existing rule keeps its
-  // fund. Without it, the
-  // reply says how many other transactions from the merchant sit elsewhere, so
-  // the app can offer a rule.
+  // fund. The reply's rule.previous is the merchant's rule as it was before
+  // (null when there was none), so the app can undo it (POST /rules/:id/undo).
   changeTransactionCategory(
     transactionId: string,
     body: Record<string, unknown> | undefined,
@@ -132,7 +131,6 @@ export class TransactionService implements ITransactionService {
     if (!txn) throw notFound();
     const { category_id: categoryId, remember, apply_past: applyPast } = body || {};
     let rule: CategoryChange['rule'] = null;
-    let offer: CategoryChange['offer'] = null;
     if (categoryId !== null && !this.#readonlyCategoryStore.hasCategory(Number(categoryId))) {
       throw badRequest('Unknown category');
     }
@@ -161,14 +159,12 @@ export class TransactionService implements ITransactionService {
               today,
             ),
           );
-          rule = { id, pattern, recategorized: this.#ruleService.categorizeAllTransactions() };
-        } else if (pattern) {
-          const others = this.#transactionStore.countOtherMatchingTransactions(
-            txn.transaction_id,
-            Number(categoryId),
+          rule = {
+            id,
             pattern,
-          );
-          offer = { pattern, category_id: Number(categoryId), others };
+            recategorized: this.#ruleService.categorizeAllTransactions(),
+            previous: existing ? { ...existing } : null,
+          };
         }
       }
     });
@@ -176,7 +172,6 @@ export class TransactionService implements ITransactionService {
       ...this.#transactionReport.getTransactionWithCategory(txn.transaction_id),
       splits: this.#transactionReport.getSplitPartsInOrder(txn.transaction_id),
       rule,
-      offer,
     };
   }
 
@@ -224,6 +219,7 @@ export class TransactionService implements ITransactionService {
         // Reuse the merchant's plain rule if there is one, so its category and start day stay.
         const existing = this.#ruleStore.getPlainRuleForPattern(pattern);
         let id: number;
+        const previous = existing ? { ...existing } : null;
         if (existing) {
           this.#ruleStore.setRuleFund(existing.id, fundId);
           id = existing.id;
@@ -236,7 +232,7 @@ export class TransactionService implements ITransactionService {
             ),
           );
         }
-        rule = { id, pattern, moved: this.#ruleService.categorizeAllTransactions() };
+        rule = { id, pattern, moved: this.#ruleService.categorizeAllTransactions(), previous };
       }
       return saved;
     });

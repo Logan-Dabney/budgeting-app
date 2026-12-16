@@ -36,10 +36,6 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
   #categorizedByHand = this.db.prepare<[], HandPicked>(`
       SELECT transaction_id, date, amount, name, merchant_name FROM transactions
       WHERE category_source = 'user'`);
-  #countOthers = this.db.prepare<{ transactionId: string; categoryId: number; pattern: string }, { n: number }>(`
-      SELECT COUNT(*) AS n FROM transactions
-      WHERE transaction_id != :transactionId AND category_source IS NOT 'user' AND (category_id IS NOT :categoryId)
-        AND instr(lower(COALESCE(merchant_name, '') || ' ' || name), lower(:pattern)) > 0`);
   #withoutHandPickedFund = this.db.prepare<[], FundCandidate>(`
       SELECT transaction_id, date, amount, name, merchant_name, fund_id, fund_source
       FROM transactions WHERE fund_source IS NULL OR fund_source = 'rule'`);
@@ -153,10 +149,6 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
 
   getTransactionsWithHandPickedCategory(): HandPicked[] {
     return this.#categorizedByHand.all();
-  }
-
-  countOtherMatchingTransactions(transactionId: string, categoryId: number, pattern: string): number {
-    return this.#countOthers.getOrThrow({ transactionId, categoryId, pattern }).n;
   }
 
   getTransactionsWithoutHandPickedFund(): FundCandidate[] {

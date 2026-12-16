@@ -16,6 +16,8 @@ export interface IReadonlyRuleStore {
 export interface IRuleStore extends IReadonlyRuleStore {
   /** Returns the new rule's id. */
   insertRule(rule: RuleFields): number;
+  /** Puts back a deleted rule with its own id and created_at (Undo). */
+  restoreRule(rule: RuleRow): void;
   updateRule(id: number, rule: RuleFields): void;
   setRuleFund(id: number, fundId: number): void;
   deleteRule(id: number): void;

@@ -86,9 +86,6 @@ test('categorize sets, releases and counts without touching hand picks it is not
     transactions.getTransactionsWithHandPickedCategory().map((t) => t.transaction_id),
     ['t2'],
   );
-  // t1 matches "costco", sits elsewhere and wasn't picked by hand.
-  assert.equal(transactions.countOtherMatchingTransactions('t2', categoryId('Shopping'), 'costco'), 1);
-  assert.equal(transactions.countOtherMatchingTransactions('t2', groceries, 'costco'), 0);
 
   transactions.releaseCategoryPick('t2');
   assert.equal(row('t2')?.category_source, null);
