@@ -209,3 +209,72 @@ test("deleting a fund with groups deletes a group's fund-only rule; a raw delete
   services.fundService.deleteFund(car);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM rules').get()!.n, 0);
 });
+
+test('Undo: a rule change reports the merchant rule as it was, and PUT /rules puts it back, start day too', () => {
+  const { db, add, cat, row, services } = setup();
+  add('t1', '2026-11-01', 'Shell', 40, 'TRANSPORTATION');
+  add('t2', '2026-11-20', 'Shell', 30, 'TRANSPORTATION');
+  const car = services.fundService.createFund({ name: 'Car', monthly_amount: 50 });
+  const before = {
+    pattern: 'Shell',
+    category_id: cat('Transportation'),
+    min_amount: null,
+    max_amount: null,
+    starts_on: '2026-11-15',
+    fund_id: car,
+  };
+  services.ruleService.saveRule(before);
+  services.ruleService.categorizeAllTransactions();
+
+  const saved = services.transactionService.changeTransactionCategory(
+    't2',
+    { category_id: cat('Travel'), remember: true, apply_past: true },
+    TODAY,
+  );
+  assert.deepEqual(saved.rule?.previous, before);
+  // Undo: the rule as it was, then the transaction back to automatic.
+  services.ruleService.changeRule(saved.rule!.id, saved.rule!.previous!, TODAY);
+  services.transactionService.changeTransactionCategory('t2', { category_id: null }, TODAY);
+  const rules = db.prepare('SELECT pattern, category_id, min_amount, max_amount, starts_on, fund_id FROM rules').all();
+  assert.deepEqual(
+    rules.map((r) => ({ ...r })),
+    [before],
+  );
+  assert.deepEqual(row('t2'), {
+    category_id: cat('Transportation'),
+    category_source: 'rule',
+    fund_id: car,
+    fund_source: 'rule',
+  });
+  // t1 is before the start day, so the bank's category again.
+  assert.equal(row('t1').category_source, 'plaid');
+
+  // A new rule reports no previous one: Undo deletes it.
+  add('t3', '2026-11-02', 'Costco', 90, 'GENERAL_MERCHANDISE');
+  const made = services.transactionService.changeTransactionCategory(
+    't3',
+    { category_id: cat('Groceries'), remember: true },
+    TODAY,
+  );
+  assert.equal(made.rule?.previous, null);
+});
+
+test('Undo: "Always use this fund" reports the merchant rule as it was, or none', () => {
+  const { add, cat, services } = setup();
+  add('t1', '2026-11-01', 'Jiffy Lube', 80, 'TRANSPORTATION');
+  const car = services.fundService.createFund({ name: 'Car', monthly_amount: 50 });
+  const made = services.transactionService.changeTransactionFund('t1', { fund_id: car, remember: true }, TODAY);
+  assert.equal(made.rule?.previous, null);
+
+  add('t2', '2026-11-01', 'Kroger', 50, 'FOOD_AND_DRINK');
+  services.ruleService.addRule({ pattern: 'Kroger', category_id: cat('Groceries') }, TODAY);
+  const changed = services.transactionService.changeTransactionFund('t2', { fund_id: car, remember: true }, TODAY);
+  assert.deepEqual(changed.rule?.previous, {
+    pattern: 'Kroger',
+    category_id: cat('Groceries'),
+    min_amount: null,
+    max_amount: null,
+    starts_on: null,
+    fund_id: null,
+  });
+});

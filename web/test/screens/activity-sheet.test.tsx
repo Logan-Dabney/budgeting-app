@@ -6,6 +6,8 @@ import Activity from '../../src/screens/Activity.tsx';
 
 const calls: { path: string; method?: string; body?: unknown }[] = [];
 let failFund = false;
+// What the merchant's rule said before a Save changed it (null: the Save made it).
+let ruleBefore: Record<string, unknown> | null = null;
 let row: Record<string, unknown> = {};
 
 const txn = () => ({
@@ -46,7 +48,13 @@ vi.mock('../../src/api/client.ts', () => ({
     if (path === '/funds') return { funds: [{ id: 5, name: 'Car upkeep', emoji: '🚗', groups: [] }] };
     if (path.startsWith('/rules/preview')) return { matches: 1, by_hand: 0, past: 1, examples: [] };
     if (path.endsWith('/receipts')) return [];
-    if (path === '/transactions/t1') return { category_id: (options?.body as { category_id: number }).category_id };
+    if (path === '/transactions/t1') {
+      const body = options?.body as { category_id: number; remember?: boolean };
+      return {
+        category_id: body.category_id,
+        ...(body.remember ? { rule: { id: 9, pattern: 'Jiffy Lube', recategorized: 2, previous: ruleBefore } } : {}),
+      };
+    }
     if (path.endsWith('/fund')) {
       if (failFund) throw new Error('Fund is closed');
       return { fund: '🚗 Car upkeep' };
@@ -59,6 +67,7 @@ afterEach(() => {
   cleanup();
   calls.length = 0;
   failFund = false;
+  ruleBefore = null;
   row = {};
   localStorage.clear();
 });
@@ -162,7 +171,7 @@ test('closing after part of a Save went through still reports it', async () => {
   await screen.findByText(/The fund didn't save/);
   fireEvent.keyDown(window, { key: 'Escape' });
   fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
-  expect(await screen.findByText('Moved to Car.')).toBeTruthy();
+  expect(await screen.findByText(/Rule made: “Jiffy Lube” goes to Car\./)).toBeTruthy();
 });
 
 test('picking one category for a split does not make a rule unless you tick it', async () => {
@@ -188,4 +197,45 @@ test('what you picked is still there after Rename › Cancel', async () => {
   expect((screen.getByLabelText('Category') as HTMLSelectElement).value).toBe('1');
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   await waitFor(() => expect(writes()).toEqual([['PATCH', '/transactions/t1', { category_id: 1, remember: true }]]));
+});
+
+test('Undo after a Save puts the rule and the transaction back as they were', async () => {
+  ruleBefore = {
+    pattern: 'Jiffy Lube',
+    category_id: 2,
+    min_amount: null,
+    max_amount: null,
+    starts_on: null,
+    fund_id: 5,
+  };
+  await openSheet();
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  fireEvent.click(screen.getByRole('button', { name: /Fund and tax tag/ }));
+  fireEvent.change(screen.getByLabelText('Paid from a sinking fund'), { target: { value: '5' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText(/Rule made: “Jiffy Lube” goes to Car\. 2 other transactions moved\./)).toBeTruthy();
+  calls.length = 0;
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(await screen.findByText('Put back as it was.')).toBeTruthy();
+  // Last saved, first undone: the fund goes back to the app's pick, then the rule, then the category.
+  expect(writes()).toEqual([
+    ['PUT', '/transactions/t1/fund', { fund_id: 'auto' }],
+    ['PUT', '/rules/9', ruleBefore],
+    ['PATCH', '/transactions/t1', { category_id: null }],
+  ]);
+});
+
+test('Undo deletes a rule the Save made and puts back a category you picked', async () => {
+  row = { category_source: 'user' };
+  await openSheet();
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByText(/Rule made/);
+  calls.length = 0;
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await screen.findByText('Put back as it was.');
+  expect(writes()).toEqual([
+    ['DELETE', '/rules/9', undefined],
+    ['PATCH', '/transactions/t1', { category_id: 2 }],
+  ]);
 });

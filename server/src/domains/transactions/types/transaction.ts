@@ -2,6 +2,7 @@
 import type { ActivityRow } from '../../../db/types/activity-report.ts';
 import type { TransactionWithCategory, SplitPart } from '../../../db/types/transaction-report.ts';
 import type { TransactionFund, TransactionDetails } from '../../../db/types/transaction.ts';
+import type { RuleFields } from '../../../db/types/rule.ts';
 
 /** The Activity list's query string. */
 export type ActivityQuery = {
@@ -25,19 +26,22 @@ export type ActivityItem = ActivityRow & {
   category_amount?: number;
 };
 
-/** A transaction after its category changed, with the rule made or the rule offered. */
+/**
+ * A transaction after its category changed, with the rule made or changed. The rule's `previous`
+ * is what the merchant's rule said before, or null when there was none.
+ */
 export type CategoryChange = Partial<TransactionWithCategory> & {
   splits: SplitPart[];
-  rule: { id: number; pattern: string; recategorized: number } | null;
-  offer: { pattern: string; category_id: number; others: number } | null;
+  rule: { id: number; pattern: string; recategorized: number; previous: RuleFields | null } | null;
 };
 
 /**
  * A transaction's fund after it changed, with the rule made or changed. `fund` is the fund's label:
- * null with no fund, undefined (left out of the JSON) when the label isn't found.
+ * null with no fund, undefined (left out of the JSON) when the label isn't found. The rule's `previous` is what
+ * the merchant's rule said before, or null when there was none.
  */
 export type FundChange = { transaction_id: string; fund: string | null | undefined } & Partial<TransactionFund> & {
-    rule: { id: number; pattern: string; moved: number } | null;
+    rule: { id: number; pattern: string; moved: number; previous: RuleFields | null } | null;
   };
 
 /** A transaction's note, name and hidden after they changed. */

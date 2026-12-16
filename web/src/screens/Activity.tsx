@@ -73,16 +73,24 @@ const bankName = (t: Txn) => t.merchant_name || t.name;
 // The name the list shows: yours when you set one.
 const shownName = (t: Txn) => t.display_name || bankName(t);
 
+// A rule a Save made or changed, with what the merchant's rule said before (null: there was none).
+// Undo sends `previous` back as the rule, or deletes a rule that is new.
+interface RuleChange {
+  id: number;
+  pattern: string;
+  previous: Record<string, unknown> | null;
+}
+
 // What changing a transaction's category sends back.
 interface CategorySaved {
   category_id?: number;
-  rule?: { pattern: string; recategorized: number };
+  rule?: RuleChange & { recategorized: number };
 }
 
 // What picking a fund for a transaction sends back.
 interface FundSaved {
   fund?: string | null;
-  rule?: { pattern: string; moved: number };
+  rule?: RuleChange & { moved: number };
 }
 
 // What the transaction sheet's Save sent back, for each part it changed.
@@ -187,26 +195,67 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     txns.reload();
   };
 
+  // Save a transaction's split parts again.
+  const sendSplits = (t: Txn, parts: SplitPart[]) =>
+    api(`/transactions/${encodeURIComponent(t.transaction_id)}/splits`, {
+      method: 'PUT',
+      body: {
+        splits: parts.map((p) => ({
+          category_id: p.category_id,
+          amount: p.amount,
+          note: p.note,
+          tax_tag: p.tax_tag,
+          fund_id: p.fund_id,
+        })),
+      },
+    });
+
   // Undo "Remove the split": save the parts it had again.
   const putSplitBack = async (t: Txn, parts: SplitPart[]) => {
     try {
-      await api(`/transactions/${encodeURIComponent(t.transaction_id)}/splits`, {
-        method: 'PUT',
-        body: {
-          splits: parts.map((p) => ({
-            category_id: p.category_id,
-            amount: p.amount,
-            note: p.note,
-            tax_tag: p.tax_tag,
-            fund_id: p.fund_id,
-          })),
-        },
-      });
+      await sendSplits(t, parts);
       say('Split put back.');
     } catch (err) {
       say(`Couldn't undo: ${toError(err).message}`);
     }
     txns.reload();
+  };
+
+  // A rule a Save made goes away; one it changed says what it said before. The server re-sorts
+  // the transactions it moved.
+  const putRuleBack = async (rule: RuleChange | undefined) => {
+    if (!rule) return;
+    const url = `/rules/${rule.id}`;
+    await (rule.previous ? api(url, { method: 'PUT', body: rule.previous }) : api(url, { method: 'DELETE' }));
+  };
+
+  // Undo the sheet's Save: in the reverse order it saved, each rule goes back, then the
+  // transaction's tax tag, fund and category (and the split it had) go back to how they were.
+  const undoSave = async (t: Txn, res: SheetSaved) => {
+    const path = `/transactions/${encodeURIComponent(t.transaction_id)}`;
+    try {
+      if (res.tax) await api(`${path}/tax`, { method: 'PUT', body: { tag: t.tax_tag_set } });
+      if (res.fund) {
+        await putRuleBack(res.fund.rule);
+        await api(`${path}/fund`, {
+          method: 'PUT',
+          body: { fund_id: t.fund_source === 'user' ? t.fund_id : AUTO },
+        });
+      }
+      if (res.category) {
+        await putRuleBack(res.category.rule);
+        await api(path, {
+          method: 'PATCH',
+          body: { category_id: t.category_source === 'user' ? t.category_id : null },
+        });
+        if (t.splits?.length) await sendSplits(t, t.splits);
+      }
+      say('Put back as it was.');
+    } catch (err) {
+      say(`Couldn't undo: ${toError(err).message}`);
+    }
+    txns.reload();
+    if (res.fund) funds.reload();
   };
 
   return (
@@ -362,6 +411,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           funds={funds.data}
           onClose={() => setSelected(null)}
           onSaved={(res) => {
+            const txn = selected;
             setSelected(null);
             const said: string[] = [];
             const saved = res.category;
@@ -387,7 +437,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               funds.reload();
             }
             if (res.tax) said.push('Tax tag saved.');
-            say(said.join(' '));
+            say(said.join(' '), { label: 'Undo', onSelect: () => undoSave(txn, res) });
             txns.reload();
           }}
           onSplitSaved={(removed) => {
