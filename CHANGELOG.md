@@ -21,18 +21,12 @@ All notable changes to this project are listed here. The format follows
 - "Always use this fund for X" no longer moves every past X into this charge's category (#153).
 - "N other transactions moved" counts only ones whose category or fund changed (#153).
 - The "Always put X in Y" box names the category and lists other merchants the rule also catches, like Amazon Prime for "Amazon" (#153).
-
-### Fixed
 - Setting a budget for every month no longer changes earlier months: they keep the budget, and the left or over, they had. This covers "Set budgets from spending", the category sheet's "every month" box (now "Use from" this month's name "on", and offered only on this month; any other month changes on its own, and the server refuses an every-month budget from another month), and Settings > Categories. Budgets changed before this fix stay as they are now (#148).
 - A mistyped budget ("45O", "4.5.0") can no longer be saved as $0 for every month; budget fields take only digits and a point, say what's wrong, and keep Save off until the amount is valid. The server refuses a budget that isn't a plain number ("0x10", " ") with a 400, and rounds it to cents (#150).
 - Budgets from spending: a budget you just set in a category's sheet now shows there ("Budget now $150") instead of the old average, and typing an amount on an unticked row ticks it, so it's saved. The same goes for Month end's suggestions. Unticked rows are readable (muted, not faded), and their amount fields no longer make iOS zoom (#148).
-
-### Fixed
 - Done on an edit sheet saves what you changed instead of throwing it away. Tapping outside or pressing Escape with unsaved changes asks "Discard changes?" first, and a save that failed is never dropped. The sheet's header stays in view while it scrolls (#149, #150, #151, #152).
 - White text on purple passes WCAG AA in dark mode: buttons, hero cards, selected pills, the calendar's selected day and the bell's unread badge use fixed dark fills. Red and green amounts in light mode are darker so they pass too (#149, #150, #151, #152).
 - Settings > Alerts and Leftover money say "Saved." only when the save worked, and show the error under their own Save button (#149).
-
-### Fixed
 - Debt "Payoff order" now lists debts in the order extra money goes to them, with "Pay extra here" on the first, instead of the order they finish. Under Avalanche a 24.99% card now comes before a 6.9% car loan that happens to finish sooner. The footer names the debt month end aims at (#151).
 - Debt plan: choosing Avalanche or Snowball, or typing an extra amount, previews the plan without saving it, the same as the mortgage plan; "Save my plan" saves both. The debt and mortgage charts open on today's balance instead of $0 at the end, and the hero explains why its debt-free date beats the mortgage's own schedule (#151).
 
