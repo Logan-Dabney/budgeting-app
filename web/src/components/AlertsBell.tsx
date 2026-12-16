@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client.ts';
 import { Sheet } from './Sheet.tsx';
+import { AlertIcon, type AlertIconShape } from './AlertIcon.tsx';
 
-const ICON: Record<string, string> = {
-  budget: '◔',
-  large: '$',
-  price: '↑',
-  lowbalance: '!',
-  subscription: '↻',
-  refund: '↩',
-  digest: '✦',
-  report: '★',
-  test: '•',
+const ICON: Record<string, AlertIconShape> = {
+  budget: 'pie',
+  large: 'dollar',
+  price: 'up',
+  lowbalance: 'warning',
+  subscription: 'repeat',
+  refund: 'undo',
+  digest: 'sparkle',
+  report: 'star',
+  test: 'dot',
 };
 
 function timeAgo(sqlTime: string) {
@@ -115,7 +116,7 @@ function AlertRow({ alert: a }: { alert: AlertList['alerts'][number] }) {
   return (
     <>
       <span className={`alert-icon ${a.kind}`} aria-hidden="true">
-        {ICON[a.kind] || '•'}
+        <AlertIcon shape={ICON[a.kind] ?? 'dot'} />
       </span>
       <span className="alert-text">
         <strong>{a.title}</strong>

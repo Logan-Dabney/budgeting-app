@@ -7,12 +7,13 @@ import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
+import { AlertIcon, type AlertIconShape } from '../components/AlertIcon.tsx';
 import { thisMonth, shiftMonth, monthLabel, shortDate } from '../utils/dates.ts';
 import { fmt, fmt0, signedMoney } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
 const tone = (n: number) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
-const NOTE_ICON: Record<string, string> = { over: '!', up: '↑', down: '↓', price: '$' };
+const NOTE_ICON: Record<string, AlertIconShape> = { over: 'warning', up: 'up', down: 'down', price: 'dollar' };
 const TYPE_LABEL: Record<string, string> = {
   raise_budget: 'Raise',
   goal: 'Goal',
@@ -85,7 +86,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
                       className={`alert-icon ${n.kind === 'over' ? 'budget' : n.kind === 'price' ? 'price' : 'digest'}`}
                       aria-hidden="true"
                     >
-                      {NOTE_ICON[n.kind] || '•'}
+                      <AlertIcon shape={NOTE_ICON[n.kind] ?? 'dot'} />
                     </span>
                     {n.category_id ? (
                       <button

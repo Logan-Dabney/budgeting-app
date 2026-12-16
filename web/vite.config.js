@@ -7,6 +7,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['test/**/*.test.{js,jsx,ts,tsx}'],
+    // test/styles.test.ts reads styles.css as text (?raw); Vitest hands back other CSS empty.
+    css: { include: [/styles\.css/] },
   },
   server: {
     // During development, API calls go to the local server.
