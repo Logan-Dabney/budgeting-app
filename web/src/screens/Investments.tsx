@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { fmt, fmt0, signedMoney } from '../utils/format.ts';
@@ -74,7 +75,7 @@ export default function Investments({ navigate }: { navigate: Navigate }) {
   const { data, error, reload } = useApi(() => api('/investments'), []);
   const [selected, setSelected] = useState<Holding | null>(null);
   if (error) return <ErrorNote error={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <LoadingRows label="Loading investments" rows={5} />;
 
   if (data.accounts.length === 0) {
     return (
@@ -134,8 +135,9 @@ export default function Investments({ navigate }: { navigate: Navigate }) {
 
 function HistoryCard() {
   const [days, setDays] = useState(180);
-  const { data } = useApi(() => api(`/investments/history?days=${days}`), [days]);
-  if (!data) return null;
+  const { data, error, reload } = useApi(() => api(`/investments/history?days=${days}`), [days]);
+  if (error) return <ErrorNote error={error} onRetry={reload} />;
+  if (!data) return <LoadingRows label="Loading investments over time" />;
   const points = data.points.map((p: { date: string; value: number }) => ({ y: p.value, label: shortDate(p.date) }));
   return (
     <section className="card">

@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
@@ -99,7 +100,7 @@ const pct = (n: number) => `${Number(n.toFixed(2))}%`;
 export default function Retirement({ navigate }: { navigate: Navigate }) {
   const { data: initial, error, reload } = useApi<Retirement>(() => api('/retirement'), []);
   if (error) return <ErrorNote error={error} onRetry={reload} />;
-  if (!initial) return null;
+  if (!initial) return <LoadingRows label="Loading retirement" rows={5} />;
   return <Planner key={JSON.stringify(initial.saved_plan)} initial={initial} navigate={navigate} onSaved={reload} />;
 }
 

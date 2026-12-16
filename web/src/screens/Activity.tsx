@@ -8,6 +8,7 @@ import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { MoreMenu } from '../components/MoreMenu.tsx';
 import { Section } from '../components/Section.tsx';
@@ -332,7 +333,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         </p>
       )}
       {/* Waiting on the server for a search of every month counts as loading too. */}
-      {(searching || (!txns.data && txns.loading)) && <LoadingRows />}
+      {(searching || (!txns.data && txns.loading)) && <LoadingRows label="Loading transactions" rows={6} />}
       {allMonths && !needle ? (
         <Empty>Type what to look for.</Empty>
       ) : txns.data && !searching && filtered.length === 0 ? (
@@ -1123,22 +1124,5 @@ function Receipts({
         </div>
       )}
     </div>
-  );
-}
-
-// Grey rows while a month loads, so a blank screen doesn't read as an empty month.
-function LoadingRows() {
-  return (
-    <ul className="card list tight loading-rows" aria-busy="true" aria-label="Loading transactions">
-      {[0, 1, 2, 3, 4, 5].map((i) => (
-        <li key={i}>
-          <span className="loading-dot" />
-          <span className="loading-lines">
-            <span />
-            <span />
-          </span>
-        </li>
-      ))}
-    </ul>
   );
 }

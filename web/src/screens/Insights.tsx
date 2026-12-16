@@ -4,6 +4,7 @@ import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { GoalSheet } from '../components/GoalSheet.tsx';
@@ -140,7 +141,7 @@ export default function Insights({ params, navigate }: { params: URLSearchParams
 function WeekCard() {
   const { data: d, error, reload } = useApi<Digest>(() => api('/digest'), []);
   if (error) return <ErrorNote error={error} onRetry={reload} />;
-  if (!d) return null;
+  if (!d) return <LoadingRows label="Loading this week" />;
   return (
     <section className="card">
       <div className="row-head">
@@ -203,7 +204,8 @@ function CardError({ title, error, onRetry }: { title: string; error: Error; onR
 function ForecastCard() {
   const { data: f, error, reload } = useApi<CashForecast>(() => api('/forecast'), []);
   if (error) return <CardError title="Cash until payday" error={error} onRetry={reload} />;
-  if (!f || f.accounts.length === 0) return null;
+  if (!f) return <LoadingRows label="Loading cash until payday" />;
+  if (f.accounts.length === 0) return null;
   const points = f.points.map((p) => ({ y: p.balance, label: shortDate(p.date) }));
   const tight = f.low.balance < 200;
   const negative = f.low.balance < 0;
@@ -265,7 +267,7 @@ function ForecastCard() {
 function BillsCard({ navigate }: { navigate: Navigate }) {
   const { data, error, reload } = useApi<RecurringSummary>(() => api('/recurring'), []);
   if (error) return <CardError title="Bills and subscriptions" error={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <LoadingRows label="Loading bills and subscriptions" />;
   const increases = data.bills.filter(
     (b): b is RecurringItem & { price_change: NonNullable<RecurringItem['price_change']> } => b.price_change != null,
   );
@@ -416,7 +418,7 @@ function NetWorthCard({ navigate }: { navigate: Navigate }) {
   const [days, setDays] = useState(180);
   const { data, error, reload } = useApi<NetWorthHistory>(() => api(`/net-worth?days=${days}`), [days]);
   if (error) return <CardError title="Net worth" error={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <LoadingRows label="Loading net worth" />;
   const points = data.points.map((p) => ({ y: p.net_worth, label: shortDate(p.date) }));
   const c = data.current;
   return (

@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { Bar } from '../components/Bar.tsx';
@@ -390,8 +391,10 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
   };
 
   const d = plan.data;
-  if (settings.error || plan.error) return <ErrorNote error={settings.error || plan.error} onRetry={plan.reload} />;
-  if (!d) return null;
+  // Without the settings there is no plan to ask for, so a retry asks for them again.
+  if (settings.error) return <ErrorNote error={settings.error} onRetry={settings.reload} />;
+  if (plan.error) return <ErrorNote error={plan.error} onRetry={plan.reload} />;
+  if (!d) return <LoadingRows label="Loading debt" rows={5} />;
   if (d.debts.length === 0) {
     return (
       <>

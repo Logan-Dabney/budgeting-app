@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { api } from '../api/client.ts';
 import { fetchFile } from '../api/files.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { TAX_TAG_OPTIONS } from '../constants.ts';
@@ -132,6 +133,7 @@ export default function Taxes() {
         {data && <ExportButton year={year} />}
       </div>
       <ErrorNote error={error} onRetry={reload} />
+      {!data && !error && <LoadingRows label="Loading taxes" rows={5} />}
       {data && (
         <>
           <TaxHero data={data} />
