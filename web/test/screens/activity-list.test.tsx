@@ -5,6 +5,8 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import Activity from '../../src/screens/Activity.tsx';
 
 const calls: { path: string; method?: string; body?: unknown }[] = [];
+// More rows for the month's list, set by a test.
+let more: Record<string, unknown>[] = [];
 
 const txn = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
   transaction_id: id,
@@ -36,10 +38,10 @@ vi.mock('../../src/api/client.ts', () => ({
     calls.push({ path, method: options?.method, body: options?.body });
     if (path.startsWith('/transactions?')) {
       if (path.includes('q=')) return [txn('t9', 'Target', { date: '2026-10-03' })];
-      return [txn('t1', 'Amazon', { pending: 1 }), txn('t2', 'Kroger')];
+      return [txn('t1', 'Amazon', { pending: 1 }), txn('t2', 'Kroger'), ...more];
     }
     if (path === '/categories') return [{ id: 2, name: 'Shopping', kind: 'expense' }];
-    if (path === '/funds') return { funds: [] };
+    if (path === '/funds') return { funds: [{ id: 5, name: 'Car upkeep', emoji: '🚗', groups: [] }] };
     if (path.startsWith('/rules/preview')) return { matches: 1, by_hand: 0, past: 1, examples: [] };
     if (path.endsWith('/receipts')) return [];
     if (path.endsWith('/details')) return { note: null, display_name: null, hidden: options?.body?.hidden ? 1 : 0 };
@@ -50,6 +52,7 @@ vi.mock('../../src/api/client.ts', () => ({
 afterEach(() => {
   cleanup();
   calls.length = 0;
+  more = [];
 });
 
 const show = (query: string, navigate = vi.fn()) => {
@@ -85,6 +88,21 @@ test('pending transactions get a pill', async () => {
   show('month=2026-12');
   await screen.findByText('Amazon');
   expect(screen.getAllByText('Pending')).toHaveLength(1);
+});
+
+test("a split paid from a fund shows the fund's own emoji, as the pickers do", async () => {
+  const part = { id: 1, category_id: 2, category: 'Shopping', amount: 25, note: null, tax_tag: null };
+  more = [
+    txn('t3', 'Jiffy Lube', {
+      splits: [
+        { ...part, fund_id: 5, fund: 'Car upkeep' },
+        { ...part, id: 2, fund_id: null, fund: null },
+      ],
+    }),
+  ];
+  show('month=2026-12');
+  expect(await screen.findByText(/Split · Shopping · 🚗 fund/)).toBeTruthy();
+  expect(screen.queryByText(/🪣/)).toBeNull();
 });
 
 test('hiding shows a toast, and Undo shows it again', async () => {

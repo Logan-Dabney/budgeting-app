@@ -1683,6 +1683,18 @@ p .as-link {
 .mini-bar.partial {
   opacity: 0.35;
 }
+/* Total spending's bars are buttons: tap one to read its month above the chart. */
+button.mini-bar-col {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+/* The month the readout shows. */
+button.mini-bar-col[aria-pressed='true'] .mini-bar {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
 .mini-axis {
   display: flex;
   gap: 5px;
