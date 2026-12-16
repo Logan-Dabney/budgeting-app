@@ -4,6 +4,7 @@ import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { thisMonth, shiftMonth, monthLabel } from '../utils/dates.ts';
 import { fmt0, keepAmountChars } from '../utils/format.ts';
@@ -110,6 +111,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
           See the full {monthLabel(month)} report
         </button>
       )}
+      {!data && !error && <LoadingRows label="Loading month end" />}
       {data && (
         <>
           <section className="card hero">

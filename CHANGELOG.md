@@ -34,6 +34,7 @@ All notable changes to this project are listed here. The format follows
 - After turning Face ID off on a phone, it can be turned on again. Turning it off now asks for the passcode and removes that phone's Face ID key; the app stays signed in. A wrong passcode while setting up Face ID no longer signs you out (#149).
 - Clearing a number in Settings > Alerts or Leftover money no longer saves 0 (#149).
 - "Delete rule" asks first and says how many transactions will be sorted again (#149).
+- Budget, Month end, the monthly report, Accounts, every Insights view and each Overview card show grey placeholder rows while they load, instead of a blank screen; screen readers hear "Loading …" once instead of a list of empty rows. Investments' "Over time" card, Debt's home equity and mortgage cards and Overview's savings goals card say when they failed to load, with Try again, instead of disappearing or looking empty, and Debt's Try again after its settings failed to load now asks for them again (#149, #151).
 - "Can't reach your Budget server" and "The server isn't answering" instead of "Load failed" or "Request failed (502)"; the passcode lockout says how long it lasts (#149).
 - A crash on one screen shows "Something went wrong on this screen" with Reload, instead of a blank app (#149).
 - Coming back from a bank's own sign-in page (OAuth) finishes linking instead of landing on Budget (#149).

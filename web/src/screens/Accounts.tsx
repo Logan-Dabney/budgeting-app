@@ -4,6 +4,7 @@ import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { Section } from '../components/Section.tsx';
 import { Balance } from '../components/Balance.tsx';
@@ -67,7 +68,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
       )}
       <ErrorNote error={error} />
       <ErrorNote error={items.error || accounts.error || manual.error} onRetry={reloadAll} />
-      {!loaded && !items.error && !manual.error && <p className="muted small">Loading…</p>}
+      {!loaded && !items.error && !manual.error && <LoadingRows label="Loading accounts" />}
 
       {(accounts.data?.length ?? 0) > 0 && (
         <section className="card hero">

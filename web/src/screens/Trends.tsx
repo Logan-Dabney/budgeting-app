@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { monthLabel } from '../utils/dates.ts';
 import { fmt0 } from '../utils/format.ts';
@@ -50,7 +51,7 @@ export default function Trends({ navigate }: { navigate: Navigate }) {
   const [months, setMonths] = useState(6);
   const { data: t, error, reload } = useApi<SpendingTrends>(() => api(`/trends?months=${months}`), [months]);
   if (error) return <ErrorNote error={error} onRetry={reload} />;
-  if (!t) return null;
+  if (!t) return <LoadingRows label="Loading trends" rows={5} />;
   const labels = t.months.map(short);
   const hasData = t.totals.some((v) => v > 0);
 

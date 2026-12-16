@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { thisMonth, shiftMonth, dayLabel, shortDate } from '../utils/dates.ts';
@@ -98,7 +99,13 @@ export default function BillCalendar({ params }: { params: URLSearchParams }) {
         <ErrorNote error={error} onRetry={reload} />
       </>
     );
-  if (!cal || cal.month !== month) return <MonthPicker month={month} onChange={changeMonth} max={maxMonth} />;
+  if (!cal || cal.month !== month)
+    return (
+      <>
+        <MonthPicker month={month} onChange={changeMonth} max={maxMonth} />
+        <LoadingRows label="Loading bills" rows={5} />
+      </>
+    );
 
   const inMonth = cal.today.slice(0, 7) === month;
   const selected =

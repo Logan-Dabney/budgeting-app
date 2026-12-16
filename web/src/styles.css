@@ -3023,8 +3023,8 @@ a.as-button {
   text-align: center;
   margin: 4px 0 12px;
 }
-/* Grey rows while Activity loads a month. */
-/* The same size as a .txn row, so nothing jumps when the month arrives. */
+/* Grey rows while a screen or card loads (components/LoadingRows.tsx). */
+/* The same size as a .txn row, so nothing jumps when Activity's month arrives. */
 .loading-rows li {
   display: flex;
   align-items: center;
