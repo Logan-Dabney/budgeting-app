@@ -1,6 +1,6 @@
 // Face ID unlock in the browser: passkeys (WebAuthn) via @simplewebauthn/browser.
 import { startRegistration, startAuthentication, platformAuthenticatorIsAvailable } from '@simplewebauthn/browser';
-import { api, setToken, setFaceIdOnThisDevice, ApiError } from './client.ts';
+import { api, getToken, setToken, setFaceIdOnThisDevice, ApiError } from './client.ts';
 import { store } from '../utils/storage.ts';
 
 // The id of this phone's Face ID key (its passkey), so turning Face ID off can remove it.
@@ -83,6 +83,7 @@ export async function turnOffFaceId(passcode: string): Promise<boolean> {
   const { token } = await api('/login', { method: 'POST', body: { passcode, remember: true } });
   // In memory only until the key is gone: if removing it fails, Face ID stays fully on.
   // The passcode session outlives the key; only sessions opened with the key end with it.
+  const before = getToken();
   setToken(token);
   const id = faceIdKeyOnThisDevice();
   if (id) {
@@ -90,7 +91,12 @@ export async function turnOffFaceId(passcode: string): Promise<boolean> {
       await api(`/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' });
     } catch (err) {
       // Already removed, from another device.
-      if (!(err instanceof ApiError && err.status === 404)) throw err;
+      if (!(err instanceof ApiError && err.status === 404)) {
+        // Face ID stays on: end the passcode session just opened, and keep the one from before.
+        await api('/logout', { method: 'POST' }).catch(() => {});
+        setToken(before);
+        throw err;
+      }
     }
     store.set(KEY_ID, '');
   }

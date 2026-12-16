@@ -18,17 +18,7 @@ import { dayLabel, shortDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
-
-const VIEWS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'bills', label: 'Bills' },
-  { id: 'trends', label: 'Trends' },
-  { id: 'invest', label: 'Invest' },
-  { id: 'retire', label: 'Retire' },
-  { id: 'debt', label: 'Debt' },
-  { id: 'taxes', label: 'Taxes' },
-  { id: 'ask', label: 'Ask' },
-];
+import { INSIGHT_VIEWS } from '../constants.ts';
 
 // GET /api/digest: the last week in short.
 type Digest = {
@@ -105,7 +95,7 @@ type NetWorthHistory = {
 const inDays = (n: number) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
 
 export default function Insights({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
-  const view = VIEWS.some((v) => v.id === params?.get('view')) ? params.get('view') : 'overview';
+  const view = INSIGHT_VIEWS.some((v) => v.id === params?.get('view')) ? params.get('view') : 'overview';
   // The views scroll sideways on a phone; keep the open one in sight.
   const tabs = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -115,7 +105,7 @@ export default function Insights({ params, navigate }: { params: URLSearchParams
     <>
       <Header title="Insights" />
       <div className="segmented wide views" role="tablist" aria-label="Insights" ref={tabs}>
-        {VIEWS.map((v) => (
+        {INSIGHT_VIEWS.map((v) => (
           <button
             key={v.id}
             role="tab"

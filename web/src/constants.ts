@@ -10,6 +10,18 @@ export const TAX_TAG_OPTIONS = [
   { id: 'federal_tax', label: 'Federal tax payment' },
 ];
 
+// The views of the Insights tab, in the order of its switcher (#/insights?view=<id>).
+export const INSIGHT_VIEWS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'bills', label: 'Bills' },
+  { id: 'trends', label: 'Trends' },
+  { id: 'invest', label: 'Invest' },
+  { id: 'retire', label: 'Retire' },
+  { id: 'debt', label: 'Debt' },
+  { id: 'taxes', label: 'Taxes' },
+  { id: 'ask', label: 'Ask' },
+] as const;
+
 // The most transactions the server sends for one request (its limit too).
 export const MAX_TRANSACTIONS = 2000;
 

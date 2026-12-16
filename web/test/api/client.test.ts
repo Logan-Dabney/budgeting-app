@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
+import { OFFLINE_TEXT } from '../../src/utils/errors.ts';
 
 // client.ts keeps the token in module state, so each test gets a fresh copy.
 let mod: typeof import('../../src/api/client.ts');
@@ -116,7 +117,7 @@ describe('api() errors', () => {
     vi.stubGlobal('fetch', async () => {
       throw new TypeError('Load failed');
     });
-    await expect(mod.api('/items')).rejects.toThrow(mod.OFFLINE_TEXT);
+    await expect(mod.api('/items')).rejects.toThrow(OFFLINE_TEXT);
   });
 
   test('a 5xx with no message of its own says the server is not answering', async () => {

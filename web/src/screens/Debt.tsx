@@ -172,7 +172,7 @@ export function HomeEquity({
         </p>
       )}
       {!h.auto_update && (
-        <button className="link" onClick={() => navigate('settings/accounts')}>
+        <button className="link" onClick={() => navigate('settings/accounts', { from: 'insights', back: 'debt' })}>
           Go to account settings
         </button>
       )}
@@ -226,7 +226,7 @@ export function Mortgages({
           We see mortgage payments ({fmt0(p.amount)} to {p.name} on {longDate(p.date)}) but no mortgage. Link your
           lender, or add it yourself, and its balance will keep itself up to date.
         </p>
-        <button className="secondary" onClick={() => navigate('settings/accounts')}>
+        <button className="secondary" onClick={() => navigate('settings/accounts', { from: 'insights', back: 'debt' })}>
           Set up my mortgage
         </button>
       </section>
@@ -375,7 +375,10 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
           <Empty>
             No cards or loans with a balance. If you have a loan that isn't linked, add it under Settings › Accounts.
           </Empty>
-          <button className="secondary" onClick={() => navigate('settings/accounts')}>
+          <button
+            className="secondary"
+            onClick={() => navigate('settings/accounts', { from: 'insights', back: 'debt' })}
+          >
             Go to account settings
           </button>
         </section>

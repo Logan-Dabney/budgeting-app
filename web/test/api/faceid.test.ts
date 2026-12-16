@@ -17,7 +17,7 @@ const reply = (status: number, body: unknown) => ({
   status,
   json: async () => body,
 });
-type FetchCall = [string, { method?: string; body?: string }];
+type FetchCall = [string, { method?: string; body?: string; headers?: Record<string, string> }];
 
 describe('turning Face ID off', () => {
   test("signs in with the passcode, then removes this phone's key so it can be turned on again", async () => {
@@ -70,12 +70,22 @@ describe('turning Face ID off', () => {
   test("if removing the key fails, Face ID stays on and isn't kept signed in", async () => {
     client.setFaceIdOnThisDevice(true);
     localStorage.setItem('budget.faceid.key', 'cred-1');
-    vi.stubGlobal('fetch', async (url: string) =>
-      url === '/api/login' ? reply(200, { token: 's_passcode' }) : reply(500, { error: 'Database is busy' }),
+    client.setToken('s_faceid');
+    const fetch = vi.fn(async (url: FetchCall[0], _init: FetchCall[1]) =>
+      url === '/api/login'
+        ? reply(200, { token: 's_passcode' })
+        : url === '/api/logout'
+          ? reply(200, { ok: true })
+          : reply(500, { error: 'Database is busy' }),
     );
+    vi.stubGlobal('fetch', fetch);
     await expect(mod.turnOffFaceId('my-passcode')).rejects.toThrow('Database is busy');
     expect(client.faceIdOnThisDevice()).toBe(true);
     expect(mod.faceIdKeyOnThisDevice()).toBe('cred-1');
     expect(localStorage.getItem('budget.session')).toBeNull();
+    // The passcode session it opened is ended on the server, and the Face ID one is kept.
+    const logout = fetch.mock.calls.find(([url]) => url === '/api/logout');
+    expect(logout?.[1]?.headers?.Authorization).toBe('Session s_passcode');
+    expect(client.getToken()).toBe('s_faceid');
   });
 });

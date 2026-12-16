@@ -6,79 +6,12 @@ import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { Section } from '../components/Section.tsx';
-import { fmt } from '../utils/format.ts';
+import { Balance } from '../components/Balance.tsx';
+import { fmt, isDebt, netBalance } from '../utils/format.ts';
+import type { Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
 import { dayAndTime, shortDateFromTimestamp } from '../utils/dates.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
-
-// GET /api/items: a linked bank or brokerage.
-export type Item = {
-  item_id: string;
-  institution_name: string | null;
-  kind: string;
-  last_synced_at: string | null;
-  last_error: string | null;
-};
-
-// GET /api/accounts: an account at a linked bank, or one added by hand.
-export type LinkedAccount = {
-  account_id: string;
-  item_id: string;
-  name: string;
-  mask: string | null;
-  type: string | null;
-  subtype: string | null;
-  balance_current: number | null;
-  interest_rate: number | null;
-  min_payment: number | null;
-  next_payment_due: string | null;
-  terms_source: string | null;
-};
-
-// A manual account, or the parts of a linked one the sheets show.
-export interface Account {
-  account_id?: string;
-  name?: string;
-  type?: string;
-  subtype?: string | null;
-  manual_kind?: string;
-  balance_current?: number | null;
-  interest_rate?: number | null;
-  min_payment?: number | null;
-  note?: string | null;
-  escrow_monthly?: number | null;
-  payment_match?: string | null;
-  address?: string | null;
-  property_type?: string | null;
-  auto_update?: boolean | number;
-  mortgage_account_id?: string | null;
-  bedrooms?: number | null;
-  bathrooms?: number | null;
-  square_footage?: number | null;
-  value_error?: string | null;
-}
-
-// GET /api/manual-accounts: the accounts added by hand, the kinds you can add, and what a home can be.
-export type ManualAccounts = {
-  kinds: { id: string; label: string; debt: boolean }[];
-  accounts: (Account & {
-    account_id: string;
-    type: string | null;
-    balance_current: number | null;
-    updated_at: string;
-  })[];
-  property_types: string[];
-  home_value_auto: boolean;
-};
-
-export const isDebt = (a: { type?: string | null }) => a.type === 'credit' || a.type === 'loan';
-
-// What a list of accounts adds up to: what you have, less what you owe.
-export const netBalance = (list: { type: string | null; balance_current: number | null }[]) =>
-  list.reduce((sum, a) => {
-    if (a.balance_current == null) return sum;
-    return sum + (isDebt(a) ? -a.balance_current : a.balance_current);
-  }, 0);
 
 const SETUP = 'settings/accounts';
 
@@ -247,16 +180,6 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
         </Section>
       )}
     </>
-  );
-}
-
-// What you owe shows as a negative amount, as the totals do, so it doesn't rely on red alone.
-export function Balance({ account }: { account: { type?: string | null; balance_current?: number | null } }) {
-  if (!isDebt(account)) return <strong>{fmt(account.balance_current)}</strong>;
-  return (
-    <strong className="neg" aria-label={`${fmt(account.balance_current)} owed`}>
-      {fmt(-(account.balance_current ?? 0) || 0)}
-    </strong>
   );
 }
 

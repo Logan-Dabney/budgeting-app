@@ -195,7 +195,7 @@ function MortgagePayoff({
           Add the {m.missing.map((x) => (x === 'rate' ? 'interest rate' : 'monthly payment')).join(' and ')} for your
           mortgage (Settings › Accounts, tap the mortgage) to see when it's paid off and what extra payments would save.
         </p>
-        <button className="secondary" onClick={() => navigate('settings/accounts')}>
+        <button className="secondary" onClick={() => navigate('settings/accounts', { from: 'insights', back: 'debt' })}>
           Go to account settings
         </button>
       </section>

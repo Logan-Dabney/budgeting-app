@@ -1,5 +1,6 @@
 // Talking to the server: the session token and api().
 import { store } from '../utils/storage.ts';
+import { OFFLINE_TEXT, failedText } from '../utils/errors.ts';
 
 const SESSION_KEY = 'budget.session';
 const FACE_ID_KEY = 'budget.faceid';
@@ -39,9 +40,6 @@ export class ApiError extends Error {
   }
 }
 
-// What to say when the server can't be reached at all (Safari says "Load failed").
-export const OFFLINE_TEXT = "Can't reach your Budget server. Check your connection or Tailscale, then try again.";
-
 /** fetch(), with a readable error when the server can't be reached. */
 export async function reach(url: string, init?: RequestInit): Promise<Response> {
   try {
@@ -50,10 +48,6 @@ export async function reach(url: string, init?: RequestInit): Promise<Response> 
     throw new Error(OFFLINE_TEXT);
   }
 }
-
-// A failed answer without a message of its own, like a proxy's 502 page.
-export const failedText = (status: number) =>
-  status >= 500 ? "The server isn't answering right now. Try again in a minute." : `Request failed (${status})`;
 
 // Calls that check a passcode you typed. A 401 from them marked `passcode: true` means it
 // was wrong; an unmarked one still means the session ended.

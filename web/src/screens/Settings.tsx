@@ -937,12 +937,12 @@ function FaceIdCard() {
 }
 
 // GET /api/passkeys: a device that can unlock the app with Face ID.
-interface PasskeyRow {
+type PasskeyRow = {
   id: string;
   name: string;
   created_at: string;
   last_used_at: string | null;
-}
+};
 
 // Rules sort new transactions automatically: "if it mentions X, it's category Y".
 function RulesCard({

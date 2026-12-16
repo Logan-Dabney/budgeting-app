@@ -59,7 +59,12 @@ test('wrong passcodes lock sign-in and the API; ended sessions and missing heade
   for (let i = 0; i < 10; i++) assert.equal(await items(undefined), 401);
   assert.equal((await login('right-passcode-1')).status, 200);
 
-  for (let i = 0; i < 3; i++) assert.equal((await login(`wrong-${i}`)).status, 401);
+  for (let i = 0; i < 3; i++) {
+    const wrong = await login(`wrong-${i}`);
+    assert.equal(wrong.status, 401);
+    // Marked, so the app says the passcode was wrong instead of locking.
+    assert.equal(wrong.body.passcode, true);
+  }
   assert.equal(await items('Passcode wrong-3'), 401);
   assert.equal(await items('Passcode wrong-4'), 401); // fifth miss: locked
   assert.equal((await login('right-passcode-1')).status, 429);

@@ -12,11 +12,12 @@ import { Section } from '../components/Section.tsx';
 import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
 import { ImportSheet } from '../components/ImportSheet.tsx';
 import { dayAndTime, shortDateFromTimestamp } from '../utils/dates.ts';
-import { Balance, isDebt } from './Accounts.tsx';
-import type { Account, Item, LinkedAccount, ManualAccounts } from './Accounts.tsx';
+import { Balance } from '../components/Balance.tsx';
+import { isDebt } from '../utils/format.ts';
+import type { Account, Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
-import { REPO_URL } from '../constants.ts';
+import { INSIGHT_VIEWS, REPO_URL } from '../constants.ts';
 
 const LINK_KEY = 'budget.pendingLink';
 
@@ -68,9 +69,22 @@ function PlaidLauncher({
   return null;
 }
 
+// Where the back link goes: from=accounts or budget back to that tab, from=insights back to the
+// Insights view named by back= (one of INSIGHT_VIEWS), and otherwise to Settings.
+export function backLink(params: URLSearchParams): { href: string; label: string } {
+  const from = params.get('from');
+  if (from === 'accounts') return { href: '#/accounts', label: 'Accounts' };
+  if (from === 'budget') return { href: '#/budget', label: 'Budget' };
+  if (from === 'insights') {
+    const view = INSIGHT_VIEWS.find((v) => v.id === params.get('back') && v.id !== 'overview');
+    return { href: view ? `#/insights?view=${view.id}` : '#/insights', label: 'Insights' };
+  }
+  return { href: '#/settings', label: 'Settings' };
+}
+
 // Settings > Accounts: linking and unlinking banks, adding accounts by hand,
 // editing account details and importing a bank file. The Accounts tab only shows balances.
-// params: edit=<account id> opens that account's sheet; from=accounts or budget points the back link there.
+// params: edit=<account id> opens that account's sheet; from (and back) set the back link (backLink).
 export default function AccountSetup({ navigate, params }: { navigate: Navigate; params: URLSearchParams }) {
   const items = useApi<Item[]>(() => api('/items'), []);
   const accounts = useApi<LinkedAccount[]>(() => api('/accounts'), []);
@@ -94,13 +108,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
     const linked = accounts.data.find((a) => a.account_id === editId);
     if (linked && isDebt(linked)) setEditTerms(linked);
   }, [editId, manual.data, accounts.data]);
-  const from = params.get('from');
-  const back =
-    from === 'accounts'
-      ? { href: '#/accounts', label: 'Accounts' }
-      : from === 'budget'
-        ? { href: '#/budget', label: 'Budget' }
-        : { href: '#/settings', label: 'Settings' };
+  const back = backLink(params);
 
   const reloadAll = () => Promise.all([items.reload(), accounts.reload(), manual.reload()]);
 

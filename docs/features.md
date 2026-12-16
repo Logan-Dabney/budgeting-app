@@ -3,12 +3,13 @@
 Everything the app does, screen by screen. Want to see it first? Run the
 [demo](../README.md#try-it-in-one-minute).
 
-- **Accounts**: link banks and cards (transactions and balances) and brokerages like
-  Robinhood (holdings and balances). New transactions sync every 6 hours, or tap Sync.
+- **Accounts**: the Accounts tab shows your balances and net worth. In Settings > Accounts,
+  link banks and cards (transactions and balances) and brokerages like Robinhood (holdings
+  and balances). New transactions sync every 6 hours, or tap Sync on the Accounts tab.
   Anything you can't link (cash, a car or home, crypto, a personal loan) you can add yourself
-  under "Added by you" and update the balance when it changes. These count toward net worth,
-  and loans or cards you add go into the debt planner. Tap any card or loan to enter its
-  interest rate and minimum payment.
+  under "Added by you" in Settings > Accounts and update the balance when it changes. These
+  count toward net worth, and loans or cards you add go into the debt planner. Tap any card
+  or loan to enter its interest rate and minimum payment.
 - **Import from a file** (Settings > Accounts > Import transactions from a file): bring in a bank's CSV,
   OFX or QFX file, into an account you added yourself ("Bank account (not linked)" or a credit
   card) or into a linked one for the history before its link starts. For CSV, pick which

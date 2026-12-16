@@ -221,7 +221,10 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
       {noData && (
         <p className="note warn">
           Link your brokerage and bank accounts so this can start from what you really have and save.{' '}
-          <button className="as-link" onClick={() => navigate('settings/accounts')}>
+          <button
+            className="as-link"
+            onClick={() => navigate('settings/accounts', { from: 'insights', back: 'retire' })}
+          >
             Go to account settings
           </button>
         </p>

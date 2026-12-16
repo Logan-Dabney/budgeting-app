@@ -103,6 +103,8 @@ web/src/components/ shared UI pieces, one per file (Sheet.tsx, Section.tsx, Mont
                  that save something call api/ themselves (AlertsBell, DebtTermsSheet,
                  FundsCard, SplitEditor)
 web/src/hooks/      React hooks, one per file (useApi.ts, useError.ts)
+web/src/types/      shapes of what the server sends that more than one screen uses, one file per
+                 area (accounts.ts), types only; shapes the server uses too go in shared/types/
 web/src/utils/      helpers with no app imports: dates.ts, errors.ts, files.ts (share or save a file), format.ts (money), storage.ts
 web/src/constants.ts  fixed values and lists
 web/test/        Vitest tests, in the same folders as src/
