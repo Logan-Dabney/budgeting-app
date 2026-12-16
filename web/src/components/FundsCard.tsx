@@ -7,7 +7,7 @@ import { ErrorNote } from './ErrorNote.tsx';
 import { Bar } from './Bar.tsx';
 import { Section } from './Section.tsx';
 import { shortDateWithYear } from '../utils/dates.ts';
-import { fmt, fmt0, signedMoney } from '../utils/format.ts';
+import { fmt, fmt0, plural, signedMoney } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 
@@ -129,7 +129,7 @@ export function FundsCard() {
                       )}
                       <div className="cat-sub muted">
                         {f.groups.length
-                          ? `${f.groups.length} group${f.groups.length === 1 ? '' : 's'} · ${fmt0(f.total.monthly)}/mo${f.total.next_due ? ` · next due ${shortDateWithYear(f.total.next_due)}` : ''}`
+                          ? `${plural(f.groups.length, 'group')} · ${fmt0(f.total.monthly)}/mo${f.total.next_due ? ` · next due ${shortDateWithYear(f.total.next_due)}` : ''}`
                           : fundLine(f)}
                       </div>
                     </div>
@@ -645,8 +645,8 @@ function FundEditor({
         )}
         {preview && (
           <p className="note" role="status">
-            About {fmt0(preview.monthly)} a month gets you there by the month it's due ({preview.months} month
-            {preview.months === 1 ? '' : 's'}).
+            About {fmt0(preview.monthly)} a month gets you there by the month it's due (
+            {plural(preview.months, 'month')}).
           </p>
         )}
         <label htmlFor="fund-start">Already saved for it</label>

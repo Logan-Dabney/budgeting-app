@@ -2850,6 +2850,10 @@ a.as-button {
 .sheet-sub-head .sheet-sub {
   margin: 0;
 }
+/* A tight list sets its rows' padding to 0; a fund's activity rows keep a row's padding. */
+.list.tight > li.fund-move {
+  padding: 12px 0;
+}
 .fund-move-end {
   display: flex;
   align-items: center;

@@ -21,6 +21,14 @@ test('fmt and fmt0: a real minus sign for negative amounts', () => {
   expect(fmt(1234.5)).toBe('$1,234.50');
 });
 
+// PR #168 review: Intl signs an amount that rounds to 0 from below ('−$0').
+test('fmt and fmt0: an amount that rounds to 0 from below has no minus sign', () => {
+  expect(fmt0(-0.4)).toBe('$0');
+  expect(fmt(-0.004)).toBe('$0.00');
+  expect(fmt0(-0.6)).toBe('−$1');
+  expect(fmt(-0.05)).toBe('−$0.05');
+});
+
 test('plural: the word for one, or for more', () => {
   expect(plural(1, 'category', 'categories')).toBe('1 category');
   expect(plural(2, 'category', 'categories')).toBe('2 categories');

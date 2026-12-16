@@ -68,3 +68,10 @@ test.each([0, -50])('the ring draws only its track when the month has spent %d',
   await showBudget({ ...summary, spent });
   expect(document.querySelectorAll('.ring circle')).toHaveLength(1);
 });
+
+// PR #168 review: a month below 0 read '-45% of budget spent'.
+test('the ring says 0%, not a negative percent, when the month nets below 0', async () => {
+  await showBudget({ ...summary, spent: -45 });
+  expect(screen.getByRole('img', { name: '0% of budget spent' })).toBeTruthy();
+  expect(document.querySelector('.ring-label b')?.textContent).toBe('0%');
+});

@@ -249,6 +249,8 @@ function Ring({ spent, budget }: { spent: number; budget: number }) {
   const pct = budget > 0 ? spent / budget : 0;
   // 0 to 1: a month that nets below 0 (refunds) draws nothing, not part of the ring.
   const shown = Math.max(0, Math.min(1, pct));
+  // Never below 0%, for a month that nets below 0.
+  const percent = `${Math.round(Math.max(0, pct) * 100)}%`;
   const [drawn, setDrawn] = useState(0);
   // Fill the ring once it's on screen, so it sweeps around.
   useEffect(() => {
@@ -256,11 +258,7 @@ function Ring({ spent, budget }: { spent: number; budget: number }) {
     return () => cancelAnimationFrame(id);
   }, [shown]);
   return (
-    <div
-      className="ring"
-      role="img"
-      aria-label={budget > 0 ? `${Math.round(pct * 100)}% of budget spent` : 'No budget set'}
-    >
+    <div className="ring" role="img" aria-label={budget > 0 ? `${percent} of budget spent` : 'No budget set'}>
       <svg viewBox="0 0 112 112">
         <circle className="track" cx="56" cy="56" r={r} />
         {/* Not drawn at 0%: its round end would show as a dot. */}
@@ -277,7 +275,7 @@ function Ring({ spent, budget }: { spent: number; budget: number }) {
       </svg>
       <div className="ring-label" aria-hidden="true">
         <div>
-          <b>{budget > 0 ? `${Math.round(pct * 100)}%` : '–'}</b>
+          <b>{budget > 0 ? percent : '–'}</b>
           <span>{budget > 0 ? 'spent' : 'no budget'}</span>
         </div>
       </div>

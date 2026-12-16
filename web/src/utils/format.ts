@@ -1,8 +1,9 @@
 // Showing money.
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const money0 = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
-// Negative amounts get a real minus sign ('−$45'), not Intl's hyphen.
-const withMinus = (text: string) => text.replace('-', '−');
+// Negative amounts get a real minus sign ('−$45'), not Intl's hyphen. One that rounds to 0 gets no
+// sign ('$0', not '−$0'). Intl's signDisplay 'negative' does this too, but older browsers throw on it.
+const withMinus = (text: string) => (/[1-9]/.test(text) ? text.replace('-', '−') : text.replace('-', ''));
 export const fmt = (n: number | null | undefined) => withMinus(money.format(n ?? 0));
 export const fmt0 = (n: number | null | undefined) => withMinus(money0.format(n ?? 0));
 
