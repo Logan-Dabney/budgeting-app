@@ -29,6 +29,7 @@ import type { IAllocationService } from './interfaces/allocation-service.ts';
 import type { AllocationRow } from '../../db/types/allocation.ts';
 import type { MortgagePlan } from '../planning/types/mortgage-payoff.ts';
 import type { Debt } from '../planning/types/debt.ts';
+import type { MonthSummary } from './types/budget.ts';
 import type { MonthEndDebt, MonthEndDebtSkip } from '../../../../shared/types/debt.ts';
 import type {
   PlannedMortgageExtra,
@@ -183,39 +184,8 @@ export class AllocationService implements IAllocationService {
     const leftover = round2(summary.leftover - Math.max(0, summary.rolled_over));
     let remaining = Math.floor(leftover);
 
-    // Money left over, all of it kept in rollover categories: nothing to divide up, but no overspending either.
-    if (remaining <= 0 && summary.leftover > 0) {
-      return {
-        summary,
-        settings,
-        leftover,
-        suggestions,
-        shortfall: {
-          amount: 0,
-          message: `Rollover categories are keeping ${formatMoneyWhole(summary.rolled_over)} for next month, which is all that was left over.`,
-        },
-      };
-    }
-
     if (remaining <= 0) {
-      // Overruns of this month's own budget, not counting what rollover categories carried in.
-      const over = summary.categories
-        .filter((c) => c.kind === 'expense' && c.spent > c.budget)
-        .map((c) => ({ name: c.name, over: round2(c.spent - c.budget) }))
-        .sort((a, b) => b.over - a.over)
-        .slice(0, 3);
-      return {
-        summary,
-        settings,
-        leftover,
-        suggestions,
-        shortfall: {
-          amount: Math.abs(round2(leftover)),
-          message: over.length
-            ? `You spent more than you earned. The biggest overruns were ${over.map((c) => `${c.name} ($${c.over})`).join(', ')}.`
-            : 'You spent more than you earned this month.',
-        },
-      };
+      return { summary, settings, leftover, suggestions, shortfall: this.#getShortfall(summary, leftover) };
     }
 
     const take = (amount: number) => {
@@ -246,7 +216,7 @@ export class AllocationService implements IAllocationService {
             target_id: cat.id,
             label: `${cat.name} budget`,
             amount,
-            reason: `Over budget in ${overages.length} of the last 3 months, by about $${avg} on average.`,
+            reason: `Over budget in ${overages.length} of the last 3 months, by about ${formatMoneyWhole(avg)} on average.`,
           });
         }
       }
@@ -266,7 +236,7 @@ export class AllocationService implements IAllocationService {
             target_id: ef.id,
             label: ef.name,
             amount,
-            reason: `$${Math.round(ef.saved_amount)} of a $${target} target (${settings.emergencyFundMonths} months of spending).`,
+            reason: `${formatMoneyWhole(ef.saved_amount)} of a ${formatMoneyWhole(target)} target (${settings.emergencyFundMonths} months of spending).`,
           });
         }
       }
@@ -312,7 +282,8 @@ export class AllocationService implements IAllocationService {
       // The store returns only goals with a target above what's saved.
       const gap = (g.target_amount ?? 0) - g.saved_amount;
       // At least one month, the way fund plans count them.
-      const perMonth = g.target_date ? Math.ceil(gap / Math.max(1, monthsBetween(month, monthOf(g.target_date)))) : 0;
+      if (!g.target_date) continue;
+      const perMonth = Math.ceil(gap / Math.max(1, monthsBetween(month, monthOf(g.target_date))));
       if (!perMonth) continue;
       const amount = take(perMonth);
       if (amount > 0) {
@@ -321,7 +292,7 @@ export class AllocationService implements IAllocationService {
           target_id: g.id,
           label: g.name,
           amount,
-          reason: `$${Math.ceil(gap)} to go by ${g.target_date}, about $${perMonth} a month.`,
+          reason: `${formatMoneyWhole(Math.ceil(gap))} to go by ${shortDateWithYear(g.target_date)}, about ${formatMoneyWhole(perMonth)} a month.`,
         });
       }
     }
@@ -365,6 +336,37 @@ export class AllocationService implements IAllocationService {
 
     const applied = this.#allocationStore.getAllocationsForMonthInAppliedOrder(month);
     return { summary, settings, leftover, suggestions, applied };
+  }
+
+  // Why a month has nothing to divide up (its leftover, less what rollover categories keep, is under $1),
+  // and, only when spending was more than income, what to trim next month.
+  #getShortfall(summary: MonthSummary, leftover: number): NonNullable<AllocationPlan['shortfall']> {
+    if (summary.income === 0 && summary.spent === 0) {
+      return { amount: 0, message: 'No income or spending was recorded this month.' };
+    }
+    if (summary.leftover < 0) {
+      // Overruns of this month's own budget, not counting what rollover categories carried in.
+      const over = summary.categories
+        .filter((c) => c.kind === 'expense' && c.spent > c.budget)
+        .map((c) => ({ name: c.name, over: round2(c.spent - c.budget) }))
+        .sort((a, b) => b.over - a.over)
+        .slice(0, 3);
+      return {
+        amount: Math.abs(leftover),
+        message: over.length
+          ? `You spent more than you earned. The biggest overruns were ${over.map((c) => `${c.name} (${formatMoneyWhole(c.over)})`).join(', ')}.`
+          : 'You spent more than you earned this month.',
+      };
+    }
+    // Money left over, all of it kept in rollover categories: no overspending either.
+    if (summary.leftover >= 1 && summary.rolled_over >= 1) {
+      return {
+        amount: 0,
+        message: `Rollover categories are keeping ${formatMoneyWhole(summary.rolled_over)} for next month, which is all that was left over.`,
+      };
+    }
+    // Under a dollar left over, or none.
+    return { amount: 0, message: 'You spent about what you earned, so nothing was left over.' };
   }
 
   // Each fund's set-aside for the month after `month` (the leftover of a

@@ -227,6 +227,16 @@ test("month end doesn't add back a rollover category's overspending, or call kee
   assert.equal(kept.leftover, -200);
   assert.equal(kept.shortfall?.amount, 0);
   assert.match(kept.shortfall?.message ?? '', /keeping \$300 for next month/);
+
+  // Income matched spending, with Groceries' unspent 400 kept: nothing left over, but no overspending.
+  add('2026-12-01', -500, id('Income'));
+  add('2026-12-11', 500, id('Dining Out'));
+  const even = services.allocationService.suggestAllocations('2026-12', { today: '2027-01-02' });
+  assert.equal(even.leftover, -400);
+  assert.deepEqual(even.shortfall, {
+    amount: 0,
+    message: 'You spent about what you earned, so nothing was left over.',
+  });
 });
 
 test('a rollover category with no budget this month still alerts on what it carried in', () => {
