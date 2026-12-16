@@ -1683,7 +1683,7 @@ p .as-link {
 .mini-bar.partial {
   opacity: 0.35;
 }
-/* Total spending's bars are buttons: tap one to read its month above the chart. */
+/* Total spending's bars are radio buttons: tap one to read its month above the chart. */
 button.mini-bar-col {
   background: none;
   border: 0;
@@ -1691,7 +1691,7 @@ button.mini-bar-col {
   cursor: pointer;
 }
 /* The month the readout shows. */
-button.mini-bar-col[aria-pressed='true'] .mini-bar {
+button.mini-bar-col[aria-checked='true'] .mini-bar {
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
@@ -1702,7 +1702,9 @@ button.mini-bar-col[aria-pressed='true'] .mini-bar {
   font-weight: 600;
 }
 .mini-axis span {
+  /* Without min-width: 0 a long name widens its column and the names drift off their bars. */
   flex: 1;
+  min-width: 0;
   text-align: center;
 }
 

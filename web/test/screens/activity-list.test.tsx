@@ -41,7 +41,13 @@ vi.mock('../../src/api/client.ts', () => ({
       return [txn('t1', 'Amazon', { pending: 1 }), txn('t2', 'Kroger'), ...more];
     }
     if (path === '/categories') return [{ id: 2, name: 'Shopping', kind: 'expense' }];
-    if (path === '/funds') return { funds: [{ id: 5, name: 'Car upkeep', emoji: '🚗', groups: [] }] };
+    if (path === '/funds')
+      return {
+        funds: [
+          { id: 5, name: 'Car upkeep', emoji: '🚗', groups: [] },
+          { id: 6, name: 'House', emoji: '🏠', groups: [] },
+        ],
+      };
     if (path.startsWith('/rules/preview')) return { matches: 1, by_hand: 0, past: 1, examples: [] };
     if (path.endsWith('/receipts')) return [];
     if (path.endsWith('/details')) return { note: null, display_name: null, hidden: options?.body?.hidden ? 1 : 0 };
@@ -90,7 +96,7 @@ test('pending transactions get a pill', async () => {
   expect(screen.getAllByText('Pending')).toHaveLength(1);
 });
 
-test("a split paid from a fund shows the fund's own emoji, as the pickers do", async () => {
+test("a split paid from one fund names it like a fund row; from more, it shows each fund's emoji", async () => {
   const part = { id: 1, category_id: 2, category: 'Shopping', amount: 25, note: null, tax_tag: null };
   more = [
     txn('t3', 'Jiffy Lube', {
@@ -99,9 +105,16 @@ test("a split paid from a fund shows the fund's own emoji, as the pickers do", a
         { ...part, id: 2, fund_id: null, fund: null },
       ],
     }),
+    txn('t4', 'Home Depot', {
+      splits: [
+        { ...part, fund_id: 5, fund: 'Car upkeep' },
+        { ...part, id: 2, fund_id: 6, fund: 'House' },
+      ],
+    }),
   ];
   show('month=2026-12');
-  expect(await screen.findByText(/Split · Shopping · 🚗 fund/)).toBeTruthy();
+  expect(await screen.findByText(/Split · Shopping · 🚗 Car upkeep/)).toBeTruthy();
+  expect(screen.getByText(/Split · Shopping · 🚗🏠 funds/)).toBeTruthy();
   expect(screen.queryByText(/🪣/)).toBeNull();
 });
 

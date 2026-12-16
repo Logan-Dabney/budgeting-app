@@ -1,35 +1,93 @@
 // Trends (issue #151 finding 25): a phone can't show a `title` tooltip, so each month's total
-// spending is read by tapping or focusing its bar, as in LineChart.
+// spending is read by picking its bar (a radio button), as in LineChart.
 import { test, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import Trends from '../../src/screens/Trends.tsx';
 
+// 6M answers three months; 12M two more before them.
 vi.mock('../../src/api/client.ts', () => ({
-  api: vi.fn(async () => ({
-    months: ['2026-10', '2026-11', '2026-12'],
-    totals: [1200, 950, 300],
-    last_month: '2026-11',
-    so_far: { total: 300, last_total: 400 },
-    categories: [],
-    callouts: [],
-  })),
+  api: vi.fn(async (path: string) => {
+    const twelve = path.includes('months=12');
+    return {
+      months: [...(twelve ? ['2026-08', '2026-09'] : []), '2026-10', '2026-11', '2026-12'],
+      totals: [...(twelve ? [700, 800] : []), 1200, 950, 300],
+      last_month: '2026-11',
+      so_far: { total: 300, last_total: 400 },
+      categories: [],
+      callouts: [],
+    };
+  }),
 }));
 
 afterEach(cleanup);
 
 const readout = () => document.querySelector('.chart-readout')?.textContent;
+const bar = (name: string) => screen.getByRole('radio', { name });
+const checked = () => screen.getAllByRole('radio').filter((r) => r.getAttribute('aria-checked') === 'true');
 
-test('the readout starts on last month, and a tapped or focused bar shows its month and amount', async () => {
+test('the readout starts on last month, and a tapped bar shows its month and amount', async () => {
   render(<Trends navigate={() => {}} />);
-  const october = await screen.findByRole('button', { name: 'October 2026: $1,200' });
+  const october = await screen.findByRole('radio', { name: 'October 2026: $1,200' });
+  expect(screen.getByRole('radiogroup', { name: 'Spending by month' })).toBeTruthy();
   expect(readout()).toBe('$950November 2026');
-  expect(screen.getByRole('button', { name: 'November 2026: $950' }).getAttribute('aria-pressed')).toBe('true');
+  expect(checked()).toEqual([bar('November 2026: $950')]);
 
   fireEvent.click(october);
   expect(readout()).toBe('$1,200October 2026');
-  expect(october.getAttribute('aria-pressed')).toBe('true');
+  expect(checked()).toEqual([october]);
 
   // This month isn't over, and says so.
-  fireEvent.focus(screen.getByRole('button', { name: 'December 2026 so far: $300' }));
+  fireEvent.click(bar('December 2026 so far: $300'));
   expect(readout()).toBe('$300December 2026 so far');
+});
+
+test('only the picked bar is a tab stop, and arrows, Home and End move the pick and the focus', async () => {
+  render(<Trends navigate={() => {}} />);
+  const november = await screen.findByRole('radio', { name: 'November 2026: $950' });
+  const october = bar('October 2026: $1,200');
+  const december = bar('December 2026 so far: $300');
+  expect([october, november, december].map((b) => b.tabIndex)).toEqual([-1, 0, -1]);
+
+  // Focus alone doesn't pick.
+  fireEvent.focus(october);
+  expect(readout()).toBe('$950November 2026');
+
+  november.focus();
+  fireEvent.keyDown(november, { key: 'ArrowLeft' });
+  expect(readout()).toBe('$1,200October 2026');
+  expect(document.activeElement).toBe(october);
+  expect([october, november, december].map((b) => b.tabIndex)).toEqual([0, -1, -1]);
+
+  // Wraps round from the first bar to the last.
+  fireEvent.keyDown(october, { key: 'ArrowLeft' });
+  expect(document.activeElement).toBe(december);
+  fireEvent.keyDown(december, { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(october);
+
+  fireEvent.keyDown(october, { key: 'End' });
+  expect(readout()).toBe('$300December 2026 so far');
+  expect(document.activeElement).toBe(december);
+  fireEvent.keyDown(december, { key: 'Home' });
+  expect(readout()).toBe('$1,200October 2026');
+  expect(document.activeElement).toBe(october);
+  expect(checked()).toEqual([october]);
+});
+
+test('switching 6M and 12M keeps a picked month that is still shown, else goes back to last month', async () => {
+  render(<Trends navigate={() => {}} />);
+  fireEvent.click(await screen.findByRole('radio', { name: 'October 2026: $1,200' }));
+
+  fireEvent.click(screen.getByRole('button', { name: '12M' }));
+  const august = await screen.findByRole('radio', { name: 'August 2026: $700' });
+  expect(readout()).toBe('$1,200October 2026');
+
+  fireEvent.click(august);
+  expect(readout()).toBe('$700August 2026');
+
+  // August isn't in 6M.
+  fireEvent.click(screen.getByRole('button', { name: '6M' }));
+  await screen.findByText('$950');
+  expect(screen.queryByRole('radio', { name: 'August 2026: $700' })).toBeNull();
+  expect(readout()).toBe('$950November 2026');
+  expect(checked()).toEqual([bar('November 2026: $950')]);
 });

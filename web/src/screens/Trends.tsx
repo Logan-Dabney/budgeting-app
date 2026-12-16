@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
@@ -47,8 +48,9 @@ function Bars({ values, labels, height = 44 }: { values: number[]; labels: strin
 }
 
 // The total spending chart. As in LineChart, a readout above the bars shows one month, so a
-// phone can read the amounts too. Each bar is a button: tap, click or focus it to read its month.
-// Trends keys it by its months, so another range starts from defaultMonth (else the last) again.
+// phone can read the amounts too. The bars are a radio group: tap or click a bar, or move with
+// the arrow keys, Home and End. The picked month stays while it is in range; otherwise the readout
+// shows defaultMonth (else the last bar).
 function MonthBars({
   values,
   months,
@@ -60,28 +62,59 @@ function MonthBars({
   defaultMonth: string;
   height: number;
 }) {
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const bars = useRef<(HTMLButtonElement | null)[]>([]);
   const max = Math.max(...values, 1);
   const last = values.length - 1;
-  const start = months.indexOf(defaultMonth);
-  const shown = picked ?? (start >= 0 ? start : last);
+  const shown = [picked, defaultMonth].map((m) => months.indexOf(m ?? '')).find((i) => i >= 0) ?? last;
   const label = (i: number) => `${monthLabel(months[i])}${i === last ? ' so far' : ''}`;
+  const pick = (i: number) => {
+    setPicked(months[i]);
+    bars.current[i]?.focus();
+  };
+  // Arrows move one bar and wrap round, as in any radio group; Home and End go to either end.
+  const onKeyDown = (e: KeyboardEvent) => {
+    const before = shown === 0 ? last : shown - 1;
+    const after = shown === last ? 0 : shown + 1;
+    const keys: Partial<Record<string, number>> = {
+      ArrowLeft: before,
+      ArrowUp: before,
+      ArrowRight: after,
+      ArrowDown: after,
+      Home: 0,
+      End: last,
+    };
+    const to = keys[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    pick(to);
+  };
   return (
     <figure className="chart">
       <figcaption className="chart-readout">
         <strong>{fmt0(values[shown])}</strong>
         <span className="muted small">{label(shown)}</span>
       </figcaption>
-      <div className="mini-bars" style={{ height }} role="group" aria-label="Spending by month">
+      <div
+        className="mini-bars"
+        style={{ height }}
+        role="radiogroup"
+        aria-label="Spending by month"
+        onKeyDown={onKeyDown}
+      >
         {values.map((v, i) => (
           <button
-            key={i}
+            key={months[i]}
+            ref={(el) => {
+              bars.current[i] = el;
+            }}
             type="button"
             className="mini-bar-col"
+            role="radio"
             aria-label={`${label(i)}: ${fmt0(v)}`}
-            aria-pressed={i === shown}
-            onClick={() => setPicked(i)}
-            onFocus={() => setPicked(i)}
+            aria-checked={i === shown}
+            tabIndex={i === shown ? 0 : -1}
+            onClick={() => setPicked(months[i])}
           >
             <span className={i === last ? 'mini-bar partial' : 'mini-bar'} style={barHeight(v, max)} />
           </button>
@@ -137,16 +170,11 @@ export default function Trends({ navigate }: { navigate: Navigate }) {
         </div>
         {hasData ? (
           <>
-            <MonthBars
-              key={t.months.join()}
-              values={t.totals}
-              months={t.months}
-              defaultMonth={t.last_month}
-              height={90}
-            />
-            <div className="mini-axis muted small">
+            <MonthBars values={t.totals} months={t.months} defaultMonth={t.last_month} height={90} />
+            {/* The bars' labels already name the months. At 12M every other name fits under its bar. */}
+            <div className="mini-axis muted small" aria-hidden="true">
               {labels.map((l, i) => (
-                <span key={i}>{l}</span>
+                <span key={i}>{labels.length > 6 && (labels.length - 1 - i) % 2 ? '' : l}</span>
               ))}
             </div>
             <p className="muted small">

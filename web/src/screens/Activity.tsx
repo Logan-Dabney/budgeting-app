@@ -368,10 +368,15 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               // Filtered to a category: show just the part that counts there.
               const part = split && categoryId && t.category_amount != null;
               const amount = part ? (t.category_amount ?? t.amount) : t.amount;
-              // Each fund a split's parts come out of, by its own emoji, as the pickers show it.
+              // The funds a split's parts come out of. One reads like a plain fund row ("🚗 Car upkeep");
+              // more show each fund's emoji ("🚗🏠 funds").
               const splitFunds = [
-                ...new Set((t.splits ?? []).filter((s) => s.fund).map((s) => fundEmoji(funds.data, s.fund_id))),
+                ...new Map((t.splits ?? []).flatMap((s) => (s.fund ? [[s.fund_id, s.fund] as const] : []))),
               ];
+              const splitFund =
+                splitFunds.length === 1
+                  ? `${fundEmoji(funds.data, splitFunds[0][0])} ${splitFunds[0][1]}`
+                  : `${splitFunds.map(([id]) => fundEmoji(funds.data, id)).join('')} funds`;
               return (
                 <li key={t.transaction_id}>
                   <button
@@ -406,7 +411,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                         )}
                         {t.splits?.length
                           ? splitFunds.length
-                            ? ` · ${splitFunds.join('')} fund`
+                            ? ` · ${splitFund}`
                             : ''
                           : t.fund
                             ? ` · ${fundEmoji(funds.data, t.fund_id)} ${t.fund}`
