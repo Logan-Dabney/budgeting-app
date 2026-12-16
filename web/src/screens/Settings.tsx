@@ -985,6 +985,10 @@ function RuleSheet({
   const [categoryId, setCategoryId] = useState<number | string | null | undefined>(
     rule.id ? rule.category_id : categories.find((c) => c.kind === 'expense')?.id,
   );
+  // Only a new rule, or one that is already fund-only, may leave the category alone: turning a
+  // category rule into one would hand its past transactions back to the bank's category, even
+  // with re-sorting off.
+  const canLeaveCategory = rule.id ? rule.category_id == null : (funds?.funds.length ?? 0) > 0;
   const [minAmount, setMinAmount] = useState(rule.min_amount ?? '');
   const [maxAmount, setMaxAmount] = useState(rule.max_amount ?? '');
   const [applyPast, setApplyPast] = useState(!rule.starts_on);
@@ -1083,7 +1087,7 @@ function RuleSheet({
         </div>
         <label htmlFor="rule-cat">Put it in</label>
         <select id="rule-cat" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value)}>
-          {((funds?.funds.length ?? 0) > 0 || !categoryId) && <option value="">Leave the category as it is</option>}
+          {canLeaveCategory && <option value="">Leave the category as it is</option>}
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}

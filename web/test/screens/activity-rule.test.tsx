@@ -6,7 +6,12 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import Activity from '../../src/screens/Activity.tsx';
 
 const calls: { path: string; body?: unknown }[] = [];
-let preview = { matches: 1, by_hand: 0, past: 1, examples: ['Amazon'] };
+let preview: { matches: number; by_hand: number; past: number; examples: string[]; more_examples?: boolean } = {
+  matches: 1,
+  by_hand: 0,
+  past: 1,
+  examples: ['Amazon'],
+};
 
 vi.mock('../../src/api/client.ts', () => ({
   api: vi.fn(async (path: string, options?: { body?: unknown }) => {
@@ -72,17 +77,30 @@ test('names the category and lists the other merchants the rule also catches', a
   expect(screen.getByLabelText('Always put “Amazon” in Groceries')).toBeTruthy();
 });
 
-test('says there may be more when the preview sent its full five names', async () => {
+test('says there are more when the preview catches more names than it sent', async () => {
   preview = {
     matches: 9,
     by_hand: 0,
     past: 9,
     examples: ['Amazon', 'Amazon Prime', 'Amazon Fresh', 'Amazon Music', 'Amazon Kindle'],
+    more_examples: true,
   };
   await openSheet();
   expect(
     await screen.findByText('Also catches: Amazon Prime, Amazon Fresh, Amazon Music, Amazon Kindle, …'),
   ).toBeTruthy();
+});
+
+test('adds no "…" when the preview sent every name, this merchant among them', async () => {
+  preview = {
+    matches: 5,
+    by_hand: 0,
+    past: 5,
+    examples: ['Amazon', 'Amazon Prime', 'Amazon Fresh', 'Amazon Music', 'Amazon Kindle'],
+    more_examples: false,
+  };
+  await openSheet();
+  expect(await screen.findByText('Also catches: Amazon Prime, Amazon Fresh, Amazon Music, Amazon Kindle')).toBeTruthy();
 });
 
 test('shows no list when the rule catches only this merchant, and leaves apply_past out', async () => {

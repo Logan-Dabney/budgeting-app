@@ -244,11 +244,12 @@ export class RuleService implements IRuleService {
 
   // What a rule would catch, before saving it: how many past transactions it
   // would sort (none if it only looks forward), how many of those you picked by
-  // hand (left alone unless you say so), and a few example merchants.
+  // hand (left alone unless you say so), and a few example merchants (and
+  // whether there are more).
   previewRule(
     query: RuleQuery = {},
     today?: string,
-  ): { matches: number; by_hand: number; past?: number; examples: string[] } {
+  ): { matches: number; by_hand: number; past?: number; examples: string[]; more_examples: boolean } {
     const f = ruleFields(
       typeof query === 'string'
         ? { pattern: query }
@@ -259,15 +260,17 @@ export class RuleService implements IRuleService {
       {},
       today,
     );
-    if (!f.pattern) return { matches: 0, by_hand: 0, examples: [] };
+    if (!f.pattern) return { matches: 0, by_hand: 0, examples: [], more_examples: false };
     const all = this.#transactionStore.getAllTransactions().filter((t) => ruleMatches({ ...f, starts_on: null }, t));
     const startsOn = f.starts_on;
     const hits = startsOn ? all.filter((t) => t.date >= startsOn) : all;
+    const names = [...new Set(all.map((t) => t.merchant_name || t.name))];
     return {
       matches: hits.length,
       by_hand: hits.filter((t) => t.category_source === 'user').length,
       past: all.length,
-      examples: [...new Set(all.map((t) => t.merchant_name || t.name))].slice(0, RULE_PREVIEW_EXAMPLES),
+      examples: names.slice(0, RULE_PREVIEW_EXAMPLES),
+      more_examples: names.length > RULE_PREVIEW_EXAMPLES,
     };
   }
 
@@ -294,7 +297,8 @@ export class RuleService implements IRuleService {
 
   // Add a rule, or point an existing rule with the same text at the new category.
   // Either way it becomes the newest rule, so it wins over older ones.
-  // The same words with the same amount range count as the same rule.
+  // The same words with the same amount range and kind (fund-only or not) count
+  // as the same rule.
   saveRule(pattern: string | RuleFields, categoryId?: number, options: object = {}): number {
     const f = typeof pattern === 'object' ? pattern : ruleFields({ pattern, category_id: categoryId, ...options });
     const old = this.#ruleStore.getSameRuleId(f, 0);
@@ -310,20 +314,16 @@ export class RuleService implements IRuleService {
     this.#ruleStore.updateRule(id, { ...f, fund_id: f.fund_id ?? null });
   }
 
-  // A rule from the app replaces the one with the same words (saveRule,
-  // #updateRule). Keep what that one said and the app didn't: its fund when the
-  // body names none, and its category when the new rule only picks a fund. So
-  // "Put every X in Y?" or a suggestion doesn't drop the merchant's fund, and a
-  // fund-only rule doesn't throw away the merchant's category.
+  // A rule from the app replaces the one with the same words and kind (saveRule,
+  // #updateRule). Keep its fund when the body names none, so "Put every X in Y?"
+  // or a suggestion doesn't drop the merchant's fund. A fund-only rule and a
+  // category rule for the same words stay two rules, each with its own start day,
+  // so one never moves past transactions the other was told to leave.
   #keepFromSameRule(f: RuleFields, body: Record<string, unknown> | undefined, exceptId: number): RuleFields {
     const sameId = this.#ruleStore.getSameRuleId(f, exceptId);
     const same = sameId ? this.#ruleStore.getRuleById(sameId) : undefined;
-    if (!same) return f;
-    return {
-      ...f,
-      fund_id: hasOwnKey(body, 'fund_id') ? f.fund_id : same.fund_id,
-      category_id: f.category_id ?? same.category_id,
-    };
+    if (!same || hasOwnKey(body, 'fund_id')) return f;
+    return { ...f, fund_id: same.fund_id };
   }
 
   // "Also change ones I picked by hand": hand them back to the rules, but only

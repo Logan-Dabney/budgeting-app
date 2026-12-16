@@ -148,8 +148,9 @@ export class TransactionService implements ITransactionService {
         this.#transactionSplitStore.deleteSplitsOfTransaction(txn.transaction_id);
         const pattern = rulePatternFor(txn);
         if (remember && pattern) {
-          // Start from the merchant's plain rule, if there is one, so its fund stays.
-          const existing = this.#ruleStore.getPlainRuleForPattern(pattern);
+          // Start from the merchant's plain category rule, if there is one, so its fund
+          // stays. A fund-only rule for the merchant stays as it is, with its own start day.
+          const existing = this.#ruleStore.getPlainRuleForPattern(pattern, { fundOnly: false });
           const id = this.#ruleService.saveRule(
             ruleFields(
               {
@@ -221,8 +222,12 @@ export class TransactionService implements ITransactionService {
     const out = this.#transactionRunner.runInTransaction(() => {
       const saved = this.#fundService.setTransactionFund(txn.transaction_id, fundId);
       if (body?.remember && fundId != null && fundId !== 'auto' && pattern) {
-        // Reuse the merchant's plain rule if there is one, so its category and start day stay.
-        const existing = this.#ruleStore.getPlainRuleForPattern(pattern);
+        // Reuse the merchant's plain rule if there is one, so its category and start day
+        // stay: its fund-only rule first (the one that already picks the fund), then its
+        // category rule.
+        const existing =
+          this.#ruleStore.getPlainRuleForPattern(pattern, { fundOnly: true }) ??
+          this.#ruleStore.getPlainRuleForPattern(pattern, { fundOnly: false });
         let id: number;
         if (existing) {
           this.#ruleStore.setRuleFund(existing.id, fundId);
