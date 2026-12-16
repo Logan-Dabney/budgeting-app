@@ -176,6 +176,19 @@ test('debt plans: avalanche saves interest, snowball clears the smallest first',
   );
   assert.ok(mixed.order[1].paid_off_month < mixed.order[0].paid_off_month, 'the car loan still finishes first');
 
+  // Snowball keeps today's order: A is smaller today, so extra goes to A even when B's big
+  // minimum leaves B smaller after month 1. A is also the higher rate, so both strategies
+  // pay the same way and cost the same.
+  const twoDebts = [
+    { account_id: 'A', name: 'A', balance: 1000, interest_rate: 20, plan_minimum: 25 },
+    { account_id: 'B', name: 'B', balance: 1100, interest_rate: 7, plan_minimum: 500 },
+  ];
+  const snow = simulate(twoDebts, { extra: 200, strategy: 'snowball', startMonth: '2026-12' });
+  const aval = simulate(twoDebts, { extra: 200, strategy: 'avalanche', startMonth: '2026-12' });
+  assert.equal(snow.order[0].account_id, 'A');
+  assert.deepEqual(snow.order, aval.order);
+  assert.equal(snow.total_interest, aval.total_interest);
+
   // A minimum that doesn't cover the interest never finishes.
   const stuck = simulate([{ account_id: 'x', name: 'X', balance: 10000, interest_rate: 30, plan_minimum: 100 }], {
     extra: 0,
@@ -207,7 +220,10 @@ test('debt plan uses saved terms, estimates missing minimums, and feeds month en
   assert.equal(debt.target_id, 'cc');
   assert.match(debt.reason, /24\.99% APR/);
   // The Debt screen names the same debt month end aims at.
-  assert.equal(buildTestWiring(db).services.allocationService.getMonthEndDebt('2026-11').account_id, 'cc');
+  assert.deepEqual(buildTestWiring(db).services.allocationService.getMonthEndDebt(TODAY), {
+    debt: { account_id: 'cc', name: 'Card' },
+    left_out: [],
+  });
 
   // Below the minimum rate it's left to regular payments.
   buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ debtMinRate: 30 });
@@ -217,7 +233,11 @@ test('debt plan uses saved terms, estimates missing minimums, and feeds month en
       .suggestions.find((x) => x.type === 'debt'),
     undefined,
   );
-  assert.equal(buildTestWiring(db).services.allocationService.getMonthEndDebt('2026-11'), null);
+  // and the Debt screen is told why.
+  assert.deepEqual(buildTestWiring(db).services.allocationService.getMonthEndDebt(TODAY), {
+    debt: null,
+    left_out: [{ account_id: 'cc', name: 'Card', reason: 'below_min_rate' }],
+  });
   buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ debtStrategy: 'snowball' });
   assert.equal(buildTestWiring(db).services.debtService.getDebtPlan(TODAY).strategy, 'snowball');
   buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ debtStrategy: 'bogus' });

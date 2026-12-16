@@ -50,6 +50,11 @@ export default function budgetsRoutes({
     res.json(allocationService.suggestAllocations(monthParam(req), { today: today() }));
   });
 
+  // The debt month end aims leftover at under the saved plan, and the debts it leaves out (the Debt screen).
+  router.get('/month-end-debt', async (req, res) => {
+    res.json(allocationService.getMonthEndDebt(today()));
+  });
+
   router.post('/months/:month/apply', async (req, res) => {
     const allocations = req.body?.allocations;
     if (!Array.isArray(allocations)) return res.status(400).json({ error: 'allocations must be a list' });

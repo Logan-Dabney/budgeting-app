@@ -1,5 +1,6 @@
 import { test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import type { MonthEndDebt } from '../../../shared/types/debt.ts';
 
 // The screen talks to the server only through api(); answer it here.
 const calls: { path: string; method?: string; body?: unknown }[] = [];
@@ -14,6 +15,7 @@ vi.mock('../../src/api/client.ts', () => ({
     if (path === '/settings') return saved;
     if (path.startsWith('/debt-plan'))
       return plan(new URLSearchParams(path.split('?')[1]).get('strategy') ?? 'avalanche');
+    if (path === '/month-end-debt') return monthEnd();
     if (path === '/mortgages') return { mortgages: [], unassigned_payments: [] };
     if (path === '/homes') return { homes: [], auto_available: false, usage: null };
     if (path.startsWith('/mortgage-payoff')) return { mortgages: [] };
@@ -21,21 +23,47 @@ vi.mock('../../src/api/client.ts', () => ({
   }),
 }));
 
-const debts = [
-  { account_id: 'car', name: 'Car loan', subtype: 'auto', balance: 1200, interest_rate: 6.9, plan_minimum: 300 },
-  { account_id: 'cc', name: 'Rewards Card', subtype: null, balance: 5000, interest_rate: 24.99, plan_minimum: 150 },
-];
+const car = {
+  account_id: 'car',
+  name: 'Car loan',
+  subtype: 'auto',
+  balance: 1200,
+  interest_rate: 6.9,
+  plan_minimum: 300,
+};
+const card = {
+  account_id: 'cc',
+  name: 'Rewards Card',
+  subtype: null,
+  balance: 5000,
+  interest_rate: 24.99,
+  plan_minimum: 150,
+};
+let debts = [car, card];
+// What GET /api/month-end-debt answers: from the saved plan unless a test sets it.
+let monthEndAnswer: MonthEndDebt | null = null;
+const monthEnd = (): MonthEndDebt =>
+  monthEndAnswer ?? {
+    debt:
+      saved.debtStrategy === 'snowball'
+        ? { account_id: 'car', name: 'Car loan' }
+        : { account_id: 'cc', name: 'Rewards Card' },
+    left_out: [],
+  };
 const sim = (order: string[]) => ({
   months: 30,
   debt_free_month: '2029-06',
   never: false,
   monthly_payment: 450,
   total_interest: 1000,
-  order: order.map((id) => ({
-    account_id: id,
-    name: debts.find((d) => d.account_id === id)!.name,
-    paid_off_month: '2028-01',
-  })),
+  // Only the debts this test has, in this order.
+  order: order
+    .filter((id) => debts.some((d) => d.account_id === id))
+    .map((id) => ({
+      account_id: id,
+      name: debts.find((d) => d.account_id === id)!.name,
+      paid_off_month: '2028-01',
+    })),
   schedule: [
     { month: '2026-12', balance: 6200 },
     { month: '2029-06', balance: 0 },
@@ -46,14 +74,13 @@ const plan = (strategy: string) => ({
   total: 6200,
   extra: 0,
   strategy,
-  plans: { avalanche: sim(['cc', 'car']), snowball: sim(['car', 'cc']), minimum: sim(['cc', 'car']) },
+  plans: {
+    avalanche: sim(['cc', 'car', 'home']),
+    snowball: sim(['car', 'cc', 'home']),
+    minimum: sim(['cc', 'car', 'home']),
+  },
   compared_to_minimums: null,
   missing_rates: [],
-  // From the saved plan, as the server works it out.
-  month_end_debt:
-    saved.debtStrategy === 'snowball'
-      ? { account_id: 'car', name: 'Car loan' }
-      : { account_id: 'cc', name: 'Rewards Card' },
 });
 
 afterEach(cleanup);
@@ -61,6 +88,8 @@ afterEach(cleanup);
 beforeEach(() => {
   calls.length = 0;
   saved = { debtStrategy: 'avalanche', debtExtra: 0, debtMinRate: 5 };
+  debts = [car, card];
+  monthEndAnswer = null;
 });
 
 test('payoff order puts extra money on number 1 and names month end’s debt', async () => {
@@ -88,4 +117,66 @@ test('a strategy tap previews without saving until "Save my plan"', async () => 
   );
   await screen.findByText('Plan saved. Month end uses it.');
   await screen.findByText(/toward Car loan\./);
+});
+
+test('the footer says why month end passes over the debt listed first', async () => {
+  saved.debtMinRate = 25;
+  monthEndAnswer = {
+    debt: { account_id: 'car', name: 'Car loan' },
+    left_out: [{ account_id: 'cc', name: 'Rewards Card', reason: 'below_min_rate' }],
+  };
+  const { default: Debt } = await import('../../src/screens/Debt.tsx');
+  render(<Debt navigate={() => {}} />);
+  await screen.findByText('Pay extra here');
+  expect(screen.getAllByRole('listitem')[0].textContent).toMatch(/^1Rewards CardPay extra here/);
+  await screen.findByText(
+    'Month end suggests putting part of your leftover toward Car loan. Rewards Card is under 25% APR, so month end leaves it to its minimum.',
+  );
+});
+
+test('the footer names a mortgage left to its own payoff plan', async () => {
+  const home = {
+    account_id: 'home',
+    name: 'Home',
+    subtype: 'mortgage',
+    balance: 300000,
+    interest_rate: 6.5,
+    plan_minimum: 1900,
+  };
+  debts = [card, home];
+  saved.debtMinRate = 30;
+  monthEndAnswer = {
+    debt: null,
+    left_out: [
+      { account_id: 'cc', name: 'Rewards Card', reason: 'below_min_rate' },
+      { account_id: 'home', name: 'Home', reason: 'own_payoff_plan' },
+    ],
+  };
+  const { default: Debt } = await import('../../src/screens/Debt.tsx');
+  render(<Debt navigate={() => {}} />);
+  await screen.findByText(
+    'Month end doesn’t suggest an extra payment on any of these. Rewards Card is under 30% APR, so month end leaves it to its minimum. Home gets its extra from its payoff plan instead.',
+  );
+});
+
+test('the hero explains a sooner mortgage only when other debts free up payments for it', async () => {
+  const home = {
+    account_id: 'home',
+    name: 'Home',
+    subtype: 'mortgage',
+    balance: 300000,
+    interest_rate: 6.5,
+    plan_minimum: 1900,
+  };
+  const { default: Debt } = await import('../../src/screens/Debt.tsx');
+  debts = [home];
+  render(<Debt navigate={() => {}} />);
+  await screen.findByText('Pay extra here');
+  expect(screen.queryByText(/mortgage finishes sooner here/)).toBeNull();
+  cleanup();
+
+  debts = [card, home];
+  render(<Debt navigate={() => {}} />);
+  await screen.findByText('Pay extra here');
+  expect(screen.getByText(/mortgage finishes sooner here/)).toBeTruthy();
 });

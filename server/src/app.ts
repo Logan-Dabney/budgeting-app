@@ -153,7 +153,6 @@ export function createApp({
       manualAccountService,
       homeValueService,
       debtService,
-      allocationService,
       mortgageService,
       mortgagePayoffService,
       investmentService,

@@ -12,6 +12,7 @@ import { monthLabel, longDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
+import type { MonthEndDebt } from '../../../shared/types/debt.ts';
 
 const short = (month: string) => {
   const [y, m] = month.split('-').map(Number);
@@ -28,6 +29,12 @@ const STRATEGY_TEXT: Record<string, string> = {
   avalanche: 'Highest interest rate first. Pays the least interest overall.',
   snowball: 'Smallest balance first. Knocks out whole debts sooner, which keeps you going.',
 };
+
+// Why month end passes over a debt the payoff order lists.
+const leftOutText = ({ name, reason }: MonthEndDebt['left_out'][number], minRate: number | undefined) =>
+  reason === 'own_payoff_plan'
+    ? `${name} gets its extra from its payoff plan instead.`
+    : `${name} is under ${minRate}% APR, so month end leaves it to its minimum.`;
 
 // Your home's value next to what you owe on it. The value comes from a
 // monthly RentCast estimate, or from what you typed in.
@@ -335,6 +342,8 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
   const settings = useApi(() => api('/settings'), []);
   const mortgages = useApi(() => api('/mortgages'), []);
   const homes = useApi(() => api('/homes'), []);
+  // Worked out on the server from the saved plan, the same way month end does (allocation-service.ts).
+  const monthEnd = useApi<MonthEndDebt>(() => api('/month-end-debt'), []);
   const [strategy, setStrategy] = useState<string | null>(null);
   const [extra, setExtra] = useState('');
   const [query, setQuery] = useState<Record<string, string | number | null> | null>(null);
@@ -371,8 +380,8 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
     setBusy(true);
     try {
       await api('/settings', { method: 'PUT', body: { debtStrategy: strategy, debtExtra: Number(extra) || 0 } });
-      // The plan too: month end's debt comes with it and follows the saved strategy.
-      await Promise.all([settings.reload(), plan.reload()]);
+      // Month end's debt follows the saved strategy.
+      await Promise.all([settings.reload(), monthEnd.reload()]);
     } catch (err) {
       setError(err);
     } finally {
@@ -404,8 +413,14 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
   const other = d.plans[d.strategy === 'avalanche' ? 'snowball' : 'avalanche'];
   const points = p.schedule.map((s: { month: string; balance: number }) => ({ y: s.balance, label: short(s.month) }));
   const cmp = d.compared_to_minimums;
-  // Worked out on the server from the saved plan, the same way month end does (allocation-service.ts).
-  const monthEndDebt: { account_id: string; name: string } | null = d.month_end_debt ?? null;
+  // The debts listed ahead of month end's that it leaves out, so the footer can say why the two differ.
+  const me = monthEnd.data;
+  const meAt = me?.debt ? p.order.findIndex((o: { account_id: string }) => o.account_id === me.debt?.account_id) : -1;
+  const skipped: MonthEndDebt['left_out'] = me
+    ? p.order
+        .slice(0, meAt < 0 ? undefined : meAt)
+        .flatMap((o: { account_id: string }) => me.left_out.filter((l) => l.account_id === o.account_id))
+    : [];
 
   return (
     <>
@@ -423,7 +438,7 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
           </p>
         )}
         {cmp?.minimums_never_finish && <p className="note">Paying only the minimums would never clear this debt.</p>}
-        {d.debts.some((x: { subtype: string | null }) => x.subtype === 'mortgage') && (
+        {d.debts.length > 1 && d.debts.some((x: { subtype: string | null }) => x.subtype === 'mortgage') && (
           <span className="muted small">
             This date assumes each payment you free up moves to the next debt, so the mortgage finishes sooner here than
             on its own schedule below.
@@ -533,12 +548,17 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
         )}
         {dirty ? (
           <p className="muted small">Save your plan and month end will follow it.</p>
-        ) : monthEndDebt ? (
-          <p className="muted small">Month end suggests putting part of your leftover toward {monthEndDebt.name}.</p>
+        ) : monthEnd.error ? (
+          <ErrorNote error={monthEnd.error} onRetry={monthEnd.reload} />
         ) : (
-          <p className="muted small">
-            Month end only suggests extra payments on debts at {settings.data?.debtMinRate}% APR or more.
-          </p>
+          me && (
+            <p className="muted small">
+              {me.debt
+                ? `Month end suggests putting part of your leftover toward ${me.debt.name}.`
+                : 'Month end doesn’t suggest an extra payment on any of these.'}
+              {skipped.map((l) => ` ${leftOutText(l, settings.data?.debtMinRate)}`).join('')}
+            </p>
+          )
         )}
       </section>
 
@@ -549,6 +569,8 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
           onSaved={() => {
             setEditing(null);
             plan.reload();
+            // A new rate can change which debt month end aims at.
+            monthEnd.reload();
           }}
         />
       )}

@@ -99,8 +99,10 @@ export function simulate(
       pool -= pay;
     }
     if (strategy !== 'minimum') {
-      for (const d of state.filter((x) => x.balance > 0).sort(compare)) {
+      // Today's order, not this month's balances, so the debt listed first is the one paid extra.
+      for (const d of ranked) {
         if (pool <= 0) break;
+        if (d.balance <= 0) continue;
         const pay = Math.min(d.balance, pool);
         d.balance -= pay;
         pool -= pay;

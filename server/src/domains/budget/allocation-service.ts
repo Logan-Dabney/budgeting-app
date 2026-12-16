@@ -28,9 +28,10 @@ import type { IReadonlyDebtService } from '../planning/interfaces/debt-service.t
 import type { IAllocationService } from './interfaces/allocation-service.ts';
 import type { AllocationRow } from '../../db/types/allocation.ts';
 import type { MortgagePlan } from '../planning/types/mortgage-payoff.ts';
+import type { Debt } from '../planning/types/debt.ts';
+import type { MonthEndDebt, MonthEndDebtSkip } from '../../../../shared/types/debt.ts';
 import type {
   PlannedMortgageExtra,
-  MonthEndDebt,
   AllocationPlan,
   AllocationSuggestion,
   AllocationInput,
@@ -101,15 +102,32 @@ export class AllocationService implements IAllocationService {
     return totals.length ? totals.reduce((a, b) => a + b, 0) / totals.length : 0;
   }
 
-  getMonthEndDebt(month: string): MonthEndDebt | null {
+  // The debt month end aims leftover at for `month`, from the saved strategy, and the debts it leaves out:
+  // mortgages whose payoff plan already gets its extra, and debts under debtMinRate.
+  #getMonthEndDebtChoice(month: string): {
+    focus: (Debt & { rate: number }) | null;
+    leftOut: MonthEndDebt['left_out'];
+  } {
     const settings = this.#budgetSettingsService.getBudgetSettings();
     const planned = this.getPlannedMortgageExtras(month);
-    const debts = this.#debtService
-      .getDebts()
-      .filter(
-        (d) => (d.interest_rate ?? 0) >= settings.debtMinRate && !planned.some((p) => p.account_id === d.account_id),
-      );
-    return focusDebt(debts, settings.debtStrategy);
+    const debts: Debt[] = [];
+    const leftOut: MonthEndDebt['left_out'] = [];
+    for (const d of this.#debtService.getDebts()) {
+      const reason: MonthEndDebtSkip | null = planned.some((p) => p.account_id === d.account_id)
+        ? 'own_payoff_plan'
+        : (d.interest_rate ?? 0) < settings.debtMinRate
+          ? 'below_min_rate'
+          : null;
+      if (reason) leftOut.push({ account_id: d.account_id, name: d.name, reason });
+      else debts.push(d);
+    }
+    return { focus: focusDebt(debts, settings.debtStrategy), leftOut };
+  }
+
+  getMonthEndDebt(today: string): MonthEndDebt {
+    // The Month end screen opens on last month, so that is the month being decided.
+    const { focus, leftOut } = this.#getMonthEndDebtChoice(shiftMonth(monthOf(today), -1));
+    return { debt: focus && { account_id: focus.account_id, name: focus.name }, left_out: leftOut };
   }
 
   /**
@@ -270,7 +288,7 @@ export class AllocationService implements IAllocationService {
     }
 
     // 3b. Debt with a meaningful interest rate (mortgages with a plan already got theirs).
-    const focus = this.getMonthEndDebt(month);
+    const { focus } = this.#getMonthEndDebtChoice(month);
     if (focus && remaining > 0) {
       const amount = take(Math.min(Math.ceil(focus.balance), remaining * settings.debtShare));
       if (amount > 0) {
