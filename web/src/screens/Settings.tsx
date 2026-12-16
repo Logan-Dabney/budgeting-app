@@ -15,7 +15,7 @@ import { FundSelect } from '../components/FundSelect.tsx';
 import { dayLabel, localToday, shortDateFromTimestamp } from '../utils/dates.ts';
 import { shareOrSaveFile } from '../utils/files.ts';
 import { fetchFile } from '../api/files.ts';
-import { fmt, fmt0, isAmountText } from '../utils/format.ts';
+import { fmt, fmt0, isAmountText, keepAmountChars } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 
@@ -244,7 +244,7 @@ function CategorySheet({
                 id="cat-budget"
                 inputMode="decimal"
                 value={budget}
-                onChange={(e) => setBudget(e.target.value.replace(/[^0-9.]/g, ''))}
+                onChange={(e) => setBudget(keepAmountChars(e.target.value))}
               />
             </div>
           </>

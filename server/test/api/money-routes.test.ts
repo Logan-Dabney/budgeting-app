@@ -149,6 +149,18 @@ test('API: changing a category budget in Settings leaves earlier months alone', 
   // A typo is refused, not saved as $0.
   assert.equal((await call('PUT', `/api/categories/${groceries}`, { monthly_budget: '45O' })).status, 400);
   assert.equal((await call('POST', '/api/categories', { name: 'Pets', monthly_budget: '45O' })).status, 400);
+  // Nor is anything else that isn't a plain number (PR #154 review).
+  for (const monthly_budget of [' ', '0x10', '1e3', true, -5])
+    assert.equal(
+      (await call('PUT', `/api/categories/${groceries}`, { monthly_budget })).status,
+      400,
+      `${monthly_budget}`,
+    );
+  const rounded = await call<{ monthly_budget: number }>('POST', '/api/categories', {
+    name: 'Pets',
+    monthly_budget: '12.345',
+  });
+  assert.equal(rounded.body.monthly_budget, 12.35, 'rounded to cents');
   assert.equal((await call('PUT', `/api/categories/${groceries}`, { monthly_budget: 300 })).status, 200);
   // Today is in December: November, the first month with data, keeps the old (no) budget.
   assert.deepEqual([await budgetIn('2026-11'), await budgetIn('2026-12'), await budgetIn('2027-01')], [0, 300, 300]);
@@ -168,6 +180,12 @@ test('API: budgets suggested from spending, then set for every month in one requ
   assert.equal((await call('GET', '/api/budgets/suggested?months=nope')).status, 200); // falls back to 3
 
   assert.equal((await call('PUT', '/api/budgets/2026-12', { budgets: 'all' })).status, 400);
+  // Only this month (December) can set every month after it (PR #154 review).
+  for (const month of ['2027-01', '2026-11'])
+    assert.equal(
+      (await call('PUT', `/api/budgets/${month}`, { budgets: [{ category_id: groceries, amount: 200 }] })).status,
+      400,
+    );
   const res = await call<MonthSummary>('PUT', '/api/budgets/2026-12', {
     budgets: [{ category_id: groceries, amount: 200 }],
   });

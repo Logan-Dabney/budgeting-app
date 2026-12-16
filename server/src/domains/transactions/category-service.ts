@@ -2,6 +2,8 @@
 // straight from the category store.
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { isMonth, monthOf, shiftMonth } from '../../utils/dates.ts';
+import { round2 } from '../../utils/money.ts';
+import { isPlainNumber, toNumberOrNull } from '../../utils/values.ts';
 import { CATEGORY_KINDS } from '../../config/constants.ts';
 import type { CategoryKind } from '../../../../shared/types/categories.ts';
 import type { ICategoryStore } from '../../db/interfaces/category-store.ts';
@@ -16,12 +18,16 @@ import type { ICategoryService } from './interfaces/category-service.ts';
 const isCategoryKind = (kind: unknown): kind is CategoryKind =>
   typeof kind === 'string' && CATEGORY_KINDS.includes(kind);
 
-/** A monthly budget from a request: 0 when left out or blank, 400 when it isn't a number 0 or more ('45O'). */
+/**
+ * A monthly budget from a request, rounded to cents: 0 when left out or '', 400 when it isn't a
+ * plain number 0 or more ('45O', '0x10', ' ', true).
+ */
 function checkMonthlyBudget(budget: unknown): number {
-  if (budget === undefined || budget === null || budget === '') return 0;
-  const n = Number(budget);
-  if (!Number.isFinite(n) || n < 0) throw badRequest('monthly_budget must be a number, 0 or more');
-  return n;
+  const n = toNumberOrNull(budget);
+  if (n === null) return 0;
+  if (!isPlainNumber(budget) || !Number.isFinite(n) || n < 0)
+    throw badRequest('monthly_budget must be a number, 0 or more');
+  return round2(n);
 }
 
 /** The name and kind, once they check out. */

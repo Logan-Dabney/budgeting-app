@@ -12,7 +12,7 @@ import { AlertsBell } from '../components/AlertsBell.tsx';
 import { FundsCard } from '../components/FundsCard.tsx';
 import { SpendingBudgetsSheet } from '../components/SpendingBudgetsSheet.tsx';
 import { monthLabel, monthName, shiftMonth, shortDate, thisMonth } from '../utils/dates.ts';
-import { fmt, fmt0, isAmountText, signedMoney } from '../utils/format.ts';
+import { fmt, fmt0, isAmountText, keepAmountChars, signedMoney } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import type { BudgetAmount, MonthProjection, SuggestedBudgets } from '../../../shared/types/budget.ts';
@@ -263,7 +263,8 @@ function Ring({ spent, budget }: { spent: number; budget: number }) {
   );
 }
 
-function EditBudget({
+// Exported for its tests.
+export function EditBudget({
   month,
   category,
   average,
@@ -280,9 +281,10 @@ function EditBudget({
   onShow: () => void;
 }) {
   const [amount, setAmount] = useState(String(category.budget || ''));
-  // Only this month or a later one can change every month after it. A past month changes on its own,
-  // since the months after it up to now keep the budgets they had.
-  const canChangeLater = month >= thisMonth();
+  // Only this month can change every month after it. An earlier month changes on its own, since the
+  // months after it keep the budgets they had; so does a later one, so no month is left out of
+  // reach of the next change from this month (the server refuses any other month).
+  const canChangeLater = month === thisMonth();
   const [everyMonth, setEveryMonth] = useState(canChangeLater);
   // Empty means no budget; mistyped ('4.5.0') would save $0, so it can't be saved.
   const invalid = amount !== '' && !isAmountText(amount);
@@ -319,7 +321,7 @@ function EditBudget({
             id="budget-amount"
             inputMode="decimal"
             value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+            onChange={(e) => setAmount(keepAmountChars(e.target.value))}
             autoFocus
           />
         </div>

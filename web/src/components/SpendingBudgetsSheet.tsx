@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Sheet } from './Sheet.tsx';
 import { ErrorNote } from './ErrorNote.tsx';
-import { fmt0, isAmountText } from '../utils/format.ts';
+import { fmt0, isAmountText, keepAmountChars } from '../utils/format.ts';
 import { useError } from '../hooks/useError.ts';
 import type { BudgetAmount, SuggestedBudgets } from '../../../shared/types/budget.ts';
 
@@ -79,7 +79,7 @@ export function SpendingBudgetsSheet({
                     aria-label={`Budget for ${r.name}`}
                     // Typing an amount ticks the row, so the change is saved (clearing it doesn't).
                     onChange={(e) => {
-                      const amount = e.target.value.replace(/[^0-9.]/g, '');
+                      const amount = keepAmountChars(e.target.value);
                       update(i, amount ? { amount, include: true } : { amount });
                     }}
                   />
