@@ -16,6 +16,13 @@ export const trimmedOrNull = (v: unknown): string | null => (typeof v === 'strin
  */
 export const toNumberOrNull = (v: unknown): number | null => (v === '' || v == null ? null : Number(v));
 
+/**
+ * Whether `v` is a number, or a string that writes one plainly ('12', '12.50', '.5', '-3').
+ * False for what `Number` would also read ('0x10', '1e3', ' ', true), so a typo isn't taken as one.
+ */
+export const isPlainNumber = (v: unknown): boolean =>
+  typeof v === 'number' || (typeof v === 'string' && /^-?(\d+\.?\d*|\.\d+)$/.test(v.trim()));
+
 /** Whether `value` is set and has `key` as its own property (not one it inherits). */
 export const hasOwnKey = (value: unknown, key: string): boolean =>
   Boolean(value) && Object.prototype.hasOwnProperty.call(value, key);

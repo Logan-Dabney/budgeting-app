@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
 import { buildTestWiring } from '../wiring.ts';
 import { roundToStep } from '../../src/utils/money.ts';
+import { BudgetService } from '../../src/domains/budget/budget-service.ts';
+import type { IMonthBudgetStore } from '../../src/db/interfaces/month-budget-store.ts';
 
 function setup() {
   const db = openDatabase(':memory:');
@@ -89,10 +91,14 @@ test('setting every-month budgets: all of them, for this month and the ones afte
   const groceries = categoryId('Groceries');
   const rent = categoryId('Housing');
   services.budgetService.setMonthBudget('2026-11', groceries, 50); // this month on its own
-  const s = services.budgetService.setEveryMonthBudgets('2026-11', [
-    { category_id: groceries, amount: 275 },
-    { category_id: rent, amount: 1700 },
-  ]);
+  const s = services.budgetService.setEveryMonthBudgets(
+    '2026-11',
+    [
+      { category_id: groceries, amount: 275 },
+      { category_id: rent, amount: 1700 },
+    ],
+    { today: '2026-11-15' },
+  );
   assert.equal(s.categories.find((c) => c.id === groceries)?.budget, 275);
   const later = services.budgetService.getMonthSummary('2027-02');
   assert.equal(later.categories.find((c) => c.id === rent)?.budget, 1700);
@@ -103,15 +109,21 @@ test('setting every-month budgets: all of them, for this month and the ones afte
   // An unknown category undoes the whole list.
   assert.throws(
     () =>
-      services.budgetService.setEveryMonthBudgets('2026-11', [
-        { category_id: groceries, amount: 999 },
-        { category_id: 99999, amount: 1 },
-      ]),
+      services.budgetService.setEveryMonthBudgets(
+        '2026-11',
+        [
+          { category_id: groceries, amount: 999 },
+          { category_id: 99999, amount: 1 },
+        ],
+        { today: '2026-11-15' },
+      ),
     { status: 404 },
   );
   assert.equal(budgetOf(groceries), 275);
   for (const bad of [[], [{ category_id: groceries, amount: -1 }], [{ category_id: 'x', amount: 1 }], null]) {
-    assert.throws(() => services.budgetService.setEveryMonthBudgets('2026-11', bad), { status: 400 });
+    assert.throws(() => services.budgetService.setEveryMonthBudgets('2026-11', bad, { today: '2026-11-15' }), {
+      status: 400,
+    });
   }
 });
 
@@ -168,12 +180,125 @@ test('suggested budgets: a quiet month after the first transaction still counts'
   assert.equal(r.categories.find((c) => c.name === 'Groceries')?.suggested, 200);
 });
 
+// Issue #148: a new every-month budget leaves earlier months as they were.
+test('setting every-month budgets: earlier months keep the budget and the left or over they had', () => {
+  const { services, categoryId, db } = history();
+  const groceries = categoryId('Groceries');
+  const rent = categoryId('Housing');
+  db.prepare('UPDATE categories SET monthly_budget = 250 WHERE id = ?').run(groceries);
+  services.budgetService.setMonthBudget('2026-09', groceries, 300); // September has its own
+  const row = (month: string, id: number) =>
+    services.budgetService.getMonthSummary(month).categories.find((c) => c.id === id)!;
+  const before = ['2026-07', '2026-08', '2026-09', '2026-10'].map((m) => row(m, groceries));
+
+  services.budgetService.setEveryMonthBudgets(
+    '2026-11',
+    [
+      { category_id: groceries, amount: 400 },
+      { category_id: rent, amount: 1700 },
+    ],
+    { today: '2026-11-15' },
+  );
+  const after = ['2026-07', '2026-08', '2026-09', '2026-10'].map((m) => row(m, groceries));
+  assert.deepEqual(after, before);
+  assert.equal(row('2026-09', groceries).budget, 300, 'a month with its own budget keeps it');
+  assert.equal(row('2026-11', groceries).budget, 400);
+  assert.equal(row('2027-03', groceries).budget, 400);
+  // Rent had no budget before: earlier months still have none, so October's rent isn't "under budget".
+  assert.equal(row('2026-10', rent).budget, 0);
+  assert.equal(row('2026-11', rent).budget, 1700);
+  // Months before the first transaction (July) aren't written.
+  const firstWritten = db.prepare('SELECT MIN(month) AS m FROM month_budgets WHERE category_id = ?').get(groceries) as {
+    m: string;
+  };
+  assert.equal(firstWritten.m, '2026-07');
+
+  // Changed again from December: November keeps 400, and earlier months still keep theirs.
+  services.budgetService.setEveryMonthBudgets('2026-12', [{ category_id: groceries, amount: 500 }], {
+    today: '2026-12-05',
+  });
+  assert.equal(row('2026-11', groceries).budget, 400);
+  assert.equal(row('2026-10', groceries).budget, 250);
+  assert.equal(row('2027-01', groceries).budget, 500);
+});
+
+test('setting every-month budgets: a write that fails part way undoes the earlier months written too', () => {
+  const { categoryId, db } = history();
+  const { stores, services } = buildTestWiring(db);
+  const groceries = categoryId('Groceries');
+  const rent = categoryId('Housing');
+  // A month-budget store that fails on the second category's own month, after the first category
+  // and its earlier months are written.
+  const failing: IMonthBudgetStore = {
+    getMonthBudgetAmount: (month, id) => stores.monthBudgets.getMonthBudgetAmount(month, id),
+    insertMonthBudgetIfMissing: (month, id, amount) =>
+      stores.monthBudgets.insertMonthBudgetIfMissing(month, id, amount),
+    lowerMonthBudget: (month, id, amount) => stores.monthBudgets.lowerMonthBudget(month, id, amount),
+    upsertMonthBudget: (month, id, amount) => {
+      if (id === rent) throw new Error('disk full');
+      stores.monthBudgets.upsertMonthBudget(month, id, amount);
+    },
+  };
+  const budgetService = new BudgetService({
+    budgetReport: stores.reports.budget,
+    fundReport: stores.reports.funds,
+    monthBudgetStore: failing,
+    readonlyTransactionStore: stores.transactions,
+    categoryService: services.categoryService,
+    forecastService: services.forecastService,
+    transactionRunner: stores.transactionRunner,
+  });
+  assert.throws(
+    () =>
+      budgetService.setEveryMonthBudgets(
+        '2026-11',
+        [
+          { category_id: groceries, amount: 400 },
+          { category_id: rent, amount: 1700 },
+        ],
+        { today: '2026-11-15' },
+      ),
+    /disk full/,
+  );
+  const count = (db.prepare('SELECT COUNT(*) AS n FROM month_budgets').get() as { n: number }).n;
+  assert.equal(count, 0);
+  const budgets = db
+    .prepare('SELECT monthly_budget AS b FROM categories WHERE id IN (?, ?) ORDER BY id')
+    .all(groceries, rent) as { b: number }[];
+  assert.deepEqual(
+    budgets.map((r) => r.b),
+    [0, 0],
+  );
+});
+
 test('setting every-month budgets: only spending categories', () => {
   const { services, categoryId } = history();
   assert.throws(
-    () => services.budgetService.setEveryMonthBudgets('2026-11', [{ category_id: categoryId('Income'), amount: 5 }]),
+    () =>
+      services.budgetService.setEveryMonthBudgets('2026-11', [{ category_id: categoryId('Income'), amount: 5 }], {
+        today: '2026-11-15',
+      }),
     { status: 400 },
   );
+});
+
+// PR #154 review: set from a later month, the months written down before it were out of reach of
+// a change from this month (February at 500, then 600 from December, left January at 250). Set
+// from an earlier month, it would rewrite the months between. So only this month can.
+test('setting every-month budgets: only from this month', () => {
+  const { services, categoryId, db } = history();
+  const groceries = categoryId('Groceries');
+  db.prepare('UPDATE categories SET monthly_budget = 250 WHERE id = ?').run(groceries);
+  const today = '2026-12-04';
+  for (const month of ['2027-02', '2026-11'])
+    assert.throws(
+      () => services.budgetService.setEveryMonthBudgets(month, [{ category_id: groceries, amount: 500 }], { today }),
+      { status: 400 },
+    );
+  services.budgetService.setEveryMonthBudgets('2026-12', [{ category_id: groceries, amount: 600 }], { today });
+  const budgetIn = (month: string) =>
+    services.budgetService.getMonthSummary(month).categories.find((c) => c.id === groceries)?.budget;
+  assert.deepEqual(['2026-11', '2026-12', '2027-01', '2027-02'].map(budgetIn), [250, 600, 600, 600]);
 });
 
 test('on track: a pending charge at the bill’s merchant for a different amount is not the bill', () => {
