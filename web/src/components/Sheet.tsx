@@ -1,18 +1,34 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-// What a form holds right now: its field values and its picked radio buttons.
-const formValues = (form: HTMLFormElement) =>
-  JSON.stringify([
-    [...form.elements].map((el) =>
-      el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')
-        ? el.checked
-        : 'value' in el
-          ? el.value
-          : null,
-    ),
-    [...form.querySelectorAll('[role="radio"][aria-checked="true"]')].map((el) => el.textContent),
-  ]);
+// The fields a form's changes are counted on: its inputs, selects and text areas (not its
+// buttons) and its picker buttons (role="radio").
+const formFields = (form: HTMLFormElement) => [
+  ...[...form.elements].filter(
+    (el) =>
+      !(el instanceof HTMLButtonElement) &&
+      !(el instanceof HTMLInputElement && ['submit', 'button', 'reset'].includes(el.type)),
+  ),
+  ...form.querySelectorAll('[role="radio"]'),
+];
+
+// What a field holds right now.
+const fieldValue = (el: Element) =>
+  el.getAttribute('role') === 'radio'
+    ? String(el.getAttribute('aria-checked'))
+    : el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')
+      ? String(el.checked)
+      : 'value' in el
+        ? String(el.value)
+        : '';
+
+// Whether any of a form's fields differs from the value `noted` holds for it. A field with no
+// noted value (one that appeared later) is no change by itself.
+const differs = (form: HTMLFormElement, noted: (el: Element) => string | undefined) =>
+  formFields(form).some((el) => {
+    const was = noted(el);
+    return was !== undefined && was !== fieldValue(el);
+  });
 
 // A form's default button: the one Enter presses.
 const defaultButton = (form: HTMLFormElement) =>
@@ -22,12 +38,15 @@ const defaultButton = (form: HTMLFormElement) =>
 
 // actions: extra buttons beside Done (a ⋯ menu).
 //
-// Done never throws away what you typed. The sheet remembers what each <form> inside it held
-// when it appeared. With one changed form, Done submits it, so it saves the way its Save
+// Done never throws away what you typed. The sheet remembers what each field inside a <form>
+// held when it first appeared, and a form counts as changed when one of its fields now holds
+// something else (a field that appears later, like a box ticked once a preview loads, is no
+// change by itself). With one changed form, Done submits it, so it saves the way its Save
 // button does (and stays open if the form isn't valid). With more than one, or a form that
 // can't be saved yet, and on a tap outside or Escape, it asks before discarding. A form whose
-// last submit left an error showing in the sheet still counts as changed; one that saved and
-// stayed open doesn't. Only fields inside a <form> count: give a sheet's fields a form to
+// last submit left an error showing in that form still counts as changed; one that saved and
+// stayed open doesn't. While a submitted form's Save is disabled (its save is running), Done
+// and a tap outside wait. Only fields inside a <form> count: give a sheet's fields a form to
 // cover them.
 export function Sheet({
   title,
@@ -43,17 +62,27 @@ export function Sheet({
   const sheet = useRef<HTMLDivElement>(null);
   const keepEditing = useRef<HTMLButtonElement>(null);
   const doneButton = useRef<HTMLButtonElement>(null);
-  const opened = useRef(new WeakMap<HTMLFormElement, string>());
-  const submitted = useRef(new WeakMap<HTMLFormElement, string>());
+  // Each field's value when it first appeared, and when its form was last submitted.
+  const opened = useRef(new WeakMap<Element, string>());
+  const submitted = useRef(new WeakMap<Element, string>());
+  const submittedForms = useRef(new WeakSet<HTMLFormElement>());
   const [confirming, setConfirming] = useState(false);
   const wasConfirming = useRef(false);
 
-  // Note each form's values as it first appears (the sheet can swap views, e.g. to Edit).
-  useLayoutEffect(() => {
-    sheet.current?.querySelectorAll('form').forEach((f) => {
-      if (!opened.current.has(f)) opened.current.set(f, formValues(f));
-    });
-  });
+  // Note each field's value as it first appears: when the sheet draws (it can swap views, e.g.
+  // to Edit), and when a part inside it adds fields on its own (a new split part).
+  const noteNewFields = () =>
+    sheet.current?.querySelectorAll('form').forEach((f) =>
+      formFields(f).forEach((el) => {
+        if (!opened.current.has(el)) opened.current.set(el, fieldValue(el));
+      }),
+    );
+  useLayoutEffect(noteNewFields);
+  useEffect(() => {
+    const watch = new MutationObserver(noteNewFields);
+    if (sheet.current) watch.observe(sheet.current, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, []);
 
   // Focus follows the prompt, so keyboard and VoiceOver users stay in the sheet.
   useEffect(() => {
@@ -62,30 +91,34 @@ export function Sheet({
     wasConfirming.current = confirming;
   }, [confirming]);
 
-  const changedForms = () => {
-    const root = sheet.current;
-    if (!root) return [];
-    const failed = [...root.querySelectorAll('[role="alert"]')].some((el) => !el.closest('.sheet-head'));
-    return [...root.querySelectorAll('form')].filter((f) => {
-      const now = formValues(f);
-      if (now === opened.current.get(f)) return false;
-      // Already submitted as it is: still unsaved only if the sheet shows an error.
-      return now !== submitted.current.get(f) || failed;
+  const forms = () => [...(sheet.current?.querySelectorAll('form') ?? [])];
+  const changedSinceSubmit = (f: HTMLFormElement) =>
+    differs(f, (el) => submitted.current.get(el) ?? opened.current.get(el));
+  const changedForms = () =>
+    forms().filter((f) => {
+      if (!differs(f, (el) => opened.current.get(el))) return false;
+      if (!submittedForms.current.has(f)) return true;
+      // Already submitted as it is: still unsaved only if the form shows an error.
+      return changedSinceSubmit(f) || f.querySelector('[role="alert"]') !== null;
     });
-  };
+  // A form submitted as it is whose Save is disabled: its save is still running.
+  const saving = () =>
+    forms().some((f) => submittedForms.current.has(f) && defaultButton(f)?.disabled && !changedSinceSubmit(f));
 
-  // Tap outside or Escape: close, unless that would lose changes.
+  // Tap outside or Escape: close, unless that would lose changes or a save is running.
   const dismiss = () => {
     if (confirming) setConfirming(false);
+    else if (saving()) return;
     else if (changedForms().length) setConfirming(true);
     else onClose();
   };
 
   const done = () => {
-    const forms = changedForms();
-    if (!forms.length) return onClose();
-    const button = forms.length === 1 ? defaultButton(forms[0]) : null;
-    if (button && !button.disabled) forms[0].requestSubmit();
+    if (saving()) return;
+    const changed = changedForms();
+    if (!changed.length) return onClose();
+    const button = changed.length === 1 ? defaultButton(changed[0]) : null;
+    if (button && !button.disabled) changed[0].requestSubmit();
     else setConfirming(true);
   };
 
@@ -107,7 +140,8 @@ export function Sheet({
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           const form = e.target as HTMLFormElement;
-          submitted.current.set(form, formValues(form));
+          submittedForms.current.add(form);
+          formFields(form).forEach((el) => submitted.current.set(el, fieldValue(el)));
         }}
       >
         <div className={confirming ? 'sheet-head confirm' : 'sheet-head'}>

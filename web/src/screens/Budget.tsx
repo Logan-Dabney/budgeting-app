@@ -280,10 +280,12 @@ function EditBudget({
   const [amount, setAmount] = useState(String(category.budget || ''));
   const [everyMonth, setEveryMonth] = useState(true);
   const [rollover, setRollover] = useState(category.rollover_since !== null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
+    setSaving(true);
     try {
       const value = Number(amount) || 0;
       const changes: Record<string, unknown> = {};
@@ -295,6 +297,8 @@ function EditBudget({
       onSaved();
     } catch (err) {
       setError(err);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -333,7 +337,9 @@ function EditBudget({
             : "Each month starts fresh, and month end can put what's left anywhere."}
         </p>
         <ErrorNote error={error} />
-        <button className="primary">Save</button>
+        <button className="primary" disabled={saving}>
+          Save
+        </button>
         <button type="button" className="secondary" onClick={onShow}>
           See {category.name} transactions
         </button>

@@ -17,7 +17,7 @@
   --accent-fill: #5b3de0;
   --accent-fill-hi: #6c4df6;
   --hero-gradient: linear-gradient(140deg, #6c4df6 0%, #5b3de0 60%, #4a30c8 100%);
-  --badge-bg: #c02b48; /* unread count, white text */
+  --neg-fixed: #c02b48; /* red that stays dark in both modes: white text on it (the unread count), or it on white */
   --accent-on-soft: #5b3de0; /* purple text on --accent-soft pills that must pass 4.5:1 */
   --hero-pop: #c93d86; /* the hero's bubblegum corner, dark enough for white text */
   --pop: #ff7ab6; /* bubblegum: accents, not under text */
@@ -281,7 +281,7 @@ p {
 }
 .hero .note.error {
   background: rgb(255 255 255 / 0.92);
-  color: var(--badge-bg); /* a fixed dark red: dark mode's --neg is too light on white */
+  color: var(--neg-fixed); /* dark mode's --neg is too light on white */
 }
 
 .row-head {
@@ -686,7 +686,7 @@ button.primary {
 }
 button.secondary {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
 }
 button.primary:active,
 button.secondary:active,
@@ -1134,7 +1134,7 @@ button.secondary.danger {
   height: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--badge-bg);
+  background: var(--neg-fixed);
   color: #fff;
   font-size: 11px;
   font-weight: 800;
