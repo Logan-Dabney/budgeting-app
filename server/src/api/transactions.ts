@@ -1,4 +1,5 @@
 import express from 'express';
+import { notFound } from '../utils/http-errors.ts';
 import { MAX_RECEIPT_BYTES, RECEIPT_TYPES } from '../domains/transactions/receipt-service.ts';
 import type { ITransactionService } from '../domains/transactions/interfaces/transaction-service.ts';
 import type { ISplitService } from '../domains/transactions/interfaces/split-service.ts';
@@ -86,7 +87,7 @@ export default function transactionsRoutes({
 
   // Undo a delete, for a few minutes after it.
   router.post('/receipts/:id/restore', (req, res) => {
-    if (!receiptService.restoreReceipt(req.params.id)) return res.status(404).json({ error: 'That photo is gone' });
+    if (!receiptService.restoreReceipt(req.params.id)) throw notFound('That photo is gone');
     res.json({ restored: Number(req.params.id) });
   });
 

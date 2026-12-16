@@ -66,8 +66,13 @@ export async function scheduledTick({
   config: Config;
   now?: () => Date;
 }) {
-  // Receipt photos deleted long enough ago that Undo has passed go for good.
-  receiptService.purgeDeletedReceipts(now());
+  // Receipt photos deleted long enough ago that Undo has passed go for good. A failure here
+  // mustn't stop the alerts and backups below.
+  try {
+    receiptService.purgeDeletedReceipts(now());
+  } catch (err) {
+    console.error('Clearing deleted receipt photos failed:', err);
+  }
   const parts = localParts(config.timezone, now());
   if (homeValueService.hasHomeValueLookups()) {
     const homes = await homeValueService.refreshHomeValues(parts.date);

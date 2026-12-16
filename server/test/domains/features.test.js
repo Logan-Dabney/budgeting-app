@@ -396,6 +396,22 @@ test('rules: amount ranges, forward-only rules, hand-picked overrides and recate
     assert.equal(catOf('t3').category_source, 'user');
     await call('PATCH', '/api/transactions/t3', { category_id: null });
     assert.deepEqual({ ...catOf('t3') }, { category_id: cats.Groceries, category_source: 'rule' });
+
+    // The sheet asks which rule sorted a transaction: none for one you picked by hand.
+    const sortedBy = (await call('GET', '/api/transactions/t3/rule')).body;
+    assert.equal(sortedBy.category_id, cats.Groceries);
+    assert.equal((await call('GET', '/api/transactions/t6/rule')).body, null);
+    assert.equal((await call('GET', '/api/transactions/nope/rule')).status, 404);
+
+    // Undo of the Save that made the Shell rule deletes it; a rule that is gone is a 404.
+    const undone = await call('POST', `/api/rules/${made.rule.id}/undo`, { previous: made.rule.previous });
+    assert.equal(undone.status, 200);
+    assert.equal(typeof undone.body.recategorized, 'number');
+    assert.equal(
+      (await call('GET', '/api/rules')).body.find((x) => x.pattern === 'Shell'),
+      undefined,
+    );
+    assert.equal((await call('POST', `/api/rules/${made.rule.id}/undo`, { previous: null })).status, 404);
   } finally {
     server.close();
   }

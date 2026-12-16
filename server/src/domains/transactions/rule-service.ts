@@ -2,7 +2,7 @@
 // user's own rules and fixes taking priority: the auto-rules, and sorting every
 // transaction by them.
 import { badRequest, notFound } from '../../utils/http-errors.ts';
-import { dateShapedOrNull, serverLocalToday } from '../../utils/dates.ts';
+import { dateShapedOrNull, isSqliteTime, serverLocalToday } from '../../utils/dates.ts';
 import { RULE_PREVIEW_EXAMPLES } from '../../config/constants.ts';
 import { hasOwnKey, toNumberOrNull } from '../../utils/values.ts';
 import type { RuleFields, RuleRow, RuleWithCategory } from '../../db/types/rule.ts';
@@ -83,9 +83,6 @@ export function matchRule<R extends Pick<RuleFields, 'pattern' | 'min_amount' | 
 export function rulePatternFor(txn: Pick<RuleTarget, 'merchant_name' | 'name'>): string {
   return (txn.merchant_name || txn.name || '').trim();
 }
-
-// SQLite's CURRENT_TIMESTAMP, as rules.created_at holds it.
-const SQLITE_TIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
 // Turn what the app sent into a clean rule: trimmed text, a category (or none,
 // for a rule that only picks a fund), an optional amount range, and whether it
@@ -245,6 +242,15 @@ export class RuleService implements IRuleService {
     return rules.map((r) => ({ ...r, matches: counts.get(r.id) ?? 0 }));
   }
 
+  // The category rule that sorted this transaction (the newest one that catches it), or null
+  // when no rule did. The sheet names it, since "Shell" also catches "Shell Oil Change".
+  getCategoryRuleForTransaction(transactionId: string): RuleRow | null {
+    const txn = this.#transactionStore.getTransactionById(transactionId);
+    if (!txn) throw notFound();
+    if (txn.category_source !== 'rule') return null;
+    return matchRule(withCategory(this.#ruleStore.getRulesNewestFirst()), txn) ?? null;
+  }
+
   // What a rule would catch, before saving it: how many past transactions it
   // would sort (none if it only looks forward), how many of those you picked by
   // hand (left alone unless you say so), and a few example merchants.
@@ -392,10 +398,13 @@ export class RuleService implements IRuleService {
       // The rule it replaced is older (a lower id), or it is the same rule changed in place.
       const oldId = Number(p.id);
       if (!Number.isInteger(oldId) || oldId < 1 || oldId > rule.id) throw badRequest('previous needs its id');
-      if (typeof p.created_at !== 'string' || !SQLITE_TIME.test(p.created_at)) {
+      if (typeof p.created_at !== 'string' || !isSqliteTime(p.created_at)) {
         throw badRequest('previous needs its created_at');
       }
       const f = { ...ruleFields(p), starts_on: dateShapedOrNull(p.starts_on) };
+      // The rule a Save replaced or changed always had the same words.
+      if (f.pattern.toLowerCase() !== rule.pattern.toLowerCase())
+        throw badRequest('previous is a rule for other words');
       const problem = this.#checkRule(f);
       if (problem) throw badRequest(problem);
       restore = { ...f, id: oldId, created_at: p.created_at };
