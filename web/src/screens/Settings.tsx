@@ -22,7 +22,7 @@ import { FundSelect } from '../components/FundSelect.tsx';
 import { dayAndTime, dayLabel, localToday, shortDateFromTimestamp } from '../utils/dates.ts';
 import { shareOrSaveFile } from '../utils/files.ts';
 import { fetchFile } from '../api/files.ts';
-import { fmt, fmt0, isAmountText, keepAmountChars } from '../utils/format.ts';
+import { fmt, fmt0, isAmountText, keepAmountChars, plural } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { useSave } from '../hooks/useSave.ts';
@@ -1192,8 +1192,6 @@ function RuleSheet({
         setError(err);
       }
     };
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
   return (
     <Sheet title={rule.id ? 'Edit rule' : 'New rule'} onClose={onClose}>
       <form

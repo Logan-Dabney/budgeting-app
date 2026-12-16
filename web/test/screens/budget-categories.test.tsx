@@ -1,0 +1,70 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { api } from '../../src/api/client.ts';
+import Budget from '../../src/screens/Budget.tsx';
+
+vi.mock('../../src/api/client.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/api/client.ts')>()),
+  api: vi.fn(),
+}));
+afterEach(() => {
+  cleanup();
+  vi.mocked(api).mockReset();
+});
+
+const category = { kind: 'expense', from_funds: 0, rollover_since: null };
+const summary = {
+  income: 3000,
+  spent: 334.8,
+  budgeted: 100,
+  leftover: 2665.2,
+  from_funds: 0,
+  carried: 0,
+  categories: [
+    // Spending with no budget: the server sends remaining = -spent.
+    { ...category, id: 1, name: 'Gifts', budget: 0, available: 0, spent: 380, remaining: -380 },
+    // A refund that leaves the month below 0.
+    { ...category, id: 2, name: 'Clothing', budget: 100, available: 100, spent: -45.2, remaining: 145.2 },
+    { ...category, id: 3, name: 'Pets', budget: 0, available: 0, spent: 0, remaining: 0 },
+  ],
+};
+
+// The Budget screen, with `month` as GET /api/summary sends it.
+async function showBudget(month: typeof summary) {
+  vi.mocked(api).mockImplementation(async (path: string) => {
+    if (path.startsWith('/summary')) return month;
+    if (path === '/manual-accounts') return { accounts: [] };
+    if (path === '/funds') return { month: '2026-12', funds: [], totals: {} };
+    if (path.startsWith('/budgets/suggested')) return { months: 3, categories: [] };
+    return [];
+  });
+  render(<Budget navigate={() => {}} />);
+  return screen.findByText('Spending by category');
+}
+
+const row = (name: string) => screen.getByText(name).closest('button') as HTMLElement;
+
+// Issue #150, finding 6.
+test('a category with spending and no budget is not "over": muted, and no bar', async () => {
+  await showBudget(summary);
+  const spent = screen.getByText('$380 spent');
+  expect(spent.className).toBe('muted');
+  expect(row('Gifts').querySelector('.bar')).toBeNull();
+});
+
+test('a category that nets below 0 draws an empty bar, with a real minus sign', async () => {
+  await showBudget(summary);
+  expect(row('Clothing').querySelector<HTMLElement>('.bar-fill')?.style.width).toBe('0%');
+  expect(row('Clothing').textContent).toContain('−$45.20 of $100');
+});
+
+// Issue #150, finding 18.
+test('one category with no budget is "1 category"', async () => {
+  await showBudget(summary);
+  expect(screen.getByText('1 category with no budget or spending')).toBeTruthy();
+});
+
+test.each([0, -50])('the ring draws only its track when the month has spent %d', async (spent) => {
+  await showBudget({ ...summary, spent });
+  expect(document.querySelectorAll('.ring circle')).toHaveLength(1);
+});

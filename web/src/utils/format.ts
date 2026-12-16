@@ -1,12 +1,17 @@
 // Showing money.
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const money0 = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
-export const fmt = (n: number | null | undefined) => money.format(n ?? 0);
-export const fmt0 = (n: number | null | undefined) => money0.format(n ?? 0);
+// Negative amounts get a real minus sign ('−$45'), not Intl's hyphen.
+const withMinus = (text: string) => text.replace('-', '−');
+export const fmt = (n: number | null | undefined) => withMinus(money.format(n ?? 0));
+export const fmt0 = (n: number | null | undefined) => withMinus(money0.format(n ?? 0));
 
 // '+$120' or '−$45', with a real minus sign. Pass fmt0 for whole dollars.
 export const signedMoney = (n: number, format: (n: number) => string = fmt) =>
   `${n < 0 ? '−' : '+'}${format(Math.abs(n))}`;
+
+// '1 category', '3 categories': a count and its word.
+export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
 // What's typed into a money field, keeping only digits and points ('$1,234.50' is '1234.50').
 export const keepAmountChars = (text: string): string => text.replace(/[^0-9.]/g, '');

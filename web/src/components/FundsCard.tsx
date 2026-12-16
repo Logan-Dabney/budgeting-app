@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Fund, FundPlan } from '../../../shared/types/funds.ts';
 import { api } from '../api/client.ts';
@@ -6,8 +6,8 @@ import { Sheet } from './Sheet.tsx';
 import { ErrorNote } from './ErrorNote.tsx';
 import { Bar } from './Bar.tsx';
 import { Section } from './Section.tsx';
-import { dayLabel, shortDateWithYear } from '../utils/dates.ts';
-import { fmt, fmt0 } from '../utils/format.ts';
+import { shortDateWithYear } from '../utils/dates.ts';
+import { fmt, fmt0, signedMoney } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 
@@ -206,6 +206,8 @@ function FundDetail({
     [fund.id, fund.balance, fund.total?.balance],
   );
   const [error, setError] = useError();
+  // The money entry whose × was tapped, waiting for "Remove it".
+  const [removing, setRemoving] = useState<number | null>(null);
   const title = parent ? `${parent.name} › ${fund.name}` : `${fund.emoji || '🪣'} ${fund.name}`;
   const isTop = !fund.parent_id;
   // A top-level fund shows the totals over it and its groups; a group shows its own numbers.
@@ -250,6 +252,7 @@ function FundDetail({
     setError(null);
     try {
       await api(`/fund-contributions/${id}`, { method: 'DELETE' });
+      setRemoving(null);
       await onChanged();
     } catch (err) {
       setError(err);
@@ -285,7 +288,7 @@ function FundDetail({
           <div>
             <dt>{fund.past_due ? 'Was due' : 'Due'}</dt>
             <dd>
-              {dayLabel(fund.next_due)}
+              {shortDateWithYear(fund.next_due)}
               {fund.repeat_months ? `, ${REPEATS.find((r) => r.id === fund.repeat_months)?.label.toLowerCase()}` : ''}
             </dd>
           </div>
@@ -293,7 +296,7 @@ function FundDetail({
         {!fund.next_due && total?.next_due && (
           <div>
             <dt>Next due</dt>
-            <dd>{dayLabel(total.next_due)}</dd>
+            <dd>{shortDateWithYear(total.next_due)}</dd>
           </div>
         )}
         {fund.monthly_amount != null && (
@@ -352,44 +355,56 @@ function FundDetail({
       )}
       <ul className="list tight">
         {activity.data?.map((a) => (
-          <li
-            key={`${a.kind}-${a.id ?? a.transaction_id}-${a.fund_id}-${a.date}-${a.amount}`}
-            className="acct fund-move"
-          >
-            <div>
-              <span>
-                {a.kind === 'spending'
-                  ? a.name
-                  : a.kind === 'month_end'
-                    ? 'Month end'
-                    : a.amount > 0
-                      ? 'Added'
-                      : 'Taken out'}
+          <Fragment key={`${a.kind}-${a.id ?? a.transaction_id}-${a.fund_id}-${a.date}-${a.amount}`}>
+            <li className="acct fund-move">
+              <div>
+                <span>
+                  {a.kind === 'spending'
+                    ? a.name
+                    : a.kind === 'month_end'
+                      ? 'Month end'
+                      : a.amount > 0
+                        ? 'Added'
+                        : 'Taken out'}
+                </span>
+                <span className="muted small">
+                  {shortDateWithYear(a.date)}
+                  {isTop && a.fund_id !== fund.id ? ` · ${a.fund.split(' › ').pop()}` : ''}
+                  {a.kind === 'spending'
+                    ? ` · ${a.category || 'Uncategorized'}${a.split ? ' (part)' : ''}${a.pending ? ' · pending' : ''}`
+                    : ''}
+                  {a.note ? ` · ${a.note}` : ''}
+                </span>
+              </div>
+              <span className="fund-move-end">
+                <strong className={a.amount > 0 ? 'pos' : ''}>
+                  {a.amount > 0 ? `+${fmt(a.amount)}` : `−${fmt(-a.amount)}`}
+                </strong>
+                {a.kind === 'manual' && (
+                  <button
+                    className="icon-btn"
+                    onClick={() => setRemoving(removing === a.id ? null : a.id)}
+                    aria-label="Remove this entry"
+                    aria-expanded={removing === a.id}
+                  >
+                    ×
+                  </button>
+                )}
               </span>
-              <span className="muted small">
-                {shortDateWithYear(a.date)}
-                {isTop && a.fund_id !== fund.id ? ` · ${a.fund.split(' › ').pop()}` : ''}
-                {a.kind === 'spending'
-                  ? ` · ${a.category || 'Uncategorized'}${a.split ? ' (part)' : ''}${a.pending ? ' · pending' : ''}`
-                  : ''}
-                {a.note ? ` · ${a.note}` : ''}
-              </span>
-            </div>
-            <span className="fund-move-end">
-              <strong className={a.amount > 0 ? 'pos' : ''}>
-                {a.amount > 0 ? `+${fmt(a.amount)}` : `−${fmt(-a.amount)}`}
-              </strong>
-              {a.kind === 'manual' && (
-                <button
-                  className="icon-btn small"
-                  onClick={() => removeContribution(a.id)}
-                  aria-label="Remove this entry"
-                >
-                  ×
-                </button>
-              )}
-            </span>
-          </li>
+            </li>
+            {a.kind === 'manual' && removing === a.id && (
+              <li className="fund-move-confirm">
+                <div className="note warn">
+                  <span>
+                    Remove the {signedMoney(a.amount)} entry from {shortDateWithYear(a.date)}?
+                  </span>
+                  <button className="secondary danger" onClick={() => removeContribution(a.id)}>
+                    Remove it
+                  </button>
+                </div>
+              </li>
+            )}
+          </Fragment>
         ))}
       </ul>
       <button className="secondary" onClick={() => setMode('edit')}>
