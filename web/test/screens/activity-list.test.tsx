@@ -155,7 +155,7 @@ test('switching to every month shows loading rows, not a false "nothing matches"
   // The same screen, now searching every month (App keeps it mounted).
   rerender(<Activity params={new URLSearchParams('month=2026-12&all=1&q=target')} navigate={() => {}} />);
   expect(screen.queryByText(/Nothing matches/)).toBeNull();
-  expect(screen.getByLabelText('Loading transactions')).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toBe('Loading transactions');
   expect(await screen.findByText('Target')).toBeTruthy();
   expect(screen.queryByText(/Nothing matches/)).toBeNull();
 });

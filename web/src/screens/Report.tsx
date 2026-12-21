@@ -4,6 +4,7 @@ import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
@@ -50,6 +51,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
       <Header title="Monthly report" />
       <MonthPicker month={month} onChange={pick} max={last} />
       <ErrorNote error={error} onRetry={reload} />
+      {!r && !error && <LoadingRows label="Loading the report" rows={5} />}
       {r && !r.has_data && <Empty>Nothing was recorded in {monthLabel(month)}.</Empty>}
       {r && r.has_data && (
         <>

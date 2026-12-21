@@ -5,6 +5,7 @@ import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
@@ -87,6 +88,7 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
       <Header title="Budget" />
       <MonthPicker month={month} onChange={setMonth} />
       <ErrorNote error={error} onRetry={reload} />
+      {!data && !error && <LoadingRows label="Loading the budget" rows={5} />}
       {data && available !== null && (
         <>
           <section className="card hero">
