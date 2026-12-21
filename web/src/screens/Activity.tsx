@@ -27,7 +27,7 @@ import { SplitParts, splitLabel } from '../components/SplitParts.tsx';
 import type { SplitPart } from '../components/SplitParts.tsx';
 import { FundSelect, fundEmoji } from '../components/FundSelect.tsx';
 import { dayLabel, thisMonth, monthLabel, monthBounds } from '../utils/dates.ts';
-import { fmt } from '../utils/format.ts';
+import { fmt, plural } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { toError } from '../utils/errors.ts';
@@ -447,7 +447,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             if (saved?.rule) {
               const n = saved.rule.recategorized;
               said.push(
-                `Rule made: “${saved.rule.pattern}” goes to ${cat}.${n ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`,
+                `Rule made: “${saved.rule.pattern}” goes to ${cat}.${n ? ` ${plural(n, 'other transaction')} moved.` : ''}`,
               );
             } else if (saved) {
               said.push(cat ? `Moved to ${cat}.` : 'Saved.');
@@ -457,7 +457,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               const n = fund.rule?.moved ?? 0;
               said.push(
                 fund.rule
-                  ? `Rule saved: “${fund.rule.pattern}” is paid from ${fund.fund}.${n > 0 ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`
+                  ? `Rule saved: “${fund.rule.pattern}” is paid from ${fund.fund}.${n > 0 ? ` ${plural(n, 'other transaction')} moved.` : ''}`
                   : fund.fund
                     ? `Paid from ${fund.fund}. It no longer counts against your budget.`
                     : 'Not paid from a fund.',

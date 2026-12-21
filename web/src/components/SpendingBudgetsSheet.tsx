@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Sheet } from './Sheet.tsx';
 import { ErrorNote } from './ErrorNote.tsx';
-import { fmt0, isAmountText, keepAmountChars } from '../utils/format.ts';
+import { fmt0, isAmountText, keepAmountChars, plural } from '../utils/format.ts';
 import { useError } from '../hooks/useError.ts';
 import type { BudgetAmount, SuggestedBudgets } from '../../../shared/types/budget.ts';
 
@@ -93,7 +93,7 @@ export function SpendingBudgetsSheet({
           )}
           <ErrorNote error={error} />
           <button className="primary" disabled={busy || included.length === 0 || invalid.length > 0}>
-            {included.length === 1 ? 'Set 1 budget' : `Set ${included.length} budgets`}
+            {`Set ${plural(included.length, 'budget')}`}
           </button>
         </form>
       )}
