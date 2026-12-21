@@ -4,6 +4,7 @@ import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { thisMonth, shiftMonth, monthLabel } from '../utils/dates.ts';
 import { fmt0, keepAmountChars } from '../utils/format.ts';
@@ -90,6 +91,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
 
   const undo = async () => {
     setBusy(true);
+    setActionError(null);
     try {
       await api(`/months/${month}/apply`, { method: 'DELETE' });
       await reload();
@@ -105,11 +107,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
       <Header title="Month end" />
       <MonthPicker month={month} onChange={setMonth} max={thisMonth()} />
       <ErrorNote error={error} onRetry={reload} />
-      {!isCurrent && (
-        <button className="secondary report-link" onClick={() => navigate('report', { month })}>
-          See the full {monthLabel(month)} report
-        </button>
-      )}
+      {!data && !error && <LoadingRows label="Loading month end" />}
       {data && (
         <>
           <section className="card hero">
@@ -123,12 +121,18 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
             </span>
             {isCurrent && <p className="note">This month isn't over yet, so these numbers will change.</p>}
           </section>
+          {!isCurrent && (
+            <button className="secondary report-link" onClick={() => navigate('report', { month })}>
+              See the full {monthLabel(month)} report
+            </button>
+          )}
 
           {data.shortfall && (
             <section className="card">
               <h2>No leftover this month</h2>
               <p>{data.shortfall.message}</p>
-              {data.shortfall.amount > 0 && (
+              {/* Under 50 cents over would read "about $0". */}
+              {Math.round(data.shortfall.amount) > 0 && (
                 <p className="muted">
                   Next month, try trimming those categories by a total of about {fmt0(data.shortfall.amount)}.
                 </p>
@@ -144,7 +148,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                   Undo
                 </button>
               </div>
-              <ul className="list tight">
+              <ul className="list">
                 {applied.map((a) => (
                   <li key={a.id} className="alloc-row">
                     <span>{a.label}</span>
@@ -156,6 +160,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                 Goals and sinking funds were credited and any raised budgets apply to {monthLabel(shiftMonth(month, 1))}
                 . Remember to move the money (and make any extra debt payments) in your bank or Robinhood yourself.
               </p>
+              <ErrorNote error={actionError} />
             </section>
           ) : rows.length > 0 ? (
             <section className="card">
@@ -169,7 +174,6 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                         checked={r.include}
                         onChange={(e) => update(i, { include: e.target.checked })}
                       />
-                      <span className="tag">{TYPE_LABEL[r.type]}</span>
                       <span className="sugg-label">{r.label}</span>
                     </label>
                     <div className="money-input small">
@@ -186,7 +190,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                       />
                     </div>
                     <p className="muted small">
-                      {r.reason}
+                      <span className="tag">{TYPE_LABEL[r.type]}</span> {r.reason}
                       {r.type === 'debt' && (
                         <>
                           {' '}

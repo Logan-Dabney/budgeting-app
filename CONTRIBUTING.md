@@ -105,7 +105,7 @@ web/src/components/ shared UI pieces, one per file (Sheet.tsx, Section.tsx, Mont
 web/src/hooks/      React hooks, one per file (useApi.ts, useError.ts)
 web/src/types/      shapes of what the server sends that more than one screen uses, one file per
                  area (accounts.ts), types only; shapes the server uses too go in shared/types/
-web/src/utils/      helpers with no app imports: dates.ts, errors.ts, files.ts (share or save a file), format.ts (money), storage.ts
+web/src/utils/      helpers with no app imports: dates.ts, errors.ts, files.ts (share or save a file), format.ts (money, counts with their word), storage.ts
 web/src/constants.ts  fixed values and lists
 web/test/        Vitest tests, in the same folders as src/
 ```
@@ -135,6 +135,7 @@ new one, and don't keep a local copy of one that exists:
 | ---------------------------- | --------------------------------- | ------------------------------------------------------------------------------------- |
 | Dates, months, time zones    | `server/src/utils/dates.ts`       | `web/src/utils/dates.ts`                                                              |
 | Money (rounding, formatting) | `server/src/utils/money.ts`       | `web/src/utils/format.ts`                                                             |
+| Counts with their word       |                                   | `web/src/utils/format.ts` (`plural`)                                                  |
 | Numbers (percent, median)    | `server/src/utils/numbers.ts`     |                                                                                       |
 | Fixed values and lists       | `server/src/config/constants.ts`  | `web/src/constants.ts`                                                                |
 | Values of unknown type       | `server/src/utils/values.ts`      |                                                                                       |

@@ -4,12 +4,13 @@ import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { AlertIcon, type AlertIconShape } from '../components/AlertIcon.tsx';
 import { thisMonth, shiftMonth, monthLabel, shortDate } from '../utils/dates.ts';
-import { fmt, fmt0, signedMoney } from '../utils/format.ts';
+import { fmt, fmt0, plural, signedMoney } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
 const tone = (n: number) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
@@ -51,6 +52,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
       <Header title="Monthly report" />
       <MonthPicker month={month} onChange={pick} max={last} />
       <ErrorNote error={error} onRetry={reload} />
+      {!r && !error && <LoadingRows label="Loading the report" rows={5} />}
       {r && !r.has_data && <Empty>Nothing was recorded in {monthLabel(month)}.</Empty>}
       {r && r.has_data && (
         <>
@@ -169,9 +171,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
                       <li key={m.name} className="acct">
                         <div>
                           <span>{m.name}</span>
-                          <span className="muted small">
-                            {m.count} {m.count === 1 ? 'charge' : 'charges'}
-                          </span>
+                          <span className="muted small">{plural(m.count, 'charge')}</span>
                         </div>
                         <strong>{fmt0(m.amount)}</strong>
                       </li>

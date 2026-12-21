@@ -8,6 +8,7 @@ import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { MoreMenu } from '../components/MoreMenu.tsx';
 import { Section } from '../components/Section.tsx';
@@ -27,7 +28,7 @@ import { SplitParts, splitLabel } from '../components/SplitParts.tsx';
 import type { SplitPart } from '../components/SplitParts.tsx';
 import { FundSelect, fundEmoji } from '../components/FundSelect.tsx';
 import { dayLabel, thisMonth, monthLabel, monthBounds } from '../utils/dates.ts';
-import { fmt } from '../utils/format.ts';
+import { fmt, plural } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { toError } from '../utils/errors.ts';
@@ -332,7 +333,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         </p>
       )}
       {/* Waiting on the server for a search of every month counts as loading too. */}
-      {(searching || (!txns.data && txns.loading)) && <LoadingRows />}
+      {(searching || (!txns.data && txns.loading)) && <LoadingRows label="Loading transactions" rows={6} />}
       {allMonths && !needle ? (
         <Empty>Type what to look for.</Empty>
       ) : txns.data && !searching && filtered.length === 0 ? (
@@ -368,6 +369,15 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               // Filtered to a category: show just the part that counts there.
               const part = split && categoryId && t.category_amount != null;
               const amount = part ? (t.category_amount ?? t.amount) : t.amount;
+              // The funds a split's parts come out of. One reads like a plain fund row ("🚗 Car upkeep");
+              // more show each fund's emoji ("🚗🏠 funds").
+              const splitFunds = [
+                ...new Map((t.splits ?? []).flatMap((s) => (s.fund ? [[s.fund_id, s.fund] as const] : []))),
+              ];
+              const splitFund =
+                splitFunds.length === 1
+                  ? `${fundEmoji(funds.data, splitFunds[0][0])} ${splitFunds[0][1]}`
+                  : `${splitFunds.map(([id]) => fundEmoji(funds.data, id)).join('')} funds`;
               return (
                 <li key={t.transaction_id}>
                   <button
@@ -401,8 +411,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                           </>
                         )}
                         {t.splits?.length
-                          ? t.splits.some((s) => s.fund)
-                            ? ' · 🪣 fund'
+                          ? splitFunds.length
+                            ? ` · ${splitFund}`
                             : ''
                           : t.fund
                             ? ` · ${fundEmoji(funds.data, t.fund_id)} ${t.fund}`
@@ -447,7 +457,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             if (saved?.rule) {
               const n = saved.rule.recategorized;
               said.push(
-                `Rule made: “${saved.rule.pattern}” goes to ${cat}.${n ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`,
+                `Rule made: “${saved.rule.pattern}” goes to ${cat}.${n ? ` ${plural(n, 'other transaction')} moved.` : ''}`,
               );
             } else if (saved) {
               said.push(cat ? `Moved to ${cat}.` : 'Saved.');
@@ -457,7 +467,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               const n = fund.rule?.moved ?? 0;
               said.push(
                 fund.rule
-                  ? `Rule saved: “${fund.rule.pattern}” is paid from ${fund.fund}.${n > 0 ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`
+                  ? `Rule saved: “${fund.rule.pattern}” is paid from ${fund.fund}.${n > 0 ? ` ${plural(n, 'other transaction')} moved.` : ''}`
                   : fund.fund
                     ? `Paid from ${fund.fund}. It no longer counts against your budget.`
                     : 'Not paid from a fund.',
@@ -1123,22 +1133,5 @@ function Receipts({
         </div>
       )}
     </div>
-  );
-}
-
-// Grey rows while a month loads, so a blank screen doesn't read as an empty month.
-function LoadingRows() {
-  return (
-    <ul className="card list tight loading-rows" aria-busy="true" aria-label="Loading transactions">
-      {[0, 1, 2, 3, 4, 5].map((i) => (
-        <li key={i}>
-          <span className="loading-dot" />
-          <span className="loading-lines">
-            <span />
-            <span />
-          </span>
-        </li>
-      ))}
-    </ul>
   );
 }

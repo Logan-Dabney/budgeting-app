@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 
@@ -65,7 +66,7 @@ export default function Ask() {
   };
 
   if (status.error) return <ErrorNote error={status.error} onRetry={status.reload} />;
-  if (!status.data) return null;
+  if (!status.data) return <LoadingRows label="Loading Ask" rows={2} />;
   if (!status.data.enabled) {
     return (
       <section className="card">

@@ -5,13 +5,14 @@ import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { FundsCard } from '../components/FundsCard.tsx';
 import { SpendingBudgetsSheet } from '../components/SpendingBudgetsSheet.tsx';
 import { monthLabel, monthName, shiftMonth, shortDate, thisMonth } from '../utils/dates.ts';
-import { fmt, fmt0, isAmountText, keepAmountChars, signedMoney } from '../utils/format.ts';
+import { fmt, fmt0, isAmountText, keepAmountChars, plural, signedMoney } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import type { BudgetAmount, MonthProjection, SuggestedBudgets } from '../../../shared/types/budget.ts';
@@ -87,6 +88,7 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
       <Header title="Budget" />
       <MonthPicker month={month} onChange={setMonth} />
       <ErrorNote error={error} onRetry={reload} />
+      {!data && !error && <LoadingRows label="Loading the budget" rows={5} />}
       {data && available !== null && (
         <>
           <section className="card hero">
@@ -119,7 +121,7 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
             )}
           </section>
           <section className="card">
-            <div className="row-head">
+            <div className="row-head wraps">
               <h2>Spending by category</h2>
               <span className="muted">
                 {fmt0(data.spent)} of {fmt0(available)}
@@ -131,36 +133,41 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
               </button>
             )}
             <ul className="list">
-              {expenses.map((c) => (
-                <li key={c.id}>
-                  <button className="cat-row cat-head" onClick={() => setEditing(c)}>
-                    <CategoryIcon name={c.name} />
-                    <div className="cat-body">
-                      <div className="cat-line">
-                        <span>{c.name}</span>
-                        <span className={c.remaining < 0 ? 'neg' : 'muted'}>
-                          {c.available > 0 || c.carried
-                            ? c.remaining < 0
-                              ? `${fmt0(-c.remaining)} over`
-                              : `${fmt0(c.remaining)} left`
-                            : `${fmt0(c.spent)} spent`}
-                        </span>
-                      </div>
-                      <Bar value={c.spent} max={c.available} over={c.remaining < 0} />
-                      <div className="cat-sub muted">
-                        {fmt(c.spent)}
-                        {c.available > 0 || c.carried ? ` of ${fmt0(Math.max(0, c.available))}` : ', no budget set'}
-                        {c.from_funds ? ` · ${fmt0(c.from_funds)} from funds` : ''}
-                      </div>
-                      {c.carried ? (
-                        <div className={`cat-sub carry ${c.carried < 0 ? 'neg' : 'pos'}`}>
-                          {signedMoney(c.carried, fmt0)} from {monthName(shiftMonth(month, -1))}
+              {expenses.map((c) => {
+                // No budget (and nothing carried in): what's spent isn't "over" anything.
+                const budgeted = c.available > 0 || Boolean(c.carried);
+                const over = budgeted && c.remaining < 0;
+                return (
+                  <li key={c.id}>
+                    <button className="cat-row cat-head" onClick={() => setEditing(c)}>
+                      <CategoryIcon name={c.name} />
+                      <div className="cat-body">
+                        <div className="cat-line">
+                          <span>{c.name}</span>
+                          <span className={over ? 'neg' : 'muted'}>
+                            {!budgeted
+                              ? `${fmt0(c.spent)} spent`
+                              : over
+                                ? `${fmt0(-c.remaining)} over`
+                                : `${fmt0(c.remaining)} left`}
+                          </span>
                         </div>
-                      ) : null}
-                    </div>
-                  </button>
-                </li>
-              ))}
+                        {budgeted && <Bar value={c.spent} max={c.available} over={over} />}
+                        <div className="cat-sub muted">
+                          {fmt(c.spent)}
+                          {budgeted ? ` of ${fmt0(Math.max(0, c.available))}` : ', no budget set'}
+                          {c.from_funds ? ` · ${fmt0(c.from_funds)} from funds` : ''}
+                        </div>
+                        {c.carried ? (
+                          <div className={`cat-sub carry ${c.carried < 0 ? 'neg' : 'pos'}`}>
+                            {signedMoney(c.carried, fmt0)} from {monthName(shiftMonth(month, -1))}
+                          </div>
+                        ) : null}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
             {expenses.length === 0 && (
               <div className="empty">
@@ -178,7 +185,7 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
             )}
             {unbudgeted.length > 0 && (
               <details className="more">
-                <summary>{unbudgeted.length} categories with no budget or spending</summary>
+                <summary>{plural(unbudgeted.length, 'category', 'categories')} with no budget or spending</summary>
                 <ul className="chips">
                   {unbudgeted.map((c) => (
                     <li key={c.id}>
@@ -242,7 +249,10 @@ function Ring({ spent, budget }: { spent: number; budget: number }) {
   const r = 46;
   const c = 2 * Math.PI * r;
   const pct = budget > 0 ? spent / budget : 0;
-  const shown = Math.min(1, pct);
+  // 0 to 1: a month that nets below 0 (refunds) draws nothing, not part of the ring.
+  const shown = Math.max(0, Math.min(1, pct));
+  // Never below 0%, for a month that nets below 0.
+  const percent = `${Math.round(Math.max(0, pct) * 100)}%`;
   const [drawn, setDrawn] = useState(0);
   // Fill the ring once it's on screen, so it sweeps around.
   useEffect(() => {
@@ -250,25 +260,24 @@ function Ring({ spent, budget }: { spent: number; budget: number }) {
     return () => cancelAnimationFrame(id);
   }, [shown]);
   return (
-    <div
-      className="ring"
-      role="img"
-      aria-label={budget > 0 ? `${Math.round(pct * 100)}% of budget spent` : 'No budget set'}
-    >
+    <div className="ring" role="img" aria-label={budget > 0 ? `${percent} of budget spent` : 'No budget set'}>
       <svg viewBox="0 0 112 112">
         <circle className="track" cx="56" cy="56" r={r} />
-        <circle
-          className={pct > 1 ? 'fill over' : 'fill'}
-          cx="56"
-          cy="56"
-          r={r}
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - drawn)}
-        />
+        {/* Not drawn at 0%: its round end would show as a dot. */}
+        {shown > 0 && (
+          <circle
+            className={pct > 1 ? 'fill over' : 'fill'}
+            cx="56"
+            cy="56"
+            r={r}
+            strokeDasharray={c}
+            strokeDashoffset={c * (1 - drawn)}
+          />
+        )}
       </svg>
       <div className="ring-label" aria-hidden="true">
         <div>
-          <b>{budget > 0 ? `${Math.round(pct * 100)}%` : '–'}</b>
+          <b>{budget > 0 ? percent : '–'}</b>
           <span>{budget > 0 ? 'spent' : 'no budget'}</span>
         </div>
       </div>

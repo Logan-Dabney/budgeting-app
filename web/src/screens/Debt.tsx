@@ -3,13 +3,15 @@ import type { ComponentProps } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
+import { CardError } from '../components/CardError.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
 import MortgagePayoffs from './MortgagePayoff.tsx';
 import { monthLabel, longDate } from '../utils/dates.ts';
-import { fmt, fmt0 } from '../utils/format.ts';
+import { fmt, fmt0, plural } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import type { MonthEndDebt } from '../../../shared/types/debt.ts';
@@ -331,7 +333,7 @@ export function Mortgages({
         <p className="muted small">
           {m.needs_rate
             ? 'Add the interest rate (Settings › Accounts, tap the mortgage) so each payment can bring the balance down.'
-            : `You set the balance on ${longDate(m.balance_as_of)}. ${m.payments_since ? `${m.payments_since} payment${m.payments_since === 1 ? '' : 's'} since have` : 'Each mortgage payment from your bank will have'} its principal taken off. Correct it any time from Settings › Accounts.`}
+            : `You set the balance on ${longDate(m.balance_as_of)}. ${m.payments_since ? `${plural(m.payments_since, 'payment')} since have` : 'Each mortgage payment from your bank will have'} its principal taken off. Correct it any time from Settings › Accounts.`}
         </p>
       )}
     </section>
@@ -389,9 +391,28 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
     }
   };
 
+  // Home and mortgage cards hide themselves with nothing to show, so a failed load says so in their place.
+  const homeCards = (
+    <>
+      {homes.error ? (
+        <CardError title="Home equity" error={homes.error} onRetry={homes.reload} />
+      ) : (
+        <HomeEquity data={homes.data} reload={homes.reload} navigate={navigate} />
+      )}
+      {mortgages.error ? (
+        <CardError title="Mortgage" error={mortgages.error} onRetry={mortgages.reload} />
+      ) : (
+        <Mortgages data={mortgages.data} navigate={navigate} />
+      )}
+      <MortgagePayoffs navigate={navigate} />
+    </>
+  );
+
   const d = plan.data;
-  if (settings.error || plan.error) return <ErrorNote error={settings.error || plan.error} onRetry={plan.reload} />;
-  if (!d) return null;
+  // Without the settings there is no plan to ask for, so a retry asks for them again.
+  if (settings.error) return <ErrorNote error={settings.error} onRetry={settings.reload} />;
+  if (plan.error) return <ErrorNote error={plan.error} onRetry={plan.reload} />;
+  if (!d) return <LoadingRows label="Loading debt" rows={5} />;
   if (d.debts.length === 0) {
     return (
       <>
@@ -407,9 +428,7 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
             Go to account settings
           </button>
         </section>
-        <HomeEquity data={homes.data} reload={homes.reload} navigate={navigate} />
-        <Mortgages data={mortgages.data} navigate={navigate} />
-        <MortgagePayoffs navigate={navigate} />
+        {homeCards}
       </>
     );
   }
@@ -451,9 +470,7 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
         )}
       </section>
 
-      <HomeEquity data={homes.data} reload={homes.reload} navigate={navigate} />
-      <Mortgages data={mortgages.data} navigate={navigate} />
-      <MortgagePayoffs navigate={navigate} />
+      {homeCards}
 
       <section className="card">
         <h2>Your plan</h2>
