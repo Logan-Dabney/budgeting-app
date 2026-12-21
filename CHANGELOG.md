@@ -21,6 +21,16 @@ All notable changes to this project are listed here. The format follows
 - The Accounts tab shows balances and net worth only. Linking, unlinking, adding accounts yourself, editing an account and importing a file moved to Settings > Accounts. What you owe shows as a negative amount (#149, #151).
 - Settings is grouped (Accounts, Security, Alerts, Budgeting, Your data), "Lock the app" sits with Face ID, stopped backups show in red, and a Settings card's whole header opens it (#149).
 
+### Changed
+- Deleting a receipt photo can be undone: an Undo bar shows for a few seconds, even after the sheet closes, and the server keeps the photo out of sight for 10 minutes before removing it for good. Delete moved to the top of the photo, away from Done (#152). Adds migration `0007_add_receipt_deleted_at.sql`.
+- Activity messages ("Rule made…", "Hidden…") show in a bar above the tab bar wherever you scrolled to, and hiding a transaction there has Undo (#152).
+- Activity search says "Nothing matches “x” in December" instead of looking like an empty month, keeps its text when you change month or category, and can search all months (#152).
+- Activity shows a Pending pill on pending transactions, grey rows while a month loads, readable text on hidden rows, and a border on ⋯ menus. "Hide hidden" is now "Stop showing hidden" (#152).
+- The split editor says what still stops Save split ("Pick a category for part 2") and shows its green tick only when the split can be saved. A category can't be picked for two parts, every field is 16 px and at least 44 px tall (no iOS zoom), notes get their own line, and the tax and fund pickers have their chevron back. Saving a split says "Split saved.", and "Remove the split" offers Undo (#152).
+- The transaction sheet is tidier (#143): category and one Save stay in view; the sinking fund and tax tag fold into "Fund and tax tag", which opens by itself when one is set; Save sends whatever you changed at once instead of the tax tag saving (and closing the sheet) on its own. "Always put X in Y" shows only after you pick a different category, and says when your auto-rule already sorted it. Rename, Split and Hide are in ⋯; "Let the app decide" is a choice in each picker. A one-off category change no longer asks "Make it a rule?" afterwards, since the sheet already offered the rule. A hidden transaction's sheet has Unhide right in its notice, a pending one says Pending, long names wrap to two lines, and the sheet keeps keyboard focus inside it (#152).
+- Saving the transaction sheet has Undo in its message: a rule it made goes away, a rule it changed goes back to what it said (start day and fund too), and the transactions it moved go back with it, as do the charge's category, fund and tax tag (#152). Undo puts a changed rule back in its old place among your rules (new route `POST /rules/:id/undo`). The server no longer works out the old "Make it a rule?" offer.
+- Secondary text is a little darker in light mode, so it passes WCAG AA on the lilac fields, and the dropdown chevron is lighter in dark mode (#152).
+
 ### Fixed
 - Changing a category with "Always put X here", accepting "Put every X in Y?" or a suggested rule no longer drops the sinking fund from X's rule (#153).
 - "Always use this fund for X" no longer moves every past X into this charge's category (#153).
@@ -54,16 +64,6 @@ All notable changes to this project are listed here. The format follows
 - Trends: tap a month's bar in Total spending (or move along the bars with the arrow keys or VoiceOver) to read its month and amount above the chart. It opens on last month. The amounts were only in tooltips a phone can't show. At 12M on a phone the month names line up with their bars again, and every other month is named so the names don't run together (#151).
 - Activity: a split paid from a sinking fund shows that fund's emoji and name in the list ("🚗 Car upkeep"), as a plain fund transaction does, instead of "🪣 fund". A split from more than one fund shows each one's emoji ("🚗🏠 funds") (#152).
 - Invest: ticker bubbles are readable in light and dark. Every hero card keeps a gap to the card below it (#151).
-
-### Changed
-- Deleting a receipt photo can be undone: an Undo bar shows for a few seconds, even after the sheet closes, and the server keeps the photo out of sight for 10 minutes before removing it for good. Delete moved to the top of the photo, away from Done (#152). Adds migration `0007_add_receipt_deleted_at.sql`.
-- Activity messages ("Rule made…", "Hidden…") show in a bar above the tab bar wherever you scrolled to, and hiding a transaction there has Undo (#152).
-- Activity search says "Nothing matches “x” in December" instead of looking like an empty month, keeps its text when you change month or category, and can search all months (#152).
-- Activity shows a Pending pill on pending transactions, grey rows while a month loads, readable text on hidden rows, and a border on ⋯ menus. "Hide hidden" is now "Stop showing hidden" (#152).
-- The split editor says what still stops Save split ("Pick a category for part 2") and shows its green tick only when the split can be saved. A category can't be picked for two parts, every field is 16 px and at least 44 px tall (no iOS zoom), notes get their own line, and the tax and fund pickers have their chevron back. Saving a split says "Split saved.", and "Remove the split" offers Undo (#152).
-- The transaction sheet is tidier (#143): category and one Save stay in view; the sinking fund and tax tag fold into "Fund and tax tag", which opens by itself when one is set; Save sends whatever you changed at once instead of the tax tag saving (and closing the sheet) on its own. "Always put X in Y" shows only after you pick a different category, and says when your auto-rule already sorted it. Rename, Split and Hide are in ⋯; "Let the app decide" is a choice in each picker. A one-off category change no longer asks "Make it a rule?" afterwards, since the sheet already offered the rule. A hidden transaction's sheet has Unhide right in its notice, a pending one says Pending, long names wrap to two lines, and the sheet keeps keyboard focus inside it (#152).
-- Saving the transaction sheet has Undo in its message: a rule it made goes away, a rule it changed goes back to what it said (start day and fund too), and the transactions it moved go back with it, as do the charge's category, fund and tax tag (#152). Undo puts a changed rule back in its old place among your rules (new route `POST /rules/:id/undo`). The server no longer works out the old "Make it a rule?" offer.
-- Secondary text is a little darker in light mode, so it passes WCAG AA on the lilac fields, and the dropdown chevron is lighter in dark mode (#152).
 
 ## [1.1.0] - 2026-12-08
 
