@@ -4,8 +4,8 @@
 import type { RuleRow, RuleFields } from '../types/rule.ts';
 
 export interface IReadonlyRuleStore {
-  /** Newest first (the newest matching rule wins); only rules that name a fund when onlyWithFund. */
-  getRulesNewestFirst(options?: { onlyWithFund?: boolean }): RuleRow[];
+  /** Newest first (the newest matching rule wins). */
+  getRulesNewestFirst(): RuleRow[];
   getRuleById(id: number): RuleRow | undefined;
   /**
    * The other rules (not exceptId) with the same words (any case), the same amount range and the

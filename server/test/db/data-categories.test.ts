@@ -146,10 +146,6 @@ test('rules: add, find the same one, update, point at a fund, list, remove', () 
     [b, a],
   );
   assert.deepEqual(
-    rules.getRulesNewestFirst({ onlyWithFund: true }).map((r) => r.id),
-    [b],
-  );
-  assert.deepEqual(
     reports.rules.getRulesWithCategoryNewestFirst().map((r) => [r.id, r.category]),
     [
       [b, 'Transportation'],

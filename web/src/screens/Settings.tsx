@@ -19,7 +19,7 @@ import {
 } from '../api/faceid.ts';
 import { FaceIdGlyph } from '../components/FaceIdGlyph.tsx';
 import { FundSelect } from '../components/FundSelect.tsx';
-import { dayAndTime, dayLabel, localToday, shortDateFromTimestamp } from '../utils/dates.ts';
+import { dayAndTime, dayLabel, localToday, shiftDay, shortDateFromTimestamp } from '../utils/dates.ts';
 import { shareOrSaveFile } from '../utils/files.ts';
 import { fetchFile } from '../api/files.ts';
 import { fmt, fmt0, isAmountText, keepAmountChars, plural } from '../utils/format.ts';
@@ -976,6 +976,22 @@ function RulesCard({
     }
     return null;
   };
+  // A newer rule for the same words, amount range and kind takes over from its start day, so the
+  // older one sorts only what comes before: " · until" the day before the next one's start.
+  const untilNote = (r: Rule): string => {
+    const next = (rules.data ?? [])
+      .filter(
+        (n) =>
+          n.id > r.id &&
+          n.starts_on &&
+          n.pattern.toLowerCase() === r.pattern.toLowerCase() &&
+          n.min_amount === r.min_amount &&
+          n.max_amount === r.max_amount &&
+          (n.category_id == null) === (r.category_id == null),
+      )
+      .sort((a, b) => a.id - b.id)[0];
+    return next?.starts_on ? ` · until ${dayLabel(shiftDay(next.starts_on, -1))}` : '';
+  };
   const [editing, setEditing] = useState<Partial<Rule> | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useError();
@@ -1059,6 +1075,7 @@ function RulesCard({
                     {r.fund_id && fundName(r.fund_id) ? ` · 🪣 ${fundName(r.fund_id)}` : ''} ·{' '}
                     {plural(r.matches, 'transaction')}
                     {r.starts_on ? ` · from ${dayLabel(r.starts_on)}` : ''}
+                    {untilNote(r)}
                   </span>
                 </div>
                 <span className="muted" aria-hidden="true">
@@ -1278,7 +1295,7 @@ function RuleSheet({
           <p className="muted small">
             {applyPast
               ? `Matches ${plural(preview.matches, 'transaction')}${preview.examples.length ? `, like ${preview.examples.join(', ')}` : ''}.`
-              : `Past transactions stay where they are (${preview.past} match). New ones from ${rule.starts_on ? dayLabel(rule.starts_on) : 'today'} on get sorted.`}
+              : `Past transactions stay where they are (${preview.past} match). New ones from today on get sorted.`}
             {applyPast && preview.by_hand > 0 && (!includeByHand || !categoryId)
               ? ` ${plural(preview.by_hand, 'one')} you set by hand will stay put.`
               : ''}

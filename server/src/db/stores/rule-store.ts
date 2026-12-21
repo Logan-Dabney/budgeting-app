@@ -5,7 +5,6 @@ import { BaseStore } from './base-store.ts';
 
 export class RuleStore extends BaseStore implements IRuleStore {
   #newestFirst = this.db.prepare<[], RuleRow>('SELECT * FROM rules ORDER BY id DESC');
-  #withFundNewestFirst = this.db.prepare<[], RuleRow>('SELECT * FROM rules WHERE fund_id IS NOT NULL ORDER BY id DESC');
   #byId = this.db.prepare<[id: number], RuleRow>('SELECT * FROM rules WHERE id = ?');
   // A fund-only rule (no category) and a rule that sets a category are never the same rule,
   // so each keeps its own start day. A rule covers the same rules that start on or after its
@@ -42,9 +41,8 @@ export class RuleStore extends BaseStore implements IRuleStore {
   #delete = this.db.prepare<[id: number]>('DELETE FROM rules WHERE id = ?');
   #deleteFundOnly = this.db.prepare<[fundId: number]>('DELETE FROM rules WHERE category_id IS NULL AND fund_id = ?');
 
-  getRulesNewestFirst(options: { onlyWithFund?: boolean } = {}): RuleRow[] {
-    const statement = options.onlyWithFund ? this.#withFundNewestFirst : this.#newestFirst;
-    return statement.all();
+  getRulesNewestFirst(): RuleRow[] {
+    return this.#newestFirst.all();
   }
 
   getRuleById(id: number): RuleRow | undefined {

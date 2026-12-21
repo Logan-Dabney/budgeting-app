@@ -71,14 +71,6 @@ function withCategory<R extends Pick<RuleFields, 'category_id'>>(rules: R[]): (R
   return rules.filter((r): r is R & { category_id: number } => r.category_id != null);
 }
 
-// The rules that pick a fund, in the order they are matched: fund-only rules first,
-// as they are there only to pick the fund, then the category rules that name one.
-// Each group stays newest first.
-function inFundOrder<R extends Pick<RuleFields, 'category_id' | 'fund_id'>>(rules: R[]): R[] {
-  const withFund = rules.filter((r) => r.fund_id != null);
-  return [...withFund.filter((r) => r.category_id == null), ...withFund.filter((r) => r.category_id != null)];
-}
-
 // The same rule: the same words (any case), the same amount range and the same kind (fund-only
 // or one that sets a category). The rules store finds them the same way.
 function isSameRule(
@@ -91,6 +83,19 @@ function isSameRule(
     a.max_amount === b.max_amount &&
     (a.category_id == null) === (b.category_id == null)
   );
+}
+
+// Finds the rule that picks a transaction's fund, from every rule (newest first). Fund-only rules
+// come first, as they are there only to pick the fund, then the category rules that name one, each
+// newest first. A newer same rule decides for the days it covers, fund or none: one with no fund
+// leaves what it catches with none, and the older rule only picks the fund before its start day.
+function fundRuleFinder<R extends Pick<RuleRow, 'id'> & RuleFields>(rules: R[]): (txn: RuleTarget) => R | undefined {
+  const withFund = rules.filter((r) => r.fund_id != null);
+  const candidates = [
+    ...withFund.filter((r) => r.category_id == null),
+    ...withFund.filter((r) => r.category_id != null),
+  ].map((rule) => ({ rule, newer: rules.filter((n) => n.id > rule.id && isSameRule(n, rule)) }));
+  return (txn) => candidates.find((c) => ruleMatches(c.rule, txn) && !c.newer.some((n) => ruleMatches(n, txn)))?.rule;
 }
 
 // Does a rule that starts on `later` start after one that starts on `earlier`? No start day
@@ -230,11 +235,11 @@ export class RuleService implements IRuleService {
 
   // The ids of the transactions whose fund changed.
   #assignFundsNow(): Set<string> {
-    const rules = inFundOrder(this.#ruleStore.getRulesNewestFirst({ onlyWithFund: true }));
+    const fundRuleFor = fundRuleFinder(this.#ruleStore.getRulesNewestFirst());
     const txns = this.#transactionStore.getTransactionsWithoutHandPickedFund();
     const moved = new Set<string>();
     for (const t of txns) {
-      const rule = rules.length ? matchRule(rules, t) : null;
+      const rule = fundRuleFor(t);
       const fundId = rule?.fund_id ?? null;
       const source = rule ? 'rule' : null;
       if (fundId !== t.fund_id || source !== t.fund_source) {
@@ -260,10 +265,10 @@ export class RuleService implements IRuleService {
     for (const t of this.#transactionStore.getTransactionsWithoutHandPickedCategory()) {
       count(matchRule(categoryRules, t));
     }
-    const fundRules = inFundOrder(rules);
+    const fundRuleFor = fundRuleFinder(rules);
     if (rules.some((r) => r.category_id == null)) {
       for (const t of this.#transactionStore.getTransactionsWithoutHandPickedFund()) {
-        const rule = matchRule(fundRules, t);
+        const rule = fundRuleFor(t);
         if (rule?.category_id == null) count(rule);
       }
     }
@@ -365,9 +370,14 @@ export class RuleService implements IRuleService {
     return rule.id;
   }
 
-  // Does this rule catch a transaction dated before this day?
+  // Does this rule catch a transaction dated before this day that it can sort: one whose
+  // category (or, for a fund-only rule, fund) wasn't set by hand?
   #catchesBefore(rule: RuleRow, day: string): boolean {
-    return this.#transactionStore.getAllTransactions().some((t) => t.date < day && ruleMatches(rule, t));
+    const txns =
+      rule.category_id == null
+        ? this.#transactionStore.getTransactionsWithoutHandPickedFund()
+        : this.#transactionStore.getTransactionsWithoutHandPickedCategory();
+    return txns.some((t) => t.date < day && ruleMatches(rule, t));
   }
 
   // A rule from the app replaces the same rules it covers (saveRule, #updateRule). Keep the
@@ -436,16 +446,20 @@ export class RuleService implements IRuleService {
     }
     const problem = this.#checkRule(f);
     if (problem) throw badRequest(problem);
-    if (!isSameRule(rule, f)) {
-      // New words, amounts or kind with re-sorting off: the rule would stop sorting the past
-      // transactions it sorts now, and they would move. A new rule leaves them.
-      if (f.starts_on && this.#catchesBefore(rule, f.starts_on)) {
+    if (f.starts_on) {
+      // Re-sorting off: transactions before today stay where they are, so a change to a rule that
+      // started earlier starts today (a newer rule on top, #updateRule).
+      if (f.starts_on < today) f.starts_on = today;
+      // New words, amounts or kind: the rule would stop sorting the past transactions it sorts
+      // now, and they would move. A new rule leaves them.
+      if (!isSameRule(rule, f) && this.#catchesBefore(rule, today)) {
         throw badRequest(
           'That would move past transactions this rule sorted. To leave them where they are, add a new rule instead, or tick “Re-sort past transactions too”.',
         );
       }
-      // A newer rule for the new words that starts earlier would still win over this one.
-      if (others().some((same) => same.id > rule.id && startsAfter(f.starts_on, same.starts_on))) {
+      // A newer rule for these words would lose to the change from today, or be replaced by it.
+      const changes = !isSameRule(rule, f) || f.category_id !== rule.category_id || f.fund_id !== rule.fund_id;
+      if (changes && others().some((same) => same.id > rule.id)) {
         throw badRequest('There is already a newer rule for these words; change that one');
       }
     }

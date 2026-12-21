@@ -785,3 +785,160 @@ test('Settings: moving a rule onto the words of a newer rule that starts earlier
   });
   assert.deepEqual(rulesNow(db), before);
 });
+
+// Review of #171. What Settings' rule sheet sends.
+const sheet = (pattern: string, category_id: number | null, fund_id: number | null, apply_past: boolean) => ({
+  pattern,
+  category_id,
+  min_amount: '',
+  max_amount: '',
+  fund_id,
+  apply_past,
+  include_by_hand: false,
+});
+// A rule "Starbucks → Groceries from Nov 15", sorted: s1 (Nov 1) is the bank's, s2 and s3 the rule's.
+function datedGroceries({ cat, row, services }: ReturnType<typeof setup>) {
+  const id = services.ruleService.saveRule(
+    ruleFields({ pattern: 'Starbucks', category_id: cat('Groceries'), apply_past: false }, {}, '2026-11-15'),
+  ).id;
+  services.ruleService.categorizeAllTransactions();
+  assert.deepEqual(row('s2'), sortedBy(cat('Groceries')));
+  return id;
+}
+
+test('Settings: new words or amounts on a dated rule with re-sort off are refused when it sorted past ones', () => {
+  const t = setup();
+  addStarbucks(t.add);
+  const id = datedGroceries(t);
+  const before = rulesNow(t.db);
+  const refused = { status: 400, message: /would move past transactions this rule sorted/ };
+  const sheetFor = (pattern: string) => sheet(pattern, t.cat('Groceries'), null, false);
+  assert.throws(() => t.services.ruleService.changeRule(id, sheetFor('Starbucks Reserve'), TODAY), refused);
+  assert.throws(
+    () => t.services.ruleService.changeRule(id, { ...sheetFor('Starbucks'), min_amount: '50' }, TODAY),
+    refused,
+  );
+  assert.deepEqual(rulesNow(t.db), before);
+  assert.deepEqual(t.row('s2'), sortedBy(t.cat('Groceries')));
+});
+
+test('Settings: a new category on a dated rule with re-sort off starts today, on top of it', () => {
+  const t = setup();
+  const { db, add, cat, row, services } = t;
+  addStarbucks(add);
+  const id = datedGroceries(t);
+  const res = services.ruleService.changeRule(id, sheet('Starbucks', cat('Health'), null, false), TODAY);
+  assert.equal(res.recategorized, 0);
+  // s2 and s3 came after the rule's start day but before today: they stay.
+  assert.deepEqual(row('s2'), sortedBy(cat('Groceries')));
+  assert.deepEqual(row('s3'), sortedBy(cat('Groceries')));
+  assert.deepEqual(
+    rulesNow(db).map((r) => [r.id, r.category_id, r.starts_on]),
+    [
+      [id, cat('Groceries'), '2026-11-15'],
+      [res.id, cat('Health'), TODAY],
+    ],
+  );
+  add('s4', '2026-12-10', 'Starbucks', 9, 'FOOD_AND_DRINK');
+  services.ruleService.categorizeAllTransactions();
+  assert.deepEqual(row('s4'), sortedBy(cat('Health')));
+  assert.deepEqual(row('s2'), sortedBy(cat('Groceries')));
+});
+
+test('Settings: changing the older of two rules for the same words with re-sort off is refused', () => {
+  const { db, add, cat, row, services } = setup();
+  addStarbucks(add);
+  const a = services.fundService.createFund({ name: 'A', monthly_amount: 1 });
+  const b = services.fundService.createFund({ name: 'B', monthly_amount: 1 });
+  const groceries = services.ruleService.addRule(sheet('Starbucks', cat('Groceries'), a, true), TODAY).id;
+  services.transactionService.changeTransactionCategory(
+    's3',
+    { category_id: cat('Health'), remember: true, apply_past: false },
+    TODAY,
+  );
+  const before = rulesNow(db);
+  const newer = { status: 400, message: 'There is already a newer rule for these words; change that one' };
+  assert.throws(
+    () => services.ruleService.changeRule(groceries, sheet('Starbucks', cat('Groceries'), b, false), TODAY),
+    newer,
+  );
+  assert.throws(
+    () => services.ruleService.changeRule(groceries, sheet('Starbucks', cat('Travel'), a, false), TODAY),
+    newer,
+  );
+  // Saving it unchanged is fine, and changes nothing.
+  services.ruleService.changeRule(groceries, sheet('Starbucks', cat('Groceries'), a, false), TODAY);
+  assert.deepEqual(rulesNow(db), before);
+  add('s4', '2026-12-10', 'Starbucks', 9, 'FOOD_AND_DRINK');
+  services.ruleService.categorizeAllTransactions();
+  assert.equal(row('s4').category_id, cat('Health'));
+});
+
+test('Settings: taking the fund off a rule with re-sort off leaves new ones with no fund', () => {
+  const { add, cat, row, services } = setup();
+  addStarbucks(add);
+  const a = services.fundService.createFund({ name: 'A', monthly_amount: 1 });
+  const onlyFund = services.ruleService.addRule(sheet('Starbucks', cat('Groceries'), a, true), TODAY).id;
+  const both = services.ruleService.addRule(sheet('Lyft', cat('Travel'), a, true), TODAY).id;
+  add('l1', '2026-11-02', 'Lyft', 12, 'TRANSPORTATION');
+  services.ruleService.categorizeAllTransactions();
+  // Only the fund, and the category with the fund.
+  services.ruleService.changeRule(onlyFund, sheet('Starbucks', cat('Groceries'), null, false), TODAY);
+  services.ruleService.changeRule(both, sheet('Lyft', cat('Health'), null, false), TODAY);
+  add('s4', '2026-12-10', 'Starbucks', 9, 'FOOD_AND_DRINK');
+  add('l2', '2026-12-10', 'Lyft', 12, 'TRANSPORTATION');
+  services.ruleService.categorizeAllTransactions();
+  assert.deepEqual([row('s1').fund_id, row('l1').fund_id], [a, a], 'past ones keep the fund');
+  assert.deepEqual(row('s4'), sortedBy(cat('Groceries')));
+  assert.deepEqual(row('l2'), sortedBy(cat('Health')));
+  assert.equal(row('l1').category_id, cat('Travel'));
+});
+
+test('a newer rule for the same words picks the fund (or none) from its start day', () => {
+  const { add, cat, row, services } = setup();
+  addStarbucks(add);
+  const a = services.fundService.createFund({ name: 'A', monthly_amount: 1 });
+  const b = services.fundService.createFund({ name: 'B', monthly_amount: 1 });
+  // A fund-only rule for other words that also catches Starbucks, under the category rules.
+  const coffee = services.ruleService.addRule(sheet('Star', null, b, true), TODAY).id;
+  const old = services.ruleService.addRule(sheet('Starbucks', cat('Groceries'), a, true), TODAY).id;
+  const layer = services.ruleService.changeRule(old, sheet('Starbucks', cat('Health'), null, false), TODAY).id;
+  add('s4', '2026-12-10', 'Starbucks', 9, 'FOOD_AND_DRINK');
+  services.ruleService.categorizeAllTransactions();
+  // The fund-only rule still comes first; the category rules' layers only decide the rest.
+  assert.equal(row('s4').fund_id, b);
+  assert.equal(services.ruleService.getRulesWithCounts().find((r) => r.id === coffee)?.matches, 4);
+  services.ruleService.deleteRule(coffee);
+  assert.deepEqual([row('s1').fund_id, row('s4').fund_id], [a, null]);
+  assert.deepEqual(
+    services.ruleService.getRulesWithCounts().map((r) => [r.id, r.fund_id, r.matches]),
+    [
+      [layer, null, 1],
+      [old, a, 3],
+    ],
+  );
+});
+
+test('Settings: new words with re-sort off are allowed when every past match was set by hand', () => {
+  const { db, add, cat, row, services } = setup();
+  addStarbucks(add);
+  const a = services.fundService.createFund({ name: 'A', monthly_amount: 1 });
+  const b = services.fundService.createFund({ name: 'B', monthly_amount: 1 });
+  const g = services.ruleService.addRule(sheet('Starbucks', cat('Groceries'), null, true), TODAY).id;
+  const f = services.ruleService.addRule(sheet('Starbucks', null, a, true), TODAY).id;
+  for (const t of ['s1', 's2', 's3']) {
+    services.transactionService.changeTransactionCategory(t, { category_id: cat('Health') }, TODAY);
+    services.transactionService.changeTransactionFund(t, { fund_id: b }, TODAY);
+  }
+  const rows = ['s1', 's2', 's3'].map(row);
+  services.ruleService.changeRule(g, sheet('Starbucks Reserve', cat('Groceries'), null, false), TODAY);
+  services.ruleService.changeRule(f, sheet('Starbucks Reserve', null, a, false), TODAY);
+  assert.deepEqual(
+    rulesNow(db).map((r) => [r.id, r.pattern, r.starts_on]),
+    [
+      [g, 'Starbucks Reserve', TODAY],
+      [f, 'Starbucks Reserve', TODAY],
+    ],
+  );
+  assert.deepEqual(['s1', 's2', 's3'].map(row), rows);
+});
