@@ -354,6 +354,11 @@ p {
   gap: 12px;
   margin-bottom: 10px;
 }
+/* The figure drops under the heading when both don't fit, so neither wraps inside. */
+.row-head.wraps {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
 .row-head.total {
   margin: 12px 0 10px;
   padding-top: 14px;
@@ -1687,6 +1692,18 @@ p .as-link {
 .mini-bar.partial {
   opacity: 0.35;
 }
+/* Total spending's bars are radio buttons: tap one to read its month above the chart. */
+button.mini-bar-col {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+/* The month the readout shows. */
+button.mini-bar-col[aria-checked='true'] .mini-bar {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
 .mini-axis {
   display: flex;
   gap: 5px;
@@ -1694,7 +1711,9 @@ p .as-link {
   font-weight: 600;
 }
 .mini-axis span {
+  /* Without min-width: 0 a long name widens its column and the names drift off their bars. */
   flex: 1;
+  min-width: 0;
   text-align: center;
 }
 
@@ -2849,6 +2868,10 @@ a.as-button {
 .sheet-sub-head .sheet-sub {
   margin: 0;
 }
+/* A tight list sets its rows' padding to 0; a fund's activity rows keep a row's padding. */
+.list.tight > li.fund-move {
+  padding: 12px 0;
+}
 .fund-move-end {
   display: flex;
   align-items: center;
@@ -2857,10 +2880,14 @@ a.as-button {
 .fund-move-end strong {
   font-variant-numeric: tabular-nums;
 }
-.icon-btn.small {
-  width: 28px;
-  height: 28px;
-  font-size: 18px;
+.fund-move-end .icon-btn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  font-size: 20px;
+}
+.list > li.fund-move-confirm {
+  border-top: 0;
 }
 .fund-form {
   margin-top: 12px;

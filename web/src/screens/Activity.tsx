@@ -27,7 +27,7 @@ import { SplitParts, splitLabel } from '../components/SplitParts.tsx';
 import type { SplitPart } from '../components/SplitParts.tsx';
 import { FundSelect, fundEmoji } from '../components/FundSelect.tsx';
 import { dayLabel, thisMonth, monthLabel, monthBounds } from '../utils/dates.ts';
-import { fmt } from '../utils/format.ts';
+import { fmt, plural } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { toError } from '../utils/errors.ts';
@@ -368,6 +368,15 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               // Filtered to a category: show just the part that counts there.
               const part = split && categoryId && t.category_amount != null;
               const amount = part ? (t.category_amount ?? t.amount) : t.amount;
+              // The funds a split's parts come out of. One reads like a plain fund row ("🚗 Car upkeep");
+              // more show each fund's emoji ("🚗🏠 funds").
+              const splitFunds = [
+                ...new Map((t.splits ?? []).flatMap((s) => (s.fund ? [[s.fund_id, s.fund] as const] : []))),
+              ];
+              const splitFund =
+                splitFunds.length === 1
+                  ? `${fundEmoji(funds.data, splitFunds[0][0])} ${splitFunds[0][1]}`
+                  : `${splitFunds.map(([id]) => fundEmoji(funds.data, id)).join('')} funds`;
               return (
                 <li key={t.transaction_id}>
                   <button
@@ -401,8 +410,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                           </>
                         )}
                         {t.splits?.length
-                          ? t.splits.some((s) => s.fund)
-                            ? ' · 🪣 fund'
+                          ? splitFunds.length
+                            ? ` · ${splitFund}`
                             : ''
                           : t.fund
                             ? ` · ${fundEmoji(funds.data, t.fund_id)} ${t.fund}`
@@ -447,7 +456,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             if (saved?.rule) {
               const n = saved.rule.recategorized;
               said.push(
-                `Rule made: “${saved.rule.pattern}” goes to ${cat}.${n ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`,
+                `Rule made: “${saved.rule.pattern}” goes to ${cat}.${n ? ` ${plural(n, 'other transaction')} moved.` : ''}`,
               );
             } else if (saved) {
               said.push(cat ? `Moved to ${cat}.` : 'Saved.');
@@ -457,7 +466,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               const n = fund.rule?.moved ?? 0;
               said.push(
                 fund.rule
-                  ? `Rule saved: “${fund.rule.pattern}” is paid from ${fund.fund}.${n > 0 ? ` ${n} other transaction${n === 1 ? '' : 's'} moved.` : ''}`
+                  ? `Rule saved: “${fund.rule.pattern}” is paid from ${fund.fund}.${n > 0 ? ` ${plural(n, 'other transaction')} moved.` : ''}`
                   : fund.fund
                     ? `Paid from ${fund.fund}. It no longer counts against your budget.`
                     : 'Not paid from a fund.',

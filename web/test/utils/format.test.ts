@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { isAmountText, keepAmountChars } from '../../src/utils/format.ts';
+import { fmt, fmt0, isAmountText, keepAmountChars, plural } from '../../src/utils/format.ts';
 
 test('isAmountText: a typed amount that is one number, 0 or more', () => {
   for (const ok of ['212', '212.50', '0', '.5']) expect(isAmountText(ok)).toBe(true);
@@ -12,4 +12,26 @@ test('keepAmountChars: only digits and points, as an amount is typed', () => {
   expect(keepAmountChars('4.5.0')).toBe('4.5.0'); // isAmountText says it's not one number
   expect(keepAmountChars('-5')).toBe('5');
   expect(keepAmountChars('')).toBe('');
+});
+
+// Issue #150, finding 18: Intl writes a hyphen.
+test('fmt and fmt0: a real minus sign for negative amounts', () => {
+  expect(fmt(-45.2)).toBe('−$45.20');
+  expect(fmt0(-1235)).toBe('−$1,235');
+  expect(fmt(1234.5)).toBe('$1,234.50');
+});
+
+// PR #168 review: Intl signs an amount that rounds to 0 from below ('−$0').
+test('fmt and fmt0: an amount that rounds to 0 from below has no minus sign', () => {
+  expect(fmt0(-0.4)).toBe('$0');
+  expect(fmt(-0.004)).toBe('$0.00');
+  expect(fmt0(-0.6)).toBe('−$1');
+  expect(fmt(-0.05)).toBe('−$0.05');
+});
+
+test('plural: the word for one, or for more', () => {
+  expect(plural(1, 'category', 'categories')).toBe('1 category');
+  expect(plural(2, 'category', 'categories')).toBe('2 categories');
+  expect(plural(0, 'sale')).toBe('0 sales');
+  expect(plural(1, 'sale')).toBe('1 sale');
 });

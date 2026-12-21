@@ -13,7 +13,7 @@ import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
 import { ImportSheet } from '../components/ImportSheet.tsx';
 import { dayAndTime, shortDateFromTimestamp } from '../utils/dates.ts';
 import { Balance } from '../components/Balance.tsx';
-import { isDebt } from '../utils/format.ts';
+import { isDebt, plural } from '../utils/format.ts';
 import type { Account, Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
@@ -366,7 +366,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
           onClose={() => setImporting(false)}
           onImported={(added) => {
             setImporting(false);
-            setStatus(`Added ${added} transaction${added === 1 ? '' : 's'}.`);
+            setStatus(`Added ${plural(added, 'transaction')}.`);
             reloadAll();
           }}
         />
