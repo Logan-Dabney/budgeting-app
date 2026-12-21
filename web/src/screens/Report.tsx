@@ -9,7 +9,7 @@ import { Empty } from '../components/Empty.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { thisMonth, shiftMonth, monthLabel, shortDate } from '../utils/dates.ts';
-import { fmt, fmt0, signedMoney } from '../utils/format.ts';
+import { fmt, fmt0, plural, signedMoney } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
 const tone = (n: number) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
@@ -170,9 +170,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
                       <li key={m.name} className="acct">
                         <div>
                           <span>{m.name}</span>
-                          <span className="muted small">
-                            {m.count} {m.count === 1 ? 'charge' : 'charges'}
-                          </span>
+                          <span className="muted small">{plural(m.count, 'charge')}</span>
                         </div>
                         <strong>{fmt0(m.amount)}</strong>
                       </li>

@@ -22,7 +22,7 @@ import { FundSelect } from '../components/FundSelect.tsx';
 import { dayAndTime, dayLabel, localToday, shortDateFromTimestamp } from '../utils/dates.ts';
 import { shareOrSaveFile } from '../utils/files.ts';
 import { fetchFile } from '../api/files.ts';
-import { fmt, fmt0, isAmountText, keepAmountChars } from '../utils/format.ts';
+import { fmt, fmt0, isAmountText, keepAmountChars, plural } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { useSave } from '../hooks/useSave.ts';
@@ -982,9 +982,7 @@ function RulesCard({
 
   const after = async (res: { recategorized?: number } | undefined, verb: string) => {
     setEditing(null);
-    setMessage(
-      `Rule ${verb}.${res?.recategorized ? ` ${res.recategorized} transaction${res.recategorized === 1 ? '' : 's'} re-sorted.` : ''}`,
-    );
+    setMessage(`Rule ${verb}.${res?.recategorized ? ` ${plural(res.recategorized, 'transaction')} re-sorted.` : ''}`);
     setError(null);
     await Promise.all([rules.reload(), suggestions.reload()]);
   };
@@ -1058,8 +1056,8 @@ function RulesCard({
                   </span>
                   <span className="muted small">
                     {r.category ? `→ ${r.category}` : 'Category left as is'}
-                    {r.fund_id && fundName(r.fund_id) ? ` · 🪣 ${fundName(r.fund_id)}` : ''} · {r.matches} transaction
-                    {r.matches === 1 ? '' : 's'}
+                    {r.fund_id && fundName(r.fund_id) ? ` · 🪣 ${fundName(r.fund_id)}` : ''} ·{' '}
+                    {plural(r.matches, 'transaction')}
                     {r.starts_on ? ` · from ${dayLabel(r.starts_on)}` : ''}
                   </span>
                 </div>
@@ -1092,7 +1090,7 @@ function RulesCard({
                   const n = editing.matches ?? 0;
                   if (
                     !window.confirm(
-                      `Delete the "${editing.pattern}" rule?${n ? ` Its ${n} transaction${n === 1 ? '' : 's'} will be sorted again.` : ''}`,
+                      `Delete the "${editing.pattern}" rule?${n ? ` Its ${plural(n, 'transaction')} will be sorted again.` : ''}`,
                     )
                   )
                     return;
@@ -1192,8 +1190,6 @@ function RuleSheet({
         setError(err);
       }
     };
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
   return (
     <Sheet title={rule.id ? 'Edit rule' : 'New rule'} onClose={onClose}>
       <form

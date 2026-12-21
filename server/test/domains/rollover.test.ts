@@ -221,12 +221,45 @@ test("month end doesn't add back a rollover category's overspending, or call kee
 
   turnOn('2026-11');
   add('2026-11-01', -500, id('Income'));
-  add('2026-11-10', 100); // 400 left over, 300 of it kept in Groceries
+  add('2026-11-10', 100); // 100 left over after Dining Out, while Groceries keeps 300
   add('2026-11-11', 300, id('Dining Out'));
   const kept = services.allocationService.suggestAllocations('2026-11', { today: '2026-12-02' });
   assert.equal(kept.leftover, -200);
   assert.equal(kept.shortfall?.amount, 0);
-  assert.match(kept.shortfall?.message ?? '', /keeping \$300 for next month/);
+  assert.equal(
+    kept.shortfall?.message,
+    'Rollover categories are keeping $300 for next month, more than the $100 left over.',
+  );
+
+  // Income matched spending, with Groceries' unspent 400 kept: nothing left over, but no overspending.
+  add('2026-12-01', -500, id('Income'));
+  add('2026-12-11', 500, id('Dining Out'));
+  const even = services.allocationService.suggestAllocations('2026-12', { today: '2027-01-02' });
+  assert.equal(even.leftover, -400);
+  assert.deepEqual(even.shortfall, {
+    amount: 0,
+    message: 'You spent about what you earned, so nothing was left over.',
+  });
+
+  // 40 cents more spent than earned, with Groceries' unspent 400 kept: trim about 40 cents, not $400.40.
+  add('2027-01-01', -1000, id('Income'));
+  add('2027-01-11', 1000.4, id('Dining Out'));
+  const cents = services.allocationService.suggestAllocations('2027-01', { today: '2027-02-02' });
+  assert.equal(cents.shortfall?.amount, 0.4);
+  assert.doesNotMatch(cents.shortfall?.message ?? '', /\$400/);
+
+  // Groceries keeps 400 of a month with 300 left over: it keeps more than was left over, not "all" of it.
+  add('2027-02-01', -300, id('Income'));
+  const more = services.allocationService.suggestAllocations('2027-02', { today: '2027-03-02' });
+  assert.deepEqual(more.shortfall, {
+    amount: 0,
+    message: 'Rollover categories are keeping $400 for next month, more than the $300 left over.',
+  });
+
+  // 40 cents over with no income: an overrun that shows as "$0" isn't named.
+  add('2027-03-11', 0.4, id('Dining Out'));
+  const tiny = services.allocationService.suggestAllocations('2027-03', { today: '2027-04-02' });
+  assert.equal(tiny.shortfall?.message, 'You spent more than you earned this month.');
 });
 
 test('a rollover category with no budget this month still alerts on what it carried in', () => {

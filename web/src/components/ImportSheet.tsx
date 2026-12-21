@@ -4,7 +4,7 @@ import { Sheet } from './Sheet.tsx';
 import { ErrorNote } from './ErrorNote.tsx';
 import { previewImport, importTransactions } from '../api/imports.ts';
 import { useError } from '../hooks/useError.ts';
-import { fmt } from '../utils/format.ts';
+import { fmt, plural } from '../utils/format.ts';
 import { shortDateWithYear } from '../utils/dates.ts';
 import { MAX_IMPORT_BYTES } from '../constants.ts';
 import type {
@@ -258,7 +258,7 @@ export function ImportSheet({
               <p className="muted small">The first {SHOWN_ROWS} rows are shown; the counts cover the whole file.</p>
             )}
             <button className="primary" onClick={add} disabled={busy || counts.new === 0}>
-              {counts.new === 0 ? 'Nothing new to add' : `Add ${counts.new} transaction${counts.new === 1 ? '' : 's'}`}
+              {counts.new === 0 ? 'Nothing new to add' : `Add ${plural(counts.new, 'transaction')}`}
             </button>
           </>
         )}

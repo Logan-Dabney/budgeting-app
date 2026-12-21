@@ -7,7 +7,7 @@ import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { TAX_TAG_OPTIONS } from '../constants.ts';
-import { fmt, fmt0 } from '../utils/format.ts';
+import { fmt, fmt0, plural } from '../utils/format.ts';
 import { shortDate } from '../utils/dates.ts';
 import { shareOrSaveFile } from '../utils/files.ts';
 import { useApi } from '../hooks/useApi.ts';
@@ -270,8 +270,6 @@ const INCOME_SHEETS = ['dividends', 'interest', 'distributions', 'sales'] as con
 type IncomeSheetId = (typeof INCOME_SHEETS)[number];
 const isIncomeSheet = (id: string): id is IncomeSheetId => INCOME_SHEETS.some((s) => s === id);
 
-const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
 function DeductionsCard({ data, onOpen }: { data: TaxYear; onOpen: (which: string) => void }) {
   const d = data.deductions;
   const mi = d.mortgage_interest;
@@ -290,7 +288,7 @@ function DeductionsCard({ data, onOpen }: { data: TaxYear; onOpen: (which: strin
     pt.entered != null
       ? 'Entered by you'
       : pt.items.length
-        ? count(pt.items.length, 'payment')
+        ? plural(pt.items.length, 'payment')
         : pt.escrow_paid != null
           ? `Paid through escrow · tap to add`
           : 'Tap to add';
@@ -320,7 +318,7 @@ function DeductionsCard({ data, onOpen }: { data: TaxYear; onOpen: (which: strin
               key={id}
               emoji={t.emoji}
               label={t.label}
-              sub={t.count ? count(t.count, 'item') : 'None found yet'}
+              sub={t.count ? plural(t.count, 'item') : 'None found yet'}
               amount={fmt(t.total)}
               muted={!t.total}
               onClick={() => onOpen(id)}
@@ -357,7 +355,7 @@ function IncomeCard({ data, onOpen }: { data: TaxYear; onOpen: (which: string) =
             sub={
               inc.dividends.qualified
                 ? `${fmt0(inc.dividends.qualified)} marked qualified`
-                : count(inc.dividends.items.length, 'payment')
+                : plural(inc.dividends.items.length, 'payment')
             }
             amount={fmt(inc.dividends.total)}
             muted={!inc.dividends.total}
@@ -375,7 +373,7 @@ function IncomeCard({ data, onOpen }: { data: TaxYear; onOpen: (which: string) =
             <Row
               emoji="📦"
               label="Fund gain payouts"
-              sub={count(inc.gain_distributions.items.length, 'payout')}
+              sub={plural(inc.gain_distributions.items.length, 'payout')}
               amount={fmt(inc.gain_distributions.total)}
               onClick={() => onOpen('distributions')}
             />
@@ -383,7 +381,7 @@ function IncomeCard({ data, onOpen }: { data: TaxYear; onOpen: (which: string) =
           <Row
             emoji="📈"
             label="Investments sold"
-            sub={s.items.length ? `${count(s.items.length, 'sale')} · gain estimated` : 'Nothing sold'}
+            sub={s.items.length ? `${plural(s.items.length, 'sale')} · gain estimated` : 'Nothing sold'}
             amount={s.items.length ? `${s.gain >= 0 ? '+' : '−'}${fmt(Math.abs(s.gain))}` : fmt(0)}
             muted={!s.items.length}
             onClick={() => onOpen('sales')}
@@ -409,7 +407,7 @@ function PaidCard({ data, onOpen }: { data: TaxYear; onOpen: (which: string) => 
         <Row
           emoji={t.emoji}
           label="Federal tax payments"
-          sub={`${count(t.count, 'payment')} · not a deduction`}
+          sub={`${plural(t.count, 'payment')} · not a deduction`}
           amount={fmt(t.total)}
           onClick={() => onOpen('federal_tax')}
         />
@@ -622,7 +620,7 @@ function MortgageSheet({ data, onClose, onChanged }: { data: TaxYear; onClose: (
             <dt>
               {m.name}{' '}
               <span className="muted small">
-                ({m.source === 'lender' ? 'from lender' : `estimate, ${count(m.payments, 'payment')}`})
+                ({m.source === 'lender' ? 'from lender' : `estimate, ${plural(m.payments, 'payment')}`})
               </span>
             </dt>
             <dd>{m.amount == null ? (m.needs_rate ? 'Needs rate' : '—') : fmt(m.amount)}</dd>
@@ -750,7 +748,7 @@ function IncomeSheet({ which, data, onClose }: { which: IncomeSheetId; data: Tax
             Estimated by matching each sale to the oldest shares first. Held over a year = long term (usually taxed
             lower). Your brokerage's 1099-B is the real number.
             {s.unknown_count > 0 &&
-              ` ${count(s.unknown_count, 'sale')} had no cost history, so ${s.unknown_count === 1 ? "it's" : "they're"} left out of the gain.`}
+              ` ${plural(s.unknown_count, 'sale')} had no cost history, so ${s.unknown_count === 1 ? "it's" : "they're"} left out of the gain.`}
           </p>
         </>
       ) : (

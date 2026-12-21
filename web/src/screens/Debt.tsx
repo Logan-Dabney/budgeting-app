@@ -11,7 +11,7 @@ import { Bar } from '../components/Bar.tsx';
 import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
 import MortgagePayoffs from './MortgagePayoff.tsx';
 import { monthLabel, longDate } from '../utils/dates.ts';
-import { fmt, fmt0 } from '../utils/format.ts';
+import { fmt, fmt0, plural } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import type { MonthEndDebt } from '../../../shared/types/debt.ts';
@@ -333,7 +333,7 @@ export function Mortgages({
         <p className="muted small">
           {m.needs_rate
             ? 'Add the interest rate (Settings › Accounts, tap the mortgage) so each payment can bring the balance down.'
-            : `You set the balance on ${longDate(m.balance_as_of)}. ${m.payments_since ? `${m.payments_since} payment${m.payments_since === 1 ? '' : 's'} since have` : 'Each mortgage payment from your bank will have'} its principal taken off. Correct it any time from Settings › Accounts.`}
+            : `You set the balance on ${longDate(m.balance_as_of)}. ${m.payments_since ? `${plural(m.payments_since, 'payment')} since have` : 'Each mortgage payment from your bank will have'} its principal taken off. Correct it any time from Settings › Accounts.`}
         </p>
       )}
     </section>
