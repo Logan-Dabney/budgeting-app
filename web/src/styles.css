@@ -21,6 +21,7 @@
   --accent-on-soft: #5b3de0; /* purple text on --accent-soft pills that must pass 4.5:1 */
   --hero-pop: #c93d86; /* the hero's bubblegum corner, dark enough for white text */
   --pop: #ff7ab6; /* bubblegum: accents, not under text */
+  --fund-amber: #9a6200; /* sinking funds on the bill calendar: dots (4.3:1 on a calendar cell) and the "Fund due" label (5.1:1 on white) */
   --pos: #0a7a58; /* mint */
   --pos-soft: #dcf5ea;
   --neg: #c02b48; /* coral */
@@ -49,6 +50,7 @@
     --accent-soft: #2c2660;
     --accent-text: #ffffff;
     --accent-on-soft: #b3a4ff;
+    --fund-amber: #ffc35c;
     --pos: #4fd6a6;
     --pos-soft: #173a33;
     --neg: #ff7a92;
@@ -212,8 +214,8 @@ p {
   box-shadow: var(--shadow);
 }
 .icon-btn {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 0;
   background: var(--surface-2);
@@ -538,7 +540,7 @@ p {
   height: 44px;
   border-radius: 999px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
   font-size: 22px;
   font-weight: 800;
   line-height: 1;
@@ -872,7 +874,8 @@ button.secondary.danger {
   color: var(--accent);
   font-size: 14px;
   cursor: pointer;
-  padding-top: 12px;
+  padding: 12px 0;
+  min-height: 44px;
   font-weight: 700;
 }
 .chips {
@@ -886,7 +889,7 @@ button.secondary.danger {
 .chip {
   border: 0;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
   border-radius: 999px;
   padding: 8px 14px;
   cursor: pointer;
@@ -910,6 +913,11 @@ button.secondary.danger {
   grid-column: 1 / -1;
   margin: 0;
 }
+/* "See the payoff plan" goes under the reason, 44px tall to tap. */
+.sugg p .as-link {
+  display: block;
+  min-height: 44px;
+}
 /* Unticked: a muted name, not a faded row, so it stays readable (opacity took it under 2:1). */
 .sugg.off .sugg-label {
   color: var(--muted);
@@ -928,7 +936,7 @@ button.secondary.danger {
 .tag {
   font-size: 12px;
   font-weight: 800;
-  color: var(--accent);
+  color: var(--accent-on-soft);
   background: var(--accent-soft);
   border-radius: 999px;
   padding: 3px 10px;
@@ -1104,7 +1112,7 @@ button.secondary.danger {
   stroke-linejoin: round;
 }
 .tab.active {
-  color: var(--accent);
+  color: var(--accent-on-soft);
   background: var(--accent-soft);
 }
 
@@ -1283,13 +1291,23 @@ button.secondary.danger {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-weight: 800;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
+}
+/* components/AlertIcon.tsx: line icons drawn like the tab bar's. */
+.alert-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .alert-icon.large,
 .alert-icon.price,
-.alert-icon.lowbalance {
+.alert-icon.lowbalance,
+.alert-icon.backup {
   background: var(--neg-soft);
   color: var(--neg);
 }
@@ -2133,7 +2151,7 @@ h3.sub {
 }
 .fold-chevron {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-on-soft);
   background: var(--accent-soft);
   border-radius: 999px;
   padding: 5px;
@@ -2230,7 +2248,7 @@ h3.sub {
   box-sizing: border-box;
   border-radius: 999px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
   fill: none;
   stroke: currentColor;
   stroke-width: 3;
@@ -2296,7 +2314,10 @@ a.as-button {
   flex: none;
   width: 26px;
   height: 26px;
-  font-size: 13px;
+}
+.report-notes .alert-icon svg {
+  width: 15px;
+  height: 15px;
 }
 .report-notes .as-link {
   font-weight: 600;
@@ -2633,7 +2654,7 @@ a.as-button {
   font-size: 11px;
   font-weight: 800;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
   padding: 1px 8px;
   border-radius: 999px;
   margin-left: 4px;
@@ -2902,8 +2923,8 @@ a.as-button {
   margin: 2px 0 6px;
 }
 .emoji-pick button {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 2px solid transparent;
   background: var(--surface-2);
@@ -2917,18 +2938,10 @@ a.as-button {
   background: var(--accent-soft);
 }
 .dot.fund {
-  background: #c47d00;
+  background: var(--fund-amber);
 }
 .status.fund {
-  color: #c47d00;
-}
-@media (prefers-color-scheme: dark) {
-  .status.fund {
-    color: #ffc35c;
-  }
-  .dot.fund {
-    background: #ffc35c;
-  }
+  color: var(--fund-amber);
 }
 
 /* Demo mode and version */
@@ -2938,7 +2951,7 @@ a.as-button {
   z-index: 20;
   padding: calc(env(safe-area-inset-top) + 6px) 16px 6px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
   font-size: 13px;
   font-weight: 800;
   text-align: center;
