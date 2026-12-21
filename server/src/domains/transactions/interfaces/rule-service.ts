@@ -1,7 +1,7 @@
 // The auto-rules and sorting every transaction by them. RuleService (../rule-service.ts)
 // fills these.
 import type { RuleFields, RuleRow, RuleWithCategory } from '../../../db/types/rule.ts';
-import type { RuleQuery, RuleSuggestion, SavedRule } from '../types/rule.ts';
+import type { RuleQuery, RuleReplacement, RuleSuggestion, SavedRule } from '../types/rule.ts';
 
 export interface IReadonlyRuleService {
   /** Every rule, newest first, with how many transactions it sorts now. */
@@ -24,17 +24,21 @@ export interface IRuleService extends IReadonlyRuleService {
   /** Lets the rules pick the fund of every transaction you didn't set by hand; returns how many changed fund. */
   assignFundsByRules(): number;
   /**
-   * Adds a rule (or replaces the one with the same words and amount range) as the newest;
-   * returns its id. Takes clean fields, or the words and a category.
+   * Adds a rule as the newest, replacing the ones with the same words, amount range and kind that
+   * start on or after its start day (one that starts earlier stays under it); returns its id and the
+   * rules it replaced. Takes clean fields, or the words and a category.
    */
-  saveRule(pattern: string | RuleFields, categoryId?: number, options?: object): number;
+  saveRule(pattern: string | RuleFields, categoryId?: number, options?: object): RuleReplacement;
   /** From the app: checks and saves a new rule, then re-sorts. 400 for a bad rule. */
   addRule(body: Record<string, unknown> | undefined, today: string): SavedRule;
-  /** From the app: checks and changes a rule in place, then re-sorts. 404 or 400. */
+  /**
+   * From the app: checks and changes a rule, then re-sorts. A new category or fund with re-sorting
+   * off on a rule that starts earlier is a newer rule on top; anything else changes it in place. 404 or 400.
+   */
   changeRule(id: unknown, body: Record<string, unknown> | undefined, today: string): SavedRule;
   /** The category rule that sorted this transaction, or null when no rule did. */
   getCategoryRuleForTransaction(transactionId: string): RuleRow | null;
-  /** Undo of a Save: deletes the rule, puts back the rule it replaced (with its id) if any, and re-sorts. */
+  /** Undo of a Save: deletes the rule, puts back the rules it replaced (with their ids) if any, and re-sorts. */
   undoRuleChange(id: unknown, previous: unknown): { recategorized: number };
   /** Deletes a rule and re-sorts. */
   deleteRule(id: unknown): { recategorized: number };
