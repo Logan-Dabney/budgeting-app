@@ -50,6 +50,8 @@ All notable changes to this project are listed here. The format follows
 - Retire: the hero says what its age measures ("Your savings reach your number at 62.3", with the number and withdrawal rate), and the chart note names the slider's retirement age, so the two no longer read as two answers to one question. Unsaved changes show a "Save my plan / Undo" bar that stays above the tab bar, and "Plan saved" is no longer a faded button (#151).
 - Taxes: changing an item's tag keeps it in the list with "Moved to … Undo" instead of making it vanish. The tag picker has its chevron back, is easier to tap and uses 16px text so iOS doesn't zoom (#151).
 - Trends: "$460 on Shopping; nothing by this point last month" instead of "up from nothing than by this point last month". The bar legend says "faded" so it is right in dark mode too (#151).
+- Trends: tap a month's bar in Total spending (or move along the bars with the arrow keys or VoiceOver) to read its month and amount above the chart. It opens on last month. The amounts were only in tooltips a phone can't show. At 12M on a phone the month names line up with their bars again, and every other month is named so the names don't run together (#151).
+- Activity: a split paid from a sinking fund shows that fund's emoji and name in the list ("🚗 Car upkeep"), as a plain fund transaction does, instead of "🪣 fund". A split from more than one fund shows each one's emoji ("🚗🏠 funds") (#152).
 - Invest: ticker bubbles are readable in light and dark. Every hero card keeps a gap to the card below it (#151).
 
 ### Changed
