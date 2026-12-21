@@ -107,31 +107,43 @@ test('rules: add, find the same one, update, point at a fund, list, remove', () 
   assert.equal(rules.getRuleById(a)?.pattern, 'Costco');
   assert.equal(rules.getRuleById(9999), undefined);
 
-  // Same words in any case, the same amount range and the same kind; never the rule itself.
-  const plain = { min_amount: null, max_amount: null, category_id: groceries };
-  assert.equal(rules.getSameRuleId({ ...plain, pattern: 'COSTCO' }, 0), a);
-  assert.equal(rules.getSameRuleId({ ...plain, pattern: 'costco' }, a), undefined);
-  assert.equal(rules.getSameRuleId({ ...plain, pattern: 'shell', min_amount: 10, max_amount: 100 }, 0), b);
-  assert.equal(rules.getSameRuleId({ ...plain, pattern: 'shell' }, 0), undefined);
+  // Same words in any case, the same amount range and the same kind; never the rule itself. Only
+  // the ones a rule covers (starting on or after its start day, or all when it has none), unless
+  // anyStart.
+  const plain = { min_amount: null, max_amount: null, category_id: groceries, starts_on: null };
+  const same = (r: Parameters<typeof rules.getSameRulesNewestFirst>[0], options = {}) =>
+    rules.getSameRulesNewestFirst(r, options).map((x) => x.id);
+  const shell = { ...plain, pattern: 'shell', min_amount: 10, max_amount: 100 };
+  assert.deepEqual(same({ ...plain, pattern: 'COSTCO' }), [a]);
+  assert.deepEqual(same({ ...plain, pattern: 'costco' }, { exceptId: a }), []);
+  assert.deepEqual(same(shell), [b]);
+  assert.deepEqual(same({ ...shell, starts_on: '2026-12-01' }), [b]);
+  assert.deepEqual(same({ ...shell, starts_on: '2026-12-02' }), [], 'it starts earlier, so it stays under');
+  assert.deepEqual(same({ ...shell, starts_on: '2026-12-02' }, { anyStart: true }), [b]);
+  assert.deepEqual(same({ ...plain, pattern: 'Costco', starts_on: '2026-12-01' }), []);
+  assert.deepEqual(same({ ...plain, pattern: 'Costco', starts_on: '2026-12-01' }, { anyStart: true }), [a]);
+  assert.deepEqual(same({ ...plain, pattern: 'shell' }), []);
   assert.equal(rules.getPlainRuleForPattern('COSTCO', { fundOnly: false })?.id, a);
   assert.equal(rules.getPlainRuleForPattern('shell', { fundOnly: false }), undefined);
   // A fund-only rule for the same words is a rule of its own kind.
-  assert.equal(rules.getSameRuleId({ ...plain, pattern: 'Costco', category_id: null }, 0), undefined);
+  assert.deepEqual(same({ ...plain, pattern: 'Costco', category_id: null }), []);
   assert.equal(rules.getPlainRuleForPattern('Costco', { fundOnly: true }), undefined);
-  const fundOnly = rules.insertRule({ ...plain, pattern: 'Costco', category_id: null, starts_on: null, fund_id: fund });
-  assert.equal(rules.getSameRuleId({ ...plain, pattern: 'costco', category_id: null }, 0), fundOnly);
-  assert.equal(rules.getSameRuleId({ ...plain, pattern: 'costco' }, 0), a);
+  const fundOnly = rules.insertRule({ ...plain, pattern: 'Costco', category_id: null, fund_id: fund });
+  assert.deepEqual(same({ ...plain, pattern: 'costco', category_id: null }), [fundOnly]);
+  assert.deepEqual(same({ ...plain, pattern: 'costco' }), [a]);
   assert.equal(rules.getPlainRuleForPattern('COSTCO', { fundOnly: true })?.id, fundOnly);
   assert.equal(rules.getPlainRuleForPattern('COSTCO', { fundOnly: false })?.id, a);
   rules.deleteRule(fundOnly);
+  // A newer rule for the same words on top of an older one: newest first, and the plain rule
+  // for the words is the newest.
+  const layer = rules.insertRule({ ...plain, pattern: 'Costco', starts_on: '2026-12-04', fund_id: null });
+  assert.deepEqual(same({ ...plain, pattern: 'costco' }), [layer, a]);
+  assert.equal(rules.getPlainRuleForPattern('costco', { fundOnly: false })?.id, layer);
+  rules.deleteRule(layer);
 
   assert.deepEqual(
     rules.getRulesNewestFirst().map((r) => r.id),
     [b, a],
-  );
-  assert.deepEqual(
-    rules.getRulesNewestFirst({ onlyWithFund: true }).map((r) => r.id),
-    [b],
   );
   assert.deepEqual(
     reports.rules.getRulesWithCategoryNewestFirst().map((r) => [r.id, r.category]),

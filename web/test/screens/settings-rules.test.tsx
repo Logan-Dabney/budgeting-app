@@ -53,6 +53,29 @@ vi.mock('../../src/api/client.ts', () => ({
           starts_on: null,
           matches: 3,
         },
+        // Two rules for the same words: the newer one takes over from Dec 4.
+        {
+          id: 7,
+          pattern: 'Starbucks',
+          category_id: 1,
+          category: 'Health',
+          min_amount: null,
+          max_amount: null,
+          fund_id: null,
+          starts_on: '2026-12-04',
+          matches: 1,
+        },
+        {
+          id: 6,
+          pattern: 'starbucks',
+          category_id: 1,
+          category: 'Groceries',
+          min_amount: null,
+          max_amount: null,
+          fund_id: null,
+          starts_on: null,
+          matches: 2,
+        },
       ];
     }
     if (path === '/funds') return { funds: [{ id: 3, name: 'Fun money', groups: [] }] };
@@ -113,4 +136,20 @@ test('offers "Leave the category as it is" on a rule that is already fund-only',
   fireEvent.click(await screen.findByRole('button', { name: /Chipotle/ }));
   const sheet = await screen.findByRole('dialog');
   expect(within(sheet).getByRole('option', { name: 'Leave the category as it is' })).toBeTruthy();
+});
+
+// Review of #171: the older of two rules for the same words says until when it sorts, and a rule
+// changed with re-sorting off sorts new ones from today.
+test('lists the older of two rules for the same words until the day before the newer one starts', async () => {
+  render(<Settings onSignOut={() => {}} info={null} />);
+  expect(await screen.findByText('→ Groceries · 2 transactions · until Thu, Dec 3')).toBeTruthy();
+  expect(screen.getByText('→ Health · 1 transaction · from Fri, Dec 4')).toBeTruthy();
+  expect(screen.getByText(/→ Groceries · 3 transactions$/)).toBeTruthy();
+});
+
+test('a dated rule with re-sorting off sorts new ones from today', async () => {
+  render(<Settings onSignOut={() => {}} info={null} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Health/ }));
+  const sheet = await screen.findByRole('dialog');
+  expect(await within(sheet).findByText(/New ones from today on get sorted\./)).toBeTruthy();
 });

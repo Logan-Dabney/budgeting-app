@@ -5,19 +5,26 @@ import { BaseStore } from './base-store.ts';
 
 export class RuleStore extends BaseStore implements IRuleStore {
   #newestFirst = this.db.prepare<[], RuleRow>('SELECT * FROM rules ORDER BY id DESC');
-  #withFundNewestFirst = this.db.prepare<[], RuleRow>('SELECT * FROM rules WHERE fund_id IS NOT NULL ORDER BY id DESC');
   #byId = this.db.prepare<[id: number], RuleRow>('SELECT * FROM rules WHERE id = ?');
   // A fund-only rule (no category) and a rule that sets a category are never the same rule,
-  // so each keeps its own start day.
-  #sameId = this.db.prepare<
-    Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount' | 'category_id'> & { exceptId: number },
-    { id: number }
-  >(`SELECT id FROM rules WHERE lower(pattern) = lower(:pattern) AND id != :exceptId
+  // so each keeps its own start day. A rule covers the same rules that start on or after its
+  // start day (with none, all of them); anyStart finds every one.
+  #sameNewestFirst = this.db.prepare<
+    Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount' | 'category_id' | 'starts_on'> & {
+      exceptId: number;
+      anyStart: number;
+    },
+    RuleRow
+  >(`SELECT * FROM rules WHERE lower(pattern) = lower(:pattern) AND id != :exceptId
         AND min_amount IS :min_amount AND max_amount IS :max_amount
-        AND (category_id IS NULL) = (:category_id IS NULL)`);
+        AND (category_id IS NULL) = (:category_id IS NULL)
+        AND (:anyStart = 1 OR :starts_on IS NULL OR starts_on >= :starts_on)
+        ORDER BY id DESC`);
+  // Newest first, so a merchant's rule with a newer layer on top gives that layer.
   #plainFor = this.db.prepare<{ pattern: string; fundOnly: number }, RuleRow>(
     `SELECT * FROM rules WHERE lower(pattern) = lower(:pattern) AND min_amount IS NULL AND max_amount IS NULL
-        AND (category_id IS NULL) = :fundOnly`,
+        AND (category_id IS NULL) = :fundOnly
+        ORDER BY id DESC`,
   );
   #insert = this.db
     .prepare<RuleFields>(`INSERT INTO rules (pattern, category_id, min_amount, max_amount, starts_on, fund_id)
@@ -34,27 +41,27 @@ export class RuleStore extends BaseStore implements IRuleStore {
   #delete = this.db.prepare<[id: number]>('DELETE FROM rules WHERE id = ?');
   #deleteFundOnly = this.db.prepare<[fundId: number]>('DELETE FROM rules WHERE category_id IS NULL AND fund_id = ?');
 
-  getRulesNewestFirst(options: { onlyWithFund?: boolean } = {}): RuleRow[] {
-    const statement = options.onlyWithFund ? this.#withFundNewestFirst : this.#newestFirst;
-    return statement.all();
+  getRulesNewestFirst(): RuleRow[] {
+    return this.#newestFirst.all();
   }
 
   getRuleById(id: number): RuleRow | undefined {
     return this.#byId.get(id);
   }
 
-  getSameRuleId(
-    rule: Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount' | 'category_id'>,
-    exceptId: number,
-  ): number | undefined {
-    const found = this.#sameId.get({
+  getSameRulesNewestFirst(
+    rule: Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount' | 'category_id' | 'starts_on'>,
+    options: { exceptId?: number; anyStart?: boolean } = {},
+  ): RuleRow[] {
+    return this.#sameNewestFirst.all({
       pattern: rule.pattern,
-      exceptId,
+      exceptId: options.exceptId ?? 0,
+      anyStart: options.anyStart ? 1 : 0,
       min_amount: rule.min_amount,
       max_amount: rule.max_amount,
       category_id: rule.category_id,
+      starts_on: rule.starts_on,
     });
-    return found?.id;
   }
 
   getPlainRuleForPattern(pattern: string, options: { fundOnly: boolean }): RuleRow | undefined {

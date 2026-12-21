@@ -27,12 +27,13 @@ export type ActivityItem = ActivityRow & {
 };
 
 /**
- * A transaction after its category changed, with the rule made or changed. The rule's `previous`
- * is the merchant's rule as it was, or null when there was none.
+ * A transaction after its category changed, with the rule made. The rule's `previous` is the
+ * merchant's rules it replaced, as they were: none when there were none, or when the new rule only
+ * looks forward and goes on top of the merchant's rule, which stays.
  */
 export type CategoryChange = Partial<TransactionWithCategory> & {
   splits: SplitPart[];
-  rule: { id: number; pattern: string; recategorized: number; previous: RuleRow | null } | null;
+  rule: { id: number; pattern: string; recategorized: number; previous: RuleRow[] } | null;
 };
 
 /**

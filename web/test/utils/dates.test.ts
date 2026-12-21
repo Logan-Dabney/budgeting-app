@@ -30,6 +30,12 @@ describe('dates and months', () => {
     expect(mod.shiftMonth('2026-05', -12)).toBe('2025-05');
   });
 
+  test('shiftDay crosses months and years', () => {
+    expect(mod.shiftDay('2026-12-04', -1)).toBe('2026-12-03');
+    expect(mod.shiftDay('2026-03-01', -1)).toBe('2026-02-28');
+    expect(mod.shiftDay('2026-12-31', 1)).toBe('2027-01-01');
+  });
+
   test('labels', () => {
     expect(mod.monthLabel('2026-02')).toBe('February 2026');
     expect(mod.monthName('2026-10')).toBe('October');

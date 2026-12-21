@@ -120,8 +120,8 @@ export class TransactionService implements ITransactionService {
   // true, also create a rule so future transactions from the same merchant land
   // there too (apply_past: false keeps past ones where they are; left out, an
   // existing rule keeps its start day). The merchant's existing rule keeps its
-  // fund. The reply's rule.previous is the merchant's rule as it was before
-  // (null when there was none), so the app can undo it (POST /rules/:id/undo).
+  // fund. The reply's rule.previous is the merchant's rules it replaced, as they
+  // were, so the app can undo it (POST /rules/:id/undo).
   changeTransactionCategory(
     transactionId: string,
     body: Record<string, unknown> | undefined,
@@ -149,22 +149,25 @@ export class TransactionService implements ITransactionService {
           // Start from the merchant's plain category rule, if there is one, so its fund
           // stays. A fund-only rule for the merchant stays as it is, with its own start day.
           const existing = this.#ruleStore.getPlainRuleForPattern(pattern, { fundOnly: false });
-          const id = this.#ruleService.saveRule(
-            ruleFields(
-              {
-                pattern,
-                category_id: categoryId,
-                ...(hasOwnKey(body, 'apply_past') ? { apply_past: applyPast !== false } : {}),
-              },
-              existing,
-              today,
-            ),
+          const f = ruleFields(
+            {
+              pattern,
+              category_id: categoryId,
+              ...(hasOwnKey(body, 'apply_past') ? { apply_past: applyPast !== false } : {}),
+            },
+            existing,
+            today,
           );
+          // Leaving the past ones out starts the new rule today, even when the merchant's rule
+          // started earlier, so the ones since then stay where they are too: that rule stays
+          // under the new one and keeps sorting them (saveRule).
+          if (applyPast === false) f.starts_on = today;
+          const saved = this.#ruleService.saveRule(f);
           rule = {
-            id,
+            id: saved.id,
             pattern,
             recategorized: this.#ruleService.categorizeAllTransactions(),
-            previous: existing ? { ...existing } : null,
+            previous: saved.replaced,
           };
         }
       }
@@ -235,7 +238,7 @@ export class TransactionService implements ITransactionService {
               {},
               today,
             ),
-          );
+          ).id;
         }
         rule = { id, pattern, moved: this.#ruleService.categorizeAllTransactions(), previous };
       }

@@ -4,18 +4,23 @@
 import type { RuleRow, RuleFields } from '../types/rule.ts';
 
 export interface IReadonlyRuleStore {
-  /** Newest first (the newest matching rule wins); only rules that name a fund when onlyWithFund. */
-  getRulesNewestFirst(options?: { onlyWithFund?: boolean }): RuleRow[];
+  /** Newest first (the newest matching rule wins). */
+  getRulesNewestFirst(): RuleRow[];
   getRuleById(id: number): RuleRow | undefined;
   /**
-   * The id of another rule (not exceptId) with the same words (any case), the same amount range and
-   * the same kind: fund-only (no category) or one that sets a category.
+   * The other rules (not exceptId) with the same words (any case), the same amount range and the
+   * same kind (fund-only, with no category, or one that sets a category), newest first. Only the
+   * ones this rule covers, which start on or after its start day (with none, every one); with
+   * anyStart, every one.
    */
-  getSameRuleId(
-    rule: Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount' | 'category_id'>,
-    exceptId: number,
-  ): number | undefined;
-  /** The rule for these words (any case) with no amount range: the fund-only one, or the one with a category. */
+  getSameRulesNewestFirst(
+    rule: Pick<RuleFields, 'pattern' | 'min_amount' | 'max_amount' | 'category_id' | 'starts_on'>,
+    options?: { exceptId?: number; anyStart?: boolean },
+  ): RuleRow[];
+  /**
+   * The newest rule for these words (any case) with no amount range: the fund-only one, or the one
+   * with a category.
+   */
   getPlainRuleForPattern(pattern: string, options: { fundOnly: boolean }): RuleRow | undefined;
 }
 

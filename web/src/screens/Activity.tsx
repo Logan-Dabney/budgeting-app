@@ -73,12 +73,13 @@ const bankName = (t: Txn) => t.merchant_name || t.name;
 // The name the list shows: yours when you set one.
 const shownName = (t: Txn) => t.display_name || bankName(t);
 
-// A rule a Save made or changed, with the merchant's rule as it was before (null: there was none).
-// Undo hands both back to the server, which puts the old rule back in its place.
+// A rule a Save made or changed, with what it replaced: the merchant's rules as they were (a category
+// Save: a list, empty when it replaced none) or the rule before it changed (a fund Save: null when there
+// was none). Undo hands both back to the server, which puts the old rules back in their places.
 interface RuleChange {
   id: number;
   pattern: string;
-  previous: Record<string, unknown> | null;
+  previous: Record<string, unknown>[] | Record<string, unknown> | null;
 }
 
 // What changing a transaction's category sends back.

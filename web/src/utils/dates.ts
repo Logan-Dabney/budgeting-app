@@ -63,6 +63,13 @@ const asDate = (date: string): Date => {
   return new Date(y, m - 1, d);
 };
 
+// The day `delta` days after this one (before it, for a negative delta): '2026-12-04', -1 → '2026-12-03'.
+export function shiftDay(date: string, delta: number): string {
+  const d = asDate(date);
+  d.setDate(d.getDate() + delta);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 // 'Dec 5'
 export const shortDate = (date: string): string =>
   asDate(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
