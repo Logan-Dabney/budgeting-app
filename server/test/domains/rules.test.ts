@@ -942,3 +942,26 @@ test('Settings: new words with re-sort off are allowed when every past match was
   );
   assert.deepEqual(['s1', 's2', 's3'].map(row), rows);
 });
+
+test("Settings: new words with re-sort off are refused when the rule still picks past ones' fund", () => {
+  const { db, add, cat, row, services } = setup();
+  addStarbucks(add);
+  const a = services.fundService.createFund({ name: 'A', monthly_amount: 1 });
+  const id = services.ruleService.addRule(sheet('Starbucks', cat('Groceries'), a, true), TODAY).id;
+  // Every past category set by hand; the rule still gives them fund A.
+  for (const t of ['s1', 's2', 's3']) {
+    services.transactionService.changeTransactionCategory(t, { category_id: cat('Health') }, TODAY);
+  }
+  const before = rulesNow(db);
+  const rows = ['s1', 's2', 's3'].map(row);
+  assert.deepEqual(
+    rows.map((r) => r.fund_id),
+    [a, a, a],
+  );
+  assert.throws(
+    () => services.ruleService.changeRule(id, sheet('Starbucks Reserve', cat('Groceries'), a, false), TODAY),
+    /move past transactions/,
+  );
+  assert.deepEqual(rulesNow(db), before);
+  assert.deepEqual(['s1', 's2', 's3'].map(row), rows);
+});

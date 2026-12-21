@@ -142,7 +142,8 @@ export function ruleFields(
     fund_id: has('fund_id') ? toNumberOrNull(values.fund_id) : (existing.fund_id ?? null),
   };
   if (has('apply_past')) {
-    // Turning "past ones too" off starts the rule today (or keeps its old start day).
+    // Turning "past ones too" off starts the rule today, or keeps its old start day here; a
+    // change to a rule that started earlier then starts today (changeRule).
     fields.starts_on = values.apply_past === false ? existing.starts_on || today : null;
   }
   return fields;
@@ -371,13 +372,17 @@ export class RuleService implements IRuleService {
   }
 
   // Does this rule catch a transaction dated before this day that it can sort: one whose
-  // category (or, for a fund-only rule, fund) wasn't set by hand?
+  // category (when the rule sets one) or fund (when the rule names one) wasn't set by hand?
   #catchesBefore(rule: RuleRow, day: string): boolean {
-    const txns =
-      rule.category_id == null
-        ? this.#transactionStore.getTransactionsWithoutHandPickedFund()
-        : this.#transactionStore.getTransactionsWithoutHandPickedCategory();
-    return txns.some((t) => t.date < day && ruleMatches(rule, t));
+    const before = (t: { date: string }) => t.date < day;
+    return (
+      (rule.category_id != null &&
+        this.#transactionStore
+          .getTransactionsWithoutHandPickedCategory()
+          .some((t) => before(t) && ruleMatches(rule, t))) ||
+      (rule.fund_id != null &&
+        this.#transactionStore.getTransactionsWithoutHandPickedFund().some((t) => before(t) && ruleMatches(rule, t)))
+    );
   }
 
   // A rule from the app replaces the same rules it covers (saveRule, #updateRule). Keep the
