@@ -11,6 +11,8 @@ import type { IHomeValueService } from '../domains/home/interfaces/home-value-se
 import type { IMonthlyReportService } from '../domains/insights/interfaces/monthly-report-service.ts';
 import type { IBackupService } from '../domains/backup/interfaces/backup-service.ts';
 import type { IReadonlyConfigService } from '../domains/config/interfaces/config-service.ts';
+import type { IHistoryLoadService } from '../domains/accounts/interfaces/history-load-service.ts';
+import type { ISyncService } from '../domains/accounts/interfaces/sync-service.ts';
 import type { IReceiptService } from '../domains/transactions/interfaces/receipt-service.ts';
 
 // Today's net worth point, then new alerts, raised by the alert service and sent by the push
@@ -132,5 +134,37 @@ export function createAutoSync({
     if (now() - last < hours * 60 * 60 * 1000) return;
     last = now();
     await sync();
+  };
+}
+
+/**
+ * Syncs the banks whose older transactions are still coming in (domains/accounts/history-load-service.ts).
+ * Call the function it returns every minute. `runAfterSync` runs once, when the last of them is
+ * done: alerts that depend on the past wait until then. It runs with automatic sync off too.
+ */
+export function createHistorySync({
+  historyLoadService,
+  syncService,
+  runAfterSync,
+}: {
+  historyLoadService: IHistoryLoadService;
+  syncService: Pick<ISyncService, 'syncConnection'>;
+  runAfterSync: () => Promise<unknown>;
+}): () => Promise<void> {
+  let wasLoading = false;
+  let running = false;
+  return async () => {
+    if (running) return;
+    running = true;
+    try {
+      const links = historyLoadService.takeLinksToSync();
+      if (links.length) wasLoading = true;
+      for (const link of links) await syncService.syncConnection(link);
+      if (!wasLoading || historyLoadService.isHistoryLoading()) return;
+      await runAfterSync();
+      wasLoading = false;
+    } finally {
+      running = false;
+    }
   };
 }

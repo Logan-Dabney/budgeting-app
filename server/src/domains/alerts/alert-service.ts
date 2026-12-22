@@ -12,6 +12,7 @@ import type { IReadonlyAlertReport } from '../../db/interfaces/alert-report.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IPushService } from './interfaces/push-service.ts';
+import type { IReadonlyHistoryLoadService } from '../accounts/interfaces/history-load-service.ts';
 import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
 import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
 import type { BudgetSettings } from '../budget/types/budget-settings.ts';
@@ -39,6 +40,7 @@ export class AlertService implements IAlertService {
   #budgetSettingsService: IReadonlyBudgetSettingsService;
   #recurringService: IReadonlyRecurringService;
   #calendarService: IReadonlyCalendarService;
+  #readonlyHistoryLoadService: IReadonlyHistoryLoadService;
 
   constructor({
     alertStore,
@@ -50,6 +52,7 @@ export class AlertService implements IAlertService {
     budgetSettingsService,
     recurringService,
     calendarService,
+    readonlyHistoryLoadService,
   }: {
     alertStore: IAlertStore;
     alertReport: IReadonlyAlertReport;
@@ -60,6 +63,7 @@ export class AlertService implements IAlertService {
     budgetSettingsService: IReadonlyBudgetSettingsService;
     recurringService: IReadonlyRecurringService;
     calendarService: IReadonlyCalendarService;
+    readonlyHistoryLoadService: IReadonlyHistoryLoadService;
   }) {
     this.#alertStore = alertStore;
     this.#alertReport = alertReport;
@@ -70,6 +74,7 @@ export class AlertService implements IAlertService {
     this.#budgetSettingsService = budgetSettingsService;
     this.#recurringService = recurringService;
     this.#calendarService = calendarService;
+    this.#readonlyHistoryLoadService = readonlyHistoryLoadService;
   }
 
   // ---- The alerts inbox ------------------------------------------------------------
@@ -115,7 +120,9 @@ export class AlertService implements IAlertService {
     if (settings.budgetAlertsEnabled) candidates.push(...this.#getBudgetAlerts(today, billTxnIds, settings));
     if (settings.largeAlertsEnabled) candidates.push(...this.#getLargeChargeAlerts(today, billTxnIds, settings));
     if (settings.priceAlertsEnabled) candidates.push(...this.#getPriceAlerts(today, bills));
-    if (settings.subscriptionAlertsEnabled) candidates.push(...this.#getNewSubscriptionAlerts(today, bills));
+    // With only a new bank's first 30 days or so in, every old bill looks new.
+    if (settings.subscriptionAlertsEnabled && !this.#readonlyHistoryLoadService.isHistoryLoading())
+      candidates.push(...this.#getNewSubscriptionAlerts(today, bills));
     if (settings.refundAlertsEnabled) candidates.push(...this.#getRefundAlerts(today, settings));
     // Checking is projected to run low in the next two weeks. One alert per dip
     // (keyed by the day it starts), so it isn't repeated every day until then.

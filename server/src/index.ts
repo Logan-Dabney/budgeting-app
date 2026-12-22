@@ -4,7 +4,7 @@ import { describePlaidError } from './clients/plaid/plaid-client.ts';
 import { checkVapidKeys } from './clients/web-push/push-client.ts';
 import { createApp } from './app.ts';
 import { buildStores, buildConfigService, buildClients, buildServices } from './wiring.ts';
-import { afterSync, createAutoSync, scheduledTick } from './jobs/scheduler.ts';
+import { afterSync, createAutoSync, createHistorySync, scheduledTick } from './jobs/scheduler.ts';
 import { VERSION } from './config/version.ts';
 
 // A wrong or missing setting in .env stops the server here, before the database is touched.
@@ -43,23 +43,38 @@ app.listen(config.port, config.host, () => {
   );
 });
 
+const runAfterSync = () =>
+  afterSync({
+    netWorthService: services.netWorthService,
+    recurringService: services.recurringService,
+    alertService: services.alertService,
+    pushService: services.pushService,
+    config: getConfig(),
+  });
+
 // The same sync service the routes use, so a sync already running for a connection is waited
 // for, not repeated.
 const autoSync = createAutoSync({
   getHours: () => getConfig().autoSyncHours,
   sync: async () => {
     console.log('Auto-sync:', JSON.stringify(await services.syncService.syncAllConnections()));
-    await afterSync({
-      netWorthService: services.netWorthService,
-      recurringService: services.recurringService,
-      alertService: services.alertService,
-      pushService: services.pushService,
-      config: getConfig(),
-    });
+    await runAfterSync();
   },
 });
 setInterval(
   () => autoSync().catch((err) => console.error('Auto-sync failed:', describePlaidError(err))),
+  60 * 1000,
+).unref();
+
+// A newly linked bank's older transactions arrive a little after its first ones.
+services.historyLoadService.resumeHistoryLoads(new Date());
+const historySync = createHistorySync({
+  historyLoadService: services.historyLoadService,
+  syncService: services.syncService,
+  runAfterSync,
+});
+setInterval(
+  () => historySync().catch((err) => console.error('Syncing new banks failed:', describePlaidError(err))),
   60 * 1000,
 ).unref();
 

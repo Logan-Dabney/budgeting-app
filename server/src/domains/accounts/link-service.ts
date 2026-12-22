@@ -6,6 +6,7 @@ import type { IPlaidLink } from '../../clients/plaid/interfaces/plaid-client.ts'
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { LinkKind } from '../../db/types/link.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
+import type { IHistoryLoadService } from './interfaces/history-load-service.ts';
 import type { ILinkService } from './interfaces/link-service.ts';
 import type { LinkRequest, LinkedConnection, RemovedConnection } from './types/link.ts';
 
@@ -28,6 +29,7 @@ export class LinkService implements ILinkService {
   #getPlaidClient: () => IPlaidLink;
   #linkStore: ILinkStore;
   #syncService: ISyncService;
+  #historyLoadService: IHistoryLoadService;
   #encryptionKey: Buffer;
   #getRedirectUri: () => string | undefined;
 
@@ -35,6 +37,7 @@ export class LinkService implements ILinkService {
     getPlaidClient,
     linkStore,
     syncService,
+    historyLoadService,
     encryptionKey,
     getRedirectUri,
   }: {
@@ -42,6 +45,7 @@ export class LinkService implements ILinkService {
     getPlaidClient: () => IPlaidLink;
     linkStore: ILinkStore;
     syncService: ISyncService;
+    historyLoadService: IHistoryLoadService;
     encryptionKey: Buffer;
     /** PLAID_REDIRECT_URI, for banks that sign in through their own app. */
     getRedirectUri: () => string | undefined;
@@ -49,6 +53,7 @@ export class LinkService implements ILinkService {
     this.#getPlaidClient = getPlaidClient;
     this.#linkStore = linkStore;
     this.#syncService = syncService;
+    this.#historyLoadService = historyLoadService;
     this.#encryptionKey = encryptionKey;
     this.#getRedirectUri = getRedirectUri;
   }
@@ -66,7 +71,8 @@ export class LinkService implements ILinkService {
   }
 
   // Step 2 of linking: Plaid Link hands back a public token, which is swapped
-  // for a long-lived access token, stored encrypted, and synced right away.
+  // for a long-lived access token, stored encrypted, and synced right away. A bank keeps syncing
+  // until its older transactions are in (history-load-service.ts), also when this first sync fails.
   async linkConnection({ publicToken, institution, kind }: LinkRequest): Promise<LinkedConnection> {
     const links = this.#linkStore;
     const linked = await this.#getPlaidClient().exchangePublicToken(publicToken);
@@ -78,6 +84,7 @@ export class LinkService implements ILinkService {
       kind: linkKind(kind),
     });
     const item = links.getLinkById(linked.item_id)!; // the row just upserted
+    if (item.kind === 'bank') this.#historyLoadService.startHistoryLoad(item.item_id);
     const sync = await this.#syncService.syncConnection(item);
     return { item_id: linked.item_id, sync };
   }
@@ -107,6 +114,7 @@ export class LinkService implements ILinkService {
       }
     }
     this.#linkStore.deleteLink(item.item_id);
+    this.#historyLoadService.finishHistoryLoad(item.item_id);
     return { removed: item.item_id, plaid_notified: told };
   }
 }

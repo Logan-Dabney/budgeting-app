@@ -23,11 +23,22 @@ export class BudgetReport extends BaseReport implements IReadonlyBudgetReport {
       FROM categories c
       WHERE c.kind = 'expense' AND c.rollover_since IS NOT NULL AND c.rollover_since < :month`);
 
+  // Accounts you added yourself share one connection, and each has the history of the file imported into it.
+  #historyStarts = this.db.prepare<[], { first_date: string }>(`
+      SELECT MIN(t.date) AS first_date FROM transactions t
+      JOIN accounts a ON a.account_id = t.account_id
+      JOIN items i ON i.item_id = a.item_id
+      GROUP BY CASE i.kind WHEN 'manual' THEN a.account_id ELSE i.item_id END`);
+
   getMonthCategoriesInDisplayOrder(from: string, to: string, month: string): CategoryMonthRow[] {
     return this.#monthCategories.all({ from, to, month });
   }
 
   getRolloverTotalsBefore(month: string): RolloverTotalsRow[] {
     return this.#rolloverTotals.all({ month });
+  }
+
+  getHistoryStarts(): string[] {
+    return this.#historyStarts.all().map((r) => r.first_date);
   }
 }

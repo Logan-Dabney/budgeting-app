@@ -36,6 +36,8 @@ All notable changes to this project are listed here. The format follows
 - Secondary text is a little darker in light mode, so it passes WCAG AA on the lilac fields, and the dropdown chevron is lighter in dark mode (#152).
 
 ### Fixed
+- Budgets from spending are no longer far too low just after you link a bank (#138). Plaid sends about 30 days of transactions first and the rest a little later, so the app now syncs a new bank every minute until its history is in (at most 30 times), and holds back budgets from spending until then. Months count only from the first one that every bank's history covers.
+- Linking a bank no longer announces its old bills as new subscriptions while its history is still coming in (#138).
 - Demo mode never uses real Anthropic or RentCast keys from `.env`, as it already didn't for Plaid. Before, anyone with the public demo passcode could spend them (#103).
 - Changing a category with "Always put X here", accepting "Put every X in Y?" or a suggested rule no longer drops the sinking fund from X's rule (#153).
 - "Always use this fund for X" no longer moves every past X into this charge's category (#153).

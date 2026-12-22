@@ -48,6 +48,9 @@ From Settings > Accounts:
 - **Link a mortgage or loan lender**: balance, rate, payment, escrow and payoff date
   through Plaid Liabilities. Production may need Liabilities turned on in the dashboard.
 
+Plaid sends about the last 30 days first and older transactions over the next minutes. The app
+keeps checking until they are in; budgets from spending wait for them.
+
 New transactions sync every 6 hours (`AUTO_SYNC_HOURS`), or tap **Sync**. Anything Plaid
 can't reach (cash, a car, a lender Plaid doesn't support) can be added by hand under
 **Add** in Settings > Accounts.

@@ -24,6 +24,7 @@ import type { IReceiptService } from '../transactions/interfaces/receipt-service
 import type { ISplitService } from '../transactions/interfaces/split-service.ts';
 import type { IFundService } from '../funds/interfaces/fund-service.ts';
 import type { IRuleService } from '../transactions/interfaces/rule-service.ts';
+import type { IHistoryLoadService } from './interfaces/history-load-service.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
 import type { AppliedLiabilities } from './types/mortgage.ts';
 import type { SyncResult, TransactionChanges } from './types/sync.ts';
@@ -68,7 +69,14 @@ async function fetchTransactionChanges(
         if (page.accounts?.length) accounts = page.accounts;
         next = page.next_cursor;
       } while (page.has_more);
-      return { added, modified, removed, accounts, nextCursor: page.next_cursor };
+      return {
+        added,
+        modified,
+        removed,
+        accounts,
+        nextCursor: page.next_cursor,
+        historyComplete: page.transactions_update_status === 'HISTORICAL_UPDATE_COMPLETE',
+      };
     } catch (err) {
       if (plaidErrorCode(err) === 'TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION') continue;
       throw err;
@@ -109,6 +117,7 @@ export class SyncService implements ISyncService {
   #fundService: IFundService;
   #ruleService: IRuleService;
   #transactionRunner: ITransactionRunner;
+  #historyLoadService: IHistoryLoadService;
   // Syncs already running, by connection. There is one SyncService per server (wiring.ts), handed
   // to the routes, linking and the auto-sync timer alike, so they all share this map.
   #inFlight = new Map<string, Promise<SyncResult>>();
@@ -128,6 +137,7 @@ export class SyncService implements ISyncService {
     fundService,
     ruleService,
     transactionRunner,
+    historyLoadService,
   }: {
     /** The client for the Plaid keys in effect now: they can change while the server runs. */
     getPlaidClient: () => IPlaidSync;
@@ -145,6 +155,7 @@ export class SyncService implements ISyncService {
     fundService: IFundService;
     ruleService: IRuleService;
     transactionRunner: ITransactionRunner;
+    historyLoadService: IHistoryLoadService;
   }) {
     this.#getPlaidClient = getPlaidClient;
     this.#encryptionKey = encryptionKey;
@@ -160,6 +171,7 @@ export class SyncService implements ISyncService {
     this.#fundService = fundService;
     this.#ruleService = ruleService;
     this.#transactionRunner = transactionRunner;
+    this.#historyLoadService = historyLoadService;
   }
 
   // Syncs one connection. A second request for the same connection while one is running (auto-sync,
@@ -275,6 +287,7 @@ export class SyncService implements ISyncService {
       this.#ruleService.categorizeAllTransactions();
       this.#mortgageService.updateManualMortgages();
     });
+    if (changes.historyComplete) this.#historyLoadService.finishHistoryLoad(item.item_id);
     return {
       added: changes.added.length,
       modified: changes.modified.length,

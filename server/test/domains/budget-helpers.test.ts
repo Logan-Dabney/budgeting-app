@@ -243,7 +243,7 @@ test('setting every-month budgets: a write that fails part way undoes the earlie
     budgetReport: stores.reports.budget,
     fundReport: stores.reports.funds,
     monthBudgetStore: failing,
-    readonlyTransactionStore: stores.transactions,
+    readonlyHistoryLoadService: services.historyLoadService,
     categoryService: services.categoryService,
     forecastService: services.forecastService,
     transactionRunner: stores.transactionRunner,

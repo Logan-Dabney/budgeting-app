@@ -10,4 +10,6 @@ export interface IReadonlyBudgetReport {
    * and transaction lines from its rollover_since month up to the end of the month before `month`.
    */
   getRolloverTotalsBefore(month: string): RolloverTotalsRow[];
+  /** The date of the first transaction of each linked bank and of each account you added yourself, in no set order. */
+  getHistoryStarts(): string[];
 }

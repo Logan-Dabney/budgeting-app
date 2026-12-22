@@ -2,12 +2,12 @@
 import { lastDayOfMonth, monthBounds, monthOf, monthsBetween, shiftMonth } from '../../utils/dates.ts';
 import { round2, roundUpToStep } from '../../utils/money.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
-import { PROJECTION_FIRST_DAY, SUGGESTED_BUDGET_ROUNDING } from '../../config/constants.ts';
+import { FULL_MONTH_FIRST_DAY, PROJECTION_FIRST_DAY, SUGGESTED_BUDGET_ROUNDING } from '../../config/constants.ts';
 import type { IReadonlyBudgetReport } from '../../db/interfaces/budget-report.ts';
 import type { IReadonlyFundReport } from '../../db/interfaces/fund-report.ts';
 import type { IMonthBudgetStore } from '../../db/interfaces/month-budget-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
-import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
+import type { IReadonlyHistoryLoadService } from '../accounts/interfaces/history-load-service.ts';
 import type { ICategoryService } from '../transactions/interfaces/category-service.ts';
 import type { IReadonlyForecastService } from '../planning/interfaces/forecast-service.ts';
 import type { BudgetAmount, SuggestedBudgets } from '../../../../shared/types/budget.ts';
@@ -18,7 +18,7 @@ export class BudgetService implements IBudgetService {
   #budgetReport: IReadonlyBudgetReport;
   #fundReport: IReadonlyFundReport;
   #monthBudgetStore: IMonthBudgetStore;
-  #readonlyTransactionStore: IReadonlyTransactionStore;
+  #readonlyHistoryLoadService: IReadonlyHistoryLoadService;
   #categoryService: ICategoryService;
   #forecastService: IReadonlyForecastService;
   #transactionRunner: ITransactionRunner;
@@ -27,7 +27,7 @@ export class BudgetService implements IBudgetService {
     budgetReport,
     fundReport,
     monthBudgetStore,
-    readonlyTransactionStore,
+    readonlyHistoryLoadService,
     categoryService,
     forecastService,
     transactionRunner,
@@ -35,7 +35,7 @@ export class BudgetService implements IBudgetService {
     budgetReport: IReadonlyBudgetReport;
     fundReport: IReadonlyFundReport;
     monthBudgetStore: IMonthBudgetStore;
-    readonlyTransactionStore: IReadonlyTransactionStore;
+    readonlyHistoryLoadService: IReadonlyHistoryLoadService;
     categoryService: ICategoryService;
     forecastService: IReadonlyForecastService;
     transactionRunner: ITransactionRunner;
@@ -43,7 +43,7 @@ export class BudgetService implements IBudgetService {
     this.#budgetReport = budgetReport;
     this.#fundReport = fundReport;
     this.#monthBudgetStore = monthBudgetStore;
-    this.#readonlyTransactionStore = readonlyTransactionStore;
+    this.#readonlyHistoryLoadService = readonlyHistoryLoadService;
     this.#categoryService = categoryService;
     this.#forecastService = forecastService;
     this.#transactionRunner = transactionRunner;
@@ -141,10 +141,11 @@ export class BudgetService implements IBudgetService {
   // month of history isn't divided by three (a quiet month after it does). Categories with no
   // spending are left out.
   getSuggestedBudgets(today: string, months: number): SuggestedBudgets {
+    if (this.#readonlyHistoryLoadService.isHistoryLoading()) return { months: 0, categories: [], loading: true };
     const current = this.getMonthSummary(monthOf(today));
-    const first = this.#readonlyTransactionStore.getFirstTransactionDate();
+    const first = this.#getFirstFullMonth();
     const withHistory = Array.from({ length: months }, (_, i) => shiftMonth(monthOf(today), -(i + 1)))
-      .filter((m) => first && m >= monthOf(first))
+      .filter((m) => first && m >= first)
       .map((m) => this.getMonthSummary(m));
     const categories = current.categories
       .filter((c) => c.kind === 'expense')
@@ -162,7 +163,16 @@ export class BudgetService implements IBudgetService {
           },
         ];
       });
-    return { months: withHistory.length, categories };
+    return { months: withHistory.length, categories, loading: false };
+  }
+
+  // The first month every bank's history covers, or null with no transactions. A card with 30 days
+  // of history beside a bank with two years would otherwise make the months before it look cheap.
+  #getFirstFullMonth(): string | null {
+    const months = this.#budgetReport
+      .getHistoryStarts()
+      .map((d) => (Number(d.slice(8)) <= FULL_MONTH_FIRST_DAY ? monthOf(d) : shiftMonth(monthOf(d), 1)));
+    return months.sort().at(-1) ?? null;
   }
 
   // Each category's budget for `month` and every month after it (monthly_budget, plus `month`'s own,

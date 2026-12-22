@@ -232,7 +232,7 @@ The services, by folder under `domains/`: `alerts/` (`PushService`,
 `AlertService`); `transactions/` (`RuleService`, `CategoryService`, `TransactionService`,
 `SplitService`, `ReceiptService`, `ImportService` for bank files); `funds/` (`FundService`, `GoalService`); `budget/`
 (`BudgetService`, `AllocationService` for month end, `BudgetSettingsService`); `accounts/`
-(`SyncService`, `LinkService`, `ManualAccountService`, `MortgageService`, `InvestmentService`);
+(`SyncService`, `HistoryLoadService` for banks whose past transactions are still coming in, `LinkService`, `ManualAccountService`, `MortgageService`, `InvestmentService`);
 `home/` (`HomeValueService`); `planning/` (`RecurringService`, `ForecastService`,
 `CalendarService`, `DebtService`, `MortgagePayoffService`, `RetirementService`); `insights/`
 (`NetWorthService`, `MonthlyReportService`, `TrendService`); `taxes/` (`TaxService`); `export/` (`ExportService`: the CSV and JSON export); `ask/`
