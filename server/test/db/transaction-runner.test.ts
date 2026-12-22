@@ -13,7 +13,11 @@ test('transaction runner: when fn throws, every write it made to any store is un
     () =>
       transactionRunner.runInTransaction(() => {
         alerts.insertAlert(alert);
-        pushSubscriptions.upsertPushSubscription('https://fcm.googleapis.com/a', '{}');
+        pushSubscriptions.upsertPushSubscription({
+          endpoint: 'https://fcm.googleapis.com/a',
+          person_id: 1,
+          subscription: '{}',
+        });
         throw new Error('stop');
       }),
     /stop/,
@@ -28,7 +32,11 @@ test('transaction runner: when fn returns, its writes are kept and its result co
   const { transactionRunner, alerts, pushSubscriptions } = buildTestWiring(db).stores;
   const result = transactionRunner.runInTransaction(() => {
     alerts.insertAlert(alert);
-    pushSubscriptions.upsertPushSubscription('https://fcm.googleapis.com/a', '{}');
+    pushSubscriptions.upsertPushSubscription({
+      endpoint: 'https://fcm.googleapis.com/a',
+      person_id: 1,
+      subscription: '{}',
+    });
     return 'done';
   });
   assert.equal(result, 'done');

@@ -4,6 +4,7 @@
 export type SessionRow = {
   /** sha256 of the token, hex. The token itself is never stored. */
   token_hash: string;
+  person_id: number;
   /** The Face ID key it was opened with; null for a passcode sign-in. */
   passkey_id: string | null;
   created_at: number;

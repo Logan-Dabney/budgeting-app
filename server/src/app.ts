@@ -104,6 +104,7 @@ export function createApp({
   // for a session token, which every other route needs (api/auth.ts; the check is in api/middleware/auth.ts).
   // Repeated wrong passcodes lock sign-in and the API for a while (see domains/auth/lockout.ts).
   const auth = authRoutes({
+    readonlyPersonStore: stores.people,
     passkeyService: services.passkeyService,
     config: { appPasscode },
     logService,

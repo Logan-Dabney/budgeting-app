@@ -6,8 +6,8 @@ import { BaseStore } from './base-store.ts';
 export class SessionStore extends BaseStore implements ISessionStore {
   #byHash = this.db.prepare<[tokenHash: string], SessionRow>('SELECT * FROM sessions WHERE token_hash = ?');
   #insert = this.db
-    .prepare<NewSession>(`INSERT INTO sessions (token_hash, passkey_id, created_at, last_used_at, lasting, passcode_mark)
-        VALUES (:token_hash, :passkey_id, :created_at, :last_used_at, :lasting, :passcode_mark)`);
+    .prepare<NewSession>(`INSERT INTO sessions (token_hash, person_id, passkey_id, created_at, last_used_at, lasting, passcode_mark)
+        VALUES (:token_hash, :person_id, :passkey_id, :created_at, :last_used_at, :lasting, :passcode_mark)`);
   #setLastUsedAt = this.db.prepare<{ tokenHash: string; lastUsedAt: number }>(
     'UPDATE sessions SET last_used_at = :lastUsedAt WHERE token_hash = :tokenHash',
   );
@@ -15,8 +15,8 @@ export class SessionStore extends BaseStore implements ISessionStore {
   #deleteExpired = this.db.prepare<SessionCutoffs>(`DELETE FROM sessions
         WHERE (lasting = 0 AND (last_used_at < :idleBefore OR created_at < :maxBefore))
           OR last_used_at < :lastingIdleBefore OR created_at < :lastingMaxBefore`);
-  #deletePasscodeExcept = this.db.prepare<[mark: string]>(
-    'DELETE FROM sessions WHERE passcode_mark IS NOT NULL AND passcode_mark <> ?',
+  #deletePasscodeExcept = this.db.prepare<{ personId: number; mark: string }>(
+    'DELETE FROM sessions WHERE person_id = :personId AND passcode_mark IS NOT NULL AND passcode_mark <> :mark',
   );
 
   getSessionByHash(tokenHash: string): SessionRow | undefined {
@@ -26,6 +26,7 @@ export class SessionStore extends BaseStore implements ISessionStore {
   insertSession(session: NewSession): void {
     this.#insert.run({
       token_hash: session.token_hash,
+      person_id: session.person_id,
       passkey_id: session.passkey_id,
       created_at: session.created_at,
       last_used_at: session.last_used_at,
@@ -51,7 +52,7 @@ export class SessionStore extends BaseStore implements ISessionStore {
     });
   }
 
-  deletePasscodeSessionsExcept(mark: string): void {
-    this.#deletePasscodeExcept.run(mark);
+  deletePasscodeSessionsExcept(personId: number, mark: string): void {
+    this.#deletePasscodeExcept.run({ personId, mark });
   }
 }

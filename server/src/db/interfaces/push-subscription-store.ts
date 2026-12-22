@@ -1,13 +1,15 @@
 // The push_subscriptions table: the phones that get push notifications
 // (domains/alerts/push-service.ts saves them and sends to them).
-import type { PushSubscriptionRow } from '../types/push-subscription.ts';
+import type { NewPushSubscription, PushSubscriptionRow } from '../types/push-subscription.ts';
 
 export interface IReadonlyPushSubscriptionStore {
   getPushSubscriptions(): PushSubscriptionRow[];
 }
 
 export interface IPushSubscriptionStore extends IReadonlyPushSubscriptionStore {
-  /** A phone subscribing again replaces its subscription. */
-  upsertPushSubscription(endpoint: string, subscription: string): void;
+  /** A phone subscribing again replaces its subscription, and is then `person_id`'s, whoever had it before. */
+  upsertPushSubscription(subscription: NewPushSubscription): void;
+  /** Whoever's it is: the push service says the phone is gone. */
   deletePushSubscription(endpoint: string): void;
+  deletePushSubscriptionOf(personId: number, endpoint: string): void;
 }

@@ -1,4 +1,5 @@
 import express from 'express';
+import { getSignedInPerson } from './middleware/auth.ts';
 import { badRequest } from '../utils/http-errors.ts';
 import type { IAlertService } from '../domains/alerts/interfaces/alert-service.ts';
 import type { IPushService } from '../domains/alerts/interfaces/push-service.ts';
@@ -28,14 +29,14 @@ export default function alertsRoutes({
   router.get('/push/key', (req, res) => res.json({ publicKey: pushService.getVapidPublicKey() }));
 
   router.post('/push/subscribe', (req, res) => {
-    pushService.subscribePush(req.body?.subscription);
+    pushService.subscribePush(getSignedInPerson(res).id, req.body?.subscription);
     res.json({ subscribed: true });
   });
 
   router.post('/push/unsubscribe', (req, res) => {
     const endpoint: unknown = req.body?.endpoint;
     if (endpoint != null && typeof endpoint !== 'string') throw badRequest('endpoint must be text');
-    pushService.unsubscribePush(endpoint);
+    pushService.unsubscribePush(getSignedInPerson(res).id, endpoint);
     res.json({ subscribed: false });
   });
 

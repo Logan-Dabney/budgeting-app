@@ -64,7 +64,7 @@ test('push client with the push service: a gone subscription is forgotten, other
     'https://fcm.googleapis.com/gone',
     'https://fcm.googleapis.com/down',
   ]) {
-    pushSubscriptions.upsertPushSubscription(endpoint, JSON.stringify(sub(endpoint)));
+    pushSubscriptions.upsertPushSubscription({ endpoint, person_id: 1, subscription: JSON.stringify(sub(endpoint)) });
   }
   const { library } = fakeLibrary({ 'https://fcm.googleapis.com/gone': 410, 'https://fcm.googleapis.com/down': 500 });
   const config = { vapidSubject: KEYS.subject, vapidPublicKey: KEYS.publicKey, vapidPrivateKey: KEYS.privateKey };

@@ -20,6 +20,9 @@ const httpError = (status: number, message?: string) => (err: unknown) => {
   return true;
 };
 
+// The one person a new database has.
+const OWNER = 1;
+
 test('passcode lock: plain answers, counting misses, and a lock that says when to retry', () => {
   let clock = 1_000_000;
   const logs: string[] = [];
@@ -68,26 +71,26 @@ test('sessions: made, checked and ended with plain tokens, on the clock given', 
   let clock = 1_000_000;
   const db = openDatabase(':memory:');
   const passkeys = buildTestWiring(db, { config, now: () => new Date(clock) }).services.passkeyService;
-  const short = passkeys.createSession(null, { passcode: true });
+  const short = passkeys.createPasscodeSession(OWNER);
   assert.equal(short.expiresInSeconds, SESSION_IDLE_MS / 1000);
-  const lasting = passkeys.createSession(null, { passcode: true, lasting: true });
+  const lasting = passkeys.createPasscodeSession(OWNER, { lasting: true });
   assert.equal(lasting.expiresInSeconds, LASTING_IDLE_MS / 1000);
-  assert.equal(passkeys.checkSession(short.token), true);
-  assert.equal(passkeys.checkSession(''), false);
-  assert.equal(passkeys.checkSession('correct-horse-battery'), false);
+  assert.equal(passkeys.checkSession(short.token)?.role, 'owner');
+  assert.equal(passkeys.checkSession(''), undefined);
+  assert.equal(passkeys.checkSession('correct-horse-battery'), undefined);
 
   clock += SESSION_IDLE_MS + 1;
-  assert.equal(passkeys.checkSession(short.token), false, 'idle too long');
-  assert.equal(passkeys.checkSession(lasting.token), true);
+  assert.equal(passkeys.checkSession(short.token), undefined, 'idle too long');
+  assert.equal(passkeys.checkSession(lasting.token)?.role, 'owner');
   passkeys.endSession(lasting.token);
-  assert.equal(passkeys.checkSession(lasting.token), false, 'ended');
+  assert.equal(passkeys.checkSession(lasting.token), undefined, 'ended');
 
-  const before = passkeys.createSession(null, { passcode: true });
+  const before = passkeys.createPasscodeSession(OWNER);
   const changed = buildTestWiring(db, {
     config: { ...config, appPasscode: 'another-passcode' },
     now: () => new Date(clock),
   }).services.passkeyService;
-  assert.equal(changed.checkSession(before.token), false, 'a new APP_PASSCODE ends passcode sessions');
+  assert.equal(changed.checkSession(before.token), undefined, 'a new APP_PASSCODE ends passcode sessions');
 });
 
 test('Face ID steps: plain origin and response in, options or an HttpError out', async () => {
@@ -95,8 +98,8 @@ test('Face ID steps: plain origin and response in, options or an HttpError out',
   const { services, logService } = buildTestWiring(db, { config, now: () => new Date(1_000_000) });
   const passkeys = services.passkeyService;
   assert.deepEqual(passkeys.getPasskeyStatus(), { enabled: false });
-  assert.deepEqual(passkeys.getPasskeys(), []);
-  assert.equal(passkeys.deletePasskey('nope'), false);
+  assert.deepEqual(passkeys.getPasskeys(OWNER), []);
+  assert.equal(passkeys.deletePasskey(OWNER, 'nope'), false);
 
   await assert.rejects(passkeys.getLoginOptions(ORIGIN), httpError(404, 'Face ID is not set up'));
   await assert.rejects(passkeys.getLoginOptions(undefined), httpError(400, 'Face ID needs the Origin header'));
@@ -105,13 +108,13 @@ test('Face ID steps: plain origin and response in, options or an HttpError out',
     httpError(401, "This Face ID key isn't registered. Use your passcode."),
   );
 
-  const options = await passkeys.getRegistrationOptions(ORIGIN);
+  const options = await passkeys.getRegistrationOptions(OWNER, ORIGIN);
   assert.equal(options.rp.id, 'budget.example.ts.net');
   assert.equal(typeof options.challenge, 'string');
 
   // A response the WebAuthn library can't read becomes a plain 400, and the reason is logged.
   await assert.rejects(
-    passkeys.verifyRegistration(ORIGIN, { id: 'x' }, 'Phone'),
+    passkeys.verifyRegistration(OWNER, ORIGIN, { id: 'x' }, 'Phone'),
     httpError(400, "Face ID couldn't be checked. Try again."),
   );
   // Only the console gets the reason: it can hold text from the request.

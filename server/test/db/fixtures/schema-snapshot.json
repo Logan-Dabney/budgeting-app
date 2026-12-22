@@ -1231,7 +1231,7 @@
       ]
     },
     "passkeys": {
-      "sql": "CREATE TABLE passkeys (\n  id TEXT PRIMARY KEY,            -- credential ID, base64url\n  public_key TEXT NOT NULL,       -- COSE public key, base64url\n  counter INTEGER NOT NULL DEFAULT 0,\n  transports TEXT,                -- JSON array\n  name TEXT NOT NULL,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  last_used_at TEXT\n)",
+      "sql": "CREATE TABLE \"passkeys\" (\n  id TEXT PRIMARY KEY,            -- credential ID, base64url\n  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  public_key TEXT NOT NULL,       -- COSE public key, base64url\n  counter INTEGER NOT NULL DEFAULT 0,\n  transports TEXT,                -- JSON array\n  name TEXT NOT NULL,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  last_used_at TEXT\n)",
       "columns": [
         {
           "name": "counter",
@@ -1269,6 +1269,13 @@
           "pk": 0
         },
         {
+          "name": "person_id",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
           "name": "public_key",
           "type": "TEXT",
           "notnull": 1,
@@ -1283,13 +1290,60 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [],
+      "foreignKeys": [
+        "person_id -> people(id) on delete CASCADE on update NO ACTION"
+      ],
       "indexes": [
         "sqlite_autoindex_passkeys_1 unique=1 origin=pk"
       ]
     },
+    "people": {
+      "sql": "CREATE TABLE people (\n  -- AUTOINCREMENT: a removed person's id is never given to the next one.\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL UNIQUE COLLATE NOCASE,\n  role TEXT NOT NULL CHECK (role IN ('owner', 'member')),\n  passcode_hash TEXT,             -- a member's passcode, hashed; NULL for the owner\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  CHECK ((role = 'owner') = (passcode_hash IS NULL))\n)",
+      "columns": [
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "passcode_hash",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "role",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        "idx_people_one_owner unique=1 origin=c",
+        "sqlite_autoindex_people_1 unique=1 origin=u"
+      ]
+    },
     "push_subscriptions": {
-      "sql": "CREATE TABLE push_subscriptions (\n  endpoint TEXT PRIMARY KEY,\n  subscription TEXT NOT NULL,     -- JSON from PushManager.subscribe()\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "sql": "CREATE TABLE \"push_subscriptions\" (\n  endpoint TEXT PRIMARY KEY,\n  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  subscription TEXT NOT NULL,     -- JSON from PushManager.subscribe()\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
       "columns": [
         {
           "name": "created_at",
@@ -1306,6 +1360,13 @@
           "pk": 1
         },
         {
+          "name": "person_id",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
           "name": "subscription",
           "type": "TEXT",
           "notnull": 1,
@@ -1313,7 +1374,9 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [],
+      "foreignKeys": [
+        "person_id -> people(id) on delete CASCADE on update NO ACTION"
+      ],
       "indexes": [
         "sqlite_autoindex_push_subscriptions_1 unique=1 origin=pk"
       ]
@@ -1503,7 +1566,7 @@
       "indexes": []
     },
     "sessions": {
-      "sql": "CREATE TABLE sessions (\n  token_hash TEXT PRIMARY KEY,\n  passkey_id TEXT REFERENCES passkeys(id) ON DELETE CASCADE,\n  created_at INTEGER NOT NULL,\n  last_used_at INTEGER NOT NULL\n, lasting INTEGER NOT NULL DEFAULT 0, passcode_mark TEXT)",
+      "sql": "CREATE TABLE \"sessions\" (\n  token_hash TEXT PRIMARY KEY,\n  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  passkey_id TEXT REFERENCES passkeys(id) ON DELETE CASCADE,\n  created_at INTEGER NOT NULL,\n  last_used_at INTEGER NOT NULL,\n  lasting INTEGER NOT NULL DEFAULT 0,\n  passcode_mark TEXT\n)",
       "columns": [
         {
           "name": "created_at",
@@ -1541,6 +1604,13 @@
           "pk": 0
         },
         {
+          "name": "person_id",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
           "name": "token_hash",
           "type": "TEXT",
           "notnull": 0,
@@ -1549,7 +1619,8 @@
         }
       ],
       "foreignKeys": [
-        "passkey_id -> passkeys(id) on delete CASCADE on update NO ACTION"
+        "passkey_id -> passkeys(id) on delete CASCADE on update NO ACTION",
+        "person_id -> people(id) on delete CASCADE on update NO ACTION"
       ],
       "indexes": [
         "sqlite_autoindex_sessions_1 unique=1 origin=pk"
@@ -2131,6 +2202,10 @@
     {
       "name": "idx_inv_txn_date",
       "sql": "CREATE INDEX idx_inv_txn_date ON investment_transactions(date)"
+    },
+    {
+      "name": "idx_people_one_owner",
+      "sql": "CREATE UNIQUE INDEX idx_people_one_owner ON people(role) WHERE role = 'owner'"
     },
     {
       "name": "idx_receipts_txn",

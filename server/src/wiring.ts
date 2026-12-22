@@ -17,6 +17,7 @@ import { RetirementPlanStore } from './db/stores/retirement-plan-store.ts';
 import { AlertStore } from './db/stores/alert-store.ts';
 import { PushSubscriptionStore } from './db/stores/push-subscription-store.ts';
 import { NetWorthSnapshotStore } from './db/stores/net-worth-snapshot-store.ts';
+import { PersonStore } from './db/stores/person-store.ts';
 import { PasskeyStore } from './db/stores/passkey-store.ts';
 import { SessionStore } from './db/stores/session-store.ts';
 import { CategoryStore } from './db/stores/category-store.ts';
@@ -187,6 +188,7 @@ export function buildStores(db: DatabaseSync) {
     alerts: new AlertStore(database),
     pushSubscriptions: new PushSubscriptionStore(database),
     netWorthSnapshots: new NetWorthSnapshotStore(database),
+    people: new PersonStore(database),
     passkeys: new PasskeyStore(database),
     sessions: new SessionStore(database),
     categories: new CategoryStore(database),
@@ -651,6 +653,7 @@ export function buildServices(
   });
   // Ends the sessions signed in with an earlier passcode.
   const passkeyService = new PasskeyService({
+    readonlyPersonStore: stores.people,
     passkeyStore: stores.passkeys,
     sessionStore: stores.sessions,
     logService,

@@ -168,6 +168,10 @@ export const BACKUP_LIMITS = {
 };
 export const MIN_BACKUP_PASSPHRASE_LENGTH = 12;
 
+// Who a person is (people table): the owner runs the server; members share the money.
+export const PERSON_ROLES = ['owner', 'member'] as const;
+export type PersonRole = (typeof PERSON_ROLES)[number];
+
 // The shortest APP_PASSCODE the server starts with (config.ts).
 export const MIN_PASSCODE_LENGTH = 12;
 

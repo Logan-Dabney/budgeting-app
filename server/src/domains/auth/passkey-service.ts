@@ -23,12 +23,14 @@ import type {
   RegistrationResponseJSON,
 } from '@simplewebauthn/server';
 import { HttpError, errorMessage } from '../../utils/http-errors.ts';
+import type { IReadonlyPersonStore } from '../../db/interfaces/person-store.ts';
 import type { IPasskeyStore } from '../../db/interfaces/passkey-store.ts';
 import type { ISessionStore } from '../../db/interfaces/session-store.ts';
 import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { IPasskeyService } from './interfaces/passkey-service.ts';
 import type { PasskeySummary } from '../../db/types/passkey.ts';
-import type { PasskeyConfig, NewSession } from './types/passkey.ts';
+import type { PersonRow } from '../../db/types/person.ts';
+import type { PasskeyConfig, NewSession, SignedInPerson } from './types/passkey.ts';
 import { isObject } from '../../utils/values.ts';
 
 /** Which step a challenge was made for. */
@@ -47,15 +49,19 @@ export const SESSION_MAX_MS = 12 * 60 * 60 * 1000;
 // A passcode sign-in that this device remembers: 30 days without use, 180 days at most.
 export const LASTING_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
 export const LASTING_MAX_MS = 180 * 24 * 60 * 60 * 1000;
-// Single-user app: one fixed WebAuthn user handle.
+// One fixed WebAuthn user handle for everyone. It is never read back (a key's row says whose it is),
+// and a device holds one person's key: registering refuses one that has a key already.
 const USER_ID = new TextEncoder().encode('budget-owner');
 
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 
-// Stored on passcode sessions, so changing APP_PASSCODE signs them all out. Keyed
-// with the encryption key, so the database alone doesn't help guess the passcode.
-const passcodeMark = (config: PasskeyConfig): string =>
-  createHmac('sha256', config.encryptionKey).update(`passcode:${config.appPasscode}`).digest('hex');
+// Stored on passcode sessions, so a changed passcode signs that person's out. The owner's is
+// APP_PASSCODE, keyed with the encryption key, so the database alone doesn't help guess it. A
+// member's comes from the saved hash, never from the passcode, which this fast hash would give away.
+const passcodeMark = (config: PasskeyConfig, person: PersonRow): string =>
+  createHmac('sha256', config.encryptionKey)
+    .update(person.role === 'owner' ? `passcode:${config.appPasscode}` : `passcode-hash:${person.passcode_hash}`)
+    .digest('hex');
 
 /**
  * Where the request came from, as WebAuthn needs it: the page's origin and the
@@ -86,30 +92,35 @@ export function relyingParty(
 }
 
 export class PasskeyService implements IPasskeyService {
+  #readonlyPersonStore: IReadonlyPersonStore;
   #passkeyStore: IPasskeyStore;
   #sessionStore: ISessionStore;
   #logService: ILogService;
   #config: PasskeyConfig;
   #now: () => number;
-  // challenge -> { kind: 'register' | 'login', expires }
-  #challenges = new Map<string, { kind: ChallengeKind; expires: number }>();
+  // A register challenge is for the person who typed their passcode to get it: nobody else's
+  // session may finish it. A login challenge has no person yet (null).
+  #challenges = new Map<string, { kind: ChallengeKind; personId: number | null; expires: number }>();
 
   // Session token hash -> when the passcode was typed again. In memory: a restart closes them all.
   #passcodeWindows = new Map<string, number>();
 
   constructor({
+    readonlyPersonStore,
     passkeyStore,
     sessionStore,
     logService,
     config,
     now = () => Date.now(),
   }: {
+    readonlyPersonStore: IReadonlyPersonStore;
     passkeyStore: IPasskeyStore;
     sessionStore: ISessionStore;
     logService: ILogService;
     config: PasskeyConfig;
     now?: () => number;
   }) {
+    this.#readonlyPersonStore = readonlyPersonStore;
     this.#passkeyStore = passkeyStore;
     this.#sessionStore = sessionStore;
     this.#logService = logService;
@@ -118,53 +129,65 @@ export class PasskeyService implements IPasskeyService {
     this.#endOldPasscodeSessions();
   }
 
-  #remember(challenge: string, kind: ChallengeKind): void {
+  #remember(challenge: string, kind: ChallengeKind, personId: number | null): void {
     const challenges = this.#challenges;
     const t = this.#now();
     for (const [c, v] of challenges) if (v.expires < t) challenges.delete(c);
     // Keep the map small: an unauthenticated caller can ask for login challenges.
     // The map isn't empty here, so it has a first key.
     while (challenges.size >= MAX_PENDING_CHALLENGES) challenges.delete(challenges.keys().next().value!);
-    challenges.set(challenge, { kind, expires: t + CHALLENGE_TTL_MS });
+    challenges.set(challenge, { kind, personId, expires: t + CHALLENGE_TTL_MS });
   }
 
-  // Each challenge works once, for the step it was made for.
+  // Each challenge works once, for the step and the person it was made for.
   #consume =
-    (kind: ChallengeKind) =>
+    (kind: ChallengeKind, personId: number | null) =>
     (challenge: string): boolean => {
       const entry = this.#challenges.get(challenge);
       this.#challenges.delete(challenge);
-      return Boolean(entry && entry.kind === kind && entry.expires >= this.#now());
+      return Boolean(entry && entry.kind === kind && entry.personId === personId && entry.expires >= this.#now());
     };
 
-  // Sessions signed in with an earlier passcode end for good, so going back to
-  // that passcode later doesn't bring them back.
+  // The owner's sessions signed in with an earlier APP_PASSCODE end for good, so going back to
+  // that passcode later doesn't bring them back. Only theirs: members have passcodes of their own.
   #endOldPasscodeSessions() {
-    this.#sessionStore.deletePasscodeSessionsExcept(passcodeMark(this.#config));
+    const owner = this.#readonlyPersonStore.getOwner();
+    this.#sessionStore.deletePasscodeSessionsExcept(owner.id, passcodeMark(this.#config, owner));
   }
 
   #listKeys() {
     return this.#passkeyStore.getPasskeysOldestFirst();
   }
 
-  /**
-   * A new session token. Face ID sessions pass the key's id. Passcode sessions
-   * pass `passcode: true`, and `lasting: true` when the device keeps it.
-   */
-  createSession(
-    passkeyId: string | null,
-    { passcode = false, lasting = false }: { passcode?: boolean; lasting?: boolean } = {},
-  ): NewSession {
+  createPasscodeSession(personId: number, { lasting = false }: { lasting?: boolean } = {}): NewSession {
+    const person = this.#readonlyPersonStore.getPersonById(personId);
+    if (!person) throw new HttpError(401, 'Unauthorized');
+    return this.#createSession({ personId, lasting, passcodeMark: passcodeMark(this.#config, person) });
+  }
+
+  // A Face ID session has the key's id, a passcode one the passcode's mark.
+  #createSession({
+    personId,
+    passkeyId = null,
+    lasting = false,
+    passcodeMark = null,
+  }: {
+    personId: number;
+    passkeyId?: string | null;
+    lasting?: boolean;
+    passcodeMark?: string | null;
+  }): NewSession {
     const sessions = this.#sessionStore;
     const token = SESSION_PREFIX + randomBytes(32).toString('base64url');
     const t = this.#now();
     sessions.insertSession({
       token_hash: hashToken(token),
+      person_id: personId,
       passkey_id: passkeyId,
       created_at: t,
       last_used_at: t,
       lasting: lasting ? 1 : 0,
-      passcode_mark: passcode ? passcodeMark(this.#config) : null,
+      passcode_mark: passcodeMark,
     });
     // Tidy up old sessions while we're here.
     sessions.deleteExpiredSessions({
@@ -178,23 +201,26 @@ export class PasskeyService implements IPasskeyService {
     return { token, expiresInSeconds: Math.round(idle / 1000) };
   }
 
-  /** True when `token` is a live session token; also keeps it alive. */
-  checkSession(token: string): boolean {
+  /** Whose live session `token` is, if it is one; also keeps it alive. */
+  checkSession(token: string): SignedInPerson | undefined {
     const sessions = this.#sessionStore;
-    if (!token || !token.startsWith(SESSION_PREFIX)) return false;
+    if (!token || !token.startsWith(SESSION_PREFIX)) return undefined;
     const hash = hashToken(token);
     const row = sessions.getSessionByHash(hash);
-    if (!row) return false;
+    if (!row) return undefined;
+    // Always there: a person's sessions go when they do (foreign key).
+    const person = this.#readonlyPersonStore.getPersonById(row.person_id);
     const t = this.#now();
     const [idle, max] = row.lasting ? [LASTING_IDLE_MS, LASTING_MAX_MS] : [SESSION_IDLE_MS, SESSION_MAX_MS];
     const expired = t - row.last_used_at > idle || t - row.created_at > max;
-    const passcodeChanged = row.passcode_mark != null && row.passcode_mark !== passcodeMark(this.#config);
-    if (expired || passcodeChanged) {
+    const passcodeChanged =
+      person && row.passcode_mark != null && row.passcode_mark !== passcodeMark(this.#config, person);
+    if (!person || expired || passcodeChanged) {
       sessions.deleteSession(hash);
-      return false;
+      return undefined;
     }
     sessions.setSessionLastUsedAt(hash, t);
-    return true;
+    return { id: person.id, name: person.name, role: person.role };
   }
 
   endSession(token: string): void {
@@ -258,7 +284,7 @@ export class PasskeyService implements IPasskeyService {
           transports: k.transports ? JSON.parse(k.transports) : undefined,
         })),
       });
-      this.#remember(options.challenge, 'login');
+      this.#remember(options.challenge, 'login', null);
       return options;
     });
   }
@@ -274,7 +300,7 @@ export class PasskeyService implements IPasskeyService {
       const { verified, authenticationInfo } = await verifyAuthenticationResponse({
         // As the app sent it: the library checks its shape (one it can't read is a 400, from #faceIdCheck).
         response: response as AuthenticationResponseJSON,
-        expectedChallenge: this.#consume('login'),
+        expectedChallenge: this.#consume('login', null),
         expectedOrigin: origin,
         expectedRPID: rpID,
         requireUserVerification: true,
@@ -286,14 +312,17 @@ export class PasskeyService implements IPasskeyService {
       });
       if (!verified) throw new HttpError(401, "Face ID didn't check out");
       passkeys.markPasskeyUsed(key.id, authenticationInfo.newCounter);
-      return this.createSession(key.id);
+      return this.#createSession({ personId: key.person_id, passkeyId: key.id });
     });
   }
 
   // ---- Only for callers already signed in (the routes check that first).
 
   /** Options for adding a Face ID key on this device. */
-  getRegistrationOptions(requestOrigin: string | undefined): Promise<PublicKeyCredentialCreationOptionsJSON> {
+  getRegistrationOptions(
+    personId: number,
+    requestOrigin: string | undefined,
+  ): Promise<PublicKeyCredentialCreationOptionsJSON> {
     return this.#faceIdCheck(async () => {
       const { rpID } = relyingParty(requestOrigin, this.#config.appOrigin);
       const options = await generateRegistrationOptions({
@@ -302,6 +331,7 @@ export class PasskeyService implements IPasskeyService {
         userID: USER_ID,
         userName: 'Budget',
         attestationType: 'none',
+        // Everyone's keys: whoever can unlock a device could use any key on it.
         excludeCredentials: this.#listKeys().map((k) => ({ id: k.id })),
         authenticatorSelection: {
           authenticatorAttachment: 'platform',
@@ -309,13 +339,14 @@ export class PasskeyService implements IPasskeyService {
           userVerification: 'required',
         },
       });
-      this.#remember(options.challenge, 'register');
+      this.#remember(options.challenge, 'register', personId);
       return options;
     });
   }
 
   /** Checks the new key's signed `response` and saves it under `name`. */
   verifyRegistration(
+    personId: number,
     requestOrigin: string | undefined,
     response: unknown,
     name: unknown,
@@ -325,7 +356,7 @@ export class PasskeyService implements IPasskeyService {
       const { verified, registrationInfo } = await verifyRegistrationResponse({
         // As the app sent it: the library checks its shape (one it can't read is a 400, from #faceIdCheck).
         response: response as RegistrationResponseJSON,
-        expectedChallenge: this.#consume('register'),
+        expectedChallenge: this.#consume('register', personId),
         expectedOrigin: origin,
         expectedRPID: rpID,
         requireUserVerification: true,
@@ -335,6 +366,7 @@ export class PasskeyService implements IPasskeyService {
       const keyName = String(name || 'This device').slice(0, 60);
       this.#passkeyStore.insertPasskey({
         id: credential.id,
+        person_id: personId,
         public_key: Buffer.from(credential.publicKey).toString('base64url'),
         counter: credential.counter,
         transports: credential.transports ? JSON.stringify(credential.transports) : null,
@@ -344,12 +376,12 @@ export class PasskeyService implements IPasskeyService {
     });
   }
 
-  getPasskeys(): PasskeySummary[] {
-    return this.#passkeyStore.getPasskeySummariesOldestFirst();
+  getPasskeys(personId: number): PasskeySummary[] {
+    return this.#passkeyStore.getPasskeySummariesOldestFirst(personId);
   }
 
-  /** Removes a Face ID key; false when there was none. Sessions opened with it end too (sessions.passkey_id cascades). */
-  deletePasskey(id: string): boolean {
-    return Boolean(this.#passkeyStore.deletePasskey(id));
+  /** Removes a person's Face ID key; false when there was none. Sessions opened with it end too (sessions.passkey_id cascades). */
+  deletePasskey(personId: number, id: string): boolean {
+    return Boolean(this.#passkeyStore.deletePasskey(id, personId));
   }
 }

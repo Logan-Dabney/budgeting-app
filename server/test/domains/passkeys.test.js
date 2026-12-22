@@ -103,7 +103,8 @@ async function start({ extraConfig = {} } = {}) {
   let clock = Date.UTC(2026, 11, 3, 18);
   const appConfig = { ...config, ...extraConfig };
   const now = () => new Date(clock);
-  const app = createApp({ ...buildTestWiring(db, { config: appConfig, now }), getConfig: () => appConfig, now });
+  const wiring = buildTestWiring(db, { config: appConfig, now });
+  const app = createApp({ ...wiring, getConfig: () => appConfig, now });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -122,6 +123,7 @@ async function start({ extraConfig = {} } = {}) {
   };
   return {
     db,
+    passkeyService: wiring.services.passkeyService,
     server,
     call,
     advance: (ms) => {
@@ -274,4 +276,75 @@ test('Face ID: sessions end after 30 idle minutes, and when the key is removed',
   assert.equal((await call('DELETE', `/api/passkeys/${phone.id}`)).status, 200);
   assert.equal((await call('GET', '/api/accounts', null, { token: second })).status, 401);
   assert.deepEqual((await call('GET', '/api/passkey/status', null, { token: null })).body, { enabled: false });
+});
+
+// The owner is person 1; adds a member and signs them in.
+function addMember({ db, passkeyService }) {
+  const { lastInsertRowid } = db
+    .prepare("INSERT INTO people (name, role, passcode_hash) VALUES ('Sam', 'member', 'hash')")
+    .run();
+  const id = Number(lastInsertRowid);
+  return { id, token: passkeyService.createPasscodeSession(id, { lasting: true }).token };
+}
+
+test('two people: a Face ID key and its sessions belong to the person who set it up', async (t) => {
+  const ctx = await start();
+  t.after(() => ctx.server.close());
+  const { call, passkeyService } = ctx;
+  const sam = addMember(ctx);
+  const [ownersPhone, samsPhone] = [fakeAuthenticator(), fakeAuthenticator()];
+  await register(call, ownersPhone);
+  const options = await passkeyService.getRegistrationOptions(sam.id, ORIGIN);
+  // A device holds one person's key, so everyone's are left out.
+  assert.deepEqual(
+    options.excludeCredentials.map((k) => k.id),
+    [ownersPhone.id],
+  );
+  await passkeyService.verifyRegistration(sam.id, ORIGIN, samsPhone.register(options), 'Sam');
+
+  const samsSession = (await unlock(call, samsPhone)).body.token;
+  assert.deepEqual(passkeyService.checkSession(samsSession), { id: sam.id, name: 'Sam', role: 'member' });
+  assert.equal(passkeyService.checkSession((await unlock(call, ownersPhone)).body.token).role, 'owner');
+
+  const keysOf = async (token) => (await call('GET', '/api/passkeys', null, { token })).body.map((k) => k.id);
+  assert.deepEqual(await keysOf(samsSession), [samsPhone.id]);
+  assert.deepEqual(await keysOf('test-pass'), [ownersPhone.id]);
+  assert.equal((await call('DELETE', `/api/passkeys/${ownersPhone.id}`, null, { token: samsSession })).status, 404);
+  assert.equal((await unlock(call, ownersPhone)).status, 200);
+});
+
+test("two people: Face ID setup started by one can't be finished in the other's session", async (t) => {
+  const ctx = await start();
+  t.after(() => ctx.server.close());
+  const { call, passkeyService } = ctx;
+  const sam = addMember(ctx);
+  const phone = fakeAuthenticator();
+  const options = await passkeyService.getRegistrationOptions(sam.id, ORIGIN);
+  const response = phone.register(options);
+  assert.equal((await call('POST', '/api/passkey/register/verify', { response, name: 'Phone' })).status, 400);
+  assert.deepEqual((await call('GET', '/api/passkey/status', null, { token: null })).body, { enabled: false });
+});
+
+test("two people: the owner signing in, or changing APP_PASSCODE, doesn't sign a member out", async (t) => {
+  const ctx = await start();
+  t.after(() => ctx.server.close());
+  const { call, db, passkeyService } = ctx;
+  const sam = addMember(ctx);
+  const owner = (await call('POST', '/api/login', { passcode: 'test-pass' }, { token: null })).body.token;
+  assert.equal((await call('GET', '/api/accounts', null, { token: sam.token })).status, 200);
+
+  const restarted = buildTestWiring(db, {
+    config: { ...config, appPasscode: 'another-pass' },
+    now: () => new Date(Date.UTC(2026, 11, 3, 18)),
+  }).services.passkeyService;
+  assert.equal(restarted.checkSession(owner), undefined);
+  assert.equal(restarted.checkSession(sam.token)?.name, 'Sam');
+
+  // A member's own changed passcode does, and so does removing them.
+  db.prepare("UPDATE people SET passcode_hash = 'other' WHERE id = ?").run(sam.id);
+  assert.equal(passkeyService.checkSession(sam.token), undefined);
+  const again = passkeyService.createPasscodeSession(sam.id).token;
+  assert.equal(passkeyService.checkSession(again)?.id, sam.id);
+  db.prepare('DELETE FROM people WHERE id = ?').run(sam.id);
+  assert.equal(passkeyService.checkSession(again), undefined);
 });

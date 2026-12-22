@@ -411,7 +411,7 @@ test('net worth adds accounts and subtracts debts', () => {
 
 test('push: sends to every phone and forgets ones that unsubscribed', async () => {
   const ctx = setup();
-  const ins = ctx.db.prepare('INSERT INTO push_subscriptions (endpoint, subscription) VALUES (?, ?)');
+  const ins = ctx.db.prepare('INSERT INTO push_subscriptions (endpoint, person_id, subscription) VALUES (?, 1, ?)');
   ins.run('https://push/a', JSON.stringify({ endpoint: 'https://push/a', keys: {} }));
   ins.run('https://push/b', JSON.stringify({ endpoint: 'https://push/b', keys: {} }));
   const push = fakePush({ 'https://push/b': 410 });
