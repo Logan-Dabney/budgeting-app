@@ -230,7 +230,7 @@ function ForecastCard() {
         </div>
       </div>
       <p className="muted small">
-        {fmt0(f.bills_total)} in bills before payday, plus about {fmt0(f.daily_spend)} a day of everyday spending.
+        {fmt0(f.bills_total)} in bills through payday, plus about {fmt0(f.daily_spend)} a day of everyday spending.
         {tight && ' Your balance gets low before payday, so watch the extras.'}
       </p>
       {f.events.length > 0 && (

@@ -113,6 +113,103 @@ test('cash forecast runs to the next paycheck', () => {
   assert.ok(f.low.balance < 2000);
 });
 
+test('cash forecast counts a bill due on payday, and agrees with the bill calendar', () => {
+  const ctx = setup();
+  seed(ctx);
+  const { forecastService, calendarService } = buildTestWiring(ctx.db).services;
+  // From the 16th the next paycheck is Jan 1, the day the rent is due.
+  ctx.add('2026-12-15', 'Acme Payroll', -2500, 'INCOME');
+  buildTestWiring(ctx.db).services.ruleService.categorizeAllTransactions();
+  const f = forecastService.getCashForecast('2026-12-16');
+  assert.equal(f.payday.date, '2027-01-01');
+  assert.ok(f.events.some((e) => e.name === 'Maple Court' && e.date === '2027-01-01'));
+  assert.equal(f.low.date, '2027-01-01');
+  assert.ok(Math.abs(f.end_balance - (f.low.balance + 2500)) < 0.02);
+
+  const days = calendarService.getBalanceProjection('2026-12-16', f.end_date).days;
+  assert.deepEqual(
+    f.points.map((p) => p.balance),
+    days.map((d) => d.balance),
+  );
+  assert.equal(f.low.balance, Math.min(...days.map((d) => d.low)));
+});
+
+test('cash forecast counts a late bill today, as the bill calendar does', () => {
+  const ctx = setup();
+  seed(ctx);
+  const { forecastService, calendarService, recurringService } = buildTestWiring(ctx.db).services;
+  // Netflix was due on the 5th and seed() added it, so take December's away.
+  ctx.db.prepare("DELETE FROM transactions WHERE merchant_name = 'Netflix' AND date = '2026-12-05'").run();
+  assert.equal(recurringService.getRecurring(TODAY).bills.find((b) => b.name === 'Netflix').overdue, true);
+  const f = forecastService.getCashForecast(TODAY);
+  assert.ok(f.events.some((e) => e.name === 'Netflix' && e.date === TODAY));
+  const days = calendarService.getBalanceProjection(TODAY, f.end_date).days;
+  assert.deepEqual(
+    f.points.map((p) => p.balance),
+    days.map((d) => d.balance),
+  );
+});
+
+test('a bill whose charge is pending is paid, not late, in the forecast and the calendar', () => {
+  const ctx = setup();
+  seed(ctx);
+  const { forecastService, calendarService, recurringService } = buildTestWiring(ctx.db).services;
+  const before = forecastService.getCashForecast(TODAY);
+  ctx.db.prepare("UPDATE transactions SET pending = 1 WHERE merchant_name = 'Netflix' AND date = '2026-12-05'").run();
+  const netflix = recurringService.getRecurring(TODAY).bills.find((b) => b.name === 'Netflix');
+  assert.equal(netflix.overdue, false);
+  assert.equal(netflix.next_date, '2027-01-05');
+  // Same bills, and the charge isn't everyday spending either.
+  assert.deepEqual(forecastService.getCashForecast(TODAY), before);
+  const item = calendarService
+    .getBillCalendar(TODAY, '2026-12')
+    .days.flatMap((d) => d.items)
+    .filter((i) => i.name === 'Netflix');
+  assert.deepEqual(
+    item.map((i) => i.status),
+    ['pending'],
+  );
+});
+
+test('a pending bill comes off the current balance when the bank sends no available one', () => {
+  const ctx = setup();
+  seed(ctx);
+  ctx.db.prepare("UPDATE accounts SET balance_available = NULL WHERE account_id = 'chk'").run();
+  ctx.db
+    .prepare("UPDATE transactions SET pending = 1 WHERE merchant_name = 'Maple Court' AND date = '2026-12-01'")
+    .run();
+  const f = buildTestWiring(ctx.db).services.forecastService.getCashForecast(TODAY);
+  assert.equal(f.start_balance, 500);
+  assert.ok(!f.events.some((e) => e.name === 'Maple Court'));
+});
+
+test('a pending bill is found when it is two charges on one day, or came after a skipped week', () => {
+  const ctx = setup();
+  for (const m of ['09', '10', '11', '12']) {
+    ctx.add(`2026-${m}-08`, 'Verizon', 40, 'RENT_AND_UTILITIES');
+    ctx.add(`2026-${m}-08`, 'Verizon', 40, 'RENT_AND_UTILITIES');
+  }
+  for (const day of ['11-10', '11-17', '11-24', '12-08'])
+    ctx.add(`2026-${day}`, 'Piano Lessons', 100, 'GENERAL_SERVICES');
+  ctx.db.prepare("UPDATE transactions SET pending = 1 WHERE date = '2026-12-08'").run();
+  const { bills } = buildTestWiring(ctx.db).services.recurringService.getRecurring('2026-12-08');
+  const next = (name) => bills.find((b) => b.name === name).next_date;
+  assert.equal(next('Verizon'), '2027-01-08');
+  assert.equal(next('Piano Lessons'), '2026-12-15');
+});
+
+test('cash forecast counts every paycheck that lands on payday', () => {
+  const ctx = setup();
+  seed(ctx);
+  for (const m of ['09', '10', '11']) ctx.add(`2026-${m}-15`, 'Second Job', -1800, 'INCOME');
+  buildTestWiring(ctx.db).services.ruleService.categorizeAllTransactions();
+  const { forecastService, calendarService } = buildTestWiring(ctx.db).services;
+  const f = forecastService.getCashForecast(TODAY);
+  assert.equal(f.payday.date, '2026-12-15');
+  assert.equal(f.events.filter((e) => e.type === 'income').length, 2);
+  assert.equal(f.end_balance, calendarService.getBalanceProjection(TODAY, f.end_date).days.at(-1).balance);
+});
+
 test('alerts: near budget, large charge, no repeats, rent ignored', () => {
   const ctx = setup();
   seed(ctx);

@@ -8,7 +8,15 @@ export class ForecastReport extends BaseReport implements IReadonlyForecastRepor
       SELECT t.transaction_id, t.amount FROM transaction_lines t JOIN categories c ON c.id = t.category_id
       WHERE c.kind = 'expense' AND t.date > :after AND t.date <= :to`);
 
+  #pendingCharges = this.db.prepare<[accountId: string], { amount: number }>(`
+      SELECT COALESCE(SUM(amount), 0) AS amount FROM transactions
+      WHERE account_id = ? AND pending = 1 AND amount > 0 AND hidden = 0`);
+
   getExpenseLinesAfter(after: string, to: string): ExpenseLineAmount[] {
     return this.#expenseLinesAfter.all({ after, to });
+  }
+
+  getPendingChargesTotal(accountId: string): number {
+    return this.#pendingCharges.get(accountId)?.amount ?? 0;
   }
 }

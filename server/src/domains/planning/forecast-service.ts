@@ -1,5 +1,5 @@
-// Projects the checking balance from today to the next paycheck: known bills
-// on their expected dates, plus your usual day-to-day spending.
+// Projects the checking balance from today through the next paycheck: known bills
+// on their expected dates (payday's too), plus your usual day-to-day spending.
 import { addDays, daysBetween, lastDayOfMonth, monthOf } from '../../utils/dates.ts';
 import { occurrencesBetween } from './recurring-service.ts';
 import { round2, roundToStep } from '../../utils/money.ts';
@@ -42,7 +42,13 @@ export class ForecastService implements IReadonlyForecastService {
     const depository = this.#readonlyAccountStore.getAccountsOfType('depository');
     let cash = depository.filter((a) => a.subtype === 'checking');
     if (cash.length === 0) cash = depository.filter((a) => a.subtype !== 'savings' && a.subtype !== 'cd');
-    const balance = cash.reduce((s, a) => s + (a.balance_available ?? a.balance_current ?? 0), 0);
+    // The current balance doesn't have pending charges taken off yet; the available one does.
+    const balance = cash.reduce(
+      (s, a) =>
+        s +
+        (a.balance_available ?? (a.balance_current ?? 0) - this.#forecastReport.getPendingChargesTotal(a.account_id)),
+      0,
+    );
     return { accounts: cash, balance };
   }
 
@@ -72,15 +78,22 @@ export class ForecastService implements IReadonlyForecastService {
 
     const events: ForecastEvent[] = [];
     for (const bill of bills) {
-      // Bills due on payday are counted after the paycheck arrives.
+      // A late bill (expected but not seen yet) is counted today, as the bill calendar does.
+      if (bill.overdue) events.push({ date: today, name: bill.name, amount: -bill.amount, type: 'bill' });
       for (const date of occurrencesBetween(bill, today, endDate)) {
-        if (date === endDate && payday) continue;
         events.push({ date, name: bill.name, amount: -bill.amount, type: 'bill' });
       }
     }
-    if (payday) events.push({ date: payday.date, name: payday.name, amount: payday.amount, type: 'income' });
+    // Every paycheck that lands on payday, not just the first one found.
+    for (const inc of payday ? income : []) {
+      for (const date of occurrencesBetween(inc, endDate, endDate)) {
+        events.push({ date, name: inc.name, amount: inc.amount, type: 'income' });
+      }
+    }
     events.sort((a, b) => a.date.localeCompare(b.date) || a.amount - b.amount);
 
+    // Within a day bills come out before the paycheck lands, payday included, so the lowest point
+    // is what's left after bills (the same rule CalendarService.getBalanceProjection uses).
     const points: CashForecast['points'] = [];
     let balance = startBalance;
     let low = { date: today, balance };
