@@ -1,4 +1,4 @@
-// Syncing with SimpleFIN. One request covers every bank in the login: the last 90 days of all
+// Syncing with SimpleFIN. One request covers every bank in the login: the last 44 days of all
 // accounts, asked for again each time, then older history for accounts that are new. SimpleFIN
 // turns access off for an app that asks too often, so every request is counted before it is sent.
 import { createHash } from 'node:crypto';
@@ -213,7 +213,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     }
   }
 
-  // The last 90 days of every account: balances, transactions and what is wrong with each.
+  // The last 44 days of every account: balances, transactions and what is wrong with each.
   #saveRecent(
     itemId: string,
     { accounts, problems }: SimplefinAnswer,
@@ -435,8 +435,8 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     };
   }
 
-  // Older transactions, 90 days at a time, for accounts that still need them, back to two years ago.
-  // An empty 90 days doesn't end it: a quiet account can have older ones. Each step is saved, so one
+  // Older transactions, 44 days at a time, for accounts that still need them, back to two years ago.
+  // An empty 44 days doesn't end it: a quiet account can have older ones. Each step is saved, so one
   // that fails is asked for again next time and nothing before it is lost.
   async #fetchHistory(sync: RunningSync): Promise<{ added: number; error?: string }> {
     const oldest = addDays(utcToday(this.#now()), -SIMPLEFIN_HISTORY_DAYS);

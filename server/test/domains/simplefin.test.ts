@@ -141,24 +141,24 @@ test('linking brings in every bank: money out is positive, what you owe is posit
   assert.deepEqual(s.plaid.calls, [], 'Plaid is never asked about it');
 });
 
-test('two years of history come in 90 days at a time, past a quiet stretch; a bank that joins later gets its own', async () => {
+test('two years of history come in 44 days at a time, past a quiet stretch; a bank that joins later gets its own', async () => {
   const s = setup();
   const old = (n: number) => addDays(TODAY, -n);
   s.bank.accounts = [
     account('chk', { transactions: [tx('t1', old(10), -1), tx('t2', old(120), -2), tx('t3', old(500), -3)] }),
   ];
   assert.equal((await s.link()).sync.added, 3);
-  assert.equal(s.simplefin.queries.length, 9);
-  for (const q of s.simplefin.queries.slice(1)) assert.equal(addDays(q.from, 90), q.before);
+  assert.equal(s.simplefin.queries.length, 17);
+  for (const q of s.simplefin.queries.slice(1)) assert.equal(addDays(q.from, 44), q.before);
   assert.equal(s.simplefin.queries[1].before, s.simplefin.queries[0].from, 'no day is skipped');
 
   await s.nextDay();
-  assert.equal(s.simplefin.queries.length, 10, 'after that, one request a sync');
+  assert.equal(s.simplefin.queries.length, 18, 'after that, one request a sync');
 
   s.bank.accounts.push(account('sav', { connId: 'c2', name: 'Savings', transactions: [tx('s1', old(100), -9)] }));
   await s.nextDay();
   assert.equal(s.rows("SELECT * FROM transactions WHERE name = 'S1'").length, 1);
-  assert.deepEqual(s.simplefin.queries[11].accountIds, ['sav']);
+  assert.deepEqual(s.simplefin.queries[19].accountIds, ['sav']);
 });
 
 test('history that fails half way keeps what came in and goes on from there', async () => {
@@ -189,7 +189,7 @@ test('a bank that needs attention keeps its transactions, the others sync, and w
   assert.equal(s.stores.links.getLinkById('simplefin')?.last_error, 'First Bank: Sign in again');
   assert.equal(s.transactions().length, 2);
 
-  // Four months later it works again: the 90 days asked for don't reach back to when it stopped.
+  // Four months later it works again: the 44 days asked for don't reach back to when it stopped.
   s.clock.now = new Date('2027-05-01T20:00:00Z');
   s.bank.problems = [];
   s.bank.accounts = [{ ...chk, transactions: [tx('gap', '2027-01-05', -7), tx('new', '2027-04-30', -8)] }, other];
@@ -625,9 +625,9 @@ test('the same account twice, and a pasted token on a used-up day, do no harm', 
   s.bank.accounts = [account('chk'), account('chk')];
   assert.deepEqual((await s.link()).sync, { added: 0, removed: 0 });
   const made = () => s.rows('SELECT requests_made FROM simplefin_links')[0].requests_made;
-  assert.equal(made(), 9);
+  assert.equal(made(), 17);
   await s.link();
-  assert.equal(made(), 10, 'a new token keeps the count');
+  assert.equal(made(), 18, 'a new token keeps the count');
   s.db.prepare('UPDATE simplefin_links SET requests_made = 20').run();
   assert.match(String((await s.link()).sync.skipped), /tomorrow/);
 });
