@@ -146,7 +146,12 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
             )}
             {historyLoading && (
               <p className="muted small" role="status">
-                Still fetching your bank's history, usually for a minute or two. Budgets from spending come after that.
+                Still fetching your bank's older transactions. Budgets from spending come after that.
+              </p>
+            )}
+            {suggested?.months === 0 && !historyLoading && accountsKnown && !noAccounts && data.budgeted === 0 && (
+              <p className="muted small">
+                Budgets from spending come after one full month of transactions from every bank.
               </p>
             )}
             <ul className="list">

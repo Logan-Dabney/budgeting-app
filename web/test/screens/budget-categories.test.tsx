@@ -66,18 +66,35 @@ test("budgets from spending wait for a new bank's history, and show up by themse
       return loading ? { months: 0, categories: [], loading } : { months: 1, categories, loading };
     });
     render(<Budget navigate={() => {}} />);
-    await screen.findByText(/Still fetching your bank's history/);
+    await screen.findByText(/Still fetching your bank's older/);
     expect(screen.queryByText('Set budgets from spending')).toBeNull();
+    const summaries = () => vi.mocked(api).mock.calls.filter(([path]) => path.startsWith('/summary')).length;
+    const before = summaries();
     loading = false;
     await vi.advanceTimersByTimeAsync(HISTORY_CHECK_MS);
     await screen.findByText('Set budgets from spending');
     expect(screen.queryByText(/Still fetching/)).toBeNull();
+    expect(summaries()).toBe(before + 1); // the month too
     const calls = vi.mocked(api).mock.calls.length;
     await vi.advanceTimersByTimeAsync(3 * HISTORY_CHECK_MS);
     expect(vi.mocked(api).mock.calls.length).toBe(calls); // it stops looking
   } finally {
     vi.useRealTimers();
   }
+});
+
+test('no full month of history yet: Budget says when budgets from spending come', async () => {
+  await showBudget({ ...summary, budgeted: 0 });
+  expect(screen.queryByText(/after one full month/)).toBeNull(); // there are 3 months
+  cleanup();
+  const answer = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path: string, options) => {
+    if (path === '/items') return [{ item_id: 'i' }];
+    if (path.startsWith('/budgets/suggested')) return { months: 0, categories: [], loading: false };
+    return answer(path, options);
+  });
+  render(<Budget navigate={() => {}} />);
+  await screen.findByText(/after one full month/);
 });
 
 test('a category that nets below 0 draws an empty bar, with a real minus sign', async () => {

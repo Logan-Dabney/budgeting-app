@@ -144,6 +144,25 @@ test('months count from where every bank is covered, however old another one is'
   assert.equal(r.suggested, 1220); // both banks: 61 days at $40, over 2 months
 });
 
+test('a bank linked long ago covers the months before its first purchase', async () => {
+  const s = start();
+  Object.assign(s.state, complete);
+  await s.link();
+  s.db.exec(`INSERT INTO items (item_id, access_token_enc, created_at) VALUES ('quiet', 'x', '2025-01-10 08:00:00');
+    INSERT INTO accounts (account_id, item_id, name) VALUES ('q', 'quiet', 'Spare card');
+    INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES ('q1', 'q', '2026-12-10', 'x', 5)`);
+  assert.equal(s.groceries().months, 3);
+});
+
+test("a new account at a bank doesn't cut the bank's history short", async () => {
+  const s = start();
+  Object.assign(s.state, complete);
+  await s.link();
+  s.db.exec(`INSERT INTO accounts (account_id, item_id, name) VALUES ('second', 'bank1', 'New card');
+    INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES ('n1', 'second', '2026-12-10', 'x', 5)`);
+  assert.equal(s.groceries().months, 3);
+});
+
 test('each account you added yourself has its own history', async () => {
   const s = start();
   s.db.exec("INSERT INTO items (item_id, access_token_enc, kind) VALUES ('m', '', 'manual')");
@@ -187,6 +206,7 @@ test('after a restart, banks linked in the last day are checked again', async ()
   const s = start();
   await s.link();
   await s.link();
+  await s.link('investments');
   s.db.exec("UPDATE items SET created_at = datetime('now', '-2 days') WHERE item_id = 'bank1'");
   const restarted = buildTestWiring(s.db).services.historyLoadService;
   assert.equal(restarted.isHistoryLoading(), false);

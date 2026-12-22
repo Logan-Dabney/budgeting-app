@@ -23,9 +23,10 @@ export class BudgetReport extends BaseReport implements IReadonlyBudgetReport {
       FROM categories c
       WHERE c.kind = 'expense' AND c.rollover_since IS NOT NULL AND c.rollover_since < :month`);
 
+  // A bank's history reaches back at least to the day it was linked, even when its card went unused.
   // Accounts you added yourself share one connection, and each has the history of the file imported into it.
   #historyStarts = this.db.prepare<[], { first_date: string }>(`
-      SELECT MIN(t.date) AS first_date FROM transactions t
+      SELECT CASE i.kind WHEN 'manual' THEN MIN(t.date) ELSE MIN(MIN(t.date), date(i.created_at)) END AS first_date FROM transactions t
       JOIN accounts a ON a.account_id = t.account_id
       JOIN items i ON i.item_id = a.item_id
       GROUP BY CASE i.kind WHEN 'manual' THEN a.account_id ELSE i.item_id END`);
