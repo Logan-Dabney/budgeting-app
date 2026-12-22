@@ -69,6 +69,12 @@ test('a pasted token links the banks, and an account can be told what it is', as
   assert.equal((await send('PUT', `/accounts/${id}/kind`, { kind: 'boat' })).status, 400);
   assert.equal((await send('PUT', '/accounts/nope/kind', { kind: 'card' })).status, 404);
 
+  assert.deepEqual(await send('GET', '/simplefin/held'), { status: 200, body: [] });
+  assert.equal((await send('POST', '/simplefin/held/nope', {})).status, 400);
+  assert.equal((await send('POST', '/simplefin/held/nope', { account_id: null })).status, 404);
+  assert.equal((await send('DELETE', `/simplefin/accounts/${id}`)).status, 409);
+  assert.equal((await send('DELETE', '/simplefin/accounts/nope')).status, 404);
+
   const items = await send('GET', '/items');
   assert.ok(!JSON.stringify(items.body).includes('user:pass'));
   assert.equal((items.body as Answer[])[0].provider, 'simplefin');

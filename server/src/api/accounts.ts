@@ -87,6 +87,28 @@ export default function accountsRoutes({
     );
   });
 
+  // Accounts SimpleFIN sends that may be ones it stopped sending: the owner says which is which.
+  router.get('/simplefin/held', (req, res) => {
+    res.json(simplefinAccountService.getHeldAccounts());
+  });
+
+  // account_id: the account it is, or null when it is another one.
+  router.post('/simplefin/held/:id', async (req, res) => {
+    const accountId = (req.body || {}).account_id;
+    if (typeof accountId !== 'string' && accountId !== null) {
+      return res.status(400).json({ error: 'account_id is required: an account, or null for a new one' });
+    }
+    const sync = await simplefinAccountService.answerHeldAccount(req.params.id, accountId);
+    await runAfterSync();
+    res.json(sync);
+  });
+
+  // One account SimpleFIN no longer sends, with its transactions.
+  router.delete('/simplefin/accounts/:id', (req, res) => {
+    simplefinAccountService.removeMissingAccount(req.params.id, today());
+    res.json({ deleted: req.params.id });
+  });
+
   router.post('/sync', async (req, res) => {
     const result = await syncService.syncAllConnections('button');
     await runAfterSync();

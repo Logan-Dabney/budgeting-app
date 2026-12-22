@@ -1579,7 +1579,7 @@
       ]
     },
     "simplefin_accounts": {
-      "sql": "CREATE TABLE simplefin_accounts (\n  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,\n  conn_id TEXT NOT NULL,                      -- SimpleFIN's ids: an account's is unique only within\n  remote_id TEXT NOT NULL,                    -- its connection (one sign-in at one bank)\n  added_on TEXT NOT NULL DEFAULT (date('now')), -- the day it was first seen: it counts as in use since then\n  synced_through TEXT,                        -- the last day its transactions came in without an error\n  history_before TEXT,                        -- older transactions are still to be fetched from before this day; NULL = done\n  last_error TEXT,                            -- what SimpleFIN last said was wrong with it\n  missing_since TEXT,                         -- the day SimpleFIN stopped sending it\n  UNIQUE (conn_id, remote_id)\n)",
+      "sql": "CREATE TABLE simplefin_accounts (\n  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,\n  conn_id TEXT NOT NULL,                      -- SimpleFIN's ids: an account's is unique only within\n  remote_id TEXT NOT NULL,                    -- its connection (one sign-in at one bank)\n  added_on TEXT NOT NULL DEFAULT (date('now')), -- the day it was first seen: it counts as in use since then\n  synced_through TEXT,                        -- the last day its transactions came in without an error\n  history_before TEXT,                        -- older transactions are still to be fetched from before this day; NULL = done\n  last_error TEXT,                            -- what SimpleFIN last said was wrong with it\n  missing_since TEXT, rejoined_on TEXT,                         -- the day SimpleFIN stopped sending it\n  UNIQUE (conn_id, remote_id)\n)",
       "columns": [
         {
           "name": "account_id",
@@ -1624,6 +1624,13 @@
           "pk": 0
         },
         {
+          "name": "rejoined_on",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
           "name": "remote_id",
           "type": "TEXT",
           "notnull": 1,
@@ -1644,6 +1651,73 @@
       "indexes": [
         "sqlite_autoindex_simplefin_accounts_1 unique=1 origin=pk",
         "sqlite_autoindex_simplefin_accounts_2 unique=1 origin=u"
+      ]
+    },
+    "simplefin_held_accounts": {
+      "sql": "CREATE TABLE simplefin_held_accounts (\n  held_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  conn_id TEXT NOT NULL,                      -- SimpleFIN's new ids for it\n  remote_id TEXT NOT NULL,\n  name TEXT NOT NULL,\n  institution_name TEXT NOT NULL,\n  balance REAL NOT NULL,                      -- as SimpleFIN sends it: what you owe is negative\n  is_new INTEGER NOT NULL DEFAULT 0           -- 1: the owner said it is another account; the next sync adds it\n)",
+      "columns": [
+        {
+          "name": "balance",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "conn_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "held_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "institution_name",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "is_new",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "item_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "remote_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "item_id -> items(item_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "sqlite_autoindex_simplefin_held_accounts_1 unique=1 origin=pk"
       ]
     },
     "simplefin_links": {

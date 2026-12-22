@@ -1,0 +1,16 @@
+// Rows of the simplefin_held_accounts table.
+
+/** An account SimpleFIN sends that may be one that stopped coming. */
+export type SimplefinHeldAccountRow = {
+  held_id: string;
+  item_id: string;
+  /** SimpleFIN's new ids for it. */
+  conn_id: string;
+  remote_id: string;
+  name: string;
+  institution_name: string;
+  /** As SimpleFIN sends it: what you owe is negative. */
+  balance: number;
+  /** 1 when the owner said it is another account: the next sync adds it. */
+  is_new: number;
+};

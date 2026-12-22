@@ -12,6 +12,9 @@ import type { ReplacedCharge, SimplefinAccountKind } from './types/simplefin.ts'
 export const keepsTransactions = (account: Pick<AccountRow, 'type'>): boolean =>
   account.type === 'depository' || account.type === 'credit';
 
+/** The same bank, however its name is written. */
+export const bankKey = (name: string | null | undefined): string => (name ?? '').trim().toLowerCase();
+
 // First match wins: "Mortgage" before "Loan", and "Roth IRA Savings" is an investment.
 const NAME_WORDS: [RegExp, SimplefinAccountKind][] = [
   [/\bmortgage\b/i, 'mortgage'],

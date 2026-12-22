@@ -34,6 +34,8 @@ export interface IAccountStore extends IReadonlyAccountStore {
   updateManualAccount(accountId: string, account: ManualAccountFields): void;
   /** Manual accounts only: a linked account is left alone. Returns how many rows went (0 or 1). */
   deleteManualAccount(accountId: string): number;
+  /** One account of a connection, with its transactions. The rest of the connection stays. */
+  deleteAccount(accountId: string): void;
   /** The rate and minimum you typed in, for any card or loan, linked or manual. */
   setDebtTerms(accountId: string, interestRate: number | null, minPayment: number | null): void;
   /** A balance the app keeps current for you: manual mortgages from payments, homes from RentCast. */

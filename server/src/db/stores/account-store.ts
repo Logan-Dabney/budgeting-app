@@ -54,6 +54,7 @@ export class AccountStore extends BaseStore implements IAccountStore {
   #deleteManual = this.db.prepare<[accountId: string]>(
     "DELETE FROM accounts WHERE account_id = ? AND item_id IN (SELECT item_id FROM items WHERE kind = 'manual')",
   );
+  #delete = this.db.prepare<[accountId: string]>('DELETE FROM accounts WHERE account_id = ?');
   #setDebtTerms = this.db.prepare<{ account_id: string; interest_rate: number | null; min_payment: number | null }>(
     'UPDATE accounts SET interest_rate = :interest_rate, min_payment = :min_payment WHERE account_id = :account_id',
   );
@@ -129,6 +130,10 @@ export class AccountStore extends BaseStore implements IAccountStore {
 
   updateManualAccount(accountId: string, account: ManualAccountFields): void {
     this.#updateManual.run({ account_id: accountId, ...manualValues(account) });
+  }
+
+  deleteAccount(accountId: string): void {
+    this.#delete.run(accountId);
   }
 
   deleteManualAccount(accountId: string): number {

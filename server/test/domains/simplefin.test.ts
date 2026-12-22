@@ -671,3 +671,99 @@ test('a paycheck, groceries and a paid card add up as with Plaid; an unknown dep
     ['Target'],
   );
 });
+
+// Checking at First Bank, linked with two transactions, then sent under new ids after a new sign-in.
+async function withReconnected() {
+  const s = setup();
+  const past = [tx('a', '2026-12-10', -5, { description: 'COFFEE' }), tx('b', '2026-12-11', -80)];
+  s.bank.accounts = [account('chk', { transactions: past }), account('sav', { name: 'Savings', balance: 7 })];
+  await s.link();
+  s.db.exec("UPDATE transactions SET category_id = 1, category_source = 'user' WHERE name = 'COFFEE'");
+  s.bank.accounts = [
+    account('chk2', {
+      connId: 'c9',
+      bankName: 'FIRST BANK',
+      balance: 60,
+      transactions: [
+        ...past.map((t) => ({ ...t, id: `new-${t.id}` })),
+        // Two the same day and amount, of which one was here.
+        tx('a2', '2026-12-10', -5, { description: 'COFFEE' }),
+        tx('c', '2026-12-23', -40),
+      ],
+    }),
+    s.bank.accounts[1],
+  ];
+  await s.nextDay();
+  return { ...s, held: () => s.services.simplefinAccountService.getHeldAccounts() };
+}
+
+test('an account that comes back under new ids waits, and carries on with its history when it is the same', async () => {
+  const s = await withReconnected();
+  assert.equal(s.rows('SELECT * FROM accounts').length, 2, 'not added as another one');
+  const [held] = s.held();
+  assert.deepEqual([held.name, held.balance, held.choices.map((c) => c.name)], ['Checking', 60, ['Checking']]);
+  await s.nextDay();
+  assert.equal(s.held().length, 1, 'still waiting');
+
+  const sync = await s.services.simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
+  assert.equal(sync.added, 2);
+  assert.deepEqual(s.held(), []);
+  assert.deepEqual(s.rows("SELECT balance_current FROM accounts WHERE name = 'Checking'"), [{ balance_current: 60 }]);
+  await s.nextDay();
+  assert.deepEqual(
+    s.transactions().map((t) => [t.name, t.date]),
+    [
+      ['COFFEE', '2026-12-10'],
+      ['COFFEE', '2026-12-10'],
+      ['B', '2026-12-11'],
+      ['C', '2026-12-23'],
+    ],
+  );
+  assert.equal(s.rows("SELECT * FROM transactions WHERE category_source = 'user'").length, 1);
+});
+
+test('an account that waits and is another one is added; the one that stopped can be removed', async () => {
+  const s = await withReconnected();
+  const { simplefinAccountService } = s.services;
+  const [held] = s.held();
+  const [sav] = s.rows("SELECT account_id FROM accounts WHERE name = 'Savings'");
+  await assert.rejects(
+    simplefinAccountService.answerHeldAccount(held.held_id, sav.account_id as string),
+    /no longer sends/,
+  );
+  await simplefinAccountService.answerHeldAccount(held.held_id, null);
+  assert.deepEqual(s.held(), []);
+  assert.equal(s.rows('SELECT * FROM accounts').length, 3);
+  await assert.rejects(simplefinAccountService.answerHeldAccount(held.held_id, null), /isn't waiting/);
+
+  assert.throws(() => simplefinAccountService.removeMissingAccount(sav.account_id as string, TODAY), /still sends/);
+  simplefinAccountService.removeMissingAccount(held.choices[0].account_id, '2026-12-25');
+  assert.equal(s.rows('SELECT * FROM accounts').length, 2);
+  assert.deepEqual(s.rows("SELECT net_worth FROM net_worth_snapshots WHERE date = '2026-12-25'"), [{ net_worth: 67 }]);
+
+  // Its first ids are free again and may come back as an account.
+  s.bank.accounts.push(account('chk', { name: 'Old Checking' }));
+  await s.nextDay();
+  assert.equal(s.rows('SELECT * FROM accounts').length, 3);
+});
+
+test('a new account is added right away at a bank where all the others still come', async () => {
+  const s = setup();
+  s.bank.accounts = [account('chk')];
+  await s.link();
+  s.bank.accounts.push(account('sav', { name: 'Savings' }), account('x', { connId: 'c2', bankName: 'Second Bank' }));
+  await s.nextDay();
+  assert.equal(s.rows('SELECT * FROM accounts').length, 3);
+});
+
+test('an account that took new ids and one that comes under its first ids are two accounts', async () => {
+  const s = await withReconnected();
+  const [held] = s.held();
+  await s.services.simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
+  s.bank.accounts.push(account('chk', { name: 'Other Checking' }));
+  assert.equal((await s.nextDay()).error, undefined);
+  assert.deepEqual(
+    s.rows('SELECT name FROM accounts ORDER BY name').map((a) => a.name),
+    ['Checking', 'Other Checking', 'Savings'],
+  );
+});
