@@ -129,16 +129,22 @@ export class SimplefinAccountService implements ISimplefinAccountService {
   }
 
   // The accounts a waiting one can be, at the same bank: those not sent any more or failing, and one
-  // of the same name, which may work again. With none of these, any.
+  // of the same name, which may work again. With none of these, any. One that works under new ids
+  // already took another's place, so it comes last.
   #getChoices(held: SimplefinHeldAccountRow): AccountRow[] {
+    const moved = new Set(this.#simplefinHeldAccountStore.getHeldAccounts().map((h) => h.replaced_by));
     const atBank = this.#simplefinAccountStore.getSimplefinAccounts().flatMap((synced) => {
       const account = this.#accountStore.getAccountById(synced.account_id);
-      return account && bankKey(account.institution_name) === bankKey(held.institution_name)
-        ? [{ account, likely: !synced.in_last_answer || synced.last_error || account.name === held.name }]
-        : [];
+      if (!account || bankKey(account.institution_name) !== bankKey(held.institution_name)) return [];
+      const stopped = !synced.in_last_answer || Boolean(synced.last_error);
+      return [{ account, stopped, moved: !stopped && moved.has(account.account_id) }];
     });
-    const likely = atBank.filter((c) => c.likely);
-    return (likely.length ? likely : atBank)
+    const lists = [
+      atBank.filter((c) => c.stopped || (!c.moved && c.account.name === held.name)),
+      atBank.filter((c) => !c.moved),
+      atBank,
+    ];
+    return (lists.find((list) => list.length) ?? [])
       .map((c) => c.account)
       .sort((a, b) => Number(b.name === held.name) - Number(a.name === held.name) || a.name.localeCompare(b.name));
   }

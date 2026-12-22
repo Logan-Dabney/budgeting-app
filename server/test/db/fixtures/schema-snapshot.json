@@ -1654,7 +1654,7 @@
       ]
     },
     "simplefin_held_accounts": {
-      "sql": "CREATE TABLE simplefin_held_accounts (\n  held_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  conn_id TEXT NOT NULL,                      -- SimpleFIN's ids for it\n  remote_id TEXT NOT NULL,\n  name TEXT NOT NULL,\n  institution_name TEXT NOT NULL,\n  balance REAL NOT NULL,                      -- as SimpleFIN sends it: what you owe is negative\n  -- NULL: waiting. 'new': another account, added by the next sync. 'replaced': the first ids of\n  -- replaced_by, which has new ones now. Left out while that account comes, so it isn't counted twice.\n  answer TEXT CHECK (answer IN ('new', 'replaced')),\n  replaced_by TEXT REFERENCES accounts(account_id) ON DELETE CASCADE,\n  CHECK ((answer IS 'replaced') = (replaced_by IS NOT NULL))\n)",
+      "sql": "CREATE TABLE simplefin_held_accounts (\n  held_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  conn_id TEXT NOT NULL,                      -- SimpleFIN's ids for it\n  remote_id TEXT NOT NULL,\n  name TEXT NOT NULL,\n  institution_name TEXT NOT NULL,\n  balance REAL NOT NULL,                      -- as SimpleFIN sends it: what you owe is negative\n  -- NULL: waiting. 'new': another account, added by the next sync. 'replaced': the first ids of\n  -- replaced_by, which has new ones now. Left out while that account comes, so it isn't counted\n  -- twice; waits while it doesn't, with replaced_by kept for when it comes again.\n  answer TEXT CHECK (answer IN ('new', 'replaced')),\n  replaced_by TEXT REFERENCES accounts(account_id) ON DELETE CASCADE,\n  CHECK (answer IS NOT 'replaced' OR replaced_by IS NOT NULL)\n)",
       "columns": [
         {
           "name": "answer",
@@ -1775,8 +1775,15 @@
       ]
     },
     "simplefin_moved_transactions": {
-      "sql": "CREATE TABLE simplefin_moved_transactions (\n  transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  new_id TEXT UNIQUE\n)",
+      "sql": "CREATE TABLE simplefin_moved_transactions (\n  transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  new_id TEXT UNIQUE,\n  -- 1: only the day and amount matched, not the description.\n  by_day_only INTEGER NOT NULL DEFAULT 0\n)",
       "columns": [
+        {
+          "name": "by_day_only",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
         {
           "name": "new_id",
           "type": "TEXT",

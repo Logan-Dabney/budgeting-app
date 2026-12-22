@@ -6,6 +6,7 @@ import { daysBetween } from '../../utils/dates.ts';
 import { toCents } from '../../utils/money.ts';
 import { merchantKey } from '../planning/recurring-service.ts';
 import type { AccountRow } from '../../db/types/account.ts';
+import type { MovedTransactionMatch } from '../../db/types/simplefin-moved-transaction.ts';
 import type { TransactionRow } from '../../db/types/transaction.ts';
 import type { ReplacedCharge, SimplefinAccountKind } from './types/simplefin.ts';
 
@@ -43,6 +44,7 @@ const NAME_WORDS: [RegExp, SimplefinAccountKind][] = [
 export const guessAccountKind = (name: string): SimplefinAccountKind =>
   NAME_WORDS.find(([words]) => words.test(name))?.[1] ?? 'other';
 
+type IsSame = (arrived: Moved, here: Moved) => boolean;
 const nameKey = (t: Moved): string => merchantKey({ merchant_name: null, name: t.name }) || t.name;
 const DAY_OFFSETS = [0, -1, 1];
 
@@ -51,27 +53,28 @@ const DAY_OFFSETS = [0, -1, 1];
  * used once, and matched by amount and:
  * - the day and description, or the day and merchant. When the ones that don't repeat line up better a
  *   day off (the bank's times or the time zone changed), that day instead;
- * - the merchant a day off, as when the bank corrects a date, but not from before the first arriving
- *   day: a daily fare the day after is another one;
- * - the day alone, only while nothing has matched, now or before: the bank writes all its
- *   descriptions another way. Otherwise another merchant is another transaction.
+ * - the merchant a day off, as when the bank corrects a date. For one that repeats, not from before
+ *   the first arriving day: a daily fare the day after is another one;
+ * - the day alone, while that has found more than the descriptions have, now and before: the bank
+ *   writes its descriptions another way. Otherwise another merchant is another transaction.
  */
 export function matchMovedTransactions(
   arrived: Moved[],
-  here: (Moved & { new_id: string | null })[],
-): { transaction_id: string; new_id: string }[] {
+  here: (Moved & { new_id: string | null; by_day_only: number })[],
+): MovedTransactionMatch[] {
   if (!arrived.length) return [];
-  const free = Map.groupBy(
+  const byCents = Map.groupBy(
     here.filter((h) => !h.new_id),
     (t) => toCents(t.amount),
   );
-  const matchAll = (list: Moved[], steps: ((a: Moved, h: Moved) => boolean)[]): Map<Moved, Moved> => {
-    const used = new Set<Moved>();
+  // Tries each step on all of `list` before the next one, passing over those `taken` has.
+  const matchAll = (list: Moved[], steps: IsSame[], taken = new Map<Moved, Moved>()): Map<Moved, Moved> => {
+    const used = new Set(taken.values());
     const matches = new Map<Moved, Moved>();
     for (const isSame of steps) {
       for (const a of list) {
-        if (matches.has(a)) continue;
-        const found = free.get(toCents(a.amount))?.find((h) => !used.has(h) && isSame(a, h));
+        if (matches.has(a) || taken.has(a)) continue;
+        const found = byCents.get(toCents(a.amount))?.find((h) => !used.has(h) && isSame(a, h));
         if (!found) continue;
         used.add(found);
         matches.set(a, found);
@@ -81,28 +84,43 @@ export function matchMovedTransactions(
   };
   const isOff = (a: Moved, h: Moved, days: number) => daysBetween(a.date, h.date) === days;
   const sameMerchant = (a: Moved, h: Moved) => nameKey(a) === nameKey(h);
-  const lineUp = (days: number) => [
-    (a: Moved, h: Moved) => isOff(a, h, days) && a.name === h.name,
-    (a: Moved, h: Moved) => isOff(a, h, days) && sameMerchant(a, h),
+  const lineUp = (days: number): IsSame[] => [
+    (a, h) => isOff(a, h, days) && a.name === h.name,
+    (a, h) => isOff(a, h, days) && sameMerchant(a, h),
   ];
-  // A daily fare lines up on any day, so only what came once says which day is right.
+
+  // Which day is right shows in what came once, two of them or more; what repeats, like a daily fare,
+  // lines up on many days, so it only has to agree.
   const key = (t: Moved) => `${toCents(t.amount)} ${nameKey(t)}`;
-  const isOnce = (list: Moved[]) => {
-    const groups = Map.groupBy(list, key);
-    return (a: Moved) => groups.get(key(a))?.length === 1;
-  };
-  const once = arrived.filter(isOnce(arrived)).filter(isOnce(here));
-  const fits = DAY_OFFSETS.map((days) => ({ days, size: matchAll(once, lineUp(days)).size }));
-  // One that lines up a day off can be chance; two or more, and more than on the day, isn't.
-  const best = fits.reduce((a, b) => (b.size > Math.max(a.size, 1) ? b : a)).days;
+  const arrivedByKey = Map.groupBy(arrived, key);
+  const hereByKey = Map.groupBy(here, key);
+  const repeats = (t: Moved) => (arrivedByKey.get(key(t))?.length ?? 0) > 1 || (hereByKey.get(key(t))?.length ?? 0) > 1;
+  const [often, once] = [arrived.filter(repeats), arrived.filter((a) => !repeats(a))];
+  const fits = DAY_OFFSETS.map((days) => ({
+    days,
+    once: matchAll(once, lineUp(days)).size,
+    often: matchAll(often, lineUp(days)).size,
+  }));
+  const [onTheDay] = fits;
+  const best = fits.reduce((a, b) => (b.once > Math.max(a.once, 1) && b.often >= onTheDay.often ? b : a)).days;
+
   const first = arrived.map((a) => a.date).reduce((a, b) => (a < b ? a : b));
-  let matches = matchAll(arrived, [
+  const byName = matchAll(arrived, [
     ...lineUp(best),
     ...lineUp(0),
-    (a, h) => h.date >= first && Math.abs(daysBetween(a.date, h.date)) === 1 && sameMerchant(a, h),
+    (a, h) => (h.date >= first || !repeats(a)) && Math.abs(daysBetween(a.date, h.date)) === 1 && sameMerchant(a, h),
   ]);
-  if (!matches.size && here.every((h) => !h.new_id)) matches = matchAll(arrived, [(a, h) => isOff(a, h, 0)]);
-  return [...matches].map(([a, h]) => ({ transaction_id: h.transaction_id, new_id: a.transaction_id }));
+  const byDay = matchAll(arrived, [(a, h) => isOff(a, h, 0)], byName);
+  const before = here.filter((h) => h.new_id);
+  const beforeByDay = before.filter((h) => h.by_day_only).length;
+  const isRewritten = byDay.size + beforeByDay > byName.size + before.length - beforeByDay;
+  const toMatches = (list: Map<Moved, Moved>, byDayOnly: boolean) =>
+    [...list].map(([a, h]) => ({
+      transaction_id: h.transaction_id,
+      new_id: a.transaction_id,
+      by_day_only: byDayOnly,
+    }));
+  return [...toMatches(byName, false), ...(isRewritten ? toMatches(byDay, true) : [])];
 }
 
 type Charge = Pick<TransactionRow, 'transaction_id' | 'date' | 'authorized_date' | 'amount' | 'name' | 'pending'>;

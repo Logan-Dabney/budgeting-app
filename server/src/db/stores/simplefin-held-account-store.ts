@@ -15,9 +15,10 @@ export class SimplefinHeldAccountStore extends BaseStore implements ISimplefinHe
         replaced_by)
       VALUES (:held_id, :item_id, :conn_id, :remote_id, :name, :institution_name, :balance, :answer,
         :replaced_by)`);
-  #markNew = this.db.prepare<[heldId: string]>("UPDATE simplefin_held_accounts SET answer = 'new' WHERE held_id = ?");
+  #markNew = this.db.prepare<[heldId: string]>(
+    "UPDATE simplefin_held_accounts SET answer = 'new', replaced_by = NULL WHERE held_id = ?",
+  );
   #delete = this.db.prepare<[heldId: string]>('DELETE FROM simplefin_held_accounts WHERE held_id = ?');
-  #deleteWaiting = this.db.prepare<[]>('DELETE FROM simplefin_held_accounts WHERE answer IS NULL');
 
   getHeldAccounts(): SimplefinHeldAccountRow[] {
     return this.#all.all();
@@ -37,9 +38,5 @@ export class SimplefinHeldAccountStore extends BaseStore implements ISimplefinHe
 
   deleteHeldAccount(heldId: string): void {
     this.#delete.run(heldId);
-  }
-
-  deleteWaitingAccounts(): void {
-    this.#deleteWaiting.run();
   }
 }

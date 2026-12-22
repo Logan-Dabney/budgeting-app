@@ -292,7 +292,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   // A bank linked again can send its accounts under new ids. An account not seen before, at a bank
   // where one has stopped coming or fails, waits for the owner to say whether it is the same one: added
   // as another, it would count its balance and transactions twice. It waits even once the other works
-  // again, since both may be sent. Returns the keys of those left out.
+  // again, since both may be sent, or isn't sent itself for a while. Returns the keys of those left out.
   #holdLookalikes(
     itemId: string,
     { accounts, problems }: SimplefinAnswer,
@@ -300,7 +300,6 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   ): Set<string> {
     const store = this.#simplefinHeldAccountStore;
     const before = new Map(store.getHeldAccounts().map((h) => [h.held_id, h]));
-    store.deleteWaitingAccounts();
     const sent = new Set(accounts.map((a) => makeSimplefinId(a.connId, a.id)));
     // A problem with no bank named can be any bank's.
     const general = problems.some(isGeneral);
@@ -318,12 +317,9 @@ export class SimplefinSyncService implements ISimplefinSyncService {
       if (known.has(key) || held.has(key) || !isMoney(account)) continue;
       const was = before.get(key);
       const failing = general || problemOf(problems, { conn_id: account.connId, remote_id: account.id });
-      if (was?.replaced_by && (works.has(was.replaced_by) || failing)) {
-        held.add(key);
-        continue;
-      }
-      // Settled: it is added below, or the account that replaced it stopped and it is asked about.
-      if (was?.answer) store.deleteHeldAccount(key);
+      const replaced = Boolean(was?.replaced_by && (works.has(was.replaced_by) || failing));
+      if (was) store.deleteHeldAccount(key);
+      // Said to be another account, or at a bank where all is well: it is added below.
       if (was?.answer === 'new' || !(was || banksInDoubt.has(bankKey(account.bankName)))) continue;
       held.add(key);
       store.insertHeldAccount({
@@ -334,8 +330,8 @@ export class SimplefinSyncService implements ISimplefinSyncService {
         name: account.name,
         institution_name: account.bankName,
         balance: account.balance,
-        answer: null,
-        replaced_by: null,
+        answer: replaced ? 'replaced' : null,
+        replaced_by: was?.replaced_by ?? null,
       });
     }
     return held;
@@ -431,7 +427,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
       moved.filter((m) => !sentIds.has(m.transaction_id)),
     );
     for (const m of matches) {
-      this.#simplefinMovedTransactionStore.setMovedTransactionNewId(m.transaction_id, m.new_id);
+      this.#simplefinMovedTransactionStore.setMovedTransactionNewId(m);
       keptIds.set(m.new_id, m.transaction_id);
     }
     return rows.map((r) => ({ ...r, transaction_id: keptIds.get(r.transaction_id) ?? r.transaction_id }));

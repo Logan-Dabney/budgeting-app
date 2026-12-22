@@ -10,10 +10,10 @@ const list = (prefix: string, rows: string[]) =>
     return { transaction_id: `${prefix}${i}`, date: `2026-12-${day}`, amount: Number(amount), name: name.join(' ') };
   });
 /** The matches as 'arrived=here', by place in each list. */
-const match = (arrived: string[], here: string[], matchedBefore = 0) =>
+const match = (arrived: string[], here: string[], matchedBefore = 0, byDayOnly = 0) =>
   matchMovedTransactions(
     list('', arrived),
-    list('', here).map((h, i) => ({ ...h, new_id: i < matchedBefore ? `n${i}` : null })),
+    list('', here).map((h, i) => ({ ...h, new_id: i < matchedBefore ? `n${i}` : null, by_day_only: byDayOnly })),
   )
     .map((m) => `${m.new_id}=${m.transaction_id}`)
     .sort();
@@ -47,4 +47,20 @@ test('another merchant on the same day for the same amount is another transactio
 
 test('when the bank writes every description another way, the day and amount do', () => {
   assert.deepEqual(match(['10 20 Card buy 1', '11 5 Card buy 2'], ['10 20 SHELL', '11 5 COFFEE']), ['0=0', '1=1']);
+});
+
+test('and it still does for older ones that come later, but not once descriptions match', () => {
+  const here = ['10 20 SHELL', '11 5 COFFEE', '12 8 LUNCH'];
+  assert.deepEqual(match(['12 8 Card buy 3'], here, 2, 1), ['0=2']);
+  assert.deepEqual(match(['12 8 Card buy 3'], here, 2, 0), []);
+});
+
+test('a corrected day on the first one to come matches, but not a fare that repeats', () => {
+  assert.deepEqual(match(['12 80 RENT', '13 5 COFFEE'], ['11 80 RENT', '13 5 COFFEE']), ['0=0', '1=1']);
+});
+
+test('two corrected days do not move the fares that are on the right day', () => {
+  const here = ['17 80 RENT', '18 5 COFFEE', ...FARES];
+  const arrived = ['18 80 RENT', '19 5 COFFEE', ...FARES];
+  assert.deepEqual(match(arrived, here), ['0=0', '1=1', '2=2', '3=3', '4=4', '5=5', '6=6']);
 });

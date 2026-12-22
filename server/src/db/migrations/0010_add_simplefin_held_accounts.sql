@@ -9,17 +9,20 @@ CREATE TABLE simplefin_held_accounts (
   institution_name TEXT NOT NULL,
   balance REAL NOT NULL,                      -- as SimpleFIN sends it: what you owe is negative
   -- NULL: waiting. 'new': another account, added by the next sync. 'replaced': the first ids of
-  -- replaced_by, which has new ones now. Left out while that account comes, so it isn't counted twice.
+  -- replaced_by, which has new ones now. Left out while that account comes, so it isn't counted
+  -- twice; waits while it doesn't, with replaced_by kept for when it comes again.
   answer TEXT CHECK (answer IN ('new', 'replaced')),
   replaced_by TEXT REFERENCES accounts(account_id) ON DELETE CASCADE,
-  CHECK ((answer IS 'replaced') = (replaced_by IS NOT NULL))
+  CHECK (answer IS NOT 'replaced' OR replaced_by IS NOT NULL)
 );
 
 -- The posted transactions an account had when it came back under new ids. SimpleFIN can send them
 -- again under new ids too: new_id is that one, once it has come, so it is never added as another.
 CREATE TABLE simplefin_moved_transactions (
   transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,
-  new_id TEXT UNIQUE
+  new_id TEXT UNIQUE,
+  -- 1: only the day and amount matched, not the description.
+  by_day_only INTEGER NOT NULL DEFAULT 0
 );
 
 -- 0: the last answer left this account out, whatever the reason.
