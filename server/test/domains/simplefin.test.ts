@@ -813,6 +813,60 @@ test('an account keeps waiting when the one it can be works again', async () => 
   }
 });
 
+test('an account keeps waiting while SimpleFIN leaves it out of an answer', async () => {
+  const s = setup();
+  s.bank.accounts = [account('chk')];
+  await s.link();
+  const [first] = s.bank.accounts;
+  const second = account('chk2', { connId: 'c9' });
+  s.bank.accounts = [second];
+  await s.nextDay();
+  s.bank.accounts = [first];
+  await s.nextDay();
+  s.bank.accounts = [first, second];
+  await s.nextDay();
+  assert.equal(s.services.simplefinAccountService.getHeldAccounts().length, 1);
+  assert.equal(s.rows('SELECT * FROM accounts').length, 1);
+});
+
+test('the question about first ids goes when the account that has new ones works again', async () => {
+  const s = await withReconnected();
+  const [held] = s.held();
+  await s.services.simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
+  const all = [...s.bank.accounts, account('chk')];
+  s.bank.accounts = all.slice(1);
+  await s.nextDay();
+  assert.equal(s.held().length, 1);
+  s.bank.accounts = all;
+  await s.nextDay();
+  assert.deepEqual([s.held(), s.rows('SELECT * FROM accounts').length], [[], 2]);
+});
+
+test('of two accounts with one name, the one that was answered is not offered for the other', async () => {
+  const s = setup();
+  s.bank.accounts = [account('one'), account('two', { balance: 5 })];
+  await s.link();
+  s.bank.accounts = [account('new1', { connId: 'c9' }), account('new2', { connId: 'c9', balance: 5 })];
+  await s.nextDay();
+  const { simplefinAccountService } = s.services;
+  const answer = async (balance: number) => {
+    const held = simplefinAccountService.getHeldAccounts().find((h) => h.balance === balance)!;
+    const choice = held.choices.find((c) => c.balance_current === balance)!;
+    await simplefinAccountService.answerHeldAccount(held.held_id, choice.account_id);
+  };
+  await answer(100);
+  const [other] = simplefinAccountService.getHeldAccounts();
+  assert.deepEqual(
+    other.choices.map((c) => c.balance_current),
+    [5],
+  );
+  await answer(5);
+  assert.deepEqual(
+    s.rows('SELECT balance_current FROM accounts ORDER BY 1').map((a) => a.balance_current),
+    [5, 100],
+  );
+});
+
 test('after an account got new ids, a corrected day adds nothing twice, and another shop is another charge', async () => {
   const s = await withReconnected();
   const [held] = s.held();

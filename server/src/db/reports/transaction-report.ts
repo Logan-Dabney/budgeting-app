@@ -39,7 +39,7 @@ export class TransactionReport extends BaseReport implements IReadonlyTransactio
       FROM transactions t
       WHERE t.account_id = ? AND t.pending = 1 AND t.import_source IS NULL`);
   #moved = this.db.prepare<[accountId: string], MovedTransaction>(`
-      SELECT t.transaction_id, t.date, t.amount, t.name, m.new_id
+      SELECT t.transaction_id, t.date, t.amount, t.name, m.new_id, m.by_day_only
       FROM simplefin_moved_transactions m JOIN transactions t USING (transaction_id) WHERE t.account_id = ?`);
 
   getTransactionWithCategory(transactionId: string): TransactionWithCategory | undefined {

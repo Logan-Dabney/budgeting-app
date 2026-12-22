@@ -34,4 +34,5 @@ export type PendingCharge = Pick<
 /** A transaction from before its account got new ids, and its own new id once it has come again. */
 export type MovedTransaction = Pick<TransactionRow, 'transaction_id' | 'date' | 'amount' | 'name'> & {
   new_id: string | null;
+  by_day_only: number;
 };
