@@ -9,6 +9,6 @@ export interface ISimplefinClient {
    * password: store it encrypted. A token works once.
    */
   claimAccessUrl(setupToken: string): Promise<string>;
-  /** One request: accounts with their transactions, pending ones included. At most 90 days. */
+  /** One request: accounts with their transactions, pending ones included. At most 44 days: SimpleFIN warns from 45 on. */
   getAccounts(accessUrl: string, query: SimplefinQuery): Promise<SimplefinAnswer>;
 }
