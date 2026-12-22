@@ -30,6 +30,39 @@ const CHECKING: [string, number, string, string | null][] = [
   ['MONTHLY SERVICE FEE', 12, 'Bills & Services', null],
   ['CHECK 1042', 500, 'Uncategorized', null],
   ['MOBILE DEPOSIT', -500, 'Uncategorized', null],
+  ['CHASE HOME LENDING MTG AUTOPAY', 1650, 'Housing', null],
+  ['Payment to Chase card ending in 1234', 90, 'Transfers', null],
+  ['Online Banking payment to CRD 1234', 90, 'Transfers', null],
+  ['BK OF AMER VISA DES:ONLINE PMT', 90, 'Transfers', null],
+  ['WELLS FARGO CARD CCPYMT', 90, 'Transfers', null],
+  ['CAPITAL ONE MOBILE PYMT', 90, 'Transfers', null],
+  ['CARDMEMBER SERV WEB PYMT', 90, 'Transfers', null],
+  ['DISCOVER DC PYMNTS', 90, 'Transfers', null],
+  ['BARCLAYCARD US CREDITCARD', 90, 'Transfers', null],
+  ['SYNCHRONY BANK PAYMENT', 90, 'Transfers', null],
+  ['COMENITY PAY VI WEB PYMT', 90, 'Transfers', null],
+  ['LOWES SYF PAYMNT', 90, 'Transfers', null],
+  ['BEST BUY AUTO PYMT', 90, 'Transfers', null],
+  ['VANGUARD BUY INVESTMENT', 90, 'Transfers', null],
+  ['RECURRING DEBIT CARD 1234 GEICO AUTOPAY', 90, 'Bills & Services', 'GEICO'],
+  ['DEBIT CARD PURCHASE VERIZON WIRELESS PAYMENT', 90, 'Utilities', 'Verizon'],
+  ['VISA DEBIT CARD CITY OF DENVER WATER BILL PAYMENT', 90, 'Utilities', 'City Of Denver Water Bill Payment'],
+  ['VERIZON WIRELESS AUTO PAYMENT', 90, 'Utilities', 'Verizon'],
+  ['XCEL ENERGY AUTO PMT', 90, 'Utilities', 'Xcel Energy'],
+  ['BANFIELD PET HOSPITAL', 90, 'Health', null],
+  ['BILL PAY #1042 LANDSCAPER', 90, 'Uncategorized', null],
+  ['UBER USA 6787 DES:EDI PAYMNT', -300, 'Income', null],
+  ['DOORDASH, INC. DES:DASHER PAY', -300, 'Income', null],
+  ['LYFT, INC. DES:DRIVER PAY', -300, 'Income', null],
+  ['UNIVERSITY HOSPITAL DES:PAYRL', -300, 'Income', null],
+  ['SMITH DENTAL GROUP NET PAY', -300, 'Income', null],
+  ['STARBUCKS CORP PAYCHECK', -300, 'Income', null],
+  ['GUSTO DES:PAY', -300, 'Income', null],
+  ['ACME CORP DIRDEP', -300, 'Income', null],
+  ['VACP TREAS 310', -300, 'Income', null],
+  ['FIDELITY MONEYLINE', -300, 'Transfers', null],
+  ['ETSY INC', -300, 'Uncategorized', null],
+  ['TARGET 1234 REFUND', -30, 'Shopping', 'Target'],
   ['XCEL ENERGY', 84, 'Utilities', 'Xcel Energy'],
 ];
 const CARD: [string, number, string, string | null][] = [
@@ -40,6 +73,14 @@ const CARD: [string, number, string, string | null][] = [
   ['UBER *TRIP', 25, 'Transportation', 'Uber'],
   ['AMZN MKTP US*2K4', -31, 'Shopping', 'Amazon'],
   ['AUTOMATIC PAYMENT - THANK YOU', -600, 'Transfers', null],
+  ["LOWE'S PAYMENT THANK YOU", -600, 'Transfers', null],
+  ['TARGET CARD PAYMENT - THANK YOU', -600, 'Transfers', null],
+  ['COSTCO ANYWHERE VISA PAYMENT', -600, 'Transfers', null],
+  ['ACH DEPOSIT INTERNET TRANSFER FROM ACCOUNT ENDING IN 9999', -600, 'Transfers', null],
+  ['DIRECTPAY FULL BALANCE', -600, 'Transfers', null],
+  ['PYMNT THANK YOU', -600, 'Transfers', null],
+  ['AMERICAN AIR CONDITIONING LLC', 90, 'Uncategorized', null],
+  ['PRESBYTERIAN HOSPITAL GIFT SHOP', 9, 'Uncategorized', null],
   ['ONLINE PAYMENT', -600, 'Transfers', null],
   ['INTEREST CHARGE ON PURCHASES', 21, 'Bills & Services', null],
   ['CORNER BOOKS 80202', 12, 'Uncategorized', 'Corner Books'],
@@ -61,4 +102,18 @@ test('a card: shops, refunds, fees, and paying the card is a transfer', () => {
 
 test("SimpleFIN's own name for the merchant is used when the app knows none", () => {
   assert.deepEqual(guess('credit', 'BLSPR 8841 CO', 9, 'Blue Spruce Cafe'), ['Dining Out', 'Blue Spruce Cafe']);
+});
+
+test('long odd descriptions take no time', () => {
+  const started = performance.now();
+  for (const text of [
+    'ORIG' + ' 123456789012'.repeat(20) + ' ACME',
+    'CARD '.repeat(60),
+    'A1B222'.repeat(50),
+    ' '.repeat(300),
+  ]) {
+    guess('depository', text, 5);
+    guess('credit', text, -5);
+  }
+  assert.ok(performance.now() - started < 1000);
 });

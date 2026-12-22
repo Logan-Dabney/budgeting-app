@@ -110,7 +110,7 @@ const MERCHANTS: [RegExp, string, Codes][] = [
   [/\bdelta air/i, 'Delta', FLIGHT],
   [/\b(southwest air|southwes)/i, 'Southwest', FLIGHT],
   [/\bfrontier air/i, 'Frontier', FLIGHT],
-  [/\bamerican air/i, 'American Airlines', FLIGHT],
+  [/\bamerican air(lines?\b|\s*\d)/i, 'American Airlines', FLIGHT],
   [/\bairbnb\b/i, 'Airbnb', LODGING],
   [/\bmarriott\b/i, 'Marriott', LODGING],
   [/\bplanet fitness\b/i, 'Planet Fitness', GYM],
@@ -128,8 +128,11 @@ const PLACES: [RegExp, Codes][] = [
   [/\b(gas station|fuel)\b/i, GAS],
   [/\b(pharmacy|drug store)\b/i, PHARMACY],
   [/\b(dental|dentist|orthodont\w*)\b/i, ['MEDICAL', 'MEDICAL_DENTAL_CARE']],
-  [/\b(veterinary|animal hospital)\b/i, ['MEDICAL', 'MEDICAL_VETERINARY_SERVICES']],
-  [/\b(hospital|medical (center|group)|urgent care|pediatrics?)\b/i, ['MEDICAL', 'MEDICAL_PRIMARY_CARE']],
+  [/\b(veterinary|vet|(animal|pet|cat|dog|bird) (hospital|clinic))\b/i, ['MEDICAL', 'MEDICAL_VETERINARY_SERVICES']],
+  [
+    /^(?!.*\b(gift|foundation|cafeteria|parking)\b).*\b(hospital|medical (center|group)|urgent care|pediatrics?)\b/i,
+    ['MEDICAL', 'MEDICAL_PRIMARY_CARE'],
+  ],
   [/\b(hotel|motel)\b/i, LODGING],
   [/\bairlines?\b/i, FLIGHT],
   [/\b(fitness|gym|yoga)\b/i, GYM],
@@ -139,15 +142,24 @@ const PLACES: [RegExp, Codes][] = [
   [/\b(apartments?|rent (pmt|payment)|property m(anagement|gmt))\b/i, RENT],
 ];
 
-// Money leaving a checking or savings account that isn't a purchase.
-const PAYMENTS_OUT: [RegExp, Codes][] = [
+// Banks shorten "payment" in many ways.
+const PAYMENT =
+  /\b(payments?|paymn?ts?|pymn?ts?|pmts?|auto ?pay|e-?pay(ment)?|cc?p[ay]?y?mt|crcardpmt|direct ?pay|bill ?pay|web pay)\b/i;
+const CARD_ISSUER =
+  /\b(credit ?c(ar)?r?ds?|crd|card|cardmember|applecard|gsbank|barclaycard|amex|american express|discover|citi|citibank|capital one|chase|synchrony|syf|comenity|bk of amer|bank of america|wells fargo)\b/i;
+// A purchase paid with the account's own debit card, whatever other words follow.
+const DEBIT_CARD_PURCHASE =
+  /\b(debit card|check ?card|card purchase|pos (debit|purchase)|(visa|mastercard) (debit|check)|purchase authorized)\b/i;
+const REFUND = /\b(refund|return|returned|reversal|chargeback|credit voucher)\b/i;
+const TRANSFER = /\b(transfer|xfer|tfr|zelle|venmo|cash ?app)\b|\bpaypal\b.*\binst xfer\b/i;
+const INVESTING =
+  /\b(moneyline|moneylink|vanguard|fidelity|schwab|robinhood|coinbase|e\*?trade|betterment|wealthfront|acorns)\b/i;
+
+// Money leaving a checking or savings account for a loan or as cash.
+const LOANS_AND_CASH: [RegExp, Codes][] = [
+  [/\b(mortgage|mtg|home ?loan|home lending)\b/i, ['LOAN_PAYMENTS', 'LOAN_PAYMENTS_MORTGAGE_PAYMENT']],
   [
-    /\b(credit c(ar)?r?d|crd|card(member)?|applecard|barclaycard)\b.*\b(auto ?pay|e?-?pay(men)?t|pmt|epay)\b|\b(amex|american express|discover|citi|capital one|synchrony|chase)\b.*\b(auto ?pay|e-?pay(ment)?|epayment|crcardpmt|(online|mobile) pmt|ach pmt)\b/i,
-    CARD_PAYMENT,
-  ],
-  [/\b(mortgage|mtg|home ?loan)\b/i, ['LOAN_PAYMENTS', 'LOAN_PAYMENTS_MORTGAGE_PAYMENT']],
-  [
-    /\b(auto|car|vehicle) (loan|finance|pmt|payment)\b|\b(toyota|honda|ford|gm|ally) (financial|motor credit|auto)\b/i,
+    /\b(auto|car|vehicle) (loan|finance)\b|\b(toyota|honda|ford|gm|ally) (financial|motor credit|auto)\b/i,
     ['LOAN_PAYMENTS', 'LOAN_PAYMENTS_CAR_PAYMENT'],
   ],
   [
@@ -157,52 +169,64 @@ const PAYMENTS_OUT: [RegExp, Codes][] = [
   [/\b(atm|cash) (withdrawal|w\/?d)\b/i, ['TRANSFER_OUT', 'TRANSFER_OUT_WITHDRAWAL']],
 ];
 
-const TRANSFER = /\b(transfer|xfer|tfr|zelle|venmo|cash ?app)\b|\bpaypal\b.*\binst xfer\b/i;
-
 // Money coming into a checking or savings account.
 const DEPOSITS: [RegExp, Codes][] = [
-  [/\b(payroll|salary|wages|direct dep(osit)?|dir(ect)? dep|reg\.? ?salary)\b/i, ['INCOME', 'INCOME_WAGES']],
-  [/\binterest\b|\bint(erest)? (paid|pymt|payment|earned)\b/i, ['INCOME', 'INCOME_INTEREST_EARNED']],
+  [/\btax ?(ref(und)?|rfd)\b/i, ['INCOME', 'INCOME_TAX_REFUND']],
+  [
+    /\b(payroll|payrl|pay ?check|salary|wages?|net pay|(dasher|driver) pay|direct ?dep(osit)?|dir ?dep|gusto|adp|edi pa?ymn?t)\b|\bdes:pay\b/i,
+    ['INCOME', 'INCOME_WAGES'],
+  ],
+  [/\binterest\b|\bint (paid|pymt|payment|earned)\b/i, ['INCOME', 'INCOME_INTEREST_EARNED']],
   [/\bdividends?\b/i, ['INCOME', 'INCOME_DIVIDENDS']],
-  [/\btax ?ref(und)?\b/i, ['INCOME', 'INCOME_TAX_REFUND']],
   [/\b(ssa treas|soc(ial)? sec(urity)?)\b/i, ['INCOME', 'INCOME_RETIREMENT_PENSION']],
+  [/\btreas 310\b/i, ['INCOME', 'INCOME_OTHER_INCOME']],
 ];
 
 const FEES =
   /\b(interest charge|finance charge|(late|annual|overdraft|service|maintenance|foreign transaction|atm) fee|monthly service)\b/i;
-const PAYMENT_RECEIVED = /\b(payments?|pymt|pmt|auto ?pay)\b/i;
 
 const find = (table: [RegExp, Codes][], text: string): Codes | null =>
   table.find(([words]) => words.test(text))?.[1] ?? null;
 
 function guessCodes(accountType: AccountRow['type'], text: string, amount: number, known: Codes | null): Codes | null {
-  const place = () => known ?? find(PLACES, text);
-  if (accountType === 'credit') {
-    // Money in on a card is you paying it, or a refund from the merchant.
-    if (amount < 0) return known ?? (PAYMENT_RECEIVED.test(text) ? CARD_PAYMENT : find(PLACES, text));
-    return FEES.test(text) ? FEE : place();
-  }
+  const place = known ?? find(PLACES, text);
+  const isCard = accountType === 'credit';
   if (amount < 0) {
-    return find(DEPOSITS, text) ?? (TRANSFER.test(text) ? ['TRANSFER_IN', 'TRANSFER_IN_ACCOUNT_TRANSFER'] : place());
+    if (REFUND.test(text)) return find(DEPOSITS.slice(0, 1), text) ?? place;
+    // Money in on a card is you paying it, or money back from the shop.
+    if (isCard) return PAYMENT.test(text) || TRANSFER.test(text) || /\bthank you\b/i.test(text) ? CARD_PAYMENT : place;
+    // Money in on a bank account that names a shop is as likely pay from it as money back.
+    if (INVESTING.test(text) || TRANSFER.test(text)) return ['TRANSFER_IN', 'TRANSFER_IN_ACCOUNT_TRANSFER'];
+    return find(DEPOSITS, text);
   }
   if (FEES.test(text)) return FEE;
-  return (
-    find(PAYMENTS_OUT, text) ?? (TRANSFER.test(text) ? ['TRANSFER_OUT', 'TRANSFER_OUT_ACCOUNT_TRANSFER'] : place())
-  );
+  if (isCard || DEBIT_CARD_PURCHASE.test(text)) return place;
+  const loan = find(LOANS_AND_CASH, text);
+  if (loan) return loan;
+  // Paying a shop from a bank account, not buying there, is paying its store card.
+  const isStoreCard = known && /^(GENERAL_MERCHANDISE|HOME_IMPROVEMENT)$/.test(known[0]);
+  if (/\bcredit ?card\b/i.test(text) || (PAYMENT.test(text) && (isStoreCard || (!known && CARD_ISSUER.test(text))))) {
+    return CARD_PAYMENT;
+  }
+  if (INVESTING.test(text)) return ['TRANSFER_OUT', 'TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS'];
+  if (TRANSFER.test(text)) return ['TRANSFER_OUT', 'TRANSFER_OUT_ACCOUNT_TRANSFER'];
+  return place;
 }
 
 // "SQ *", "TST*" and the like: the card reader's name, before the shop's.
 const PREFIXES =
-  /^((sq|tst|sp|py|pp|paypal|in|ckc|fsp|dd)\s?\*\s*|(pos|debit card|check ?card|visa|recurring|card) (debit|purchase|payment)\s+(authorized on \d\d\/\d\d\s+)?|purchase authorized on \d\d\/\d\d\s+)+/i;
+  /^((sq|tst|sp|py|pp|paypal|in|ckc|fsp|dd)\s?\*\s*|(recurring )?(visa )?(pos|debit card|check ?card|card) ((debit|purchase|payment)\s+)?(authorized on \d\d\/\d\d\s+)?(\d{4}\s+)?|purchase authorized on \d\d\/\d\d\s+)+/i;
 
 // The shop's name out of an unknown description: no reader's name, no numbers after it. null when
 // that leaves nothing better than the description itself.
 function tidyName(description: string): string | null {
-  if (/^check\b/i.test(description)) return null; // its number is what tells it apart
+  // After the bank's own words the number is what tells one from another.
+  if (/\b(check|bill ?pay|payment|pmt|draft|withdrawal|deposit|debit|ach)\b\s*(#|no\.?)?\s*\d/i.test(description))
+    return null;
   const tidy = description
     .replace(PREFIXES, '')
     .replace(/\s+#\s?\d+.*$/, '')
-    .replace(/(\s+\S*\d{3,}\S*)+$/, '')
+    .replace(/(?:\s+(?=\S*\d{3})\S+)+$/, '')
     .trim();
   if (tidy === description || !/[a-z]{2}/i.test(tidy)) return null;
   // A name all in capitals reads better with only the first letters so.
