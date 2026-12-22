@@ -269,7 +269,8 @@ A contract that code implements and depends on (a store, report, service or clie
 
 - Store and service names are singular and name the table or subject: `TransactionStore`,
   `CategoryStore`, `SettingStore`, `AccountService`. A table that is always written together with
-  another (a transaction's splits) may share its store; say so in the store's first comment.
+  another may share its store, and so may one with a single row per transaction and no id of its
+  own (your notes, your tax tags); say so in the store's first comment.
 - A store or service that only reads, or only writes, has one interface, not a pair.
 - Read-only interfaces start with `IReadonly`. There is no `IWrite...`: the write interface is
   the full one.
