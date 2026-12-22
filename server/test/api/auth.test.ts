@@ -38,7 +38,7 @@ test('passcode lock: plain answers, counting misses, and a lock that says when t
   clock += 2500;
   assert.deepEqual(check('right'), { ok: true });
   assert.equal(logs.length, 1);
-  assert.match(logs[0], /Wrong passcode 2 times in a row; refusing all requests for 5s/);
+  assert.match(logs[0], /^Wrong passcode several times in a row/);
 });
 
 test('readCredentials: the scheme in lower case and the rest as the value', () => {

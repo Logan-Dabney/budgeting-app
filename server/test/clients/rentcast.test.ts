@@ -9,7 +9,8 @@ test('RentCast failures say what to do and carry the status', async () => {
   const cases: [typeof fetch, number, RegExp][] = [
     [respond(401, {}), 401, /rejected the API key/],
     [respond(404, {}), 404, /no estimate/],
-    [respond(500, { message: 'Server sad' }), 500, /Server sad/],
+    // Their own words could repeat the address, and this goes in the log.
+    [respond(500, { message: 'No luck with 1 Main St' }), 500, /^RentCast had a problem \(error 500\)\.$/],
     [respond(200, { price: 0 }), 404, /no value/],
     [
       (async () => {

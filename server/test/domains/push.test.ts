@@ -79,7 +79,9 @@ test('push client with the push service: a gone subscription is forgotten, other
       .sort(),
     ['https://fcm.googleapis.com/down', 'https://fcm.googleapis.com/ok'],
   );
-  assert.deepEqual(logService.lines, [{ level: 'warning', message: 'Push failed: 500' }]);
+  assert.deepEqual(logService.lines, [
+    { level: 'warning', message: "An alert couldn't be sent to a phone: error 500" },
+  ]);
 });
 
 test('web push keys: made once and kept in the database, unless the environment gives them', () => {

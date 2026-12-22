@@ -123,7 +123,9 @@ export class PushService implements IPushService {
             this.#pushSubscriptionStore.deletePushSubscription(sub.endpoint);
             break;
           }
-          this.#logService.logWarning(`Push failed: ${statusCode || errorMessage(err)}`);
+          this.#logService.logWarning(
+            `An alert couldn't be sent to a phone: ${statusCode ? `error ${statusCode}` : errorMessage(err)}`,
+          );
         }
       }
     }

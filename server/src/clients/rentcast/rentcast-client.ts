@@ -56,10 +56,8 @@ export function createRentCastClient({
           404: 'RentCast has no estimate for that address (not enough nearby sales).',
           429: 'RentCast is rate limiting. It will try again tomorrow.',
         }[res.status];
-        throw new RentCastError(
-          why || (body.message ? String(body.message) : `RentCast error ${res.status}`),
-          res.status,
-        );
+        // Never RentCast's own words: this message is logged, and theirs could repeat the address.
+        throw new RentCastError(why || `RentCast had a problem (error ${res.status}).`, res.status);
       }
       const price = finiteOrNull(body.price);
       if (price === null || price <= 0) throw new RentCastError('RentCast returned no value for that address', 404);

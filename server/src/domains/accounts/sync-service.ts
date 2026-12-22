@@ -236,7 +236,9 @@ export class SyncService implements ISyncService {
   // Every sync ends up here (the timer, the Sync button, linking), so a failure is logged once. One
   // Plaid explains needs no stack.
   #logFailure(what: string, err: unknown): void {
-    if (err instanceof PlaidError) this.#logService.logWarning(`${what} failed: ${err.message}`);
+    if (plaidErrorCode(err) === 'ITEM_LOGIN_REQUIRED') {
+      this.#logService.logWarning(`${what} failed: the bank needs you to sign in again (ITEM_LOGIN_REQUIRED)`);
+    } else if (err instanceof PlaidError) this.#logService.logWarning(`${what} failed: ${err.message}`);
     else this.#logService.logWarning(`${what} failed`, err);
   }
 

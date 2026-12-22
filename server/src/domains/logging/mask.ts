@@ -24,9 +24,9 @@ const PATTERNS: [RegExp, string][] = [
 export function maskSecrets(text: string, secrets: readonly string[]): string {
   let masked = text;
   const values = secrets
-    .filter((secret) => secret.length >= MIN_SECRET_LENGTH)
     // As it is, as fetch trims a header, and as an address or JSON writes it.
     .flatMap((secret) => [secret, secret.trim(), encodeURIComponent(secret), JSON.stringify(secret).slice(1, -1)])
+    .filter((value) => value.length >= MIN_SECRET_LENGTH)
     // Longest first, so one secret inside another doesn't leave the rest of it.
     .sort((a, b) => b.length - a.length);
   for (const value of values) masked = masked.replaceAll(value, BLANK);
