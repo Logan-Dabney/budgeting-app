@@ -3300,6 +3300,10 @@ a.as-button {
   column-gap: 20px;
 }
 .simplefin-fix a {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   min-height: 44px;
