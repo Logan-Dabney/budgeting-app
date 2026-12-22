@@ -12,6 +12,7 @@ import { addDays } from '../../utils/dates.ts';
 import { errorMessage, errorStatus } from '../../utils/http-errors.ts';
 import { monthlyLimit } from '../../config/limits.ts';
 import type { HomeDetailFields, HomeValueRow } from '../../db/types/home-value.ts';
+import { RentCastError } from '../../clients/rentcast/rentcast-client.ts';
 import type { IRentCastClient } from '../../clients/rentcast/interfaces/rentcast-client.ts';
 import type { IHomeValueStore } from '../../db/interfaces/home-value-store.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
@@ -180,7 +181,9 @@ export class HomeValueService implements IHomeValueService {
         });
         results.push({ account_id: home.account_id, name: home.name, value: est.value, low: est.low, high: est.high });
       } catch (err) {
-        this.#logService.logWarning(`Updating the value of ${home.name} failed: ${errorMessage(err)}`);
+        const what = `Updating the value of ${home.name} failed`;
+        if (err instanceof RentCastError) this.#logService.logWarning(`${what}: ${err.message}`);
+        else this.#logService.logWarning(what, err);
         homeValues.setHomeValueError(home.account_id, today, errorMessage(err));
         results.push({
           account_id: home.account_id,

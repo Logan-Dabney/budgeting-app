@@ -112,6 +112,7 @@ test('text from outside cannot start a line of its own or send codes to the term
 
 test('a secret that is a common short word, or part of another, does not garble or leak', () => {
   assert.equal(maskSecrets('demo mode is on', ['demo']), 'demo mode is on');
+  assert.equal(maskSecrets('a day', [' day     ']), 'a day');
   assert.equal(maskSecrets('x=longer-secret-1', ['longer-s', 'longer-secret-1']), 'x=[hidden]');
   assert.equal(maskSecrets('q=a%20b%26c%20d%20e', ['a b&c d e']), 'q=[hidden]');
   assert.equal(maskSecrets('"a-key-1234" is invalid', ['a-key-1234\n']), '"[hidden]" is invalid');
@@ -243,7 +244,10 @@ test('each failed sync is logged once, whoever asked for it; an unknown cause co
   const link = { exchangePublicToken: async () => ({ item_id: 'i', access_token: 'access-sandbox-1' }) };
   const { services, logService } = buildTestWiring(db, { plaid: fakePlaid({ link, sync: { transactions: fail } }) });
   await services.linkService.linkConnection({ publicToken: 'p', institution: { name: 'First Bank' }, kind: 'bank' });
-  const expected = { level: 'warning', message: 'Syncing First Bank failed: ITEM_LOGIN_REQUIRED: login again' };
+  const expected = {
+    level: 'warning',
+    message: 'Syncing First Bank failed: the bank needs you to sign in again (ITEM_LOGIN_REQUIRED)',
+  };
   assert.deepEqual(logService.lines, [expected]);
   await services.syncService.syncAllConnections('button');
   assert.deepEqual(logService.lines, [expected, expected]);
