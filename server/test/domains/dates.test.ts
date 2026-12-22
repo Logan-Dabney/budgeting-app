@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { createApp } from '../../src/app.ts';
 import { DateService } from '../../src/domains/dates/date-service.ts';
 import { HttpError } from '../../src/utils/http-errors.ts';
 import { openDatabase } from '../../src/db/index.ts';
@@ -59,26 +62,33 @@ test('parseMonthParam: the month asked for, this month without one, 400 for anyt
   assert.equal(dates.parseMonthParam('2026-03'), '2026-03');
   assert.equal(dates.parseMonthParam(undefined), '2026-12');
   assert.equal(dates.parseMonthParam(''), '2026-12');
-  for (const bad of ['March', '2026-3', ['2026-03', '2026-04']])
+  for (const bad of ['March', '2026-3', '2026-13', '2026-00', ['2026-03', '2026-04']])
     assert.throws(
       () => dates.parseMonthParam(bad),
       (err) => err instanceof HttpError && err.status === 400,
     );
 });
 
-test('the monthly report plans from today in the time zone, not in UTC', () => {
+test('the monthly report plans from today in the time zone, not in UTC; an impossible month is a 400', async (t) => {
   // The evening of Dec 31 in Denver, already January in UTC.
   const db = openDatabase(':memory:');
-  const { services } = buildTestWiring(db, {
-    config: { timezone: 'America/Denver' },
-    now: () => new Date('2027-01-01T03:00:00Z'),
-  });
+  const config = { appPasscode: 'test-pass', timezone: 'America/Denver' };
+  const wiring = buildTestWiring(db, { config, now: () => new Date('2027-01-01T03:00:00Z') });
+  const { services } = wiring;
   const days: string[] = [];
   const suggest = services.allocationService.suggestAllocations.bind(services.allocationService);
   services.allocationService.suggestAllocations = (month, options) => {
     days.push(options.today);
     return suggest(month, options);
   };
-  services.monthlyReportService.getMonthlyReport('2026-11');
+  const server = createApp({ ...wiring, getConfig: () => config }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const get = (path: string) =>
+    fetch(`http://127.0.0.1:${port}/api${path}`, { headers: { Authorization: 'Passcode test-pass' } });
+  assert.equal((await get('/reports/2026-11')).status, 200);
   assert.deepEqual(days, ['2026-12-31']);
+  for (const path of ['/reports/2026-13', '/summary?month=2026-13', '/months/2026-00/suggestions'])
+    assert.equal((await get(path)).status, 400, path);
 });

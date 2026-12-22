@@ -11,6 +11,6 @@ export interface IReadonlyDateService {
   getCurrentMonth(): string;
   /** The date, hour, minute and weekday it is, or was at `at`. */
   getLocalParts(at?: Date): LocalParts;
-  /** A month a request named, or this month when it named none. 400 for anything that isn't YYYY-MM. */
+  /** A month a request named, or this month when it named none. 400 for anything that isn't a real month as YYYY-MM. */
   parseMonthParam(value: unknown): string;
 }

@@ -632,7 +632,6 @@ export function buildServices(
     trendService,
     recurringService,
     homeValueService,
-    dateService,
   });
   const askService = new AskService({
     getClaudeClient: clients.getClaude,

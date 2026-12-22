@@ -139,6 +139,24 @@ test('nightly schedule: once a day after the hour, hourly retry, alert when stal
   }
 });
 
+test('a backup that crosses midnight counts for the day it was due', () => {
+  const dir = tempDir();
+  try {
+    // 11:59:59.999 PM on Dec 4 in Denver; each look at the clock is a millisecond later.
+    let clock = Date.parse('2026-12-05T06:59:59.999Z');
+    const { backupService: backups } = buildTestWiring(seededDb(), {
+      config: { timezone: tz },
+      now: () => new Date(clock++),
+    }).services;
+    const cfg = { dir, passphrase: PASS, hour: 23, keepDaily: 14, keepMonthly: 12 };
+    assert.equal(backups.runBackupIfDue(cfg).file, 'budget-2026-12-04-2359.db.gz.enc');
+    clock = Date.parse('2026-12-06T06:30:00Z'); // the next night, 11:30 PM
+    assert.equal(backups.runBackupIfDue(cfg)?.file, 'budget-2026-12-05-2330.db.gz.enc');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('scheduled tick runs the backup and raises one alert when it stops', async () => {
   const dir = tempDir();
   try {

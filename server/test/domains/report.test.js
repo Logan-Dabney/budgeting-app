@@ -56,7 +56,7 @@ function setup() {
 
 test('monthly report sums up a finished month', () => {
   const db = setup();
-  const r = buildTestWiring(db).services.monthlyReportService.getMonthlyReport('2026-11');
+  const r = buildTestWiring(db).services.monthlyReportService.getMonthlyReport('2026-11', '2026-12-01');
   assert.equal(r.label, 'November');
   assert.equal(r.totals.income, 5000);
   assert.equal(r.totals.spent, 1500 + 17.99 + 200 + 400 + 900);
@@ -163,5 +163,8 @@ test('monthly report is late if the server was off on the 1st, and can be turned
 
 test('no report for a month with nothing in it', () => {
   const db = openDatabase(':memory:');
-  assert.deepEqual(buildTestWiring(db).services.monthlyReportService.createMonthlyReportAlert('2026-11'), []);
+  assert.deepEqual(
+    buildTestWiring(db).services.monthlyReportService.createMonthlyReportAlert('2026-11', '2026-12-01'),
+    [],
+  );
 });

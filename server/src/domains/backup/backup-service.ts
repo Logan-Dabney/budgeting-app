@@ -180,6 +180,12 @@ export class BackupService implements IBackupService {
 
   // Make one backup now. Returns { file, size, deleted }.
   runBackup(cfg: BackupSettings): BackupResult {
+    return this.#writeBackup(cfg, this.#dateService.getNow());
+  }
+
+  // `now` is read once for each backup, so its name, its record and whether it was due agree
+  // even when midnight passes halfway.
+  #writeBackup(cfg: BackupSettings, now: Date): BackupResult {
     const problem = setupProblem(cfg);
     if (problem) throw new Error(problem);
     // No problem means both are set.
@@ -190,7 +196,7 @@ export class BackupService implements IBackupService {
     } catch {
       throw new Error(`Can't write to the backup folder (${dir}). Check that it exists and is shared with Docker.`);
     }
-    const { date, hour, minute } = this.#dateService.getLocalParts();
+    const { date, hour, minute } = this.#dateService.getLocalParts(now);
     let name = `budget-${date}-${String(hour).padStart(2, '0')}${String(minute).padStart(2, '0')}.db.gz.enc`;
     // Two backups in the same minute: bump the minute so neither is lost.
     for (let m = minute + 1; listBackups(dir).some((f) => f.name === name) && m < 60; m++) {
@@ -234,10 +240,14 @@ export class BackupService implements IBackupService {
 
   // Runs a backup and records how it went, for the app's status and alerts.
   runBackupAndRecord(cfg: BackupSettings): BackupOutcome {
+    return this.#writeAndRecord(cfg, this.#dateService.getNow());
+  }
+
+  #writeAndRecord(cfg: BackupSettings, now: Date): BackupOutcome {
     const prev = this.getSavedBackupStatus();
-    const at = this.#dateService.getNow().toISOString();
+    const at = now.toISOString();
     try {
-      const result = this.runBackup(cfg);
+      const result = this.#writeBackup(cfg, now);
       this.#writeStatus({
         ...prev,
         lastAttempt: at,
@@ -258,17 +268,15 @@ export class BackupService implements IBackupService {
   // with a retry each hour if it failed.
   runBackupIfDue(cfg: BackupSettings): BackupOutcome | null {
     if (setupProblem(cfg)) return null;
-    const { date, hour } = this.#dateService.getLocalParts();
+    const now = this.#dateService.getNow();
+    const { date, hour } = this.#dateService.getLocalParts(now);
     // No hour set never waits, as comparing with undefined didn't.
     if (cfg.hour !== undefined && hour < cfg.hour) return null;
     const status = this.getSavedBackupStatus();
     if (status.lastSuccess && this.#dateService.getLocalParts(new Date(status.lastSuccess)).date === date) return null;
-    if (
-      status.lastAttempt &&
-      this.#dateService.getNow().getTime() - new Date(status.lastAttempt).getTime() < RETRY_MINUTES * 60 * 1000
-    )
+    if (status.lastAttempt && now.getTime() - new Date(status.lastAttempt).getTime() < RETRY_MINUTES * 60 * 1000)
       return null;
-    return this.runBackupAndRecord(cfg);
+    return this.#writeAndRecord(cfg, now);
   }
 
   // What Settings shows.

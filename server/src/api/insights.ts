@@ -44,9 +44,8 @@ export default function insightsRoutes({
 
   // The look back at a finished month (sent as a notification on the 1st).
   router.get('/reports/:month', async (req, res) => {
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(req.params.month))
-      return res.status(400).json({ error: 'month must look like YYYY-MM' });
-    res.json(monthlyReportService.getMonthlyReport(req.params.month));
+    const month = dateService.parseMonthParam(req.params.month);
+    res.json(monthlyReportService.getMonthlyReport(month, dateService.getToday()));
   });
 
   router.get('/digest', (req, res) => {

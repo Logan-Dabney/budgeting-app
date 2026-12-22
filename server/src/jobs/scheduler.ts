@@ -93,7 +93,7 @@ export async function scheduledTick({
   }
   created.push(...alertService.addAlerts(configService.getConfigAlerts(parts.date)));
   const reportMonth = monthlyReportService.getDueReportMonth(parts);
-  if (reportMonth) created.push(...monthlyReportService.createMonthlyReportAlert(reportMonth));
+  if (reportMonth) created.push(...monthlyReportService.createMonthlyReportAlert(reportMonth, parts.date));
   const config = getConfig();
   if (config.backup) {
     const result = backupService.runBackupIfDue(config.backup);

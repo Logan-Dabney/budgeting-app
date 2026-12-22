@@ -359,7 +359,7 @@ test('pay without a category is not negative spending in the weekly digest or th
   assert.equal(d.spent, 100);
   assert.match(d.headline, /^You spent \$100 this week.*\$400 left in this month's budget/);
 
-  const report = monthlyReportService.getMonthlyReport('2026-12');
+  const report = monthlyReportService.getMonthlyReport('2026-12', '2027-01-01');
   assert.equal(report.totals.uncategorized_in, 2262);
   assert.match(report.headline, /spent -\$2,162.*\$2,262 came in without a category/);
 
