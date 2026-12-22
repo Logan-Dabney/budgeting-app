@@ -164,10 +164,12 @@ for (const [kind, make] of Object.entries(LEGACY)) {
     const expected = structuredClone(before);
     // 0003 adds hidden to every transaction, not set, and an empty transaction_notes table;
     // 0004 adds rollover_since to categories (off); 0005 adds import_source to transactions and
-    // import_column_map to accounts; 0007 adds deleted_at to receipts, all empty:
+    // import_column_map to accounts; 0007 adds deleted_at to receipts; 0008 adds app_config; all empty:
     // check them, then compare the columns and tables the database had.
     assert.deepEqual(after.transaction_notes, []);
     delete after.transaction_notes;
+    assert.deepEqual(after.app_config, []);
+    delete after.app_config;
     const added: Record<string, Record<string, unknown>> = {
       transactions: { hidden: 0, import_source: null },
       accounts: { import_column_map: null },

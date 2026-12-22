@@ -2,7 +2,7 @@
 // reads the environment; these parsers are kept apart from it (and from the
 // features they limit) so a feature can re-check a limit without loading the
 // environment, and config.ts needs nothing but these and constants.ts.
-import { DEFAULT_RENTCAST_MONTHLY_LIMIT, MAX_RENTCAST_MONTHLY_LIMIT } from './constants.ts';
+import { BACKUP_LIMITS, DEFAULT_RENTCAST_MONTHLY_LIMIT, MAX_RENTCAST_MONTHLY_LIMIT } from './constants.ts';
 
 // A whole number of Ask questions, 0 = no limit.
 export function askLimit(value: unknown, fallback: number, name: string): number {
@@ -35,13 +35,16 @@ export function backupConfig(env: Record<string, string | undefined> = process.e
   return {
     dir: env.BACKUP_DIR || '',
     passphrase: env.BACKUP_PASSPHRASE || '',
-    hour: clampInt(env.BACKUP_HOUR, 0, 23, 3),
-    keepDaily: clampInt(env.BACKUP_KEEP_DAILY, 1, 365, 14),
-    keepMonthly: clampInt(env.BACKUP_KEEP_MONTHLY, 0, 120, 12),
+    hour: clampInt(env.BACKUP_HOUR, BACKUP_LIMITS.hour),
+    keepDaily: clampInt(env.BACKUP_KEEP_DAILY, BACKUP_LIMITS.keepDaily),
+    keepMonthly: clampInt(env.BACKUP_KEEP_MONTHLY, BACKUP_LIMITS.keepMonthly),
   };
 }
 
-function clampInt(value: string | undefined, min: number, max: number, fallback: number): number {
+function clampInt(
+  value: string | undefined,
+  { min, max, fallback }: { min: number; max: number; fallback: number },
+): number {
   const n = Number.parseInt(value ?? '', 10); // unset: NaN, so the fallback
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 }

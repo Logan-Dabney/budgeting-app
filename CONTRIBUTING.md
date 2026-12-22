@@ -41,7 +41,7 @@ To try the production build the way Docker runs it: `cd web && npm run build`, t
 server/src/index.ts  starts the server and the jobs
 server/src/wiring.ts builds the stores, the clients and the services, once (see "Stores, services and names")
 server/src/app.ts    builds the Express app: middleware, then the api/ routes
-server/src/config/  settings from the environment (config.ts), fixed values (constants.ts),
+server/src/config/  settings from the environment (config.ts), the ones the app may change (app-config.ts), fixed values (constants.ts),
                  the limit parsers (limits.ts) and the version (version.ts)
 server/src/api/     one express.Router per area. A route reads and checks the request, calls a service
                  (or a read-only store for a plain read)
@@ -51,7 +51,7 @@ server/src/api/middleware/  what runs around the routes: auth.ts (the Authorizat
                  the session check, the passcode lockout), errors.ts (the error handler),
                  headers.ts (the security headers)
 server/src/domains/ the logic, one folder per area (accounts/, transactions/, budget/, funds/,
-                 planning/, insights/, home/, taxes/, export/, alerts/, ask/, auth/, backup/, demo/);
+                 planning/, insights/, home/, taxes/, export/, alerts/, ask/, auth/, backup/, config/, demo/);
                  plain values in and out, no Express objects
 server/src/clients/ the outside services' libraries, wrapped, one folder each (plaid/, web-push/,
                  rentcast/, anthropic/): <name>-client.ts builds the client, and
@@ -231,7 +231,7 @@ The services, by folder under `domains/`: `alerts/` (`PushService`,
 `home/` (`HomeValueService`); `planning/` (`RecurringService`, `ForecastService`,
 `CalendarService`, `DebtService`, `MortgagePayoffService`, `RetirementService`); `insights/`
 (`NetWorthService`, `MonthlyReportService`, `TrendService`); `taxes/` (`TaxService`); `export/` (`ExportService`: the CSV and JSON export); `ask/`
-(`AskService`, none without `ANTHROPIC_API_KEY`); `backup/` (`BackupService`); `auth/`
+(`AskService`, none without `ANTHROPIC_API_KEY`); `backup/` (`BackupService`); `config/` (`ConfigService`: settings saved in the app, over `.env`); `auth/`
 (`PasskeyService`: sessions and Face ID); and `demo/` (`DemoService`). One `SyncService` serves
 the routes, linking and the auto-sync timer, so a sync already running for a connection is waited
 for, not repeated. Pure helpers (`detectRecurring`, `amortize`, `taxCsv`, `encryptBackup` and the
@@ -420,7 +420,7 @@ feature (see "Stores, services and names"). This is how it works:
 | `database.ts` | `Database`: what stores and reports get, one over the connection, built by `buildStores`; its `prepare` returns a typed `Statement` |
 | `statement.ts` | `Statement<V, R>`: a prepared statement typed once with its values and row |
 | `transaction-runner.ts` | `TransactionRunner`: `runInTransaction(fn)` over `transaction()`, built once by `buildStores` (`wiring.ts`) |
-| `stores/`, `interfaces/`, `types/` | One store class per table, its interfaces and its row types: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`), sign-in sessions (`SessionStore`), categories (`CategoryStore`), auto-rules (`RuleStore`), month budgets (`MonthBudgetStore`), sinking funds (`FundStore`), fund contributions (`FundContributionStore`), month-end allocations (`AllocationStore`), goals (`GoalStore`), transactions with your notes on them (`TransactionStore`), split parts (`TransactionSplitStore`), receipt photos (`ReceiptStore`), your tax tags (`TaxTagStore`), bank connections (`LinkStore`), accounts (`AccountStore`), holdings (`HoldingStore`), investment activity (`InvestmentActivityStore`), mortgage details (`MortgageDetailsStore`), payoff plans (`MortgagePlanStore`), home values (`HomeValueStore`) and RentCast requests (`RentcastUsageStore`) |
+| `stores/`, `interfaces/`, `types/` | One store class per table, its interfaces and its row types: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`), sign-in sessions (`SessionStore`), categories (`CategoryStore`), auto-rules (`RuleStore`), month budgets (`MonthBudgetStore`), sinking funds (`FundStore`), fund contributions (`FundContributionStore`), month-end allocations (`AllocationStore`), goals (`GoalStore`), transactions with your notes on them (`TransactionStore`), split parts (`TransactionSplitStore`), receipt photos (`ReceiptStore`), your tax tags (`TaxTagStore`), bank connections (`LinkStore`), accounts (`AccountStore`), holdings (`HoldingStore`), investment activity (`InvestmentActivityStore`), mortgage details (`MortgageDetailsStore`), payoff plans (`MortgagePlanStore`), home values (`HomeValueStore`), RentCast requests (`RentcastUsageStore`) and service settings saved in the app (`AppConfigStore`) |
 | `reports/` | One read-only report class per feature that reads across tables (`TaxReport implements IReadonlyTaxReport`), with its interface in `interfaces/` and the shapes it returns in `types/<feature>-report.ts` |
 
 SQL for a table lives in its store, which prepares its statements once. Every write (insert,

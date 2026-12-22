@@ -37,6 +37,7 @@ import { MortgageDetailsStore } from './db/stores/mortgage-details-store.ts';
 import { MortgagePlanStore } from './db/stores/mortgage-plan-store.ts';
 import { HomeValueStore } from './db/stores/home-value-store.ts';
 import { RentcastUsageStore } from './db/stores/rentcast-usage-store.ts';
+import { AppConfigStore } from './db/stores/app-config-store.ts';
 import { BudgetReport } from './db/reports/budget-report.ts';
 import { TrendReport } from './db/reports/trend-report.ts';
 import { ForecastReport } from './db/reports/forecast-report.ts';
@@ -180,6 +181,7 @@ export function buildStores(db: DatabaseSync) {
     mortgagePlans: new MortgagePlanStore(database),
     homeValues: new HomeValueStore(database),
     rentcastUsage: new RentcastUsageStore(database),
+    appConfig: new AppConfigStore(database),
     // One read-only report per feature, for queries that join tables (db/reports/).
     reports: {
       budget: new BudgetReport(database),
