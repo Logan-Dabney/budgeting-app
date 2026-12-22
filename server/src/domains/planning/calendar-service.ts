@@ -178,10 +178,12 @@ export class CalendarService implements IReadonlyCalendarService {
       for (const inc of rec.income) add(inc, 'income');
     }
 
-    // Projected balance for today and the days ahead.
+    // Projected balance for today and the days ahead. Without an account to follow there is none:
+    // a balance of $0 would read as a warning.
     let projection: BalanceProjection | null = null;
     let low: LowBalance | null = null;
-    if (to >= today && from <= maxDate) {
+    const { accounts: cashAccounts } = this.#forecastService.getCashAccounts();
+    if (cashAccounts.length > 0 && to >= today && from <= maxDate) {
       projection = this.getBalanceProjection(today, to > maxDate ? maxDate : to, { recurring: rec });
       for (const p of projection.days) {
         const day = days.get(p.date);
@@ -222,7 +224,7 @@ export class CalendarService implements IReadonlyCalendarService {
       month,
       today,
       threshold,
-      accounts: projection?.accounts ?? this.#forecastService.getCashAccounts().accounts.map((a) => a.name),
+      accounts: cashAccounts.map((a) => a.name),
       start_balance: projection?.start_balance ?? null,
       daily_spend: projection?.daily_spend ?? null,
       projected: Boolean(projection),

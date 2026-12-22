@@ -5,6 +5,8 @@ import type { CategoryMonthRow, RolloverTotalsRow } from '../types/budget-report
 export interface IReadonlyBudgetReport {
   /** Every category, in the order the app shows them. from and to are the month's first and last day. */
   getMonthCategoriesInDisplayOrder(from: string, to: string, month: string): CategoryMonthRow[];
+  /** What came in (more than 0) without a category between two days, both included. */
+  getUncategorizedMoneyIn(from: string, to: string): number;
   /**
    * Each spending category that rolled over before `month` ('YYYY-MM'): its month-budget overrides
    * and transaction lines from its rollover_since month up to the end of the month before `month`.

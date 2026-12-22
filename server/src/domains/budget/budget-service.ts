@@ -129,6 +129,7 @@ export class BudgetService implements IBudgetService {
       from_funds: round2(fromFunds),
       carried: round2(carriedIn),
       rolled_over: round2(rolledOver),
+      uncategorized_in: round2(this.#budgetReport.getUncategorizedMoneyIn(from, to)),
       leftover: round2(income - spent),
       categories: rows,
       ...(projected ? { projected } : {}),

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
+import { UncategorizedNote } from '../components/UncategorizedNote.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
@@ -77,6 +78,13 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
               )}
             </div>
           </section>
+
+          <UncategorizedNote
+            amount={r.totals.uncategorized_in}
+            month={month}
+            categories={r.categories}
+            navigate={navigate}
+          />
 
           {r.notable.length > 0 && (
             <section className="card">

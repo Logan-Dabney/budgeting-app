@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
+import { UncategorizedNote } from '../components/UncategorizedNote.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
@@ -47,6 +48,8 @@ type BudgetSummary = {
   budgeted: number;
   leftover: number;
   from_funds: number;
+  /** What came in without a category: it lowers "spent" until it gets one. */
+  uncategorized_in: number;
   /** What rollover categories carried in, together. */
   carried: number;
   categories: BudgetCategory[];
@@ -208,6 +211,12 @@ export default function Budget({
               </div>
             )}
           </section>
+          <UncategorizedNote
+            amount={data.uncategorized_in}
+            month={month}
+            categories={data.categories}
+            navigate={navigate}
+          />
           <section className="card" ref={categoriesCard}>
             <div className="row-head wraps">
               <h2>Spending by category</h2>

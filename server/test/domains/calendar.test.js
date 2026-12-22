@@ -137,3 +137,12 @@ test('low balance alert is raised once per dip and respects the setting', () => 
   buildTestWiring(db2).services.budgetSettingsService.saveBudgetSettings({ lowBalanceAmount: 1700 });
   assert.equal(alerts2.checkAlerts(TODAY).filter((a) => a.kind === 'lowbalance').length, 1);
 });
+
+test('without a checking account there is no projection and no low-balance warning', () => {
+  const db = openDatabase(':memory:');
+  const cal = calendar(db).getBillCalendar(TODAY, '2026-12');
+  assert.equal(cal.projected, false);
+  assert.equal(cal.low, null);
+  assert.deepEqual(cal.accounts, []);
+  assert.ok(cal.days.every((d) => d.below === undefined));
+});

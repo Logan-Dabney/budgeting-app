@@ -257,7 +257,12 @@ export class AlertService implements IAlertService {
     const from = weekStart(today);
     const to = addDays(from, 6);
     const month = today.slice(0, 7);
-    const expenseRows = (a: string, b: string) => this.#transactionReport.getExpenseLinesBetween(a, b);
+    // Money in without a category is more likely pay than a refund, so it doesn't lower what was
+    // spent (the cash forecast leaves it out too).
+    const expenseRows = (a: string, b: string) =>
+      this.#transactionReport
+        .getExpenseLinesBetween(a, b)
+        .filter((t) => !(t.category === 'Uncategorized' && t.amount < 0));
 
     // Fixed bills (rent, subscriptions) are listed separately so they don't make
     // one week look expensive and the next cheap.
@@ -343,12 +348,21 @@ export class AlertService implements IAlertService {
     );
 
     // Rollover categories' carried-in money is theirs to spend this month too.
-    const left = summary.budgeted + summary.carried - summary.spent;
+    // Money in without a category isn't room in the budget here either.
+    const monthSpent = summary.spent + summary.uncategorized_in;
+    const left = summary.budgeted + summary.carried - monthSpent;
     const diff = spent - typicalWeek;
+    // Nothing to compare with yet (a new install, or its first week): say only what was spent.
     const compare =
-      typicalWeek > 0 && Math.abs(diff) >= typicalWeek * 0.1
-        ? `${formatMoneyWholeAbs(diff)} ${diff > 0 ? 'more' : 'less'} than a typical week`
-        : 'about a typical week';
+      typicalWeek <= 0
+        ? ''
+        : Math.abs(diff) >= typicalWeek * 0.1
+          ? `, ${formatMoneyWholeAbs(diff)} ${diff > 0 ? 'more' : 'less'} than a typical week`
+          : ', about a typical week';
+    const budgetLeft =
+      summary.budgeted > 0 || summary.carried !== 0
+        ? ` ${left >= 0 ? `${formatMoneyWholeAbs(left)} left` : `${formatMoneyWholeAbs(left)} over`} in this month's budget.`
+        : '';
 
     return {
       week: { from, to },
@@ -359,7 +373,7 @@ export class AlertService implements IAlertService {
       bills_paid: billsPaid.map((t) => ({ name: t.merchant_name || t.name, amount: t.amount, date: t.date })),
       month: {
         month,
-        spent: summary.spent,
+        spent: round2(monthSpent),
         budgeted: summary.budgeted,
         left: round2(left),
         days_left: daysInMonth(month) - dayOfMonth,
@@ -368,7 +382,7 @@ export class AlertService implements IAlertService {
       unusual,
       upcoming_bills: upcoming,
       price_increases: priceIncreases,
-      headline: `You spent ${formatMoneyWholeAbs(spent)} this week (not counting bills), ${compare}. ${left >= 0 ? `${formatMoneyWholeAbs(left)} left` : `${formatMoneyWholeAbs(left)} over`} in this month's budget.`,
+      headline: `You spent ${formatMoneyWholeAbs(spent)} this week (not counting bills)${compare}.${budgetLeft}`,
     };
   }
 

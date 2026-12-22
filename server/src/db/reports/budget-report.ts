@@ -13,6 +13,10 @@ export class BudgetReport extends BaseReport implements IReadonlyBudgetReport {
       LEFT JOIN month_budgets mb ON mb.category_id = c.id AND mb.month = :month
       ORDER BY c.sort_order, c.name`);
 
+  #uncategorizedMoneyIn = this.db.prepare<{ from: string; to: string }, { amount: number }>(`
+      SELECT COALESCE(SUM(-t.amount), 0) AS amount FROM transaction_lines t JOIN categories c ON c.id = t.category_id
+      WHERE c.name = 'Uncategorized' AND c.kind = 'expense' AND t.amount < 0 AND t.date BETWEEN :from AND :to`);
+
   // Dates are 'YYYY-MM-DD', so "before the 1st of :month" is every earlier day.
   #rolloverTotals = this.db.prepare<{ month: string }, RolloverTotalsRow>(`
       SELECT c.id, c.rollover_since, c.monthly_budget,
@@ -37,6 +41,10 @@ export class BudgetReport extends BaseReport implements IReadonlyBudgetReport {
 
   getMonthCategoriesInDisplayOrder(from: string, to: string, month: string): CategoryMonthRow[] {
     return this.#monthCategories.all({ from, to, month });
+  }
+
+  getUncategorizedMoneyIn(from: string, to: string): number {
+    return this.#uncategorizedMoneyIn.get({ from, to })?.amount ?? 0;
   }
 
   getRolloverTotalsBefore(month: string): RolloverTotalsRow[] {

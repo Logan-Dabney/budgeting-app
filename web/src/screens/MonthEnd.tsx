@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
+import { UncategorizedNote } from '../components/UncategorizedNote.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
@@ -23,7 +24,13 @@ const TYPE_LABEL: Record<string, string> = {
 // GET /api/months/:month/suggestions: where the month's leftover could go, or what it was short by.
 type AllocationPlan = {
   // rolled_over: what rollover categories keep for next month (left out of `leftover`).
-  summary: { income: number; spent: number; rolled_over: number };
+  summary: {
+    income: number;
+    spent: number;
+    rolled_over: number;
+    uncategorized_in: number;
+    categories: { id: number; name: string }[];
+  };
   leftover: number;
   suggestions: { type: string; target_id: number | string | null; label: string; amount: number; reason: string }[];
   // What was already applied for the month (only when there was a leftover).
@@ -121,6 +128,12 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
             </span>
             {isCurrent && <p className="note">This month isn't over yet, so these numbers will change.</p>}
           </section>
+          <UncategorizedNote
+            amount={data.summary.uncategorized_in}
+            month={month}
+            categories={data.summary.categories}
+            navigate={navigate}
+          />
           {!isCurrent && (
             <button className="secondary report-link" onClick={() => navigate('report', { month })}>
               See the full {monthLabel(month)} report

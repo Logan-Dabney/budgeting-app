@@ -887,6 +887,14 @@ button.secondary.danger {
   margin: 8px 0;
   font-weight: 600;
 }
+/* The note's action on its own line, with room for a thumb. */
+.uncategorized-note .as-link {
+  display: block;
+  min-height: 44px;
+  margin-bottom: -10px;
+  color: var(--accent);
+  font-weight: 800;
+}
 .note.error {
   background: var(--neg-soft);
   color: var(--neg);

@@ -124,6 +124,12 @@ export default function BillCalendar({ params }: { params: URLSearchParams }) {
     <>
       <MonthPicker month={month} onChange={changeMonth} max={maxMonth} />
 
+      {cal.accounts.length === 0 && month >= cal.today.slice(0, 7) && (
+        <p className="note">
+          No checking account yet, so there’s no balance to look ahead with.{' '}
+          <a href="#/settings/accounts?from=insights&back=bills">Add accounts</a>
+        </p>
+      )}
       {cal.low && <LowWarning low={cal.low} threshold={cal.threshold} onPick={pick} />}
 
       <section className="card">

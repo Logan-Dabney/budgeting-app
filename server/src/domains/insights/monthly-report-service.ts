@@ -216,12 +216,16 @@ export class MonthlyReportService implements IMonthlyReportService {
 
     const spentDiff = round2(summary.spent - before.spent);
     const parts = [
-      `You brought in ${formatMoneyWholeAbs(summary.income)} and spent ${formatMoneyWholeAbs(summary.spent)}`,
+      `You brought in ${formatMoneyWholeAbs(summary.income)} and spent ${summary.spent < 0 ? '-' : ''}${formatMoneyWholeAbs(summary.spent)}`,
     ];
     parts[0] +=
       summary.leftover >= 0
         ? `, keeping ${formatMoneyWholeAbs(summary.leftover)}${savedPct != null ? ` (${savedPct}%)` : ''}.`
         : `, ${formatMoneyWholeAbs(summary.leftover)} more than you earned.`;
+    if (summary.uncategorized_in >= 1)
+      parts.push(
+        `${formatMoneyWholeAbs(summary.uncategorized_in)} came in without a category, so it isn't counted as income.`,
+      );
     if (nw && Math.abs(nw.change) >= 1)
       parts.push(`Net worth ${nw.change >= 0 ? 'rose' : 'fell'} ${formatMoneyWholeAbs(nw.change)}.`);
 
@@ -239,6 +243,7 @@ export class MonthlyReportService implements IMonthlyReportService {
         saved_pct: savedPct,
         bills: billsTotal,
         everyday: round2(summary.spent - billsTotal),
+        uncategorized_in: summary.uncategorized_in,
       },
       previous: {
         month: prev,

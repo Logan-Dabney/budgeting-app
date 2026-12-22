@@ -13,6 +13,7 @@ const guess = (type: string, description: string, amount: number, payee: string 
 const CHECKING: [string, number, string, string | null][] = [
   ['ACME CORP PAYROLL PPD ID: 9123456', -2600, 'Income', null],
   ['AMAZON.COM SVCS PAYROLL', -2600, 'Income', null],
+  ['Pay day!', -2262.24, 'Income', null],
   ['INTEREST PAYMENT', -1.2, 'Income', null],
   ['IRS TREAS 310 TAX REF', -900, 'Income', null],
   ['Online Transfer from SAV ...1234', -200, 'Transfers', null],
