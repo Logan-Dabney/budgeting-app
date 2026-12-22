@@ -1,7 +1,6 @@
 // Syncing with SimpleFIN. One request covers every bank in the login: the last 90 days of all
 // accounts, asked for again each time, then older history for accounts that are new. SimpleFIN
 // turns access off for an app that asks too often, so every request is counted before it is sent.
-import { createHash } from 'node:crypto';
 import {
   IMPORT_MATCH_DAYS,
   PENDING_HOLD_DAYS,
@@ -16,11 +15,17 @@ import {
 } from '../../config/constants.ts';
 import { SimplefinError } from '../../clients/simplefin/simplefin-client.ts';
 import { addDays, dayOfBankTime, localToday, sqliteUtcTime, utcToday, waitText } from '../../utils/dates.ts';
-import { toCents } from '../../utils/money.ts';
 import { errorMessage } from '../../utils/http-errors.ts';
 import { isDebt } from './manual-account-service.ts';
 import { guessMerchant } from './simplefin-categories.ts';
-import { bankKey, guessAccountKind, keepsTransactions, matchReplacedCharges } from './simplefin-helpers.ts';
+import {
+  bankKey,
+  guessAccountKind,
+  keepsTransactions,
+  makeSimplefinId,
+  matchMovedTransactions,
+  matchReplacedCharges,
+} from './simplefin-helpers.ts';
 import type { ISimplefinClient } from '../../clients/simplefin/interfaces/simplefin-client.ts';
 import type {
   SimplefinAccount,
@@ -39,6 +44,7 @@ import type { ISimplefinLinkStore } from '../../db/interfaces/simplefin-link-sto
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { PendingCharge } from '../../db/types/transaction-report.ts';
+import type { ISimplefinMovedTransactionStore } from '../../db/interfaces/simplefin-moved-transaction-store.ts';
 import type { ISimplefinHeldAccountStore } from '../../db/interfaces/simplefin-held-account-store.ts';
 import type { ISimplefinPendingPairStore } from '../../db/interfaces/simplefin-pending-pair-store.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
@@ -55,10 +61,6 @@ const MIN_HOURS: Record<SyncTrigger, number> = {
   button: SIMPLEFIN_BUTTON_SYNC_HOURS,
   link: 0,
 };
-
-// Ids of ours, since SimpleFIN's are unique only within a connection or an account.
-const makeId = (...parts: string[]): string =>
-  `sfin-${createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 32)}`;
 
 // What SimpleFIN says is wrong with this account, or with the bank it is at.
 const problemOf = (problems: SimplefinProblem[], a: { conn_id: string; remote_id: string }) =>
@@ -87,6 +89,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   #simplefinAccountStore: ISimplefinAccountStore;
   #simplefinPendingPairStore: ISimplefinPendingPairStore;
   #simplefinHeldAccountStore: ISimplefinHeldAccountStore;
+  #simplefinMovedTransactionStore: ISimplefinMovedTransactionStore;
   #accountStore: IAccountStore;
   #transactionStore: ITransactionStore;
   #readonlyTransactionReport: IReadonlyTransactionReport;
@@ -104,6 +107,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     simplefinAccountStore,
     simplefinPendingPairStore,
     simplefinHeldAccountStore,
+    simplefinMovedTransactionStore,
     accountStore,
     transactionStore,
     readonlyTransactionReport,
@@ -121,6 +125,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     simplefinAccountStore: ISimplefinAccountStore;
     simplefinPendingPairStore: ISimplefinPendingPairStore;
     simplefinHeldAccountStore: ISimplefinHeldAccountStore;
+    simplefinMovedTransactionStore: ISimplefinMovedTransactionStore;
     accountStore: IAccountStore;
     transactionStore: ITransactionStore;
     readonlyTransactionReport: IReadonlyTransactionReport;
@@ -137,6 +142,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     this.#simplefinAccountStore = simplefinAccountStore;
     this.#simplefinPendingPairStore = simplefinPendingPairStore;
     this.#simplefinHeldAccountStore = simplefinHeldAccountStore;
+    this.#simplefinMovedTransactionStore = simplefinMovedTransactionStore;
     this.#accountStore = accountStore;
     this.#transactionStore = transactionStore;
     this.#readonlyTransactionReport = readonlyTransactionReport;
@@ -230,16 +236,16 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   ): { added: number; removed: number; error?: string } {
     const today = utcToday(this.#now());
     const known = new Map(
-      this.#simplefinAccountStore.getSimplefinAccounts().map((a) => [makeId(a.conn_id, a.remote_id), a]),
+      this.#simplefinAccountStore.getSimplefinAccounts().map((a) => [makeSimplefinId(a.conn_id, a.remote_id), a]),
     );
     const general = problems.some(isGeneral);
-    const held = this.#holdLookalikes(itemId, accounts, known);
+    const held = this.#holdLookalikes(itemId, { accounts, problems }, known);
     const sent = new Set<string>();
     let added = 0;
     let removed = 0;
     for (const account of accounts) {
       if (!isMoney(account)) continue;
-      const key = makeId(account.connId, account.id);
+      const key = makeSimplefinId(account.connId, account.id);
       if (sent.has(key) || held.has(key)) continue;
       sent.add(key);
       const saved = this.#saveAccount(itemId, account, known.get(key));
@@ -261,6 +267,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
           : {}),
         last_error: problem?.message ?? null,
         missing_since: null,
+        in_last_answer: 1,
       });
     }
     for (const [key, account] of known) {
@@ -271,6 +278,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
         last_error: problem?.message ?? null,
         // Gone only when SimpleFIN had nothing to complain about that could explain it.
         missing_since: account.missing_since ?? (problem || general ? null : today),
+        in_last_answer: 0,
       });
     }
     this.#ruleService.categorizeAllTransactions();
@@ -282,23 +290,36 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   }
 
   // A bank linked again can send its accounts under new ids. An account not seen before, at a bank
-  // where one has stopped coming, waits for the owner to say whether it is the same one: added as
-  // another, it would count its balance and transactions twice. Returns the keys of those waiting.
-  #holdLookalikes(itemId: string, accounts: SimplefinAccount[], known: Map<string, SimplefinAccountRow>): Set<string> {
+  // where one has stopped coming or fails, waits for the owner to say whether it is the same one: added
+  // as another, it would count its balance and transactions twice. Returns the keys of those left out.
+  #holdLookalikes(
+    itemId: string,
+    { accounts, problems }: SimplefinAnswer,
+    known: Map<string, SimplefinAccountRow>,
+  ): Set<string> {
     const store = this.#simplefinHeldAccountStore;
-    const isNew = new Set(store.getHeldAccounts().flatMap((h) => (h.is_new ? [h.held_id] : [])));
-    store.deleteHeldAccounts();
-    const sent = new Set(accounts.map((a) => makeId(a.connId, a.id)));
-    const banksMissingOne = new Set(
+    store.deleteWaitingAccounts();
+    const answers = new Map(store.getHeldAccounts().map((h) => [h.held_id, h.answer]));
+    const sent = new Set(accounts.map((a) => makeSimplefinId(a.connId, a.id)));
+    const banksInDoubt = new Set(
       [...known].flatMap(([key, a]) =>
-        sent.has(key) ? [] : [bankKey(this.#accountStore.getAccountById(a.account_id)?.institution_name)],
+        sent.has(key) && !problemOf(problems, a)
+          ? []
+          : [bankKey(this.#accountStore.getAccountById(a.account_id)?.institution_name)],
       ),
     );
     const held = new Set<string>();
     for (const account of accounts) {
-      const key = makeId(account.connId, account.id);
-      if (known.has(key) || held.has(key) || isNew.has(key) || !isMoney(account)) continue;
-      if (!banksMissingOne.has(bankKey(account.bankName))) continue;
+      const key = makeSimplefinId(account.connId, account.id);
+      if (known.has(key) || held.has(key) || !isMoney(account)) continue;
+      const answer = answers.get(key);
+      if (answer === 'replaced' && problemOf(problems, { conn_id: account.connId, remote_id: account.id })) {
+        held.add(key);
+        continue;
+      }
+      // Settled: it is added below, or it works again and is asked about like any other.
+      if (answer) store.deleteHeldAccount(key);
+      if (answer === 'new' || !banksInDoubt.has(bankKey(account.bankName))) continue;
       held.add(key);
       store.insertHeldAccount({
         held_id: key,
@@ -308,7 +329,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
         name: account.name,
         institution_name: account.bankName,
         balance: account.balance,
-        is_new: 0,
+        answer: null,
       });
     }
     return held;
@@ -372,15 +393,17 @@ export class SimplefinSyncService implements ISimplefinSyncService {
 
   // One that took new ids leaves its first ones free, and they can come back as another account.
   #makeAccountId({ connId, id }: SimplefinAccount): string {
-    const accountId = makeId(connId, id);
-    return this.#accountStore.getAccountById(accountId) ? makeId(connId, id, sqliteUtcTime(this.#now())) : accountId;
+    const accountId = makeSimplefinId(connId, id);
+    return this.#accountStore.getAccountById(accountId)
+      ? makeSimplefinId(connId, id, sqliteUtcTime(this.#now()))
+      : accountId;
   }
 
   // Adds or updates one account's transactions. Returns those that were new.
   #saveTransactions(account: AccountRow, transactions: SimplefinTransaction[]): SyncedTransaction[] {
     const store = this.#transactionStore;
-    const all = [...new Map(transactions.map((t) => [t.id, this.#toRow(account, t)])).values()];
-    const rows = this.#withoutRepeats(account, all);
+    const sent = [...new Map(transactions.map((t) => [t.id, this.#toRow(account, t)])).values()];
+    const rows = this.#withKeptIds(account, sent);
     const added = rows.filter((r) => !store.hasTransaction(r.transaction_id));
     for (const row of rows) store.upsertSyncedTransaction(row);
     // A posted transaction a file import already added: SimpleFIN's copy replaces the imported one.
@@ -388,32 +411,24 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     return added;
   }
 
-  // An account that came back under new ids can send its past again under new ids too. A posted
-  // transaction from before it did, with one of the same day and amount already here, is that one.
-  #withoutRepeats(account: AccountRow, rows: SyncedTransaction[]): SyncedTransaction[] {
-    const rejoinedOn = this.#simplefinAccountStore.getSimplefinAccountById(account.account_id)?.rejoined_on;
-    const past = rows.filter((r) => !r.pending && rejoinedOn && r.date <= rejoinedOn);
-    if (!past.length) return rows;
-    const days = past.map((r) => r.date).sort();
+  // An account that got new ids can send its past again under new ids too. Each such transaction keeps
+  // the id it has here, so it is updated and not added again.
+  #withKeptIds(account: AccountRow, rows: SyncedTransaction[]): SyncedTransaction[] {
+    const moved = this.#readonlyTransactionReport.getMovedTransactions(account.account_id);
+    if (!moved.length) return rows;
     const sentIds = new Set(rows.map((r) => r.transaction_id));
-    const pendingIds = new Set(
-      this.#readonlyTransactionReport.getPendingCharges(account.account_id).map((t) => t.transaction_id),
+    const keptIds = new Map(moved.flatMap((m) => (m.new_id ? [[m.new_id, m.transaction_id]] : [])));
+    const matches = matchMovedTransactions(
+      rows.filter(
+        (r) => !r.pending && !keptIds.has(r.transaction_id) && !this.#transactionStore.hasTransaction(r.transaction_id),
+      ),
+      moved.filter((m) => !m.new_id && !sentIds.has(m.transaction_id)),
     );
-    const here = new Map<string, number>();
-    const keyOf = (t: { date: string; amount: number }) => `${t.date} ${toCents(t.amount)}`;
-    for (const t of this.#transactionStore.getAccountTransactionsBetween(account.account_id, days[0], days.at(-1)!)) {
-      // Each one here stands for one that comes again, unless it came under its own id.
-      if (t.import_source || sentIds.has(t.transaction_id) || pendingIds.has(t.transaction_id)) continue;
-      here.set(keyOf(t), (here.get(keyOf(t)) ?? 0) + 1);
+    for (const m of matches) {
+      this.#simplefinMovedTransactionStore.setMovedTransactionNewId(m.transaction_id, m.new_id);
+      keptIds.set(m.new_id, m.transaction_id);
     }
-    const repeats = new Set<SyncedTransaction>();
-    for (const row of past) {
-      const left = here.get(keyOf(row)) ?? 0;
-      if (!left || this.#transactionStore.hasTransaction(row.transaction_id)) continue;
-      here.set(keyOf(row), left - 1);
-      repeats.add(row);
-    }
-    return rows.filter((r) => !repeats.has(r));
+    return rows.map((r) => ({ ...r, transaction_id: keptIds.get(r.transaction_id) ?? r.transaction_id }));
   }
 
   // Saves the recent list, then settles the pending charges that aren't in it any more: what you set
@@ -425,7 +440,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     { complete }: { complete: boolean },
   ): { added: number; removed: number } {
     const added = this.#saveTransactions(account, transactions);
-    const sentIds = new Set(transactions.map((t) => makeId(account.account_id, t.id)));
+    const sentIds = new Set(transactions.map((t) => makeSimplefinId(account.account_id, t.id)));
     const addedIds = new Set(added.map((t) => t.transaction_id));
     const pairs = this.#simplefinPendingPairStore.getPendingPairs();
     const postedIds = new Map(pairs.map((p) => [p.pending_id, p.posted_id]));
@@ -486,7 +501,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
 
   #toRow(account: AccountRow, t: SimplefinTransaction): SyncedTransaction {
     const timezone = this.#getTimezone() || DEFAULT_TIMEZONE;
-    const id = makeId(account.account_id, t.id);
+    const id = makeSimplefinId(account.account_id, t.id);
     const time = t.postedAt ?? t.madeAt;
     // SimpleFIN counts money coming in as positive; the app counts money going out.
     const amount = -t.amount || 0;

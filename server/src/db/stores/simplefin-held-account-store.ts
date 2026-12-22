@@ -11,11 +11,11 @@ export class SimplefinHeldAccountStore extends BaseStore implements ISimplefinHe
     'SELECT * FROM simplefin_held_accounts WHERE held_id = ?',
   );
   #insert = this.db.prepare<SimplefinHeldAccountRow>(`
-      INSERT INTO simplefin_held_accounts (held_id, item_id, conn_id, remote_id, name, institution_name, balance, is_new)
-      VALUES (:held_id, :item_id, :conn_id, :remote_id, :name, :institution_name, :balance, :is_new)`);
-  #markNew = this.db.prepare<[heldId: string]>('UPDATE simplefin_held_accounts SET is_new = 1 WHERE held_id = ?');
+      INSERT INTO simplefin_held_accounts (held_id, item_id, conn_id, remote_id, name, institution_name, balance, answer)
+      VALUES (:held_id, :item_id, :conn_id, :remote_id, :name, :institution_name, :balance, :answer)`);
+  #markNew = this.db.prepare<[heldId: string]>("UPDATE simplefin_held_accounts SET answer = 'new' WHERE held_id = ?");
   #delete = this.db.prepare<[heldId: string]>('DELETE FROM simplefin_held_accounts WHERE held_id = ?');
-  #deleteAll = this.db.prepare<[]>('DELETE FROM simplefin_held_accounts');
+  #deleteWaiting = this.db.prepare<[]>('DELETE FROM simplefin_held_accounts WHERE answer IS NULL');
 
   getHeldAccounts(): SimplefinHeldAccountRow[] {
     return this.#all.all();
@@ -37,7 +37,7 @@ export class SimplefinHeldAccountStore extends BaseStore implements ISimplefinHe
     this.#delete.run(heldId);
   }
 
-  deleteHeldAccounts(): void {
-    this.#deleteAll.run();
+  deleteWaitingAccounts(): void {
+    this.#deleteWaiting.run();
   }
 }

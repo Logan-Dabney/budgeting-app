@@ -777,3 +777,71 @@ test('an account that took new ids and one that comes under its first ids are tw
     ['Checking', 'Other Checking', 'Savings'],
   );
 });
+
+test('after an account got new ids, a corrected day or another time zone adds nothing twice', async () => {
+  const s = await withReconnected();
+  const [held] = s.held();
+  await s.services.simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
+  const total = s.transactions().length;
+  const list = s.bank.accounts[0].transactions!;
+  // The bank moves one by a day, and another is made on the same day for the same amount elsewhere.
+  s.bank.accounts[0].transactions = [
+    tx('shell', '2026-12-11', -80, { description: 'SHELL OIL' }),
+    ...list.map((t) => (t.id === 'new-b' ? { ...t, postedAt: seconds('2026-12-12') } : t)),
+  ];
+  await s.nextDay();
+  assert.equal(s.transactions().length, total + 1);
+  assert.deepEqual(
+    s
+      .transactions()
+      .filter((t) => t.amount === 80)
+      .map((t) => [t.name, t.date]),
+    [
+      ['SHELL OIL', '2026-12-11'],
+      ['B', '2026-12-12'],
+    ],
+  );
+});
+
+test('a bank that fails under its old ids and works under new ones is asked about, then left out', async () => {
+  const s = setup();
+  s.bank.accounts = [account('chk', { transactions: [tx('a', '2026-12-10', -5)] })];
+  await s.link();
+  const old = s.bank.accounts[0];
+  s.bank.problems = [problem('Sign in again', { connId: 'c1' })];
+  s.bank.accounts = [
+    old,
+    account('chk2', {
+      connId: 'c9',
+      bankName: 'First Bank, N.A.',
+      transactions: [tx('n', '2026-12-10', -5, { description: 'A' })],
+    }),
+  ];
+  await s.nextDay();
+  const { simplefinAccountService } = s.services;
+  const [held] = simplefinAccountService.getHeldAccounts();
+  assert.equal(held.choices.length, 1);
+  await simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
+  await s.nextDay();
+  assert.deepEqual(simplefinAccountService.getHeldAccounts(), []);
+  assert.equal(s.rows('SELECT * FROM accounts').length, 1);
+  assert.equal(s.transactions().length, 1);
+});
+
+test('the answer can be given while SimpleFIN has a general problem, and is kept until the account is sent', async () => {
+  const s = setup();
+  s.bank.accounts = [account('chk')];
+  await s.link();
+  s.bank.problems = [problem('Something went wrong')];
+  s.bank.accounts = [account('chk2', { connId: 'c9' })];
+  await s.nextDay();
+  const { simplefinAccountService } = s.services;
+  const [held] = simplefinAccountService.getHeldAccounts();
+  assert.equal(held.choices.length, 1);
+  s.bank.accounts = [];
+  await simplefinAccountService.answerHeldAccount(held.held_id, null);
+  s.bank.accounts = [account('chk2', { connId: 'c9' })];
+  await s.nextDay();
+  assert.deepEqual(simplefinAccountService.getHeldAccounts(), []);
+  assert.equal(s.rows('SELECT * FROM accounts').length, 2);
+});

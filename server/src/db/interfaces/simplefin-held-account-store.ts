@@ -9,5 +9,6 @@ export interface ISimplefinHeldAccountStore {
   /** The owner said it is another account. */
   markHeldAccountNew(heldId: string): void;
   deleteHeldAccount(heldId: string): void;
-  deleteHeldAccounts(): void;
+  /** Those with no answer yet: each sync makes that list again. */
+  deleteWaitingAccounts(): void;
 }

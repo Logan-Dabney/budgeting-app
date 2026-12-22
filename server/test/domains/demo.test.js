@@ -252,6 +252,7 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
     ALTER TABLE receipts DROP COLUMN deleted_at;
     DROP TABLE app_config;
     DROP TABLE simplefin_held_accounts;
+    DROP TABLE simplefin_moved_transactions;
     DROP TABLE simplefin_pending_pairs;
     DROP TABLE simplefin_links;
     DROP TABLE simplefin_accounts;

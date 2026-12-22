@@ -11,6 +11,9 @@ export type SimplefinHeldAccountRow = {
   institution_name: string;
   /** As SimpleFIN sends it: what you owe is negative. */
   balance: number;
-  /** 1 when the owner said it is another account: the next sync adds it. */
-  is_new: number;
+  /**
+   * null while it waits; 'new' when it is another account, for the next sync to add; 'replaced' for the
+   * first ids of an account that has new ones, left out while SimpleFIN sends them with an error.
+   */
+  answer: 'new' | 'replaced' | null;
 };

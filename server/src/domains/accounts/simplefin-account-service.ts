@@ -2,14 +2,14 @@
 // card or a loan, so the app guesses once (simplefin-helpers.ts) and this changes it.
 import { SIMPLEFIN_ACCOUNT_KINDS } from '../../config/constants.ts';
 import { HttpError, badRequest, notFound } from '../../utils/http-errors.ts';
-import { utcToday } from '../../utils/dates.ts';
 import { hasOwnKey } from '../../utils/values.ts';
 import { isDebt } from './manual-account-service.ts';
-import { bankKey, keepsTransactions } from './simplefin-helpers.ts';
+import { bankKey, keepsTransactions, makeSimplefinId } from './simplefin-helpers.ts';
 import type { HeldAccount } from '../../../../shared/types/simplefin.ts';
 import type { AccountRow } from '../../db/types/account.ts';
 import type { SimplefinHeldAccountRow } from '../../db/types/simplefin-held-account.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
+import type { ISimplefinMovedTransactionStore } from '../../db/interfaces/simplefin-moved-transaction-store.ts';
 import type { ISimplefinHeldAccountStore } from '../../db/interfaces/simplefin-held-account-store.ts';
 import type { INetWorthService } from '../insights/interfaces/net-worth-service.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
@@ -28,43 +28,43 @@ export class SimplefinAccountService implements ISimplefinAccountService {
   #accountStore: IAccountStore;
   #simplefinAccountStore: ISimplefinAccountStore;
   #simplefinHeldAccountStore: ISimplefinHeldAccountStore;
+  #simplefinMovedTransactionStore: ISimplefinMovedTransactionStore;
   #linkStore: ILinkStore;
   #transactionStore: ITransactionStore;
   #syncService: ISyncService;
   #netWorthService: INetWorthService;
   #transactionRunner: ITransactionRunner;
-  #now: () => Date;
 
   constructor({
     accountStore,
     simplefinAccountStore,
     simplefinHeldAccountStore,
+    simplefinMovedTransactionStore,
     linkStore,
     transactionStore,
     syncService,
     netWorthService,
     transactionRunner,
-    now,
   }: {
     accountStore: IAccountStore;
     simplefinAccountStore: ISimplefinAccountStore;
     simplefinHeldAccountStore: ISimplefinHeldAccountStore;
+    simplefinMovedTransactionStore: ISimplefinMovedTransactionStore;
     linkStore: ILinkStore;
     transactionStore: ITransactionStore;
     syncService: ISyncService;
     netWorthService: INetWorthService;
     transactionRunner: ITransactionRunner;
-    now: () => Date;
   }) {
     this.#accountStore = accountStore;
     this.#simplefinAccountStore = simplefinAccountStore;
     this.#simplefinHeldAccountStore = simplefinHeldAccountStore;
+    this.#simplefinMovedTransactionStore = simplefinMovedTransactionStore;
     this.#linkStore = linkStore;
     this.#transactionStore = transactionStore;
     this.#syncService = syncService;
     this.#netWorthService = netWorthService;
     this.#transactionRunner = transactionRunner;
-    this.#now = now;
   }
 
   setAccountKind(
@@ -109,7 +109,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
   getHeldAccounts(): HeldAccount[] {
     return this.#simplefinHeldAccountStore
       .getHeldAccounts()
-      .filter((held) => !held.is_new)
+      .filter((held) => !held.answer)
       .map((held) => ({
         held_id: held.held_id,
         name: held.name,
@@ -128,7 +128,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
   #getChoices(held: SimplefinHeldAccountRow): AccountRow[] {
     return this.#simplefinAccountStore
       .getSimplefinAccounts()
-      .filter((a) => a.missing_since || a.last_error)
+      .filter((a) => !a.in_last_answer || a.last_error)
       .flatMap((a) => this.#accountStore.getAccountById(a.account_id) ?? [])
       .filter((a) => bankKey(a.institution_name) === bankKey(held.institution_name))
       .sort((a, b) => Number(b.name === held.name) - Number(a.name === held.name) || a.name.localeCompare(b.name));
@@ -137,7 +137,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
   async answerHeldAccount(heldId: string, accountId: string | null): Promise<SyncResult> {
     const itemId = this.#transactionRunner.runInTransaction(() => {
       const held = this.#simplefinHeldAccountStore.getHeldAccountById(heldId);
-      if (!held) throw notFound("That account isn't waiting for an answer any more");
+      if (!held || held.answer) throw notFound("That account isn't waiting for an answer any more");
       if (accountId === null) {
         this.#simplefinHeldAccountStore.markHeldAccountNew(heldId);
         return held.item_id;
@@ -145,13 +145,21 @@ export class SimplefinAccountService implements ISimplefinAccountService {
       if (!this.#getChoices(held).some((a) => a.account_id === accountId)) {
         throw badRequest('Pick an account at the same bank that SimpleFIN no longer sends');
       }
+      const first = this.#simplefinAccountStore.getSimplefinAccountById(accountId)!; // one of the choices
+      this.#simplefinHeldAccountStore.deleteHeldAccount(heldId);
       this.#simplefinAccountStore.rejoinSimplefinAccount({
         account_id: accountId,
         conn_id: held.conn_id,
         remote_id: held.remote_id,
-        rejoined_on: utcToday(this.#now()),
       });
-      this.#simplefinHeldAccountStore.deleteHeldAccount(heldId);
+      this.#simplefinMovedTransactionStore.insertMovedTransactions(accountId);
+      this.#simplefinHeldAccountStore.insertHeldAccount({
+        ...held,
+        held_id: makeSimplefinId(first.conn_id, first.remote_id),
+        conn_id: first.conn_id,
+        remote_id: first.remote_id,
+        answer: 'replaced',
+      });
       return held.item_id;
     });
     // Its balance and transactions come with a sync; if there can't be one now, with the next.

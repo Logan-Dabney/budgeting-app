@@ -18,10 +18,10 @@ export class SimplefinAccountStore extends BaseStore implements ISimplefinAccoun
   );
   #update = this.db.prepare<SimplefinAccountPosition>(`
       UPDATE simplefin_accounts SET synced_through = :synced_through, history_before = :history_before,
-        last_error = :last_error, missing_since = :missing_since
+        last_error = :last_error, missing_since = :missing_since, in_last_answer = :in_last_answer
       WHERE account_id = :account_id`);
   #rejoin = this.db.prepare<RejoinedSimplefinAccount>(`
-      UPDATE simplefin_accounts SET conn_id = :conn_id, remote_id = :remote_id, rejoined_on = :rejoined_on,
+      UPDATE simplefin_accounts SET conn_id = :conn_id, remote_id = :remote_id,
         missing_since = NULL, last_error = NULL
       WHERE account_id = :account_id`);
 
@@ -49,6 +49,7 @@ export class SimplefinAccountStore extends BaseStore implements ISimplefinAccoun
       history_before: account.history_before,
       last_error: account.last_error,
       missing_since: account.missing_since,
+      in_last_answer: account.in_last_answer,
     });
   }
 
