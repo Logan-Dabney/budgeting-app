@@ -275,6 +275,26 @@ test('trends compare months and call out big changes', () => {
   );
 });
 
+test('trends say how much of this month was paid from sinking funds', () => {
+  const db = openDatabase(':memory:');
+  const add = seed(db);
+  add('2026-11-05', 'Jiffy Lube', 60, 'TRANSPORTATION');
+  add('2026-12-03', 'Jiffy Lube', 80, 'TRANSPORTATION');
+  add('2026-12-05', 'Target', 20, 'GENERAL_MERCHANDISE');
+  const { ruleService, trendService, fundService, budgetService } = buildTestWiring(db).services;
+  ruleService.categorizeAllTransactions();
+  assert.equal(trendService.getSpendingTrends(TODAY).so_far.from_funds, 0);
+
+  const fund = fundService.createFund({ name: 'Car', monthly_amount: 50 });
+  db.prepare("UPDATE transactions SET fund_id = ? WHERE merchant_name = 'Jiffy Lube'").run(fund);
+  const { so_far: soFar, last_month_from_funds: lastFromFunds } = trendService.getSpendingTrends(TODAY);
+  assert.equal(lastFromFunds, 60);
+  assert.equal(soFar.total, 100);
+  assert.equal(soFar.from_funds, 80);
+  // The rest is what Budget shows as spent.
+  assert.equal(budgetService.getMonthSummary('2026-12').spent, 20);
+});
+
 // A stand-in for Anthropic's SDK client, behind the real Claude client: asks for one tool, then answers.
 function fakeClient(script) {
   const calls = [];

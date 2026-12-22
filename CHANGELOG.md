@@ -41,6 +41,10 @@ All notable changes to this project are listed here. The format follows
 - Secondary text is a little darker in light mode, so it passes WCAG AA on the lilac fields, and the dropdown chevron is lighter in dark mode (#152).
 
 ### Fixed
+- Insights shows all eight views in two rows. Debt, Taxes and Ask used to be off the edge of the screen with nothing to say so (#183).
+- The monthly report shows spending more in red and less in green, as Trends does, and has a link back to Month end and more space between its rows (#183).
+- Trends says how much of last month's and this month's spending sinking funds paid, which is why its total can be more than Budget's (#183).
+- The filing status on Taxes has its arrow back, chips, amount fields and the report's links are 44px tall, long titles and "$241,870" fit their boxes on a phone, and the bill calendar rounds $1,650 to "$1.7k" (#183).
 - SimpleFIN: a deposit called "Pay day" counts as income. Money that comes in without a category is pointed out on Budget, Month end and the monthly report, with a link to it, and no longer makes the cash forecast or the weekly summary think you spent less (#183).
 - A new install says what is missing instead of guessing from $0: the bill calendar no longer warns about checking when there is no checking account, Retire no longer says your savings have reached your number, the weekly summary compares only with weeks it has, and "Cards and loans" shows $0 (#183).
 - "Cash until payday" is "Cash ahead", and names its last day, when no payday is known (#183).

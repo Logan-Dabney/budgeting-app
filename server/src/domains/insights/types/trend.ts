@@ -24,13 +24,15 @@ export type TrendCallout = {
   text: string;
 };
 
+/** from_funds: the part of last month's total, or this month's so far, that sinking funds paid. Budget leaves it out. */
 export type SpendingTrends = {
   today: string;
   months: string[];
   totals: number[];
   last_month: string;
+  last_month_from_funds: number;
   prev_month: string;
-  so_far: { through: string; compare_through: string; total: number; last_total: number };
+  so_far: { through: string; compare_through: string; total: number; last_total: number; from_funds: number };
   categories: CategoryTrend[];
   callouts: TrendCallout[];
 };

@@ -3,6 +3,7 @@
 import { monthBounds, monthName, shiftMonth } from '../../utils/dates.ts';
 import { round2, formatMoneyWholeAbs } from '../../utils/money.ts';
 import type { IReadonlyCategoryStore } from '../../db/interfaces/category-store.ts';
+import type { IReadonlyFundReport } from '../../db/interfaces/fund-report.ts';
 import type { IReadonlyTrendReport } from '../../db/interfaces/trend-report.ts';
 import type { IReadonlyTrendService } from './interfaces/trend-service.ts';
 import type { SpendingTrends, TrendCallout } from './types/trend.ts';
@@ -34,16 +35,20 @@ function phrase(
 
 export class TrendService implements IReadonlyTrendService {
   #trendReport: IReadonlyTrendReport;
+  #fundReport: IReadonlyFundReport;
   #readonlyCategoryStore: IReadonlyCategoryStore;
 
   constructor({
     trendReport,
+    fundReport,
     readonlyCategoryStore,
   }: {
     trendReport: IReadonlyTrendReport;
+    fundReport: IReadonlyFundReport;
     readonlyCategoryStore: IReadonlyCategoryStore;
   }) {
     this.#trendReport = trendReport;
+    this.#fundReport = fundReport;
     this.#readonlyCategoryStore = readonlyCategoryStore;
   }
 
@@ -51,6 +56,15 @@ export class TrendService implements IReadonlyTrendService {
   #getSpendingByCategory(from: string, to: string): Map<number, number> {
     const rows = this.#trendReport.getSpendingByCategory(from, to);
     return new Map(rows.map((r) => [r.id, round2(r.amount)]));
+  }
+
+  // The part of that spending paid from sinking funds, which the budget screen leaves out of its total.
+  #getFundSpending(from: string, to: string, categories: { id: number }[]): number {
+    const expenseIds = new Set(categories.map((c) => c.id));
+    const rows = this.#fundReport.getFundSpendingByCategory(from, to);
+    return round2(
+      rows.reduce((s, r) => (r.category_id !== null && expenseIds.has(r.category_id) ? s + r.amount : s), 0),
+    );
   }
 
   getSpendingTrends(today: string, { months = 6 }: { months?: number } = {}): SpendingTrends {
@@ -83,7 +97,6 @@ export class TrendService implements IReadonlyTrendService {
     const sameDay = `${lastMonth}-${String(Math.min(day, lastDays)).padStart(2, '0')}`;
     const soFar = this.#getSpendingByCategory(`${current}-01`, today);
     const lastSoFar = this.#getSpendingByCategory(lastBounds.from, sameDay);
-
     const rows = categories
       .map((c) => {
         const series = perMonth.map((m) => m.get(c.id) ?? 0);
@@ -146,8 +159,15 @@ export class TrendService implements IReadonlyTrendService {
       months: list,
       totals: perMonth.map(total),
       last_month: lastMonth,
+      last_month_from_funds: this.#getFundSpending(lastBounds.from, lastBounds.to, categories),
       prev_month: prevMonth,
-      so_far: { through: today, compare_through: sameDay, total: total(soFar), last_total: total(lastSoFar) },
+      so_far: {
+        through: today,
+        compare_through: sameDay,
+        total: total(soFar),
+        last_total: total(lastSoFar),
+        from_funds: this.#getFundSpending(`${current}-01`, today, categories),
+      },
       categories: rows.sort((a, b) => b.last_month - a.last_month),
       callouts: callouts.slice(0, 8),
     };

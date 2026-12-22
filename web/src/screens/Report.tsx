@@ -16,6 +16,8 @@ import { useApi } from '../hooks/useApi.ts';
 
 const tone = (n: number) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
 const NOTE_ICON: Record<string, AlertIconShape> = { over: 'warning', up: 'up', down: 'down', price: 'dollar' };
+// Its bubble's colour: spending more is red and less is green, as on Trends.
+const NOTE_TONE: Record<string, string> = { over: 'budget', up: 'price', down: 'digest', price: 'price' };
 const TYPE_LABEL: Record<string, string> = {
   raise_budget: 'Raise',
   goal: 'Goal',
@@ -50,7 +52,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
 
   return (
     <>
-      <Header title="Monthly report" />
+      <Header title="Monthly report" back={{ href: `#/month-end?month=${month}`, label: 'Month end' }} />
       <MonthPicker month={month} onChange={pick} max={last} />
       <ErrorNote error={error} onRetry={reload} />
       {!r && !error && <LoadingRows label="Loading the report" rows={5} />}
@@ -89,13 +91,10 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
           {r.notable.length > 0 && (
             <section className="card">
               <h2>What stood out</h2>
-              <ul className="list tight report-notes">
+              <ul className="list tight roomy report-notes">
                 {r.notable.map((n: { kind: string; category_id?: number; text: string }, i: number) => (
                   <li key={i}>
-                    <span
-                      className={`alert-icon ${n.kind === 'over' ? 'budget' : n.kind === 'price' ? 'price' : 'digest'}`}
-                      aria-hidden="true"
-                    >
+                    <span className={`alert-icon ${NOTE_TONE[n.kind] ?? 'digest'}`} aria-hidden="true">
                       <AlertIcon shape={NOTE_ICON[n.kind] ?? 'dot'} />
                     </span>
                     {n.category_id ? (
@@ -174,7 +173,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
               {r.top_merchants.length > 0 && (
                 <>
                   <h3 className="sub">Top places</h3>
-                  <ul className="list tight">
+                  <ul className="list tight roomy">
                     {r.top_merchants.map((m: { name: string; amount: number; count: number }) => (
                       <li key={m.name} className="acct">
                         <div>
@@ -190,7 +189,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
               {r.biggest.length > 0 && (
                 <>
                   <h3 className="sub">Biggest purchases (not bills)</h3>
-                  <ul className="list tight">
+                  <ul className="list tight roomy">
                     {r.biggest.map((t: { name: string; amount: number; date: string; category: string }) => (
                       <li key={`${t.name}-${t.date}-${t.amount}`} className="acct">
                         <div>
@@ -214,7 +213,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
                 <h2>Income</h2>
                 <strong className="pos">{fmt0(r.totals.income)}</strong>
               </div>
-              <ul className="list tight">
+              <ul className="list tight roomy">
                 {r.income.map((c: { id: number; name: string; amount: number }) => (
                   <li key={c.id} className="acct">
                     <span>{c.name}</span>
@@ -305,7 +304,7 @@ function NetWorthCard({ r, navigate }: { r: ReportParts; navigate: Navigate }) {
       {inv && (
         <>
           <h3 className="sub">Investments</h3>
-          <ul className="list tight">
+          <ul className="list tight roomy">
             {inv.end != null && (
               <li className="acct">
                 <span>Value at month end</span>
@@ -340,7 +339,7 @@ function NetWorthCard({ r, navigate }: { r: ReportParts; navigate: Navigate }) {
       {r.home && (
         <>
           <h3 className="sub">Home</h3>
-          <ul className="list tight">
+          <ul className="list tight roomy">
             <li className="acct">
               <span>Home value (latest)</span>
               <strong>{fmt0(r.home.value)}</strong>
@@ -369,7 +368,7 @@ function LeftoverCard({ r, month, navigate }: { r: ReportParts; month: string; n
       {applied.length > 0 ? (
         <>
           <p className="muted small">You already decided where it goes:</p>
-          <ul className="list tight">
+          <ul className="list tight roomy">
             {applied.map((a) => (
               <li key={a.id} className="acct">
                 <span>{a.label}</span>
@@ -382,7 +381,7 @@ function LeftoverCard({ r, month, navigate }: { r: ReportParts; month: string; n
         suggestions.length > 0 && (
           <>
             <p className="muted small">Here's where it could go:</p>
-            <ul className="list tight">
+            <ul className="list tight roomy">
               {suggestions.map((s, i) => (
                 <li key={`${s.type}-${s.target_id}-${i}`} className="acct">
                   <div>
