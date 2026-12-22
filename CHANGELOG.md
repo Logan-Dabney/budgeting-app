@@ -41,6 +41,8 @@ All notable changes to this project are listed here. The format follows
 - Secondary text is a little darker in light mode, so it passes WCAG AA on the lilac fields, and the dropdown chevron is lighter in dark mode (#152).
 
 ### Fixed
+- Changing tabs, or opening a screen from a link, starts at the top instead of keeping the last screen's scroll position (#183).
+- Settings > Accounts brings how linking, unlinking or importing went into view. The message is at the top and the buttons are at the bottom, so a link that failed looked like nothing happened (#183).
 - Insights Overview: "Cash until payday" counts bills due on payday itself, and late ones, so its lowest point and "After payday" match the bill calendar. Before, a mortgage due the day the paycheck lands was left out (#183).
 - A bill whose charge is still pending counts as paid in the cash forecast, the bill calendar and the low-balance alert, instead of late and still to come (#183).
 - The refund alert leaves out a deposit to checking or savings that nothing says is a refund (#130).

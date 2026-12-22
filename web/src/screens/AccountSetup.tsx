@@ -104,11 +104,18 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
   const [editTerms, setEditTerms] = useState<ComponentProps<typeof DebtTermsSheet>['debt'] | null>(null);
   const [importing, setImporting] = useState(false);
   const [link, setLink] = useState<{ token: string; kind: string; receivedRedirectUri?: string } | null>(null);
-  const [status, setStatus] = useState('');
-  // What had focus goes once it is answered or linked: the message about it takes over.
-  const statusNote = useRef<HTMLParagraphElement>(null);
-  const focusStatus = () => setTimeout(() => statusNote.current?.focus());
+  // How linking, unlinking or importing went. A new object each time, so the same words show again.
+  const [status, setStatus] = useState<{ text: string } | null>(null);
   const [error, setError] = useError();
+  // The buttons are far below the messages, and what had focus can be gone (a sheet, a button), so
+  // each new message is brought into view and takes the focus. In an effect, so it comes after a
+  // closing sheet has handed the focus back.
+  const messages = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!status && !error) return;
+    messages.current?.scrollIntoView({ block: 'center' });
+    messages.current?.focus({ preventScroll: true });
+  }, [status, error]);
   const [busy, setBusy] = useState(false);
 
   // A tap on an account on the Accounts tab opens its sheet here, once the lists are in.
@@ -146,6 +153,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startLink = async (kind: string) => {
+    setStatus(null);
     setError(null);
     setBusy(true);
     try {
@@ -173,17 +181,18 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
 
   const onLinked = async (body: LinkedBody) => {
     setLink(null);
-    setStatus(
-      body.kind === 'liabilities'
-        ? 'Linking and pulling in your loan details…'
-        : 'Linking and pulling in your transactions…',
-    );
+    setStatus({
+      text:
+        body.kind === 'liabilities'
+          ? 'Linking and pulling in your loan details…'
+          : 'Linking and pulling in your transactions…',
+    });
     try {
       const res = await api('/link/exchange', { method: 'POST', body });
-      setStatus(res.sync?.error ? `Linked, but the first sync failed: ${res.sync.error}` : 'Linked.');
+      setStatus({ text: res.sync?.error ? `Linked, but the first sync failed: ${res.sync.error}` : 'Linked.' });
       await reloadAll();
     } catch (err) {
-      setStatus('');
+      setStatus(null);
       setError(err);
     }
   };
@@ -222,12 +231,14 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
   return (
     <>
       <Header title="Manage accounts" back={back} />
-      {status && (
-        <p className="note" role="status" ref={statusNote} tabIndex={-1}>
-          {status}
-        </p>
-      )}
-      <ErrorNote error={error} />
+      <div ref={messages} className="messages" tabIndex={-1}>
+        {status && (
+          <p className="note" role="status">
+            {status.text}
+          </p>
+        )}
+        <ErrorNote error={error} />
+      </div>
       <ErrorNote error={items.error || accounts.error || manual.error || simplefin.error} onRetry={reloadAll} />
       <p className="muted small">
         Link a bank, card or brokerage, or add an account yourself. Tap a card, a loan, a SimpleFIN account or an
@@ -243,8 +254,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
           key={h.held_id}
           account={h}
           onAnswered={(message) => {
-            setStatus(message);
-            focusStatus();
+            setStatus({ text: message });
             reloadAll();
           }}
         />
@@ -445,8 +455,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
           onClose={() => setLinkingSimplefin(false)}
           onLinked={(message) => {
             setLinkingSimplefin(false);
-            setStatus(message);
-            focusStatus();
+            setStatus({ text: message });
             reloadAll();
           }}
         />
@@ -476,7 +485,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
           onClose={() => setImporting(false)}
           onImported={(added) => {
             setImporting(false);
-            setStatus(`Added ${plural(added, 'transaction')}.`);
+            setStatus({ text: `Added ${plural(added, 'transaction')}.` });
             reloadAll();
           }}
         />

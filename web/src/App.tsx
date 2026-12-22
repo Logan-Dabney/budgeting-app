@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Health, ServerInfo } from '../../shared/types/server.ts';
 import { api, getToken, setToken, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from './api/client.ts';
@@ -139,6 +139,20 @@ export default function App() {
     };
   }, []);
 
+  // What makes it another screen (or another view or month of one), so it starts afresh, at the top.
+  // Before the new screen's own effects, which may scroll to a card in it.
+  const screenKey = `${route.tab}-${route.params.get('view') || ''}-${route.params.get('month') || ''}`;
+  useLayoutEffect(() => {
+    // Not returned: newer browsers give a promise here, and React would call it as the cleanup.
+    window.scrollTo(0, 0);
+  }, [screenKey]);
+
+  // Back opens at the top too. The browser's own scroll restore runs while the cards are still
+  // loading, so it lands somewhere different each time.
+  useEffect(() => {
+    window.history.scrollRestoration = 'manual';
+  }, []);
+
   const navigate: Navigate = (tab, params) => {
     window.location.hash = `/${tab}${params ? `?${new URLSearchParams(params as Record<string, string>)}` : ''}`;
   };
@@ -187,10 +201,7 @@ export default function App() {
           Demo mode: everything here is made up.
         </div>
       )}
-      <main
-        className="screen"
-        key={`${route.tab}-${route.params.get('view') || ''}-${route.params.get('month') || ''}`}
-      >
+      <main className="screen" key={screenKey}>
         <ScreenBoundary>{screens[route.tab]}</ScreenBoundary>
       </main>
       <nav className="tabbar" aria-label="Sections">

@@ -6,6 +6,7 @@ export default defineConfig({
   // npm test: Vitest, in a browser-like jsdom page.
   test: {
     environment: 'jsdom',
+    setupFiles: ['test/setup.ts'],
     include: ['test/**/*.test.{js,jsx,ts,tsx}'],
     // test/styles.test.ts reads styles.css as text (?raw); Vitest hands back other CSS empty.
     css: { include: [/styles\.css/] },
