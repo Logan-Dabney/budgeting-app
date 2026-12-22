@@ -59,7 +59,7 @@ function isNear(pending: Charge, other: Charge): boolean {
  * Pairs each pending charge with the new transaction that takes its place, each used once and at most
  * a few days apart. `gone` are pending charges the bank stopped listing; `listed` ones are still
  * there, and pair only with a posted charge of the same description. In this order:
- * 1. the same description and amount, the closest day first;
+ * 1. the same description and amount, `gone` ones first and then the closest day;
  * 2. the same description with a little more on it, as for a tip, when there is a single choice;
  * 3. the same amount under another description, for a `gone` one and a posted charge, when there is a
  *    single choice. `earlier` are posted charges already there: one that fits as well means there
@@ -96,6 +96,8 @@ export function matchReplacedCharges({
       const sameAmount = toCents(pending.amount) === toCents(a.amount);
       if ((!sameName && !sameAmount) || !isNear(pending, a)) continue;
       const days = daysApart(pending, a);
+      // Another pending charge is the same one only when it was made the same day.
+      if (a.pending && days !== 0) continue;
       if (isListed.has(pending)) {
         if (a.pending || !sameName) continue;
         // Both new at once: yesterday's coffee isn't today's.
@@ -106,7 +108,14 @@ export function matchReplacedCharges({
   }
   const isTipped = ({ pending, arrived: a }: Pair) =>
     pending.amount > 0 && a.amount > pending.amount && a.amount <= pending.amount * (1 + PENDING_MAX_TIP);
-  take(near.filter((p) => p.sameName && p.sameAmount).sort((x, y) => Math.abs(x.days) - Math.abs(y.days)));
+  take(
+    near
+      .filter((p) => p.sameName && p.sameAmount)
+      .sort(
+        (x, y) =>
+          Number(isListed.has(x.pending)) - Number(isListed.has(y.pending)) || Math.abs(x.days) - Math.abs(y.days),
+      ),
+  );
   take(onlyChoices(near.filter((p) => isFree(p) && p.sameName && isTipped(p))));
   if (earlier) {
     take(
