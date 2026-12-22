@@ -24,8 +24,7 @@ export interface IReadonlyConfigService {
   needsPasscode(changes: unknown): boolean;
   /**
    * The names of linked banks that may stop syncing if `changes` are saved, because Plaid ties
-   * each one to the client id and environment it was linked with. Empty when nothing would change
-   * for them, or when Plaid is off now anyway.
+   * each one to the client id and environment it was linked with. Empty when neither would change.
    */
   getBanksAtRisk(changes: unknown): string[];
 }

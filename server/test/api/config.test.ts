@@ -130,6 +130,8 @@ test('the 10 minutes end when the app is locked, or the clock is set back', asyn
   await phone.save({ RENTCAST_MONTHLY_LIMIT: '3' }, { passcode: PASSCODE });
   advance(-MINUTE);
   assert.equal((await phone.save({ RENTCAST_MONTHLY_LIMIT: '4' })).status, 403);
+  advance(2 * MINUTE);
+  assert.equal((await phone.save({ RENTCAST_MONTHLY_LIMIT: '4' })).status, 403, 'and does not open again');
   await phone.save({ RENTCAST_MONTHLY_LIMIT: '4' }, { passcode: PASSCODE });
   await phone.lock();
   assert.equal((await phone.save({ RENTCAST_MONTHLY_LIMIT: '5' })).status, 401);
@@ -161,6 +163,16 @@ test('wrong passcodes share the lockout with sign-in', async (t) => {
   assert.equal((await save({ ANTHROPIC_API_KEY: 'key-1' }, { passcode: PASSCODE })).status, 429);
   assert.equal((await send('POST', '/login', '', { passcode: PASSCODE })).status, 429);
   assert.equal(configService.getConfig().anthropicApiKey, '');
+});
+
+test('a session sent the way old app versions did is still asked', async (t) => {
+  const { signIn, send } = await start(t);
+  const { auth } = await signIn();
+  const old = auth.replace('Session', 'Bearer');
+  const values = { ASK_LIMIT_PER_DAY: '9' };
+  assert.equal((await send('PUT', '/config', old, { values })).status, 403);
+  assert.equal((await send('PUT', '/config', old, { values, passcode: PASSCODE })).status, 200);
+  assert.equal((await send('PUT', '/config', `Bearer ${PASSCODE}`, { values })).status, 200);
 });
 
 test('a script that sends the passcode itself is not asked again', async (t) => {
@@ -231,12 +243,63 @@ test('a new client id or environment needs its secret with it', async (t) => {
   assert.equal((await save({ PLAID_REDIRECT_URI: 'https://me.example.com/' }, { passcode: PASSCODE })).status, 200);
 });
 
-test('with Plaid off, putting the keys in is not held up by a question about banks', async (t) => {
-  const { signIn, linkBank } = await start(t, { ...ENV, PLAID_SECRET: '' });
+test("removing the app's secret never leaves the one in .env with another account", async (t) => {
+  const { signIn, linkBank, configService } = await start(t);
+  const { save } = await signIn();
+  linkBank('a', 'First Bank');
+  const yes = { passcode: PASSCODE, confirmBanks: true };
+  const paired = await save({ PLAID_CLIENT_ID: 'other', PLAID_SECRET: null }, yes);
+  assert.equal(paired.status, 400);
+  assert.match(paired.body.error ?? '', /secret in \.env goes with/);
+  assert.equal((await save({ PLAID_CLIENT_ID: 'other', PLAID_SECRET: 'other-secret' }, yes)).status, 200);
+  assert.equal((await save({ PLAID_SECRET: null }, yes)).status, 400);
+  assert.equal(configService.getConfig().plaidSecret, 'other-secret');
+  assert.equal((await save({ PLAID_CLIENT_ID: null, PLAID_SECRET: null }, yes)).status, 200);
+  assert.equal(configService.getConfig().plaidSecret, 'env-secret-2222');
+});
+
+test('the same holds when the saved Plaid keys cannot be read', async (t) => {
+  for (const unreadable of [['PLAID_SECRET'], ['PLAID_CLIENT_ID', 'PLAID_SECRET']] as const) {
+    const { signIn, linkBank, stores } = await start(t);
+    const { save } = await signIn();
+    linkBank('a', 'First Bank');
+    const yes = { passcode: PASSCODE, confirmBanks: true };
+    await save({ PLAID_CLIENT_ID: 'app-id', PLAID_SECRET: 'app-secret' }, yes);
+    for (const key of unreadable) stores.appConfig.upsertAppConfigValue(key, 'garbage');
+    assert.equal((await save({ PLAID_CLIENT_ID: 'other' })).status, 400);
+    assert.equal((await save({ PLAID_SECRET: null }, yes)).status, 400);
+    assert.equal((await save({ PLAID_CLIENT_ID: 'other', PLAID_SECRET: 'x' })).status, 409);
+  }
+});
+
+test('an unusable redirect address can be put right alone', async (t) => {
+  const { signIn, stores } = await start(t);
+  const { save } = await signIn();
+  stores.appConfig.upsertAppConfigValue('PLAID_REDIRECT_URI', 'garbage');
+  assert.equal((await save({ PLAID_REDIRECT_URI: null }, { passcode: PASSCODE })).status, 200);
+});
+
+test('with Plaid off, other keys still ask about linked banks', async (t) => {
+  const { signIn, linkBank } = await start(t, { ...ENV, PLAID_CLIENT_ID: '', PLAID_SECRET: '' });
   linkBank('a', 'First Bank');
   const { save } = await signIn();
   const keys = { PLAID_CLIENT_ID: 'app-client-id', PLAID_SECRET: 'app-secret' };
-  assert.equal((await save(keys, { passcode: PASSCODE })).status, 200);
+  assert.equal((await save(keys, { passcode: PASSCODE })).status, 409);
+  assert.equal((await save(keys, { confirmBanks: true })).status, 200);
+});
+
+test('a failed write undoes the whole save', async (t) => {
+  const { signIn, stores, configService } = await start(t);
+  const { save } = await signIn();
+  const upsert = stores.appConfig.upsertAppConfigValue.bind(stores.appConfig);
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(stores.appConfig, 'upsertAppConfigValue', (key: string, value: string) => {
+    if (key === 'TIMEZONE') throw new Error('disk full');
+    upsert(key as 'TIMEZONE', value);
+  });
+  assert.equal((await save({ AUTO_SYNC_HOURS: '12', TIMEZONE: 'UTC' })).status, 500);
+  assert.deepEqual(stores.appConfig.getAppConfigRows(), []);
+  assert.equal(configService.getConfig().autoSyncHours, 6);
 });
 
 test('a saved value that cannot be read is said to be, and entering it again puts it right', async (t) => {

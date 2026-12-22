@@ -206,10 +206,13 @@ export class PasskeyService implements IPasskeyService {
 
   isPasscodeWindowOpen(token: string): boolean {
     const opened = this.#passcodeWindows.get(hashToken(token));
-    return opened !== undefined && this.#isRecent(opened);
+    if (opened === undefined) return false;
+    if (this.#isRecent(opened)) return true;
+    this.#passcodeWindows.delete(hashToken(token)); // closed for good, whatever the clock does next
+    return false;
   }
 
-  // A clock set back since then closes the window rather than making it longer.
+  // A clock that reads earlier than when it opened closes it.
   #isRecent(opened: number): boolean {
     const age = this.#now() - opened;
     return age >= 0 && age < PASSCODE_WINDOW_MS;

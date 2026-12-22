@@ -8,7 +8,7 @@
 // order app.ts gives: sign-in routes, then the check, then the signed-in routes.
 import type { Express, Request, RequestHandler } from 'express';
 import type { IPasskeyService } from '../domains/auth/interfaces/passkey-service.ts';
-import { readCredentials, readSessionToken, createPasscodeGuard, createRequireSignIn } from './middleware/auth.ts';
+import { readCredentials, createPasscodeGuard, createRequireSignIn } from './middleware/auth.ts';
 import type { PasscodeLockOptions } from './middleware/auth.ts';
 import type { ConfigSaveRefusal } from '../../../shared/types/config.ts';
 
@@ -54,8 +54,8 @@ export function authRoutes({ passkeyService, config, guardOptions = {} }: AuthCo
   // be typed again, in the body's `passcode`. That covers this session for 10 minutes, so an
   // unlocked phone or a stolen token isn't enough by itself. Wrong ones count toward the lockout.
   const requireRecentPasscode: RequestHandler = (req, res, next) => {
-    const token = readSessionToken(req);
-    if (!token) return next(); // signed in with the passcode itself on this very request
+    if (res.locals.passcodeChecked === true) return next(); // this very request signed in with it
+    const { value: token } = readCredentials(req);
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
     if (passcode)
       return passcodeGuard(passcode, res, () => {

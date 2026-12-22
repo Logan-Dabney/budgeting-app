@@ -20,12 +20,6 @@ export function readCredentials(req: { get(name: string): string | undefined }):
   return { scheme: header.slice(0, space).toLowerCase(), value: header.slice(space + 1) };
 }
 
-/** The session token a signed-in request came with, or null when it came with the passcode itself. */
-export function readSessionToken(req: { get(name: string): string | undefined }): string | null {
-  const { scheme, value } = readCredentials(req);
-  return scheme !== 'passcode' && isSessionShaped(value) ? value : null;
-}
-
 export type PasscodeLockOptions = Parameters<typeof createPasscodeLock>[1];
 type Answer = Pick<Response, 'set' | 'status'>;
 
@@ -60,12 +54,18 @@ export function createRequireSignIn(
     const { scheme, value } = readCredentials(req);
     const session = () =>
       passkeyService.checkSession(value) ? next() : res.status(401).json({ error: 'Unauthorized' });
+    // Marked, so a route that asks for the passcode again (api/auth.ts) knows this request had it.
+    const passcode = () =>
+      passcodeGuard(value, res, () => {
+        res.locals.passcodeChecked = true;
+        next();
+      });
     if (scheme === 'session') return session();
-    if (scheme === 'passcode') return passcodeGuard(value, res, next);
+    if (scheme === 'passcode') return passcode();
     // `Bearer`: app versions before 1.1, which sent the passcode on every
     // request. A token shaped exactly like a session is one; anything else is
     // a passcode, and counts toward the lockout when wrong.
-    if (scheme === 'bearer') return isSessionShaped(value) ? session() : passcodeGuard(value, res, next);
+    if (scheme === 'bearer') return isSessionShaped(value) ? session() : passcode();
     res.status(401).json({ error: 'Unauthorized' });
   };
 }

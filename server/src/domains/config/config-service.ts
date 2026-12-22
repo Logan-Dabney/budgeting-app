@@ -65,6 +65,9 @@ const CONFIG_VALUES: Record<AppConfigKey, (config: Config) => string | number | 
   VAPID_SUBJECT: (c) => c.vapidSubject,
 };
 
+// Together these say which Plaid account it is; a linked bank works with the one it was linked with.
+const PLAID_ACCOUNT_KEYS = ['PLAID_CLIENT_ID', 'PLAID_ENV'] as const;
+
 // Four characters of a shorter key would give too much of it away.
 const MIN_LENGTH_FOR_LAST4 = 12;
 
@@ -168,9 +171,6 @@ export class ConfigService implements IConfigService {
   }
 
   getBanksAtRisk(changes: unknown): string[] {
-    const now = this.#current.config;
-    // Nothing syncs now, so a save can't stop it, and asking would be in the way of putting it right.
-    if (!now.plaidClientId || !now.plaidSecret) return [];
     if (!this.#changesPlaidAccount(this.#checkChanges(changes))) return [];
     return this.#readonlyLinkStore.getSyncableLinks().map((link) => link.institution_name || 'A linked bank');
   }
@@ -197,25 +197,37 @@ export class ConfigService implements IConfigService {
   #checkChanges(changes: unknown): ConfigChanges {
     if (this.#demo) throw new HttpError(403, "Settings can't be changed in demo mode.");
     const checked = checkChanges(changes);
-    // Plaid gives each client id and environment its own secret, and the app never sees the
-    // saved one, so it can't tell that it no longer fits.
+    // Plaid gives each client id and environment its own secret. The app never sees the saved one,
+    // so it can't tell that it no longer fits.
     if (checked.PLAID_SECRET === undefined && this.#changesPlaidAccount(checked))
       throw badRequest('Enter the Plaid secret too: each client id and environment has its own');
+    if (this.#pairsEnvSecretWrongly(checked))
+      throw badRequest(
+        'The Plaid secret in .env goes with the client id and environment there. Enter the secret for these, or go back to .env for all three',
+      );
     return checked;
   }
 
+  // Whether the client id or environment would differ from now. Plaid being off doesn't matter:
+  // linked banks still belong to the account they were linked with.
   #changesPlaidAccount(changes: ConfigChanges): boolean {
-    const { values, unusable } = this.#readSaved();
-    for (const key of APP_CONFIG_KEYS) {
-      const value = changes[key];
-      if (value === undefined) continue;
-      unusable.delete(key);
-      if (value === null) delete values[key];
-      else values[key] = value;
-    }
-    const { config: before } = this.#current;
-    const { config: after } = this.#mergeConfig({ values, unusable });
-    return before.plaidClientId !== after.plaidClientId || before.plaidEnv !== after.plaidEnv;
+    const before = this.#readSaved();
+    const after = applyChanges(before, changes);
+    return PLAID_ACCOUNT_KEYS.some((key) => this.#getPlaidValue(before, key) !== this.#getPlaidValue(after, key));
+  }
+
+  // Whether removing the app's secret would leave .env's with another account than .env's.
+  #pairsEnvSecretWrongly(changes: ConfigChanges): boolean {
+    if (changes.PLAID_SECRET !== null || !this.#env.PLAID_SECRET) return false;
+    const after = applyChanges(this.#readSaved(), changes);
+    const inEnv: SavedConfig = { values: {}, unusable: new Set() };
+    return PLAID_ACCOUNT_KEYS.some((key) => this.#getPlaidValue(after, key) !== this.#getPlaidValue(inEnv, key));
+  }
+
+  // The client id or environment that would be used, or null when the saved one can't be read.
+  #getPlaidValue({ values, unusable }: SavedConfig, key: (typeof PLAID_ACCOUNT_KEYS)[number]): string | null {
+    if (unusable.has(key)) return null;
+    return values[key] ?? String(CONFIG_VALUES[key](this.#envConfig));
   }
 
   #readConfig(): { config: Config; problems: ConfigProblem[] } {
@@ -263,6 +275,19 @@ export class ConfigService implements IConfigService {
     }
     return configValueProblem(key, value) ? null : value;
   }
+}
+
+// What would be saved after `changes`.
+function applyChanges({ values, unusable }: SavedConfig, changes: ConfigChanges): SavedConfig {
+  const after: SavedConfig = { values: { ...values }, unusable: new Set(unusable) };
+  for (const key of APP_CONFIG_KEYS) {
+    const value = changes[key];
+    if (value === undefined) continue;
+    after.unusable.delete(key);
+    if (value === null) delete after.values[key];
+    else after.values[key] = value;
+  }
+  return after;
 }
 
 function checkChanges(changes: unknown): ConfigChanges {
