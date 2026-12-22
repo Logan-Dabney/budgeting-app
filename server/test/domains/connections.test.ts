@@ -1,0 +1,33 @@
+// GET /api/items says which banks are Plaid's made-up test ones, from their stored access token.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openDatabase } from '../../src/db/index.ts';
+import { encrypt } from '../../src/utils/crypto.ts';
+import { buildTestWiring } from '../wiring.ts';
+
+test('Sandbox banks are marked, whatever environment the app is on now; the token is never in the answer', () => {
+  const db = openDatabase(':memory:');
+  const key = Buffer.alloc(32, 7);
+  const { services, stores } = buildTestWiring(db, { config: { encryptionKey: key } });
+  const add = (item_id: string, access_token_enc: string) =>
+    stores.links.upsertLink({
+      item_id,
+      access_token_enc,
+      institution_id: null,
+      institution_name: item_id,
+      kind: 'bank',
+    });
+  add('test', encrypt('access-sandbox-1', key));
+  add('real', encrypt('access-production-1', key));
+  add('unreadable', encrypt('access-sandbox-2', Buffer.alloc(32, 1)));
+  add('demo', '');
+  stores.links.insertManualLinkIfMissing('manual');
+  const links = services.linkService.getConnections();
+  assert.deepEqual(Object.fromEntries(links.map((l) => [l.item_id, l.sandbox])), {
+    test: true,
+    real: false,
+    unreadable: false,
+    demo: false,
+  });
+  assert.ok(!JSON.stringify(links).includes('access'));
+});

@@ -3,6 +3,9 @@
 Everything the app does, screen by screen. Want to see it first? Run the
 [demo](../README.md#try-it-in-one-minute).
 
+- **Setup steps**: a new install starts with a card at the top of Budget that leads through your
+  Plaid keys, your accounts and your first budgets, and ticks off each one. Hide it whenever you
+  like; Settings > Setup steps opens it again.
 - **Accounts**: the Accounts tab shows your balances and net worth. In Settings > Accounts,
   link banks and cards (transactions and balances) and brokerages like Robinhood (holdings
   and balances). New transactions sync every 6 hours, or tap Sync on the Accounts tab.

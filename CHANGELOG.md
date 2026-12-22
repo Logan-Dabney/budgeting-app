@@ -19,6 +19,8 @@ All notable changes to this project are listed here. The format follows
 - A bank Plaid won't answer for (its keys changed, say) can be removed from the app alone (#103).
 - `restore-backup` asks for the passphrase when the one in `.env` doesn't open the backup (#103).
 - Settings > Keys and services: enter and change the Plaid, Anthropic and RentCast keys, spending limits, backup passphrase and times, time zone and sync hours in the app instead of editing `.env` and restarting (#103). A value saved in the app is used instead of the one in `.env`. Keys, Plaid settings, spending limits, the backup passphrase and how many backups to keep need the passcode, typed once for 10 minutes. Adds migration `0008_add_app_config.sql`. Back up before updating: once this has run, an older version won't open the database.
+- Setup steps for a new install, at the top of Budget: add your Plaid keys, add your accounts, set your budgets (#138). Each opens the screen that does it and is ticked once it's done. The card goes away when accounts and budgets are there, or with Hide; Settings > Setup steps opens it again. Plaid's made-up Sandbox banks don't count, and the card says how to move to your real ones.
+- Linking explains a return address Plaid doesn't know yet, and says so when a bank's own sign-in page comes back to a different place than linking started from (#138).
 
 ### Changed
 - Settings moved from the tab bar to a gear at the top of every screen, leaving five tabs. The alerts bell is on every screen too, with a link to its settings (#149).

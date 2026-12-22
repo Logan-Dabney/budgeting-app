@@ -117,11 +117,18 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
     if (!window.location.search.includes('oauth_state_id')) return;
     try {
       const saved = JSON.parse(sessionStorage.getItem(LINK_KEY) || 'null');
-      if (saved) setLink({ ...saved, receivedRedirectUri: window.location.href });
+      if (saved) return setLink({ ...saved, receivedRedirectUri: window.location.href });
     } catch {
       /* ignore */
     }
-  }, []);
+    // The bank came back to another browser or address than the one linking started in.
+    window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+    setError(
+      new Error(
+        'Your bank signed you in, but came back to a different place than you started from, so nothing was linked. Link it again from here. Your return address has to be the address you open the app at.',
+      ),
+    );
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startLink = async (kind: string) => {
     setError(null);
@@ -135,7 +142,15 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
       }
       setLink({ token, kind });
     } catch (err) {
-      setError(err);
+      // Plaid checks the return address on every link, whichever bank it is for.
+      const refused = err instanceof ApiError && /redirect uri/i.test(err.message);
+      setError(
+        refused
+          ? new Error(
+              'Plaid doesn’t know your return address yet, so no bank can be linked. Add it in Plaid’s dashboard under Allowed redirect URIs, or clear it in Settings > Keys and services.',
+            )
+          : err,
+      );
     } finally {
       setBusy(false);
     }

@@ -82,7 +82,7 @@ export default function Settings({
   params = new URLSearchParams(),
 }: {
   onSignOut: () => void;
-  // view=alerts opens the Alerts card (the bell's "Alert settings").
+  // view=alerts opens the Alerts card (the bell's "Alert settings"), view=faceid the Face ID one.
   params?: URLSearchParams;
   info: Partial<Health & ServerInfo> | null;
 }) {
@@ -129,8 +129,20 @@ export default function Settings({
         </svg>
       </a>
 
+      {!info?.demo && (
+        <a className="card settings-row" href="#/budget?setup=1">
+          <span>
+            <strong>Setup steps</strong>
+            <span className="muted small">Plaid keys, accounts and a first budget, in order</span>
+          </span>
+          <svg className="row-chevron" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+        </a>
+      )}
+
       <h2 className="group-h">Security</h2>
-      <FaceIdCard />
+      <FaceIdCard show={params.get('view') === 'faceid'} />
       <section className="card lock-card">
         <button className="secondary" onClick={onSignOut}>
           Lock the app
@@ -787,7 +799,7 @@ function ExportCard() {
 }
 
 // Face ID lock: a passkey on this phone unlocks the app instead of the passcode.
-function FaceIdCard() {
+function FaceIdCard({ show }: { show: boolean }) {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [on, setOn] = useState(faceIdOnThisDevice);
   const keys = useApi<PasskeyRow[]>(() => api('/passkeys'), []);
@@ -869,7 +881,7 @@ function FaceIdCard() {
   };
 
   return (
-    <Section id="settings.faceid" title="Face ID" defaultOpen={false} summary={on ? 'On' : 'Off'}>
+    <Section id="settings.faceid" title="Face ID" defaultOpen={false} show={show} summary={on ? 'On' : 'Off'}>
       {supported === false && !on ? (
         <p className="muted small">
           This browser can't use Face ID. Open the app from your home screen on your iPhone to turn it on.

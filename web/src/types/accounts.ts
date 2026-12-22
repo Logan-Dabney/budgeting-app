@@ -7,6 +7,8 @@ export type Item = {
   kind: string;
   last_synced_at: string | null;
   last_error: string | null;
+  /** One of Plaid's made-up test banks, linked with Sandbox keys. */
+  sandbox?: boolean;
 };
 
 // GET /api/accounts: an account at a linked bank, or one added by hand.

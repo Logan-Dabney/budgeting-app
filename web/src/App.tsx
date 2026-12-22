@@ -167,7 +167,7 @@ export default function App() {
     );
 
   const screens: Record<string, ReactNode> = {
-    budget: <Budget navigate={navigate} />,
+    budget: <Budget params={route.params} navigate={navigate} />,
     activity: <Activity params={route.params} navigate={navigate} />,
     insights: <Insights params={route.params} navigate={navigate} />,
     'month-end': <MonthEnd params={route.params} navigate={navigate} />,
@@ -175,7 +175,7 @@ export default function App() {
     accounts: <Accounts navigate={navigate} />,
     settings: <Settings onSignOut={signOut} info={info} params={route.params} />,
     'settings/accounts': <AccountSetup navigate={navigate} params={route.params} />,
-    'settings/services': <Services />,
+    'settings/services': <Services params={route.params} />,
   };
 
   const activeTab = PAGES[route.tab] ?? route.tab;

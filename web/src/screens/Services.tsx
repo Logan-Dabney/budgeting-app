@@ -11,6 +11,7 @@ import { SaveButton } from '../components/SaveButton.tsx';
 import { Section } from '../components/Section.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { REPO_URL } from '../constants.ts';
+import { backLink } from './AccountSetup.tsx';
 import { useApi } from '../hooks/useApi.ts';
 import { useSave } from '../hooks/useSave.ts';
 import { hourText, setServerTimeZone } from '../utils/dates.ts';
@@ -185,7 +186,8 @@ type Prompt = { error?: Error; answer: (value: string | null) => void } & (
   { kind: 'passcode' } | { kind: 'banks'; banks: string[] }
 );
 
-export default function Services() {
+// params: card=<group> opens that card; from=budget makes the back link go to Budget (its setup steps).
+export default function Services({ params = new URLSearchParams() }: { params?: URLSearchParams }) {
   const config = useApi<ConfigSettings>(() => api('/config'), []);
   const backup = useApi<BackupState>(() => api('/backup'), []);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
@@ -230,7 +232,7 @@ export default function Services() {
 
   return (
     <>
-      <Header title="Keys and services" back={{ href: '#/settings', label: 'Settings' }} />
+      <Header title="Keys and services" back={backLink(params)} />
       <ErrorNote error={config.error} onRetry={config.reload} />
       {!config.data && !config.error && <LoadingRows label="Loading keys and services" rows={5} />}
       {config.data && !config.data.editable && (
@@ -247,6 +249,7 @@ export default function Services() {
               key={card.group}
               {...card}
               settings={config.data?.settings.filter((s) => s.group === card.group) ?? []}
+              show={params.get('card') === card.group}
               backup={card.group === 'backups' ? backup.data : null}
               busy={busy}
               onSave={save}
@@ -278,6 +281,7 @@ function GroupCard({
   about,
   offText,
   settings,
+  show,
   backup,
   busy,
   onSave,
@@ -288,6 +292,8 @@ function GroupCard({
   /** What to say while a saved value can't be read. */
   offText?: string;
   settings: ConfigSetting[];
+  /** Opened from a link to this card. */
+  show: boolean;
   /** Whether backups run, on their card: they need more than what is set here. */
   backup: BackupState | null;
   /** A save is running, here or on another card. */
@@ -365,6 +371,7 @@ function GroupCard({
       title={title}
       defaultOpen={false}
       forceOpen={unusable.length > 0}
+      show={show}
       summary={summary}
     >
       <form

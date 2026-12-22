@@ -80,6 +80,7 @@ export const SETTING_DEFAULTS = {
   debtStrategy: 'avalanche', // 'avalanche' (highest rate first) or 'snowball' (smallest balance first)
   debtExtra: 0, // extra per month on top of minimums, for the payoff plan
   debtShare: 0.5, // max share of leftover (after the emergency fund) suggested for debt
+  setupCardHidden: false, // Budget's setup steps: done, or hidden by you
   debtMinRate: 5, // month end only suggests extra payments on debts at or above this APR (%)
 };
 

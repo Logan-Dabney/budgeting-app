@@ -162,7 +162,6 @@ export function createApp({
       mortgageService,
       mortgagePayoffService,
       investmentService,
-      readonlyLinkStore: stores.links,
       accountReport: stores.reports.accounts,
       config: { demo },
       today,
