@@ -6,8 +6,9 @@
 //   "BUDGETBK" | version (1 byte) | salt (16) | iv (12) | ciphertext | tag (16)
 // The header is authenticated too. Restore with: npm run restore-backup
 //
-// server/.env (ENCRYPTION_KEY, BACKUP_PASSPHRASE) is NOT in the backup, on
-// purpose: keep it in a password manager.
+// ENCRYPTION_KEY (in server/.env) is NOT in the backup, on purpose. A passphrase saved in the app
+// is, but encrypted with that key and inside the file it opens, so it can't be got back from a
+// backup either: keep both in a password manager.
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import {
@@ -94,10 +95,10 @@ export function decryptBackup(data: Buffer, passphrase: string): Buffer {
 
 // Why backups can't run, or null when they're set up.
 export function setupProblem(cfg: BackupSettings | undefined): string | null {
-  if (!cfg?.dir) return 'BACKUP_DIR is not set';
-  if (!cfg.passphrase) return 'BACKUP_PASSPHRASE is not set in server/.env';
+  if (!cfg?.dir) return 'the backup folder (BACKUP_DIR) is not set';
+  if (!cfg.passphrase) return 'no passphrase is set';
   if (cfg.passphrase.length < MIN_BACKUP_PASSPHRASE_LENGTH)
-    return `BACKUP_PASSPHRASE must be at least ${MIN_BACKUP_PASSPHRASE_LENGTH} characters`;
+    return `the passphrase must be at least ${MIN_BACKUP_PASSPHRASE_LENGTH} characters`;
   return null;
 }
 

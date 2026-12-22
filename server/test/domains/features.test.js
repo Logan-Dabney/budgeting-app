@@ -348,7 +348,7 @@ test('ask: turned off without an API key, and refusals are handled', async () =>
     assert.deepEqual((await off.call('GET', '/api/ask')).body, { enabled: false });
     const res = await off.call('POST', '/api/ask', { question: 'hi' });
     assert.equal(res.status, 503);
-    assert.match(res.body.error, /ANTHROPIC_API_KEY/);
+    assert.match(res.body.error, /Anthropic API key.*Keys and services/);
   } finally {
     off.server.close();
   }

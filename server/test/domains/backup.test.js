@@ -43,7 +43,7 @@ test('encrypt/decrypt round trip; wrong passphrase and tampering are caught', ()
 
 test('config: off until folder and a long passphrase are set; numbers clamped', () => {
   assert.match(setupProblem(backupConfig({})), /BACKUP_DIR/);
-  assert.match(setupProblem(backupConfig({ BACKUP_DIR: '/b' })), /BACKUP_PASSPHRASE/);
+  assert.match(setupProblem(backupConfig({ BACKUP_DIR: '/b' })), /no passphrase is set/);
   assert.match(setupProblem(backupConfig({ BACKUP_DIR: '/b', BACKUP_PASSPHRASE: 'short' })), /12 characters/);
   const c = backupConfig({ BACKUP_DIR: '/b', BACKUP_PASSPHRASE: PASS, BACKUP_HOUR: '30', BACKUP_KEEP_DAILY: 'x' });
   assert.equal(setupProblem(c), null);

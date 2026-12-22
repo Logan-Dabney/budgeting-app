@@ -12,6 +12,7 @@ import MonthEnd from './screens/MonthEnd.tsx';
 import Accounts from './screens/Accounts.tsx';
 import Settings from './screens/Settings.tsx';
 import AccountSetup from './screens/AccountSetup.tsx';
+import Services from './screens/Services.tsx';
 import { ScreenBoundary } from './components/ScreenBoundary.tsx';
 import Report from './screens/Report.tsx';
 import { setServerTimeZone } from './utils/dates.ts';
@@ -26,7 +27,12 @@ const TABS = [
 
 // Screens you reach from a link, a notification or the header's gear, not the
 // tab bar, and the tab that stays highlighted while they're open ('' for none).
-const PAGES: Record<string, string> = { report: 'month-end', settings: '', 'settings/accounts': '' };
+const PAGES: Record<string, string> = {
+  report: 'month-end',
+  settings: '',
+  'settings/accounts': '',
+  'settings/services': '',
+};
 
 // Opens a tab or page, with its query parameters.
 export type Navigate = (tab: string, params?: Record<string, string | number>) => void;
@@ -169,6 +175,7 @@ export default function App() {
     accounts: <Accounts navigate={navigate} />,
     settings: <Settings onSignOut={signOut} info={info} params={route.params} />,
     'settings/accounts': <AccountSetup navigate={navigate} params={route.params} />,
+    'settings/services': <Services />,
   };
 
   const activeTab = PAGES[route.tab] ?? route.tab;

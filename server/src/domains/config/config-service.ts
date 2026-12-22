@@ -119,7 +119,7 @@ export class ConfigService implements IConfigService {
       kind: 'setup',
       title: GROUP_OFF[group].title,
       body,
-      url: '#/settings',
+      url: '#/settings/services',
     });
     const { config, problems } = this.#current;
     const alerts = problems.map(({ group, keys }) =>

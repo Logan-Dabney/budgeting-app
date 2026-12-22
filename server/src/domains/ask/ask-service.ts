@@ -129,8 +129,7 @@ const TOOLS = [
 ];
 
 /** What asking answers without an Anthropic API key. */
-export const ASK_IS_OFF =
-  'Asking questions needs an Anthropic API key. Add ANTHROPIC_API_KEY to the server .env and restart it.';
+export const ASK_IS_OFF = 'Asking questions needs an Anthropic API key. Add one in Settings > Keys and services.';
 
 // The status and message for a failed Ask call (a ClaudeError from the
 // client), or null for anything else.

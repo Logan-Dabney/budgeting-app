@@ -73,8 +73,8 @@ export default function Ask() {
         <h2>Ask your budget</h2>
         <p>Ask questions like “how much did I spend on dining last month?” and get answers from your own data.</p>
         <p className="muted small">
-          This uses Claude, so the server needs an Anthropic API key. Get one at console.anthropic.com, add{' '}
-          <code>ANTHROPIC_API_KEY=…</code> to the server's <code>.env</code> file, and restart the server.
+          This uses Claude, so the server needs an Anthropic API key. Get one at console.anthropic.com and enter it in{' '}
+          <a href="#/settings/services">Settings › Keys and services</a>.
         </p>
       </section>
     );

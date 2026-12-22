@@ -105,3 +105,7 @@ export function dayAndTime(value: string, now: Date = new Date()): string {
   if (days === 1) return `yesterday, ${time}`;
   return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`;
 }
+
+/** An hour of the day (0 to 23) as '3 AM'. */
+export const hourText = (h: number): string =>
+  h === 0 ? '12 AM' : h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`;

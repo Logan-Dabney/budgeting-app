@@ -77,8 +77,8 @@ Everything the app does, screen by screen. Want to see it first? Run the
     itemizing with the standard deduction for your filing status (2025 and 2026 IRS amounts), and
     "Export CSV" makes a file for your tax preparer.
   - *Ask*: questions in plain English ("how much did I spend at Amazon this year?"). Claude looks up
-    the answer in your data with read-only tools. Needs `ANTHROPIC_API_KEY` in `server/.env`
-    (from console.anthropic.com); without it the tab says how to turn it on. Your question and the
+    the answer in your data with read-only tools. Needs an Anthropic API key
+    (from console.anthropic.com) in Settings > Keys and services; without it the tab says how to turn it on. Your question and the
     data Claude looks up are sent to Anthropic's API to answer it, and each question costs a little API usage.
 - **Receipt photos**: open a transaction in Activity and tap "Take photo" or "Choose photo". The
   phone shrinks each photo (about 200-500 KB) before uploading it. Photos are kept in the database,

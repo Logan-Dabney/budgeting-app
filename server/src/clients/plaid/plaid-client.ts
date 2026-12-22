@@ -95,8 +95,7 @@ export function plaidClient(sdk: Partial<PlaidSdk>): IPlaidClient & { scripts: I
 }
 
 /** What linking and syncing answer without Plaid keys. */
-export const NO_PLAID_KEYS =
-  'Plaid keys are missing. Add PLAID_CLIENT_ID and PLAID_SECRET to the server .env and restart it.';
+export const NO_PLAID_KEYS = 'Plaid keys are missing. Add them in Settings > Keys and services.';
 
 /**
  * The client the server runs with. Demo mode gets the offline client even when

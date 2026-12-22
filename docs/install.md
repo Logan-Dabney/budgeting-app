@@ -66,7 +66,8 @@ Before you start, make two secrets. Keep both in your password manager:
    TIMEZONE=America/New_York
    ```
 
-   Plaid keys come from [plaid.md](plaid.md). To look around first, put `DEMO_MODE=true`
+   Plaid keys come from [plaid.md](plaid.md). You can leave those three lines out and enter the
+   keys in the app later, in Settings > Keys and services. To look around first, put `DEMO_MODE=true`
    in `.env` instead and leave the Plaid lines out.
 
 3. Start it:
