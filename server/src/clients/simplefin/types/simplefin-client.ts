@@ -19,6 +19,8 @@ export type SimplefinTransaction = {
   madeAt: number | null;
   amount: number;
   description: string;
+  /** The merchant's name as SimpleFIN worked it out, when it sends one. */
+  payee: string | null;
   pending: boolean;
 };
 

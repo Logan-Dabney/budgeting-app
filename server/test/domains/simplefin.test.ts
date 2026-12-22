@@ -25,6 +25,7 @@ const tx = (id: string, day: string, amount: number, extra: Partial<SimplefinTra
   madeAt: null,
   amount,
   description: id.toUpperCase(),
+  payee: null,
   pending: false,
   ...extra,
 });
@@ -585,4 +586,39 @@ test('matching hundreds of charges at one merchant is quick', () => {
   const started = performance.now();
   assert.deepEqual(matchReplacedCharges(many('p', 10), many('x', 11)), []);
   assert.ok(performance.now() - started < 5000);
+});
+
+test('a paycheck, groceries and a paid card add up as with Plaid; an unknown deposit is no refund', async () => {
+  const s = setup();
+  s.bank.accounts = [
+    account('chk', {
+      transactions: [
+        tx('p', '2026-12-20', 3000, { description: 'ACME PAYROLL' }),
+        tx('c', '2026-12-20', -500, { description: 'CHASE CREDIT CRD AUTOPAY' }),
+        tx('d', '2026-12-21', 80, { description: 'MOBILE DEPOSIT' }),
+      ],
+    }),
+    account('visa', {
+      name: 'Visa',
+      transactions: [
+        tx('g', '2026-12-20', -200, { description: 'KING SOOPERS #12' }),
+        tx('t', '2026-12-20', 500, { description: 'PAYMENT THANK YOU' }),
+        tx('r', '2026-12-21', 30, { description: 'TARGET 1234' }),
+      ],
+    }),
+  ];
+  await s.link();
+  assert.deepEqual(
+    s.rows(`SELECT c.kind, SUM(t.amount) AS total FROM transactions t JOIN categories c ON c.id = t.category_id
+      WHERE t.name != 'MOBILE DEPOSIT' GROUP BY c.kind ORDER BY c.kind`),
+    [
+      { kind: 'expense', total: 170 },
+      { kind: 'income', total: -3000 },
+      { kind: 'transfer', total: 0 },
+    ],
+  );
+  assert.deepEqual(
+    s.stores.reports.alerts.getRefundsSince(10, '2026-12-19').map((t) => t.merchant_name),
+    ['Target'],
+  );
 });

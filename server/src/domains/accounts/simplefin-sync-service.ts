@@ -17,6 +17,7 @@ import { SimplefinError } from '../../clients/simplefin/simplefin-client.ts';
 import { addDays, dayOfBankTime, localToday, sqliteUtcTime, utcToday, waitText } from '../../utils/dates.ts';
 import { errorMessage } from '../../utils/http-errors.ts';
 import { isDebt } from './manual-account-service.ts';
+import { guessMerchant } from './simplefin-categories.ts';
 import { guessAccountKind, keepsTransactions, matchReplacedCharges } from './simplefin-helpers.ts';
 import type { ISimplefinClient } from '../../clients/simplefin/interfaces/simplefin-client.ts';
 import type {
@@ -394,6 +395,9 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     const timezone = this.#getTimezone() || DEFAULT_TIMEZONE;
     const id = makeId(account.account_id, t.id);
     const time = t.postedAt ?? t.madeAt;
+    // SimpleFIN counts money coming in as positive; the app counts money going out.
+    const amount = -t.amount || 0;
+    const guess = guessMerchant(account.type, { description: t.description, payee: t.payee, amount });
     return {
       transaction_id: id,
       account_id: account.account_id,
@@ -404,14 +408,14 @@ export class SimplefinSyncService implements ISimplefinSyncService {
           : (this.#transactionStore.getTransactionById(id)?.date ?? localToday(timezone, this.#now())),
       authorized_date: t.madeAt !== null ? dayOfBankTime(t.madeAt, timezone) : null,
       name: t.description,
-      merchant_name: null,
-      // SimpleFIN counts money coming in as positive; the app counts money going out.
-      amount: -t.amount || 0,
+      merchant_name: guess.merchantName,
+      amount,
       iso_currency_code: account.iso_currency_code,
       pending: t.pending ? 1 : 0,
-      plaid_category_primary: null,
-      plaid_category_detailed: null,
-      plaid_category_confidence: null,
+      plaid_category_primary: guess.primary,
+      plaid_category_detailed: guess.detailed,
+      // Plaid's own are VERY_HIGH to LOW.
+      plaid_category_confidence: guess.primary ? 'WORDS' : null,
     };
   }
 
