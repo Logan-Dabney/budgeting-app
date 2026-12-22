@@ -40,15 +40,15 @@ export const MAX_AUTO_SYNC_HOURS = 168;
 // SimpleFIN. The sites its tokens may lead to; how long to leave between automatic syncs (a little
 // under 12 hours, so a 6-hour timer doesn't just miss it) and between taps on Sync; the most
 // requests a day (SimpleFIN expects 24 or fewer), of which fetching older history may use fewer,
-// so the day's syncs still fit; and the most days one request may cover.
+// so the day's syncs still fit; and the days one request covers: SimpleFIN warns from 45 on.
 /** The id of the one SimpleFIN connection. */
 export const SIMPLEFIN_LINK_ID = 'simplefin';
 export const SIMPLEFIN_HOSTS: readonly string[] = ['bridge.simplefin.org', 'beta-bridge.simplefin.org'];
 export const SIMPLEFIN_AUTO_SYNC_HOURS = 11.5;
 export const SIMPLEFIN_BUTTON_SYNC_HOURS = 1;
 export const SIMPLEFIN_MAX_REQUESTS = 20;
-export const SIMPLEFIN_MAX_HISTORY_REQUESTS = 16;
-export const SIMPLEFIN_WINDOW_DAYS = 90;
+export const SIMPLEFIN_MAX_HISTORY_REQUESTS = 17;
+export const SIMPLEFIN_WINDOW_DAYS = 44;
 // The most SimpleFIN may send, so a broken answer can't fill the memory.
 export const SIMPLEFIN_MAX_CLAIM_BYTES = 4 * 1024;
 export const SIMPLEFIN_MAX_ANSWER_BYTES = 20 * 1024 * 1024;
