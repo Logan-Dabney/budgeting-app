@@ -67,17 +67,10 @@ test('push client with the push service: a gone subscription is forgotten, other
     pushSubscriptions.upsertPushSubscription(endpoint, JSON.stringify(sub(endpoint)));
   }
   const { library } = fakeLibrary({ 'https://fcm.googleapis.com/gone': 410, 'https://fcm.googleapis.com/down': 500 });
-  const errors: unknown[] = [];
-  const original = console.error;
-  console.error = (...args: unknown[]) => void errors.push(args);
-  try {
-    const config = { vapidSubject: KEYS.subject, vapidPublicKey: KEYS.publicKey, vapidPrivateKey: KEYS.privateKey };
-    const push = buildTestWiring(db, { push: createPushClient(library), config }).services.pushService;
-    const result = await push.sendAlerts([{ kind: 'test', title: 'T', body: 'B' }]);
-    assert.equal(result.sent, 1);
-  } finally {
-    console.error = original;
-  }
+  const config = { vapidSubject: KEYS.subject, vapidPublicKey: KEYS.publicKey, vapidPrivateKey: KEYS.privateKey };
+  const { services, logService } = buildTestWiring(db, { push: createPushClient(library), config });
+  const result = await services.pushService.sendAlerts([{ kind: 'test', title: 'T', body: 'B' }]);
+  assert.equal(result.sent, 1);
   // 410 removes the subscription; a 500 is logged and the subscription kept.
   assert.deepEqual(
     pushSubscriptions
@@ -86,7 +79,7 @@ test('push client with the push service: a gone subscription is forgotten, other
       .sort(),
     ['https://fcm.googleapis.com/down', 'https://fcm.googleapis.com/ok'],
   );
-  assert.deepEqual(errors, [['Push failed:', 500]]);
+  assert.deepEqual(logService.lines, [{ level: 'warning', message: 'Push failed: 500' }]);
 });
 
 test('web push keys: made once and kept in the database, unless the environment gives them', () => {

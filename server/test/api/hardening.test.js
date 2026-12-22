@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { fakeLog } from '../fakes.ts';
 import { buildTestWiring } from '../wiring.ts';
 import { loadConfig, autoSyncHours } from '../../src/config/config.ts';
 import { MAX_AUTO_SYNC_HOURS } from '../../src/config/constants.ts';
@@ -10,9 +11,9 @@ import { isDate } from '../../src/utils/dates.ts';
 
 const PASS = 'test-passcode-123';
 
-async function start(t, { db = openDatabase(':memory:') } = {}) {
+async function start(t, { db = openDatabase(':memory:'), logService = fakeLog() } = {}) {
   const config = { appPasscode: PASS, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' };
-  const app = createApp({ ...buildTestWiring(db, { config }), getConfig: () => config });
+  const app = createApp({ ...buildTestWiring(db, { config, logService }), getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -82,19 +83,16 @@ test('the weekly digest wants a real YYYY-MM-DD date', async (t) => {
 
 test('unexpected server errors stay in the log, not the response', async (t) => {
   const db = openDatabase(':memory:');
-  const call = await start(t, { db });
+  const logService = fakeLog();
+  const call = await start(t, { db, logService });
   // Break the database underneath a route that goes through the error handler.
   db.exec('DROP TABLE categories');
-  const original = console.error;
-  const logged = [];
-  console.error = (...args) => logged.push(args.join(' '));
-  t.after(() => {
-    console.error = original;
-  });
   const res = await call('POST', '/categories', { name: 'x' });
   assert.equal(res.status, 500);
   assert.equal(res.body.error, 'Something went wrong. The server log has details.');
-  assert.ok(logged.some((line) => /categories/.test(line)));
+  assert.equal(logService.lines.length, 1);
+  assert.equal(logService.lines[0].message, 'POST /api/categories failed');
+  assert.match(logService.lines[0].err.message, /categories/);
 });
 
 test('errors meant for the app keep their status and message', async (t) => {

@@ -137,6 +137,7 @@ Run these from the folder with `compose.yaml`:
 
 ```sh
 docker compose logs -f budget     # see what it's doing (Ctrl+C to stop watching)
+docker compose exec budget cat /data/logs/budget.log   # errors and warnings, older ones too
 docker compose up -d              # after changing .env (picks up the change)
 docker compose down               # stop it (the data stays in the volume)
 ```

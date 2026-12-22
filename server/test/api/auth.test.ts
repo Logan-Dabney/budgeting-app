@@ -92,7 +92,8 @@ test('sessions: made, checked and ended with plain tokens, on the clock given', 
 
 test('Face ID steps: plain origin and response in, options or an HttpError out', async () => {
   const db = openDatabase(':memory:');
-  const passkeys = buildTestWiring(db, { config, now: () => new Date(1_000_000) }).services.passkeyService;
+  const { services, logService } = buildTestWiring(db, { config, now: () => new Date(1_000_000) });
+  const passkeys = services.passkeyService;
   assert.deepEqual(passkeys.getPasskeyStatus(), { enabled: false });
   assert.deepEqual(passkeys.getPasskeys(), []);
   assert.equal(passkeys.deletePasskey('nope'), false);
@@ -109,17 +110,10 @@ test('Face ID steps: plain origin and response in, options or an HttpError out',
   assert.equal(typeof options.challenge, 'string');
 
   // A response the WebAuthn library can't read becomes a plain 400, and the reason is logged.
-  const logged: unknown[][] = [];
-  const original = console.error;
-  console.error = (...args: unknown[]) => void logged.push(args);
-  try {
-    await assert.rejects(
-      passkeys.verifyRegistration(ORIGIN, { id: 'x' }, 'Phone'),
-      httpError(400, "Face ID couldn't be checked. Try again."),
-    );
-  } finally {
-    console.error = original;
-  }
-  assert.equal(logged.length, 1);
-  assert.equal(logged[0][0], 'Face ID error:');
+  await assert.rejects(
+    passkeys.verifyRegistration(ORIGIN, { id: 'x' }, 'Phone'),
+    httpError(400, "Face ID couldn't be checked. Try again."),
+  );
+  assert.equal(logService.lines.length, 1);
+  assert.match(logService.lines[0].message, /^Face ID error: ./);
 });

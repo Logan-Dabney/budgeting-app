@@ -114,3 +114,18 @@ export function loadConfig(env: Env = process.env) {
     vapidSubject: env.VAPID_SUBJECT || 'mailto:budget-app@example.com',
   };
 }
+
+/** The secrets among the settings, for the log to blank (domains/logging/). */
+export function getConfigSecrets(config: Config): string[] {
+  return [
+    config.plaidClientId,
+    config.plaidSecret,
+    config.anthropicApiKey,
+    config.rentcastApiKey,
+    config.backup.passphrase,
+    config.vapidPrivateKey,
+    config.encryptionKey.toString('base64'),
+    // Demo mode's built-in passcode is public, and printed at startup.
+    config.demoPasscodeHint ? '' : config.appPasscode,
+  ].filter((secret) => secret !== undefined && secret !== '');
+}

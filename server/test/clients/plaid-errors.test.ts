@@ -9,8 +9,9 @@ import {
   plaidErrorCode,
   describePlaidError,
 } from '../../src/clients/plaid/plaid-client.ts';
+import { LogService } from '../../src/domains/logging/log-service.ts';
 import { HttpError, GENERIC_MESSAGE } from '../../src/utils/http-errors.ts';
-import { apiErrorHandler } from '../../src/api/middleware/errors.ts';
+import { createErrorHandler } from '../../src/api/middleware/errors.ts';
 
 const SECRET = 'plaid-secret-do-not-log';
 // Shaped like the axios error Plaid's SDK throws: it carries the request headers.
@@ -26,6 +27,7 @@ function respond(err: unknown) {
   console.error = (...args: unknown[]) => void logged.push(args.map((a) => inspect(a)).join(' '));
   const res = {
     headersSent: false,
+    destroy: () => assert.fail('nothing was sent yet'),
     statusCode: 0,
     body: undefined as unknown,
     status(code: number) {
@@ -38,7 +40,9 @@ function respond(err: unknown) {
     },
   };
   try {
-    apiErrorHandler(err, { path: '/api/x' }, res, () => {});
+    // The real log, so this shows what it prints.
+    const logService = new LogService({ directory: null, getSecrets: () => [] });
+    createErrorHandler(logService)(err, { method: 'GET', path: '/api/x' }, res, () => {});
   } finally {
     console.error = original;
   }

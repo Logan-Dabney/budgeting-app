@@ -9,7 +9,7 @@ import { localToday, monthBounds } from './utils/dates.ts';
 import { afterSync } from './jobs/scheduler.ts';
 import type { Stores, Services } from './wiring.ts';
 import type { Config } from './config/config.ts';
-import { apiErrorHandler } from './api/middleware/errors.ts';
+import { createErrorHandler } from './api/middleware/errors.ts';
 import { authRoutes } from './api/auth.ts';
 import accountsRoutes from './api/accounts.ts';
 import planningRoutes from './api/planning.ts';
@@ -25,6 +25,7 @@ import taxesRoutes from './api/taxes.ts';
 import exportRoutes from './api/export.ts';
 import settingsRoutes from './api/settings.ts';
 import configRoutes from './api/config.ts';
+import type { ILogService } from './domains/logging/interfaces/log-service.ts';
 import type { IConfigService } from './domains/config/interfaces/config-service.ts';
 
 /** The settings the app reads. loadConfig's result has them all; tests pass the ones they use. */
@@ -42,6 +43,7 @@ export function createApp({
   stores,
   services,
   configService,
+  logService,
   getConfig,
   now = () => new Date(),
   guardOptions = {},
@@ -50,6 +52,7 @@ export function createApp({
   services: Services;
   /** Reads and saves the settings; getConfig gives the ones in effect. */
   configService: IConfigService;
+  logService: ILogService;
   /** The settings in effect now: some can change while the server runs, so ask each time. */
   getConfig: () => AppConfig;
   now?: () => Date;
@@ -99,7 +102,12 @@ export function createApp({
   // Signing in: the passcode (POST /api/login) or a Face ID signature is traded
   // for a session token, which every other route needs (api/auth.ts; the check is in api/middleware/auth.ts).
   // Repeated wrong passcodes lock sign-in and the API for a while (see domains/auth/lockout.ts).
-  const auth = authRoutes({ passkeyService: services.passkeyService, config: { appPasscode }, guardOptions });
+  const auth = authRoutes({
+    passkeyService: services.passkeyService,
+    config: { appPasscode },
+    logService,
+    guardOptions,
+  });
   auth.signInRoutes(app);
   app.use('/api', auth.requireSignIn);
 
@@ -171,7 +179,7 @@ export function createApp({
     }),
   );
   app.use('/api', planningRoutes({ retirementService, trendService, today }));
-  app.use('/api', askRoutes({ askService, getConfig, now, today }));
+  app.use('/api', askRoutes({ askService, logService, getConfig, now, today }));
   app.use(
     '/api',
     transactionsRoutes({
@@ -203,11 +211,9 @@ export function createApp({
   app.use('/api', taxesRoutes({ taxService, today }));
   app.use('/api', exportRoutes({ exportService, now, today }));
   app.use('/api', settingsRoutes({ backupService, budgetSettingsService, getConfig, now }));
-  app.use('/api', configRoutes({ configService, requireRecentPasscode: auth.requireRecentPasscode }));
+  app.use('/api', configRoutes({ configService, logService, requireRecentPasscode: auth.requireRecentPasscode }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
-  // Every error from an /api route ends up here (see api/middleware/errors.ts).
-  app.use('/api', apiErrorHandler);
 
   // ---- The web app ------------------------------------------------------------
   // In production the built React app (web/dist) is served from here too, so
@@ -217,6 +223,9 @@ export function createApp({
     app.use(express.static(webDist, { index: false, maxAge: '1h' }));
     app.get(/^\/(?!api\/).*/, (req, res) => res.sendFile(join(webDist, 'index.html')));
   }
+
+  // Every error ends up here, so it comes last (see api/middleware/errors.ts).
+  app.use(createErrorHandler(logService));
 
   return app;
 }

@@ -5,6 +5,7 @@
 !**/.env.example
 **/data
 **/*.db
+**/logs
 **/*.db-*
 .git
 .github

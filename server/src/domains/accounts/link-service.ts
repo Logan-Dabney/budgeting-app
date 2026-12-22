@@ -1,6 +1,6 @@
 // Linking a bank, brokerage or lender through Plaid, or banks through SimpleFIN, and removing a link.
 import { SIMPLEFIN_LINK_ID } from '../../config/constants.ts';
-import { HttpError, errorMessage } from '../../utils/http-errors.ts';
+import { HttpError } from '../../utils/http-errors.ts';
 import { describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { encryptAccessToken, readAccessToken } from './sync-service.ts';
 import type { IPlaidLink } from '../../clients/plaid/interfaces/plaid-client.ts';
@@ -9,6 +9,7 @@ import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.
 import type { ISimplefinLinkStore } from '../../db/interfaces/simplefin-link-store.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { LinkKind } from '../../db/types/link.ts';
+import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
 import type { IHistoryLoadService } from './interfaces/history-load-service.ts';
 import type { ILinkService } from './interfaces/link-service.ts';
@@ -42,6 +43,7 @@ export class LinkService implements ILinkService {
   #historyLoadService: IHistoryLoadService;
   #encryptionKey: Buffer;
   #getRedirectUri: () => string | undefined;
+  #logService: ILogService;
 
   constructor({
     getPlaidClient,
@@ -53,6 +55,7 @@ export class LinkService implements ILinkService {
     historyLoadService,
     encryptionKey,
     getRedirectUri,
+    logService,
   }: {
     /** The client for the Plaid keys in effect now: they can change while the server runs. */
     getPlaidClient: () => IPlaidLink;
@@ -65,6 +68,7 @@ export class LinkService implements ILinkService {
     encryptionKey: Buffer;
     /** PLAID_REDIRECT_URI, for banks that sign in through their own app. */
     getRedirectUri: () => string | undefined;
+    logService: ILogService;
   }) {
     this.#getPlaidClient = getPlaidClient;
     this.#getSimplefinClient = getSimplefinClient;
@@ -75,6 +79,7 @@ export class LinkService implements ILinkService {
     this.#historyLoadService = historyLoadService;
     this.#encryptionKey = encryptionKey;
     this.#getRedirectUri = getRedirectUri;
+    this.#logService = logService;
   }
 
   getConnections(): Connection[] {
@@ -136,7 +141,7 @@ export class LinkService implements ILinkService {
         this.#simplefinLinkStore.resetSimplefinLink(SIMPLEFIN_LINK_ID);
       });
     } catch (err) {
-      console.error('Saving the SimpleFIN connection failed:', errorMessage(err));
+      this.#logService.logError('Saving the SimpleFIN connection failed', err);
       throw new HttpError(
         500,
         "SimpleFIN accepted the token, but the connection couldn't be saved. A token works once, so create a new one and try again.",
@@ -169,7 +174,7 @@ export class LinkService implements ILinkService {
         told = true;
       } catch (err) {
         if (!hereOnly) throw err;
-        console.error('Removed a connection without telling Plaid:', describePlaidError(err));
+        this.#logService.logWarning(`Removed a connection without telling Plaid: ${describePlaidError(err)}`);
       }
     }
     this.#linkStore.deleteLink(item.item_id);

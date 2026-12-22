@@ -10,17 +10,22 @@ import type { Express, Request, RequestHandler } from 'express';
 import type { IPasskeyService } from '../domains/auth/interfaces/passkey-service.ts';
 import { readCredentials, createPasscodeGuard, createRequireSignIn } from './middleware/auth.ts';
 import type { PasscodeLockOptions } from './middleware/auth.ts';
+import type { ILogService } from '../domains/logging/interfaces/log-service.ts';
 import type { ConfigSaveRefusal } from '../../../shared/types/config.ts';
 
 interface AuthContext {
   /** Sessions and Face ID, built once (wiring.ts). */
   passkeyService: IPasskeyService;
   config: { appPasscode: string };
-  guardOptions?: PasscodeLockOptions;
+  logService: ILogService;
+  guardOptions?: Partial<PasscodeLockOptions>;
 }
 
-export function authRoutes({ passkeyService, config, guardOptions = {} }: AuthContext) {
-  const passcodeGuard = createPasscodeGuard(config.appPasscode, guardOptions);
+export function authRoutes({ passkeyService, config, logService, guardOptions = {} }: AuthContext) {
+  const passcodeGuard = createPasscodeGuard(config.appPasscode, {
+    log: (message) => logService.logWarning(message),
+    ...guardOptions,
+  });
   const origin = (req: Request) => req.get('origin');
 
   // Signing in: the passcode (POST /api/login) or a Face ID signature is traded

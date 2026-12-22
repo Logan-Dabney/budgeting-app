@@ -52,7 +52,7 @@ server/src/api/middleware/  what runs around the routes: auth.ts (the Authorizat
                  the session check, the passcode lockout), errors.ts (the error handler),
                  headers.ts (the security headers)
 server/src/domains/ the logic, one folder per area (accounts/, transactions/, budget/, funds/,
-                 planning/, insights/, home/, taxes/, export/, alerts/, ask/, auth/, backup/, config/, demo/);
+                 planning/, insights/, home/, taxes/, export/, alerts/, ask/, auth/, backup/, config/, logging/, demo/);
                  plain values in and out, no Express objects
 server/src/clients/ the outside services' libraries, wrapped, one folder each (plaid/, simplefin/, web-push/,
                  rentcast/, anthropic/): <name>-client.ts builds the client, and
@@ -400,6 +400,23 @@ export class AlertStore extends BaseStore implements IAlertStore {
   writes in `runInTransaction(() => { ... })`.
 - The function passed in is synchronous. A write after an `await` would run outside the
   transaction. Calls to outside services (Plaid, RentCast) happen before the transaction starts.
+
+### Logging
+
+The server logs through the log service (`domains/logging/`), handed in as `logService`: ESLint
+refuses `console` in `server/src`. `logError` and `logWarning` also go to a file; `logInfo` is for
+the console only.
+
+- **Never log a secret, a balance, a transaction or a question to Ask**, and never put an outside
+  library's error object in a message. The service blanks the secrets it knows, as a second guard: a
+  new secret setting goes in `getConfigSecrets` (`config/config.ts`) too.
+- Pass the error (`logError('Backup failed', err)`) when its cause isn't known, so its stack is kept.
+  A failure the code expects goes in the message alone.
+- Log a failure once, where it is handled. An error that is thrown on is logged by the error handler
+  (`api/middleware/errors.ts`) or by the job that ran it (`index.ts`).
+- A message is the same each time its problem is: no time, count or id made up for the call, so a
+  repeat is recognized.
+- Tests use `fakeLog()` (`test/fakes.ts`), which `buildTestWiring` hands in.
 
 ### Demo mode
 

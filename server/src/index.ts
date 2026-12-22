@@ -1,14 +1,23 @@
-import { loadConfig } from './config/config.ts';
+import { getConfigSecrets, loadConfig } from './config/config.ts';
 import { openDatabase } from './db/index.ts';
-import { describePlaidError } from './clients/plaid/plaid-client.ts';
 import { checkVapidKeys } from './clients/web-push/push-client.ts';
 import { createApp } from './app.ts';
-import { buildStores, buildConfigService, buildClients, buildServices } from './wiring.ts';
+import { buildLogService, buildStores, buildConfigService, buildClients, buildServices } from './wiring.ts';
 import { afterSync, createAutoSync, createHistorySync, scheduledTick } from './jobs/scheduler.ts';
 import { VERSION } from './config/version.ts';
 
 // A wrong or missing setting in .env stops the server here, before the database is touched.
-const { databasePath } = loadConfig();
+const envConfig = loadConfig();
+const { databasePath } = envConfig;
+// What the log blanks: the secrets in .env, and once the database is open the saved ones too.
+let getSecrets = () => getConfigSecrets(envConfig);
+const logService = buildLogService(databasePath, () => getSecrets());
+// Stops as Node would, but Node prints the whole error, which can hold request headers.
+// Unhandled rejections come here too.
+process.on('uncaughtException', (err) => {
+  logService.logError('The server stopped because of an error', err);
+  process.exit(1);
+});
 const db = openDatabase(databasePath);
 const stores = buildStores(db);
 // The settings in effect: what is saved in the app over .env. Parts that keep running ask for
@@ -16,29 +25,39 @@ const stores = buildStores(db);
 const configService = buildConfigService(stores, process.env);
 const getConfig = () => configService.getConfig();
 const savedKeys = configService.getSavedConfigKeys();
-if (savedKeys.length) console.log(`Settings saved in the app, used over .env: ${savedKeys.join(', ')}`);
+if (savedKeys.length) logService.logInfo(`Settings saved in the app, used over .env: ${savedKeys.join(', ')}`);
 for (const { group, keys } of configService.getConfigProblems())
-  console.error(`Saved settings that can't be used (${group}): ${keys.join(', ')}. Enter them again.`);
+  logService.logError(`Saved settings that can't be used (${group}): ${keys.join(', ')}. Enter them again.`);
 // The outside services, built from the settings and handed to the parts that use them
 // (wiring.ts), then the services. Building the push service makes the web push keys
 // if there are none yet; bad keys stop the server here, not at the first send.
 const clients = buildClients(getConfig);
-const services = buildServices(stores, clients, getConfig);
+const services = buildServices(stores, clients, getConfig, logService);
+getSecrets = () => [
+  ...getConfigSecrets(envConfig),
+  ...getConfigSecrets(getConfig()),
+  services.pushService.getVapidKeys().privateKey,
+];
 const config = getConfig();
 if (config.demo) {
   // Demo mode: fill an empty database with made-up data on first start. Nothing has called an
   // outside service yet, and demo mode's Plaid client never does.
   const empty = !stores.links.hasAnyLink();
-  if (empty) console.log(`Demo mode: added ${services.demoService.seedDemoData(config)} made-up transactions.`);
-  console.log(
+  if (empty) logService.logInfo(`Demo mode: added ${services.demoService.seedDemoData(config)} made-up transactions.`);
+  logService.logInfo(
     `Demo mode is on. Linking real accounts is off.${config.demoPasscodeHint ? ` Passcode: ${config.demoPasscodeHint}` : ''}`,
   );
 }
 checkVapidKeys(services.pushService.getVapidKeys());
-const app = createApp({ stores, services, configService, getConfig });
+const app = createApp({ stores, services, configService, logService, getConfig });
 
-app.listen(config.port, config.host, () => {
-  console.log(
+app.listen(config.port, config.host, (err) => {
+  // Another program has the port, say.
+  if (err) {
+    logService.logError(`The server can't listen on ${config.host}:${config.port}`, err);
+    process.exit(1);
+  }
+  logService.logInfo(
     `Budget server ${VERSION} listening on http://${config.host}:${config.port} (${config.demo ? 'demo mode' : config.plaidClientId && config.plaidSecret ? `Plaid ${config.plaidEnv}` : 'no Plaid keys'})`,
   );
 });
@@ -57,14 +76,11 @@ const runAfterSync = () =>
 const autoSync = createAutoSync({
   getHours: () => getConfig().autoSyncHours,
   sync: async () => {
-    console.log('Auto-sync:', JSON.stringify(await services.syncService.syncAllConnections('auto')));
+    logService.logInfo(`Auto-sync: ${JSON.stringify(await services.syncService.syncAllConnections('auto'))}`);
     await runAfterSync();
   },
 });
-setInterval(
-  () => autoSync().catch((err) => console.error('Auto-sync failed:', describePlaidError(err))),
-  60 * 1000,
-).unref();
+setInterval(() => autoSync().catch((err) => logService.logError('Auto-sync failed', err)), 60 * 1000).unref();
 
 // A newly linked bank's older transactions arrive a little after its first ones.
 services.historyLoadService.resumeHistoryLoads(new Date());
@@ -74,7 +90,7 @@ const historySync = createHistorySync({
   runAfterSync,
 });
 setInterval(
-  () => historySync().catch((err) => console.error('Syncing new banks failed:', describePlaidError(err))),
+  () => historySync().catch((err) => logService.logError('Syncing new banks failed', err)),
   60 * 1000,
 ).unref();
 
@@ -91,7 +107,8 @@ const tick = () =>
     budgetSettingsService: services.budgetSettingsService,
     receiptService: services.receiptService,
     configService,
+    logService,
     getConfig,
-  }).catch((err) => console.error('Scheduled job failed:', err.message));
+  }).catch((err) => logService.logError('Scheduled job failed', err));
 tick();
 setInterval(tick, 10 * 60 * 1000).unref();

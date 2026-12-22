@@ -9,7 +9,7 @@
 3. On the server, http://localhost:8787 should open. If it does but your phone can't
    reach it, check that Tailscale is connected on the phone and run `tailscale serve status`
    on the server. See [phone.md](phone.md).
-4. Something else on port 8787? `docker compose logs` shows "address already in use".
+4. Something else on port 8787? `docker compose logs` shows `EADDRINUSE` or "address already in use".
    Stop the other program, or change the left-hand port in `compose.yaml`
    (`127.0.0.1:8788:8787`) and point `tailscale serve` at it.
 
@@ -66,8 +66,19 @@ Face ID keys are tied to the address you opened the app at. If that changed (a n
 Tailscale name, a different port), unlock with the passcode and turn Face ID on again in
 Settings.
 
+## Reading the log
+
+- `docker compose logs budget` shows everything since the container was made. An update makes a
+  new one, so older lines are gone.
+- `docker compose exec budget cat /data/logs/budget.log` shows errors and warnings, kept across
+  updates. When that file reaches 5 MB it becomes `budget.previous.log`, replacing the one before.
+  Each line is JSON with the time in UTC. A problem that keeps coming back is written once an
+  hour, and `repeats` says how often it came in between.
+
+Keys, passcodes and tokens show as `[hidden]`.
+
 ## Still stuck?
 
 Open an [issue](https://github.com/Logan-Dabney/budgeting-app/issues/new/choose) with the
-version from the bottom of Settings and the relevant lines of `docker compose logs budget`.
-Remove anything personal from the logs first.
+version from the bottom of Settings and the relevant lines of the log.
+Remove anything personal first: it can name your banks, accounts and home.

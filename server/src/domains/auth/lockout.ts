@@ -26,15 +26,16 @@ export function createPasscodeLock(
     maxLockMs = 60 * 60 * 1000,
     forgetAfterMs = 60 * 60 * 1000,
     now = () => Date.now(),
-    log = (msg: string) => console.warn(msg),
+    log,
   }: {
     freeTries?: number;
     baseLockMs?: number;
     maxLockMs?: number;
     forgetAfterMs?: number;
     now?: () => number;
-    log?: (msg: string) => void;
-  } = {},
+    /** Told when sign-in locks. */
+    log: (msg: string) => void;
+  },
 ): (candidate: string) => { ok: boolean; retryAfter?: number } {
   let failures = 0;
   let lastFailure = 0;

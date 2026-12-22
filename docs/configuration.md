@@ -39,7 +39,7 @@ In demo mode none of these are needed.
 | `TIMEZONE` | `America/Denver` | Your time zone ([list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones)). Decides "today", month boundaries and when summaries and backups run. **App.** |
 | `HOST` | `127.0.0.1` | Address to listen on. Docker sets `0.0.0.0` inside the container and publishes it on the host's `127.0.0.1` only. |
 | `PORT` | `8787` | Port to listen on. |
-| `DATABASE_PATH` | `./data/budget.db` | The SQLite file. Docker sets `/data/budget.db` on the `budget-data` volume. |
+| `DATABASE_PATH` | `./data/budget.db` | The SQLite file. Docker sets `/data/budget.db` on the `budget-data` volume. The log of errors and warnings goes in a `logs` folder beside it. |
 | `APP_ORIGIN` | | The address you open the app at, e.g. `https://my-server.your-tailnet.ts.net`. Pins Face ID to it. |
 | `CORS_ORIGIN` | | Only for serving the web app from a different origin during development. |
 | `DEMO_MODE` | off | `true` starts with made-up data and no Plaid keys. It never calls Plaid, Anthropic or RentCast, even when their keys are set. Linking is off, and the passcode is `demo-passcode` unless `APP_PASSCODE` is set. Don't use it with real data, or on the database you'll keep: its made-up accounts stay there. The [demo command](../README.md#try-it-in-one-minute) uses one of its own. |

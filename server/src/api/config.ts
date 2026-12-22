@@ -2,13 +2,16 @@
 import express from 'express';
 import type { RequestHandler } from 'express';
 import type { IConfigService } from '../domains/config/interfaces/config-service.ts';
+import type { ILogService } from '../domains/logging/interfaces/log-service.ts';
 import type { ConfigSaveRefusal } from '../../../shared/types/config.ts';
 
 export default function configRoutes({
   configService,
+  logService,
   requireRecentPasscode,
 }: {
   configService: IConfigService;
+  logService: ILogService;
   /** Goes on when the passcode was typed in the last few minutes, or comes with this request (api/auth.ts). */
   requireRecentPasscode: RequestHandler;
 }) {
@@ -36,7 +39,7 @@ export default function configRoutes({
       }
       configService.saveConfigValues(values);
       // Names only, never the values.
-      console.log(`Settings changed in the app: ${Object.keys(values).join(', ')}`);
+      logService.logInfo(`Settings changed in the app: ${Object.keys(values).join(', ')}`);
       res.json(configService.getConfigSettings());
     },
   );
