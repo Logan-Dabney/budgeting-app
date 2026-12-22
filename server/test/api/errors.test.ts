@@ -15,18 +15,18 @@ import { buildTestWiring } from '../wiring.ts';
 
 const PASSCODE = 'a-long-passcode';
 
-async function start(t: TestContext) {
+async function start(t: TestContext, { demo = false } = {}) {
   const webDist = mkdtempSync(join(tmpdir(), 'web-'));
   t.after(() => rmSync(webDist, { recursive: true, force: true }));
   writeFileSync(join(webDist, 'index.html'), '<p>app</p>');
   const db = openDatabase(':memory:');
-  const config = { appPasscode: PASSCODE, webDist };
+  const config = { appPasscode: PASSCODE, webDist, demo };
   const wiring = buildTestWiring(db, { config });
   const server = createApp({ ...wiring, getConfig: () => config }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => server.close());
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { db, url, lines: wiring.logService.lines };
+  return { db, url, logService: wiring.logService, lines: wiring.logService.lines };
 }
 
 test('a request that cannot be taken gets its 4xx and never reaches the log, so nobody can fill it', async (t) => {
@@ -56,6 +56,20 @@ test('a failure that is thrown on is logged once, with what caused it', async (t
   assert.equal(lines.length, 1);
   assert.match(lines[0].message, /^POST \/api\/link\/simplefin failed: SimpleFIN accepted the token/);
   assert.match(String(lines[0].err), /simplefin_links/);
+});
+
+test('recent problems need sign-in, and demo mode shows none', async (t) => {
+  const problem = { level: 'error' as const, message: 'x', count: 1, firstAt: 'a', lastAt: 'a' };
+  const get = async (demo: boolean, headers: Record<string, string>) => {
+    const { url, logService } = await start(t, { demo });
+    logService.getRecentProblems = () => [problem];
+    const res = await fetch(`${url}/api/problems`, { headers });
+    return [res.status, await res.json()];
+  };
+  const auth = { Authorization: `Passcode ${PASSCODE}` };
+  assert.deepEqual(await get(false, {}), [401, { error: 'Unauthorized' }]);
+  assert.deepEqual(await get(false, auth), [200, { problems: [problem] }]);
+  assert.deepEqual(await get(true, auth), [200, { problems: [] }]);
 });
 
 function respond(err: unknown, headersSent = false) {

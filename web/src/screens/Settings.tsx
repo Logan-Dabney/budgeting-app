@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import type { Category, CategoryKind } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
+import type { RecentProblem, RecentProblems } from '../../../shared/types/problems.ts';
 import type { Health, ServerInfo } from '../../../shared/types/server.ts';
 import { pushSupport, currentSubscription, enablePush, disablePush } from '../api/push.ts';
 import { api, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api/client.ts';
@@ -20,7 +21,15 @@ import {
 } from '../api/faceid.ts';
 import { FaceIdGlyph } from '../components/FaceIdGlyph.tsx';
 import { FundSelect } from '../components/FundSelect.tsx';
-import { dayAndTime, dayLabel, hourText, localToday, shiftDay, shortDateFromTimestamp } from '../utils/dates.ts';
+import {
+  dayAndTime,
+  dayLabel,
+  hourText,
+  localToday,
+  relativeDay,
+  shiftDay,
+  shortDateFromTimestamp,
+} from '../utils/dates.ts';
 import { shareOrSaveFile } from '../utils/files.ts';
 import { fetchFile } from '../api/files.ts';
 import { fmt, fmt0, isAmountText, keepAmountChars, plural } from '../utils/format.ts';
@@ -200,6 +209,8 @@ export default function Settings({
           <path d="M9 6l6 6-6 6" />
         </svg>
       </a>
+
+      {info && !info.demo && <RecentProblemsCard version={info.version} />}
 
       <h2 className="group-h">Your data</h2>
       <BackupsCard />
@@ -640,7 +651,77 @@ function Notifications({
   );
 }
 
-// SQLite's datetime('now') is UTC without a zone marker.
+// Errors and warnings from the server's log, so they can be read without the server at hand.
+const FIRST_PROBLEMS = 5;
+const PROBLEM_LEVELS: Record<RecentProblem['level'], string> = { error: 'Error', warning: 'Warning' };
+const problemTimes = (p: RecentProblem) =>
+  p.count > 1 ? `${dayAndTime(p.lastAt)}, ${p.count} times since ${relativeDay(p.firstAt)}` : dayAndTime(p.lastAt);
+
+function RecentProblemsCard({ version }: { version?: string }) {
+  const recent = useApi<RecentProblems>(() => api('/problems'), []);
+  const [showAll, setShowAll] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useError();
+  const problems = recent.data?.problems;
+
+  const copy = async () => {
+    setError(null);
+    setCopied(false);
+    try {
+      const lines = (problems ?? []).map(
+        (p) =>
+          `${p.lastAt} ${PROBLEM_LEVELS[p.level]}: ${p.message}${p.count > 1 ? ` (${p.count} times since ${p.firstAt})` : ''}`,
+      );
+      await navigator.clipboard.writeText([`Budget ${version ?? 'version unknown'}`, ...lines].join('\n'));
+      setCopied(true);
+    } catch {
+      setError(new Error("Couldn't copy. Press and hold the text to copy it instead."));
+    }
+  };
+
+  return (
+    <Section
+      id="settings.problems"
+      title="Recent problems"
+      defaultOpen={false}
+      summary={!problems ? null : problems.length ? relativeDay(problems[0].lastAt) : 'None'}
+    >
+      <ErrorNote error={recent.error} onRetry={recent.reload} />
+      {problems?.length === 0 && <p className="muted small">The server has logged no errors or warnings.</p>}
+      {problems && problems.length > 0 && (
+        <>
+          <ul className="list problem-list">
+            {problems.slice(0, showAll ? undefined : FIRST_PROBLEMS).map((p) => (
+              <li key={`${p.level} ${p.message}`}>
+                <span>{p.message}</span>
+                <span className="muted small">
+                  {PROBLEM_LEVELS[p.level]} · {problemTimes(p)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {!showAll && problems.length > FIRST_PROBLEMS && (
+            <button className="link" onClick={() => setShowAll(true)}>
+              Show {problems.length - FIRST_PROBLEMS} more
+            </button>
+          )}
+          <p className="muted small">
+            These can name your banks, accounts and home. Take those out before you post a copy anywhere.
+          </p>
+          <button className="secondary" onClick={copy}>
+            {problems.length === 1 ? 'Copy it' : `Copy all ${problems.length}`}
+          </button>
+          {copied && (
+            <p className="note" role="status">
+              Copied.
+            </p>
+          )}
+        </>
+      )}
+      <ErrorNote error={error} />
+    </Section>
+  );
+}
 
 // Nightly encrypted backups to a folder off the server.
 const sizeText = (b: number) =>

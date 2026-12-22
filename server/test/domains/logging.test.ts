@@ -2,7 +2,16 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LogService } from '../../src/domains/logging/log-service.ts';
@@ -181,6 +190,36 @@ test('a file that cannot be written breaks nothing, is said once, and is tried a
     read().map((e) => e.message),
     ['one'],
   );
+});
+
+test('recent problems are the newest first, each once with how often it came, from both files', (t) => {
+  const { log, build, previous, path, advance } = setUp(t, { maxFileBytes: 250 });
+  assert.deepEqual(log.getRecentProblems(), []);
+  log.logWarning('sync failed');
+  advance(30 * MINUTE);
+  log.logWarning('sync failed'); // counted, not written
+  log.logError('backup failed');
+  advance(31 * MINUTE);
+  log.logWarning('sync failed');
+  log.logError('sync failed');
+  assert.ok(existsSync(previous), 'the file was full once');
+  appendFileSync(path, '{"time":"2026-\n[]\n');
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 22, 18, minute)).toISOString();
+  assert.deepEqual(build().getRecentProblems(), [
+    { level: 'error', message: 'sync failed', count: 1, firstAt: at(61), lastAt: at(61) },
+    { level: 'warning', message: 'sync failed', count: 3, firstAt: at(0), lastAt: at(61) },
+    { level: 'error', message: 'backup failed', count: 1, firstAt: at(30), lastAt: at(30) },
+  ]);
+});
+
+test('at most 50 recent problems, and none when the file cannot be read', (t) => {
+  const { log, path } = setUp(t);
+  for (let i = 0; i < 60; i++) log.logError(`problem ${i}`);
+  const problems = log.getRecentProblems();
+  assert.deepEqual([problems.length, problems[0].message, problems[49].message], [50, 'problem 59', 'problem 10']);
+  rmSync(path);
+  mkdirSync(path);
+  assert.deepEqual(log.getRecentProblems(), []);
 });
 
 test('a thrown value that cannot be read, or secrets that cannot be, never throw from the log', (t) => {

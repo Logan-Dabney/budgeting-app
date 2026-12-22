@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { HttpError, GENERIC_MESSAGE, errorStatus } from '../../utils/http-errors.ts';
+import { HttpError, DEMO_GENERIC_MESSAGE, GENERIC_MESSAGE, errorStatus } from '../../utils/http-errors.ts';
 import { isObject } from '../../utils/values.ts';
 import type { ILogService } from '../../domains/logging/interfaces/log-service.ts';
 
@@ -22,7 +22,7 @@ type ErrorResponse = Pick<Response, 'headersSent' | 'destroy'> & {
  * The last middleware: answers every error, and logs the ones that are the server's fault. Nothing
  * goes on to Express's own handler, which would print the error past the log.
  */
-export function createErrorHandler(logService: ILogService) {
+export function createErrorHandler(logService: ILogService, { demo = false }: { demo?: boolean } = {}) {
   // Express knows it's an error handler because it takes four arguments, so `_next` stays.
   return (err: unknown, req: ErrorRequest, res: ErrorResponse, _next: NextFunction) => {
     const what = `${req.method} ${req.path} failed`;
@@ -47,6 +47,6 @@ export function createErrorHandler(logService: ILogService) {
     // A malformed address, such as /api/passkeys/%zz.
     if (err instanceof URIError) return res.status(400).json({ error: 'Bad request' });
     logService.logError(what, err);
-    res.status(500).json({ error: GENERIC_MESSAGE });
+    res.status(500).json({ error: demo ? DEMO_GENERIC_MESSAGE : GENERIC_MESSAGE });
   };
 }

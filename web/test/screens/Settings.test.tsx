@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import Settings from '../../src/screens/Settings.tsx';
+import type { RecentProblem } from '../../../shared/types/problems.ts';
 import { api, ApiError } from '../../src/api/client.ts';
 
 vi.mock('../../src/api/client.ts', async (importOriginal) => ({
@@ -43,14 +44,17 @@ const RULE = {
 
 // PUT /settings answers with whatever the test hands `answer`; every other call gets an empty reply.
 let answer: () => Promise<unknown>;
+let problems: RecentProblem[] = [];
 beforeEach(() => {
   localStorage.clear();
+  problems = [];
   Element.prototype.scrollIntoView = vi.fn();
   vi.mocked(api).mockImplementation((path: string, opts?: { method?: string }) => {
     if (path === '/settings') return opts?.method === 'PUT' ? answer() : Promise.resolve(SETTINGS);
     if (path === '/funds') return Promise.resolve({ funds: [] });
     if (path === '/categories') return Promise.resolve([{ id: 1, name: 'Groceries', kind: 'expense' }]);
     if (path === '/rules') return Promise.resolve([RULE]);
+    if (path === '/problems') return Promise.resolve({ problems });
     if (path.startsWith('/rules/preview')) return Promise.resolve({ matches: 9, by_hand: 2, past: 9, examples: [] });
     return Promise.resolve([]);
   });
@@ -99,5 +103,51 @@ describe('Settings rule sheet', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(vi.mocked(api).mock.calls.filter(([, opts]) => opts?.method)).toEqual([]);
+  });
+});
+
+describe('Recent problems', () => {
+  const show = (info: { version?: string; demo?: boolean } = { version: '1.2.3' }) =>
+    render(<Settings onSignOut={() => {}} info={info} params={new URLSearchParams()} />);
+  const problem = (message: string, extra: Partial<RecentProblem> = {}): RecentProblem => {
+    const at = '2026-12-01T18:00:00.000Z';
+    return { level: 'warning', message, count: 1, firstAt: at, lastAt: at, ...extra };
+  };
+
+  it('says so when there are none', async () => {
+    show();
+    const card = await openCard(/Recent problems\s*None/);
+    expect(within(card).getByText(/logged no errors or warnings/)).toBeTruthy();
+    expect(within(card).queryByRole('button', { name: /Copy/ })).toBeNull();
+  });
+
+  it('lists five, the rest on request, and copies every one with the version', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    problems = [
+      problem('Backup failed: disk full', { level: 'error', count: 3, firstAt: '2026-11-30T18:00:00.000Z' }),
+      ...[2, 3, 4, 5, 6, 7].map((n) => problem(`problem ${n}`)),
+    ];
+    show();
+    const card = await openCard(/Recent problems\s*Dec 1/);
+    expect(within(card).getAllByRole('listitem')).toHaveLength(5);
+    expect(within(card).getByText(/^Error · Dec 1, .* 3 times since Nov 30$/)).toBeTruthy();
+    fireEvent.click(within(card).getByRole('button', { name: 'Show 2 more' }));
+    expect(within(card).getAllByRole('listitem')).toHaveLength(7);
+    await act(async () => fireEvent.click(within(card).getByRole('button', { name: 'Copy all 7' })));
+    const copied = writeText.mock.calls[0][0].split('\n');
+    expect(copied).toHaveLength(8);
+    expect(copied[0]).toBe('Budget 1.2.3');
+    expect(copied[1]).toBe(
+      '2026-12-01T18:00:00.000Z Error: Backup failed: disk full (3 times since 2026-11-30T18:00:00.000Z)',
+    );
+    expect(within(card).getByRole('status').textContent).toBe('Copied.');
+  });
+
+  it('is not there in demo mode', async () => {
+    show({ demo: true });
+    await screen.findByRole('button', { name: /Backups/ });
+    expect(screen.queryByRole('button', { name: /Recent problems/ })).toBeNull();
+    expect(vi.mocked(api).mock.calls.some(([path]) => path === '/problems')).toBe(false);
   });
 });

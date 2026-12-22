@@ -380,6 +380,15 @@ p {
   padding: 0;
 }
 
+.problem-list > li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 0;
+  /* A path or a code has no spaces to break at. */
+  overflow-wrap: anywhere;
+}
+
 .cat-row,
 .txn,
 .as-button {

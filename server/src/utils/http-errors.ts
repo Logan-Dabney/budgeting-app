@@ -17,7 +17,9 @@ export class HttpError extends Error {
 export const badRequest = (message: string): HttpError => new HttpError(400, message);
 export const notFound = (message = 'Not found'): HttpError => new HttpError(404, message);
 
-export const GENERIC_MESSAGE = 'Something went wrong. The server log has details.';
+export const GENERIC_MESSAGE = 'Something went wrong. Settings > Recent problems has details.';
+/** Demo mode shows no recent problems. */
+export const DEMO_GENERIC_MESSAGE = 'Something went wrong. The server log has details.';
 
 /** What a caught value says went wrong: its `message` when it has one, else the value in words. */
 export function errorMessage(err: unknown): string {

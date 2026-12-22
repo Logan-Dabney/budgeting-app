@@ -68,6 +68,8 @@ Settings.
 
 ## Reading the log
 
+- Settings > **Recent problems** in the app lists the newest errors and warnings. The two below need the
+  server, and have more: where in the code each error came from, and what went right.
 - `docker compose logs budget` shows everything since the container was made. An update makes a
   new one, so older lines are gone.
 - `docker compose exec budget cat /data/logs/budget.log` shows errors and warnings, kept across
@@ -81,5 +83,6 @@ Keys, passcodes and tokens show as `[hidden]`.
 ## Still stuck?
 
 Open an [issue](https://github.com/Logan-Dabney/budgeting-app/issues/new/choose) with the
-version from the bottom of Settings and the relevant lines of the log.
+version from the bottom of Settings and the relevant lines of the log
+(Settings > **Recent problems** has a button to copy them).
 Remove anything personal first: it can name your banks, accounts and home.
