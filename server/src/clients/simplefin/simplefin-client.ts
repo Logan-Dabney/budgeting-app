@@ -238,5 +238,7 @@ function readTransaction(t: unknown): SimplefinTransaction | null {
   const madeAt = timeOrNull(t.transacted_at);
   const pending = t.pending === true;
   if (!id || amount === null || (!pending && postedAt === null && madeAt === null)) return null;
-  return { id, postedAt, madeAt, amount, description: plainText(t.description, 300) ?? 'No description', pending };
+  const payee = plainText(t.payee, 80);
+  const description = plainText(t.description, 300) ?? payee ?? 'No description';
+  return { id, postedAt, madeAt, amount, description, payee, pending };
 }

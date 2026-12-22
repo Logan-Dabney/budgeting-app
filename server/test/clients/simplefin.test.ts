@@ -32,7 +32,7 @@ const answer = (extra: Record<string, unknown> = {}, account: Record<string, unk
       'available-balance': '90',
       transactions: [
         { id: 't1', posted: 1793000000, amount: '-12.34', description: 'COFFEE', transacted_at: 1792990000 },
-        { id: 't2', posted: 0, amount: '5', description: 'REFUND', pending: true },
+        { id: 't2', posted: 0, amount: '5', description: 'REFUND', payee: null, pending: true },
       ],
       ...account,
     },
@@ -105,9 +105,10 @@ test('accounts: the question asked and the answer read', async () => {
           madeAt: 1792990000,
           amount: -12.34,
           description: 'COFFEE',
+          payee: null,
           pending: false,
         },
-        { id: 't2', postedAt: null, madeAt: null, amount: 5, description: 'REFUND', pending: true },
+        { id: 't2', postedAt: null, madeAt: null, amount: 5, description: 'REFUND', payee: null, pending: true },
       ],
     },
   ]);
