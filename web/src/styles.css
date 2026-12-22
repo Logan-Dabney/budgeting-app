@@ -1307,7 +1307,8 @@ button.secondary.danger {
 .alert-icon.large,
 .alert-icon.price,
 .alert-icon.lowbalance,
-.alert-icon.backup {
+.alert-icon.backup,
+.alert-icon.setup {
   background: var(--neg-soft);
   color: var(--neg);
 }

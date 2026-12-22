@@ -34,7 +34,7 @@ function seed(db) {
 async function start({ claude = null } = {}) {
   const db = openDatabase(':memory:');
   const plaid = fakePlaid({ link: { removeItem: async () => {} } });
-  const app = createApp({ ...buildTestWiring(db, { plaid, claude, config, now }), config, now });
+  const app = createApp({ ...buildTestWiring(db, { plaid, claude, config, now }), getConfig: () => config, now });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

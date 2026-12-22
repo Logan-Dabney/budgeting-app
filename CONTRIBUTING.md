@@ -192,7 +192,7 @@ This is the design of the server. Every area follows it.
 | -------- | ------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------- |
 | Stores   | `server/src/db/stores/`         | One class per table: every read and write of that table, and nothing else                          | `buildStores(db)`    |
 | Reports  | `server/src/db/reports/`        | One read-only class per feature for queries that join tables                                       | `buildStores(db)`    |
-| Clients  | `server/src/clients/<service>/` | The wrapper around one outside service's library (Plaid, web push, RentCast, Claude)               | `buildClients(config)` |
+| Clients  | `server/src/clients/<service>/` | The wrapper around one outside service's library (Plaid, web push, RentCast, Claude)               | `buildClients(getConfig)` |
 | Services | `server/src/domains/<area>/`    | Classes that hold the rules: they check, decide and write through stores and clients               | `buildServices(...)` |
 | Routes   | `server/src/api/`               | Read and check the request, call one service method or one read-only store method, send the result | `app.ts`             |
 
@@ -203,16 +203,20 @@ The stores, reports, clients and services are built once, when the server starts
   every store and report once, the `transactionRunner`, and `snapshot` (the backup copy). Its
   result is typed `Stores`: `stores.alerts`, `stores.settings.budget`, `stores.reports.taxes` and
   so on.
-- `buildClients(config)` builds the outside services' clients (`Clients`): Plaid, web push, and
-  Claude and RentCast, which are `null` without their API keys.
-- `buildServices(stores, clients, config)` builds every service (`Services`), each handed the
+- `buildConfigService(stores, env)` builds the settings in effect: the ones saved in the app over
+  `.env`. They can change while the server runs, so what is built once is handed `getConfig` (or a
+  getter for the one value or client it needs, like `getTimezone` or `getPlaidClient`) and asks each
+  time, rather than keeping a copy.
+- `buildClients(getConfig)` builds the outside services' clients (`Clients`): web push, and
+  getters for Plaid (offline without its keys), Claude and RentCast (`null` without theirs).
+- `buildServices(stores, clients, getConfig)` builds every service (`Services`), each handed the
   stores, clients and other services it uses.
 
-`index.ts` calls the three with the real database and settings, then hands the stores and
+`index.ts` calls the four with the real database and settings, then hands the stores and
 services to `createApp` and the jobs. The tests build the same way through `server/test/wiring.ts`:
 `buildTestWiring(db)` (the stores and services, with fakes for the clients, ready for
 `createApp`), and `buildStores` alone for the store tests in `test/db/`. `scripts/demo-data.js`
-calls the same three. Nothing else builds a store or a service (`openDatabase` builds only the two
+calls all but the second. Nothing else builds a store or a service (`openDatabase` builds only the two
 its default rows need, for that step). Each class gets only the stores, clients and services it
 uses, through its constructor, and never the database or a bag of everything. ESLint refuses
 `createData`, `dataFor` and a `Data` type, the bag of every store that came before.
@@ -231,7 +235,7 @@ The services, by folder under `domains/`: `alerts/` (`PushService`,
 `home/` (`HomeValueService`); `planning/` (`RecurringService`, `ForecastService`,
 `CalendarService`, `DebtService`, `MortgagePayoffService`, `RetirementService`); `insights/`
 (`NetWorthService`, `MonthlyReportService`, `TrendService`); `taxes/` (`TaxService`); `export/` (`ExportService`: the CSV and JSON export); `ask/`
-(`AskService`, none without `ANTHROPIC_API_KEY`); `backup/` (`BackupService`); `config/` (`ConfigService`: settings saved in the app, over `.env`); `auth/`
+(`AskService`, off without `ANTHROPIC_API_KEY`); `backup/` (`BackupService`); `config/` (`ConfigService`: settings saved in the app, over `.env`); `auth/`
 (`PasskeyService`: sessions and Face ID); and `demo/` (`DemoService`). One `SyncService` serves
 the routes, linking and the auto-sync timer, so a sync already running for a connection is waited
 for, not repeated. Pure helpers (`detectRecurring`, `amortize`, `taxCsv`, `encryptBackup` and the
@@ -299,7 +303,7 @@ parameters, and in the keys of `buildServices`' result.
 `<x>` is the interface's name without `I`, `IReadonly` and the kind: `IVapidKeyStore` is
 `vapidKeyStore`, never `vapidKeys` or `store`. The name follows the type it is given as, so a
 service that only reads transactions takes `readonlyTransactionStore` even though
-`stores.transactions` can write. `buildStores(db)` and `buildClients(config)` keep their short
+`stores.transactions` can write. `buildStores(db)` and `buildClients(getConfig)` keep their short
 keys (`stores.alerts`, `clients.push`); each place that hands one on names it by kind
 (`alertStore: stores.alerts`). Settings and plain values (`vapidConfig`, `today`) keep their
 own names.

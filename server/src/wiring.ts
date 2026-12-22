@@ -96,6 +96,7 @@ import { TaxService } from './domains/taxes/tax-service.ts';
 import { ExportService } from './domains/export/export-service.ts';
 import { AskService } from './domains/ask/ask-service.ts';
 import { BackupService } from './domains/backup/backup-service.ts';
+import { ConfigService } from './domains/config/config-service.ts';
 import { PasskeyService } from './domains/auth/passkey-service.ts';
 import { DemoService } from './domains/demo/demo-service.ts';
 import type { IPushService } from './domains/alerts/interfaces/push-service.ts';
@@ -131,12 +132,11 @@ import type { ITaxService } from './domains/taxes/interfaces/tax-service.ts';
 import type { IReadonlyExportService } from './domains/export/interfaces/export-service.ts';
 import type { IReadonlyAskService } from './domains/ask/interfaces/ask-service.ts';
 import type { IBackupService } from './domains/backup/interfaces/backup-service.ts';
+import type { IConfigService } from './domains/config/interfaces/config-service.ts';
 import type { IPasskeyService } from './domains/auth/interfaces/passkey-service.ts';
 import type { PasskeyConfig } from './domains/auth/types/passkey.ts';
 import type { IDemoService } from './domains/demo/interfaces/demo-service.ts';
-import type { loadConfig } from './config/config.ts';
-
-type Config = ReturnType<typeof loadConfig>;
+import type { Config, Env } from './config/config.ts';
 
 /**
  * Every store and report, the transaction runner and the backup copy, over the one connection
@@ -210,23 +210,53 @@ export function buildStores(db: DatabaseSync) {
 }
 export type Stores = ReturnType<typeof buildStores>;
 
-/** The outside services. Ask and home values are off (null) without their API keys. */
+/**
+ * The settings in effect: the ones saved in the app over `env`. Built before the clients and the
+ * other services, which read their settings from it.
+ */
+export function buildConfigService(stores: Stores, env: Env): IConfigService {
+  return new ConfigService({
+    appConfigStore: stores.appConfig,
+    transactionRunner: stores.transactionRunner,
+    readonlyLinkStore: stores.links,
+    env,
+  });
+}
+
+/**
+ * The outside services. The ones with keys are asked for each time they are used, so a key saved in
+ * the app works without a restart. Ask and home values are off (null) without their API keys.
+ */
 export type Clients = {
-  plaid: IPlaidClient;
+  getPlaid: () => IPlaidClient;
   push: IPushClient | null;
-  claude: IClaudeClient | null;
-  rentcast: IRentCastClient | null;
+  getClaude: () => IClaudeClient | null;
+  getRentcast: () => IRentCastClient | null;
 };
 
-export function buildClients(config: Config): Clients {
+export function buildClients(getConfig: () => Config): Clients {
+  // Makes a client again only when the settings changed (each save makes a new config).
+  const forConfig = <T>(build: (config: Config) => T): (() => T) => {
+    let made: { config: Config; client: T } | undefined;
+    return () => {
+      const config = getConfig();
+      if (made?.config !== config) made = { config, client: build(config) };
+      return made.client;
+    };
+  };
   return {
-    // Demo mode never calls Plaid, even with real Plaid keys set (createServerPlaidClient).
-    plaid: createServerPlaidClient(config),
+    // Demo mode never calls an outside service, even with real keys set: its passcode is public.
+    // For Plaid, createServerPlaidClient sees to that.
+    getPlaid: forConfig(createServerPlaidClient),
     push: createPushClient(),
-    claude: config.anthropicApiKey
-      ? createAnthropicClient({ apiKey: config.anthropicApiKey, model: config.anthropicModel })
-      : null,
-    rentcast: config.rentcastApiKey ? createRentCastClient({ apiKey: config.rentcastApiKey }) : null,
+    getClaude: forConfig((config) =>
+      !config.demo && config.anthropicApiKey
+        ? createAnthropicClient({ apiKey: config.anthropicApiKey, model: config.anthropicModel })
+        : null,
+    ),
+    getRentcast: forConfig((config) =>
+      !config.demo && config.rentcastApiKey ? createRentCastClient({ apiKey: config.rentcastApiKey }) : null,
+    ),
   };
 }
 
@@ -263,8 +293,7 @@ export type Services = {
   linkService: ILinkService;
   taxService: ITaxService;
   exportService: IReadonlyExportService;
-  /** Null without ANTHROPIC_API_KEY: Ask is off. */
-  askService: IReadonlyAskService | null;
+  askService: IReadonlyAskService;
   backupService: IBackupService;
   passkeyService: IPasskeyService;
   demoService: IDemoService;
@@ -273,6 +302,7 @@ export type Services = {
 /** The settings the services read: push keys, sign-in, sync, home value lookups. */
 export type ServiceConfig = VapidConfig &
   PasskeyConfig & {
+    vapidSubject: string;
     /** "Today" for syncs, in the owner's time zone. */
     timezone?: string;
     plaidRedirectUri?: string;
@@ -280,22 +310,26 @@ export type ServiceConfig = VapidConfig &
   };
 
 /**
- * The services, each handed only the stores, clients and services it uses. `now` is the clock
- * sign-in sessions use.
+ * The services, each handed only the stores, clients and services it uses. `getConfig` is asked
+ * again for each setting that can change while the server runs. `now` is the clock sign-in
+ * sessions use.
  */
 export function buildServices(
   stores: Stores,
   clients: Clients,
-  config: ServiceConfig,
+  getConfig: () => ServiceConfig,
   now: () => Date = () => new Date(),
 ): Services {
   const { transactionRunner, reports } = stores;
+  // Only .env sets the encryption key, the passcode and the push keys, so these don't change.
+  const config = getConfig();
   // Makes and saves the web push keys if the environment and the database have none.
   const pushService = new PushService({
     vapidKeyStore: stores.settings.vapid,
     pushSubscriptionStore: stores.pushSubscriptions,
     pushClient: clients.push,
     vapidConfig: config,
+    getVapidSubject: () => getConfig().vapidSubject,
   });
 
   // Sorting transactions by the auto-rules; categories, funds and transactions re-sort through it.
@@ -440,8 +474,8 @@ export function buildServices(
     homeReport: reports.home,
     rentcastUsageStore: stores.rentcastUsage,
     netWorthService,
-    rentcastClient: clients.rentcast,
-    monthlyLimit: config.rentcastMonthlyLimit,
+    getRentcastClient: clients.getRentcast,
+    getMonthlyLimit: () => getConfig().rentcastMonthlyLimit,
   });
   const manualAccountService = new ManualAccountService({
     linkStore: stores.links,
@@ -460,9 +494,9 @@ export function buildServices(
   });
   // Demo mode never calls Plaid: its client is the offline one (buildClients).
   const syncService = new SyncService({
-    plaidClient: clients.plaid.sync,
+    getPlaidClient: () => clients.getPlaid().sync,
     encryptionKey: config.encryptionKey,
-    timezone: config.timezone,
+    getTimezone: () => getConfig().timezone,
     linkStore: stores.links,
     accountStore: stores.accounts,
     transactionStore: stores.transactions,
@@ -476,11 +510,11 @@ export function buildServices(
     transactionRunner,
   });
   const linkService = new LinkService({
-    plaidClient: clients.plaid.link,
+    getPlaidClient: () => clients.getPlaid().link,
     linkStore: stores.links,
     syncService,
     encryptionKey: config.encryptionKey,
-    redirectUri: config.plaidRedirectUri,
+    getRedirectUri: () => getConfig().plaidRedirectUri,
   });
 
   const taxService = new TaxService({
@@ -507,20 +541,18 @@ export function buildServices(
     recurringService,
     homeValueService,
   });
-  const askService = clients.claude
-    ? new AskService({
-        claudeClient: clients.claude,
-        askReport: reports.ask,
-        accountReport: reports.accounts,
-        readonlyGoalStore: stores.goals,
-        budgetService,
-        netWorthService,
-        recurringService,
-        forecastService,
-        trendService,
-        debtService,
-      })
-    : null;
+  const askService = new AskService({
+    getClaudeClient: clients.getClaude,
+    askReport: reports.ask,
+    accountReport: reports.accounts,
+    readonlyGoalStore: stores.goals,
+    budgetService,
+    netWorthService,
+    recurringService,
+    forecastService,
+    trendService,
+    debtService,
+  });
   const backupService = new BackupService({
     backupStatusStore: stores.settings.backupStatus,
     snapshot: stores.snapshot,

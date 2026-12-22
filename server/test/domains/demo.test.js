@@ -55,7 +55,7 @@ test('demo mode: health says so, linking is off, and Sync leaves demo data alone
   const plaid = fakePlaid();
   const wiring = buildTestWiring(db, { plaid, config });
   wiring.services.demoService.seedDemoData(config);
-  const app = createApp({ ...wiring, config });
+  const app = createApp({ ...wiring, getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -86,7 +86,7 @@ test('health says little without a login; the version is behind the passcode', a
   const db = openDatabase(':memory:');
   const passcode = 'x'.repeat(12);
   const config = { appPasscode: passcode, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' };
-  const app = createApp({ ...buildTestWiring(db, { config }), config });
+  const app = createApp({ ...buildTestWiring(db, { config }), getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

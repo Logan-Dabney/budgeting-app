@@ -105,7 +105,7 @@ test('the Sync button and the auto-sync timer share one Plaid run', async (t) =>
   };
   // As index.ts wires it: the routes and the timer get the same services.
   const { stores, services } = buildTestWiring(db, { plaid: plaidClient(plaid), config });
-  const app = createApp({ stores, services, config });
+  const app = createApp({ stores, services, getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

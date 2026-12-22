@@ -15,6 +15,9 @@ All notable changes to this project are listed here. The format follows
 - Import transactions from a bank's CSV, OFX or QFX file (Settings > Accounts > Import transactions from a file), into an account you added yourself or into a linked one for the days before its link starts. Rows already in the app are skipped, a CSV's column layout is remembered per account, and auto-rules sort what comes in. New account kind "Bank account (not linked)" for banks Plaid can't reach (#139). Adds migration `0005_add_transaction_imports.sql`.
 - Export in Settings: your transactions as a CSV for any dates, and everything as one JSON file you can read without the app. The JSON never includes bank access tokens, keys, Face ID, sign-ins or receipt photos (#137).
 - An auto-rule can pick only a sinking fund and leave the category alone. "Always use this fund for X" makes one when X has no rule yet, and Settings > Auto-rules shows and edits them (#153). Adds migration `0006_allow_fund_only_rules.sql`.
+- The server starts without Plaid keys, with linking and syncing off, instead of refusing to start. If banks are linked, an alert says syncing is off (#103).
+- A bank Plaid won't answer for (its keys changed, say) can be removed from the app alone (#103).
+- `restore-backup` asks for the passphrase when the one in `.env` doesn't open the backup (#103).
 - Groundwork for changing keys and service settings in the app instead of `.env` (#103); nothing to see yet. Adds migration `0008_add_app_config.sql`. Back up before updating: once this has run, an older version won't open the database.
 
 ### Changed
@@ -33,6 +36,7 @@ All notable changes to this project are listed here. The format follows
 - Secondary text is a little darker in light mode, so it passes WCAG AA on the lilac fields, and the dropdown chevron is lighter in dark mode (#152).
 
 ### Fixed
+- Demo mode never uses real Anthropic or RentCast keys from `.env`, as it already didn't for Plaid. Before, anyone with the public demo passcode could spend them (#103).
 - Changing a category with "Always put X here", accepting "Put every X in Y?" or a suggested rule no longer drops the sinking fund from X's rule (#153).
 - "Always use this fund for X" no longer moves every past X into this charge's category (#153).
 - "N other transactions moved" counts only ones whose category or fund changed (#153).

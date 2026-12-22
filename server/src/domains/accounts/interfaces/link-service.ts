@@ -7,6 +7,9 @@ export interface ILinkService {
   createLinkToken(kind: unknown): Promise<{ link_token: string; expiration: string }>;
   /** Step 2: swaps the public token for an access token, stores it encrypted and syncs right away. */
   linkConnection(link: LinkRequest): Promise<LinkedConnection>;
-  /** Removes a linked connection and tells Plaid when it can; null when there is no such connection. */
-  removeConnection(itemId: string): Promise<RemovedConnection | null>;
+  /**
+   * Removes a linked connection and tells Plaid when it can; null when there is no such
+   * connection. If Plaid can't be told it throws and removes nothing, unless `hereOnly` is set.
+   */
+  removeConnection(itemId: string, options?: { hereOnly?: boolean }): Promise<RemovedConnection | null>;
 }

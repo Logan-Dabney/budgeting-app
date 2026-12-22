@@ -38,8 +38,8 @@ export class HomeValueService implements IHomeValueService {
   #homeReport: IReadonlyHomeReport;
   #rentcastUsageStore: IRentcastUsageStore;
   #netWorthService: INetWorthService;
-  #rentcastClient: IRentCastClient | null;
-  #monthlyLimit: number | undefined;
+  #getRentcastClient: () => IRentCastClient | null;
+  #getMonthlyLimit: () => number | undefined;
 
   constructor({
     homeValueStore,
@@ -47,35 +47,35 @@ export class HomeValueService implements IHomeValueService {
     homeReport,
     rentcastUsageStore,
     netWorthService,
-    rentcastClient,
-    monthlyLimit,
+    getRentcastClient,
+    getMonthlyLimit,
   }: {
     homeValueStore: IHomeValueStore;
     accountStore: IAccountStore;
     homeReport: IReadonlyHomeReport;
     rentcastUsageStore: IRentcastUsageStore;
     netWorthService: INetWorthService;
-    /** Null without RENTCAST_API_KEY: then nothing is ever asked. */
-    rentcastClient: IRentCastClient | null;
+    /** Null without RENTCAST_API_KEY: then nothing is ever asked. The key can change while the server runs. */
+    getRentcastClient: () => IRentCastClient | null;
     /** RENTCAST_MONTHLY_LIMIT; the default when not set. */
-    monthlyLimit?: number;
+    getMonthlyLimit: () => number | undefined;
   }) {
     this.#homeValueStore = homeValueStore;
     this.#accountStore = accountStore;
     this.#homeReport = homeReport;
     this.#rentcastUsageStore = rentcastUsageStore;
     this.#netWorthService = netWorthService;
-    this.#rentcastClient = rentcastClient;
-    this.#monthlyLimit = monthlyLimit;
+    this.#getRentcastClient = getRentcastClient;
+    this.#getMonthlyLimit = getMonthlyLimit;
   }
 
   /** True when home values can update themselves (a RentCast API key is set). */
   hasHomeValueLookups(): boolean {
-    return Boolean(this.#rentcastClient);
+    return Boolean(this.#getRentcastClient());
   }
 
   getRentcastUsage(today: string): RentcastUsage {
-    const limit = this.#monthlyLimit;
+    const limit = this.#getMonthlyLimit();
     const month = today.slice(0, 7);
     const used = this.#rentcastUsageStore.getRentcastRequestsUsed(month);
     return { month, used, limit: monthlyLimit(limit), left: Math.max(0, monthlyLimit(limit) - used) };
@@ -84,7 +84,7 @@ export class HomeValueService implements IHomeValueService {
   // Takes one request from this month's allowance, or returns false when none
   // are left. Runs before the request is sent, so nothing can slip past it.
   #takeRequest(today: string): boolean {
-    return this.#rentcastUsageStore.takeRentcastRequest(today.slice(0, 7), monthlyLimit(this.#monthlyLimit));
+    return this.#rentcastUsageStore.takeRentcastRequest(today.slice(0, 7), monthlyLimit(this.#getMonthlyLimit()));
   }
 
   getHomeDetails(accountId: string): HomeValueRow | null {
@@ -140,7 +140,7 @@ export class HomeValueService implements IHomeValueService {
     today: string,
     { accountId, force = false }: { accountId?: string; force?: boolean } = {},
   ): Promise<HomeRefreshResult[]> {
-    const rentcast = this.#rentcastClient;
+    const rentcast = this.#getRentcastClient();
     if (!rentcast) return [];
     const results: HomeRefreshResult[] = [];
     const homeValues = this.#homeValueStore;

@@ -297,7 +297,7 @@ test('a fund picked for a pending charge carries over when it posts', async () =
 test('API: funds, contributions, assigning a transaction and remembering it', async (t) => {
   const { db, cat } = setup();
   const now = () => new Date(`${TODAY}T12:00:00Z`);
-  const app = createApp({ ...buildTestWiring(db, { config, now }), config, now });
+  const app = createApp({ ...buildTestWiring(db, { config, now }), getConfig: () => config, now });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

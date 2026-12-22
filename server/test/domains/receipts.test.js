@@ -23,7 +23,7 @@ function seed(db) {
 async function start() {
   const db = openDatabase(':memory:');
   seed(db);
-  const app = createApp({ ...buildTestWiring(db, { config }), config });
+  const app = createApp({ ...buildTestWiring(db, { config }), getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

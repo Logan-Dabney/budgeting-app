@@ -10,8 +10,6 @@ server reads `server/.env`. After changing one, run `docker compose up -d`.
 
 | Setting | What it is |
 | --- | --- |
-| `PLAID_CLIENT_ID` | From the Plaid dashboard, Developers > Keys. See [plaid.md](plaid.md). |
-| `PLAID_SECRET` | The sandbox or production secret matching `PLAID_ENV`. |
 | `APP_PASSCODE` | What you type to unlock the app. At least 12 characters. After 5 wrong tries the server refuses everything for a minute, doubling up to an hour. Changing it signs out every device. Scripts can call the API with `Authorization: Passcode <passcode>`. |
 | `ENCRYPTION_KEY` | 32 random bytes, base64. Encrypts Plaid access tokens. Keep it in a password manager: losing it means linking every bank again. |
 
@@ -21,6 +19,8 @@ In demo mode none of these are needed.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
+| `PLAID_CLIENT_ID` | | From the Plaid dashboard, Developers > Keys. See [plaid.md](plaid.md). Without the client id and secret the app runs with linking and syncing off. |
+| `PLAID_SECRET` | | The sandbox or production secret matching `PLAID_ENV`. |
 | `PLAID_ENV` | `sandbox` | `sandbox` (fake banks) or `production` (your real accounts). |
 | `PLAID_REDIRECT_URI` | | Your app's HTTPS address, for banks that sign in on their own site (OAuth). Also add it in the Plaid dashboard. |
 | `AUTO_SYNC_HOURS` | `6` | How often to pull new transactions, in hours (15 minutes to 168). `0` turns automatic syncing off. |
@@ -35,7 +35,7 @@ In demo mode none of these are needed.
 | `DATABASE_PATH` | `./data/budget.db` | The SQLite file. Docker sets `/data/budget.db` on the `budget-data` volume. |
 | `APP_ORIGIN` | | The address you open the app at, e.g. `https://my-server.your-tailnet.ts.net`. Pins Face ID to it. |
 | `CORS_ORIGIN` | | Only for serving the web app from a different origin during development. |
-| `DEMO_MODE` | off | `true` starts with made-up data and no Plaid keys. It never calls Plaid, even when Plaid keys are set. Linking is off, and the passcode is `demo-passcode` unless `APP_PASSCODE` is set. Don't use it with real data. |
+| `DEMO_MODE` | off | `true` starts with made-up data and no Plaid keys. It never calls Plaid, Anthropic or RentCast, even when their keys are set. Linking is off, and the passcode is `demo-passcode` unless `APP_PASSCODE` is set. Don't use it with real data. |
 
 ## Backups
 

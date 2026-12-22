@@ -258,7 +258,7 @@ test('Sunday digest is sent once, only on Sunday evening', async () => {
   };
   const wiring = buildTestWiring(ctx.db);
   const config = { timezone: 'America/Denver' };
-  const tick = (now) => scheduledTick({ ...tickDeps(wiring), pushService: push, config, now });
+  const tick = (now) => scheduledTick({ ...tickDeps(wiring), pushService: push, getConfig: () => config, now });
   // Saturday evening, then Sunday morning: nothing.
   await tick(() => new Date('2026-12-13T02:00:00Z'));
   await tick(() => new Date('2026-12-13T16:00:00Z'));

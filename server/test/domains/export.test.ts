@@ -359,7 +359,7 @@ const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaid
 async function start(t: TestContext) {
   const { db } = setUp();
   const now = () => new Date('2026-12-09T12:00:00Z');
-  const app = createApp({ ...buildTestWiring(db, { config, now }), config, now });
+  const app = createApp({ ...buildTestWiring(db, { config, now }), getConfig: () => config, now });
   const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

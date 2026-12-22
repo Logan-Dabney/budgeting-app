@@ -4,7 +4,6 @@
 export type VapidConfig = {
   vapidPublicKey: string;
   vapidPrivateKey: string;
-  vapidSubject: string;
 };
 
 /** A phone's push subscription as the app sends it; checked, and cut down to what web push needs, before it is saved. */

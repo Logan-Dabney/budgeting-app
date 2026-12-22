@@ -3,10 +3,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
-import { buildStores } from '../wiring.ts';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { createApp } from '../../src/app.ts';
+import { buildClients, buildServices } from '../../src/wiring.ts';
+import { buildStores, tickDeps } from '../wiring.ts';
+import { fakePlaid } from '../fakes.ts';
+import { scheduledTick } from '../../src/jobs/scheduler.ts';
+import { localToday } from '../../src/utils/dates.ts';
+import type { IClaudeClient } from '../../src/clients/anthropic/interfaces/claude-client.ts';
 import { ConfigService } from '../../src/domains/config/config-service.ts';
 import { APP_CONFIG_KEYS } from '../../src/config/app-config.ts';
-import { loadConfig, parseConfig } from '../../src/config/config.ts';
+import { loadConfig } from '../../src/config/config.ts';
 import type { Env } from '../../src/config/config.ts';
 import { HttpError } from '../../src/utils/http-errors.ts';
 
@@ -27,8 +35,13 @@ function setUp(env: Env = ENV) {
   const db = openDatabase(':memory:');
   const stores = buildStores(db);
   const build = (e: Env = env) =>
-    new ConfigService({ appConfigStore: stores.appConfig, transactionRunner: stores.transactionRunner, env: e });
-  return { db, store: stores.appConfig, service: build(), build };
+    new ConfigService({
+      appConfigStore: stores.appConfig,
+      transactionRunner: stores.transactionRunner,
+      readonlyLinkStore: stores.links,
+      env: e,
+    });
+  return { stores, store: stores.appConfig, service: build(), build };
 }
 const stored = (store: ReturnType<typeof setUp>['store']) =>
   Object.fromEntries(store.getAppConfigRows().map((r) => [r.key, r.value]));
@@ -201,9 +214,183 @@ test('demo mode ignores saved settings and refuses to save', () => {
   );
 });
 
-test('the server still refuses to start without Plaid keys in .env', () => {
-  const noPlaid = { ...ENV, PLAID_CLIENT_ID: '' };
-  assert.throws(() => loadConfig(noPlaid), /PLAID_CLIENT_ID/);
-  assert.equal(parseConfig(noPlaid).plaidClientId, '');
+test('Plaid keys are not required; the encryption key and passcode are', () => {
+  const config = loadConfig({ ...ENV, PLAID_CLIENT_ID: '', PLAID_SECRET: '' });
+  assert.deepEqual([config.plaidClientId, config.plaidSecret], ['', '']);
+  assert.throws(() => loadConfig({ ...ENV, ENCRYPTION_KEY: '' }), /ENCRYPTION_KEY/);
+  assert.throws(() => loadConfig({ ...ENV, APP_PASSCODE: '' }), /APP_PASSCODE/);
   assert.equal(APP_CONFIG_KEYS.length, 17);
+});
+
+test('an alert says when saved settings are not in use, once a month', () => {
+  const { service, build } = setUp();
+  service.saveConfigValues({ BACKUP_PASSPHRASE: 'app passphrase 1' });
+  assert.deepEqual(service.getConfigAlerts('2026-12-21'), []);
+  const after = build({ ...ENV, ENCRYPTION_KEY: Buffer.alloc(32, 8).toString('base64') });
+  const [alert, ...rest] = after.getConfigAlerts('2026-12-21');
+  assert.deepEqual(rest, []);
+  assert.deepEqual([alert.key, alert.kind, alert.title], ['setup-backups-2026-12', 'setup', 'Backups are off']);
+  assert.match(alert.body, /BACKUP_PASSPHRASE/);
+});
+
+test('missing Plaid keys raise an alert only when a bank is linked', () => {
+  const { stores, build } = setUp();
+  const noKeys = build({ ...ENV, PLAID_SECRET: '' });
+  stores.links.insertManualLinkIfMissing('manual');
+  assert.deepEqual(noKeys.getConfigAlerts('2026-12-21'), []);
+  stores.links.upsertLink({
+    item_id: 'bank',
+    access_token_enc: 'x',
+    institution_id: null,
+    institution_name: 'Bank',
+    kind: 'bank',
+  });
+  assert.deepEqual(
+    noKeys.getConfigAlerts('2026-12-21').map((a) => a.key),
+    ['setup-plaid-2026-12'],
+  );
+});
+
+test('a save reaches the clients and services that are already running', async () => {
+  const { stores, service } = setUp({ ...ENV, ANTHROPIC_API_KEY: '', RENTCAST_API_KEY: '', PLAID_SECRET: '' });
+  const getConfig = () => service.getConfig();
+  const clients = buildClients(getConfig);
+  const services = buildServices(stores, clients, getConfig);
+  assert.equal(services.askService.hasClaudeClient(), false);
+  await assert.rejects(services.askService.askQuestion('2026-12-21', 'Hi?'), /needs an Anthropic API key/);
+  assert.equal(services.homeValueService.hasHomeValueLookups(), false);
+  await assert.rejects(services.linkService.createLinkToken('bank'), /Plaid keys are missing/);
+  const offline = clients.getPlaid();
+  assert.equal(clients.getPlaid(), offline, 'the same client until something is saved');
+
+  service.saveConfigValues({
+    ANTHROPIC_API_KEY: 'k1',
+    RENTCAST_API_KEY: 'k2',
+    RENTCAST_MONTHLY_LIMIT: '5',
+    PLAID_SECRET: 'k3',
+    VAPID_SUBJECT: 'mailto:me@example.com',
+  });
+  assert.equal(services.askService.hasClaudeClient(), true);
+  assert.equal(services.homeValueService.hasHomeValueLookups(), true);
+  assert.equal(services.homeValueService.getRentcastUsage('2026-12-21').limit, 5);
+  assert.notEqual(clients.getPlaid(), offline);
+  assert.equal(services.pushService.getVapidKeys().subject, 'mailto:me@example.com');
+});
+
+test('the time zone and backup settings in the running app follow a save', async (t) => {
+  const { stores, service } = setUp({ ...ENV, BACKUP_PASSPHRASE: '' });
+  const getConfig = () => service.getConfig();
+  const services = buildServices(stores, buildClients(getConfig), getConfig);
+  // Morning in Chicago, already the next day in Kiritimati (UTC+14).
+  const now = () => new Date('2026-12-21T12:00:00Z');
+  const app = createApp({ stores, services, getConfig, now });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const get = async (path: string) => {
+    const res = await fetch(`http://127.0.0.1:${port}/api${path}`, {
+      headers: { Authorization: `Passcode ${ENV.APP_PASSCODE}` },
+    });
+    return (await res.json()) as Record<string, unknown>;
+  };
+  assert.deepEqual((await get('/info')).today, '2026-12-21');
+  assert.equal((await get('/backup')).enabled, false);
+  service.saveConfigValues({ TIMEZONE: 'Pacific/Kiritimati', BACKUP_PASSPHRASE: 'app passphrase 1' });
+  const info = await get('/info');
+  assert.deepEqual([info.timezone, info.today], ['Pacific/Kiritimati', '2026-12-22']);
+  assert.equal((await get('/backup')).enabled, true);
+});
+
+test('a lowered Ask limit applies through the route', async (t) => {
+  const { stores, service } = setUp();
+  const getConfig = () => service.getConfig();
+  const clients = { ...buildClients(getConfig), getClaude: () => ({}) as IClaudeClient };
+  const services = buildServices(stores, clients, getConfig);
+  services.askService.askQuestion = async () => ({ answer: 'ok' }) as never;
+  const server = createApp({ stores, services, getConfig }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const ask = async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/ask`, {
+      method: 'POST',
+      headers: { Authorization: `Passcode ${ENV.APP_PASSCODE}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'Hi?' }),
+    });
+    await res.text();
+    return res.status;
+  };
+  assert.deepEqual([await ask(), await ask()], [200, 200]);
+  service.saveConfigValues({ ASK_LIMIT_PER_HOUR: '2' });
+  assert.equal(await ask(), 429, 'the two already asked count towards the new limit');
+  service.saveConfigValues({ ASK_LIMIT_PER_HOUR: '3' });
+  assert.equal(await ask(), 200);
+});
+
+test('linking and syncing use the Plaid client, redirect address and time zone in effect', async () => {
+  const { stores, service } = setUp();
+  const getConfig = () => service.getConfig();
+  const used: string[] = [];
+  const makePlaid = (name: string) =>
+    fakePlaid({
+      link: {
+        createLinkToken: async (options) => {
+          used.push(`${name} link ${(options as { redirect_uri?: string }).redirect_uri}`);
+          return { link_token: 't', expiration: '' };
+        },
+        exchangePublicToken: async () => ({ item_id: 'broker', access_token: 'token' }),
+      },
+      sync: {
+        holdings: async () => ({ accounts: [], holdings: [], securities: [] }) as never,
+        investmentTransactions: async (_token, { end }) => {
+          used.push(`${name} sync ${end}`);
+          return { investment_transactions: [], securities: [], total_investment_transactions: 0 } as never;
+        },
+      },
+    });
+  let plaid = makePlaid('old');
+  const services = buildServices(stores, { ...buildClients(getConfig), getPlaid: () => plaid }, getConfig);
+  // These two zones are 25 hours apart, so never on the same day.
+  service.saveConfigValues({ TIMEZONE: 'Pacific/Pago_Pago' });
+  const before = localToday('Pacific/Pago_Pago');
+  await services.linkService.linkConnection({ publicToken: 'p', kind: 'investments' });
+  assert.deepEqual(used.splice(0), [`old sync ${before}`]);
+
+  plaid = makePlaid('new');
+  service.saveConfigValues({ TIMEZONE: 'Pacific/Kiritimati', PLAID_REDIRECT_URI: 'https://budget.example.com/' });
+  await services.linkService.createLinkToken('bank');
+  const after = localToday('Pacific/Kiritimati');
+  await services.syncService.syncAllConnections();
+  assert.deepEqual(used, ['new link https://budget.example.com/', `new sync ${after}`]);
+});
+
+test('demo mode never makes a client for a paid service, even with real keys', () => {
+  const clients = buildClients(() => loadConfig({ ...ENV, DEMO_MODE: 'true' }));
+  assert.equal(clients.getClaude(), null);
+  assert.equal(clients.getRentcast(), null);
+});
+
+test('the scheduled job raises the alert about settings once', async () => {
+  const { stores, build } = setUp();
+  const configService = build({ ...ENV, PLAID_SECRET: '', RENTCAST_API_KEY: '', BACKUP_DIR: '' });
+  const getConfig = () => configService.getConfig();
+  const services = buildServices(stores, buildClients(getConfig), getConfig);
+  stores.links.upsertLink({
+    item_id: 'bank',
+    access_token_enc: 'x',
+    institution_id: null,
+    institution_name: 'Bank',
+    kind: 'bank',
+  });
+  const tick = async () => {
+    const created = await scheduledTick({
+      ...tickDeps({ stores, services, configService }),
+      getConfig,
+      now: () => new Date('2026-12-22T18:00:00Z'),
+    });
+    return created.filter((a) => a.kind === 'setup').map((a) => a.key);
+  };
+  assert.deepEqual(await tick(), ['setup-plaid-2026-12']);
+  assert.deepEqual(await tick(), []);
 });

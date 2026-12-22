@@ -77,8 +77,11 @@ export default function accountsRoutes({
     res.json(readonlyLinkStore.getPlaidLinksOldestFirst());
   });
 
+  // ?here_only=true removes it from the app even when Plaid can't be told.
   router.delete('/items/:itemId', async (req, res) => {
-    const removed = await linkService.removeConnection(req.params.itemId);
+    const removed = await linkService.removeConnection(req.params.itemId, {
+      hereOnly: req.query.here_only === 'true',
+    });
     if (!removed) return res.status(404).json({ error: 'Not found' });
     res.json(removed);
   });

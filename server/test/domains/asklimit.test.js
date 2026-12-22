@@ -8,9 +8,24 @@ import { createAskLimiter } from '../../src/domains/ask/limits.ts';
 import { askLimit } from '../../src/config/limits.ts';
 import { loadConfig } from '../../src/config/config.ts';
 
+test('a new limit applies at once and the count carries on', () => {
+  let limits = { perHour: 5, perDay: 5 };
+  const limiter = createAskLimiter(
+    () => limits,
+    () => 0,
+  );
+  assert.equal(limiter.take(), null);
+  assert.equal(limiter.take(), null);
+  limits = { perHour: 2, perDay: 5 };
+  assert.match(limiter.take().message, /2 questions this hour/);
+});
+
 test('the Ask limiter counts per hour and per day', () => {
   let t = 0;
-  const limiter = createAskLimiter({ perHour: 2, perDay: 3 }, () => t);
+  const limiter = createAskLimiter(
+    () => ({ perHour: 2, perDay: 3 }),
+    () => t,
+  );
   assert.equal(limiter.take(), null);
   assert.equal(limiter.take(), null);
   const hourly = limiter.take();
@@ -22,8 +37,29 @@ test('the Ask limiter counts per hour and per day', () => {
   t = 25 * 60 * 60 * 1000; // the next day
   assert.equal(limiter.take(), null);
   // 0 means no limit.
-  const open = createAskLimiter({ perHour: 0, perDay: 0 }, () => 0);
+  const open = createAskLimiter(
+    () => ({ perHour: 0, perDay: 0 }),
+    () => 0,
+  );
   for (let i = 0; i < 500; i++) assert.equal(open.take(), null);
+});
+
+test('after a limit is lowered, the wait is until there is room under the new one', () => {
+  let limits = { perHour: 5, perDay: 0 };
+  let t = 0;
+  const limiter = createAskLimiter(
+    () => limits,
+    () => t,
+  );
+  for (const minute of [0, 10, 20, 30]) {
+    t = minute * 60_000;
+    assert.equal(limiter.take(), null);
+  }
+  limits = { perHour: 2, perDay: 0 };
+  const { retryAfter } = limiter.take();
+  assert.equal(retryAfter, 50 * 60); // the question at minute 20 has to pass, at minute 80
+  t += retryAfter * 1000;
+  assert.equal(limiter.take(), null);
 });
 
 test('Ask limits come from the environment', () => {
@@ -61,7 +97,7 @@ test('POST /api/ask returns 429 once the limit is reached', async (t) => {
     plaidEnv: 'sandbox',
     askLimits: { perHour: 2, perDay: 10 },
   };
-  const app = createApp({ ...buildTestWiring(openDatabase(':memory:'), { claude, config }), config });
+  const app = createApp({ ...buildTestWiring(openDatabase(':memory:'), { claude, config }), getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

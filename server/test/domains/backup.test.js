@@ -137,12 +137,12 @@ test('scheduled tick runs the backup and raises one alert when it stops', async 
     const db = seededDb();
     const config = { timezone: tz, backup: { dir, passphrase: PASS, hour: 3, keepDaily: 14, keepMonthly: 12 } };
     const wired = tickDeps(buildTestWiring(db));
-    await scheduledTick({ ...wired, config, now: () => new Date('2026-12-04T10:05:00Z') });
+    await scheduledTick({ ...wired, getConfig: () => config, now: () => new Date('2026-12-04T10:05:00Z') });
     assert.equal(readdirSync(dir).length, 1);
     rmSync(dir, { recursive: true, force: true });
-    const a = await scheduledTick({ ...wired, config, now: () => new Date('2026-12-06T10:05:00Z') });
+    const a = await scheduledTick({ ...wired, getConfig: () => config, now: () => new Date('2026-12-06T10:05:00Z') });
     assert.equal(a.filter((x) => x.kind === 'backup').length, 1);
-    const b = await scheduledTick({ ...wired, config, now: () => new Date('2026-12-06T11:15:00Z') });
+    const b = await scheduledTick({ ...wired, getConfig: () => config, now: () => new Date('2026-12-06T11:15:00Z') });
     assert.equal(b.filter((x) => x.kind === 'backup').length, 0); // not again
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -159,7 +159,7 @@ test('API: status and back up now', async () => {
     timezone: tz,
     backup: { dir, passphrase: PASS, hour: 3, keepDaily: 14, keepMonthly: 12 },
   };
-  const app = createApp({ ...buildTestWiring(db, { config }), config });
+  const app = createApp({ ...buildTestWiring(db, { config }), getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -179,7 +179,7 @@ test('API: status and back up now', async () => {
 
     // Not set up: says why.
     const config2 = { ...config, backup: backupConfig({}) };
-    const app2 = createApp({ ...buildTestWiring(seededDb(), { config: config2 }), config: config2 });
+    const app2 = createApp({ ...buildTestWiring(seededDb(), { config: config2 }), getConfig: () => config2 });
     const server2 = await new Promise((resolve) => {
       const x = app2.listen(0, () => resolve(x));
     });

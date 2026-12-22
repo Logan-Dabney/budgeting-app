@@ -107,7 +107,11 @@ function addItem(db, id, kind) {
 async function start(plaid = fakePlaid(), today = TODAY) {
   const db = openDatabase(':memory:');
   const now = () => new Date(`${today}T12:00:00Z`);
-  const app = createApp({ ...buildTestWiring(db, { plaid: plaidClient(plaid), config, now }), config, now });
+  const app = createApp({
+    ...buildTestWiring(db, { plaid: plaidClient(plaid), config, now }),
+    getConfig: () => config,
+    now,
+  });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

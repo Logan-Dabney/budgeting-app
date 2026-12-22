@@ -160,7 +160,7 @@ test('the tax helper counts only the tagged part', () => {
 
 test('API: split, list, filter by category, and un-split by picking one category', async (t) => {
   const { db, cat } = setup();
-  const app = createApp({ ...buildTestWiring(db, { config }), config });
+  const app = createApp({ ...buildTestWiring(db, { config }), getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

@@ -11,7 +11,7 @@ const config = { appPasscode: 'correct-horse-battery', encryptionKey: randomByte
 
 async function start(guardOptions = {}) {
   const db = openDatabase(':memory:');
-  const app = createApp({ ...buildTestWiring(db, { config }), config, guardOptions });
+  const app = createApp({ ...buildTestWiring(db, { config }), getConfig: () => config, guardOptions });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });

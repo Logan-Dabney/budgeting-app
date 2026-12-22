@@ -14,6 +14,13 @@ if (!tokens.length) {
   process.exit(1);
 }
 const config = loadConfig();
+if (!config.plaidClientId || !config.plaidSecret) {
+  // Keys saved in the app are encrypted with ENCRYPTION_KEY, so they can't be read after it is lost.
+  console.error(
+    'Put PLAID_CLIENT_ID, PLAID_SECRET and PLAID_ENV in the server .env first, even if they are saved in the app.',
+  );
+  process.exit(1);
+}
 const db = openDatabase(config.databasePath);
 const plaid = createPlaidClient(config);
 const update = db.prepare('UPDATE items SET access_token_enc = ?, last_error = NULL WHERE item_id = ?');
