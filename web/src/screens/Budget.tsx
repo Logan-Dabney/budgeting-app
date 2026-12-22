@@ -13,6 +13,7 @@ import { FundsCard } from '../components/FundsCard.tsx';
 import { SpendingBudgetsSheet } from '../components/SpendingBudgetsSheet.tsx';
 import { monthLabel, monthName, shiftMonth, shortDate, thisMonth } from '../utils/dates.ts';
 import { fmt, fmt0, isAmountText, keepAmountChars, plural, signedMoney } from '../utils/format.ts';
+import { HISTORY_CHECK_MS } from '../constants.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import type { BudgetAmount, MonthProjection, SuggestedBudgets } from '../../../shared/types/budget.ts';
@@ -64,6 +65,17 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
     [],
   );
   const [fromSpending, setFromSpending] = useState(false);
+  // A bank linked just now sends its past transactions over the next minutes: look again until they're in.
+  const historyLoading = suggested?.loading ?? false;
+  useEffect(() => {
+    if (!historyLoading) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      reload();
+      reloadSuggested();
+    }, HISTORY_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [historyLoading, reload, reloadSuggested]);
   // What the month has to spend: the budgets plus what rollover categories carried in.
   const available = data ? data.budgeted + data.carried : null;
 
@@ -131,6 +143,16 @@ export default function Budget({ navigate }: { navigate: Navigate }) {
               <button className="secondary" onClick={() => setFromSpending(true)}>
                 Set budgets from spending
               </button>
+            )}
+            {historyLoading && (
+              <p className="muted small" role="status">
+                Still fetching your bank's older transactions. Budgets from spending come after that.
+              </p>
+            )}
+            {suggested?.months === 0 && !historyLoading && accountsKnown && !noAccounts && data.budgeted === 0 && (
+              <p className="muted small">
+                Budgets from spending come after one full month of transactions from every bank.
+              </p>
             )}
             <ul className="list">
               {expenses.map((c) => {

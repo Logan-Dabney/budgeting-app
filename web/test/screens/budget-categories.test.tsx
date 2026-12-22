@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { api } from '../../src/api/client.ts';
+import { HISTORY_CHECK_MS } from '../../src/constants.ts';
 import Budget from '../../src/screens/Budget.tsx';
 
 vi.mock('../../src/api/client.ts', async (importOriginal) => ({
@@ -35,7 +36,7 @@ async function showBudget(month: typeof summary) {
     if (path.startsWith('/summary')) return month;
     if (path === '/manual-accounts') return { accounts: [] };
     if (path === '/funds') return { month: '2026-12', funds: [], totals: {} };
-    if (path.startsWith('/budgets/suggested')) return { months: 3, categories: [] };
+    if (path.startsWith('/budgets/suggested')) return { months: 3, categories: [], loading: false };
     return [];
   });
   render(<Budget navigate={() => {}} />);
@@ -50,6 +51,50 @@ test('a category with spending and no budget is not "over": muted, and no bar', 
   const spent = screen.getByText('$380 spent');
   expect(spent.className).toBe('muted');
   expect(row('Gifts').querySelector('.bar')).toBeNull();
+});
+
+test("budgets from spending wait for a new bank's history, and show up by themselves", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    let loading = true;
+    await showBudget(summary);
+    cleanup();
+    const answer = vi.mocked(api).getMockImplementation()!;
+    vi.mocked(api).mockImplementation(async (path: string, options) => {
+      if (!path.startsWith('/budgets/suggested')) return answer(path, options);
+      const categories = [{ category_id: 1, name: 'Gifts', budget: 0, average: 380, suggested: 380 }];
+      return loading ? { months: 0, categories: [], loading } : { months: 1, categories, loading };
+    });
+    render(<Budget navigate={() => {}} />);
+    await screen.findByText(/Still fetching your bank's older/);
+    expect(screen.queryByText('Set budgets from spending')).toBeNull();
+    const summaries = () => vi.mocked(api).mock.calls.filter(([path]) => path.startsWith('/summary')).length;
+    const before = summaries();
+    loading = false;
+    await vi.advanceTimersByTimeAsync(HISTORY_CHECK_MS);
+    await screen.findByText('Set budgets from spending');
+    expect(screen.queryByText(/Still fetching/)).toBeNull();
+    expect(summaries()).toBe(before + 1); // the month too
+    const calls = vi.mocked(api).mock.calls.length;
+    await vi.advanceTimersByTimeAsync(3 * HISTORY_CHECK_MS);
+    expect(vi.mocked(api).mock.calls.length).toBe(calls); // it stops looking
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('no full month of history yet: Budget says when budgets from spending come', async () => {
+  await showBudget({ ...summary, budgeted: 0 });
+  expect(screen.queryByText(/after one full month/)).toBeNull(); // there are 3 months
+  cleanup();
+  const answer = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path: string, options) => {
+    if (path === '/items') return [{ item_id: 'i' }];
+    if (path.startsWith('/budgets/suggested')) return { months: 0, categories: [], loading: false };
+    return answer(path, options);
+  });
+  render(<Budget navigate={() => {}} />);
+  await screen.findByText(/after one full month/);
 });
 
 test('a category that nets below 0 draws an empty bar, with a real minus sign', async () => {

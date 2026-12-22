@@ -37,6 +37,12 @@ export const DEFAULT_AUTO_SYNC_HOURS = 6;
 export const MIN_AUTO_SYNC_HOURS = 0.25;
 export const MAX_AUTO_SYNC_HOURS = 168;
 
+// A newly linked bank sends its older transactions a little later, so it is synced every minute
+// until they are in, at most this many times. After a restart, banks linked in the last so many
+// hours are checked again.
+export const HISTORY_SYNC_TRIES = 30;
+export const HISTORY_RESUME_HOURS = 24;
+
 // The Budget screen's on-track line: shown for the current month from this day on (earlier it's mostly
 // noise), rounded to this many dollars.
 export const PROJECTION_FIRST_DAY = 5;
@@ -47,6 +53,8 @@ export const PROJECTION_ROUNDING = 10;
 export const SUGGESTED_BUDGET_MONTHS = 3;
 export const MAX_SUGGESTED_BUDGET_MONTHS = 12;
 export const SUGGESTED_BUDGET_ROUNDING = 5;
+// The month a bank's history starts in counts as a full one only when it starts by this day.
+export const FULL_MONTH_FIRST_DAY = 5;
 
 // Budget settings (Settings screen) and their defaults. A key that isn't here
 // can't be saved through the budget settings (see db/stores/budget-settings-store.ts).

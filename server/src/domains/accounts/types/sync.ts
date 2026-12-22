@@ -14,4 +14,6 @@ export type TransactionChanges = {
   removed: TransactionsSyncResponse['removed'];
   accounts: AccountBase[];
   nextCursor: string;
+  /** Plaid has sent all the past transactions it will, not only the first 30 days or so. */
+  historyComplete: boolean;
 };

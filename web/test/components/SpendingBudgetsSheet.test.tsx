@@ -5,6 +5,7 @@ import { SpendingBudgetsSheet } from '../../src/components/SpendingBudgetsSheet.
 afterEach(cleanup);
 
 const suggested = {
+  loading: false,
   months: 3,
   categories: [
     { category_id: 1, name: 'Groceries', budget: 250, average: 180, suggested: 180 },

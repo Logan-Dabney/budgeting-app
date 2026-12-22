@@ -36,6 +36,8 @@ export type SuggestedBudgets = {
   /** How many full months the averages cover (fewer than asked when there's less history). */
   months: number;
   categories: SuggestedBudget[];
+  /** A bank linked just now is still sending its past transactions: no averages until they are in. */
+  loading: boolean;
 };
 
 // One line of PUT /api/budgets/:month: the category's budget for every month from now on.

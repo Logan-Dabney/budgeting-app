@@ -90,6 +90,7 @@ import { MortgageService } from './domains/accounts/mortgage-service.ts';
 import { InvestmentService } from './domains/accounts/investment-service.ts';
 import { ManualAccountService } from './domains/accounts/manual-account-service.ts';
 import { SyncService } from './domains/accounts/sync-service.ts';
+import { HistoryLoadService } from './domains/accounts/history-load-service.ts';
 import { LinkService } from './domains/accounts/link-service.ts';
 import { HomeValueService } from './domains/home/home-value-service.ts';
 import { TaxService } from './domains/taxes/tax-service.ts';
@@ -126,6 +127,7 @@ import type { IMortgageService } from './domains/accounts/interfaces/mortgage-se
 import type { IReadonlyInvestmentService } from './domains/accounts/interfaces/investment-service.ts';
 import type { IManualAccountService } from './domains/accounts/interfaces/manual-account-service.ts';
 import type { ISyncService } from './domains/accounts/interfaces/sync-service.ts';
+import type { IHistoryLoadService } from './domains/accounts/interfaces/history-load-service.ts';
 import type { ILinkService } from './domains/accounts/interfaces/link-service.ts';
 import type { IHomeValueService } from './domains/home/interfaces/home-value-service.ts';
 import type { ITaxService } from './domains/taxes/interfaces/tax-service.ts';
@@ -290,6 +292,8 @@ export type Services = {
   homeValueService: IHomeValueService;
   /** One per server: the routes, linking and the auto-sync timer share its running syncs. */
   syncService: ISyncService;
+  /** One per server: linking and syncing fill it, and budgets and alerts ask it. */
+  historyLoadService: IHistoryLoadService;
   linkService: ILinkService;
   taxService: ITaxService;
   exportService: IReadonlyExportService;
@@ -404,11 +408,12 @@ export function buildServices(
     forecastReport: reports.forecast,
     recurringService,
   });
+  const historyLoadService = new HistoryLoadService({ readonlyLinkStore: stores.links });
   const budgetService = new BudgetService({
     budgetReport: reports.budget,
     fundReport: reports.funds,
     monthBudgetStore: stores.monthBudgets,
-    readonlyTransactionStore: stores.transactions,
+    readonlyHistoryLoadService: historyLoadService,
     categoryService,
     forecastService,
     transactionRunner,
@@ -465,6 +470,7 @@ export function buildServices(
     budgetSettingsService,
     recurringService,
     calendarService,
+    readonlyHistoryLoadService: historyLoadService,
   });
 
   // Accounts: homes, the ones you enter, investments, and syncing and linking with Plaid.
@@ -508,11 +514,13 @@ export function buildServices(
     fundService,
     ruleService,
     transactionRunner,
+    historyLoadService,
   });
   const linkService = new LinkService({
     getPlaidClient: () => clients.getPlaid().link,
     linkStore: stores.links,
     syncService,
+    historyLoadService,
     encryptionKey: config.encryptionKey,
     getRedirectUri: () => getConfig().plaidRedirectUri,
   });
@@ -611,6 +619,7 @@ export function buildServices(
     manualAccountService,
     homeValueService,
     syncService,
+    historyLoadService,
     linkService,
     taxService,
     exportService,
