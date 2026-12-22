@@ -1,7 +1,23 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { api, ApiError } from '../../src/api/client.ts';
 import AccountSetup from '../../src/screens/AccountSetup.tsx';
+
+// Plaid's window, stood in for: what it was opened with, and its callbacks.
+type LinkOptions = {
+  token: string;
+  receivedRedirectUri?: string;
+  onSuccess: (publicToken: string, metadata: { institution: null }) => Promise<void>;
+  onExit: (err: null) => void;
+};
+const plaid = vi.hoisted(() => ({ options: null as unknown }));
+vi.mock('react-plaid-link', () => ({
+  usePlaidLink: (options: unknown) => {
+    plaid.options = options;
+    return { open: () => {}, ready: true };
+  },
+}));
+const opened = () => plaid.options as LinkOptions;
 
 vi.mock('../../src/api/client.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/api/client.ts')>()),
@@ -12,6 +28,8 @@ vi.mock('../../src/api/client.ts', async (importOriginal) => ({
 }));
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
+  plaid.options = null;
   vi.mocked(api).mockClear();
   window.history.replaceState(null, '', '/');
 });
@@ -28,4 +46,34 @@ test('coming back from a bank with no link under way says so, once', async () =>
   show();
   await screen.findByText(/came back to a different place/);
   expect(window.location.search).toBe('');
+});
+
+// Back from the bank the link was started for.
+const comeBack = async () => {
+  sessionStorage.setItem('budget.pendingLink', JSON.stringify({ token: 'link-1', kind: 'bank' }));
+  window.history.replaceState(null, '', '/?oauth_state_id=abc#/settings/accounts');
+  show();
+  await screen.findByText(/No accounts yet/);
+};
+
+test('coming back to the link under way carries on with it', async () => {
+  await comeBack();
+  expect(opened()).toMatchObject({
+    token: 'link-1',
+    receivedRedirectUri: expect.stringContaining('oauth_state_id=abc'),
+  });
+  expect(screen.queryByText(/came back to a different place/)).toBeNull();
+});
+
+test.each([
+  ['linked', () => void opened().onSuccess('public-1', { institution: null })],
+  ['cancelled', () => opened().onExit(null)],
+])('%s: opening the screen again is not taken for another return', async (_, finish) => {
+  await comeBack();
+  await act(async () => finish());
+  expect(window.location.search).toBe('');
+  cleanup();
+  show();
+  await screen.findByText(/No accounts yet/);
+  expect(screen.queryByText(/came back to a different place/)).toBeNull();
 });

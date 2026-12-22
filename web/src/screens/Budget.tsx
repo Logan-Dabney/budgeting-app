@@ -41,6 +41,7 @@ interface BudgetCategory {
 
 // GET /api/summary: the month's totals and every category.
 type BudgetSummary = {
+  month: string;
   income: number;
   spent: number;
   budgeted: number;
@@ -53,10 +54,10 @@ type BudgetSummary = {
   projected?: MonthProjection;
 };
 
-// Puts the setup steps away for good; Settings > Setup steps still opens them.
-const hideSetup = () => api('/settings', { method: 'PUT', body: { setupCardHidden: true } });
+// Puts the setup steps away until Settings > Setup steps brings them back.
+const saveSetupHidden = (hidden: boolean) => api('/settings', { method: 'PUT', body: { setupCardHidden: hidden } });
 
-// params: setup=1 shows the setup steps even when they're done or hidden (Settings > Setup steps).
+// params: setup=1 brings the setup steps back, also when they're done (Settings > Setup steps).
 export default function Budget({
   navigate,
   params = new URLSearchParams(),
@@ -73,22 +74,36 @@ export default function Budget({
   const accountsKnown = Boolean(linked.data && own.data);
   const settings = useApi<{ setupCardHidden: boolean }>(() => api('/settings'), []);
   const askedForSetup = params.has('setup');
-  // Setup is about this month's budgets, so it stays away while you look at another month.
+  // Setup is about this month's budgets, so it stays away while you look at another month, and
+  // until this month's have replaced another's (useApi keeps the old answer while it loads).
   const setup =
-    linked.data && own.data && data ? setupProgress(linked.data, own.data.accounts, data.budgeted > 0) : null;
+    linked.data && own.data && data && month === thisMonth() && data.month === month
+      ? setupProgress(linked.data, own.data.accounts, data.budgeted > 0)
+      : null;
   const notHidden = settings.data?.setupCardHidden === false;
-  // Setup is about this month's budgets, so it stays away while you look at another month.
-  const settingUp = month === thisMonth() && setup !== null && (askedForSetup || (notHidden && !setup.done));
-  const finished = month === thisMonth() && notHidden && setup?.done === true;
+  const settingUp = setup !== null && (askedForSetup || (notHidden && !setup.done));
+  const finished = notHidden && setup?.done === true;
   useEffect(() => {
     // Done once, it never comes back by itself. If this fails, it's tried again next time.
-    if (finished) hideSetup().catch(() => {});
+    if (finished) saveSetupHidden(true).catch(() => {});
   }, [finished]);
+  // Brought back from Settings with steps left: it stays until they're done or it's hidden again.
+  const broughtBack = useRef(false);
+  const bringBack = askedForSetup && settings.data?.setupCardHidden === true && setup?.done === false;
+  useEffect(() => {
+    if (!bringBack || broughtBack.current) return;
+    broughtBack.current = true;
+    saveSetupHidden(false).catch(() => {});
+  }, [bringBack]);
   const config = useApi<ConfigSettings | null>(async () => (settingUp ? api('/config') : null), [settingUp]);
+  // Asked for, the steps say why they can't show; otherwise Budget just works without them.
+  const setupLoadError = (askedForSetup && (linked.error || own.error)) || config.error;
+  const reloadSetup = () => Promise.all([linked.reload(), own.reload(), config.reload()]);
   const [setupError, setSetupError] = useError();
   const hide = async () => {
+    setSetupError(null);
     try {
-      await hideSetup();
+      await saveSetupHidden(true);
       settings.reload();
       if (askedForSetup) navigate('budget');
     } catch (err) {
@@ -96,10 +111,12 @@ export default function Budget({
     }
   };
   const categoriesCard = useRef<HTMLElement>(null);
+  const unbudgetedSummary = useRef<HTMLElement>(null);
   const [showUnbudgeted, setShowUnbudgeted] = useState(false);
   const setByHand = () => {
     setShowUnbudgeted(true);
     categoriesCard.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    unbudgetedSummary.current?.focus({ preventScroll: true });
   };
   const [editing, setEditing] = useState<BudgetCategory | null>(null);
   // Budgets from spending: the averages don't depend on the month shown, so they load once.
@@ -144,6 +161,7 @@ export default function Budget({
       <MonthPicker month={month} onChange={setMonth} />
       <ErrorNote error={error} onRetry={reload} />
       <ErrorNote error={setupError} />
+      <ErrorNote error={setupLoadError || null} onRetry={reloadSetup} />
       {!data && !error && <LoadingRows label="Loading the budget" rows={5} />}
       {data && available !== null && (
         <>
@@ -255,7 +273,7 @@ export default function Budget({
             </ul>
             {expenses.length === 0 && (
               <div className="empty">
-                {!accountsKnown ? null : noAccounts && settingUp ? (
+                {!accountsKnown || settings.loading ? null : noAccounts && settingUp ? (
                   <p>Nothing yet. What you spend shows up here once you add an account.</p>
                 ) : noAccounts ? (
                   <>
@@ -271,7 +289,9 @@ export default function Budget({
             )}
             {unbudgeted.length > 0 && (
               <details className="more" open={showUnbudgeted} onToggle={(e) => setShowUnbudgeted(e.currentTarget.open)}>
-                <summary>{plural(unbudgeted.length, 'category', 'categories')} with no budget or spending</summary>
+                <summary ref={unbudgetedSummary}>
+                  {plural(unbudgeted.length, 'category', 'categories')} with no budget or spending
+                </summary>
                 <p className="muted small">Tap a category to set its budget.</p>
                 <ul className="chips">
                   {unbudgeted.map((c) => (

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Navigate } from '../App.tsx';
-import { PHONE_GUIDE_URL } from '../constants.ts';
+import { PHONE_GUIDE_URL, PLAID_GUIDE_URL } from '../constants.ts';
 import type { Item, ManualAccounts } from '../types/accounts.ts';
 import type { ConfigSettings } from '../../../shared/types/config.ts';
 import type { SuggestedBudgets } from '../../../shared/types/budget.ts';
@@ -69,14 +69,18 @@ export function SetupCard({
         <div className="note warn">
           <strong>These are made-up banks.</strong> You linked them with Plaid’s Sandbox keys. To use your own:
           <ol>
+            <li>Clear any budget you set from their made-up spending. It stays otherwise.</li>
             <li>
-              Unlink them in <a href={ACCOUNTS}>Accounts</a>.
+              Unlink them in <a href={ACCOUNTS}>Manage accounts</a>.
             </li>
             <li>
-              Switch to Production, with its own secret, in <a href={PLAID_CARD}>Keys and services</a>.
+              Ask Plaid for Production access (
+              <a href={PLAID_GUIDE_URL} target="_blank" rel="noreferrer">
+                how to
+              </a>
+              ), then switch to it, with its own secret, in <a href={PLAID_CARD}>Keys and services</a>.
             </li>
             <li>Link your real banks.</li>
-            <li>Check any budget you set from made-up spending.</li>
           </ol>
         </div>
       )}
@@ -89,7 +93,12 @@ export function SetupCard({
                   ? 'Plaid links your banks. Don’t use it? Skip this and add accounts by hand.'
                   : sandbox
                     ? 'Keys saved, for Sandbox: it only links made-up banks.'
-                    : 'Keys saved. Linking a bank shows whether they work.'}
+                    : 'Keys saved. Linking a bank shows whether they work.'}{' '}
+                {!hasKeys && (
+                  <a href={PLAID_GUIDE_URL} target="_blank" rel="noreferrer">
+                    How to get keys
+                  </a>
+                )}
               </p>
               <button
                 className={hasKeys ? 'link' : 'secondary'}
@@ -103,7 +112,7 @@ export function SetupCard({
         <Step done={hasAccounts} title="Add your accounts">
           {!hasAccounts && <p>Link a bank, card or brokerage, or add an account yourself.</p>}
           <button
-            className={hasAccounts ? 'link' : 'secondary'}
+            className={hasAccounts || testBanks ? 'link' : 'secondary'}
             onClick={() => navigate('settings/accounts', { from: 'budget' })}
           >
             {hasAccounts ? 'Add another' : 'Add accounts'}
@@ -115,13 +124,7 @@ export function SetupCard({
             <p>Do this once the made-up banks are gone.</p>
           ) : (
             <>
-              <BudgetsHint
-                suggested={suggested}
-                hasSpending={
-                  items.some((i) => i.kind === 'bank') ||
-                  own.some((a) => a.type === 'depository' || a.type === 'credit')
-                }
-              />
+              {!hasBudgets && <BudgetsHint suggested={suggested} hasBank={items.some((i) => i.kind === 'bank')} />}
               {Boolean(suggested?.categories.length) && (
                 <button className="secondary" onClick={onFromSpending}>
                   Set budgets from spending
@@ -184,15 +187,20 @@ function Step({ done, title, children }: { done: boolean; title: string; childre
 }
 
 // Where budgets from spending stand.
-function BudgetsHint({ suggested, hasSpending }: { suggested: SuggestedBudgets | null; hasSpending: boolean }) {
+function BudgetsHint({ suggested, hasBank }: { suggested: SuggestedBudgets | null; hasBank: boolean }) {
   if (!suggested) return null;
-  const text = !hasSpending
-    ? 'No bank or card yet. Set budgets by hand, or import a bank’s file in Accounts to start from what you spend.'
-    : suggested.loading
-      ? 'Still fetching your bank’s older transactions. This updates by itself.'
-      : suggested.categories.length
-        ? 'Start from what you usually spend, and change what you like.'
-        : 'Not a full month of spending yet. Set budgets by hand now, or come back next month.';
+  if (!hasBank && !suggested.categories.length)
+    return (
+      <p role="status">
+        No bank linked. Set budgets by hand, or start from what you spend: add your account in{' '}
+        <a href={ACCOUNTS}>Manage accounts</a>, then import your bank’s file into it.
+      </p>
+    );
+  const text = suggested.loading
+    ? 'Still fetching your bank’s older transactions. This updates by itself.'
+    : suggested.categories.length
+      ? 'Start from what you usually spend, and change what you like.'
+      : 'Not a full month of spending yet. Set budgets by hand now, or come back next month.';
   return <p role="status">{text}</p>;
 }
 
@@ -227,8 +235,8 @@ function BankSites() {
           , under Allowed redirect URIs.
         </li>
         <li>
-          Then save it as the Return address in <a href={PLAID_CARD}>Keys and services</a>. Saved before step 2, it
-          stops every bank from linking.
+          Then save it as the Return address in <a href={PLAID_CARD}>Keys and services</a>. Only once Plaid has it:
+          before that, no bank will link.
         </li>
       </ol>
     </details>

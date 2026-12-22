@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { api } from '../../src/api/client.ts';
+import { thisMonth } from '../../src/utils/dates.ts';
 import Budget from '../../src/screens/Budget.tsx';
 
 vi.mock('../../src/api/client.ts', async (importOriginal) => ({
@@ -18,6 +19,7 @@ const fresh = {
   items: [] as object[],
   own: [] as object[],
   budgeted: 0,
+  otherMonths: 0,
   suggested: { months: 0, categories: [] as object[], loading: false },
 };
 let now: typeof fresh;
@@ -28,9 +30,9 @@ beforeEach(() => {
   now = { ...fresh };
   navigate.mockReset();
   Element.prototype.scrollIntoView = vi.fn();
-  vi.mocked(api).mockImplementation(async (path: string, options?: { method?: string }) => {
+  vi.mocked(api).mockImplementation(async (path: string, options?: { method?: string; body?: unknown }) => {
     if (path === '/settings') {
-      if (options?.method === 'PUT') now.hidden = true;
+      if (options?.method === 'PUT') now.hidden = (options.body as { setupCardHidden: boolean }).setupCardHidden;
       return { setupCardHidden: now.hidden };
     }
     if (path === '/config') {
@@ -49,9 +51,10 @@ beforeEach(() => {
     if (path === '/funds') return { month: '2026-12', funds: [], totals: {} };
     if (path.startsWith('/summary'))
       return {
+        month: path.split('month=')[1],
         income: 0,
         spent: 0,
-        budgeted: now.budgeted,
+        budgeted: path.endsWith(thisMonth()) ? now.budgeted : now.otherMonths,
         leftover: 0,
         from_funds: 0,
         carried: 0,
@@ -83,10 +86,11 @@ test('a new install: three open steps, each leading to its screen', async () => 
   fireEvent.click(c.getByRole('button', { name: 'Add accounts' }));
   expect(navigate).toHaveBeenLastCalledWith('settings/accounts', { from: 'budget' });
   expect(c.queryAllByText('(done)')).toEqual([]);
-  c.getByText(/No bank or card yet/);
+  c.getByText(/No bank linked/);
   expect(c.queryByText(/^Chase/)).toBeNull(); // only once there are keys
   fireEvent.click(c.getByRole('button', { name: 'Set them by hand' }));
   expect(screen.getByText('Groceries').closest('details')?.open).toBe(true);
+  expect(document.activeElement?.tagName).toBe('SUMMARY');
 });
 
 test('Hide saves it and takes the card away', async () => {
@@ -117,6 +121,18 @@ test('hidden: it stays away until asked for from Settings', async () => {
   cleanup();
   show('setup=1');
   await card();
+  // Brought back with steps left, it is there again after each of them, until hidden.
+  await waitFor(() => expect(now.hidden).toBe(false));
+  cleanup();
+  show();
+  fireEvent.click((await card()).getByRole('button', { name: 'Hide' }));
+  await waitFor(() => expect(now.hidden).toBe(true));
+  cleanup();
+  show('setup=1');
+  fireEvent.click((await card()).getByRole('button', { name: 'Hide' }));
+  await waitFor(() => expect(navigate).toHaveBeenLastCalledWith('budget'));
+  await settled();
+  expect(now.hidden).toBe(true);
   cleanup();
   Object.assign(now, { items: [bank], budgeted: 500 });
   show('setup=1');
@@ -187,4 +203,46 @@ test('demo mode, and a settings answer that never comes: no card', async () => {
   show();
   await settled();
   expect(screen.queryByText('Set up your budget')).toBeNull();
+});
+
+test("another month's budgets never finish setup", async () => {
+  Object.assign(now, { items: [bank], otherMonths: 500 });
+  show();
+  await card();
+  fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+  await screen.findByText('Budgeted');
+  expect(screen.queryByText('Set up your budget')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+  await card();
+  await settled();
+  expect(puts()).toEqual([]);
+});
+
+test('what failed to load is said, and can be tried again', async () => {
+  const answer = vi.mocked(api).getMockImplementation()!;
+  const failing = (failed: string) =>
+    vi.mocked(api).mockImplementation(async (path: string, options) => {
+      if (path === failed) throw new Error('offline');
+      return answer(path, options);
+    });
+  for (const [path, query] of [
+    ['/config', ''],
+    ['/items', 'setup=1'],
+  ]) {
+    failing(path);
+    show(query);
+    await screen.findByText('offline');
+    vi.mocked(api).mockImplementation(answer);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await (await card()).findByRole('button', { name: 'Add keys' });
+    expect(screen.queryByText('offline')).toBeNull();
+    cleanup();
+  }
+});
+
+test('an account added by hand is not told to wait for spending', async () => {
+  now.own = [{ account_id: 'm', type: 'depository' }];
+  show();
+  await (await card()).findByText(/No bank linked/);
+  expect(screen.queryByText(/come back next month/)).toBeNull();
 });

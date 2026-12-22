@@ -10,6 +10,7 @@ import { openDatabase } from '../../src/db/index.ts';
 import { buildClients, buildConfigService, buildServices } from '../../src/wiring.ts';
 import { buildStores } from '../wiring.ts';
 import type { Env } from '../../src/config/config.ts';
+import { encrypt } from '../../src/utils/crypto.ts';
 import { APP_CONFIG_KEYS } from '../../src/config/app-config.ts';
 import type { ConfigSetting, ConfigSettings } from '../../../shared/types/config.ts';
 
@@ -323,4 +324,26 @@ test('demo mode shows nothing and saves nothing, even with the passcode', async 
   const { status, body } = await save({ TIMEZONE: 'UTC' }, { passcode: PASSCODE, confirmBanks: true });
   assert.deepEqual([status, body.error], [403, "Settings can't be changed in demo mode."]);
   assert.deepEqual(stores.appConfig.getAppConfigRows(), []);
+});
+
+test('the setup steps know what to show: whether they are hidden, and which banks are made up', async (t) => {
+  const { signIn, send, stores } = await start(t);
+  const { auth } = await signIn();
+  const get = async (path: string) => (await send('GET', path, auth)).body as unknown;
+  const hidden = async () => ((await get('/settings')) as { setupCardHidden: boolean }).setupCardHidden;
+  assert.equal(await hidden(), false);
+  assert.equal((await send('PUT', '/settings', auth, { setupCardHidden: true })).status, 200);
+  assert.equal(await hidden(), true);
+  stores.links.upsertLink({
+    item_id: 'test',
+    access_token_enc: encrypt('access-sandbox-1', Buffer.alloc(32, 7)),
+    institution_id: null,
+    institution_name: 'Test bank',
+    kind: 'bank',
+  });
+  const items = (await get('/items')) as { item_id: string; sandbox: boolean }[];
+  assert.deepEqual(
+    items.map((i) => [i.item_id, i.sandbox]),
+    [['test', true]],
+  );
 });

@@ -47,19 +47,11 @@ function PlaidLauncher({
     token,
     receivedRedirectUri,
     onSuccess: async (publicToken, metadata) => {
-      try {
-        sessionStorage.removeItem(LINK_KEY);
-      } catch {
-        /* ignore */
-      }
+      endLink();
       await onLinked({ public_token: publicToken, kind, institution: metadata.institution });
     },
     onExit: (err) => {
-      try {
-        sessionStorage.removeItem(LINK_KEY);
-      } catch {
-        /* ignore */
-      }
+      endLink();
       onExit(err);
     },
   });
@@ -67,6 +59,17 @@ function PlaidLauncher({
     if (ready) open();
   }, [ready, open]);
   return null;
+}
+
+// Linking is over, however it ended: forget it, and take the bank's return out of the address, so
+// opening this screen again doesn't look like another return.
+function endLink() {
+  try {
+    sessionStorage.removeItem(LINK_KEY);
+  } catch {
+    /* ignore */
+  }
+  if (window.location.search) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
 }
 
 // Where the back link goes: from=accounts or budget back to that tab, from=insights back to the
@@ -122,7 +125,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
       /* ignore */
     }
     // The bank came back to another browser or address than the one linking started in.
-    window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+    endLink();
     setError(
       new Error(
         'Your bank signed you in, but came back to a different place than you started from, so nothing was linked. Link it again from here. Your return address has to be the address you open the app at.',
@@ -166,8 +169,6 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
     try {
       const res = await api('/link/exchange', { method: 'POST', body });
       setStatus(res.sync?.error ? `Linked, but the first sync failed: ${res.sync.error}` : 'Linked.');
-      if (window.location.search)
-        window.history.replaceState(null, '', window.location.pathname + window.location.hash);
       await reloadAll();
     } catch (err) {
       setStatus('');
