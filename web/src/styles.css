@@ -3185,3 +3185,85 @@ a.as-button {
 .fold-body[hidden] {
   display: none !important;
 }
+
+/* Budget's setup steps: a numbered dot each, a tick once done. */
+.setup-card h2 {
+  margin: 0;
+}
+.setup-card ol,
+.setup-card ul {
+  margin: 8px 0 0;
+  padding-left: 22px;
+}
+.setup-card li {
+  margin: 6px 0;
+}
+.setup-card .setup-steps {
+  list-style: none;
+  counter-reset: step;
+  padding: 0;
+}
+.setup-step {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 12px;
+}
+.setup-card .setup-step {
+  margin: 16px 0;
+}
+.setup-step::before {
+  content: counter(step);
+  grid-row: 1 / span 2;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 800;
+  background: var(--accent-soft);
+  color: var(--accent-on-soft);
+}
+.setup-step.done::before {
+  content: '✓';
+  background: var(--pos-soft);
+  color: var(--pos);
+}
+.setup-step h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 28px;
+}
+.setup-body p {
+  margin: 2px 0 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.setup-body .secondary {
+  width: 100%;
+}
+.setup-body details {
+  font-size: 14px;
+}
+.setup-address {
+  overflow-wrap: anywhere;
+}
+.setup-card li a {
+  color: var(--accent);
+  font-weight: 700;
+}
+.setup-card .note li a {
+  color: inherit;
+}
+.setup-extras {
+  list-style: none;
+}
+.setup-card .setup-extras {
+  padding: 0;
+}
+.setup-extras a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

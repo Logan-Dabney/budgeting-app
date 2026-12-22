@@ -8,7 +8,6 @@ import type { IReadonlyInvestmentService } from '../domains/accounts/interfaces/
 import type { IHomeValueService } from '../domains/home/interfaces/home-value-service.ts';
 import type { IReadonlyDebtService } from '../domains/planning/interfaces/debt-service.ts';
 import type { IMortgagePayoffService } from '../domains/planning/interfaces/mortgage-payoff-service.ts';
-import type { IReadonlyLinkStore } from '../db/interfaces/link-store.ts';
 import type { IReadonlyAccountReport } from '../db/interfaces/account-report.ts';
 
 // Linking and syncing with Plaid, accounts you enter yourself, homes, debts, mortgages and investments.
@@ -21,7 +20,6 @@ export default function accountsRoutes({
   mortgageService,
   mortgagePayoffService,
   investmentService,
-  readonlyLinkStore,
   accountReport,
   config,
   today,
@@ -35,7 +33,6 @@ export default function accountsRoutes({
   mortgageService: IReadonlyMortgageService;
   mortgagePayoffService: IMortgagePayoffService;
   investmentService: IReadonlyInvestmentService;
-  readonlyLinkStore: IReadonlyLinkStore;
   accountReport: IReadonlyAccountReport;
   config: { demo?: boolean };
   today: () => string;
@@ -74,7 +71,7 @@ export default function accountsRoutes({
   });
 
   router.get('/items', (req, res) => {
-    res.json(readonlyLinkStore.getPlaidLinksOldestFirst());
+    res.json(linkService.getConnections());
   });
 
   // ?here_only=true removes it from the app even when Plaid can't be told.

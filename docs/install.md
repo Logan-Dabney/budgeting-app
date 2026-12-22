@@ -54,21 +54,17 @@ Before you start, make two secrets. Keep both in your password manager:
    do something. Use `latest` to always get the newest, or an exact version like `1.0.0`
    to update only when you choose.
 
-2. Next to it, create `.env` with at least these lines (all settings are in the
+2. Next to it, create `.env` with these lines (all settings are in the
    [configuration reference](configuration.md)):
 
    ```sh
-   PLAID_CLIENT_ID=your-client-id
-   PLAID_SECRET=your-sandbox-or-production-secret
-   PLAID_ENV=sandbox
    APP_PASSCODE=a-long-passcode-you-made
    ENCRYPTION_KEY=the-key-you-made
    TIMEZONE=America/New_York
    ```
 
-   Plaid keys come from [plaid.md](plaid.md). You can leave those three lines out and enter the
-   keys in the app later, in Settings > Keys and services. To look around first, put `DEMO_MODE=true`
-   in `.env` instead and leave the Plaid lines out.
+   Plaid keys and the rest are entered in the app later. To look around with made-up data first, run
+   the [demo](../README.md#try-it-in-one-minute) instead: it keeps its data apart from yours.
 
 3. Start it:
 
@@ -77,8 +73,11 @@ Before you start, make two secrets. Keep both in your password manager:
    docker compose ps          # shows "Up", then "(healthy)" after a minute
    ```
 
-4. Open http://localhost:8787 on that computer and unlock with your passcode. Then go
-   to [phone.md](phone.md).
+4. Open http://localhost:8787 on that computer and unlock with your passcode. Budget starts with
+   **Set up your budget**: add your Plaid keys ([plaid.md](plaid.md) says where to get them), add
+   your accounts, set your budgets. Settings > Setup steps brings it back later.
+5. To use it on your phone, go to [phone.md](phone.md). Do this before linking Chase or another
+   bank with its own sign-in page: those need the HTTPS address it sets up.
 
 ## Option B: from source
 
@@ -102,7 +101,7 @@ the paths and `notepad`.
    if (Test-Path server\.env) { "server\.env already exists, keep it" } else { Copy-Item server\.env.example server\.env }
    notepad server\.env
    ```
-   Fill in `ENCRYPTION_KEY`, `APP_PASSCODE`, your Plaid keys and `TIMEZONE`, and save.
+   Fill in `ENCRYPTION_KEY`, `APP_PASSCODE` and `TIMEZONE`, and save. Plaid keys are entered in the app.
    `HOST`, `PORT` and `DATABASE_PATH` in this file are ignored inside the container;
    `compose.yaml` sets them.
 4. Build and start it:
@@ -114,6 +113,7 @@ the paths and `notepad`.
    ```powershell
    (Invoke-WebRequest http://localhost:8787 -UseBasicParsing).StatusCode
    ```
+   Then carry on from step 4 above.
 
 In this layout secrets live in `server\.env`, and `BACKUP_HOST_DIR` goes in a separate
 `.env` in the repo folder next to `compose.yaml` (see [backups.md](backups.md)).

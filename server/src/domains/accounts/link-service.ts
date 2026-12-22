@@ -8,7 +8,7 @@ import type { LinkKind } from '../../db/types/link.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
 import type { IHistoryLoadService } from './interfaces/history-load-service.ts';
 import type { ILinkService } from './interfaces/link-service.ts';
-import type { LinkRequest, LinkedConnection, RemovedConnection } from './types/link.ts';
+import type { Connection, LinkRequest, LinkedConnection, RemovedConnection } from './types/link.ts';
 
 /** The kinds of connection made through Plaid; 'manual' holds the accounts you enter yourself. */
 type PlaidLinkKind = Exclude<LinkKind, 'manual'>;
@@ -24,6 +24,9 @@ const LINK_PRODUCTS: Record<PlaidLinkKind, { products: string[]; optional_produc
 };
 const isPlaidLinkKind = (k: unknown): k is PlaidLinkKind => typeof k === 'string' && Object.hasOwn(LINK_PRODUCTS, k);
 const linkKind = (k: unknown): PlaidLinkKind => (isPlaidLinkKind(k) ? k : 'bank');
+
+// Plaid's access tokens name the environment they are for.
+const SANDBOX_TOKEN = 'access-sandbox-';
 
 export class LinkService implements ILinkService {
   #getPlaidClient: () => IPlaidLink;
@@ -56,6 +59,16 @@ export class LinkService implements ILinkService {
     this.#historyLoadService = historyLoadService;
     this.#encryptionKey = encryptionKey;
     this.#getRedirectUri = getRedirectUri;
+  }
+
+  getConnections(): Connection[] {
+    const sandbox = new Set(
+      this.#linkStore
+        .getSyncableLinks()
+        .filter((l) => readAccessToken(l, this.#encryptionKey)?.startsWith(SANDBOX_TOKEN))
+        .map((l) => l.item_id),
+    );
+    return this.#linkStore.getPlaidLinksOldestFirst().map((l) => ({ ...l, sandbox: sandbox.has(l.item_id) }));
   }
 
   // Step 1 of linking: a link token the app opens Plaid Link with. Banks send

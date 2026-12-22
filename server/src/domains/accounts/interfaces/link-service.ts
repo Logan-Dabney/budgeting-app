@@ -1,8 +1,10 @@
 // Linking a bank, brokerage or lender through Plaid, and removing a link. LinkService
 // (../link-service.ts) fills these.
-import type { LinkRequest, LinkedConnection, RemovedConnection } from '../types/link.ts';
+import type { Connection, LinkRequest, LinkedConnection, RemovedConnection } from '../types/link.ts';
 
 export interface ILinkService {
+  /** The connections made through Plaid, oldest first. No tokens. */
+  getConnections(): Connection[];
   /** Step 1: a link token for Plaid Link. `kind` is bank, investments or liabilities (bank otherwise). */
   createLinkToken(kind: unknown): Promise<{ link_token: string; expiration: string }>;
   /** Step 2: swaps the public token for an access token, stores it encrypted and syncs right away. */
