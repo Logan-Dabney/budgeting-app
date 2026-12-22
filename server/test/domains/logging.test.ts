@@ -49,10 +49,10 @@ test('errors and warnings go to the file and the console, info only to the conso
     message: 'a bank needs a new sign-in',
   });
   assert.equal(error.message, 'Saving failed: disk full');
-  assert.match(error.stack ?? '', /^Error: disk full\n\s+at /);
+  assert.match(error.stack ?? '', /^Error\n {4}at /);
   assert.equal(printed[0], '2026-12-22T18:00:00.000Z INFO started');
   assert.equal(printed[1], '2026-12-22T18:00:00.000Z WARNING a bank needs a new sign-in');
-  assert.match(printed[2], /ERROR Saving failed: disk full\nError: disk full\n/);
+  assert.match(printed[2], /ERROR Saving failed: disk full\nError\n {4}at /);
 });
 
 test('only an error’s message and stack are logged, never what else it carries', (t) => {
@@ -82,14 +82,30 @@ test('tokens, logins in addresses and login headers are blanked without being se
   );
   assert.equal(mask('token access-production-1b2c-3d4e is bad'), 'token [hidden] is bad');
   assert.equal(mask('Authorization: Basic dXNlcjpwYXNz'), 'Authorization: Basic [hidden]');
+  const claim = 'https://bridge.simplefin.org/simplefin/claim/ABC123';
+  assert.equal(mask(claim), 'https://bridge.simplefin.org/simplefin/claim/[hidden]');
+  assert.equal(mask(`token ${Buffer.from(claim).toString('base64')}`), 'token [hidden]');
+  assert.equal(mask(`session s_${'a-B_'.repeat(11).slice(0, 43)}`), 'session [hidden]');
   const plain = 'See https://plaid.com/docs/errors/ or write to me@example.com';
   assert.equal(mask(plain), plain);
+});
+
+test('text from outside cannot start a line of its own or send codes to the terminal', (t) => {
+  const { log, printed, read } = setUp(t);
+  log.logError('Odd\u001b[2J', new Error('one\n2026-12-22T18:00:00.000Z ERROR forged\u009b31m \u202e'));
+  const lines = printed[0].split('\n');
+  assert.equal(lines[0].replace(/^\S+ /, ''), 'ERROR Odd[2J: one 2026-12-22T18:00:00.000Z ERROR forged31m');
+  assert.equal(lines[1], 'Error');
+  for (const line of lines.slice(2)) assert.match(line, /^ {4}at /);
+  const all = printed[0] + read()[0].message + read()[0].stack;
+  for (const code of ['\u001b', '\u009b', '\u202e']) assert.ok(!all.includes(code));
 });
 
 test('a secret that is a common short word, or part of another, does not garble or leak', () => {
   assert.equal(maskSecrets('demo mode is on', ['demo']), 'demo mode is on');
   assert.equal(maskSecrets('x=longer-secret-1', ['longer-s', 'longer-secret-1']), 'x=[hidden]');
   assert.equal(maskSecrets('q=a%20b%26c%20d%20e', ['a b&c d e']), 'q=[hidden]');
+  assert.equal(maskSecrets('"a-key-1234" is invalid', ['a-key-1234\n']), '"[hidden]" is invalid');
 });
 
 test('every secret setting is one the log blanks, but not demo mode’s public passcode', () => {
@@ -206,4 +222,26 @@ test('a failed backup is logged, from the button too', () => {
   assert.equal(result.ok, false);
   assert.equal(logService.lines.length, 1);
   assert.equal(logService.lines[0].message, 'Backup failed');
+});
+
+test('an investment activity failure nobody foresaw keeps its error', async () => {
+  const failure = new TypeError('x is not a function');
+  const plaid = fakePlaid({
+    link: { exchangePublicToken: async () => ({ item_id: 'i', access_token: 'access-sandbox-1' }) },
+    sync: {
+      holdings: async () => ({ accounts: [], holdings: [], securities: [] }) as never,
+      investmentTransactions: async () => {
+        throw failure;
+      },
+    },
+  });
+  const { services, logService } = buildTestWiring(openDatabase(':memory:'), { plaid });
+  await services.linkService.linkConnection({
+    publicToken: 'p',
+    institution: { name: 'Broker' },
+    kind: 'investments',
+  });
+  assert.deepEqual(logService.lines, [
+    { level: 'warning', message: "Syncing Broker's investment activity failed", err: failure },
+  ]);
 });

@@ -45,7 +45,7 @@ async function start({ apiKey = 'rc-key', rentcast = fakeRentcast(), today = TOD
     });
     return { status: res.status, body: await res.json() };
   };
-  return { db, server, call, rentcast };
+  return { db, server, call, rentcast, logService: wiring.logService };
 }
 
 test('RentCast request sends the address, property type and key, and rounds the estimate', async () => {
@@ -191,7 +191,7 @@ test('refresh now reports a bad address plainly and keeps the old value', async 
   const rc = fakeRentcast((n) =>
     n === 1 ? { status: 200, body: { price: 400000 } } : { status: 400, body: { message: 'could not be parsed' } },
   );
-  const { server, call } = await start({ rentcast: rc });
+  const { server, call, logService } = await start({ rentcast: rc });
   try {
     const home = (
       await call('POST', '/api/manual-accounts', {
@@ -205,6 +205,8 @@ test('refresh now reports a bad address plainly and keeps the old value', async 
     const res = await call('POST', `/api/homes/${home.account_id}/refresh`);
     assert.equal(res.status, 422);
     assert.match(res.body.error, /couldn't find that address/);
+    assert.equal(logService.lines.length, 1);
+    assert.match(logService.lines[0].message, /^Updating the value of House failed: .*couldn't find that address/);
     assert.equal((await call('GET', '/api/homes')).body.homes[0].value, 400000);
   } finally {
     server.close();

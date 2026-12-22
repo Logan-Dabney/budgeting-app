@@ -11,7 +11,12 @@ const PATTERNS: [RegExp, string][] = [
   // The login in a web address, as in SimpleFIN's access address.
   [/(https?:\/\/)[^\s/?#]+@/gi, `$1${BLANK}@`],
   // Plaid's tokens.
-  [/\b(?:access|public|link)-(?:sandbox|development|production)-[\w-]+/g, BLANK],
+  [/(?:access|public|link)-(?:sandbox|development|production)-[\w-]+/g, BLANK],
+  // SimpleFIN's setup tokens: a web address in base64, or the address itself.
+  [/aHR0cHM6Ly[\w+/=-]+/g, BLANK],
+  [/(\/claim\/)[^\s"']+/g, `$1${BLANK}`],
+  // A sign-in session (domains/auth/passkey-service.ts).
+  [/\bs_[\w-]{43}/g, BLANK],
   // A login header.
   [/\b(Basic|Bearer)\s+[\w+/=.~-]{8,}/gi, `$1 ${BLANK}`],
 ];
@@ -20,7 +25,8 @@ export function maskSecrets(text: string, secrets: readonly string[]): string {
   let masked = text;
   const values = secrets
     .filter((secret) => secret.length >= MIN_SECRET_LENGTH)
-    .flatMap((secret) => [secret, encodeURIComponent(secret)])
+    // As it is, as fetch trims a header, and as an address or JSON writes it.
+    .flatMap((secret) => [secret, secret.trim(), encodeURIComponent(secret), JSON.stringify(secret).slice(1, -1)])
     // Longest first, so one secret inside another doesn't leave the rest of it.
     .sort((a, b) => b.length - a.length);
   for (const value of values) masked = masked.replaceAll(value, BLANK);

@@ -141,10 +141,10 @@ export class LinkService implements ILinkService {
         this.#simplefinLinkStore.resetSimplefinLink(SIMPLEFIN_LINK_ID);
       });
     } catch (err) {
-      this.#logService.logError('Saving the SimpleFIN connection failed', err);
       throw new HttpError(
         500,
         "SimpleFIN accepted the token, but the connection couldn't be saved. A token works once, so create a new one and try again.",
+        { cause: err },
       );
     }
     const item = this.#linkStore.getLinkById(SIMPLEFIN_LINK_ID)!; // the row just saved

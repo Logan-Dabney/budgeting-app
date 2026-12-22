@@ -230,7 +230,10 @@ export class PasskeyService implements IPasskeyService {
       return await fn();
     } catch (err) {
       if (err instanceof HttpError) throw err;
-      this.#logService.logWarning(`Face ID error: ${errorMessage(err)}`);
+      // The reason can hold text the caller made up, and signing in is open to anyone, so it isn't
+      // kept in the file: a flood of made-up reasons would push out the rest.
+      this.#logService.logWarning("Face ID couldn't be checked.");
+      this.#logService.logInfo(`Why Face ID couldn't be checked: ${errorMessage(err)}`);
       throw new HttpError(400, "Face ID couldn't be checked. Try again.");
     }
   }

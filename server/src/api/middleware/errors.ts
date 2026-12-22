@@ -1,19 +1,15 @@
 import type { NextFunction, Request, Response } from 'express';
-import { HttpError, GENERIC_MESSAGE } from '../../utils/http-errors.ts';
+import { HttpError, GENERIC_MESSAGE, errorStatus } from '../../utils/http-errors.ts';
+import { isObject } from '../../utils/values.ts';
 import type { ILogService } from '../../domains/logging/interfaces/log-service.ts';
 
-/** What Express's body parser throws for a body it couldn't read: a `type` and a 4xx `status`. */
-type BodyParserError = { type: unknown; status: number };
-
-function isBodyParserError(err: unknown): err is BodyParserError {
-  return (
-    typeof err === 'object' &&
-    err !== null &&
-    'type' in err &&
-    Boolean(err.type) &&
-    'status' in err &&
-    typeof err.status === 'number'
-  );
+/**
+ * What Express itself throws for a request it can't take: a body it can't read, a range past the
+ * end of a file. It marks these `expose`; an outside service's error with a 4xx status is not one.
+ */
+function isBadRequest(err: unknown): err is { status: number } {
+  const status = errorStatus(err);
+  return isObject(err) && err.expose === true && status !== undefined && status >= 400 && status < 500;
 }
 
 // It reads only these parts of the request and the response (the tests hand in stand-ins).
@@ -37,17 +33,18 @@ export function createErrorHandler(logService: ILogService) {
     }
     // Our own errors: the message is written for the app.
     if (err instanceof HttpError) {
-      // A failure upstream (a PlaidError, say) still goes in the log.
-      if (err.status >= 500) logService.logError(`${what}: ${err.message}`);
+      // A failure upstream (a PlaidError, say) still goes in the log, with what caused it if it says.
+      if (err.status >= 500) logService.logError(`${what}: ${err.message}`, err.cause);
       return res.status(err.status).json({ error: err.message });
     }
-    // Request bodies Express couldn't read (too large, broken JSON).
-    if (isBodyParserError(err) && err.status >= 400 && err.status < 500) {
+    // The caller's fault, and possible without signing in, so it stays out of the log: a flood of them
+    // would push out the rest.
+    if (isBadRequest(err)) {
       const tooLarge = err.status === 413;
       const sent = req.path.includes('/receipts') ? 'That photo is' : 'That request is';
       return res.status(err.status).json({ error: tooLarge ? `${sent} too large` : 'Bad request' });
     }
-    // A malformed address, such as /%zz.
+    // A malformed address, such as /api/passkeys/%zz.
     if (err instanceof URIError) return res.status(400).json({ error: 'Bad request' });
     logService.logError(what, err);
     res.status(500).json({ error: GENERIC_MESSAGE });

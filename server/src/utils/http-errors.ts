@@ -1,14 +1,15 @@
 // One way to signal an error from anywhere on the server: throw an HttpError
 // with the status and a message meant for the app. Express 5 hands errors
-// from async routes to apiErrorHandler (api/middleware/errors.ts), which sends
+// from async routes to createErrorHandler (api/middleware/errors.ts), which sends
 // them as JSON.
 import { isObject } from './values.ts';
 
 export class HttpError extends Error {
   status: number;
 
-  constructor(status: number, message: string) {
-    super(message);
+  /** `cause` is what went wrong underneath, for the log only. */
+  constructor(status: number, message: string, { cause }: { cause?: unknown } = {}) {
+    super(message, { cause });
     this.status = status;
   }
 }

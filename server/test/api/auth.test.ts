@@ -114,6 +114,8 @@ test('Face ID steps: plain origin and response in, options or an HttpError out',
     passkeys.verifyRegistration(ORIGIN, { id: 'x' }, 'Phone'),
     httpError(400, "Face ID couldn't be checked. Try again."),
   );
-  assert.equal(logService.lines.length, 1);
-  assert.match(logService.lines[0].message, /^Face ID error: ./);
+  // Only the console gets the reason: it can hold text from the request.
+  assert.deepEqual(logService.lines[0], { level: 'warning', message: "Face ID couldn't be checked." });
+  assert.equal(logService.lines[1].level, 'info');
+  assert.match(logService.lines[1].message, /^Why Face ID couldn't be checked: ./);
 });

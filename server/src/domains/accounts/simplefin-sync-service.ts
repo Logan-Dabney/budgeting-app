@@ -174,7 +174,8 @@ export class SimplefinSyncService implements ISimplefinSyncService {
       const older = answer.problems.some((p) => p.tooManyRequests) ? { added: 0 } : await this.#fetchHistory(sync);
       const error = [...new Set([recent.error, older.error])].filter(Boolean).join(' ');
       if (older.error && this.#isStillLinked(sync)) this.#linkStore.setLinkError(itemId, error);
-      if (error) this.#logService.logWarning(`SimpleFIN synced with a problem: ${error}`);
+      // Not in SimpleFIN's own words, which could name an amount. The connection keeps those.
+      if (error) this.#logService.logWarning('SimpleFIN synced with a problem. Settings > Accounts says which.');
       return { added: recent.added + older.added, removed: recent.removed, ...(error ? { error } : {}) };
     } catch (err) {
       if (err instanceof LinkReplaced || !this.#isStillLinked(sync)) return { removed: true };

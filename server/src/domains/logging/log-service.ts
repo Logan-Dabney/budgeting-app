@@ -3,6 +3,7 @@
 // startup (index.ts), so a database that can't be opened is logged too.
 import { LOG_FILE_MAX_BYTES } from '../../config/constants.ts';
 import { errorMessage } from '../../utils/http-errors.ts';
+import { plainText } from '../../utils/values.ts';
 import { LogFile } from './log-file.ts';
 import { maskSecrets } from './mask.ts';
 import type { ILogService } from './interfaces/log-service.ts';
@@ -15,6 +16,16 @@ const MAX_STACK_LENGTH = 8000;
 const REPEAT_MS = 60 * 60 * 1000;
 // How many messages are remembered for that.
 const MAX_REMEMBERED = 200;
+
+// The kind of error and where it came from. Its message, which can have lines of its own, is left out:
+// the entry has it.
+function readStack(text: string): string {
+  const [name, ...lines] = text.split('\n');
+  return [name, ...lines.filter((line) => /^ {4}at /.test(line))]
+    .map((line, i) => `${i ? '    ' : ''}${plainText(line, 500) ?? ''}`)
+    .join('\n')
+    .slice(0, MAX_STACK_LENGTH);
+}
 
 export class LogService implements ILogService {
   #file: LogFile | null;
@@ -58,11 +69,10 @@ export class LogService implements ILogService {
     try {
       const secrets = this.#getSecrets();
       // Blanked before anything is cut or put on one line, which could hide a secret from the search.
-      const clean = (text: string, max: number) => maskSecrets(text, secrets).slice(0, max);
-      const message = clean(err === undefined ? what : `${what}: ${errorMessage(err)}`, MAX_MESSAGE_LENGTH)
-        .replace(/\s+/g, ' ')
-        .trim();
-      const stack = err instanceof Error && err.stack ? clean(err.stack, MAX_STACK_LENGTH) : undefined;
+      // Text from outside must not start a line of its own or send codes to the terminal (plainText).
+      const text = err === undefined ? what : `${what}: ${errorMessage(err)}`;
+      const message = plainText(maskSecrets(text, secrets), MAX_MESSAGE_LENGTH) ?? '';
+      const stack = err instanceof Error ? readStack(maskSecrets(`${err.name}\n${err.stack}`, secrets)) : undefined;
       const time = this.#now();
       const line = `${time.toISOString()} ${level.toUpperCase()} ${message}${stack ? `\n${stack}` : ''}`;
       if (level === 'info') return console.log(line);

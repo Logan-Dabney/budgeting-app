@@ -113,6 +113,9 @@ export function readAccessToken(
   }
 }
 
+// How the log names a sync.
+const syncOf = (item: LinkRow): string => `Syncing ${item.institution_name || 'a connection'}`;
+
 const DEFAULT_TIMEZONE = 'America/Denver';
 
 export class SyncService implements ISyncService {
@@ -212,7 +215,7 @@ export class SyncService implements ISyncService {
       // Record it on this connection and carry on with the others.
       const message = item.provider === 'simplefin' ? UNREADABLE_SIMPLEFIN : UNREADABLE_TOKEN;
       links.setLinkError(item.item_id, message);
-      this.#logSyncFailure(item, message);
+      this.#logService.logWarning(`${syncOf(item)} failed: ${message}`);
       return { error: message };
     }
     if (item.provider === 'simplefin') {
@@ -224,7 +227,7 @@ export class SyncService implements ISyncService {
       return await this.#syncBankItem(item, accessToken);
     } catch (err) {
       const message = describePlaidError(err);
-      this.#logSyncFailure(item, message, err);
+      this.#logFailure(syncOf(item), err);
       links.setLinkError(item.item_id, message);
       return { error: message };
     }
@@ -232,10 +235,9 @@ export class SyncService implements ISyncService {
 
   // Every sync ends up here (the timer, the Sync button, linking), so a failure is logged once. One
   // Plaid explains needs no stack.
-  #logSyncFailure(item: LinkRow, message: string, err?: unknown): void {
-    const what = `Syncing ${item.institution_name || 'a connection'} failed`;
-    if (err === undefined || err instanceof PlaidError) this.#logService.logWarning(`${what}: ${message}`);
-    else this.#logService.logWarning(what, err);
+  #logFailure(what: string, err: unknown): void {
+    if (err instanceof PlaidError) this.#logService.logWarning(`${what} failed: ${err.message}`);
+    else this.#logService.logWarning(`${what} failed`, err);
   }
 
   async syncAllConnections(trigger: SyncTrigger): Promise<Record<string, SyncResult>> {
@@ -424,9 +426,8 @@ export class SyncService implements ISyncService {
       });
       return { activity: txns.length };
     } catch (err) {
-      const message = describePlaidError(err);
-      this.#logSyncFailure(item, `investment activity: ${message}`);
-      return { activity_error: message };
+      this.#logFailure(`${syncOf(item)}'s investment activity`, err);
+      return { activity_error: describePlaidError(err) };
     }
   }
 }

@@ -35,12 +35,14 @@ function required(env: Env, name: string): string {
   return value;
 }
 
+// The errors below name the setting, never its value: a key pasted on the wrong line would be printed.
+
 // Hours between automatic syncs (limits in constants.ts).
 export function autoSyncHours(value: unknown): number {
   if (value == null || String(value).trim() === '') return DEFAULT_AUTO_SYNC_HOURS;
   const hours = Number(value);
   if (!Number.isFinite(hours) || hours < 0) {
-    throw new Error(`AUTO_SYNC_HOURS must be a number of hours (0 turns auto-sync off), got "${value}"`);
+    throw new Error(`AUTO_SYNC_HOURS must be a number of hours (0 turns auto-sync off)`);
   }
   if (hours === 0) return 0;
   return Math.min(Math.max(hours, MIN_AUTO_SYNC_HOURS), MAX_AUTO_SYNC_HOURS);
@@ -61,7 +63,7 @@ export function loadConfig(env: Env = process.env) {
   }
   const plaidEnv = env.PLAID_ENV || 'sandbox';
   if (!(PLAID_ENVIRONMENTS as readonly string[]).includes(plaidEnv)) {
-    throw new Error(`PLAID_ENV must be "sandbox" or "production", got "${plaidEnv}"`);
+    throw new Error(`PLAID_ENV must be "sandbox" or "production"`);
   }
   const encryptionKey = Buffer.from(required(env, 'ENCRYPTION_KEY'), 'base64');
   if (encryptionKey.length !== 32) {

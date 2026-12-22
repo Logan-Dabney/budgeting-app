@@ -9,9 +9,9 @@ import { VERSION } from './config/version.ts';
 // A wrong or missing setting in .env stops the server here, before the database is touched.
 const envConfig = loadConfig();
 const { databasePath } = envConfig;
-// What the log blanks: the secrets in .env, and once the database is open the saved ones too.
-let getSecrets = () => getConfigSecrets(envConfig);
-const logService = buildLogService(databasePath, () => getSecrets());
+// What the log blanks: the secrets in .env, then the ones the database holds as soon as they are read.
+const secretSources = [() => getConfigSecrets(envConfig)];
+const logService = buildLogService(databasePath, () => secretSources.flatMap((getSecrets) => getSecrets()));
 // Stops as Node would, but Node prints the whole error, which can hold request headers.
 // Unhandled rejections come here too.
 process.on('uncaughtException', (err) => {
@@ -24,6 +24,7 @@ const stores = buildStores(db);
 // them each time (getConfig), so a save in the app applies without a restart.
 const configService = buildConfigService(stores, process.env);
 const getConfig = () => configService.getConfig();
+secretSources.push(() => getConfigSecrets(getConfig()));
 const savedKeys = configService.getSavedConfigKeys();
 if (savedKeys.length) logService.logInfo(`Settings saved in the app, used over .env: ${savedKeys.join(', ')}`);
 for (const { group, keys } of configService.getConfigProblems())
@@ -33,11 +34,7 @@ for (const { group, keys } of configService.getConfigProblems())
 // if there are none yet; bad keys stop the server here, not at the first send.
 const clients = buildClients(getConfig);
 const services = buildServices(stores, clients, getConfig, logService);
-getSecrets = () => [
-  ...getConfigSecrets(envConfig),
-  ...getConfigSecrets(getConfig()),
-  services.pushService.getVapidKeys().privateKey,
-];
+secretSources.push(() => [services.pushService.getVapidKeys().privateKey]);
 const config = getConfig();
 if (config.demo) {
   // Demo mode: fill an empty database with made-up data on first start. Nothing has called an
@@ -76,7 +73,10 @@ const runAfterSync = () =>
 const autoSync = createAutoSync({
   getHours: () => getConfig().autoSyncHours,
   sync: async () => {
-    logService.logInfo(`Auto-sync: ${JSON.stringify(await services.syncService.syncAllConnections('auto'))}`);
+    const results = await services.syncService.syncAllConnections('auto');
+    // The sync service has logged what went wrong.
+    const counts = JSON.stringify(results, (key, value) => (/^(activity_)?error$/.test(key) ? true : value));
+    logService.logInfo(`Auto-sync: ${counts}`);
     await runAfterSync();
   },
 });

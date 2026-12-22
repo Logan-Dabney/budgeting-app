@@ -73,7 +73,8 @@ Settings.
 - `docker compose exec budget cat /data/logs/budget.log` shows errors and warnings, kept across
   updates. When that file reaches 5 MB it becomes `budget.previous.log`, replacing the one before.
   Each line is JSON with the time in UTC. A problem that keeps coming back is written once an
-  hour, and `repeats` says how often it came in between.
+  hour, and `repeats` says how often it came in between. If it stops within the hour, only its first line
+  is there.
 
 Keys, passcodes and tokens show as `[hidden]`.
 
