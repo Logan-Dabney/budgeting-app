@@ -98,8 +98,7 @@ export class PasskeyService implements IPasskeyService {
   #logService: ILogService;
   #config: PasskeyConfig;
   #now: () => number;
-  // A register challenge is for the person who typed their passcode to get it: nobody else's
-  // session may finish it. A login challenge has no person yet (null).
+  // A register challenge is for the person whose session asked for it: nobody else's may finish it. A login challenge has no person yet (null).
   #challenges = new Map<string, { kind: ChallengeKind; personId: number | null; expires: number }>();
 
   // Session token hash -> when the passcode was typed again. In memory: a restart closes them all.

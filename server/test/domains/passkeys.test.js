@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes, createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
+import { getSignedInPerson } from '../../src/api/middleware/auth.ts';
 import { buildTestWiring } from '../wiring.ts';
 import { SESSION_IDLE_MS } from '../../src/domains/auth/passkey-service.ts';
 
@@ -347,4 +348,30 @@ test("two people: the owner signing in, or changing APP_PASSCODE, doesn't sign a
   assert.equal(passkeyService.checkSession(again)?.id, sam.id);
   db.prepare('DELETE FROM people WHERE id = ?').run(sam.id);
   assert.equal(passkeyService.checkSession(again), undefined);
+});
+
+test("two people: a phone's notifications are the person's who is signed in", async (t) => {
+  const ctx = await start();
+  t.after(() => ctx.server.close());
+  const { call, db } = ctx;
+  const sam = addMember(ctx);
+  const endpoint = 'https://web.push.apple.com/a';
+  const subscription = { endpoint, keys: { p256dh: 'p', auth: 'a' } };
+  const whose = () =>
+    db
+      .prepare('SELECT person_id FROM push_subscriptions')
+      .all()
+      .map((r) => r.person_id);
+  await call('POST', '/api/push/subscribe', { subscription }, { token: sam.token });
+  assert.deepEqual(whose(), [sam.id]);
+  await call('POST', '/api/push/unsubscribe', { endpoint });
+  assert.deepEqual(whose(), [sam.id], "the owner can't turn off someone else's");
+  await call('POST', '/api/push/unsubscribe', { endpoint }, { token: sam.token });
+  assert.deepEqual(whose(), []);
+  await call('POST', '/api/push/subscribe', { subscription });
+  assert.deepEqual(whose(), [1]);
+});
+
+test('a route that is not behind the sign-in check has no person, and says so', () => {
+  assert.throws(() => getSignedInPerson({ locals: {} }), /not behind requireSignIn/);
 });
