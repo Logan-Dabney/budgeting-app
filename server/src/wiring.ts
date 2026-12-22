@@ -38,6 +38,7 @@ import { MortgagePlanStore } from './db/stores/mortgage-plan-store.ts';
 import { HomeValueStore } from './db/stores/home-value-store.ts';
 import { RentcastUsageStore } from './db/stores/rentcast-usage-store.ts';
 import { SimplefinLinkStore } from './db/stores/simplefin-link-store.ts';
+import { SimplefinPendingPairStore } from './db/stores/simplefin-pending-pair-store.ts';
 import { SimplefinAccountStore } from './db/stores/simplefin-account-store.ts';
 import { AppConfigStore } from './db/stores/app-config-store.ts';
 import { BudgetReport } from './db/reports/budget-report.ts';
@@ -193,6 +194,7 @@ export function buildStores(db: DatabaseSync) {
     rentcastUsage: new RentcastUsageStore(database),
     simplefinLinks: new SimplefinLinkStore(database),
     simplefinAccounts: new SimplefinAccountStore(database),
+    simplefinPendingPairs: new SimplefinPendingPairStore(database),
     appConfig: new AppConfigStore(database),
     // One read-only report per feature, for queries that join tables (db/reports/).
     reports: {
@@ -527,6 +529,7 @@ export function buildServices(
     linkStore: stores.links,
     simplefinLinkStore: stores.simplefinLinks,
     simplefinAccountStore: stores.simplefinAccounts,
+    simplefinPendingPairStore: stores.simplefinPendingPairs,
     accountStore: stores.accounts,
     transactionStore: stores.transactions,
     readonlyTransactionReport: reports.transactions,

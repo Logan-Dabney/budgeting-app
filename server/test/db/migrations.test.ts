@@ -171,7 +171,8 @@ for (const [kind, make] of Object.entries(LEGACY)) {
     delete after.transaction_notes;
     assert.deepEqual(after.app_config, []);
     delete after.app_config;
-    assert.deepEqual([after.simplefin_links, after.simplefin_accounts], [[], []]);
+    assert.deepEqual([after.simplefin_links, after.simplefin_accounts, after.simplefin_pending_pairs], [[], [], []]);
+    delete after.simplefin_pending_pairs;
     delete after.simplefin_links;
     delete after.simplefin_accounts;
     const added: Record<string, Record<string, unknown>> = {

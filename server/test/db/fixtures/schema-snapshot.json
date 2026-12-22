@@ -1692,6 +1692,33 @@
         "sqlite_autoindex_simplefin_links_1 unique=1 origin=pk"
       ]
     },
+    "simplefin_pending_pairs": {
+      "sql": "CREATE TABLE simplefin_pending_pairs (\n  pending_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  posted_id TEXT NOT NULL UNIQUE REFERENCES transactions(transaction_id) ON DELETE CASCADE\n)",
+      "columns": [
+        {
+          "name": "pending_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "posted_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "pending_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION",
+        "posted_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "sqlite_autoindex_simplefin_pending_pairs_1 unique=1 origin=pk",
+        "sqlite_autoindex_simplefin_pending_pairs_2 unique=1 origin=u"
+      ]
+    },
     "tax_tags": {
       "sql": "CREATE TABLE tax_tags (\n  transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  tag TEXT NOT NULL,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
       "columns": [

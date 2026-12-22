@@ -37,6 +37,7 @@ const NEVER_EXPORTED = [
   'rentcast_usage', // the monthly lookup counter
   'simplefin_links', // the count of requests to SimpleFIN
   'simplefin_accounts', // SimpleFIN's own ids and how far each sync got
+  'simplefin_pending_pairs', // which pending charge became which posted one
   'schema_migrations', // the database's own record
 ];
 

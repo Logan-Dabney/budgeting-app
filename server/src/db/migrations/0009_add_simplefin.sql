@@ -31,3 +31,10 @@ CREATE TABLE simplefin_accounts (
   missing_since TEXT,                         -- the day SimpleFIN stopped sending it
   UNIQUE (conn_id, remote_id)
 );
+
+-- A bank can list a pending charge and its posted one side by side for a few days. The pair is kept
+-- from the day the posted one comes in, so what you set on the pending one goes to the right charge.
+CREATE TABLE simplefin_pending_pairs (
+  pending_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,
+  posted_id TEXT NOT NULL UNIQUE REFERENCES transactions(transaction_id) ON DELETE CASCADE
+);

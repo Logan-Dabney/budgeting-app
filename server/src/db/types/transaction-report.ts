@@ -22,8 +22,8 @@ export type SplitPart = {
 /** A split transaction whose parts no longer add up. */
 export type UnbalancedSplit = { transaction_id: string; amount: number };
 
-/** A transaction from a bank sync, to find which posted charge took a pending one's place. */
-export type SyncedCharge = Pick<TransactionRow, 'transaction_id' | 'date' | 'amount' | 'name' | 'pending'> & {
+/** A pending charge from a bank sync, to find which posted one took its place. */
+export type PendingCharge = Pick<TransactionRow, 'transaction_id' | 'date' | 'amount' | 'name'> & {
   /** 1 when you set something on it: category, fund, hidden, note, name, split, receipt or tax tag. */
   edited: number;
 };

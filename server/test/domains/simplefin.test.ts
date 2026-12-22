@@ -445,6 +445,51 @@ test('what you set on a pending charge survives both being listed, or neither, f
   assert.deepEqual(dropped.notes(), [], 'but not forever');
 });
 
+test('what you set on a pending charge never goes to a charge that was there before, or to a later look-alike', async () => {
+  // The same shop two days earlier, and another of the same amount: neither is this one.
+  const s = setup();
+  const before = [
+    tx('c1', '2026-12-19', -40, { description: 'DINER' }),
+    tx('n1', '2026-12-19', -40, { description: 'NETFLIX' }),
+    tx('t1', '2026-12-20', -46, { description: 'DINER' }),
+  ];
+  const diner = pendingTx('p1', '2026-12-21', -40, 'DINER');
+  s.bank.accounts = [account('chk', { transactions: [...before, diner] })];
+  await s.link();
+  s.db.exec(
+    "INSERT INTO transaction_notes (transaction_id, note) SELECT transaction_id, 'Birthday' FROM transactions WHERE pending = 1",
+  );
+  const noted = () =>
+    s.rows('SELECT t.name, t.date, t.pending FROM transactions t JOIN transaction_notes USING (transaction_id)');
+  s.bank.problems = [problem('Something went wrong')];
+  s.bank.accounts[0].transactions = before;
+  await s.nextDay();
+  s.bank.problems = [];
+  await s.nextDay();
+  assert.deepEqual(noted(), [{ name: 'DINER', date: '2026-12-21', pending: 1 }]);
+
+  // Both listed for a day, then another charge of the same amount comes as the pending one goes.
+  const both = await withEditedPending();
+  const post = tx('x1', '2026-12-22', -40, { description: 'DINER' });
+  both.send(pendingTx('p1', '2026-12-21', -40, 'DINER'), post);
+  await both.nextDay();
+  both.db.exec("UPDATE transactions SET category_id = 1, category_source = 'user' WHERE pending = 0");
+  both.send(post, tx('h', '2026-12-23', -40, { description: 'HARDWARE' }));
+  await both.nextDay();
+  assert.deepEqual(both.notes(), [posted, { ...posted, name: 'HARDWARE', note: null }]);
+});
+
+test('accounts linked together: one whose history fails does not hold up the other', async () => {
+  const s = setup();
+  s.bank.accounts = [
+    account('bad'),
+    account('sav', { connId: 'c2', name: 'Savings', transactions: [tx('old', '2025-06-01', -1)] }),
+  ];
+  s.bank.fail = (q) => (q.accountIds?.includes('bad') ? new SimplefinError('history is down') : null);
+  assert.equal((await s.link()).sync.error, 'history is down');
+  assert.equal(s.transactions().length, 1);
+});
+
 test('a problem with everything at once deletes no pending charge and skips no days', async () => {
   const s = await withEditedPending();
   s.db.exec('DELETE FROM transaction_notes');
