@@ -9,13 +9,12 @@ import { assignPayments, rollForward } from '../accounts/mortgage-service.ts';
 import { HttpError, notFound } from '../../utils/http-errors.ts';
 import { round2, sumMoney } from '../../utils/money.ts';
 import { INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
-import type { ITaxTagStore } from '../../db/interfaces/tax-tag-store.ts';
 import type { ITaxSettingsStore } from '../../db/interfaces/tax-settings-store.ts';
 import type { IReadonlyTaxReport } from '../../db/interfaces/tax-report.ts';
 import type { IReadonlyMortgageReport } from '../../db/interfaces/mortgage-report.ts';
 import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IReadonlyHoldingStore } from '../../db/interfaces/holding-store.ts';
-import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
+import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IReadonlyMortgageService } from '../accounts/interfaces/mortgage-service.ts';
 import type { ITaxService } from './interfaces/tax-service.ts';
 import type { TaxInvestmentActivity, TaxLineRow } from '../../db/types/tax-report.ts';
@@ -382,57 +381,50 @@ export function taxCsv(summary: TaxSummary): string {
 }
 
 export class TaxService implements ITaxService {
-  #taxTagStore: ITaxTagStore;
+  #transactionStore: ITransactionStore;
   #taxSettingsStore: ITaxSettingsStore;
   #taxReport: IReadonlyTaxReport;
   #mortgageReport: IReadonlyMortgageReport;
   #readonlyAccountStore: IReadonlyAccountStore;
   #readonlyHoldingStore: IReadonlyHoldingStore;
-  #readonlyTransactionStore: IReadonlyTransactionStore;
   #mortgageService: IReadonlyMortgageService;
 
   constructor({
-    taxTagStore,
+    transactionStore,
     taxSettingsStore,
     taxReport,
     mortgageReport,
     readonlyAccountStore,
     readonlyHoldingStore,
-    readonlyTransactionStore,
     mortgageService,
   }: {
-    taxTagStore: ITaxTagStore;
+    transactionStore: ITransactionStore;
     taxSettingsStore: ITaxSettingsStore;
     taxReport: IReadonlyTaxReport;
     mortgageReport: IReadonlyMortgageReport;
     readonlyAccountStore: IReadonlyAccountStore;
     readonlyHoldingStore: IReadonlyHoldingStore;
-    readonlyTransactionStore: IReadonlyTransactionStore;
     mortgageService: IReadonlyMortgageService;
   }) {
-    this.#taxTagStore = taxTagStore;
+    this.#transactionStore = transactionStore;
     this.#taxSettingsStore = taxSettingsStore;
     this.#taxReport = taxReport;
     this.#mortgageReport = mortgageReport;
     this.#readonlyAccountStore = readonlyAccountStore;
     this.#readonlyHoldingStore = readonlyHoldingStore;
-    this.#readonlyTransactionStore = readonlyTransactionStore;
     this.#mortgageService = mortgageService;
   }
 
   /** Tag a transaction yourself. tag: a TAX_TAGS id, 'none', or null to let the app decide again. */
   setTaxTag(transactionId: string, tag: string | null): void {
-    if (tag === null || tag === undefined || tag === '') {
-      this.#taxTagStore.deleteTaxTag(transactionId);
-      return;
-    }
-    if (tag !== 'none' && !isTaxTag(tag)) throw new HttpError(400, 'Unknown tax tag');
-    this.#taxTagStore.upsertTaxTag(transactionId, tag);
+    const picked = tag === undefined || tag === '' ? null : tag; // no tag sent clears it too
+    if (picked !== null && picked !== 'none' && !isTaxTag(picked)) throw new HttpError(400, 'Unknown tax tag');
+    this.#transactionStore.setTransactionTaxTag(transactionId, picked);
   }
 
   // Tags one transaction from the app; a transaction that doesn't exist is a 404.
   tagTransaction(transactionId: string, tag: string | null): void {
-    if (!this.#readonlyTransactionStore.hasTransaction(transactionId)) throw notFound();
+    if (!this.#transactionStore.hasTransaction(transactionId)) throw notFound();
     this.setTaxTag(transactionId, tag);
   }
 
