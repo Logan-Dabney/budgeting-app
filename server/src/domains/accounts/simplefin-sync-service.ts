@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import {
   IMPORT_MATCH_DAYS,
   PENDING_HOLD_DAYS,
+  PENDING_MATCH_DAYS,
   SIMPLEFIN_ACCOUNT_KINDS,
   SIMPLEFIN_AUTO_SYNC_HOURS,
   SIMPLEFIN_BUTTON_SYNC_HOURS,
@@ -29,7 +30,7 @@ import type {
 } from '../../clients/simplefin/types/simplefin-client.ts';
 import type { AccountRow } from '../../db/types/account.ts';
 import type { SimplefinAccountRow } from '../../db/types/simplefin.ts';
-import type { SyncedTransaction } from '../../db/types/transaction.ts';
+import type { ExistingTransaction, SyncedTransaction } from '../../db/types/transaction.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { ISimplefinAccountStore } from '../../db/interfaces/simplefin-account-store.ts';
@@ -152,7 +153,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
         return this.#saveRecent(itemId, answer, from);
       });
       const older = answer.problems.some((p) => p.tooManyRequests) ? { added: 0 } : await this.#fetchHistory(sync);
-      const error = [recent.error, older.error].filter(Boolean).join(' ');
+      const error = [...new Set([recent.error, older.error])].filter(Boolean).join(' ');
       if (older.error && this.#isStillLinked(sync)) this.#linkStore.setLinkError(itemId, error);
       return { added: recent.added + older.added, removed: recent.removed, ...(error ? { error } : {}) };
     } catch (err) {
@@ -349,32 +350,27 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     const added = this.#saveTransactions(account, transactions);
     const sentIds = new Set(transactions.map((t) => makeId(account.account_id, t.id)));
     const addedIds = new Set(added.map((t) => t.transaction_id));
-    const postedIds = new Map(
-      this.#simplefinPendingPairStore.getPendingPairs().map((p) => [p.pending_id, p.posted_id]),
-    );
-    // Those that were here before this list.
-    const pending = this.#readonlyTransactionReport
-      .getPendingCharges(account.account_id)
-      .filter((t) => !addedIds.has(t.transaction_id));
+    const pairs = this.#simplefinPendingPairStore.getPendingPairs();
+    const postedIds = new Map(pairs.map((p) => [p.pending_id, p.posted_id]));
+    const pending = this.#readonlyTransactionReport.getPendingCharges(account.account_id);
     const gone = pending.filter((t) => !sentIds.has(t.transaction_id));
-    const waiting = (t: PendingCharge) => !postedIds.has(t.transaction_id);
-    const replaced = matchReplacedCharges(gone.filter(waiting), added);
-
+    const waiting = pending.filter((t) => !postedIds.has(t.transaction_id));
+    const matches = matchReplacedCharges({
+      gone: waiting.filter((t) => !sentIds.has(t.transaction_id)),
+      listed: waiting.filter((t) => sentIds.has(t.transaction_id)),
+      arrived: added,
+      earlier: complete ? this.#getUnpairedPosted(account, waiting, addedIds, new Set(postedIds.values())) : undefined,
+    });
+    const replaced = matches.filter((m) => !sentIds.has(m.pending_transaction_id));
     // A bank can list both for a while. The posted one is known by when it came in, so the pair is
     // noted now: later, any charge like it would do.
-    const taken = new Set(replaced.map((r) => r.transaction_id));
-    const pairs = matchReplacedCharges(
-      pending.filter((t) => sentIds.has(t.transaction_id) && waiting(t)),
-      added.filter((t) => !t.pending && !taken.has(t.transaction_id)),
-      { sameNameOnly: true },
-    );
-    for (const p of pairs) {
+    for (const m of matches) {
+      if (!sentIds.has(m.pending_transaction_id)) continue;
       this.#simplefinPendingPairStore.insertPendingPair({
-        pending_id: p.pending_transaction_id,
-        posted_id: p.transaction_id,
+        pending_id: m.pending_transaction_id,
+        posted_id: m.transaction_id,
       });
     }
-
     for (const t of gone) {
       const postedId = postedIds.get(t.transaction_id);
       if (postedId) replaced.push({ transaction_id: postedId, pending_transaction_id: t.transaction_id });
@@ -389,6 +385,26 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     );
     for (const t of removed) this.#transactionStore.deleteTransaction(t.transaction_id);
     return { added: added.length, removed: removed.length };
+  }
+
+  // Posted charges from before this list, near the pending ones, that no pending one is known to have become.
+  #getUnpairedPosted(
+    account: AccountRow,
+    pending: PendingCharge[],
+    addedIds: Set<string>,
+    pairedIds: Set<string>,
+  ): (ExistingTransaction & { authorized_date: null; pending: number })[] {
+    if (!pending.length) return [];
+    const days = pending.map((t) => t.date).sort();
+    const pendingIds = new Set(pending.map((t) => t.transaction_id));
+    return this.#transactionStore
+      .getAccountTransactionsBetween(
+        account.account_id,
+        addDays(days[0], -PENDING_MATCH_DAYS),
+        addDays(days.at(-1)!, PENDING_MATCH_DAYS),
+      )
+      .filter((t) => ![addedIds, pairedIds, pendingIds].some((ids) => ids.has(t.transaction_id)))
+      .map((t) => ({ ...t, authorized_date: null, pending: 0 }));
   }
 
   #toRow(account: AccountRow, t: SimplefinTransaction): SyncedTransaction {

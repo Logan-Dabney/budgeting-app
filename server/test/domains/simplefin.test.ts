@@ -254,15 +254,42 @@ test('matching pending charges: exact amounts first, closest first, and a tip on
     date,
     amount,
     name,
+    authorized_date: null as string | null,
+    pending: 0,
   });
   const pairs = (gone: ReturnType<typeof row>[], arrived: ReturnType<typeof row>[]) =>
-    matchReplacedCharges(gone, arrived).map((p) => `${p.pending_transaction_id}>${p.transaction_id}`);
+    matchReplacedCharges({ gone, arrived, earlier: [] }).map((p) => `${p.pending_transaction_id}>${p.transaction_id}`);
   const day = (n: number) => `2026-12-0${n}`;
   assert.deepEqual(pairs([row('a', day(1), 5), row('b', day(4), 5)], [row('x', day(4), 5), row('y', day(2), 5)]), [
     'b>x',
     'a>y',
   ]);
   assert.deepEqual(pairs([row('a', day(1), 5)], [row('x', day(7), 5)]), [], 'too far apart');
+  const made = (r: ReturnType<typeof row>, authorized_date: string) => ({ ...r, authorized_date });
+  assert.deepEqual(
+    pairs([made(row('a', day(4), 5), day(4))], [made(row('x', day(4), 5), day(3)), made(row('y', day(6), 5), day(4))]),
+    ['a>y'],
+    'the day each was made, not the day it posted',
+  );
+  assert.deepEqual(
+    matchReplacedCharges({
+      gone: [row('a', day(1), 5)],
+      arrived: [row('x', day(2), 5, 'NETFLIX')],
+      earlier: [row('e', day(2), 5, 'SQ DINER LLC')],
+    }),
+    [],
+    'one that came earlier fits as well',
+  );
+  assert.deepEqual(
+    matchReplacedCharges({
+      gone: [row('a', day(1), 5)],
+      listed: [row('h', day(1), 5, 'HARDWARE')],
+      arrived: [row('x', day(2), 5, 'HARDWARE')],
+      earlier: [],
+    }),
+    [{ transaction_id: 'x', pending_transaction_id: 'h' }],
+    'a charge still listed keeps its own',
+  );
   assert.deepEqual(pairs([row('a', day(1), 40)], [row('x', day(2), 48)]), ['a>x']);
   assert.deepEqual(
     pairs([row('a', day(1), 40)], [row('x', day(2), 40, 'HARDWARE'), row('y', day(2), 48)]),
@@ -480,6 +507,21 @@ test('what you set on a pending charge never goes to a charge that was there bef
   assert.deepEqual(both.notes(), [posted, { ...posted, name: 'HARDWARE', note: null }]);
 });
 
+test('a pending charge and its posted one that both came in at once are known to be one', async () => {
+  const s = setup();
+  const post = tx('x1', '2026-12-22', -40, { description: 'DINER' });
+  s.bank.accounts = [account('chk', { transactions: [pendingTx('p1', '2026-12-21', -40, 'DINER'), post] })];
+  await s.link();
+  s.db.exec(
+    "INSERT INTO transaction_notes (transaction_id, note) SELECT transaction_id, 'Birthday' FROM transactions WHERE pending = 1",
+  );
+  s.bank.accounts[0].transactions = [post, tx('h', '2026-12-23', -40, { description: 'HARDWARE' })];
+  await s.nextDay();
+  assert.deepEqual(s.rows('SELECT t.name FROM transactions t JOIN transaction_notes USING (transaction_id)'), [
+    { name: 'DINER' },
+  ]);
+});
+
 test('accounts linked together: one whose history fails does not hold up the other', async () => {
   const s = setup();
   s.bank.accounts = [
@@ -582,9 +624,16 @@ test('the same account twice, and a pasted token on a used-up day, do no harm', 
 
 test('matching hundreds of charges at one merchant is quick', () => {
   const many = (prefix: string, amount: number) =>
-    Array.from({ length: 500 }, (_, i) => ({ transaction_id: prefix + i, date: TODAY, amount, name: 'DINER' }));
+    Array.from({ length: 500 }, (_, i) => ({
+      transaction_id: prefix + i,
+      date: TODAY,
+      authorized_date: null,
+      amount,
+      name: 'DINER',
+      pending: 0,
+    }));
   const started = performance.now();
-  assert.deepEqual(matchReplacedCharges(many('p', 10), many('x', 11)), []);
+  assert.deepEqual(matchReplacedCharges({ gone: many('p', 10), arrived: many('x', 11), earlier: many('e', 10) }), []);
   assert.ok(performance.now() - started < 5000);
 });
 
