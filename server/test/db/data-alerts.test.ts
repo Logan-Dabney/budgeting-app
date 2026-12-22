@@ -76,6 +76,14 @@ test('alerts: added once per key, listed newest first, unread until marked read'
   });
   assert.equal(alerts.getUnreadAlertCount(), 1, 'a new alert is unread');
 
+  // The kinds left out are neither listed nor counted, and stay unread.
+  alerts.insertAlert({ key: 'backup:1', kind: 'backup', title: 'No backup', body: 'Body', data: null, url: null });
+  assert.equal(alerts.getUnreadAlertCount(['backup', 'setup']), 1);
+  assert.equal(alerts.getAlertsNewestFirst(1, ['backup', 'setup'])[0].key, 'price:netflix');
+  alerts.markAllAlertsRead(['backup', 'setup']);
+  assert.equal(alerts.getUnreadAlertCount(['backup', 'setup']), 0);
+  assert.equal(alerts.getUnreadAlertCount(), 1);
+
   alerts.deleteAllAlerts();
   assert.equal(count('SELECT COUNT(*) AS n FROM alerts'), 0);
 });

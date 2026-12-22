@@ -28,6 +28,7 @@ import type { IPasskeyStore } from '../../db/interfaces/passkey-store.ts';
 import type { ISessionStore } from '../../db/interfaces/session-store.ts';
 import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { IPasskeyService } from './interfaces/passkey-service.ts';
+import type { SignInStatus } from '../../../../shared/types/server.ts';
 import type { PasskeySummary } from '../../db/types/passkey.ts';
 import type { PersonRow } from '../../db/types/person.ts';
 import type { PasskeyConfig, NewSession, SignedInPerson } from './types/passkey.ts';
@@ -228,6 +229,13 @@ export class PasskeyService implements IPasskeyService {
     this.#passcodeWindows.delete(hashToken(token));
   }
 
+  endOtherSessions(personId: number, token: string): void {
+    const person = this.#readonlyPersonStore.getPersonById(personId);
+    if (!person) return;
+    this.#sessionStore.deleteSessionsExcept(personId, hashToken(token));
+    this.#sessionStore.setSessionPasscodeMark(hashToken(token), passcodeMark(this.#config, person));
+  }
+
   openPasscodeWindow(token: string): void {
     const windows = this.#passcodeWindows;
     windows.set(hashToken(token), this.#now());
@@ -265,8 +273,8 @@ export class PasskeyService implements IPasskeyService {
 
   // ---- Anyone may call these: they only ever hand out a session for a valid signature.
 
-  getPasskeyStatus(): { enabled: boolean } {
-    return { enabled: this.#passkeyStore.countPasskeys() > 0 };
+  getPasskeyStatus(): SignInStatus {
+    return { enabled: this.#passkeyStore.countPasskeys() > 0, askName: this.#readonlyPersonStore.hasMembers() };
   }
 
   /** A challenge for Face ID to sign, for the keys that are set up. */

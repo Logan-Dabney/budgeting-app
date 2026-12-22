@@ -23,24 +23,38 @@ const httpError = (status: number, message?: string) => (err: unknown) => {
 // The one person a new database has.
 const OWNER = 1;
 
-test('passcode lock: plain answers, counting misses, and a lock that says when to retry', () => {
+test('passcode lock: counts misses for each person, and says when to retry', () => {
   let clock = 1_000_000;
   const logs: string[] = [];
-  const check = createPasscodeLock('right', {
+  const lock = createPasscodeLock({
     freeTries: 2,
     baseLockMs: 5000,
     now: () => clock,
     log: (m) => logs.push(m),
   });
-  assert.deepEqual(check('right'), { ok: true });
-  assert.deepEqual(check('wrong'), { ok: false });
-  assert.deepEqual(check(''), { ok: false }, 'an empty passcode counts as a miss here; the routes refuse it first');
-  assert.deepEqual(check('right'), { ok: false, retryAfter: 5 }, 'locked, even for the right passcode');
+  lock.countMiss(1);
+  assert.equal(lock.getRetryAfter(1), undefined);
+  lock.countMiss(1);
+  assert.equal(lock.getRetryAfter(1), 5);
+  assert.equal(lock.getRetryAfter(2), undefined, "someone else's sign-in isn't locked");
+  lock.clearMisses(2);
+  assert.equal(lock.getRetryAfter(1), 5, "someone else's right passcode clears nothing here");
   clock += 2500;
-  assert.deepEqual(check('wrong'), { ok: false, retryAfter: 3 }, 'tries while locked are not counted');
+  assert.equal(lock.getRetryAfter(1), 3);
   clock += 2500;
-  assert.deepEqual(check('right'), { ok: true });
+  assert.equal(lock.getRetryAfter(1), undefined);
   assert.equal(logs.length, 1);
+  lock.countMiss(1);
+  assert.equal(lock.getRetryAfter(1), 10, 'each further miss doubles the wait');
+  clock += 10_000;
+  lock.clearMisses(1);
+  lock.countMiss(1);
+  assert.equal(lock.getRetryAfter(1), undefined, 'a right passcode starts the count again');
+  lock.countMiss('unknown');
+  clock += 61 * 60 * 1000;
+  lock.countMiss('unknown');
+  assert.equal(lock.getRetryAfter('unknown'), undefined, 'misses are forgotten after an hour');
+  assert.equal(logs.length, 2);
   assert.match(logs[0], /^Wrong passcode several times in a row/);
 });
 
@@ -97,7 +111,7 @@ test('Face ID steps: plain origin and response in, options or an HttpError out',
   const db = openDatabase(':memory:');
   const { services, logService } = buildTestWiring(db, { config, now: () => new Date(1_000_000) });
   const passkeys = services.passkeyService;
-  assert.deepEqual(passkeys.getPasskeyStatus(), { enabled: false });
+  assert.deepEqual(passkeys.getPasskeyStatus(), { enabled: false, askName: false });
   assert.deepEqual(passkeys.getPasskeys(OWNER), []);
   assert.equal(passkeys.deletePasskey(OWNER, 'nope'), false);
 

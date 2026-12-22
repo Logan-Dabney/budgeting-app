@@ -2,17 +2,22 @@
 // weekly digest, and the alerts inbox. AlertService (../alert-service.ts) fills these; the shapes
 // they take and return are in ../types/alert.ts.
 import type { Recurring } from '../../planning/types/recurring.ts';
+import type { PersonRole } from '../../../../../shared/types/people.ts';
 import type { AlertCandidate, RaisedAlert, InboxAlert, WeeklyDigest } from '../types/alert.ts';
 
 export interface IReadonlyAlertService {
-  /** The newest alerts (at most 200; 50 when limit isn't a number) and how many are unread. */
-  getAlertInbox(limit: unknown): { unread: number; alerts: InboxAlert[] };
+  /**
+   * The newest alerts (at most 200; 50 when limit isn't a number) and how many are unread. Only
+   * the owner gets the ones about looking after the server (OWNER_ALERT_KINDS).
+   */
+  getAlertInbox(role: PersonRole, limit: unknown): { unread: number; alerts: InboxAlert[] };
   /** The digest for the week (Monday to Sunday) that holds `today`. */
   getWeeklyDigest(today: string, options?: { recurring?: Recurring }): WeeklyDigest;
 }
 
 export interface IAlertService extends IReadonlyAlertService {
-  markAllAlertsRead(): void;
+  /** Marks what someone with this role can see as read, for everyone. */
+  markAllAlertsRead(role: PersonRole): void;
   /** Saves the alerts not raised before (by key); returns only the new ones. */
   addAlerts(candidates: AlertCandidate[]): RaisedAlert[];
   /** Raises the budget, large charge, price and low balance alerts due today; returns only the new ones. */

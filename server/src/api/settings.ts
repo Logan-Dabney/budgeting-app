@@ -1,4 +1,5 @@
 import express from 'express';
+import { requireOwner } from './middleware/auth.ts';
 import type { IBackupService } from '../domains/backup/interfaces/backup-service.ts';
 import type { IBudgetSettingsService } from '../domains/budget/interfaces/budget-settings-service.ts';
 import type { BackupSettings } from '../domains/backup/types/backup.ts';
@@ -17,8 +18,10 @@ export default function settingsRoutes({
 }) {
   const router = express.Router();
 
-  router.get('/backup', (req, res) => res.json(backupService.getBackupStatus(getConfig().backup, { now: now() })));
-  router.post('/backup', async (req, res) => {
+  router.get('/backup', requireOwner, (req, res) =>
+    res.json(backupService.getBackupStatus(getConfig().backup, { now: now() })),
+  );
+  router.post('/backup', requireOwner, async (req, res) => {
     const config = getConfig();
     const result = backupService.runBackupAndRecord(config.backup || {}, { now: now(), timezone: config.timezone });
     res

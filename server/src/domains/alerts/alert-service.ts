@@ -6,6 +6,8 @@ import { merchantKey } from '../planning/recurring-service.ts';
 import { wholeTransactions } from '../transactions/split-service.ts';
 import { findLowBalance } from '../planning/calendar-service.ts';
 import { round2, formatMoneyAbs, formatMoneyWholeAbs } from '../../utils/money.ts';
+import { OWNER_ALERT_KINDS } from '../../config/constants.ts';
+import type { PersonRole } from '../../../../shared/types/people.ts';
 import type { IAlertStore } from '../../db/interfaces/alert-store.ts';
 import type { ExpenseLineWithCategory } from '../../db/types/transaction-report.ts';
 import type { IReadonlyAlertReport } from '../../db/interfaces/alert-report.ts';
@@ -29,6 +31,8 @@ const LOW_BALANCE_DAYS = 14;
 // found at its third charge, when the first is about 60 days old, so this leaves room for that
 // and a late sync.
 const NEW_SUBSCRIPTION_DAYS = 100;
+
+const getHiddenKinds = (role: PersonRole) => (role === 'owner' ? [] : OWNER_ALERT_KINDS);
 
 export class AlertService implements IAlertService {
   #alertStore: IAlertStore;
@@ -79,16 +83,17 @@ export class AlertService implements IAlertService {
 
   // ---- The alerts inbox ------------------------------------------------------------
 
-  getAlertInbox(limit: unknown): { unread: number; alerts: InboxAlert[] } {
+  getAlertInbox(role: PersonRole, limit: unknown): { unread: number; alerts: InboxAlert[] } {
+    const hiddenKinds = getHiddenKinds(role);
     const rows = this.#alertStore
-      .getAlertsNewestFirst(Math.min(Number(limit) || 50, 200))
+      .getAlertsNewestFirst(Math.min(Number(limit) || 50, 200), hiddenKinds)
       .map((a) => ({ ...a, data: a.data ? JSON.parse(a.data) : null, read: Boolean(a.read) }));
-    return { unread: this.#alertStore.getUnreadAlertCount(), alerts: rows };
+    return { unread: this.#alertStore.getUnreadAlertCount(hiddenKinds), alerts: rows };
   }
 
   // Routes get only read-only stores, so the inbox's one write comes through here.
-  markAllAlertsRead(): void {
-    this.#alertStore.markAllAlertsRead();
+  markAllAlertsRead(role: PersonRole): void {
+    this.#alertStore.markAllAlertsRead(getHiddenKinds(role));
   }
 
   // ---- Raising alerts ----------------------------------------------------------------

@@ -7,10 +7,13 @@ import { badRequest, errorMessage } from '../../utils/http-errors.ts';
 import type { IPushClient } from '../../clients/web-push/interfaces/push-client.ts';
 import type { VapidKeys } from '../../clients/web-push/types/push-client.ts';
 import type { IVapidKeyStore } from '../../db/interfaces/vapid-key-store.ts';
+import type { IReadonlyPersonStore } from '../../db/interfaces/person-store.ts';
 import type { IPushSubscriptionStore } from '../../db/interfaces/push-subscription-store.ts';
 import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { IPushService } from './interfaces/push-service.ts';
+import type { PushSubscriptionRow } from '../../db/types/push-subscription.ts';
 import type { PushAlert, PushSubscriptionInput, VapidConfig } from './types/push.ts';
+import { OWNER_ALERT_KINDS } from '../../config/constants.ts';
 import { isObject } from '../../utils/values.ts';
 
 // The server posts notifications to whatever endpoint a subscription names,
@@ -36,6 +39,7 @@ export function isPushEndpoint(endpoint: unknown): boolean {
 }
 
 export class PushService implements IPushService {
+  #readonlyPersonStore: IReadonlyPersonStore;
   #pushSubscriptionStore: IPushSubscriptionStore;
   #pushClient: IPushClient | null;
   #keys: Pick<VapidKeys, 'publicKey' | 'privateKey'>;
@@ -48,6 +52,7 @@ export class PushService implements IPushService {
    * server makes its keys.
    */
   constructor({
+    readonlyPersonStore,
     vapidKeyStore,
     pushSubscriptionStore,
     pushClient,
@@ -55,6 +60,7 @@ export class PushService implements IPushService {
     getVapidSubject,
     logService,
   }: {
+    readonlyPersonStore: IReadonlyPersonStore;
     vapidKeyStore: IVapidKeyStore;
     pushSubscriptionStore: IPushSubscriptionStore;
     pushClient: IPushClient | null;
@@ -63,6 +69,7 @@ export class PushService implements IPushService {
     getVapidSubject: () => string;
     logService: ILogService;
   }) {
+    this.#readonlyPersonStore = readonlyPersonStore;
     this.#pushSubscriptionStore = pushSubscriptionStore;
     this.#pushClient = pushClient;
     this.#getVapidSubject = getVapidSubject;
@@ -101,12 +108,22 @@ export class PushService implements IPushService {
     if (endpoint) this.#pushSubscriptionStore.deletePushSubscriptionOf(personId, endpoint);
   }
 
-  async sendAlerts(alerts: PushAlert[]): Promise<{ sent: number }> {
+  sendAlerts(alerts: PushAlert[]): Promise<{ sent: number }> {
+    const ownerId = this.#readonlyPersonStore.getOwner().id;
+    const isForOwner = (alert: PushAlert) => OWNER_ALERT_KINDS.some((kind) => kind === alert.kind);
+    return this.#send(alerts, (sub, alert) => sub.person_id === ownerId || !isForOwner(alert));
+  }
+
+  /** Sends each alert to the phones `isFor` says it is for. */
+  async #send(
+    alerts: PushAlert[],
+    isFor: (sub: PushSubscriptionRow, alert: PushAlert) => boolean,
+  ): Promise<{ sent: number }> {
     if (!alerts.length || !this.#pushClient) return { sent: 0 };
     const subs = this.#pushSubscriptionStore.getPushSubscriptions();
     let sent = 0;
     for (const sub of subs) {
-      for (const a of alerts) {
+      for (const a of alerts.filter((alert) => isFor(sub, alert))) {
         try {
           await this.#pushClient.send(
             JSON.parse(sub.subscription),
@@ -136,10 +153,11 @@ export class PushService implements IPushService {
     return { sent };
   }
 
-  sendTestNotification(): Promise<{ sent: number }> {
-    return this.sendAlerts([
-      { kind: 'test', title: 'Notifications are on', body: "You'll hear from Budget here.", url: '#/insights' },
-    ]);
+  sendTestNotification(personId: number): Promise<{ sent: number }> {
+    return this.#send(
+      [{ kind: 'test', title: 'Notifications are on', body: "You'll hear from Budget here.", url: '#/insights' }],
+      (sub) => sub.person_id === personId,
+    );
   }
 }
 

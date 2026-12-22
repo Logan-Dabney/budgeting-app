@@ -2,7 +2,7 @@
 // at rest with AES-256-GCM. The key lives only in the environment. Keys saved in the app
 // (domains/config/) are encrypted the same way, with a `context` saying what the value is for:
 // decrypting needs the same context, so a value can't be passed off as another. Tokens have none.
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { CipherKey } from 'node:crypto';
 
 export function encrypt(plaintext: string, key: CipherKey, context?: string): string {
@@ -20,4 +20,10 @@ export function decrypt(payload: string, key: CipherKey, context?: string): stri
   if (context !== undefined) decipher.setAAD(Buffer.from(context, 'utf8'));
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+}
+
+/** Whether two secrets are the same, without the time it takes saying how much of them matches. */
+export function isSameSecret(a: string, b: string): boolean {
+  const digest = (text: string) => createHash('sha256').update(text).digest();
+  return timingSafeEqual(digest(a), digest(b));
 }

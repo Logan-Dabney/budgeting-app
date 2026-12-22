@@ -10,7 +10,9 @@ import { afterSync } from './jobs/scheduler.ts';
 import type { Stores, Services } from './wiring.ts';
 import type { Config } from './config/config.ts';
 import { createErrorHandler } from './api/middleware/errors.ts';
+import { getSignedInPerson } from './api/middleware/auth.ts';
 import { authRoutes } from './api/auth.ts';
+import peopleRoutes from './api/people.ts';
 import accountsRoutes from './api/accounts.ts';
 import planningRoutes from './api/planning.ts';
 import askRoutes from './api/ask.ts';
@@ -30,13 +32,12 @@ import type { ILogService } from './domains/logging/interfaces/log-service.ts';
 import type { IConfigService } from './domains/config/interfaces/config-service.ts';
 
 /** The settings the app reads. loadConfig's result has them all; tests pass the ones they use. */
-type AppConfig = Pick<Config, 'appPasscode'> &
-  Partial<
-    Pick<Config, 'timezone' | 'corsOrigin' | 'demo' | 'demoPasscodeHint' | 'plaidEnv' | 'askLimits' | 'backup'>
-  > & {
-    /** Where the built web app is; web/dist when not given. */
-    webDist?: string;
-  };
+type AppConfig = Partial<
+  Pick<Config, 'timezone' | 'corsOrigin' | 'demo' | 'demoPasscodeHint' | 'plaidEnv' | 'askLimits' | 'backup'>
+> & {
+  /** Where the built web app is; web/dist when not given. */
+  webDist?: string;
+};
 
 // The stores and services are built once, by the caller (wiring.ts; the tests use test/wiring.ts),
 // and handed in.
@@ -47,7 +48,6 @@ export function createApp({
   logService,
   getConfig,
   now = () => new Date(),
-  guardOptions = {},
 }: {
   stores: Stores;
   services: Services;
@@ -57,10 +57,9 @@ export function createApp({
   /** The settings in effect now: some can change while the server runs, so ask each time. */
   getConfig: () => AppConfig;
   now?: () => Date;
-  guardOptions?: object;
 }) {
   // Only .env sets these, so they stay as they were at the start.
-  const { appPasscode, corsOrigin, demo, demoPasscodeHint, webDist: webDistDir } = getConfig();
+  const { corsOrigin, demo, demoPasscodeHint, webDist: webDistDir } = getConfig();
   const timezone = () => getConfig().timezone || 'America/Denver';
   const today = () => localToday(timezone(), now());
   // Routes and jobs get the services and read-only stores, never the database itself.
@@ -102,13 +101,10 @@ export function createApp({
 
   // Signing in: the passcode (POST /api/login) or a Face ID signature is traded
   // for a session token, which every other route needs (api/auth.ts; the check is in api/middleware/auth.ts).
-  // Repeated wrong passcodes lock sign-in and the API for a while (see domains/auth/lockout.ts).
+  // Repeated wrong passcodes lock that person's sign-in for a while (see domains/auth/lockout.ts).
   const auth = authRoutes({
-    readonlyPersonStore: stores.people,
     passkeyService: services.passkeyService,
-    config: { appPasscode },
-    logService,
-    guardOptions,
+    identityService: services.identityService,
   });
   auth.signInRoutes(app);
   app.use('/api', auth.requireSignIn);
@@ -122,11 +118,14 @@ export function createApp({
       // The app uses these for "this month", so it agrees with the server.
       timezone: timezone(),
       today: today(),
+      person: { name: getSignedInPerson(res).name, role: getSignedInPerson(res).role },
     }),
   );
 
   // Face ID setup (which asks for the passcode again) and removal, and signing out.
   auth.signedInRoutes(app);
+
+  app.use('/api', peopleRoutes({ identityService: services.identityService, readonlyPersonStore: stores.people }));
 
   // The routes, one file per area (src/api/). All need the passcode. Each gets exactly the parts
   // it uses, named for their kind (CONTRIBUTING.md, "Names of what is handed in"): plain reads go

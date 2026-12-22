@@ -1,6 +1,7 @@
 // Fixed values the server uses in more than one place, or that are worth
 // finding in one spot.
 import type { CategoryKind } from '../../../shared/types/categories.ts';
+import type { PersonRole } from '../../../shared/types/people.ts';
 import type { ImportDateOrder } from '../../../shared/types/imports.ts';
 
 // Category kinds: expense counts as spending, income as income, and transfer
@@ -157,6 +158,9 @@ export const ALERT_KINDS = [
   'setup',
 ] as const;
 
+// Alerts about looking after the server: only the owner sees them or gets them on a phone.
+export const OWNER_ALERT_KINDS: readonly (typeof ALERT_KINDS)[number][] = ['backup', 'setup'];
+
 // The Plaid environments the server can run against (PLAID_ENV).
 export const PLAID_ENVIRONMENTS = ['sandbox', 'production'] as const;
 
@@ -169,10 +173,12 @@ export const BACKUP_LIMITS = {
 export const MIN_BACKUP_PASSPHRASE_LENGTH = 12;
 
 // Who a person is (people table): the owner runs the server; members share the money.
-export const PERSON_ROLES = ['owner', 'member'] as const;
-export type PersonRole = (typeof PERSON_ROLES)[number];
+export const PERSON_ROLES = ['owner', 'member'] as const satisfies PersonRole[];
+// The owner's name until they give their own, when they first add someone (0011_add_people.sql).
+export const DEFAULT_OWNER_NAME = 'Owner';
+export const MAX_PERSON_NAME_LENGTH = 40;
 
-// The shortest APP_PASSCODE the server starts with (config.ts).
+// The shortest APP_PASSCODE the server starts with (config.ts), and the shortest a member may have.
 export const MIN_PASSCODE_LENGTH = 12;
 
 // Most Ask questions per hour and per day unless ASK_LIMIT_PER_HOUR and

@@ -4,14 +4,13 @@ import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
-import { createPasscodeGuard } from '../../src/api/middleware/auth.ts';
 import { isPushEndpoint } from '../../src/domains/alerts/push-service.ts';
 
 const config = { appPasscode: 'correct-horse-battery', encryptionKey: randomBytes(32), plaidEnv: 'sandbox' };
 
-async function start(guardOptions = {}) {
+async function start() {
   const db = openDatabase(':memory:');
-  const app = createApp({ ...buildTestWiring(db, { config }), getConfig: () => config, guardOptions });
+  const app = createApp({ ...buildTestWiring(db, { config }), getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
@@ -27,48 +26,6 @@ async function start(guardOptions = {}) {
   return { db, server, call };
 }
 
-test('wrong passcodes lock the API, even for the right passcode, then it unlocks', async () => {
-  let clock = 1_000_000;
-  const logs = [];
-  const guard = createPasscodeGuard('right', {
-    freeTries: 3,
-    baseLockMs: 1000,
-    now: () => clock,
-    log: (m) => logs.push(m),
-  });
-  const run = (pass) => {
-    let status = 200;
-    const res = {
-      set() {
-        return this;
-      },
-      status(s) {
-        status = s;
-        return this;
-      },
-      json() {
-        return this;
-      },
-    };
-    guard(pass || '', res, () => {});
-    return status;
-  };
-  assert.equal(run('right'), 200);
-  assert.equal(run('a'), 401);
-  assert.equal(run('b'), 401);
-  assert.equal(run('c'), 401); // third miss starts a 1s lock
-  assert.equal(run('right'), 429); // locked: even the right passcode waits
-  clock += 1001;
-  assert.equal(run('d'), 401); // fourth miss: 2s lock
-  clock += 1500;
-  assert.equal(run('right'), 429);
-  clock += 600;
-  assert.equal(run('right'), 200); // success resets the count
-  assert.equal(run('e'), 401);
-  assert.equal(logs.length, 2);
-  assert.ok(logs.every((m) => !m.includes('right')));
-});
-
 test('API responses carry security headers and are not cached', async (t) => {
   const { server, call } = await start();
   t.after(() => server.close());
@@ -81,13 +38,13 @@ test('API responses carry security headers and are not cached', async (t) => {
 });
 
 test('the server answers 429 after repeated wrong passcodes', async (t) => {
-  const { server, call } = await start({ freeTries: 2, log: () => {} });
+  const { server, call } = await start();
   t.after(() => server.close());
   const wrong = await call('GET', '/api/items', { pass: 'nope' });
   assert.equal(wrong.status, 401);
   // Marked as a wrong passcode, so the app doesn't take it for an ended session.
   assert.equal(wrong.body.passcode, true);
-  assert.equal((await call('GET', '/api/items', { pass: 'nope2' })).status, 401);
+  for (let i = 2; i <= 5; i++) assert.equal((await call('GET', '/api/items', { pass: `nope${i}` })).status, 401);
   const locked = await call('GET', '/api/items');
   assert.equal(locked.status, 429);
   assert.ok(Number(locked.headers.get('retry-after')) > 0);

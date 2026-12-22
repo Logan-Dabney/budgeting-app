@@ -152,7 +152,10 @@ test('Face ID: set up with the passcode, then unlock without it', async (t) => {
   t.after(() => server.close());
   const phone = fakeAuthenticator();
 
-  assert.deepEqual((await call('GET', '/api/passkey/status', null, { token: null })).body, { enabled: false });
+  assert.deepEqual((await call('GET', '/api/passkey/status', null, { token: null })).body, {
+    enabled: false,
+    askName: false,
+  });
   // Setting up needs you to be signed in.
   const signedOut = await call('POST', '/api/passkey/register/options', null, { token: null });
   assert.equal(signedOut.status, 401);
@@ -162,7 +165,10 @@ test('Face ID: set up with the passcode, then unlock without it', async (t) => {
   const reg = await register(call, phone);
   assert.equal(reg.status, 200, JSON.stringify(reg.body));
   assert.equal(reg.body.name, 'iPhone');
-  assert.deepEqual((await call('GET', '/api/passkey/status', null, { token: null })).body, { enabled: true });
+  assert.deepEqual((await call('GET', '/api/passkey/status', null, { token: null })).body, {
+    enabled: true,
+    askName: false,
+  });
 
   const session = await unlock(call, phone);
   assert.equal(session.status, 200, JSON.stringify(session.body));
@@ -276,7 +282,10 @@ test('Face ID: sessions end after 30 idle minutes, and when the key is removed',
   const second = (await unlock(call, phone)).body.token;
   assert.equal((await call('DELETE', `/api/passkeys/${phone.id}`)).status, 200);
   assert.equal((await call('GET', '/api/accounts', null, { token: second })).status, 401);
-  assert.deepEqual((await call('GET', '/api/passkey/status', null, { token: null })).body, { enabled: false });
+  assert.deepEqual((await call('GET', '/api/passkey/status', null, { token: null })).body, {
+    enabled: false,
+    askName: false,
+  });
 });
 
 // The owner is person 1; adds a member and signs them in.
@@ -323,7 +332,10 @@ test("two people: Face ID setup started by one can't be finished in the other's 
   const options = await passkeyService.getRegistrationOptions(sam.id, ORIGIN);
   const response = phone.register(options);
   assert.equal((await call('POST', '/api/passkey/register/verify', { response, name: 'Phone' })).status, 400);
-  assert.deepEqual((await call('GET', '/api/passkey/status', null, { token: null })).body, { enabled: false });
+  assert.deepEqual((await call('GET', '/api/passkey/status', null, { token: null })).body, {
+    enabled: false,
+    askName: true,
+  });
 });
 
 test("two people: the owner signing in, or changing APP_PASSCODE, doesn't sign a member out", async (t) => {

@@ -1,4 +1,6 @@
 import express from 'express';
+import type { NextFunction, Request, Response } from 'express';
+import { requireOwner } from './middleware/auth.ts';
 import { addDays } from '../utils/dates.ts';
 import type { ISyncService } from '../domains/accounts/interfaces/sync-service.ts';
 import type { ILinkService } from '../domains/accounts/interfaces/link-service.ts';
@@ -68,7 +70,7 @@ export default function accountsRoutes({
   });
 
   // SimpleFIN: the owner pastes the setup token its site gives; every bank there is linked and synced.
-  router.post('/link/simplefin', async (req, res) => {
+  router.post('/link/simplefin', requireOwner, async (req, res) => {
     const { setup_token: setupToken } = req.body || {};
     if (typeof setupToken !== 'string' || !setupToken.trim()) {
       return res.status(400).json({ error: 'setup_token is required' });
@@ -80,7 +82,10 @@ export default function accountsRoutes({
 
   // What a SimpleFIN account is (checking, card, loan...), since SimpleFIN doesn't say.
   // remove_transactions: true when changing it to a kind that only shows a balance.
-  router.put('/accounts/:id/kind', (req, res) => {
+  // Only the owner may remove an account's transactions.
+  const requireOwnerToRemove = (req: Pick<Request, 'body'>, res: Response, next: NextFunction) =>
+    req.body?.remove_transactions === true ? requireOwner(req, res, next) : next();
+  router.put('/accounts/:id/kind', requireOwnerToRemove, (req, res) => {
     const { kind, remove_transactions: removeTransactions } = req.body || {};
     res.json(
       simplefinAccountService.setAccountKind(req.params.id, kind, { removeTransactions: removeTransactions === true }),
@@ -108,7 +113,7 @@ export default function accountsRoutes({
   });
 
   // One account SimpleFIN no longer sends, with its transactions.
-  router.delete('/simplefin/accounts/:id', (req, res) => {
+  router.delete('/simplefin/accounts/:id', requireOwner, (req, res) => {
     simplefinAccountService.removeMissingAccount(req.params.id, today());
     res.json({ deleted: req.params.id });
   });
@@ -124,7 +129,7 @@ export default function accountsRoutes({
   });
 
   // ?here_only=true removes it from the app even when Plaid can't be told.
-  router.delete('/items/:itemId', async (req, res) => {
+  router.delete('/items/:itemId', requireOwner, async (req, res) => {
     const removed = await linkService.removeConnection(req.params.itemId, {
       hereOnly: req.query.here_only === 'true',
     });
@@ -173,7 +178,7 @@ export default function accountsRoutes({
     res.json(homesNow());
   });
 
-  router.delete('/manual-accounts/:id', async (req, res) => {
+  router.delete('/manual-accounts/:id', requireOwner, async (req, res) => {
     if (!manualAccountService.removeManualAccount(req.params.id, today()))
       return res.status(404).json({ error: 'Not found' });
     res.json({ deleted: req.params.id });

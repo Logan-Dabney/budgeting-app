@@ -16,7 +16,6 @@ async function start(t, { passcode = 'right-passcode-1', db = openDatabase(':mem
     ...buildTestWiring(db, { config, now }),
     getConfig: () => config,
     now,
-    guardOptions: { log: () => {} },
   });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));

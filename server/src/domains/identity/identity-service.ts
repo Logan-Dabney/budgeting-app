@@ -1,0 +1,209 @@
+// Who may use the app: the owner, who runs the server and signs in with APP_PASSCODE, and the
+// members they add, each with a passcode of their own. Everyone shares the same money.
+//
+// Every passcode the server checks is checked here, so one count of wrong ones per person covers
+// all the places it can be typed (domains/auth/lockout.ts).
+import { DEFAULT_OWNER_NAME, MAX_PERSON_NAME_LENGTH, MIN_PASSCODE_LENGTH } from '../../config/constants.ts';
+import { isSameSecret } from '../../utils/crypto.ts';
+import { HttpError, badRequest, notFound } from '../../utils/http-errors.ts';
+import { plainText } from '../../utils/values.ts';
+import { createPasscodeLock } from '../auth/lockout.ts';
+import { hashPasscode, isPasscodeOfHash } from './passcode-hash.ts';
+import { PasscodeError } from './passcode-error.ts';
+import type { Person } from '../../../../shared/types/people.ts';
+import type { IPersonStore } from '../../db/interfaces/person-store.ts';
+import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
+import type { PersonRow } from '../../db/types/person.ts';
+import type { IPasskeyService } from '../auth/interfaces/passkey-service.ts';
+import type { LockoutKey, PasscodeLock } from '../auth/lockout.ts';
+import type { NewSession, SignedInPerson } from '../auth/types/passkey.ts';
+import type { ILogService } from '../logging/interfaces/log-service.ts';
+import type { IIdentityService } from './interfaces/identity-service.ts';
+import type { IdentityConfig, NewMember, PasscodeSignIn } from './types/identity.ts';
+
+const toSignedInPerson = ({ id, name, role }: PersonRow): SignedInPerson => ({ id, name, role });
+
+// The same letters can be typed as different characters (é in one or two); NFC makes them one.
+const readName = (value: unknown): string | null => plainText(value, 200)?.normalize('NFC') ?? null;
+
+function requireName(value: unknown, whose: string): string {
+  const name = readName(value);
+  if (!name) throw badRequest(`Enter ${whose} name.`);
+  if (name.length > MAX_PERSON_NAME_LENGTH)
+    throw badRequest(`A name can have at most ${MAX_PERSON_NAME_LENGTH} characters.`);
+  return name;
+}
+
+function requireNewPasscode(value: unknown): string {
+  if (typeof value !== 'string' || value.length < MIN_PASSCODE_LENGTH)
+    throw badRequest(`A passcode needs at least ${MIN_PASSCODE_LENGTH} characters.`);
+  return value;
+}
+
+function requireTypedPasscode(value: unknown): string {
+  // Not a guess (a passcode is never empty), so it doesn't count toward the lockout.
+  if (typeof value !== 'string' || !value) throw badRequest('Enter your passcode.');
+  return value;
+}
+
+export class IdentityService implements IIdentityService {
+  #personStore: IPersonStore;
+  #passkeyService: IPasskeyService;
+  #transactionRunner: ITransactionRunner;
+  #logService: ILogService;
+  #config: IdentityConfig;
+  #lock: PasscodeLock;
+  #lastHashing: Promise<unknown> = Promise.resolve();
+
+  constructor({
+    personStore,
+    passkeyService,
+    transactionRunner,
+    logService,
+    config,
+    now = () => Date.now(),
+  }: {
+    personStore: IPersonStore;
+    passkeyService: IPasskeyService;
+    transactionRunner: ITransactionRunner;
+    logService: ILogService;
+    config: IdentityConfig;
+    now?: () => number;
+  }) {
+    this.#personStore = personStore;
+    this.#passkeyService = passkeyService;
+    this.#transactionRunner = transactionRunner;
+    this.#logService = logService;
+    this.#config = config;
+    this.#lock = createPasscodeLock({ now, log: (message) => logService.logWarning(message) });
+  }
+
+  // ---- Checking passcodes ------------------------------------------------------------
+
+  signIn({ name, passcode, lasting = false }: PasscodeSignIn): Promise<NewSession> {
+    const person =
+      name === undefined || name === null
+        ? this.#personStore.getOwner()
+        : this.#personStore.getPersonByName(requireName(name, 'your'));
+    return this.#withPasscode(person, passcode, ({ id }) =>
+      this.#passkeyService.createPasscodeSession(id, { lasting }),
+    );
+  }
+
+  checkOwnerPasscode(passcode: string): Promise<SignedInPerson> {
+    return this.#withPasscode(this.#personStore.getOwner(), passcode, toSignedInPerson);
+  }
+
+  checkPasscode(personId: number, passcode: string): Promise<SignedInPerson> {
+    return this.#withPasscode(this.#personStore.getPersonById(personId), passcode, toSignedInPerson);
+  }
+
+  /** Runs `onRight` once `passcode` is known to be this person's; throws PasscodeError otherwise. */
+  async #withPasscode<T>(
+    person: PersonRow | undefined,
+    passcode: string,
+    onRight: (person: PersonRow) => T | Promise<T>,
+  ): Promise<T> {
+    // A name that isn't anyone's gets the same answers, and all of them share one count.
+    if (!person) return this.#refuse('unknown');
+    if (person.role === 'owner') {
+      this.#refuseWhileLocked(person.id);
+      if (!isSameSecret(passcode, this.#config.appPasscode)) return this.#refuse(person.id);
+      this.#lock.clearMisses(person.id);
+      return onRight(person);
+    }
+    return this.#oneAtATime(async () => {
+      // Inside the queue, so guesses sent all at once each see the ones before them counted.
+      this.#refuseWhileLocked(person.id);
+      const hash = this.#personStore.getPersonById(person.id)?.passcode_hash;
+      if (!hash || !(await isPasscodeOfHash(passcode, hash, this.#config.encryptionKey)))
+        return this.#refuse(person.id);
+      // That took a moment: they may have been removed meanwhile.
+      const now = this.#personStore.getPersonById(person.id);
+      if (now?.passcode_hash !== hash) throw new PasscodeError();
+      this.#lock.clearMisses(person.id);
+      return onRight(now);
+    });
+  }
+
+  #refuseWhileLocked(key: LockoutKey): void {
+    const retryAfter = this.#lock.getRetryAfter(key);
+    if (retryAfter !== undefined) throw new PasscodeError({ retryAfter });
+  }
+
+  #refuse(key: LockoutKey): never {
+    this.#refuseWhileLocked(key);
+    this.#lock.countMiss(key);
+    throw new PasscodeError();
+  }
+
+  // Hashing takes 128 MB and a third of a second, so only one runs at a time. The owner's
+  // passcode isn't hashed and never waits here.
+  #oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.#lastHashing.then(work);
+    this.#lastHashing = result.catch(() => {});
+    return result;
+  }
+
+  // ---- People --------------------------------------------------------------------------
+
+  async addMember({ name, startingPasscode, ownerName, ownerPasscode }: NewMember): Promise<Person> {
+    if (this.#config.demo)
+      throw new HttpError(403, 'Adding people is off in demo mode, because everyone knows its passcode.');
+    // What can't be saved is refused first, so nobody types a passcode for nothing.
+    const memberName = requireName(name, 'their');
+    const newPasscode = requireNewPasscode(startingPasscode);
+    const owner = this.#personStore.getOwner();
+    const newOwnerName =
+      ownerName != null || owner.name === DEFAULT_OWNER_NAME ? requireName(ownerName, 'your own') : owner.name;
+    const checkNames = () => {
+      if (this.#personStore.getPersonByName(memberName)?.role === 'member')
+        throw badRequest('Someone already has that name.');
+      if (this.#personStore.getPersonByName(newOwnerName)?.role === 'member')
+        throw badRequest('Someone already has your name.');
+      // Their name is compared as the database does, ignoring case.
+      if (memberName.toLowerCase() === newOwnerName.toLowerCase())
+        throw badRequest('Pick a name different from yours.');
+    };
+    checkNames();
+    await this.#withPasscode(owner, requireTypedPasscode(ownerPasscode), () => {});
+    if (isSameSecret(newPasscode, this.#config.appPasscode)) throw badRequest('Pick a passcode different from yours.');
+    const passcodeHash = await this.#oneAtATime(() => hashPasscode(newPasscode, this.#config.encryptionKey));
+    const member = this.#transactionRunner.runInTransaction(() => {
+      checkNames(); // again: hashing took a moment
+      this.#personStore.setPersonName(owner.id, newOwnerName);
+      return this.#personStore.insertMember({ name: memberName, passcode_hash: passcodeHash });
+    });
+    this.#logService.logInfo('Someone was added to the app');
+    return { id: member.id, name: member.name, role: member.role, created_at: member.created_at };
+  }
+
+  removeMember(personId: number): void {
+    const person = this.#personStore.getPersonById(personId);
+    if (!person) throw notFound();
+    if (person.role === 'owner') throw badRequest("The owner can't be removed.");
+    // Their sessions, Face ID keys and phones go with the row (foreign keys).
+    this.#personStore.deleteMember(personId);
+    this.#logService.logInfo('Someone was removed from the app');
+  }
+
+  async changePasscode(
+    personId: number,
+    token: string,
+    { current, next }: { current: unknown; next: unknown },
+  ): Promise<void> {
+    const person = this.#personStore.getPersonById(personId);
+    if (person?.role === 'owner')
+      throw badRequest('Your passcode is APP_PASSCODE in server/.env. Change it there and restart the server.');
+    const currentPasscode = requireTypedPasscode(current);
+    const newPasscode = requireNewPasscode(next);
+    await this.#withPasscode(person, currentPasscode, async () => {
+      const passcodeHash = await hashPasscode(newPasscode, this.#config.encryptionKey);
+      this.#transactionRunner.runInTransaction(() => {
+        this.#personStore.setMemberPasscodeHash(personId, passcodeHash);
+        this.#passkeyService.endOtherSessions(personId, token);
+      });
+    });
+    this.#logService.logInfo('A member changed their passcode');
+  }
+}

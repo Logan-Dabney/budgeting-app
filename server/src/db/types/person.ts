@@ -1,5 +1,5 @@
 // Rows of the people table: who may use the app.
-import type { PersonRole } from '../../config/constants.ts';
+import type { PersonRole } from '../../../../shared/types/people.ts';
 
 /** A people row. */
 export type PersonRow = {
@@ -10,3 +10,6 @@ export type PersonRow = {
   passcode_hash: string | null;
   created_at: string;
 };
+
+/** Someone to add: the columns the caller fills in. */
+export type NewMemberRow = { name: string; passcode_hash: string };
