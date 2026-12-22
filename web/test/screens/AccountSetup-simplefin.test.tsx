@@ -89,9 +89,8 @@ test('accounts are listed by bank, with what is wrong', async () => {
   fireEvent.click(screen.getByRole('button', { name: /^Card C/ }));
   within(screen.getByRole('dialog')).getByText('Second Bank: sign in again.');
   screen.getByText(/no longer sent by SimpleFIN/);
-  // Linked once is enough: the button to link it is gone, and a new token can still be pasted.
+  // Linked once is enough: the button to link it is gone.
   expect(screen.queryByRole('button', { name: /Link with SimpleFIN/ })).toBeNull();
-  screen.getByRole('button', { name: 'paste a new setup token' });
 });
 
 test('changing what an account is asks before its transactions go, then saves the rate too', async () => {
@@ -153,6 +152,38 @@ test('an account that came back is asked about, and the answer is sent', async (
   fireEvent.click(yes);
   await screen.findByText('Checking carries on. Its balance and transactions come with the next sync.');
   expect(calls).toEqual([{ method: 'POST', path: '/simplefin/held/h1', body: { account_id: 'old' } }]);
+});
+
+test('a new token can be pasted when SimpleFIN stops accepting the old one', async () => {
+  answers['/items'] = [
+    { item_id: 'simplefin', institution_name: 'SimpleFIN', provider: 'simplefin', last_error: 'No longer accepted.' },
+  ];
+  onCall = () => ({ sync: { skipped: 'Asked too often.' } });
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Paste a new setup token' }));
+  fireEvent.change(screen.getByLabelText('Setup token'), { target: { value: 'new' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Link' }));
+  await screen.findByText('Linked, but nothing came in yet: Asked too often.');
+});
+
+test('one that may have come back is not offered for removal', async () => {
+  answers['/accounts'] = [account('Old', { missing_since: '2026-12-01' })];
+  answers['/simplefin'] = {
+    kinds: KINDS,
+    held_accounts: [
+      {
+        held_id: 'h',
+        name: 'New',
+        institution_name: 'First Bank',
+        balance: 1,
+        choices: [{ account_id: 'Old', name: 'Old' }],
+      },
+    ],
+  };
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: /^Old/ }));
+  screen.getByText(/It may have come back as a new one/);
+  expect(screen.queryByRole('button', { name: 'Remove account' })).toBeNull();
 });
 
 test('unlinking says it covers every bank, and never sends you to Plaid', async () => {

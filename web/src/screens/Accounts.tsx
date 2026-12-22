@@ -179,7 +179,11 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
                 </button>
               )}
               <p className="muted small fold-foot">
-                {item.last_synced_at ? `Last synced ${dayAndTime(item.last_synced_at)}` : 'Not synced yet'}
+                {accts.length > 0 && accts.every(staleLabel)
+                  ? 'Not updated in the last sync'
+                  : item.last_synced_at
+                    ? `Last synced ${dayAndTime(item.last_synced_at)}`
+                    : 'Not synced yet'}
               </p>
             </Section>
           );

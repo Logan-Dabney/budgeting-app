@@ -21,8 +21,10 @@ export function HeldAccountCard({
   const [error, setError] = useError();
 
   const answer = async (choice: { account_id: string; name: string } | null) => {
-    if (choice && !window.confirm(`Carry on ${choice.name} with the new ${account.name}? This can’t be undone.`))
-      return;
+    const question = choice
+      ? `Join these accounts? ${choice.name} keeps its history and gets new balances and transactions from the ${account.name} SimpleFIN sends now. This can’t be undone.`
+      : `Keep ${account.name} as a separate account? Both balances will count in your totals. This can’t be undone.`;
+    if (!window.confirm(question)) return;
     setSaving(true);
     setError(null);
     try {
@@ -44,14 +46,19 @@ export function HeldAccountCard({
       <h2>Is this an account you already have?</h2>
       <p>
         {account.institution_name} now sends <strong>{account.name}</strong>, with a balance of {fmt(account.balance)}.
-        It may be one that stopped updating. It stays out of your totals until you answer.
+        It may be one you had before. It stays out of your totals until you answer.
       </p>
       <ErrorNote error={error} />
       <div className="actions">
         {account.choices.map((c) => (
           <button key={c.account_id} className="secondary" onClick={() => answer(c)} disabled={saving}>
             Yes, it’s {c.name}
-            {c.balance_current != null && ` (${fmt(isDebt(c) ? -c.balance_current : c.balance_current)})`}
+            {c.balance_current != null && (
+              <>
+                {' '}
+                <span className="nowrap">({fmt(isDebt(c) ? -c.balance_current : c.balance_current)})</span>
+              </>
+            )}
           </button>
         ))}
         <button className="secondary" onClick={() => answer(null)} disabled={saving}>

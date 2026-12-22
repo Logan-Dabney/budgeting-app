@@ -105,6 +105,9 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
   const [importing, setImporting] = useState(false);
   const [link, setLink] = useState<{ token: string; kind: string; receivedRedirectUri?: string } | null>(null);
   const [status, setStatus] = useState('');
+  // What had focus goes once it is answered or linked: the message about it takes over.
+  const statusNote = useRef<HTMLParagraphElement>(null);
+  const focusStatus = () => setTimeout(() => statusNote.current?.focus());
   const [error, setError] = useError();
   const [busy, setBusy] = useState(false);
 
@@ -220,15 +223,15 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
     <>
       <Header title="Manage accounts" back={back} />
       {status && (
-        <p className="note" role="status">
+        <p className="note" role="status" ref={statusNote} tabIndex={-1}>
           {status}
         </p>
       )}
       <ErrorNote error={error} />
       <ErrorNote error={items.error || accounts.error || manual.error || simplefin.error} onRetry={reloadAll} />
       <p className="muted small">
-        Link a bank, card or brokerage, or add an account yourself. Tap a card, a loan or an account you added to edit
-        it. Balances and net worth are on the Accounts tab.
+        Link a bank, card or brokerage, or add an account yourself. Tap a card, a loan, a SimpleFIN account or an
+        account you added to edit it. Balances and net worth are on the Accounts tab.
       </p>
 
       {items.data?.length === 0 && !manual.data?.accounts.length && (
@@ -241,6 +244,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
           account={h}
           onAnswered={(message) => {
             setStatus(message);
+            focusStatus();
             reloadAll();
           }}
         />
@@ -256,6 +260,16 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
                   ? 'This bank needs you to sign in again. Unlinking it and linking it again fixes that, but unlinking deletes its transactions from the app first.'
                   : item.last_error}
               </p>
+            )}
+            {item.last_error && item.provider === 'simplefin' && (
+              <div className="simplefin-fix">
+                <a className="link" href={SIMPLEFIN_URL} target="_blank" rel="noreferrer">
+                  Open SimpleFIN’s site
+                </a>
+                <button className="link" onClick={() => setLinkingSimplefin(true)}>
+                  Paste a new setup token
+                </button>
+              </div>
             )}
             {accountsByBank(item, accts).map((bank) => (
               <div key={bank.name}>
@@ -301,15 +315,11 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
             ))}
             {item.provider === 'simplefin' && (
               <p className="muted small">
-                Tap an account to say what it is. To add a bank or fix one that fails, use{' '}
+                Tap an account to say what it is. To add a bank, connect it on{' '}
                 <a href={SIMPLEFIN_URL} target="_blank" rel="noreferrer">
                   SimpleFIN’s site
                 </a>
-                . It shows here after a sync. If SimpleFIN no longer accepts this connection,{' '}
-                <button className="link" onClick={() => setLinkingSimplefin(true)}>
-                  paste a new setup token
-                </button>
-                .
+                . It shows here after the next sync, or tap Sync on the Accounts tab.
               </p>
             )}
             {item.kind === 'investments' && navigate && (
@@ -433,13 +443,14 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
         <SimplefinLinkSheet
           again={Boolean(hasSimplefin)}
           onClose={() => setLinkingSimplefin(false)}
-          onLinked={(syncError) => {
+          onLinked={(problem) => {
             setLinkingSimplefin(false);
             setStatus(
-              syncError
-                ? `Linked, but the first sync failed: ${syncError}`
+              problem
+                ? `Linked, but nothing came in yet: ${problem}`
                 : 'Linked. Check what each account is below: the app guessed from its name.',
             );
+            focusStatus();
             reloadAll();
           }}
         />
@@ -448,6 +459,9 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
         <SimplefinAccountSheet
           account={editSimplefin}
           kinds={simplefin.data.kinds}
+          mayBeBack={simplefin.data.held_accounts.some((h) =>
+            h.choices.some((c) => c.account_id === editSimplefin.account_id),
+          )}
           onClose={() => setEditSimplefin(null)}
           onSaved={() => {
             setEditSimplefin(null);

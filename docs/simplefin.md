@@ -33,7 +33,8 @@ To add another bank later, connect it on SimpleFIN's site. It shows up here at t
 - **A bank needs you to sign in again**: the app shows what SimpleFIN says. Fix it on SimpleFIN's site.
 - **"Is this an account you already have?"**: after you connect a bank again there, its accounts can
   come back as new ones. Say which account it is and it carries on with its history, without counting
-  anything twice. The new one stays out of your totals until you answer.
+  anything twice. The new one stays out of your totals until you answer,
+  and if the old one works again later it stays out too, while the new one keeps coming.
 - **"No longer sent by SimpleFIN"**: the account keeps its last balance, which still counts. If you
   closed it, tap it and **Remove account**.
 - **SimpleFIN no longer accepts this connection**: create a new setup token and paste it in

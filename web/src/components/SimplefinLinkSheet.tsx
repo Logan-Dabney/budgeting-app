@@ -15,8 +15,8 @@ export function SimplefinLinkSheet({
   /** SimpleFIN is linked already, and this renews its access. */
   again: boolean;
   onClose: () => void;
-  /** syncError: linked, but the first sync failed. */
-  onLinked: (syncError: string | null) => void;
+  /** problem: linked, but the first sync failed or has to wait. */
+  onLinked: (problem: string | null) => void;
 }) {
   const [token, setToken] = useState('');
   const [saving, setSaving] = useState(false);
@@ -28,7 +28,7 @@ export function SimplefinLinkSheet({
     setError(null);
     try {
       const res = await api('/link/simplefin', { method: 'POST', body: { setup_token: token.trim() } });
-      onLinked(res.sync?.error ?? null);
+      onLinked(res.sync?.error ?? res.sync?.skipped ?? null);
     } catch (err) {
       setError(err);
     } finally {
@@ -75,7 +75,7 @@ export function SimplefinLinkSheet({
           {saving ? 'Linking… this can take a minute' : 'Link'}
         </button>
       </form>
-      <p className="muted small">
+      <p className="muted small sheet-link">
         <a href={SIMPLEFIN_GUIDE_URL} target="_blank" rel="noreferrer">
           More about SimpleFIN
         </a>

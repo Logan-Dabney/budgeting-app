@@ -16,11 +16,14 @@ import { Sheet } from './Sheet.tsx';
 export function SimplefinAccountSheet({
   account,
   kinds,
+  mayBeBack,
   onClose,
   onSaved,
 }: {
   account: LinkedAccount;
   kinds: SimplefinKindOption[];
+  /** An account waits for the owner to say whether it is this one: removing this one would lose that answer. */
+  mayBeBack: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -83,8 +86,10 @@ export function SimplefinAccountSheet({
     <Sheet title={account.name} onClose={onClose}>
       {account.missing_since ? (
         <p className="note warn">
-          SimpleFIN stopped sending this account on {longDate(account.missing_since)}. Its balance is from before then
-          and still counts. If you closed it, remove it. If not, check the bank on SimpleFIN’s site.
+          SimpleFIN stopped sending this account on {longDate(account.missing_since)}.{' '}
+          {mayBeBack
+            ? 'It may have come back as a new one. Answer “Is this an account you already have?” in Manage accounts first.'
+            : 'Its balance is from before then and still counts. If you closed it, remove it. If not, check the bank on SimpleFIN’s site.'}
         </p>
       ) : (
         account.sync_error && <p className="note error">{account.sync_error}</p>
@@ -112,8 +117,8 @@ export function SimplefinAccountSheet({
           ))}
         </select>
         <p className="muted small">
-          SimpleFIN doesn’t say, so the app guessed from the name. Checking, savings and cards bring in transactions.
-          The others only show a balance.
+          SimpleFIN doesn’t say, so the app starts with a guess from the name. Checking, savings and cards bring in
+          transactions. The others only show a balance.
         </p>
         {debt && (
           <>
@@ -142,8 +147,8 @@ export function SimplefinAccountSheet({
         <button className="primary" disabled={saving}>
           Save
         </button>
-        {account.missing_since && (
-          <button type="button" className="secondary danger" onClick={remove} disabled={saving}>
+        {account.missing_since && !mayBeBack && (
+          <button type="button" className="secondary danger remove-account" onClick={remove} disabled={saving}>
             Remove account
           </button>
         )}
