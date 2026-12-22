@@ -867,6 +867,20 @@ test('of two accounts with one name, the one that was answered is not offered fo
   );
 });
 
+test('an account that got new ids once can get new ones again, with another account at its bank', async () => {
+  const s = await withReconnected();
+  const { simplefinAccountService } = s.services;
+  const [held] = s.held();
+  await simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
+  s.bank.problems = [problem('Sign in again', { connId: 'c9' })];
+  s.bank.accounts.push(account('chk3', { connId: 'c10', bankName: 'First Bank' }));
+  await s.nextDay();
+  s.bank.problems = [];
+  await s.nextDay();
+  const [again] = s.held();
+  assert.ok(again.choices.some((c) => c.account_id === held.choices[0].account_id));
+});
+
 test('after an account got new ids, a corrected day adds nothing twice, and another shop is another charge', async () => {
   const s = await withReconnected();
   const [held] = s.held();
