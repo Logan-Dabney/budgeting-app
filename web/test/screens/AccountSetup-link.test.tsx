@@ -65,8 +65,19 @@ test('coming back to the link under way carries on with it', async () => {
   expect(screen.queryByText(/came back to a different place/)).toBeNull();
 });
 
+const link = (exchange: () => Promise<unknown>) => () => {
+  const answer = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path: string, options) => {
+    if (path !== '/link/exchange') return answer(path, options);
+    vi.mocked(api).mockImplementation(answer);
+    return exchange();
+  });
+  void opened().onSuccess('public-1', { institution: null });
+};
 test.each([
-  ['linked', () => void opened().onSuccess('public-1', { institution: null })],
+  ['linked', link(async () => ({}))],
+  ['still linking', link(() => new Promise(() => {}))],
+  ['linking failed', link(async () => Promise.reject(new Error('offline')))],
   ['cancelled', () => opened().onExit(null)],
 ])('%s: opening the screen again is not taken for another return', async (_, finish) => {
   await comeBack();

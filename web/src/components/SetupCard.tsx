@@ -193,7 +193,7 @@ function BudgetsHint({ suggested, hasBank }: { suggested: SuggestedBudgets | nul
     return (
       <p role="status">
         No bank linked. Set budgets by hand, or start from what you spend: add your account in{' '}
-        <a href={ACCOUNTS}>Manage accounts</a>, then import your bank’s file into it.
+        <a href={ACCOUNTS}>Manage accounts</a>, then import a bank file with at least one full month.
       </p>
     );
   const text = suggested.loading

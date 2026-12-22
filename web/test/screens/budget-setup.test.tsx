@@ -228,6 +228,7 @@ test('what failed to load is said, and can be tried again', async () => {
   for (const [path, query] of [
     ['/config', ''],
     ['/items', 'setup=1'],
+    ['/settings', 'setup=1'],
   ]) {
     failing(path);
     show(query);
@@ -245,4 +246,20 @@ test('an account added by hand is not told to wait for spending', async () => {
   show();
   await (await card()).findByText(/No bank linked/);
   expect(screen.queryByText(/come back next month/)).toBeNull();
+});
+
+test('Hide wins over a settings answer that was still on its way', async () => {
+  now.hidden = true;
+  const answer = vi.mocked(api).getMockImplementation()!;
+  let arrive = () => {};
+  const late = new Promise<void>((r) => (arrive = r));
+  vi.mocked(api).mockImplementation(async (path: string, options?: { method?: string; body?: unknown }) => {
+    if (path === '/settings') await (options?.method === 'PUT' ? new Promise((r) => setTimeout(r, 30)) : late);
+    return answer(path, options);
+  });
+  show('setup=1');
+  fireEvent.click((await card()).getByRole('button', { name: 'Hide' }));
+  arrive();
+  await waitFor(() => expect(navigate).toHaveBeenLastCalledWith('budget'));
+  expect(puts().map(([, o]) => (o as { body: unknown }).body)).toEqual([{ setupCardHidden: true }]);
 });

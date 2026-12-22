@@ -87,21 +87,22 @@ export default function Budget({
     // Done once, it never comes back by itself. If this fails, it's tried again next time.
     if (finished) saveSetupHidden(true).catch(() => {});
   }, [finished]);
+  const [setupError, setSetupError] = useError();
   // Brought back from Settings with steps left: it stays until they're done or it's hidden again.
   const broughtBack = useRef(false);
   const bringBack = askedForSetup && settings.data?.setupCardHidden === true && setup?.done === false;
   useEffect(() => {
     if (!bringBack || broughtBack.current) return;
     broughtBack.current = true;
-    saveSetupHidden(false).catch(() => {});
-  }, [bringBack]);
+    saveSetupHidden(false).catch(setSetupError);
+  }, [bringBack, setSetupError]);
   const config = useApi<ConfigSettings | null>(async () => (settingUp ? api('/config') : null), [settingUp]);
   // Asked for, the steps say why they can't show; otherwise Budget just works without them.
-  const setupLoadError = (askedForSetup && (linked.error || own.error)) || config.error;
-  const reloadSetup = () => Promise.all([linked.reload(), own.reload(), config.reload()]);
-  const [setupError, setSetupError] = useError();
+  const setupLoadError = (askedForSetup && (linked.error || own.error || settings.error)) || config.error;
+  const reloadSetup = () => Promise.all([linked.reload(), own.reload(), settings.reload(), config.reload()]);
   const hide = async () => {
     setSetupError(null);
+    broughtBack.current = true; // whatever is still loading, don't bring it back after this
     try {
       await saveSetupHidden(true);
       settings.reload();
