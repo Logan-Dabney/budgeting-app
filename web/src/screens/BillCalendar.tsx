@@ -65,11 +65,7 @@ const isDue = (x: CalendarItem) => x.type !== 'fund' && (x.status === 'upcoming'
 
 // "$1.5k" / "$400" so amounts fit in a calendar cell.
 const compact = (n: number) =>
-  n >= 9950
-    ? `$${Math.round(n / 1000)}k`
-    : n >= 1000
-      ? `$${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`
-      : `$${Math.round(n)}`;
+  n >= 9950 ? `$${Math.round(n / 1000)}k` : n >= 1000 ? `$${Math.round(n / 100) / 10}k` : `$${Math.round(n)}`;
 
 export default function BillCalendar({ params }: { params: URLSearchParams }) {
   const maxMonth = shiftMonth(thisMonth(), 3);

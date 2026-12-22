@@ -12,7 +12,8 @@ vi.mock('../../src/api/client.ts', () => ({
       months: [...(twelve ? ['2026-08', '2026-09'] : []), '2026-10', '2026-11', '2026-12'],
       totals: [...(twelve ? [700, 800] : []), 1200, 950, 300],
       last_month: '2026-11',
-      so_far: { total: 300, last_total: 400 },
+      last_month_from_funds: 90,
+      so_far: { total: 300, last_total: 400, from_funds: 130 },
       categories: [],
       callouts: [],
     };
@@ -90,4 +91,11 @@ test('switching 6M and 12M keeps a picked month that is still shown, else goes b
   expect(screen.queryByRole('radio', { name: 'August 2026: $700' })).toBeNull();
   expect(readout()).toBe('$950November 2026');
   expect(checked()).toEqual([bar('November 2026: $950')]);
+});
+
+test('what sinking funds paid is named beside each month', async () => {
+  render(<Trends navigate={() => {}} />);
+  await screen.findByText(
+    /November 2026: \$950 \(\$90 of it from sinking funds\)\. This month so far: \$300 \(\$130 of it from sinking funds\), vs \$400/,
+  );
 });

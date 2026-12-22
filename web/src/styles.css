@@ -130,6 +130,7 @@ p {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 10px 2px 6px;
   min-height: 56px;
 }
@@ -137,6 +138,10 @@ p {
   font-size: 34px;
   font-weight: 900;
   letter-spacing: -0.03em;
+}
+/* A screen reached from another one: its longer name stays on one line beside the buttons. */
+.back-link + .header h1 {
+  font-size: 28px;
 }
 .header-actions {
   display: flex;
@@ -279,21 +284,16 @@ p {
   border-radius: var(--r-md);
   padding: 10px 12px;
 }
+/* 17px: "$241,870" fits one of three boxes across a 375px phone. */
 .stats strong {
   display: block;
-  font-size: 20px;
+  font-size: 17px;
   font-variant-numeric: tabular-nums;
   margin-top: 2px;
   letter-spacing: -0.02em;
 }
 .stats.three {
   margin-top: 12px;
-}
-.stats.three strong {
-  font-size: 17px;
-}
-.stats.equity strong {
-  font-size: 18px;
 }
 
 /* The one loud thing: a gradient bubble for each screen's headline number. */
@@ -378,6 +378,9 @@ p {
 }
 .list.tight > li {
   padding: 0;
+}
+.list.tight.roomy > li {
+  padding: 8px 0;
 }
 
 .cat-row,
@@ -809,7 +812,7 @@ select {
 .money-input.small input {
   /* 16px: iOS zooms the page into a smaller field when it's tapped (.small would make it 13px). */
   font-size: 16px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 12px 6px 2px;
   text-align: right;
 }
@@ -940,6 +943,7 @@ button.secondary.danger {
   background: var(--accent-soft);
   color: var(--accent-on-soft);
   border-radius: 999px;
+  min-height: 44px;
   padding: 8px 14px;
   cursor: pointer;
   font-size: 14px;
@@ -1278,18 +1282,11 @@ button.secondary.danger {
   color: var(--accent-text);
   box-shadow: none;
 }
-/* Room for more views than fit across a phone: scroll sideways. */
+/* Two rows of four, so every view shows on a phone: a row that scrolled sideways hid the last three. */
 .segmented.views {
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-.segmented.views::-webkit-scrollbar {
-  display: none;
-}
-.segmented.views button {
-  flex: 1 0 auto;
-  padding: 9px 11px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-radius: var(--r-lg);
 }
 
 /* ---- Alerts ---- */
@@ -2373,6 +2370,7 @@ a.as-button {
   font-weight: 600;
 }
 .card > .as-link.small {
+  min-height: 44px;
   color: var(--accent);
   font-weight: 800;
   margin-top: 8px;
@@ -2402,10 +2400,11 @@ a.as-button {
   width: 100%;
   margin: 2px 0 10px;
   border: 0;
-  background: var(--surface-2);
+  /* background-color, not the background shorthand, so the select's chevron stays. */
+  background-color: var(--surface-2);
   color: var(--text);
   border-radius: 999px;
-  padding: 10px 14px;
+  padding: 10px 40px 10px 14px;
   font: inherit;
   font-weight: 700;
 }

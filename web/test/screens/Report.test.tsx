@@ -1,0 +1,44 @@
+// The monthly report (issue #183): what stood out is coloured by direction, and it leads back to Month end.
+import { afterEach, expect, test, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import Report from '../../src/screens/Report.tsx';
+
+vi.mock('../../src/api/client.ts', () => ({
+  api: vi.fn(async () => ({
+    has_data: true,
+    label: 'November',
+    totals: {
+      income: 3000,
+      spent: 2000,
+      leftover: 1000,
+      saved_pct: 33,
+      budgeted: 0,
+      bills: 900,
+      everyday: 1100,
+      uncategorized_in: 500,
+    },
+    previous: { label: 'October', spent: 1900, spent_change: 100 },
+    net_worth: null,
+    notable: [
+      { kind: 'up', text: 'Dining Out was up $80' },
+      { kind: 'down', text: 'Groceries was down $90' },
+    ],
+    categories: [],
+    top_merchants: [],
+    biggest: [],
+    income: [],
+    leftover: { applied: [], suggestions: [] },
+  })),
+}));
+
+afterEach(cleanup);
+
+test('spending more is red, spending less is green, and the header leads back to that month end', async () => {
+  render(<Report params={new URLSearchParams({ month: '2026-11' })} navigate={() => {}} />);
+  const bubble = (text: string) => screen.getByText(text).closest('li')?.querySelector('.alert-icon')?.className;
+  await screen.findByText('Dining Out was up $80');
+  expect(bubble('Dining Out was up $80')).toBe('alert-icon price');
+  expect(bubble('Groceries was down $90')).toBe('alert-icon digest');
+  expect(screen.getByRole('link', { name: /Month end/ }).getAttribute('href')).toBe('#/month-end?month=2026-11');
+  screen.getByText(/\$500 came in without a category/);
+});

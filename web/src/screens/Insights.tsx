@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { ComponentProps } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
@@ -99,15 +99,10 @@ const inDays = (n: number) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n
 
 export default function Insights({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
   const view = INSIGHT_VIEWS.some((v) => v.id === params?.get('view')) ? params.get('view') : 'overview';
-  // The views scroll sideways on a phone; keep the open one in sight.
-  const tabs = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    tabs.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
-  }, [view]);
   return (
     <>
       <Header title="Insights" />
-      <div className="segmented wide views" role="tablist" aria-label="Insights" ref={tabs}>
+      <div className="segmented wide views" role="tablist" aria-label="Insights">
         {INSIGHT_VIEWS.map((v) => (
           <button
             key={v.id}

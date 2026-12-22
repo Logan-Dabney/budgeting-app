@@ -19,7 +19,8 @@ type SpendingTrends = {
   months: string[];
   totals: number[];
   last_month: string;
-  so_far: { total: number; last_total: number };
+  last_month_from_funds: number;
+  so_far: { total: number; last_total: number; from_funds: number };
   categories: {
     id: number;
     name: string;
@@ -125,6 +126,8 @@ function MonthBars({
   );
 }
 
+const fromFunds = (n: number) => (n > 0 ? ` (${fmt0(n)} of it from sinking funds)` : '');
+
 export default function Trends({ navigate }: { navigate: Navigate }) {
   const [months, setMonths] = useState(6);
   const { data: t, error, reload } = useApi<SpendingTrends>(() => api(`/trends?months=${months}`), [months]);
@@ -179,8 +182,11 @@ export default function Trends({ navigate }: { navigate: Navigate }) {
               ))}
             </div>
             <p className="muted small">
-              {monthLabel(t.last_month)}: {fmt0(t.totals[t.months.indexOf(t.last_month)] ?? 0)}. This month so far:{' '}
-              {fmt0(t.so_far.total)}, vs {fmt0(t.so_far.last_total)} by this point last month.
+              {monthLabel(t.last_month)}: {fmt0(t.totals[t.months.indexOf(t.last_month)] ?? 0)}
+              {fromFunds(t.last_month_from_funds)}. This month so far: {fmt0(t.so_far.total)}
+              {fromFunds(t.so_far.from_funds)}, vs {fmt0(t.so_far.last_total)} by this point last month.
+              {(t.last_month_from_funds > 0 || t.so_far.from_funds > 0) &&
+                ' Budget and the monthly report leave out what sinking funds pay.'}
             </p>
           </>
         ) : (

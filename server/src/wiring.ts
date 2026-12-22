@@ -464,7 +464,11 @@ export function buildServices(
     netWorthService,
     budgetService,
   });
-  const trendService = new TrendService({ trendReport: reports.trends, readonlyCategoryStore: stores.categories });
+  const trendService = new TrendService({
+    trendReport: reports.trends,
+    fundReport: reports.funds,
+    readonlyCategoryStore: stores.categories,
+  });
 
   const allocationService = new AllocationService({
     allocationStore: stores.allocations,
