@@ -12,7 +12,7 @@ const PASS = 'test-passcode-123';
 
 async function start(t, { db = openDatabase(':memory:') } = {}) {
   const config = { appPasscode: PASS, encryptionKey: randomBytes(32), plaidEnv: 'sandbox' };
-  const app = createApp({ ...buildTestWiring(db, { config }), config });
+  const app = createApp({ ...buildTestWiring(db, { config }), getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

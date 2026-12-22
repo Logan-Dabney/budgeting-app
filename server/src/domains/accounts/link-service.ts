@@ -1,5 +1,6 @@
 // Linking a bank, brokerage or lender through Plaid, and removing a link.
 import { encrypt } from '../../utils/crypto.ts';
+import { describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { readAccessToken } from './sync-service.ts';
 import type { IPlaidLink } from '../../clients/plaid/interfaces/plaid-client.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
@@ -24,39 +25,40 @@ const isPlaidLinkKind = (k: unknown): k is PlaidLinkKind => typeof k === 'string
 const linkKind = (k: unknown): PlaidLinkKind => (isPlaidLinkKind(k) ? k : 'bank');
 
 export class LinkService implements ILinkService {
-  #plaidClient: IPlaidLink;
+  #getPlaidClient: () => IPlaidLink;
   #linkStore: ILinkStore;
   #syncService: ISyncService;
   #encryptionKey: Buffer;
-  #redirectUri: string | undefined;
+  #getRedirectUri: () => string | undefined;
 
   constructor({
-    plaidClient,
+    getPlaidClient,
     linkStore,
     syncService,
     encryptionKey,
-    redirectUri,
+    getRedirectUri,
   }: {
-    plaidClient: IPlaidLink;
+    /** The client for the Plaid keys in effect now: they can change while the server runs. */
+    getPlaidClient: () => IPlaidLink;
     linkStore: ILinkStore;
     syncService: ISyncService;
     encryptionKey: Buffer;
     /** PLAID_REDIRECT_URI, for banks that sign in through their own app. */
-    redirectUri?: string;
+    getRedirectUri: () => string | undefined;
   }) {
-    this.#plaidClient = plaidClient;
+    this.#getPlaidClient = getPlaidClient;
     this.#linkStore = linkStore;
     this.#syncService = syncService;
     this.#encryptionKey = encryptionKey;
-    this.#redirectUri = redirectUri;
+    this.#getRedirectUri = getRedirectUri;
   }
 
   // Step 1 of linking: a link token the app opens Plaid Link with. Banks send
   // two years of transactions on the first sync.
   createLinkToken(kind: unknown): Promise<{ link_token: string; expiration: string }> {
-    const redirectUri = this.#redirectUri;
+    const redirectUri = this.#getRedirectUri();
     const k = linkKind(kind);
-    return this.#plaidClient.createLinkToken({
+    return this.#getPlaidClient().createLinkToken({
       ...LINK_PRODUCTS[k],
       ...(k === 'bank' ? { days_requested: 730 } : {}),
       ...(redirectUri ? { redirect_uri: redirectUri } : {}),
@@ -67,7 +69,7 @@ export class LinkService implements ILinkService {
   // for a long-lived access token, stored encrypted, and synced right away.
   async linkConnection({ publicToken, institution, kind }: LinkRequest): Promise<LinkedConnection> {
     const links = this.#linkStore;
-    const linked = await this.#plaidClient.exchangePublicToken(publicToken);
+    const linked = await this.#getPlaidClient().exchangePublicToken(publicToken);
     links.upsertLink({
       item_id: linked.item_id,
       access_token_enc: encrypt(linked.access_token, this.#encryptionKey),
@@ -81,8 +83,12 @@ export class LinkService implements ILinkService {
   }
 
   // Removes a linked connection and tells Plaid, when it can. Returns null when
-  // there is no such connection (accounts you enter yourself aren't one).
-  async removeConnection(itemId: string): Promise<RemovedConnection | null> {
+  // there is no such connection (accounts you enter yourself aren't one). When Plaid refuses (its
+  // keys changed or are missing, say) nothing is removed unless `hereOnly` says to carry on.
+  async removeConnection(
+    itemId: string,
+    { hereOnly = false }: { hereOnly?: boolean } = {},
+  ): Promise<RemovedConnection | null> {
     const item = this.#linkStore.getLinkById(itemId);
     if (!item || item.kind === 'manual') return null;
     const accessToken = readAccessToken(item, this.#encryptionKey);
@@ -90,9 +96,17 @@ export class LinkService implements ILinkService {
     // be told. Remove it here anyway so it can be linked again; it can be
     // disconnected at Plaid through my.plaid.com.
     // A connection with no token (made up by demo mode) was never at Plaid.
-    const atPlaid = Boolean(accessToken);
-    if (accessToken) await this.#plaidClient.removeItem(accessToken);
+    let told = false;
+    if (accessToken) {
+      try {
+        await this.#getPlaidClient().removeItem(accessToken);
+        told = true;
+      } catch (err) {
+        if (!hereOnly) throw err;
+        console.error('Removed a connection without telling Plaid:', describePlaidError(err));
+      }
+    }
     this.#linkStore.deleteLink(item.item_id);
-    return { removed: item.item_id, plaid_notified: atPlaid };
+    return { removed: item.item_id, plaid_notified: told };
   }
 }

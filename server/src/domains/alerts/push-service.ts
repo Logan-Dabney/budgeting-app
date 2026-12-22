@@ -37,7 +37,8 @@ export function isPushEndpoint(endpoint: unknown): boolean {
 export class PushService implements IPushService {
   #pushSubscriptionStore: IPushSubscriptionStore;
   #pushClient: IPushClient | null;
-  #keys: VapidKeys;
+  #keys: Pick<VapidKeys, 'publicKey' | 'privateKey'>;
+  #getVapidSubject: () => string;
 
   /**
    * Settles the keys straight away: the environment's, else the saved ones, else a new pair
@@ -49,19 +50,23 @@ export class PushService implements IPushService {
     pushSubscriptionStore,
     pushClient,
     vapidConfig,
+    getVapidSubject,
   }: {
     vapidKeyStore: IVapidKeyStore;
     pushSubscriptionStore: IPushSubscriptionStore;
     pushClient: IPushClient | null;
     vapidConfig: VapidConfig;
+    /** The contact sent to push services now: it can change while the server runs. */
+    getVapidSubject: () => string;
   }) {
     this.#pushSubscriptionStore = pushSubscriptionStore;
     this.#pushClient = pushClient;
+    this.#getVapidSubject = getVapidSubject;
     this.#keys = settleVapidKeys(vapidKeyStore, vapidConfig);
   }
 
   getVapidKeys(): VapidKeys {
-    return this.#keys;
+    return { subject: this.#getVapidSubject(), ...this.#keys };
   }
 
   getVapidPublicKey(): string {
@@ -102,7 +107,7 @@ export class PushService implements IPushService {
               url: a.url || '/',
               tag: a.kind === 'budget' ? a.key : undefined,
             }),
-            this.#keys,
+            this.getVapidKeys(),
           );
           sent++;
         } catch (err) {
@@ -128,7 +133,10 @@ export class PushService implements IPushService {
 }
 
 // The environment's keys when both are set; otherwise the saved pair, made and saved the first time.
-function settleVapidKeys(vapidKeyStore: IVapidKeyStore, config: VapidConfig): VapidKeys {
+function settleVapidKeys(
+  vapidKeyStore: IVapidKeyStore,
+  config: VapidConfig,
+): Pick<VapidKeys, 'publicKey' | 'privateKey'> {
   let publicKey = config.vapidPublicKey;
   let privateKey = config.vapidPrivateKey;
   if (!publicKey || !privateKey) {
@@ -140,5 +148,5 @@ function settleVapidKeys(vapidKeyStore: IVapidKeyStore, config: VapidConfig): Va
     }
     ({ publicKey, privateKey } = keys);
   }
-  return { subject: config.vapidSubject, publicKey, privateKey };
+  return { publicKey, privateKey };
 }

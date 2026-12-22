@@ -313,7 +313,7 @@ test('what an import refuses', () => {
 test('the routes take the file as text, past the JSON size limit', async (t: TestContext) => {
   const { db, rows } = setUp();
   const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
-  const app = createApp({ ...buildTestWiring(db, { config }), config });
+  const app = createApp({ ...buildTestWiring(db, { config }), getConfig: () => config });
   const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

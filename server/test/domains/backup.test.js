@@ -159,7 +159,7 @@ test('API: status and back up now', async () => {
     timezone: tz,
     backup: { dir, passphrase: PASS, hour: 3, keepDaily: 14, keepMonthly: 12 },
   };
-  const app = createApp({ ...buildTestWiring(db, { config }), config });
+  const app = createApp({ ...buildTestWiring(db, { config }), getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -179,7 +179,7 @@ test('API: status and back up now', async () => {
 
     // Not set up: says why.
     const config2 = { ...config, backup: backupConfig({}) };
-    const app2 = createApp({ ...buildTestWiring(seededDb(), { config: config2 }), config: config2 });
+    const app2 = createApp({ ...buildTestWiring(seededDb(), { config: config2 }), getConfig: () => config2 });
     const server2 = await new Promise((resolve) => {
       const x = app2.listen(0, () => resolve(x));
     });

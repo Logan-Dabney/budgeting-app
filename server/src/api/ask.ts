@@ -1,5 +1,5 @@
 import express from 'express';
-import { friendlyAskError } from '../domains/ask/ask-service.ts';
+import { ASK_IS_OFF, friendlyAskError } from '../domains/ask/ask-service.ts';
 import { createAskLimiter } from '../domains/ask/limits.ts';
 import { errorMessage } from '../utils/http-errors.ts';
 import type { IReadonlyAskService } from '../domains/ask/interfaces/ask-service.ts';
@@ -7,27 +7,25 @@ import type { IReadonlyAskService } from '../domains/ask/interfaces/ask-service.
 // "Ask your budget": questions answered by Claude (see domains/ask/ask-service.ts), with a cap on how many.
 export default function askRoutes({
   askService,
-  config,
+  getConfig,
   now,
   today,
 }: {
-  /** Null without ANTHROPIC_API_KEY. */
-  askService: IReadonlyAskService | null;
-  config: { askLimits?: { perHour?: number; perDay?: number } };
+  askService: IReadonlyAskService;
+  getConfig: () => { askLimits?: { perHour?: number; perDay?: number } };
   now: () => Date;
   today: () => string;
 }) {
   const router = express.Router();
 
-  const askLimiter = createAskLimiter(config.askLimits, () => now().getTime());
-  router.get('/ask', (req, res) => res.json({ enabled: Boolean(askService) }));
+  const askLimiter = createAskLimiter(
+    () => getConfig().askLimits,
+    () => now().getTime(),
+  );
+  router.get('/ask', (req, res) => res.json({ enabled: askService.hasClaudeClient() }));
 
   router.post('/ask', async (req, res) => {
-    if (!askService) {
-      return res.status(503).json({
-        error: 'Asking questions needs an Anthropic API key. Add ANTHROPIC_API_KEY to the server .env and restart it.',
-      });
-    }
+    if (!askService.hasClaudeClient()) return res.status(503).json({ error: ASK_IS_OFF });
     const question = String(req.body?.question ?? '').trim();
     if (!question) return res.status(400).json({ error: 'Type a question first' });
     if (question.length > 2000) return res.status(400).json({ error: 'That question is too long' });

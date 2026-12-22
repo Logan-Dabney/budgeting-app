@@ -6,16 +6,15 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
 export function createAskLimiter(
-  {
-    perHour = DEFAULT_ASK_LIMITS.perHour,
-    perDay = DEFAULT_ASK_LIMITS.perDay,
-  }: { perHour?: number; perDay?: number } = {},
+  /** The limits in effect now. They can change while the server runs; the count carries on. */
+  getLimits: () => { perHour?: number; perDay?: number } | undefined,
   now = () => Date.now(),
 ): { take(): { message: string; retryAfter: number } | null } {
   let sent: number[] = []; // times of questions in the last day
   return {
     // Returns null and counts the question, or says why it can't be sent and when to retry (seconds).
     take() {
+      const { perHour = DEFAULT_ASK_LIMITS.perHour, perDay = DEFAULT_ASK_LIMITS.perDay } = getLimits() ?? {};
       const t = now();
       sent = sent.filter((s) => t - s < DAY);
       const lastHour = sent.filter((s) => t - s < HOUR);

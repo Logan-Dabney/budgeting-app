@@ -14,7 +14,7 @@ async function start(t, { passcode = 'right-passcode-1', db = openDatabase(':mem
   const now = () => new Date(clock);
   const app = createApp({
     ...buildTestWiring(db, { config, now }),
-    config,
+    getConfig: () => config,
     now,
     guardOptions: { log: () => {} },
   });

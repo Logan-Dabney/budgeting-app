@@ -32,7 +32,7 @@ async function start({ apiKey = 'rc-key', rentcast = fakeRentcast(), today = TOD
   const config = { ...baseConfig, rentcastApiKey: apiKey };
   const now = () => new Date(`${today}T12:00:00Z`);
   const wiring = buildTestWiring(db, { rentcast: apiKey ? rentcast.client : null, config, now });
-  const app = createApp({ ...wiring, config, now });
+  const app = createApp({ ...wiring, getConfig: () => config, now });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

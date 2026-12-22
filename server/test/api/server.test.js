@@ -124,7 +124,7 @@ function fakePlaid() {
 async function start(plaid) {
   const db = openDatabase(':memory:');
   // A stand-in for Plaid's SDK behind the real client, so Plaid failures arrive as PlaidError.
-  const app = createApp({ ...buildTestWiring(db, { plaid: plaidClient(plaid), config }), config });
+  const app = createApp({ ...buildTestWiring(db, { plaid: plaidClient(plaid), config }), getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -326,4 +326,22 @@ test('a connection saved under a different ENCRYPTION_KEY is flagged, skipped an
   const del = await call('DELETE', '/api/items/old');
   assert.deepEqual(del.body, { removed: 'old', plaid_notified: false });
   assert.deepEqual(removed, [], 'Plaid is not called without a readable token');
+});
+
+test("a connection Plaid won't answer for can be removed from the app alone", async (t) => {
+  const plaid = fakePlaid();
+  const { server, call } = await start(plaid);
+  t.after(() => server.close());
+  await call('POST', '/api/link/exchange', { public_token: 'p', institution: { name: 'Bank' } });
+  const [{ item_id: id }] = (await call('GET', '/api/items')).body;
+  plaid.itemRemove = async () => {
+    throw Object.assign(new Error('400'), {
+      response: { data: { error_code: 'INVALID_ACCESS_TOKEN', error_message: 'wrong environment' } },
+    });
+  };
+  assert.equal((await call('DELETE', `/api/items/${id}`)).status, 502);
+  assert.equal((await call('GET', '/api/items')).body.length, 1, 'nothing is removed unless asked');
+  const del = await call('DELETE', `/api/items/${id}?here_only=true`);
+  assert.deepEqual(del.body, { removed: id, plaid_notified: false });
+  assert.equal((await call('GET', '/api/items')).body.length, 0);
 });

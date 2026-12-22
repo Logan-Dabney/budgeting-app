@@ -9,7 +9,11 @@ import { buildStores, buildClients, buildServices } from '../src/wiring.ts';
 const config = loadConfig();
 // The same stores and services the server runs with (src/wiring.ts). Seeding calls no outside service.
 const stores = buildStores(openDatabase(config.databasePath));
-const { demoService } = buildServices(stores, buildClients(config), config);
+const { demoService } = buildServices(
+  stores,
+  buildClients(() => config),
+  () => config,
+);
 
 if (process.argv.includes('--clear')) {
   demoService.clearDemoData();

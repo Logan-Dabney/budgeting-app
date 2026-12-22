@@ -8,14 +8,16 @@
 // those do fall back.
 import { APP_CONFIG_KEYS, APP_CONFIG_SETTINGS, isAppConfigKey, isSecretSetting } from '../../config/app-config.ts';
 import type { AppConfigGroup, AppConfigKey } from '../../config/app-config.ts';
-import { parseConfig } from '../../config/config.ts';
+import { loadConfig } from '../../config/config.ts';
 import type { Config, Env } from '../../config/config.ts';
 import type { IAppConfigStore } from '../../db/interfaces/app-config-store.ts';
+import type { IReadonlyLinkStore } from '../../db/interfaces/link-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import { decrypt, encrypt } from '../../utils/crypto.ts';
 import { HttpError, badRequest } from '../../utils/http-errors.ts';
 import { isObject } from '../../utils/values.ts';
 import { configValueProblem } from './checks.ts';
+import type { AlertCandidate } from '../alerts/types/alert.ts';
 import type { IConfigService } from './interfaces/config-service.ts';
 import type { ConfigChanges, ConfigProblem } from './types/config.ts';
 
@@ -23,9 +25,22 @@ import type { ConfigChanges, ConfigProblem } from './types/config.ts';
 // (or a bank token copied here) doesn't decrypt.
 const secretContext = (key: AppConfigKey): string => `app_config:${key}`;
 
+// What the alert says when a group's saved settings can't be used.
+const GROUP_OFF: Record<AppConfigGroup, { title: string; until: string }> = {
+  plaid: { title: 'Bank syncing is off', until: 'Your banks stop updating until they are entered again.' },
+  ask: { title: 'Ask is off', until: 'Ask is off until they are entered again.' },
+  home: {
+    title: 'Home value updates are off',
+    until: "Your home's value stops updating until they are entered again.",
+  },
+  backups: { title: 'Backups are off', until: 'No backup is made until they are entered again.' },
+  general: { title: 'A saved setting is not in use', until: 'The server .env or the usual value is used instead.' },
+};
+
 export class ConfigService implements IConfigService {
   #appConfigStore: IAppConfigStore;
   #transactionRunner: ITransactionRunner;
+  #readonlyLinkStore: IReadonlyLinkStore;
   #env: Env;
   #encryptionKey: Buffer;
   #demo: boolean;
@@ -34,17 +49,20 @@ export class ConfigService implements IConfigService {
   constructor({
     appConfigStore,
     transactionRunner,
+    readonlyLinkStore,
     env,
   }: {
     appConfigStore: IAppConfigStore;
     transactionRunner: ITransactionRunner;
+    readonlyLinkStore: IReadonlyLinkStore;
     /** The environment (server/.env), as loadConfig reads it. */
     env: Env;
   }) {
     this.#appConfigStore = appConfigStore;
     this.#transactionRunner = transactionRunner;
+    this.#readonlyLinkStore = readonlyLinkStore;
     this.#env = env;
-    const fromEnv = parseConfig(env);
+    const fromEnv = loadConfig(env);
     this.#encryptionKey = fromEnv.encryptionKey;
     this.#demo = fromEnv.demo;
     this.#current = this.#readConfig();
@@ -56,6 +74,33 @@ export class ConfigService implements IConfigService {
 
   getConfigProblems(): ConfigProblem[] {
     return this.#current.problems;
+  }
+
+  getConfigAlerts(today: string): AlertCandidate[] {
+    const alert = (group: AppConfigGroup, body: string): AlertCandidate => ({
+      // At most one a month for each group while it lasts.
+      key: `setup-${group}-${today.slice(0, 7)}`,
+      kind: 'setup',
+      title: GROUP_OFF[group].title,
+      body,
+      url: '#/settings',
+    });
+    const { config, problems } = this.#current;
+    const alerts = problems.map(({ group, keys }) =>
+      alert(group, `Saved settings that can't be used: ${keys.join(', ')}. ${GROUP_OFF[group].until}`),
+    );
+    const noPlaid = !config.plaidClientId || !config.plaidSecret;
+    if (noPlaid && !problems.some((p) => p.group === 'plaid') && this.#readonlyLinkStore.getSyncableLinks().length)
+      alerts.push(alert('plaid', `The Plaid keys are missing. ${GROUP_OFF.plaid.until}`));
+    return alerts;
+  }
+
+  getSavedConfigKeys(): AppConfigKey[] {
+    if (this.#demo) return [];
+    return this.#appConfigStore
+      .getAppConfigRows()
+      .map((row) => row.key)
+      .filter(isAppConfigKey);
   }
 
   saveConfigValues(changes: unknown): void {
@@ -79,7 +124,7 @@ export class ConfigService implements IConfigService {
 
   #readConfig(): { config: Config; problems: ConfigProblem[] } {
     // Demo mode shows made-up data to anyone with the public passcode: saved keys stay out of it.
-    if (this.#demo) return { config: parseConfig(this.#env), problems: [] };
+    if (this.#demo) return { config: loadConfig(this.#env), problems: [] };
     const saved: Partial<Record<AppConfigKey, string>> = {};
     const unusable = new Map<AppConfigGroup, AppConfigKey[]>();
     for (const row of this.#appConfigStore.getAppConfigRows()) {
@@ -98,7 +143,7 @@ export class ConfigService implements IConfigService {
       // Without its key or passphrase a group is off (config.ts), whatever .env has.
       if (group !== 'general' && unusable.has(group)) env[key] = undefined;
     }
-    return { config: parseConfig(env), problems: [...unusable].map(([group, keys]) => ({ group, keys })) };
+    return { config: loadConfig(env), problems: [...unusable].map(([group, keys]) => ({ group, keys })) };
   }
 
   // The saved value as text, or null when it can't be read or no longer passes its check.

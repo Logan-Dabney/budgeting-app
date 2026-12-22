@@ -21,7 +21,7 @@ const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaid
 async function start() {
   const db = openDatabase(':memory:');
   const now = () => new Date(`${TODAY}T12:00:00Z`);
-  const app = createApp({ ...buildTestWiring(db, { config, now }), config, now });
+  const app = createApp({ ...buildTestWiring(db, { config, now }), getConfig: () => config, now });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

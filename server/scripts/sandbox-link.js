@@ -6,6 +6,7 @@ import { createPlaidClient, describePlaidError } from '../src/clients/plaid/plai
 
 const config = loadConfig();
 if (config.plaidEnv !== 'sandbox') throw new Error('sandbox-link only works with PLAID_ENV=sandbox');
+if (!config.plaidClientId || !config.plaidSecret) throw new Error('Put your sandbox Plaid keys in server/.env first');
 const plaid = createPlaidClient(config);
 const base = process.env.SERVER_URL || `http://localhost:${config.port}`;
 

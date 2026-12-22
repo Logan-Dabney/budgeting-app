@@ -128,6 +128,10 @@ const TOOLS = [
   },
 ];
 
+/** What asking answers without an Anthropic API key. */
+export const ASK_IS_OFF =
+  'Asking questions needs an Anthropic API key. Add ANTHROPIC_API_KEY to the server .env and restart it.';
+
 // The status and message for a failed Ask call (a ClaudeError from the
 // client), or null for anything else.
 export function friendlyAskError(err: unknown): { status: number; message: string } | null {
@@ -141,7 +145,7 @@ type ToolInput = { month?: string; extra_per_month?: number; [field: string]: un
 type AskMessage = { role: 'user' | 'assistant'; content: string | object[] };
 
 export class AskService implements IReadonlyAskService {
-  #claudeClient: IClaudeClient;
+  #getClaudeClient: () => IClaudeClient | null;
   #askReport: IReadonlyAskReport;
   #accountReport: IReadonlyAccountReport;
   #readonlyGoalStore: IReadonlyGoalStore;
@@ -153,7 +157,7 @@ export class AskService implements IReadonlyAskService {
   #debtService: IReadonlyDebtService;
 
   constructor({
-    claudeClient,
+    getClaudeClient,
     askReport,
     accountReport,
     readonlyGoalStore,
@@ -164,8 +168,8 @@ export class AskService implements IReadonlyAskService {
     trendService,
     debtService,
   }: {
-    /** The Claude client (a stand-in in tests). */
-    claudeClient: IClaudeClient;
+    /** Null without ANTHROPIC_API_KEY: Ask is off. The key can change while the server runs. */
+    getClaudeClient: () => IClaudeClient | null;
     askReport: IReadonlyAskReport;
     accountReport: IReadonlyAccountReport;
     readonlyGoalStore: IReadonlyGoalStore;
@@ -176,7 +180,7 @@ export class AskService implements IReadonlyAskService {
     trendService: IReadonlyTrendService;
     debtService: IReadonlyDebtService;
   }) {
-    this.#claudeClient = claudeClient;
+    this.#getClaudeClient = getClaudeClient;
     this.#askReport = askReport;
     this.#accountReport = accountReport;
     this.#readonlyGoalStore = readonlyGoalStore;
@@ -188,7 +192,14 @@ export class AskService implements IReadonlyAskService {
     this.#debtService = debtService;
   }
 
+  hasClaudeClient(): boolean {
+    return Boolean(this.#getClaudeClient());
+  }
+
   async askQuestion(today: string, question: string, history: AskTurn[] = []): Promise<AskAnswer> {
+    // One client for the whole question, even if the key changes meanwhile.
+    const claude = this.#getClaudeClient();
+    if (!claude) throw new ClaudeError(503, ASK_IS_OFF);
     // Earlier turns of this conversation, as plain text only.
     const messages: AskMessage[] = [];
     for (const h of history.slice(-6)) {
@@ -203,7 +214,7 @@ export class AskService implements IReadonlyAskService {
 
     const toolsUsed: string[] = [];
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const response = await this.#claudeClient.reply({ system: SYSTEM, tools: TOOLS, messages });
+      const response = await claude.reply({ system: SYSTEM, tools: TOOLS, messages });
       const text = response.content
         .filter((b) => b.type === 'text')
         .map((b) => b.text)

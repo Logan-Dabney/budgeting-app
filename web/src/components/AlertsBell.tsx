@@ -13,6 +13,7 @@ const ICON: Record<string, AlertIconShape> = {
   digest: 'sparkle',
   report: 'star',
   backup: 'warning',
+  setup: 'warning',
   test: 'dot',
 };
 

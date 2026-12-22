@@ -7,21 +7,20 @@ import type { BackupSettings } from '../domains/backup/types/backup.ts';
 export default function settingsRoutes({
   backupService,
   budgetSettingsService,
-  config,
+  getConfig,
   now,
-  timezone,
 }: {
   backupService: IBackupService;
   budgetSettingsService: IBudgetSettingsService;
-  config: { backup?: BackupSettings };
+  getConfig: () => { backup?: BackupSettings; timezone?: string };
   now: () => Date;
-  timezone: string;
 }) {
   const router = express.Router();
 
-  router.get('/backup', (req, res) => res.json(backupService.getBackupStatus(config.backup, { now: now() })));
+  router.get('/backup', (req, res) => res.json(backupService.getBackupStatus(getConfig().backup, { now: now() })));
   router.post('/backup', async (req, res) => {
-    const result = backupService.runBackupAndRecord(config.backup || {}, { now: now(), timezone });
+    const config = getConfig();
+    const result = backupService.runBackupAndRecord(config.backup || {}, { now: now(), timezone: config.timezone });
     res
       .status(result.ok ? 200 : 400)
       .json({ ...backupService.getBackupStatus(config.backup, { now: now() }), ok: result.ok, error: result.error });

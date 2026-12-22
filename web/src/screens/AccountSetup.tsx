@@ -3,7 +3,7 @@ import type { ComponentProps, FormEvent } from 'react';
 import { usePlaidLink } from 'react-plaid-link';
 import type { PlaidInstitution, PlaidLinkError } from 'react-plaid-link';
 import type { Navigate } from '../App.tsx';
-import { api } from '../api/client.ts';
+import { api, ApiError } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
@@ -167,8 +167,17 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
       )
     )
       return;
+    setError(null);
     try {
-      await api(`/items/${item.item_id}`, { method: 'DELETE' });
+      try {
+        await api(`/items/${item.item_id}`, { method: 'DELETE' });
+      } catch (err) {
+        // Plaid couldn't be told (its keys changed or are missing, say): offer to remove it here alone.
+        if (!(err instanceof ApiError) || err.status < 500) throw err;
+        const alone = `Plaid couldn't be told: ${err.message}\n\nRemove it from the app anyway? It stays connected at Plaid until you disconnect it at my.plaid.com.`;
+        if (!window.confirm(alone)) throw err;
+        await api(`/items/${item.item_id}?here_only=true`, { method: 'DELETE' });
+      }
       await reloadAll();
     } catch (err) {
       setError(err);

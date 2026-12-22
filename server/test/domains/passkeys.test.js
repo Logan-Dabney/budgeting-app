@@ -103,7 +103,7 @@ async function start({ extraConfig = {} } = {}) {
   let clock = Date.UTC(2026, 11, 3, 18);
   const appConfig = { ...config, ...extraConfig };
   const now = () => new Date(clock);
-  const app = createApp({ ...buildTestWiring(db, { config: appConfig, now }), config: appConfig, now });
+  const app = createApp({ ...buildTestWiring(db, { config: appConfig, now }), getConfig: () => appConfig, now });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

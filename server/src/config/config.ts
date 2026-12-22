@@ -47,22 +47,14 @@ export function autoSyncHours(value: unknown): number {
 }
 
 /** The settings the server runs with. */
-export type Config = ReturnType<typeof parseConfig>;
-
-/** The settings from the environment. Stops the server when a required one is missing or one is wrong. */
-export function loadConfig(env: Env = process.env): Config {
-  if (!isDemoMode(env)) {
-    required(env, 'PLAID_CLIENT_ID');
-    required(env, 'PLAID_SECRET');
-  }
-  return parseConfig(env);
-}
+export type Config = ReturnType<typeof loadConfig>;
 
 /**
- * The settings `env` holds, which may be the environment with the values saved in the app over it
- * (domains/config/config-service.ts). Without Plaid keys their settings are empty.
+ * The settings `env` holds: the environment, or the environment with the values saved in the app
+ * over it (domains/config/config-service.ts). Throws when a required one is missing or one is
+ * wrong. Plaid keys are not required: without them linking and syncing are off.
  */
-export function parseConfig(env: Env) {
+export function loadConfig(env: Env = process.env) {
   const demo = isDemoMode(env);
   if (demo) {
     env = { ...env, ...Object.fromEntries(Object.entries(DEMO_DEFAULTS).filter(([name]) => !env[name])) };

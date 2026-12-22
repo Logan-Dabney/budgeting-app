@@ -8,7 +8,7 @@ import { securityHeaders } from './api/middleware/headers.ts';
 import { localToday, monthBounds } from './utils/dates.ts';
 import { afterSync } from './jobs/scheduler.ts';
 import type { Stores, Services } from './wiring.ts';
-import type { loadConfig } from './config/config.ts';
+import type { Config } from './config/config.ts';
 import { apiErrorHandler } from './api/middleware/errors.ts';
 import { authRoutes } from './api/auth.ts';
 import accountsRoutes from './api/accounts.ts';
@@ -25,8 +25,6 @@ import taxesRoutes from './api/taxes.ts';
 import exportRoutes from './api/export.ts';
 import settingsRoutes from './api/settings.ts';
 
-type Config = ReturnType<typeof loadConfig>;
-
 /** The settings the app reads. loadConfig's result has them all; tests pass the ones they use. */
 type AppConfig = Pick<Config, 'appPasscode'> &
   Partial<
@@ -41,22 +39,25 @@ type AppConfig = Pick<Config, 'appPasscode'> &
 export function createApp({
   stores,
   services,
-  config,
+  getConfig,
   now = () => new Date(),
   guardOptions = {},
 }: {
   stores: Stores;
   services: Services;
-  config: AppConfig;
+  /** The settings in effect now: some can change while the server runs, so ask each time. */
+  getConfig: () => AppConfig;
   now?: () => Date;
   guardOptions?: object;
 }) {
-  const timezone = config.timezone || 'America/Denver';
-  const today = () => localToday(timezone, now());
+  // Only .env sets these, so they stay as they were at the start.
+  const { appPasscode, corsOrigin, demo, demoPasscodeHint, webDist: webDistDir } = getConfig();
+  const timezone = () => getConfig().timezone || 'America/Denver';
+  const today = () => localToday(timezone(), now());
   // Routes and jobs get the services and read-only stores, never the database itself.
   const { alertService, pushService, netWorthService, recurringService } = services;
   const runAfterSync = () =>
-    afterSync({ netWorthService, recurringService, alertService, pushService, config: { ...config, timezone }, now });
+    afterSync({ netWorthService, recurringService, alertService, pushService, config: { timezone: timezone() }, now });
   // ?month=YYYY-MM (or :month), this month if not given.
   const monthParam = (req: Request): string => {
     // String(): a query value repeated (?month=a&month=b) arrives as a list, which then fails the check.
@@ -69,9 +70,9 @@ export function createApp({
   app.use(securityHeaders);
   app.use(express.json({ limit: '100kb' }));
 
-  if (config.corsOrigin) {
+  if (corsOrigin) {
     app.use((req, res, next) => {
-      res.set('Access-Control-Allow-Origin', config.corsOrigin);
+      res.set('Access-Control-Allow-Origin', corsOrigin);
       res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
       res.set('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
       if (req.method === 'OPTIONS') return res.sendStatus(204);
@@ -84,16 +85,16 @@ export function createApp({
   app.get('/api/health', (req, res) =>
     res.json({
       ok: true,
-      demo: Boolean(config.demo),
+      demo: Boolean(demo),
       // Only in demo mode with the built-in passcode, so the lock screen can show it.
-      ...(config.demoPasscodeHint ? { demoPasscode: config.demoPasscodeHint } : {}),
+      ...(demoPasscodeHint ? { demoPasscode: demoPasscodeHint } : {}),
     }),
   );
 
   // Signing in: the passcode (POST /api/login) or a Face ID signature is traded
   // for a session token, which every other route needs (api/auth.ts; the check is in api/middleware/auth.ts).
   // Repeated wrong passcodes lock sign-in and the API for a while (see domains/auth/lockout.ts).
-  const auth = authRoutes({ passkeyService: services.passkeyService, config, guardOptions });
+  const auth = authRoutes({ passkeyService: services.passkeyService, config: { appPasscode }, guardOptions });
   auth.signInRoutes(app);
   app.use('/api', auth.requireSignIn);
 
@@ -101,10 +102,10 @@ export function createApp({
   app.get('/api/info', (req, res) =>
     res.json({
       version: VERSION,
-      plaidEnv: config.plaidEnv,
-      demo: Boolean(config.demo),
+      plaidEnv: getConfig().plaidEnv,
+      demo: Boolean(demo),
       // The app uses these for "this month", so it agrees with the server.
-      timezone,
+      timezone: timezone(),
       today: today(),
     }),
   );
@@ -158,13 +159,13 @@ export function createApp({
       investmentService,
       readonlyLinkStore: stores.links,
       accountReport: stores.reports.accounts,
-      config,
+      config: { demo },
       today,
       runAfterSync,
     }),
   );
   app.use('/api', planningRoutes({ retirementService, trendService, today }));
-  app.use('/api', askRoutes({ askService, config, now, today }));
+  app.use('/api', askRoutes({ askService, getConfig, now, today }));
   app.use(
     '/api',
     transactionsRoutes({
@@ -195,7 +196,7 @@ export function createApp({
   app.use('/api', alertsRoutes({ alertService, pushService, today }));
   app.use('/api', taxesRoutes({ taxService, today }));
   app.use('/api', exportRoutes({ exportService, now, today }));
-  app.use('/api', settingsRoutes({ backupService, budgetSettingsService, config, now, timezone }));
+  app.use('/api', settingsRoutes({ backupService, budgetSettingsService, getConfig, now }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   // Every error from an /api route ends up here (see api/middleware/errors.ts).
@@ -204,7 +205,7 @@ export function createApp({
   // ---- The web app ------------------------------------------------------------
   // In production the built React app (web/dist) is served from here too, so
   // there is one thing to host.
-  const webDist = config.webDist ?? join(dirname(fileURLToPath(import.meta.url)), '../../web/dist');
+  const webDist = webDistDir ?? join(dirname(fileURLToPath(import.meta.url)), '../../web/dist');
   if (existsSync(webDist)) {
     app.use(express.static(webDist, { index: false, maxAge: '1h' }));
     app.get(/^\/(?!api\/).*/, (req, res) => res.sendFile(join(webDist, 'index.html')));

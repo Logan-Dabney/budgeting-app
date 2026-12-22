@@ -106,6 +106,7 @@ export const ALERT_KINDS = [
   'digest',
   'report',
   'backup',
+  'setup',
 ] as const;
 
 // The Plaid environments the server can run against (PLAID_ENV).

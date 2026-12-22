@@ -2,7 +2,7 @@
 // server runs with (src/wiring.ts), over a test database, with fakes (fakes.ts) for the outside
 // services.
 import type { DatabaseSync } from 'node:sqlite';
-import { buildStores, buildServices } from '../src/wiring.ts';
+import { buildStores, buildConfigService, buildServices } from '../src/wiring.ts';
 import type { ServiceConfig } from '../src/wiring.ts';
 import type { IPlaidClient } from '../src/clients/plaid/interfaces/plaid-client.ts';
 import type { IPushClient } from '../src/clients/web-push/interfaces/push-client.ts';
@@ -44,22 +44,29 @@ export function buildTestWiring(
   const stores = buildStores(db);
   const services = buildServices(
     stores,
-    { plaid, push, claude, rentcast },
-    {
-      vapidSubject: 'mailto:test@example.com',
-      vapidPublicKey: '',
-      vapidPrivateKey: '',
-      encryptionKey: TEST_ENCRYPTION_KEY,
-      appPasscode: 'test-pass',
-      ...config,
-    } as ServiceConfig,
+    { getPlaid: () => plaid, push, getClaude: () => claude, getRentcast: () => rentcast },
+    () =>
+      ({
+        vapidSubject: 'mailto:test@example.com',
+        vapidPublicKey: '',
+        vapidPrivateKey: '',
+        encryptionKey: TEST_ENCRYPTION_KEY,
+        appPasscode: 'test-pass',
+        ...config,
+      }) as ServiceConfig,
     now,
   );
-  return { stores, services };
+  const configService = buildConfigService(stores, {
+    ENCRYPTION_KEY: TEST_ENCRYPTION_KEY.toString('base64'),
+    APP_PASSCODE: 'a-test-passcode',
+    PLAID_CLIENT_ID: 'id',
+    PLAID_SECRET: 'secret',
+  });
+  return { stores, services, configService };
 }
 
 /** The stores and services the scheduled tick (jobs/scheduler.ts) is handed, as index.ts hands them. */
-export function tickDeps({ stores, services }: ReturnType<typeof buildTestWiring>) {
+export function tickDeps({ stores, services, configService }: ReturnType<typeof buildTestWiring>) {
   return {
     readonlyNetWorthSnapshotStore: stores.netWorthSnapshots,
     netWorthService: services.netWorthService,
@@ -70,5 +77,6 @@ export function tickDeps({ stores, services }: ReturnType<typeof buildTestWiring
     pushService: services.pushService,
     budgetSettingsService: services.budgetSettingsService,
     receiptService: services.receiptService,
+    configService,
   };
 }

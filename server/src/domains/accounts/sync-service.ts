@@ -95,9 +95,9 @@ export function readAccessToken(item: Pick<LinkRow, 'access_token_enc'>, encrypt
 const DEFAULT_TIMEZONE = 'America/Denver';
 
 export class SyncService implements ISyncService {
-  #plaidClient: IPlaidSync;
+  #getPlaidClient: () => IPlaidSync;
   #encryptionKey: Buffer;
-  #timezone: string | undefined;
+  #getTimezone: () => string | undefined;
   #linkStore: ILinkStore;
   #accountStore: IAccountStore;
   #transactionStore: ITransactionStore;
@@ -114,9 +114,9 @@ export class SyncService implements ISyncService {
   #inFlight = new Map<string, Promise<SyncResult>>();
 
   constructor({
-    plaidClient,
+    getPlaidClient,
     encryptionKey,
-    timezone,
+    getTimezone,
     linkStore,
     accountStore,
     transactionStore,
@@ -129,10 +129,11 @@ export class SyncService implements ISyncService {
     ruleService,
     transactionRunner,
   }: {
-    plaidClient: IPlaidSync;
+    /** The client for the Plaid keys in effect now: they can change while the server runs. */
+    getPlaidClient: () => IPlaidSync;
     encryptionKey: Buffer;
     /** "Today" for investment activity, in the owner's time zone; America/Denver when not set. */
-    timezone?: string;
+    getTimezone: () => string | undefined;
     linkStore: ILinkStore;
     accountStore: IAccountStore;
     transactionStore: ITransactionStore;
@@ -145,9 +146,9 @@ export class SyncService implements ISyncService {
     ruleService: IRuleService;
     transactionRunner: ITransactionRunner;
   }) {
-    this.#plaidClient = plaidClient;
+    this.#getPlaidClient = getPlaidClient;
     this.#encryptionKey = encryptionKey;
-    this.#timezone = timezone;
+    this.#getTimezone = getTimezone;
     this.#linkStore = linkStore;
     this.#accountStore = accountStore;
     this.#transactionStore = transactionStore;
@@ -173,7 +174,7 @@ export class SyncService implements ISyncService {
   }
 
   async #syncConnectionNow(staleItem: LinkRow): Promise<SyncResult> {
-    const timezone = this.#timezone || DEFAULT_TIMEZONE;
+    const timezone = this.#getTimezone() || DEFAULT_TIMEZONE;
     // Read the row again: another sync may have moved the cursor on, or the connection may have been
     // removed, since the caller read it.
     const links = this.#linkStore;
@@ -245,7 +246,7 @@ export class SyncService implements ISyncService {
   }
 
   async #syncBankItem(item: LinkRow, accessToken: string): Promise<SyncResult> {
-    const plaid = this.#plaidClient;
+    const plaid = this.#getPlaidClient();
     const changes = await fetchTransactionChanges(plaid, accessToken, item.cursor);
     // /transactions/sync only returns accounts on some responses; fetch them
     // explicitly so balances are always fresh.
@@ -285,7 +286,7 @@ export class SyncService implements ISyncService {
   // Mortgage lenders and loan servicers that only offer balances and loan
   // details (no spending to categorize).
   async #syncLiabilitiesItem(item: LinkRow, accessToken: string): Promise<SyncResult> {
-    const plaid = this.#plaidClient;
+    const plaid = this.#getPlaidClient();
     const liab = await fetchLiabilities(plaid, accessToken, { required: true });
     const accounts = liab?.accounts ?? (await plaid.balances(accessToken));
     let counts: AppliedLiabilities | null = null;
@@ -298,7 +299,7 @@ export class SyncService implements ISyncService {
   }
 
   async #syncInvestmentItem(item: LinkRow, accessToken: string, timezone: string): Promise<SyncResult> {
-    const inv = await this.#plaidClient.holdings(accessToken);
+    const inv = await this.#getPlaidClient().holdings(accessToken);
     const securities = new Map<string, Security>(inv.securities.map((s) => [s.security_id, s]));
     const holdings = this.#holdingStore;
     const links = this.#linkStore;
@@ -336,7 +337,7 @@ export class SyncService implements ISyncService {
     securities: Map<string, Security>,
     timezone: string,
   ): Promise<SyncResult> {
-    const plaid = this.#plaidClient;
+    const plaid = this.#getPlaidClient();
     const accounts = this.#accountStore;
     const investmentActivity = this.#investmentActivityStore;
     const hasAny = investmentActivity.hasActivityForAccounts(accounts.getAccountIdsForLink(item.item_id));

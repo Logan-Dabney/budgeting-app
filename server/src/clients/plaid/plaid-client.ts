@@ -94,9 +94,14 @@ export function plaidClient(sdk: Partial<PlaidSdk>): IPlaidClient & { scripts: I
   };
 }
 
+/** What linking and syncing answer without Plaid keys. */
+export const NO_PLAID_KEYS =
+  'Plaid keys are missing. Add PLAID_CLIENT_ID and PLAID_SECRET to the server .env and restart it.';
+
 /**
  * The client the server runs with. Demo mode gets the offline client even when
- * real Plaid keys are set: its made-up connections have nothing at Plaid.
+ * real Plaid keys are set: its made-up connections have nothing at Plaid. So does a server
+ * without Plaid keys, which runs with linking and syncing off.
  */
 export function createServerPlaidClient(config: {
   demo: boolean;
@@ -104,11 +109,13 @@ export function createServerPlaidClient(config: {
   plaidSecret: string;
   plaidEnv: string;
 }): IPlaidClient {
-  return config.demo ? offlinePlaidClient('Plaid is off in demo mode.') : createPlaidClient(config);
+  if (config.demo) return offlinePlaidClient('Plaid is off in demo mode.');
+  if (!config.plaidClientId || !config.plaidSecret) return offlinePlaidClient(NO_PLAID_KEYS);
+  return createPlaidClient(config);
 }
 
 /**
- * A Plaid client for a server that has no Plaid (demo mode): every call
+ * A Plaid client for a server that has no Plaid (demo mode, or no keys): every call
  * fails the way a failed Plaid call does.
  */
 export function offlinePlaidClient(message: string): IPlaidClient {
