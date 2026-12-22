@@ -154,6 +154,10 @@ export class LogService implements ILogService {
       // The console has the message. Said once, and tried again with the next one.
       if (!this.#fileFails) console.error(`The log file can't be written: ${errorMessage(err)}`);
       this.#fileFails = true;
+      if (last) {
+        last.repeats++;
+        last.lastAt = entry.time;
+      }
       return;
     }
     this.#fileFails = false;

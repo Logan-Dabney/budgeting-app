@@ -6,7 +6,6 @@ import type { RecentProblem, RecentProblems } from '../../../shared/types/proble
 import type { Health, ServerInfo } from '../../../shared/types/server.ts';
 import { pushSupport, currentSubscription, enablePush, disablePush } from '../api/push.ts';
 import { api, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api/client.ts';
-import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Sheet } from '../components/Sheet.tsx';
@@ -699,7 +698,7 @@ function RecentProblemsCard({ version }: { version?: string }) {
       summary={!problems ? null : problems.length || 'None'}
     >
       <ErrorNote error={loadError} onRetry={recent.reload} />
-      {!problems && recent.loading && <LoadingRows label="Loading recent problems" rows={2} />}
+      {!problems && recent.loading && <p className="muted small">Loading…</p>}
       {problems?.length === 0 && <p className="muted small">The server has logged no errors or warnings.</p>}
       {problems && problems.length > 0 && (
         <>

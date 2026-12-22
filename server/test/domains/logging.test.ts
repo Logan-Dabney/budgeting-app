@@ -245,6 +245,22 @@ test('a problem still going on counts and dates what the file does not have yet,
   assert.deepEqual(log.getRecentProblems()[0], { ...expected[0], count: 4, lastAt: at(63) });
 });
 
+test('what comes while the file cannot be written is still counted', (t) => {
+  const { log, path, advance } = setUp(t);
+  log.logWarning('sync failed');
+  const lines = readFileSync(path);
+  rmSync(path);
+  mkdirSync(path); // a folder in its place: nothing can be added
+  advance(61 * MINUTE);
+  log.logWarning('sync failed');
+  log.logWarning('sync failed');
+  rmSync(path, { recursive: true });
+  writeFileSync(path, lines);
+  assert.equal(log.getRecentProblems()[0].count, 3);
+  log.logWarning('sync failed');
+  assert.equal(log.getRecentProblems()[0].count, 4);
+});
+
 test('a thrown value that cannot be read, or secrets that cannot be, never throw from the log', (t) => {
   const { log, directory, printed } = setUp(t);
   const trap = {
