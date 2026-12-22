@@ -1,7 +1,7 @@
 // The items table. Statements run inside whatever transaction the caller has open.
 // Tokens are saved and returned as given: already encrypted (see interfaces/link-store.ts).
 import type { ILinkStore } from '../interfaces/link-store.ts';
-import type { LinkRow, LinkSummary, NewLink } from '../types/link.ts';
+import type { LinkProvider, LinkRow, LinkSummary, NewLink } from '../types/link.ts';
 import { BaseStore } from './base-store.ts';
 
 export class LinkStore extends BaseStore implements ILinkStore {
@@ -11,14 +11,16 @@ export class LinkStore extends BaseStore implements ILinkStore {
   #withIdPrefix = this.db.prepare<{ prefix: string }>(
     'SELECT 1 FROM items WHERE substr(item_id, 1, length(:prefix)) = :prefix LIMIT 1',
   );
-  #plaidOldestFirst = this.db.prepare<[], LinkSummary>(`
-      SELECT item_id, institution_name, kind, last_synced_at, last_error, created_at FROM items
+  #linkedOldestFirst = this.db.prepare<[], LinkSummary>(`
+      SELECT item_id, institution_name, kind, last_synced_at, last_error, created_at, provider FROM items
       WHERE kind != 'manual' ORDER BY created_at`);
-  #syncable = this.db.prepare<[], LinkRow>("SELECT * FROM items WHERE kind != 'manual' AND access_token_enc != ''");
-  #upsert = this.db.prepare<NewLink>(`
-      INSERT INTO items (item_id, access_token_enc, institution_id, institution_name, kind)
-      VALUES (:item_id, :access_token_enc, :institution_id, :institution_name, :kind)
-      ON CONFLICT(item_id) DO UPDATE SET access_token_enc = excluded.access_token_enc`);
+  #syncable = this.db.prepare<{ provider: LinkProvider | null }, LinkRow>(`
+      SELECT * FROM items WHERE kind != 'manual' AND access_token_enc != ''
+        AND (:provider IS NULL OR provider = :provider)`);
+  #upsert = this.db.prepare<Required<NewLink>>(`
+      INSERT INTO items (item_id, access_token_enc, institution_id, institution_name, kind, provider)
+      VALUES (:item_id, :access_token_enc, :institution_id, :institution_name, :kind, :provider)
+      ON CONFLICT(item_id) DO UPDATE SET access_token_enc = excluded.access_token_enc, last_error = NULL`);
   #insertManual = this.db.prepare<
     [itemId: string]
   >(`INSERT OR IGNORE INTO items (item_id, access_token_enc, institution_name, kind)
@@ -49,12 +51,12 @@ export class LinkStore extends BaseStore implements ILinkStore {
     return Boolean(this.#withIdPrefix.get({ prefix }));
   }
 
-  getPlaidLinksOldestFirst(): LinkSummary[] {
-    return this.#plaidOldestFirst.all();
+  getBankLinksOldestFirst(): LinkSummary[] {
+    return this.#linkedOldestFirst.all();
   }
 
-  getSyncableLinks(): LinkRow[] {
-    return this.#syncable.all();
+  getSyncableLinks(provider?: LinkProvider): LinkRow[] {
+    return this.#syncable.all({ provider: provider ?? null });
   }
 
   upsertLink(link: NewLink): void {
@@ -64,6 +66,7 @@ export class LinkStore extends BaseStore implements ILinkStore {
       institution_id: link.institution_id,
       institution_name: link.institution_name,
       kind: link.kind,
+      provider: link.provider ?? 'plaid',
     });
   }
 

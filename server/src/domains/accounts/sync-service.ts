@@ -1,5 +1,5 @@
 import { localToday, addDays } from '../../utils/dates.ts';
-import { decrypt } from '../../utils/crypto.ts';
+import { decrypt, encrypt } from '../../utils/crypto.ts';
 import { plaidErrorCode, describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { NO_LIABILITIES_ERRORS } from './mortgage-service.ts';
 import { IMPORT_MATCH_DAYS } from '../../config/constants.ts';
@@ -12,23 +12,21 @@ import type {
   TransactionsSyncResponse,
 } from 'plaid/legacy';
 import type { IPlaidSync } from '../../clients/plaid/interfaces/plaid-client.ts';
-import type { LinkRow } from '../../db/types/link.ts';
+import type { LinkProvider, LinkRow } from '../../db/types/link.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
-import type { ITaxTagStore } from '../../db/interfaces/tax-tag-store.ts';
 import type { IHoldingStore } from '../../db/interfaces/holding-store.ts';
 import type { IInvestmentActivityStore } from '../../db/interfaces/investment-activity-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { IMortgageService } from './interfaces/mortgage-service.ts';
-import type { IReceiptService } from '../transactions/interfaces/receipt-service.ts';
-import type { ISplitService } from '../transactions/interfaces/split-service.ts';
-import type { IFundService } from '../funds/interfaces/fund-service.ts';
+import type { IPendingChargeService } from '../transactions/interfaces/pending-charge-service.ts';
 import type { IRuleService } from '../transactions/interfaces/rule-service.ts';
 import type { IHistoryLoadService } from './interfaces/history-load-service.ts';
+import type { ISimplefinSyncService } from './interfaces/simplefin-sync-service.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
 import type { AppliedLiabilities } from './types/mortgage.ts';
-import type { SyncResult, TransactionChanges } from './types/sync.ts';
+import type { SyncResult, SyncTrigger, TransactionChanges } from './types/sync.ts';
 
 // Mortgage, card and student loan details, for banks that have them. Most
 // checking-only banks don't, and that's not an error. For a bank, a
@@ -90,12 +88,25 @@ async function fetchTransactionChanges(
 // ENCRYPTION_KEY changed since it was linked.
 export const UNREADABLE_TOKEN =
   "Can't read this connection: ENCRYPTION_KEY has changed since it was linked. Put the old key back, or remove it and link it again.";
+// Removing a SimpleFIN connection takes every bank's history with it, and a new token is enough.
+const UNREADABLE_SIMPLEFIN =
+  "Can't read the SimpleFIN connection: ENCRYPTION_KEY has changed since it was linked. Put the old key back, or paste a new setup token from SimpleFIN.";
 
-export function readAccessToken(item: Pick<LinkRow, 'access_token_enc'>, encryptionKey: Buffer): string | null {
+// SimpleFIN's access is encrypted for SimpleFIN only, so it can't be passed off as a Plaid token.
+const tokenContext = (provider: LinkProvider): string | undefined =>
+  provider === 'simplefin' ? 'items:simplefin' : undefined;
+
+export const encryptAccessToken = (token: string, provider: LinkProvider, encryptionKey: Buffer): string =>
+  encrypt(token, encryptionKey, tokenContext(provider));
+
+export function readAccessToken(
+  item: Pick<LinkRow, 'access_token_enc' | 'provider'>,
+  encryptionKey: Buffer,
+): string | null {
   // No token stored: nothing to send to Plaid.
   if (!item.access_token_enc) return null;
   try {
-    return decrypt(item.access_token_enc, encryptionKey);
+    return decrypt(item.access_token_enc, encryptionKey, tokenContext(item.provider));
   } catch {
     return null;
   }
@@ -110,16 +121,14 @@ export class SyncService implements ISyncService {
   #linkStore: ILinkStore;
   #accountStore: IAccountStore;
   #transactionStore: ITransactionStore;
-  #taxTagStore: ITaxTagStore;
   #holdingStore: IHoldingStore;
   #investmentActivityStore: IInvestmentActivityStore;
   #mortgageService: IMortgageService;
-  #receiptService: IReceiptService;
-  #splitService: ISplitService;
-  #fundService: IFundService;
+  #pendingChargeService: IPendingChargeService;
   #ruleService: IRuleService;
   #transactionRunner: ITransactionRunner;
   #historyLoadService: IHistoryLoadService;
+  #simplefinSyncService: ISimplefinSyncService;
   // Syncs already running, by connection. There is one SyncService per server (wiring.ts), handed
   // to the routes, linking and the auto-sync timer alike, so they all share this map.
   #inFlight = new Map<string, Promise<SyncResult>>();
@@ -131,16 +140,14 @@ export class SyncService implements ISyncService {
     linkStore,
     accountStore,
     transactionStore,
-    taxTagStore,
     holdingStore,
     investmentActivityStore,
     mortgageService,
-    receiptService,
-    splitService,
-    fundService,
+    pendingChargeService,
     ruleService,
     transactionRunner,
     historyLoadService,
+    simplefinSyncService,
   }: {
     /** The client for the Plaid keys in effect now: they can change while the server runs. */
     getPlaidClient: () => IPlaidSync;
@@ -150,16 +157,15 @@ export class SyncService implements ISyncService {
     linkStore: ILinkStore;
     accountStore: IAccountStore;
     transactionStore: ITransactionStore;
-    taxTagStore: ITaxTagStore;
     holdingStore: IHoldingStore;
     investmentActivityStore: IInvestmentActivityStore;
     mortgageService: IMortgageService;
-    receiptService: IReceiptService;
-    splitService: ISplitService;
-    fundService: IFundService;
+    pendingChargeService: IPendingChargeService;
     ruleService: IRuleService;
     transactionRunner: ITransactionRunner;
     historyLoadService: IHistoryLoadService;
+    /** Syncs the connections that go through SimpleFIN. */
+    simplefinSyncService: ISimplefinSyncService;
   }) {
     this.#getPlaidClient = getPlaidClient;
     this.#encryptionKey = encryptionKey;
@@ -167,30 +173,29 @@ export class SyncService implements ISyncService {
     this.#linkStore = linkStore;
     this.#accountStore = accountStore;
     this.#transactionStore = transactionStore;
-    this.#taxTagStore = taxTagStore;
     this.#holdingStore = holdingStore;
     this.#investmentActivityStore = investmentActivityStore;
     this.#mortgageService = mortgageService;
-    this.#receiptService = receiptService;
-    this.#splitService = splitService;
-    this.#fundService = fundService;
+    this.#pendingChargeService = pendingChargeService;
     this.#ruleService = ruleService;
     this.#transactionRunner = transactionRunner;
     this.#historyLoadService = historyLoadService;
+    this.#simplefinSyncService = simplefinSyncService;
   }
 
   // Syncs one connection. A second request for the same connection while one is running (auto-sync,
-  // the Sync button, linking) waits for the running one instead of calling Plaid again.
-  syncConnection(item: LinkRow): Promise<SyncResult> {
+  // the Sync button, linking) waits for the running one instead of calling Plaid again. After linking
+  // it runs again once that one is done, since the running one may still use the token before it.
+  syncConnection(item: LinkRow, trigger: SyncTrigger): Promise<SyncResult> {
     const running = this.#inFlight;
     const existing = running.get(item.item_id);
-    if (existing) return existing;
-    const promise = this.#syncConnectionNow(item).finally(() => running.delete(item.item_id));
+    if (existing) return trigger === 'link' ? existing.then(() => this.syncConnection(item, trigger)) : existing;
+    const promise = this.#syncConnectionNow(item, trigger).finally(() => running.delete(item.item_id));
     running.set(item.item_id, promise);
     return promise;
   }
 
-  async #syncConnectionNow(staleItem: LinkRow): Promise<SyncResult> {
+  async #syncConnectionNow(staleItem: LinkRow, trigger: SyncTrigger): Promise<SyncResult> {
     const timezone = this.#getTimezone() || DEFAULT_TIMEZONE;
     // Read the row again: another sync may have moved the cursor on, or the connection may have been
     // removed, since the caller read it.
@@ -200,8 +205,12 @@ export class SyncService implements ISyncService {
     const accessToken = readAccessToken(item, this.#encryptionKey);
     if (!accessToken) {
       // Record it on this connection and carry on with the others.
-      links.setLinkError(item.item_id, UNREADABLE_TOKEN);
-      return { error: UNREADABLE_TOKEN };
+      const message = item.provider === 'simplefin' ? UNREADABLE_SIMPLEFIN : UNREADABLE_TOKEN;
+      links.setLinkError(item.item_id, message);
+      return { error: message };
+    }
+    if (item.provider === 'simplefin') {
+      return this.#simplefinSyncService.syncSimplefinLink(item.item_id, accessToken, trigger);
     }
     try {
       if (item.kind === 'investments') return await this.#syncInvestmentItem(item, accessToken, timezone);
@@ -214,12 +223,12 @@ export class SyncService implements ISyncService {
     }
   }
 
-  async syncAllConnections(): Promise<Record<string, SyncResult>> {
+  async syncAllConnections(trigger: SyncTrigger): Promise<Record<string, SyncResult>> {
     // Only connections with a stored token: manual accounts and made-up demo ones have none.
     const items = this.#linkStore.getSyncableLinks();
     const results: Record<string, SyncResult> = {};
     for (const item of items) {
-      results[item.institution_name || item.item_id] = await this.syncConnection(item);
+      results[item.institution_name || item.item_id] = await this.syncConnection(item, trigger);
     }
     return results;
   }
@@ -278,16 +287,7 @@ export class SyncService implements ISyncService {
         if (!t.pending) this.#transactionStore.deleteImportedTwin(t, IMPORT_MATCH_DAYS);
       }
       this.#upsertTransactions([...changes.added, ...changes.modified]);
-      this.#receiptService.carryReceiptsToPosted(changes.added);
-      // Your note, name, hidden, category and tax tag follow a pending charge to its posted
-      // transaction, before the rules sort what you haven't picked.
-      for (const t of changes.added) {
-        if (!t.pending_transaction_id || t.pending_transaction_id === t.transaction_id) continue;
-        this.#transactionStore.copyDetailsToPosted(t.pending_transaction_id, t.transaction_id);
-        this.#taxTagStore.copyTaxTagToPosted(t.pending_transaction_id, t.transaction_id);
-      }
-      this.#splitService.carryOverSplits(changes.added);
-      this.#fundService.carryFundsToPosted(changes.added);
+      this.#pendingChargeService.movePicksToPosted(changes.added);
       for (const r of changes.removed) this.#transactionStore.deleteTransaction(r.transaction_id);
       // Plaid always sends a cursor; the store keeps null for none.
       this.#linkStore.setLinkCursor(item.item_id, changes.nextCursor);

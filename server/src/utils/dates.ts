@@ -61,6 +61,18 @@ const toUTC = (date: string): number => {
 const fromUTC = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 export const addDays = (date: string, n: number): string => fromUTC(toUTC(date) + n * 86400000);
+/** The start of a UTC day in seconds since 1970, as SimpleFIN takes dates. */
+export const utcDayStart = (date: string): number => toUTC(date) / 1000;
+
+/**
+ * The day a bank's time (seconds since 1970) falls on. Exactly midnight or noon UTC is how a bank
+ * writes a day with no time, so it is that UTC day; any other is a real time, and the day is the
+ * one it was in `timeZone`.
+ */
+export function dayOfBankTime(seconds: number, timeZone: string): string {
+  const time = new Date(seconds * 1000);
+  return seconds % 43200 === 0 ? utcToday(time) : localToday(timeZone, time);
+}
 export const daysBetween = (a: string, b: string): number => Math.round((toUTC(b) - toUTC(a)) / 86400000);
 
 // Same day of month, `n` months later, clamped to the month's last day.

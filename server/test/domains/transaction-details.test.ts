@@ -208,9 +208,9 @@ test('a bank sync carries your details from a pending charge to its posted one',
       )
       .get(id);
 
-  await syncService.syncConnection(item());
+  await syncService.syncConnection(item(), 'auto');
   assert.deepEqual({ ...details('t1') }, { note: 'gift', display_name: 'Amazon', hidden: 1 });
-  await syncService.syncConnection(item());
+  await syncService.syncConnection(item(), 'auto');
   assert.equal(details('t1'), undefined);
   // The pending one's note row went with it.
   assert.deepEqual(db.prepare("SELECT transaction_id FROM transaction_notes WHERE transaction_id = 't1'").all(), []);
@@ -263,7 +263,10 @@ test('the category and tax tag you picked follow a pending charge to its posted 
     plaid: plaidClient(plaid as never),
     config: { encryptionKey },
   } as never);
-  await services.syncService.syncConnection(db.prepare("SELECT * FROM items WHERE item_id = 'i'").get() as LinkRow);
+  await services.syncService.syncConnection(
+    db.prepare("SELECT * FROM items WHERE item_id = 'i'").get() as LinkRow,
+    'auto',
+  );
 
   const entertainment = (db.prepare("SELECT id FROM categories WHERE name = 'Entertainment'").get() as { id: number })
     .id;

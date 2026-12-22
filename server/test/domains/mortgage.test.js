@@ -162,7 +162,7 @@ test('link tokens ask banks for liabilities when they have them, and lenders for
 test('a linked mortgage lender syncs balance, rate, payment, due date and escrow with no typing', async () => {
   const db = openDatabase(':memory:');
   const item = addItem(db, 'lender', 'liabilities');
-  const result = await servicesFor(db).syncService.syncConnection(item);
+  const result = await servicesFor(db).syncService.syncConnection(item, 'auto');
   assert.equal(result.error, undefined);
   assert.equal(result.liabilities.mortgage, 1);
 
@@ -194,7 +194,7 @@ test('a linked mortgage lender syncs balance, rate, payment, due date and escrow
   assert.equal(debt.from_lender, true);
 
   // A second sync doesn't duplicate anything.
-  await servicesFor(db).syncService.syncConnection(item);
+  await servicesFor(db).syncService.syncConnection(item, 'auto');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM mortgage_details').get().n, 1);
 });
 
@@ -205,7 +205,7 @@ test('a bank sync fills card APRs from liabilities, and still syncs when the ban
     "INSERT INTO accounts (account_id, item_id, name, type, subtype) VALUES ('cc1', 'bank', 'Card', 'credit', 'credit card')",
   ).run();
   db.prepare("UPDATE accounts SET interest_rate = 19.99 WHERE account_id = 'cc1'").run();
-  const ok = await servicesFor(db).syncService.syncConnection(item);
+  const ok = await servicesFor(db).syncService.syncConnection(item, 'auto');
   assert.equal(ok.liabilities, true);
   const cc = db.prepare("SELECT * FROM accounts WHERE account_id = 'cc1'").get();
   assert.equal(cc.interest_rate, 22.49, 'purchase APR from the bank replaces the typed one');
@@ -220,7 +220,7 @@ test('a bank sync fills card APRs from liabilities, and still syncs when the ban
           throw failure;
         },
       }),
-    ).syncService.syncConnection(item);
+    ).syncService.syncConnection(item, 'auto');
     assert.equal(res.error, undefined, `bank sync survives ${failure.message}`);
   }
   // A lender link that can't give liabilities says why.
@@ -232,7 +232,7 @@ test('a bank sync fills card APRs from liabilities, and still syncs when the ban
         throw plaidError('ITEM_LOGIN_REQUIRED');
       },
     }),
-  ).syncService.syncConnection(lender);
+  ).syncService.syncConnection(lender, 'auto');
   assert.match(bad.error, /ITEM_LOGIN_REQUIRED/);
 });
 

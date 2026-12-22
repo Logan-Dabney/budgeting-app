@@ -21,3 +21,12 @@ export type SplitPart = {
 
 /** A split transaction whose parts no longer add up. */
 export type UnbalancedSplit = { transaction_id: string; amount: number };
+
+/** A pending charge from a bank sync, to find which posted one took its place. */
+export type PendingCharge = Pick<
+  TransactionRow,
+  'transaction_id' | 'date' | 'authorized_date' | 'amount' | 'name' | 'pending'
+> & {
+  /** 1 when you set something on it: category, fund, hidden, note, name, split, receipt or tax tag. */
+  edited: number;
+};

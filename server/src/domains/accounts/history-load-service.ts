@@ -30,7 +30,7 @@ export class HistoryLoadService implements IHistoryLoadService {
 
   resumeHistoryLoads(now: Date): void {
     const since = sqliteUtcTime(new Date(now.getTime() - HISTORY_RESUME_HOURS * 60 * 60 * 1000));
-    for (const link of this.#readonlyLinkStore.getSyncableLinks())
+    for (const link of this.#readonlyLinkStore.getSyncableLinks('plaid'))
       if (link.kind === 'bank' && link.created_at >= since) this.startHistoryLoad(link.item_id);
   }
 

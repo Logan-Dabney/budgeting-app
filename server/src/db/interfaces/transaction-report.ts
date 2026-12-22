@@ -6,6 +6,7 @@ import type {
   SplitPart,
   UnbalancedSplit,
   ExpenseLineWithCategory,
+  PendingCharge,
 } from '../types/transaction-report.ts';
 
 export interface IReadonlyTransactionReport {
@@ -19,4 +20,6 @@ export interface IReadonlyTransactionReport {
   getUnbalancedSplitTransactions(): UnbalancedSplit[];
   /** Spending lines between two days (inclusive), with their category's name. */
   getExpenseLinesBetween(from: string, to: string): ExpenseLineWithCategory[];
+  /** An account's pending charges from its bank sync. */
+  getPendingCharges(accountId: string): PendingCharge[];
 }

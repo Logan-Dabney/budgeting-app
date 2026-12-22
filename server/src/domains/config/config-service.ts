@@ -126,7 +126,11 @@ export class ConfigService implements IConfigService {
       alert(group, `Something saved in Keys and services can't be read any more. ${GROUP_OFF[group].until}`),
     );
     const noPlaid = !config.plaidClientId || !config.plaidSecret;
-    if (noPlaid && !problems.some((p) => p.group === 'plaid') && this.#readonlyLinkStore.getSyncableLinks().length)
+    if (
+      noPlaid &&
+      !problems.some((p) => p.group === 'plaid') &&
+      this.#readonlyLinkStore.getSyncableLinks('plaid').length
+    )
       alerts.push(
         alert(
           'plaid',
@@ -177,7 +181,7 @@ export class ConfigService implements IConfigService {
 
   getBanksAtRisk(changes: unknown): string[] {
     if (!this.#changesPlaidAccount(this.#checkChanges(changes))) return [];
-    return this.#readonlyLinkStore.getSyncableLinks().map((link) => link.institution_name || 'A linked bank');
+    return this.#readonlyLinkStore.getSyncableLinks('plaid').map((link) => link.institution_name || 'A linked bank');
   }
 
   saveConfigValues(changes: unknown): void {

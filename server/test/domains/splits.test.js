@@ -278,10 +278,10 @@ test('a split survives Plaid updating the charge and the pending charge posting'
     plaid: plaidClient(plaid),
     config: { encryptionKey: config.encryptionKey },
   }).services;
-  await sync.syncConnection(item());
+  await sync.syncConnection(item(), 'auto');
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM transaction_splits WHERE transaction_id = 'target'").get().n, 2);
 
-  const r = await sync.syncConnection(item());
+  const r = await sync.syncConnection(item(), 'auto');
   assert.equal(r.error, undefined);
   const parts = db.prepare('SELECT transaction_id, amount FROM transaction_splits ORDER BY sort_order').all();
   assert.deepEqual(

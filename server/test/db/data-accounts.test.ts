@@ -77,17 +77,18 @@ test('link: save stores the token as given, relinking replaces only the token, l
   links.insertManualLinkIfMissing('manual');
   links.upsertLink(newLink('item-2', 'x', null, 'Second Bank', 'liabilities'));
   assert.deepEqual(
-    links.getPlaidLinksOldestFirst().map((i) => i.item_id),
+    links.getBankLinksOldestFirst().map((i) => i.item_id),
     ['item-1', 'item-2'],
     'the manual item is not a connection',
   );
-  assert.deepEqual(Object.keys(links.getPlaidLinksOldestFirst()[0]).sort(), [
+  assert.deepEqual(Object.keys(links.getBankLinksOldestFirst()[0]).sort(), [
     'created_at',
     'institution_name',
     'item_id',
     'kind',
     'last_error',
     'last_synced_at',
+    'provider',
   ]);
 
   accounts.upsertSyncedAccount('item-1', plaidAccount());
@@ -595,6 +596,7 @@ test('named writes: every column a write names is stored', () => {
     next_payment_due: null,
     terms_source: null,
     import_column_map: null,
+    institution_name: null,
   });
   accounts.setImportColumnMap('acc-1', '{"date":0}');
   assert.equal(

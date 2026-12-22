@@ -41,6 +41,8 @@ export interface IReadonlyTransactionStore {
   getFirstSyncedTransactionDate(accountId: string): string | null;
   /** Every transaction of one account between two days (inclusive), hidden ones too. */
   getAccountTransactionsBetween(accountId: string, from: string, to: string): ExistingTransaction[];
+  /** How many of an account's transactions a bank sync brought in, not an import. */
+  countSyncedTransactions(accountId: string): number;
 }
 
 export interface ITransactionStore extends IReadonlyTransactionStore {
@@ -54,6 +56,8 @@ export interface ITransactionStore extends IReadonlyTransactionStore {
    */
   deleteImportedTwin(transaction: ImportedTwinQuery, days: number): boolean;
   deleteTransaction(transactionId: string): void;
+  /** Everything a bank sync brought into the account; what you imported stays. */
+  deleteSyncedTransactions(accountId: string): void;
   setTransactionHidden(transactionId: string, hidden: boolean): void;
   /** Both at once; both null removes the note row. */
   setTransactionNote(transactionId: string, note: TransactionNote): void;

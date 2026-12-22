@@ -1,6 +1,13 @@
 // The accounts table. Statements run inside whatever transaction the caller has open.
 import type { IAccountStore } from '../interfaces/account-store.ts';
-import type { AccountRow, AccountType, SyncedAccount, LenderTerms, ManualAccountFields } from '../types/account.ts';
+import type {
+  AccountRow,
+  AccountType,
+  AccountTypeChange,
+  SyncedAccount,
+  LenderTerms,
+  ManualAccountFields,
+} from '../types/account.ts';
 import { BaseStore } from './base-store.ts';
 
 export class AccountStore extends BaseStore implements IAccountStore {
@@ -14,17 +21,17 @@ export class AccountStore extends BaseStore implements IAccountStore {
   #ofType = this.db.prepare<{ types: string; subtype: string | null }, AccountRow>(`
       SELECT * FROM accounts
       WHERE type IN (SELECT value FROM json_each(:types)) AND (:subtype IS NULL OR subtype = :subtype)`);
-  #upsertSynced = this.db.prepare<SyncedAccount & { item_id: string }>(`
+  #upsertSynced = this.db.prepare<Required<SyncedAccount> & { item_id: string }>(`
       INSERT INTO accounts (account_id, item_id, name, official_name, mask, type, subtype,
-        balance_current, balance_available, balance_limit, iso_currency_code, updated_at)
+        balance_current, balance_available, balance_limit, iso_currency_code, institution_name, updated_at)
       VALUES (:account_id, :item_id, :name, :official_name, :mask, :type, :subtype,
-        :balance_current, :balance_available, :balance_limit, :iso_currency_code, datetime('now'))
+        :balance_current, :balance_available, :balance_limit, :iso_currency_code, :institution_name, datetime('now'))
       ON CONFLICT(account_id) DO UPDATE SET
         name = excluded.name, official_name = excluded.official_name, mask = excluded.mask,
         type = excluded.type, subtype = excluded.subtype,
         balance_current = excluded.balance_current, balance_available = excluded.balance_available,
         balance_limit = excluded.balance_limit, iso_currency_code = excluded.iso_currency_code,
-        updated_at = excluded.updated_at`);
+        institution_name = excluded.institution_name, updated_at = excluded.updated_at`);
   #setLenderTerms = this.db.prepare<LenderTerms & { account_id: string }>(`
       UPDATE accounts SET
         interest_rate = COALESCE(:interest_rate, interest_rate), min_payment = COALESCE(:min_payment, min_payment),
@@ -53,6 +60,10 @@ export class AccountStore extends BaseStore implements IAccountStore {
   #setBalance = this.db.prepare<{ account_id: string; balance: number }>(
     "UPDATE accounts SET balance_current = :balance, updated_at = datetime('now') WHERE account_id = :account_id",
   );
+  #setType = this.db.prepare<AccountTypeChange & { account_id: string }>(`
+      UPDATE accounts SET type = :type, subtype = :subtype, balance_current = :balance_current,
+        balance_available = :balance_available
+      WHERE account_id = :account_id`);
   #setImportColumnMap = this.db.prepare<{ account_id: string; column_map: string }>(
     'UPDATE accounts SET import_column_map = :column_map WHERE account_id = :account_id',
   );
@@ -95,6 +106,7 @@ export class AccountStore extends BaseStore implements IAccountStore {
       balance_available: account.balance_available,
       balance_limit: account.balance_limit,
       iso_currency_code: account.iso_currency_code,
+      institution_name: account.institution_name ?? null,
     });
   }
 
@@ -129,6 +141,16 @@ export class AccountStore extends BaseStore implements IAccountStore {
 
   setAccountBalance(accountId: string, balance: number): void {
     this.#setBalance.run({ account_id: accountId, balance });
+  }
+
+  setAccountType(accountId: string, change: AccountTypeChange): void {
+    this.#setType.run({
+      account_id: accountId,
+      type: change.type,
+      subtype: change.subtype,
+      balance_current: change.balance_current,
+      balance_available: change.balance_available,
+    });
   }
 
   setImportColumnMap(accountId: string, columnMap: string): void {

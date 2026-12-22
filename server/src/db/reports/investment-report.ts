@@ -9,7 +9,7 @@ const IS_INVESTMENT_ACCOUNT = "(a.type IN ('investment', 'brokerage'))";
 
 export class InvestmentReport extends BaseReport implements IReadonlyInvestmentReport {
   #accounts = this.db.prepare<[], InvestmentAccountRow>(`
-      SELECT a.account_id, a.name, a.subtype, a.balance_current, a.updated_at, i.institution_name, i.kind
+      SELECT a.account_id, a.name, a.subtype, a.balance_current, a.updated_at, COALESCE(a.institution_name, i.institution_name) AS institution_name, i.kind
       FROM accounts a JOIN items i USING (item_id) WHERE ${IS_INVESTMENT_ACCOUNT}
       ORDER BY a.balance_current DESC`);
   #holdings = this.db.prepare<[], HoldingWithAccountName>(`

@@ -3,6 +3,9 @@
 // set up fails the way a failed call to the real service does.
 import { PlaidError } from '../src/clients/plaid/plaid-client.ts';
 import type { IPlaidClient, IPlaidLink, IPlaidSync } from '../src/clients/plaid/interfaces/plaid-client.ts';
+import { SimplefinError } from '../src/clients/simplefin/simplefin-client.ts';
+import type { ISimplefinClient } from '../src/clients/simplefin/interfaces/simplefin-client.ts';
+import type { SimplefinAnswer, SimplefinQuery } from '../src/clients/simplefin/types/simplefin-client.ts';
 import type { IPushClient } from '../src/clients/web-push/interfaces/push-client.ts';
 
 /** A Plaid client: pass the methods the test expects; any other call is recorded and fails. */
@@ -27,6 +30,28 @@ export function fakePlaid({ link = {}, sync = {} }: { link?: Partial<IPlaidLink>
       holdings: unexpected('sync.holdings'),
       investmentTransactions: unexpected('sync.investmentTransactions'),
       ...sync,
+    },
+  };
+  return client;
+}
+
+/**
+ * A SimpleFIN client that hands out `accessUrl` for any token and gives each request's query to
+ * `answer`; without one, every request fails.
+ */
+export function fakeSimplefin({
+  accessUrl = 'https://user:pass@beta-bridge.simplefin.org/simplefin',
+  answer = () => {
+    throw new SimplefinError('The test did not expect a SimpleFIN request');
+  },
+}: { accessUrl?: string; answer?: (query: SimplefinQuery) => SimplefinAnswer | Promise<SimplefinAnswer> } = {}) {
+  const queries: SimplefinQuery[] = [];
+  const client: ISimplefinClient & { queries: SimplefinQuery[] } = {
+    queries,
+    claimAccessUrl: async () => accessUrl,
+    async getAccounts(_accessUrl, query) {
+      queries.push(query);
+      return answer(query);
     },
   };
   return client;

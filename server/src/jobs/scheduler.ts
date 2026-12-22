@@ -159,7 +159,7 @@ export function createHistorySync({
     try {
       const links = historyLoadService.takeLinksToSync();
       if (links.length) wasLoading = true;
-      for (const link of links) await syncService.syncConnection(link);
+      for (const link of links) await syncService.syncConnection(link, 'auto');
       if (!wasLoading || historyLoadService.isHistoryLoading()) return;
       await runAfterSync();
       wasLoading = false;
