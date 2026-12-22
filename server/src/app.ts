@@ -24,6 +24,8 @@ import alertsRoutes from './api/alerts.ts';
 import taxesRoutes from './api/taxes.ts';
 import exportRoutes from './api/export.ts';
 import settingsRoutes from './api/settings.ts';
+import configRoutes from './api/config.ts';
+import type { IConfigService } from './domains/config/interfaces/config-service.ts';
 
 /** The settings the app reads. loadConfig's result has them all; tests pass the ones they use. */
 type AppConfig = Pick<Config, 'appPasscode'> &
@@ -39,12 +41,15 @@ type AppConfig = Pick<Config, 'appPasscode'> &
 export function createApp({
   stores,
   services,
+  configService,
   getConfig,
   now = () => new Date(),
   guardOptions = {},
 }: {
   stores: Stores;
   services: Services;
+  /** Reads and saves the settings; getConfig gives the ones in effect. */
+  configService: IConfigService;
   /** The settings in effect now: some can change while the server runs, so ask each time. */
   getConfig: () => AppConfig;
   now?: () => Date;
@@ -197,6 +202,7 @@ export function createApp({
   app.use('/api', taxesRoutes({ taxService, today }));
   app.use('/api', exportRoutes({ exportService, now, today }));
   app.use('/api', settingsRoutes({ backupService, budgetSettingsService, getConfig, now }));
+  app.use('/api', configRoutes({ configService, requireRecentPasscode: auth.requireRecentPasscode }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   // Every error from an /api route ends up here (see api/middleware/errors.ts).

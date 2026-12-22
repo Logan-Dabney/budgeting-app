@@ -18,7 +18,7 @@ All notable changes to this project are listed here. The format follows
 - The server starts without Plaid keys, with linking and syncing off, instead of refusing to start. If banks are linked, an alert says syncing is off (#103).
 - A bank Plaid won't answer for (its keys changed, say) can be removed from the app alone (#103).
 - `restore-backup` asks for the passphrase when the one in `.env` doesn't open the backup (#103).
-- Groundwork for changing keys and service settings in the app instead of `.env` (#103); nothing to see yet. Adds migration `0008_add_app_config.sql`. Back up before updating: once this has run, an older version won't open the database.
+- Keys and service settings can be changed through the API (`GET` and `PUT /api/config`) instead of `.env` (#103). Keys, Plaid settings, spending limits, the backup passphrase and how many backups to keep need the passcode, typed once for 10 minutes. The screen for it comes next. Adds migration `0008_add_app_config.sql`. Back up before updating: once this has run, an older version won't open the database.
 
 ### Changed
 - Settings moved from the tab bar to a gear at the top of every screen, leaving five tabs. The alerts bell is on every screen too, with a link to its settings (#149).

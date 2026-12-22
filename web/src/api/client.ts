@@ -51,7 +51,7 @@ export async function reach(url: string, init?: RequestInit): Promise<Response> 
 
 // Calls that check a passcode you typed. A 401 from them marked `passcode: true` means it
 // was wrong; an unmarked one still means the session ended.
-const PASSCODE_CHECKS = ['/login', '/passkey/register/options'];
+const PASSCODE_CHECKS = ['/login', '/passkey/register/options', '/config'];
 
 // body goes as JSON; text (a file's contents, past the server's JSON size limit) as plain text.
 export async function api(

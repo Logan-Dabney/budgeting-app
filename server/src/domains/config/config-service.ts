@@ -6,7 +6,13 @@
 // older key, passphrase or spending limit there would take over without a word. Its whole group
 // is off until it is entered again. The general settings hold nothing that could do harm, so
 // those do fall back.
-import { APP_CONFIG_KEYS, APP_CONFIG_SETTINGS, isAppConfigKey, isSecretSetting } from '../../config/app-config.ts';
+import {
+  APP_CONFIG_KEYS,
+  APP_CONFIG_SETTINGS,
+  isAppConfigKey,
+  isSecretSetting,
+  settingNeedsPasscode,
+} from '../../config/app-config.ts';
 import type { AppConfigGroup, AppConfigKey } from '../../config/app-config.ts';
 import { loadConfig } from '../../config/config.ts';
 import type { Config, Env } from '../../config/config.ts';
@@ -19,7 +25,8 @@ import { isObject } from '../../utils/values.ts';
 import { configValueProblem } from './checks.ts';
 import type { AlertCandidate } from '../alerts/types/alert.ts';
 import type { IConfigService } from './interfaces/config-service.ts';
-import type { ConfigChanges, ConfigProblem } from './types/config.ts';
+import type { ConfigChanges, ConfigProblem, SavedConfig } from './types/config.ts';
+import type { ConfigSetting, ConfigSettings } from '../../../../shared/types/config.ts';
 
 // What a secret is encrypted with besides the key, so a value copied to another setting's row
 // (or a bank token copied here) doesn't decrypt.
@@ -37,11 +44,40 @@ const GROUP_OFF: Record<AppConfigGroup, { title: string; until: string }> = {
   general: { title: 'A saved setting is not in use', until: 'The server .env or the usual value is used instead.' },
 };
 
+// Where each setting ends up in the config, to show the one in use.
+const CONFIG_VALUES: Record<AppConfigKey, (config: Config) => string | number | undefined> = {
+  PLAID_CLIENT_ID: (c) => c.plaidClientId,
+  PLAID_SECRET: (c) => c.plaidSecret,
+  PLAID_ENV: (c) => c.plaidEnv,
+  PLAID_REDIRECT_URI: (c) => c.plaidRedirectUri,
+  ANTHROPIC_API_KEY: (c) => c.anthropicApiKey,
+  ANTHROPIC_MODEL: (c) => c.anthropicModel,
+  ASK_LIMIT_PER_HOUR: (c) => c.askLimits.perHour,
+  ASK_LIMIT_PER_DAY: (c) => c.askLimits.perDay,
+  RENTCAST_API_KEY: (c) => c.rentcastApiKey,
+  RENTCAST_MONTHLY_LIMIT: (c) => c.rentcastMonthlyLimit,
+  BACKUP_PASSPHRASE: (c) => c.backup.passphrase,
+  BACKUP_HOUR: (c) => c.backup.hour,
+  BACKUP_KEEP_DAILY: (c) => c.backup.keepDaily,
+  BACKUP_KEEP_MONTHLY: (c) => c.backup.keepMonthly,
+  AUTO_SYNC_HOURS: (c) => c.autoSyncHours,
+  TIMEZONE: (c) => c.timezone,
+  VAPID_SUBJECT: (c) => c.vapidSubject,
+};
+
+// Together these say which Plaid account it is; a linked bank works with the one it was linked with.
+const PLAID_ACCOUNT_KEYS = ['PLAID_CLIENT_ID', 'PLAID_ENV'] as const;
+
+// Four characters of a shorter key would give too much of it away.
+const MIN_LENGTH_FOR_LAST4 = 12;
+
 export class ConfigService implements IConfigService {
   #appConfigStore: IAppConfigStore;
   #transactionRunner: ITransactionRunner;
   #readonlyLinkStore: IReadonlyLinkStore;
   #env: Env;
+  /** What .env alone gives. It doesn't change while the server runs. */
+  #envConfig: Config;
   #encryptionKey: Buffer;
   #demo: boolean;
   #current: { config: Config; problems: ConfigProblem[] };
@@ -62,9 +98,9 @@ export class ConfigService implements IConfigService {
     this.#transactionRunner = transactionRunner;
     this.#readonlyLinkStore = readonlyLinkStore;
     this.#env = env;
-    const fromEnv = loadConfig(env);
-    this.#encryptionKey = fromEnv.encryptionKey;
-    this.#demo = fromEnv.demo;
+    this.#envConfig = loadConfig(env);
+    this.#encryptionKey = this.#envConfig.encryptionKey;
+    this.#demo = this.#envConfig.demo;
     this.#current = this.#readConfig();
   }
 
@@ -103,9 +139,44 @@ export class ConfigService implements IConfigService {
       .filter(isAppConfigKey);
   }
 
+  getConfigSettings(): ConfigSettings {
+    if (this.#demo) return { editable: false, settings: [] };
+    const { values, unusable } = this.#readSaved();
+    const settings = APP_CONFIG_KEYS.map((key): ConfigSetting => {
+      const { group } = APP_CONFIG_SETTINGS[key];
+      const secret = isSecretSetting(key);
+      const inEnv = Boolean(this.#env[key]);
+      const isUnusable = unusable.has(key);
+      const setting: ConfigSetting = {
+        key,
+        group,
+        secret,
+        needsPasscode: settingNeedsPasscode(key),
+        source: isUnusable || values[key] !== undefined ? 'app' : inEnv ? 'env' : 'default',
+        inEnv,
+        unusable: isUnusable,
+      };
+      if (isUnusable) return setting;
+      const value = values[key] ?? String(CONFIG_VALUES[key](this.#envConfig) ?? '');
+      if (!secret) setting.value = value;
+      else if (key !== 'BACKUP_PASSPHRASE' && value.length >= MIN_LENGTH_FOR_LAST4) setting.last4 = value.slice(-4);
+      return setting;
+    });
+    return { editable: true, settings };
+  }
+
+  needsPasscode(changes: unknown): boolean {
+    const checked = this.#checkChanges(changes);
+    return APP_CONFIG_KEYS.some((key) => checked[key] !== undefined && settingNeedsPasscode(key));
+  }
+
+  getBanksAtRisk(changes: unknown): string[] {
+    if (!this.#changesPlaidAccount(this.#checkChanges(changes))) return [];
+    return this.#readonlyLinkStore.getSyncableLinks().map((link) => link.institution_name || 'A linked bank');
+  }
+
   saveConfigValues(changes: unknown): void {
-    if (this.#demo) throw new HttpError(403, "Settings can't be changed in demo mode.");
-    const checked = checkChanges(changes);
+    const checked = this.#checkChanges(changes);
     this.#current = this.#transactionRunner.runInTransaction(() => {
       for (const key of APP_CONFIG_KEYS) {
         const value = checked[key];
@@ -122,22 +193,68 @@ export class ConfigService implements IConfigService {
     });
   }
 
+  // What the app sent, checked. Throws a message for the app when it can't be saved.
+  #checkChanges(changes: unknown): ConfigChanges {
+    if (this.#demo) throw new HttpError(403, "Settings can't be changed in demo mode.");
+    const checked = checkChanges(changes);
+    // Plaid gives each client id and environment its own secret. The app never sees the saved one,
+    // so it can't tell that it no longer fits.
+    if (checked.PLAID_SECRET === undefined && this.#changesPlaidAccount(checked))
+      throw badRequest('Enter the Plaid secret too: each client id and environment has its own');
+    if (this.#pairsEnvSecretWrongly(checked))
+      throw badRequest(
+        'The Plaid secret in .env goes with the client id and environment there. Enter the secret for these, or go back to .env for all three',
+      );
+    return checked;
+  }
+
+  // Whether the client id or environment would differ from now. Plaid being off doesn't matter:
+  // linked banks still belong to the account they were linked with.
+  #changesPlaidAccount(changes: ConfigChanges): boolean {
+    const before = this.#readSaved();
+    const after = applyChanges(before, changes);
+    return PLAID_ACCOUNT_KEYS.some((key) => this.#getPlaidValue(before, key) !== this.#getPlaidValue(after, key));
+  }
+
+  // Whether removing the app's secret would leave .env's with another account than .env's.
+  #pairsEnvSecretWrongly(changes: ConfigChanges): boolean {
+    if (changes.PLAID_SECRET !== null || !this.#env.PLAID_SECRET) return false;
+    const after = applyChanges(this.#readSaved(), changes);
+    const inEnv: SavedConfig = { values: {}, unusable: new Set() };
+    return PLAID_ACCOUNT_KEYS.some((key) => this.#getPlaidValue(after, key) !== this.#getPlaidValue(inEnv, key));
+  }
+
+  // The client id or environment that would be used, or null when the saved one can't be read.
+  #getPlaidValue({ values, unusable }: SavedConfig, key: (typeof PLAID_ACCOUNT_KEYS)[number]): string | null {
+    if (unusable.has(key)) return null;
+    return values[key] ?? String(CONFIG_VALUES[key](this.#envConfig));
+  }
+
   #readConfig(): { config: Config; problems: ConfigProblem[] } {
     // Demo mode shows made-up data to anyone with the public passcode: saved keys stay out of it.
-    if (this.#demo) return { config: loadConfig(this.#env), problems: [] };
-    const saved: Partial<Record<AppConfigKey, string>> = {};
-    const unusable = new Map<AppConfigGroup, AppConfigKey[]>();
+    if (this.#demo) return { config: this.#envConfig, problems: [] };
+    return this.#mergeConfig(this.#readSaved());
+  }
+
+  #readSaved(): SavedConfig {
+    const saved: SavedConfig = { values: {}, unusable: new Set() };
     for (const row of this.#appConfigStore.getAppConfigRows()) {
       if (!isAppConfigKey(row.key)) continue;
       const value = this.#readValue(row.key, row.value);
-      if (value !== null) {
-        saved[row.key] = value;
-        continue;
-      }
-      const { group } = APP_CONFIG_SETTINGS[row.key];
-      unusable.set(group, [...(unusable.get(group) ?? []), row.key]);
+      if (value === null) saved.unusable.add(row.key);
+      else saved.values[row.key] = value;
     }
-    const env: Env = { ...this.#env, ...saved };
+    return saved;
+  }
+
+  // The saved values over .env.
+  #mergeConfig({ values, unusable: unusableKeys }: SavedConfig): { config: Config; problems: ConfigProblem[] } {
+    const unusable = new Map<AppConfigGroup, AppConfigKey[]>();
+    for (const key of unusableKeys) {
+      const { group } = APP_CONFIG_SETTINGS[key];
+      unusable.set(group, [...(unusable.get(group) ?? []), key]);
+    }
+    const env: Env = { ...this.#env, ...values };
     for (const key of APP_CONFIG_KEYS) {
       const { group } = APP_CONFIG_SETTINGS[key];
       // Without its key or passphrase a group is off (config.ts), whatever .env has.
@@ -158,6 +275,19 @@ export class ConfigService implements IConfigService {
     }
     return configValueProblem(key, value) ? null : value;
   }
+}
+
+// What would be saved after `changes`.
+function applyChanges({ values, unusable }: SavedConfig, changes: ConfigChanges): SavedConfig {
+  const after: SavedConfig = { values: { ...values }, unusable: new Set(unusable) };
+  for (const key of APP_CONFIG_KEYS) {
+    const value = changes[key];
+    if (value === undefined) continue;
+    after.unusable.delete(key);
+    if (value === null) delete after.values[key];
+    else after.values[key] = value;
+  }
+  return after;
 }
 
 function checkChanges(changes: unknown): ConfigChanges {

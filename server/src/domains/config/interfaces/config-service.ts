@@ -3,6 +3,7 @@
 import type { Config } from '../../../config/config.ts';
 import type { AppConfigKey } from '../../../config/app-config.ts';
 import type { AlertCandidate } from '../../alerts/types/alert.ts';
+import type { ConfigSettings } from '../../../../../shared/types/config.ts';
 import type { ConfigProblem } from '../types/config.ts';
 
 export interface IReadonlyConfigService {
@@ -14,6 +15,18 @@ export interface IReadonlyConfigService {
   getConfigAlerts(today: string): AlertCandidate[];
   /** The names of the settings saved in the app, for the startup log. */
   getSavedConfigKeys(): AppConfigKey[];
+  /** The settings the app may change, for its screen. Secrets are only said to be set. */
+  getConfigSettings(): ConfigSettings;
+  /**
+   * Whether saving `changes` needs the passcode typed again. Like the two below, it throws when
+   * they can't be saved at all.
+   */
+  needsPasscode(changes: unknown): boolean;
+  /**
+   * The names of linked banks that may stop syncing if `changes` are saved, because Plaid ties
+   * each one to the client id and environment it was linked with. Empty when neither would change.
+   */
+  getBanksAtRisk(changes: unknown): string[];
 }
 
 export interface IConfigService extends IReadonlyConfigService {

@@ -46,7 +46,8 @@ server/src/config/  settings from the environment (config.ts), the ones the app 
 server/src/api/     one express.Router per area. A route reads and checks the request, calls a service
                  (or a read-only store for a plain read)
                  and sends the result
-                 api/auth.ts: sign-in and Face ID routes
+                 api/auth.ts: sign-in and Face ID routes, and the passcode asked for again before
+                 sensitive settings are saved (api/config.ts)
 server/src/api/middleware/  what runs around the routes: auth.ts (the Authorization header,
                  the session check, the passcode lockout), errors.ts (the error handler),
                  headers.ts (the security headers)

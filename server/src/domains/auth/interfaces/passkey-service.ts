@@ -20,6 +20,9 @@ export interface IPasskeyService extends IReadonlyPasskeyService {
   /** True when `token` is a live session token; also keeps it alive (or ends it when it has expired). */
   checkSession(token: string): boolean;
   endSession(token: string): void;
+  /** The passcode was just typed again in this session: for 10 minutes, sensitive settings can be saved. */
+  openPasscodeWindow(token: string): void;
+  isPasscodeWindowOpen(token: string): boolean;
   /** A challenge for Face ID to sign. `requestOrigin` is the request's Origin header. */
   getLoginOptions(requestOrigin: string | undefined): Promise<PublicKeyCredentialRequestOptionsJSON>;
   /** Checks Face ID's signed `response`; a new session when it checks out. */

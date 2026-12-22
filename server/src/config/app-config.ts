@@ -10,6 +10,8 @@ type AppConfigSetting = {
   group: AppConfigGroup;
   /** Encrypted in the database, and never sent to the app whole. */
   secret?: true;
+  /** Holds no key and costs nothing when wrong, so saving it doesn't ask for the passcode. */
+  noPasscode?: true;
 };
 
 export const APP_CONFIG_SETTINGS = {
@@ -24,12 +26,12 @@ export const APP_CONFIG_SETTINGS = {
   RENTCAST_API_KEY: { group: 'home', secret: true },
   RENTCAST_MONTHLY_LIMIT: { group: 'home' },
   BACKUP_PASSPHRASE: { group: 'backups', secret: true },
-  BACKUP_HOUR: { group: 'backups' },
+  BACKUP_HOUR: { group: 'backups', noPasscode: true },
   BACKUP_KEEP_DAILY: { group: 'backups' },
   BACKUP_KEEP_MONTHLY: { group: 'backups' },
-  AUTO_SYNC_HOURS: { group: 'general' },
-  TIMEZONE: { group: 'general' },
-  VAPID_SUBJECT: { group: 'general' },
+  AUTO_SYNC_HOURS: { group: 'general', noPasscode: true },
+  TIMEZONE: { group: 'general', noPasscode: true },
+  VAPID_SUBJECT: { group: 'general', noPasscode: true },
 } as const satisfies Record<string, AppConfigSetting>;
 
 export type AppConfigKey = keyof typeof APP_CONFIG_SETTINGS;
@@ -37,3 +39,4 @@ export const APP_CONFIG_KEYS = Object.keys(APP_CONFIG_SETTINGS) as AppConfigKey[
 
 export const isAppConfigKey = (key: string): key is AppConfigKey => Object.hasOwn(APP_CONFIG_SETTINGS, key);
 export const isSecretSetting = (key: AppConfigKey): boolean => 'secret' in APP_CONFIG_SETTINGS[key];
+export const settingNeedsPasscode = (key: AppConfigKey): boolean => !('noPasscode' in APP_CONFIG_SETTINGS[key]);

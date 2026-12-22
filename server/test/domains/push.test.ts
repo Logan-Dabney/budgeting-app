@@ -138,9 +138,10 @@ test('alert and push routes: inbox, mark read, check now, key, subscribe, test n
   const db = openDatabase(':memory:');
   const pushClient = fakePush();
   const config = { appPasscode: 'correct-horse-battery', encryptionKey: Buffer.alloc(32), plaidEnv: 'sandbox' };
-  const { stores, services } = buildTestWiring(db, { push: pushClient, config });
+  const wiring = buildTestWiring(db, { push: pushClient, config });
+  const { stores, services } = wiring;
   stores.alerts.insertAlert({ key: 'a', kind: 'large', title: 'Big', body: 'B', data: '{"x":1}', url: null });
-  const app = createApp({ stores, services, getConfig: () => config });
+  const app = createApp({ ...wiring, getConfig: () => config });
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   const { port } = server.address() as { port: number };
