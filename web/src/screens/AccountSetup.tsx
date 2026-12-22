@@ -443,13 +443,9 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
         <SimplefinLinkSheet
           again={Boolean(hasSimplefin)}
           onClose={() => setLinkingSimplefin(false)}
-          onLinked={(problem) => {
+          onLinked={(message) => {
             setLinkingSimplefin(false);
-            setStatus(
-              problem
-                ? `Linked, but nothing came in yet: ${problem}`
-                : 'Linked. Check what each account is below: the app guessed from its name.',
-            );
+            setStatus(message);
             focusStatus();
             reloadAll();
           }}

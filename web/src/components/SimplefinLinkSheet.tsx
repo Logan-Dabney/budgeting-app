@@ -15,8 +15,8 @@ export function SimplefinLinkSheet({
   /** SimpleFIN is linked already, and this renews its access. */
   again: boolean;
   onClose: () => void;
-  /** problem: linked, but the first sync failed or has to wait. */
-  onLinked: (problem: string | null) => void;
+  /** message: how it went. */
+  onLinked: (message: string) => void;
 }) {
   const [token, setToken] = useState('');
   const [saving, setSaving] = useState(false);
@@ -28,7 +28,13 @@ export function SimplefinLinkSheet({
     setError(null);
     try {
       const res = await api('/link/simplefin', { method: 'POST', body: { setup_token: token.trim() } });
-      onLinked(res.sync?.error ?? res.sync?.skipped ?? null);
+      const { added, error: problem, skipped } = res.sync ?? {};
+      // Counts come back when what SimpleFIN sent was saved, also when one of its banks failed.
+      const linked =
+        added == null
+          ? `Linked, but nothing came in yet${problem || skipped ? `: ${problem || skipped}` : '.'}`
+          : `${problem ? `Linked, with a problem: ${problem}` : 'Linked.'} Check what each account is below: the app guessed from its name.`;
+      onLinked(linked);
     } catch (err) {
       setError(err);
     } finally {
