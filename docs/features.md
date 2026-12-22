@@ -94,7 +94,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
   (the bank's stays underneath in small text), add a note (📝 in the list), or hide it so it
   counts nowhere: for duplicates and charges refunded in full. Activity's search covers names and
   notes, and ⋯ › Show hidden brings hidden ones back. They follow a pending charge
-  when it posts.
+  when it posts, and so do a category and tax tag you picked.
 - **Alerts and notifications**: when a category passes 90% of its budget, a charge over $200 posts,
   or a bill goes up, plus a summary every Sunday at 6 PM. They appear under the bell, and as phone
   notifications once you turn them on in Settings. On iPhone this needs iOS 16.4+ and the app added

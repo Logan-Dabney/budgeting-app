@@ -6,4 +6,6 @@ export interface ITaxTagStore {
   upsertTaxTag(transactionId: string, tag: string): void;
   /** Back to the app's guess. */
   deleteTaxTag(transactionId: string): void;
+  /** A pending charge posted under a new id: your tag goes to the posted one, unless it has its own. */
+  copyTaxTagToPosted(pendingId: string, postedId: string): void;
 }

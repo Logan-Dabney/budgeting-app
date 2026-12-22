@@ -506,6 +506,7 @@ export function buildServices(
     linkStore: stores.links,
     accountStore: stores.accounts,
     transactionStore: stores.transactions,
+    taxTagStore: stores.taxTags,
     holdingStore: stores.holdings,
     investmentActivityStore: stores.investmentActivity,
     mortgageService,

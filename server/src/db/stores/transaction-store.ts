@@ -102,6 +102,12 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
       ON CONFLICT(transaction_id) DO UPDATE SET note = COALESCE(transaction_notes.note, excluded.note),
         display_name = COALESCE(transaction_notes.display_name, excluded.display_name),
         updated_at = datetime('now')`);
+  // Only a category you picked: the rules sort the posted one again by themselves.
+  #carryPickedCategory = this.db.prepare<{ pendingId: string; postedId: string }>(`
+      UPDATE transactions SET category_id = pending.category_id, category_source = 'user'
+      FROM (SELECT category_id FROM transactions
+        WHERE transaction_id = :pendingId AND category_source = 'user' AND category_id IS NOT NULL) AS pending
+      WHERE transaction_id = :postedId AND category_source IS NOT 'user'`);
   #setCategory = this.db.prepare<{ transactionId: string; categoryId: number | null; source: CategorySource }>(
     'UPDATE transactions SET category_id = :categoryId, category_source = :source WHERE transaction_id = :transactionId',
   );
@@ -225,6 +231,7 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
   copyDetailsToPosted(pendingId: string, postedId: string): void {
     this.#carryHidden.run({ pendingId, postedId });
     this.#carryNote.run({ pendingId, postedId });
+    this.#carryPickedCategory.run({ pendingId, postedId });
   }
 
   setTransactionCategory(transactionId: string, categoryId: number | null, source: CategorySource): void {

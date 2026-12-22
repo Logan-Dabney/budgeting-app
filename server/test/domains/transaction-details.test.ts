@@ -220,3 +220,80 @@ test('a bank sync carries your details from a pending charge to its posted one',
     [],
   );
 });
+
+test('the category and tax tag you picked follow a pending charge to its posted one', async () => {
+  const { db, groceries } = setUp();
+  const encryptionKey = randomBytes(32);
+  db.prepare("UPDATE items SET access_token_enc = ? WHERE item_id = 'i'").run(encrypt('access', encryptionKey));
+  // t1 is your own pick; t2 was sorted by the app, so its posted one is sorted afresh.
+  db.exec(`UPDATE transactions SET pending = 1 WHERE transaction_id IN ('t1', 't2');
+    UPDATE transactions SET category_source = 'plaid' WHERE transaction_id = 't2';
+    INSERT INTO tax_tags (transaction_id, tag) VALUES ('t1', 'charity');`);
+  const posted = (id: string, pendingId: string, name: string) => ({
+    transaction_id: id,
+    pending_transaction_id: pendingId,
+    account_id: 'a',
+    date: '2026-11-06',
+    name,
+    merchant_name: null,
+    amount: 40,
+    iso_currency_code: 'USD',
+    pending: false,
+    personal_finance_category: { primary: 'ENTERTAINMENT', detailed: 'ENTERTAINMENT_OTHER' },
+  });
+  const plaid = {
+    transactionsSync: async () => ({
+      data: {
+        added: [posted('p1', 't1', AMAZON), posted('p2', 't2', 'Kroger')],
+        modified: [],
+        removed: [{ transaction_id: 't1' }, { transaction_id: 't2' }],
+        has_more: false,
+        next_cursor: 'c1',
+        accounts: [],
+      },
+    }),
+    accountsGet: async () => ({
+      data: { accounts: [{ account_id: 'a', name: 'Checking', type: 'depository', balances: { current: 1 } }] },
+    }),
+    liabilitiesGet: async () => {
+      throw Object.assign(new Error('no'), { response: { data: { error_code: 'PRODUCTS_NOT_SUPPORTED' } } });
+    },
+  };
+  const { stores, services } = buildTestWiring(db, {
+    plaid: plaidClient(plaid as never),
+    config: { encryptionKey },
+  } as never);
+  await services.syncService.syncConnection(db.prepare("SELECT * FROM items WHERE item_id = 'i'").get() as LinkRow);
+
+  const entertainment = (db.prepare("SELECT id FROM categories WHERE name = 'Entertainment'").get() as { id: number })
+    .id;
+  const category = (id: string) => {
+    const t = stores.transactions.getTransactionById(id);
+    return [t?.category_id, t?.category_source];
+  };
+  assert.deepEqual(category('p1'), [groceries, 'user']);
+  assert.deepEqual(category('p2'), [entertainment, 'plaid']);
+  assert.deepEqual(
+    db
+      .prepare('SELECT transaction_id, tag FROM tax_tags')
+      .all()
+      .map((r) => ({ ...r })),
+    [{ transaction_id: 'p1', tag: 'charity' }],
+  );
+
+  // What you set on the posted one itself wins.
+  stores.transactions.upsertSyncedTransaction({
+    ...stores.transactions.getTransactionById('p1')!,
+    transaction_id: 'old',
+    pending: 0,
+  });
+  stores.transactions.setTransactionCategory('old', entertainment, 'user');
+  stores.taxTags.upsertTaxTag('old', 'medical');
+  stores.transactions.copyDetailsToPosted('old', 'p1');
+  stores.taxTags.copyTaxTagToPosted('old', 'p1');
+  assert.deepEqual(category('p1'), [groceries, 'user']);
+  assert.equal(
+    (db.prepare("SELECT tag FROM tax_tags WHERE transaction_id = 'p1'").get() as { tag: string }).tag,
+    'charity',
+  );
+});

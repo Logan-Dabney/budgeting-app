@@ -57,7 +57,7 @@ export interface ITransactionStore extends IReadonlyTransactionStore {
   setTransactionHidden(transactionId: string, hidden: boolean): void;
   /** Both at once; both null removes the note row. */
   setTransactionNote(transactionId: string, note: TransactionNote): void;
-  /** A pending charge posted under a new id: its note, name and hidden fill any the posted one lacks. */
+  /** A pending charge posted under a new id: its note, name, hidden and the category you picked fill any the posted one lacks. */
   copyDetailsToPosted(pendingId: string, postedId: string): void;
   /** source 'user' is your own pick from Activity. */
   setTransactionCategory(transactionId: string, categoryId: number | null, source: CategorySource): void;
