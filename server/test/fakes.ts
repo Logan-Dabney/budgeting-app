@@ -83,6 +83,7 @@ export function fakeLog() {
     logError: add('error'),
     logWarning: add('warning'),
     logInfo: add('info'),
+    getRecentProblems: () => [],
   };
   return log;
 }

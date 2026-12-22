@@ -2,12 +2,13 @@
 // warnings also to a file beside the database, which outlives the container. It is built first at
 // startup (index.ts), so a database that can't be opened is logged too.
 import { LOG_FILE_MAX_BYTES } from '../../config/constants.ts';
-import { errorMessage } from '../../utils/http-errors.ts';
-import { plainText } from '../../utils/values.ts';
+import { errorMessage, HttpError } from '../../utils/http-errors.ts';
+import { isObject, plainText } from '../../utils/values.ts';
 import { LogFile } from './log-file.ts';
 import { maskSecrets } from './mask.ts';
 import type { ILogService } from './interfaces/log-service.ts';
 import type { LogEntry, LogLevel } from './types/log.ts';
+import type { RecentProblem } from '../../../../shared/types/problems.ts';
 
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_STACK_LENGTH = 8000;
@@ -16,6 +17,8 @@ const MAX_STACK_LENGTH = 8000;
 const REPEAT_MS = 60 * 60 * 1000;
 // How many messages are remembered for that.
 const MAX_REMEMBERED = 200;
+// The most Settings shows.
+const MAX_RECENT_PROBLEMS = 50;
 
 // The kind of error and where it came from. Its message, which can have lines of its own, is left out:
 // the entry has it.
@@ -27,12 +30,26 @@ function readStack(text: string): string {
     .slice(0, MAX_STACK_LENGTH);
 }
 
+// Entries with the same one are the same problem.
+const problemKey = ({ level, message }: LogEntry): string => `${level} ${message}`;
+
+/** A line of the file, or null for one a crash or a full disk cut short. */
+function parseEntry(line: string): LogEntry | null {
+  try {
+    const entry: unknown = JSON.parse(line);
+    const readable = isObject(entry) && typeof entry.time === 'string' && typeof entry.message === 'string';
+    return readable ? (entry as LogEntry) : null;
+  } catch {
+    return null;
+  }
+}
+
 export class LogService implements ILogService {
   #file: LogFile | null;
   #getSecrets: () => string[];
   #now: () => Date;
-  /** When each message last went in the file, and how often it came since. The oldest is first. */
-  #written = new Map<string, { at: number; repeats: number }>();
+  /** When each message last went in the file, and what came since. The oldest is first. */
+  #written = new Map<string, { at: number; repeats: number; lastAt: string }>();
   #fileFails = false;
 
   constructor({
@@ -65,6 +82,42 @@ export class LogService implements ILogService {
     this.#log('info', message);
   }
 
+  getRecentProblems(): RecentProblem[] {
+    let lines: string[];
+    try {
+      lines = this.#file?.readLines() ?? [];
+    } catch (err) {
+      throw new HttpError(500, "The log file can't be read.", { cause: err });
+    }
+    const problems = new Map<string, RecentProblem>();
+    for (const line of lines) {
+      const entry = parseEntry(line);
+      if (!entry) continue;
+      const { time, level, message, repeats = 0 } = entry;
+      const key = problemKey(entry);
+      const earlier = problems.get(key);
+      problems.delete(key); // put back at the end: the newest is last
+      problems.set(key, {
+        level,
+        message,
+        count: (earlier?.count ?? 0) + repeats + 1,
+        firstAt: earlier?.firstAt ?? time,
+        lastAt: time,
+      });
+    }
+    // What came within the hour is only counted so far, so a problem still going on is newer than its line.
+    for (const [key, { repeats, lastAt }] of this.#written) {
+      const problem = problems.get(key);
+      if (!problem || !repeats) continue;
+      problem.count += repeats;
+      if (lastAt > problem.lastAt) problem.lastAt = lastAt;
+    }
+    return [...problems.values()]
+      .reverse()
+      .sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt))
+      .slice(0, MAX_RECENT_PROBLEMS);
+  }
+
   #log(level: LogLevel, what: string, err?: unknown): void {
     try {
       const secrets = this.#getSecrets();
@@ -87,11 +140,12 @@ export class LogService implements ILogService {
 
   #writeToFile(entry: LogEntry, at: number): void {
     if (!this.#file) return;
-    const key = `${entry.level} ${entry.message}`;
+    const key = problemKey(entry);
     const last = this.#written.get(key);
     // A clock set back counts as an hour gone by.
     if (last && at >= last.at && at - last.at < REPEAT_MS) {
       last.repeats++;
+      last.lastAt = entry.time;
       return;
     }
     try {
@@ -100,11 +154,15 @@ export class LogService implements ILogService {
       // The console has the message. Said once, and tried again with the next one.
       if (!this.#fileFails) console.error(`The log file can't be written: ${errorMessage(err)}`);
       this.#fileFails = true;
+      if (last) {
+        last.repeats++;
+        last.lastAt = entry.time;
+      }
       return;
     }
     this.#fileFails = false;
     this.#written.delete(key);
-    this.#written.set(key, { at, repeats: 0 });
+    this.#written.set(key, { at, repeats: 0, lastAt: entry.time });
     if (this.#written.size > MAX_REMEMBERED) this.#written.delete(this.#written.keys().next().value!);
   }
 }

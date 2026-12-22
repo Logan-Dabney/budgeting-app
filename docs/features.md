@@ -118,6 +118,9 @@ Everything the app does, screen by screen. Want to see it first? Run the
   Settings > Face ID.
 - **Backups**: nightly encrypted copies of the database to a folder of your choice. See
   [backups.md](backups.md).
+- **Recent problems** (Settings > Recent problems): the newest errors and warnings from the server, such as a
+  sync or backup that failed, without opening the server's log. See
+  [troubleshooting.md](troubleshooting.md#reading-the-log). Not shown in demo mode.
 - **Export** (Settings > Export): your transactions as a CSV for any dates (split transactions one
   row per part, money out positive as the bank sends it), and everything as one JSON file you can
   read without the app. The JSON leaves out bank access tokens, keys, Face ID, sign-ins and receipt

@@ -24,6 +24,7 @@ import alertsRoutes from './api/alerts.ts';
 import taxesRoutes from './api/taxes.ts';
 import exportRoutes from './api/export.ts';
 import settingsRoutes from './api/settings.ts';
+import problemsRoutes from './api/problems.ts';
 import configRoutes from './api/config.ts';
 import type { ILogService } from './domains/logging/interfaces/log-service.ts';
 import type { IConfigService } from './domains/config/interfaces/config-service.ts';
@@ -213,6 +214,8 @@ export function createApp({
   app.use('/api', settingsRoutes({ backupService, budgetSettingsService, getConfig, now }));
   app.use('/api', configRoutes({ configService, logService, requireRecentPasscode: auth.requireRecentPasscode }));
 
+  app.use('/api', problemsRoutes({ readonlyLogService: logService, config: { demo } }));
+
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
   // ---- The web app ------------------------------------------------------------
@@ -225,7 +228,7 @@ export function createApp({
   }
 
   // Every error ends up here, so it comes last (see api/middleware/errors.ts).
-  app.use(createErrorHandler(logService));
+  app.use(createErrorHandler(logService, { demo }));
 
   return app;
 }

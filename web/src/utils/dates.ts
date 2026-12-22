@@ -95,15 +95,24 @@ export function longDate(date: string | null | undefined): string | null {
 export const shortDateFromTimestamp = (timestamp: string): string =>
   new Date(`${timestamp.replace(' ', 'T')}Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
+// An ISO time, or a server timestamp like '2026-12-05 03:00:00' (UTC).
+const readTime = (value: string): Date =>
+  new Date(/^\d{4}-\d{2}-\d{2} /.test(value) ? `${value.replace(' ', 'T')}Z` : value);
+
+/** "today", "yesterday" or "Dec 3", for the same times as dayAndTime. */
+export function relativeDay(value: string, now: Date = new Date()): string {
+  const d = readTime(value);
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+  if (days === 0) return 'today';
+  if (days === 1) return 'yesterday';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
 // "today, 2:25 PM", "yesterday, 9:05 AM" or "Dec 3, 2:25 PM", for an ISO time or a server
 // timestamp like '2026-12-05 03:00:00' (UTC).
 export function dayAndTime(value: string, now: Date = new Date()): string {
-  const d = new Date(/^\d{4}-\d{2}-\d{2} /.test(value) ? `${value.replace(' ', 'T')}Z` : value);
-  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  if (days === 0) return `today, ${time}`;
-  if (days === 1) return `yesterday, ${time}`;
-  return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`;
+  const time = readTime(value).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return `${relativeDay(value, now)}, ${time}`;
 }
 
 /** An hour of the day (0 to 23) as '3 AM'. */

@@ -89,7 +89,7 @@ test('unexpected server errors stay in the log, not the response', async (t) => 
   db.exec('DROP TABLE categories');
   const res = await call('POST', '/categories', { name: 'x' });
   assert.equal(res.status, 500);
-  assert.equal(res.body.error, 'Something went wrong. The server log has details.');
+  assert.equal(res.body.error, 'Something went wrong. Settings > Recent problems has details.');
   assert.equal(logService.lines.length, 1);
   assert.equal(logService.lines[0].message, 'POST /api/categories failed');
   assert.match(logService.lines[0].err.message, /categories/);
