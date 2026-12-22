@@ -37,6 +37,36 @@ export const DEFAULT_AUTO_SYNC_HOURS = 6;
 export const MIN_AUTO_SYNC_HOURS = 0.25;
 export const MAX_AUTO_SYNC_HOURS = 168;
 
+// SimpleFIN. The sites its tokens may lead to; how long to leave between automatic syncs (a little
+// under 12 hours, so a 6-hour timer doesn't just miss it) and between taps on Sync; the most
+// requests a day (SimpleFIN expects 24 or fewer), of which fetching older history may use fewer,
+// so the day's syncs still fit; and the most days one request may cover.
+/** The id of the one SimpleFIN connection. */
+export const SIMPLEFIN_LINK_ID = 'simplefin';
+export const SIMPLEFIN_HOSTS: readonly string[] = ['bridge.simplefin.org', 'beta-bridge.simplefin.org'];
+export const SIMPLEFIN_AUTO_SYNC_HOURS = 11.5;
+export const SIMPLEFIN_BUTTON_SYNC_HOURS = 1;
+export const SIMPLEFIN_MAX_REQUESTS = 20;
+export const SIMPLEFIN_MAX_HISTORY_REQUESTS = 16;
+export const SIMPLEFIN_WINDOW_DAYS = 90;
+export const SIMPLEFIN_HISTORY_DAYS = 730;
+// A pending charge and its posted one are at most this many days apart, and a tip adds at most
+// this share to it.
+export const PENDING_MATCH_DAYS = 5;
+export const PENDING_MAX_TIP = 0.35;
+
+// What a SimpleFIN account can be: it sends no type, so the app guesses and the owner can change
+// it. Only checking, savings and cards bring in transactions.
+export const SIMPLEFIN_ACCOUNT_KINDS = {
+  checking: { label: 'Checking', type: 'depository', subtype: 'checking' },
+  savings: { label: 'Savings', type: 'depository', subtype: 'savings' },
+  card: { label: 'Credit card', type: 'credit', subtype: 'credit card' },
+  mortgage: { label: 'Mortgage', type: 'loan', subtype: 'mortgage' },
+  loan: { label: 'Loan', type: 'loan', subtype: 'loan' },
+  investment: { label: 'Investment or retirement', type: 'investment', subtype: 'brokerage' },
+  other: { label: 'Other', type: 'other', subtype: null },
+} as const;
+
 // A newly linked bank sends its older transactions a little later, so it is synced every minute
 // until they are in, at most this many times. After a restart, banks linked in the last so many
 // hours are checked again.

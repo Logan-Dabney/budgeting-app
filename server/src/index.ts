@@ -57,7 +57,7 @@ const runAfterSync = () =>
 const autoSync = createAutoSync({
   getHours: () => getConfig().autoSyncHours,
   sync: async () => {
-    console.log('Auto-sync:', JSON.stringify(await services.syncService.syncAllConnections()));
+    console.log('Auto-sync:', JSON.stringify(await services.syncService.syncAllConnections('auto')));
     await runAfterSync();
   },
 });

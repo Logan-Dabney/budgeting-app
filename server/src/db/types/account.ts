@@ -27,9 +27,11 @@ export type AccountRow = {
   terms_source: 'plaid' | null;
   /** JSON: how this account's CSV files lay out their columns, saved by the last CSV import. */
   import_column_map: string | null;
+  /** The bank, when its connection covers several (SimpleFIN); null = the connection's own. */
+  institution_name: string | null;
 };
 
-/** What Plaid sends for an account, as domains/accounts/sync-service.ts saves it. */
+/** What a sync saves for an account (domains/accounts/sync-service.ts, simplefin-sync-service.ts). */
 export type SyncedAccount = Pick<
   AccountRow,
   | 'account_id'
@@ -42,7 +44,13 @@ export type SyncedAccount = Pick<
   | 'balance_available'
   | 'balance_limit'
   | 'iso_currency_code'
->;
+> & {
+  /** Left out for a connection to one bank. */
+  institution_name?: string | null;
+};
+
+/** What changing a SimpleFIN account's type writes. */
+export type AccountTypeChange = Pick<AccountRow, 'type' | 'subtype' | 'balance_current' | 'balance_available'>;
 
 /** A lender's rate, minimum payment and next due date from Plaid Liabilities. null leaves what's there. */
 export type LenderTerms = {

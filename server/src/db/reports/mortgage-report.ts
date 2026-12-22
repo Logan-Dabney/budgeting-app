@@ -7,7 +7,7 @@ import { BaseReport } from './base-report.ts';
 
 export class MortgageReport extends BaseReport implements IReadonlyMortgageReport {
   #withDetails = this.db.prepare<[], MortgageRow>(`
-      SELECT a.*, i.kind AS item_kind, i.institution_name, m.source, m.rate_type, m.loan_type, m.escrow_balance,
+      SELECT a.*, i.kind AS item_kind, COALESCE(a.institution_name, i.institution_name) AS institution_name, m.source, m.rate_type, m.loan_type, m.escrow_balance,
         m.escrow_monthly, m.payment_match, m.maturity_date, m.origination_date, m.origination_principal,
         m.ytd_interest_paid, m.ytd_principal_paid, m.last_payment_amount, m.last_payment_date,
         m.past_due_amount, m.has_pmi, m.anchor_balance, m.anchor_date, m.updated_at AS details_updated_at

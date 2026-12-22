@@ -13,7 +13,7 @@ import { BaseReport } from './base-report.ts';
 
 const EXPORTED_TABLES: Record<string, string> = {
   // Never access_token_enc (the bank's key to your account) or the sync cursor.
-  items: `SELECT item_id, institution_id, institution_name, kind, last_synced_at, last_error, created_at
+  items: `SELECT item_id, institution_id, institution_name, kind, provider, last_synced_at, last_error, created_at
     FROM items ORDER BY created_at, item_id`,
   accounts: 'SELECT * FROM accounts ORDER BY item_id, account_id',
   transactions: 'SELECT * FROM transactions ORDER BY date, transaction_id',

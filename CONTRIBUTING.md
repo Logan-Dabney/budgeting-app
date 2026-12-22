@@ -54,7 +54,7 @@ server/src/api/middleware/  what runs around the routes: auth.ts (the Authorizat
 server/src/domains/ the logic, one folder per area (accounts/, transactions/, budget/, funds/,
                  planning/, insights/, home/, taxes/, export/, alerts/, ask/, auth/, backup/, config/, demo/);
                  plain values in and out, no Express objects
-server/src/clients/ the outside services' libraries, wrapped, one folder each (plaid/, web-push/,
+server/src/clients/ the outside services' libraries, wrapped, one folder each (plaid/, simplefin/, web-push/,
                  rentcast/, anthropic/): <name>-client.ts builds the client, and
                  interfaces/<name>-client.ts holds the narrow interface it fills (IPlaidClient,
                  IPushClient, IRentCastClient, IClaudeClient) and its types; built in wiring.ts
@@ -193,7 +193,7 @@ This is the design of the server. Every area follows it.
 | -------- | ------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------- |
 | Stores   | `server/src/db/stores/`         | One class per table: every read and write of that table, and nothing else                          | `buildStores(db)`    |
 | Reports  | `server/src/db/reports/`        | One read-only class per feature for queries that join tables                                       | `buildStores(db)`    |
-| Clients  | `server/src/clients/<service>/` | The wrapper around one outside service's library (Plaid, web push, RentCast, Claude)               | `buildClients(getConfig)` |
+| Clients  | `server/src/clients/<service>/` | The wrapper around one outside service's library (Plaid, SimpleFIN, web push, RentCast, Claude)               | `buildClients(getConfig)` |
 | Services | `server/src/domains/<area>/`    | Classes that hold the rules: they check, decide and write through stores and clients               | `buildServices(...)` |
 | Routes   | `server/src/api/`               | Read and check the request, call one service method or one read-only store method, send the result | `app.ts`             |
 
@@ -230,9 +230,9 @@ A route that only reads a table names the read-only store it reads (`readonlyCat
 
 The services, by folder under `domains/`: `alerts/` (`PushService`,
 `AlertService`); `transactions/` (`RuleService`, `CategoryService`, `TransactionService`,
-`SplitService`, `ReceiptService`, `ImportService` for bank files); `funds/` (`FundService`, `GoalService`); `budget/`
+`SplitService`, `ReceiptService`, `PendingChargeService` for what you set on a charge before it posted, `ImportService` for bank files); `funds/` (`FundService`, `GoalService`); `budget/`
 (`BudgetService`, `AllocationService` for month end, `BudgetSettingsService`); `accounts/`
-(`SyncService`, `HistoryLoadService` for banks whose past transactions are still coming in, `LinkService`, `ManualAccountService`, `MortgageService`, `InvestmentService`);
+(`SyncService`, `SimplefinSyncService` for the connection that goes through SimpleFIN and `SimplefinAccountService` for what each of its accounts is, `HistoryLoadService` for banks whose past transactions are still coming in, `LinkService`, `ManualAccountService`, `MortgageService`, `InvestmentService`);
 `home/` (`HomeValueService`); `planning/` (`RecurringService`, `ForecastService`,
 `CalendarService`, `DebtService`, `MortgagePayoffService`, `RetirementService`); `insights/`
 (`NetWorthService`, `MonthlyReportService`, `TrendService`); `taxes/` (`TaxService`); `export/` (`ExportService`: the CSV and JSON export); `ask/`
@@ -425,7 +425,7 @@ feature (see "Stores, services and names"). This is how it works:
 | `database.ts` | `Database`: what stores and reports get, one over the connection, built by `buildStores`; its `prepare` returns a typed `Statement` |
 | `statement.ts` | `Statement<V, R>`: a prepared statement typed once with its values and row |
 | `transaction-runner.ts` | `TransactionRunner`: `runInTransaction(fn)` over `transaction()`, built once by `buildStores` (`wiring.ts`) |
-| `stores/`, `interfaces/`, `types/` | One store class per table, its interfaces and its row types: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`), sign-in sessions (`SessionStore`), categories (`CategoryStore`), auto-rules (`RuleStore`), month budgets (`MonthBudgetStore`), sinking funds (`FundStore`), fund contributions (`FundContributionStore`), month-end allocations (`AllocationStore`), goals (`GoalStore`), transactions with your notes on them (`TransactionStore`), split parts (`TransactionSplitStore`), receipt photos (`ReceiptStore`), your tax tags (`TaxTagStore`), bank connections (`LinkStore`), accounts (`AccountStore`), holdings (`HoldingStore`), investment activity (`InvestmentActivityStore`), mortgage details (`MortgageDetailsStore`), payoff plans (`MortgagePlanStore`), home values (`HomeValueStore`), RentCast requests (`RentcastUsageStore`) and service settings saved in the app (`AppConfigStore`) |
+| `stores/`, `interfaces/`, `types/` | One store class per table, its interfaces and its row types: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`), sign-in sessions (`SessionStore`), categories (`CategoryStore`), auto-rules (`RuleStore`), month budgets (`MonthBudgetStore`), sinking funds (`FundStore`), fund contributions (`FundContributionStore`), month-end allocations (`AllocationStore`), goals (`GoalStore`), transactions with your notes on them (`TransactionStore`), split parts (`TransactionSplitStore`), receipt photos (`ReceiptStore`), your tax tags (`TaxTagStore`), bank connections (`LinkStore`), SimpleFIN's request count (`SimplefinLinkStore`) and accounts (`SimplefinAccountStore`), accounts (`AccountStore`), holdings (`HoldingStore`), investment activity (`InvestmentActivityStore`), mortgage details (`MortgageDetailsStore`), payoff plans (`MortgagePlanStore`), home values (`HomeValueStore`), RentCast requests (`RentcastUsageStore`) and service settings saved in the app (`AppConfigStore`) |
 | `reports/` | One read-only report class per feature that reads across tables (`TaxReport implements IReadonlyTaxReport`), with its interface in `interfaces/` and the shapes it returns in `types/<feature>-report.ts` |
 
 SQL for a table lives in its store, which prepares its statements once. Every write (insert,

@@ -1,8 +1,13 @@
-// Linking a bank, brokerage or lender through Plaid, and removing a link.
+// Linking a bank, brokerage or lender through Plaid, or banks through SimpleFIN, and removing a link.
 import { encrypt } from '../../utils/crypto.ts';
+import { SIMPLEFIN_LINK_ID } from '../../config/constants.ts';
+import { HttpError, errorMessage } from '../../utils/http-errors.ts';
 import { describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { readAccessToken } from './sync-service.ts';
 import type { IPlaidLink } from '../../clients/plaid/interfaces/plaid-client.ts';
+import type { ISimplefinClient } from '../../clients/simplefin/interfaces/simplefin-client.ts';
+import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
+import type { ISimplefinLinkStore } from '../../db/interfaces/simplefin-link-store.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { LinkKind } from '../../db/types/link.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
@@ -30,7 +35,10 @@ const SANDBOX_TOKEN = 'access-sandbox-';
 
 export class LinkService implements ILinkService {
   #getPlaidClient: () => IPlaidLink;
+  #getSimplefinClient: () => ISimplefinClient;
   #linkStore: ILinkStore;
+  #simplefinLinkStore: ISimplefinLinkStore;
+  #transactionRunner: ITransactionRunner;
   #syncService: ISyncService;
   #historyLoadService: IHistoryLoadService;
   #encryptionKey: Buffer;
@@ -38,7 +46,10 @@ export class LinkService implements ILinkService {
 
   constructor({
     getPlaidClient,
+    getSimplefinClient,
     linkStore,
+    simplefinLinkStore,
+    transactionRunner,
     syncService,
     historyLoadService,
     encryptionKey,
@@ -46,7 +57,10 @@ export class LinkService implements ILinkService {
   }: {
     /** The client for the Plaid keys in effect now: they can change while the server runs. */
     getPlaidClient: () => IPlaidLink;
+    getSimplefinClient: () => ISimplefinClient;
     linkStore: ILinkStore;
+    simplefinLinkStore: ISimplefinLinkStore;
+    transactionRunner: ITransactionRunner;
     syncService: ISyncService;
     historyLoadService: IHistoryLoadService;
     encryptionKey: Buffer;
@@ -54,7 +68,10 @@ export class LinkService implements ILinkService {
     getRedirectUri: () => string | undefined;
   }) {
     this.#getPlaidClient = getPlaidClient;
+    this.#getSimplefinClient = getSimplefinClient;
     this.#linkStore = linkStore;
+    this.#simplefinLinkStore = simplefinLinkStore;
+    this.#transactionRunner = transactionRunner;
     this.#syncService = syncService;
     this.#historyLoadService = historyLoadService;
     this.#encryptionKey = encryptionKey;
@@ -64,11 +81,11 @@ export class LinkService implements ILinkService {
   getConnections(): Connection[] {
     const sandbox = new Set(
       this.#linkStore
-        .getSyncableLinks()
+        .getSyncableLinks('plaid')
         .filter((l) => readAccessToken(l, this.#encryptionKey)?.startsWith(SANDBOX_TOKEN))
         .map((l) => l.item_id),
     );
-    return this.#linkStore.getPlaidLinksOldestFirst().map((l) => ({ ...l, sandbox: sandbox.has(l.item_id) }));
+    return this.#linkStore.getBankLinksOldestFirst().map((l) => ({ ...l, sandbox: sandbox.has(l.item_id) }));
   }
 
   // Step 1 of linking: a link token the app opens Plaid Link with. Banks send
@@ -98,8 +115,37 @@ export class LinkService implements ILinkService {
     });
     const item = links.getLinkById(linked.item_id)!; // the row just upserted
     if (item.kind === 'bank') this.#historyLoadService.startHistoryLoad(item.item_id);
-    const sync = await this.#syncService.syncConnection(item);
+    const sync = await this.#syncService.syncConnection(item, 'link');
     return { item_id: linked.item_id, sync };
+  }
+
+  // SimpleFIN: the pasted setup token is swapped for access to every bank in that login, stored
+  // encrypted. There is one such connection: a new token takes the old one's place, and the
+  // accounts and their history stay.
+  async linkSimplefin(setupToken: string): Promise<LinkedConnection> {
+    const accessUrl = await this.#getSimplefinClient().claimAccessUrl(setupToken);
+    try {
+      this.#transactionRunner.runInTransaction(() => {
+        this.#linkStore.upsertLink({
+          item_id: SIMPLEFIN_LINK_ID,
+          access_token_enc: encrypt(accessUrl, this.#encryptionKey),
+          institution_id: null,
+          institution_name: 'SimpleFIN',
+          kind: 'bank',
+          provider: 'simplefin',
+        });
+        this.#simplefinLinkStore.resetSimplefinLink(SIMPLEFIN_LINK_ID);
+      });
+    } catch (err) {
+      console.error('Saving the SimpleFIN connection failed:', errorMessage(err));
+      throw new HttpError(
+        500,
+        "SimpleFIN accepted the token, but the connection couldn't be saved. A token works once, so create a new one and try again.",
+      );
+    }
+    const item = this.#linkStore.getLinkById(SIMPLEFIN_LINK_ID)!; // the row just saved
+    const sync = await this.#syncService.syncConnection(item, 'link');
+    return { item_id: item.item_id, sync };
   }
 
   // Removes a linked connection and tells Plaid, when it can. Returns null when
@@ -111,7 +157,8 @@ export class LinkService implements ILinkService {
   ): Promise<RemovedConnection | null> {
     const item = this.#linkStore.getLinkById(itemId);
     if (!item || item.kind === 'manual') return null;
-    const accessToken = readAccessToken(item, this.#encryptionKey);
+    // SimpleFIN has no call to disconnect: the owner removes the app on its site.
+    const accessToken = item.provider === 'plaid' ? readAccessToken(item, this.#encryptionKey) : null;
     // A connection saved under an old ENCRYPTION_KEY can't be read, so Plaid can't
     // be told. Remove it here anyway so it can be linked again; it can be
     // disconnected at Plaid through my.plaid.com.

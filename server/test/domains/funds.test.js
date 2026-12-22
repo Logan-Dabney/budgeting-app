@@ -288,7 +288,7 @@ test('a fund picked for a pending charge carries over when it posts', async () =
   const r = await buildTestWiring(db, {
     plaid,
     config: { encryptionKey: config.encryptionKey },
-  }).services.syncService.syncConnection(item);
+  }).services.syncService.syncConnection(item, 'auto');
   assert.equal(r.error, undefined);
   const row = db.prepare("SELECT fund_id, fund_source FROM transactions WHERE transaction_id = 'posted'").get();
   assert.deepEqual({ ...row }, { fund_id: car, fund_source: 'user' });

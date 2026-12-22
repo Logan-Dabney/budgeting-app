@@ -2,7 +2,14 @@
 // sync writes Plaid's columns only, so the rate, payment and note you typed in
 // stay. Callers: domains/accounts/*, the sample data, net worth, the
 // cash forecast, the home summary, the monthly report and taxes.
-import type { AccountRow, AccountType, SyncedAccount, LenderTerms, ManualAccountFields } from '../types/account.ts';
+import type {
+  AccountRow,
+  AccountType,
+  AccountTypeChange,
+  SyncedAccount,
+  LenderTerms,
+  ManualAccountFields,
+} from '../types/account.ts';
 
 export interface IReadonlyAccountStore {
   hasAccount(accountId: string): boolean;
@@ -31,6 +38,8 @@ export interface IAccountStore extends IReadonlyAccountStore {
   setDebtTerms(accountId: string, interestRate: number | null, minPayment: number | null): void;
   /** A balance the app keeps current for you: manual mortgages from payments, homes from RentCast. */
   setAccountBalance(accountId: string, balance: number): void;
+  /** Another type for an account that comes without one (SimpleFIN), with its balance as that type counts it. */
+  setAccountType(accountId: string, change: AccountTypeChange): void;
   /** JSON: the CSV column layout an import used, for this account's next file. */
   setImportColumnMap(accountId: string, columnMap: string): void;
 }

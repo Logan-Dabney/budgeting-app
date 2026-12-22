@@ -35,13 +35,24 @@ const NEVER_EXPORTED = [
   'push_subscriptions', // this phone's push address
   'alerts', // notifications the app made, not your data
   'rentcast_usage', // the monthly lookup counter
+  'simplefin_links', // the count of requests to SimpleFIN
+  'simplefin_accounts', // SimpleFIN's own ids and how far each sync got
   'schema_migrations', // the database's own record
 ];
 
 // Every exported column. A new column in an exported table fails this test until it is added
 // here, so nobody sends a new key or token out by accident: add it only if it's yours to take.
 const EXPORTED_COLUMNS: Record<string, string[]> = {
-  items: ['item_id', 'institution_id', 'institution_name', 'kind', 'last_synced_at', 'last_error', 'created_at'],
+  items: [
+    'item_id',
+    'institution_id',
+    'institution_name',
+    'kind',
+    'provider',
+    'last_synced_at',
+    'last_error',
+    'created_at',
+  ],
   receipts: ['id', 'transaction_id', 'mime', 'bytes', 'created_at'],
   accounts: [
     'account_id',
@@ -62,6 +73,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
     'next_payment_due',
     'terms_source',
     'import_column_map',
+    'institution_name',
   ],
   transactions: [
     'transaction_id',
@@ -332,6 +344,7 @@ test('full export: every table but the secret ones, and no secret column or valu
         institution_id: null,
         institution_name: 'Big Bank',
         kind: 'bank',
+        provider: 'plaid',
         last_synced_at: null,
         last_error: null,
         created_at: data.tables.items![0]!.created_at,

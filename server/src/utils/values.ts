@@ -36,3 +36,17 @@ export function isHttpsUrl(text: string): boolean {
 /** Whether `value` is set and has `key` as its own property (not one it inherits). */
 export const hasOwnKey = (value: unknown, key: string): boolean =>
   Boolean(value) && Object.prototype.hasOwnProperty.call(value, key);
+
+/**
+ * Text from an outside service made safe to store and show: on one line, without control or
+ * invisible characters, cut to `max`. null when nothing is left, or it isn't text.
+ */
+export const plainText = (v: unknown, max: number): string | null =>
+  typeof v === 'string'
+    ? trimmedOrNull(
+        v
+          .replace(/\s+/g, ' ')
+          .replace(/[\p{Cc}\p{Cf}]/gu, '')
+          .slice(0, max),
+      )
+    : null;

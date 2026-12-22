@@ -1,13 +1,13 @@
-// Syncing linked connections with Plaid. SyncService (../sync-service.ts) fills these.
+// Syncing linked connections with Plaid or SimpleFIN. SyncService (../sync-service.ts) fills these.
 import type { LinkRow } from '../../../db/types/link.ts';
-import type { SyncResult } from '../types/sync.ts';
+import type { SyncResult, SyncTrigger } from '../types/sync.ts';
 
 export interface ISyncService {
   /**
    * Syncs one connection (read again first). While it runs, another call for the same connection
-   * gets the same promise instead of calling Plaid again.
+   * gets the same promise instead of calling Plaid again ('link' then syncs once more).
    */
-  syncConnection(item: LinkRow): Promise<SyncResult>;
+  syncConnection(item: LinkRow, trigger: SyncTrigger): Promise<SyncResult>;
   /** Every connection with a stored token, keyed by institution name (or item id). */
-  syncAllConnections(): Promise<Record<string, SyncResult>>;
+  syncAllConnections(trigger: SyncTrigger): Promise<Record<string, SyncResult>>;
 }

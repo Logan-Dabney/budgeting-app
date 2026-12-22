@@ -361,7 +361,7 @@ test('linking and syncing use the Plaid client, redirect address and time zone i
   service.saveConfigValues({ TIMEZONE: 'Pacific/Kiritimati', PLAID_REDIRECT_URI: 'https://budget.example.com/' });
   await services.linkService.createLinkToken('bank');
   const after = localToday('Pacific/Kiritimati');
-  await services.syncService.syncAllConnections();
+  await services.syncService.syncAllConnections('auto');
   assert.deepEqual(used, ['new link https://budget.example.com/', `new sync ${after}`]);
 });
 

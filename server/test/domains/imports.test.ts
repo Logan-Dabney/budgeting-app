@@ -385,7 +385,7 @@ test('a sync that brings in history already imported replaces the imported copie
     plaid: plaidClient(plaid as never),
     config: { encryptionKey },
   } as never).services;
-  await syncService.syncConnection(db.prepare("SELECT * FROM items WHERE item_id = 'bank'").get() as LinkRow);
+  await syncService.syncConnection(db.prepare("SELECT * FROM items WHERE item_id = 'bank'").get() as LinkRow, 'auto');
   assert.deepEqual(
     rows('linked').map((r) => [r.date, r.name, r.import_source]),
     [

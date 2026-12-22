@@ -2,6 +2,7 @@ import express from 'express';
 import { addDays } from '../utils/dates.ts';
 import type { ISyncService } from '../domains/accounts/interfaces/sync-service.ts';
 import type { ILinkService } from '../domains/accounts/interfaces/link-service.ts';
+import type { ISimplefinAccountService } from '../domains/accounts/interfaces/simplefin-account-service.ts';
 import type { IManualAccountService } from '../domains/accounts/interfaces/manual-account-service.ts';
 import type { IReadonlyMortgageService } from '../domains/accounts/interfaces/mortgage-service.ts';
 import type { IReadonlyInvestmentService } from '../domains/accounts/interfaces/investment-service.ts';
@@ -10,10 +11,11 @@ import type { IReadonlyDebtService } from '../domains/planning/interfaces/debt-s
 import type { IMortgagePayoffService } from '../domains/planning/interfaces/mortgage-payoff-service.ts';
 import type { IReadonlyAccountReport } from '../db/interfaces/account-report.ts';
 
-// Linking and syncing with Plaid, accounts you enter yourself, homes, debts, mortgages and investments.
+// Linking and syncing with Plaid and SimpleFIN, accounts you enter yourself, homes, debts, mortgages and investments.
 export default function accountsRoutes({
   syncService,
   linkService,
+  simplefinAccountService,
   manualAccountService,
   homeValueService,
   debtService,
@@ -27,6 +29,7 @@ export default function accountsRoutes({
 }: {
   syncService: ISyncService;
   linkService: ILinkService;
+  simplefinAccountService: ISimplefinAccountService;
   manualAccountService: IManualAccountService;
   homeValueService: IHomeValueService;
   debtService: IReadonlyDebtService;
@@ -40,7 +43,7 @@ export default function accountsRoutes({
 }) {
   const router = express.Router();
 
-  // Demo mode never talks to Plaid, so linking is off.
+  // Demo mode never talks to Plaid or SimpleFIN, so linking is off.
   router.use('/link', (req, res, next) =>
     config.demo
       ? res
@@ -64,8 +67,28 @@ export default function accountsRoutes({
     res.json(linked);
   });
 
+  // SimpleFIN: the owner pastes the setup token its site gives; every bank there is linked and synced.
+  router.post('/link/simplefin', async (req, res) => {
+    const { setup_token: setupToken } = req.body || {};
+    if (typeof setupToken !== 'string' || !setupToken.trim()) {
+      return res.status(400).json({ error: 'setup_token is required' });
+    }
+    const linked = await linkService.linkSimplefin(setupToken);
+    await runAfterSync();
+    res.json(linked);
+  });
+
+  // What a SimpleFIN account is (checking, card, loan...), since SimpleFIN doesn't say.
+  // remove_transactions: true when changing it to a kind that only shows a balance.
+  router.put('/accounts/:id/kind', (req, res) => {
+    const { kind, remove_transactions: removeTransactions } = req.body || {};
+    res.json(
+      simplefinAccountService.setAccountKind(req.params.id, kind, { removeTransactions: removeTransactions === true }),
+    );
+  });
+
   router.post('/sync', async (req, res) => {
-    const result = await syncService.syncAllConnections();
+    const result = await syncService.syncAllConnections('button');
     await runAfterSync();
     res.json(result);
   });

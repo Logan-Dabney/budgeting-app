@@ -16,6 +16,7 @@ import type {
   ExistingTransaction,
   ImportedTransaction,
   ImportedTwinQuery,
+  PendingTransaction,
 } from '../types/transaction.ts';
 import { BaseStore } from './base-store.ts';
 
@@ -78,6 +79,15 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
   #insertImported = this.db.prepare<ImportedTransaction>(`
       INSERT OR IGNORE INTO transactions (transaction_id, account_id, date, name, amount, pending, import_source)
       VALUES (:transaction_id, :account_id, :date, :name, :amount, 0, :import_source)`);
+  #pendingOf = this.db.prepare<[accountId: string], PendingTransaction>(`
+      SELECT transaction_id, date, amount, name FROM transactions
+      WHERE account_id = ? AND pending = 1 AND import_source IS NULL`);
+  #countSynced = this.db.prepare<[accountId: string], { n: number }>(
+    'SELECT COUNT(*) AS n FROM transactions WHERE account_id = ? AND import_source IS NULL',
+  );
+  #deleteSynced = this.db.prepare<[accountId: string]>(
+    'DELETE FROM transactions WHERE account_id = ? AND import_source IS NULL',
+  );
   #delete = this.db.prepare<[transactionId: string]>('DELETE FROM transactions WHERE transaction_id = ?');
   #setHidden = this.db.prepare<{ transactionId: string; hidden: number }>(
     'UPDATE transactions SET hidden = :hidden WHERE transaction_id = :transactionId',
@@ -167,6 +177,18 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
 
   getAccountTransactionsBetween(accountId: string, from: string, to: string): ExistingTransaction[] {
     return this.#accountBetween.all({ accountId, from, to });
+  }
+
+  getPendingTransactions(accountId: string): PendingTransaction[] {
+    return this.#pendingOf.all(accountId);
+  }
+
+  countSyncedTransactions(accountId: string): number {
+    return this.#countSynced.getOrThrow(accountId).n;
+  }
+
+  deleteSyncedTransactions(accountId: string): void {
+    this.#deleteSynced.run(accountId);
   }
 
   insertImportedTransaction(t: ImportedTransaction): void {

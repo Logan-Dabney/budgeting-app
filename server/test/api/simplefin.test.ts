@@ -1,0 +1,81 @@
+// The SimpleFIN routes: linking with a pasted token, saying what an account is, and neither in demo mode.
+import { test } from 'node:test';
+import type { TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { createApp } from '../../src/app.ts';
+import { loadConfig } from '../../src/config/config.ts';
+import { openDatabase } from '../../src/db/index.ts';
+import { buildTestWiring } from '../wiring.ts';
+import { fakeSimplefin } from '../fakes.ts';
+
+const PASSCODE = 'a-long-passcode';
+
+// The parts of an account, a linked connection and an error these tests read.
+type Answer = { type?: string; balance_current?: number; provider?: string; error?: string };
+
+async function start(t: TestContext, env: Record<string, string> = {}) {
+  const config = loadConfig({
+    ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+    APP_PASSCODE: PASSCODE,
+    PLAID_CLIENT_ID: 'id',
+    PLAID_SECRET: 'secret',
+    ...env,
+  });
+  const simplefin = fakeSimplefin({
+    answer: () => ({
+      problems: [],
+      accounts: [
+        {
+          id: 'a',
+          connId: 'c',
+          bankName: 'First Bank',
+          name: 'Everyday',
+          currency: 'USD',
+          balance: -20,
+          available: null,
+          transactions: [],
+        },
+      ],
+    }),
+  });
+  const wiring = buildTestWiring(openDatabase(':memory:'), { simplefin, config });
+  const server = createApp({ ...wiring, getConfig: () => config }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const send = async (method: string, path: string, body?: unknown) => {
+    const res = await fetch(`http://127.0.0.1:${port}/api${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${PASSCODE}`, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as Answer };
+  };
+  return { send, simplefin, stores: wiring.stores };
+}
+
+test('a pasted token links the banks, and an account can be told what it is', async (t) => {
+  const { send, stores } = await start(t);
+  assert.equal((await send('POST', '/link/simplefin', {})).status, 400);
+  assert.equal((await send('POST', '/link/simplefin', { setup_token: 5 })).status, 400);
+  const linked = await send('POST', '/link/simplefin', { setup_token: 'token' });
+  assert.deepEqual(linked, { status: 200, body: { item_id: 'simplefin', sync: { added: 0, removed: 0 } } });
+
+  const [{ account_id: id }] = stores.simplefinAccounts.getSimplefinAccounts();
+  const changed = await send('PUT', `/accounts/${id}/kind`, { kind: 'card' });
+  assert.deepEqual([changed.status, changed.body.type, changed.body.balance_current], [200, 'credit', 20]);
+  assert.equal((await send('PUT', `/accounts/${id}/kind`, { kind: 'boat' })).status, 400);
+  assert.equal((await send('PUT', '/accounts/nope/kind', { kind: 'card' })).status, 404);
+
+  const items = await send('GET', '/items');
+  assert.ok(!JSON.stringify(items.body).includes('user:pass'));
+  assert.equal((items.body as Answer[])[0].provider, 'simplefin');
+});
+
+test('demo mode never links through SimpleFIN', async (t) => {
+  const { send, simplefin, stores } = await start(t, { DEMO_MODE: 'true' });
+  assert.equal((await send('POST', '/link/simplefin', { setup_token: 'token' })).status, 403);
+  assert.deepEqual([simplefin.queries, stores.links.getLinkById('simplefin')], [[], undefined]);
+});

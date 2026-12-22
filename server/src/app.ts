@@ -124,6 +124,7 @@ export function createApp({
   const {
     syncService,
     linkService,
+    simplefinAccountService,
     manualAccountService,
     homeValueService,
     debtService,
@@ -156,6 +157,7 @@ export function createApp({
     accountsRoutes({
       syncService,
       linkService,
+      simplefinAccountService,
       manualAccountService,
       homeValueService,
       debtService,

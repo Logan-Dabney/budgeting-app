@@ -37,6 +37,8 @@ import { MortgageDetailsStore } from './db/stores/mortgage-details-store.ts';
 import { MortgagePlanStore } from './db/stores/mortgage-plan-store.ts';
 import { HomeValueStore } from './db/stores/home-value-store.ts';
 import { RentcastUsageStore } from './db/stores/rentcast-usage-store.ts';
+import { SimplefinLinkStore } from './db/stores/simplefin-link-store.ts';
+import { SimplefinAccountStore } from './db/stores/simplefin-account-store.ts';
 import { AppConfigStore } from './db/stores/app-config-store.ts';
 import { BudgetReport } from './db/reports/budget-report.ts';
 import { TrendReport } from './db/reports/trend-report.ts';
@@ -57,10 +59,12 @@ import { AccountReport } from './db/reports/account-report.ts';
 import { ExportReport } from './db/reports/export-report.ts';
 import type { ITransactionRunner } from './db/interfaces/transaction-runner.ts';
 import { createServerPlaidClient } from './clients/plaid/plaid-client.ts';
+import { createSimplefinClient, offlineSimplefinClient } from './clients/simplefin/simplefin-client.ts';
 import { createPushClient } from './clients/web-push/push-client.ts';
 import { createAnthropicClient } from './clients/anthropic/claude-client.ts';
 import { createRentCastClient } from './clients/rentcast/rentcast-client.ts';
 import type { IPlaidClient } from './clients/plaid/interfaces/plaid-client.ts';
+import type { ISimplefinClient } from './clients/simplefin/interfaces/simplefin-client.ts';
 import type { IPushClient } from './clients/web-push/interfaces/push-client.ts';
 import type { IClaudeClient } from './clients/anthropic/interfaces/claude-client.ts';
 import type { IRentCastClient } from './clients/rentcast/interfaces/rentcast-client.ts';
@@ -70,6 +74,7 @@ import { RuleService } from './domains/transactions/rule-service.ts';
 import { CategoryService } from './domains/transactions/category-service.ts';
 import { SplitService } from './domains/transactions/split-service.ts';
 import { ReceiptService } from './domains/transactions/receipt-service.ts';
+import { PendingChargeService } from './domains/transactions/pending-charge-service.ts';
 import { TransactionService } from './domains/transactions/transaction-service.ts';
 import { ImportService } from './domains/transactions/import-service.ts';
 import { FundService } from './domains/funds/fund-service.ts';
@@ -89,6 +94,8 @@ import { RetirementService } from './domains/planning/retirement-service.ts';
 import { MortgageService } from './domains/accounts/mortgage-service.ts';
 import { InvestmentService } from './domains/accounts/investment-service.ts';
 import { ManualAccountService } from './domains/accounts/manual-account-service.ts';
+import { SimplefinSyncService } from './domains/accounts/simplefin-sync-service.ts';
+import { SimplefinAccountService } from './domains/accounts/simplefin-account-service.ts';
 import { SyncService } from './domains/accounts/sync-service.ts';
 import { HistoryLoadService } from './domains/accounts/history-load-service.ts';
 import { LinkService } from './domains/accounts/link-service.ts';
@@ -126,6 +133,7 @@ import type { IRetirementService } from './domains/planning/interfaces/retiremen
 import type { IMortgageService } from './domains/accounts/interfaces/mortgage-service.ts';
 import type { IReadonlyInvestmentService } from './domains/accounts/interfaces/investment-service.ts';
 import type { IManualAccountService } from './domains/accounts/interfaces/manual-account-service.ts';
+import type { ISimplefinAccountService } from './domains/accounts/interfaces/simplefin-account-service.ts';
 import type { ISyncService } from './domains/accounts/interfaces/sync-service.ts';
 import type { IHistoryLoadService } from './domains/accounts/interfaces/history-load-service.ts';
 import type { ILinkService } from './domains/accounts/interfaces/link-service.ts';
@@ -183,6 +191,8 @@ export function buildStores(db: DatabaseSync) {
     mortgagePlans: new MortgagePlanStore(database),
     homeValues: new HomeValueStore(database),
     rentcastUsage: new RentcastUsageStore(database),
+    simplefinLinks: new SimplefinLinkStore(database),
+    simplefinAccounts: new SimplefinAccountStore(database),
     appConfig: new AppConfigStore(database),
     // One read-only report per feature, for queries that join tables (db/reports/).
     reports: {
@@ -231,6 +241,7 @@ export function buildConfigService(stores: Stores, env: Env): IConfigService {
  */
 export type Clients = {
   getPlaid: () => IPlaidClient;
+  getSimplefin: () => ISimplefinClient;
   push: IPushClient | null;
   getClaude: () => IClaudeClient | null;
   getRentcast: () => IRentCastClient | null;
@@ -250,6 +261,9 @@ export function buildClients(getConfig: () => Config): Clients {
     // Demo mode never calls an outside service, even with real keys set: its passcode is public.
     // For Plaid, createServerPlaidClient sees to that.
     getPlaid: forConfig(createServerPlaidClient),
+    getSimplefin: forConfig((config) =>
+      config.demo ? offlineSimplefinClient('SimpleFIN is off in demo mode.') : createSimplefinClient(),
+    ),
     push: createPushClient(),
     getClaude: forConfig((config) =>
       !config.demo && config.anthropicApiKey
@@ -295,6 +309,7 @@ export type Services = {
   /** One per server: linking and syncing fill it, and budgets and alerts ask it. */
   historyLoadService: IHistoryLoadService;
   linkService: ILinkService;
+  simplefinAccountService: ISimplefinAccountService;
   taxService: ITaxService;
   exportService: IReadonlyExportService;
   askService: IReadonlyAskService;
@@ -316,7 +331,7 @@ export type ServiceConfig = VapidConfig &
 /**
  * The services, each handed only the stores, clients and services it uses. `getConfig` is asked
  * again for each setting that can change while the server runs. `now` is the clock sign-in
- * sessions use.
+ * sessions and SimpleFIN's limits use.
  */
 export function buildServices(
   stores: Stores,
@@ -499,6 +514,33 @@ export function buildServices(
     netWorthService,
   });
   // Demo mode never calls Plaid: its client is the offline one (buildClients).
+  const pendingChargeService = new PendingChargeService({
+    transactionStore: stores.transactions,
+    taxTagStore: stores.taxTags,
+    receiptService,
+    splitService,
+    fundService,
+  });
+  const simplefinSyncService = new SimplefinSyncService({
+    getSimplefinClient: clients.getSimplefin,
+    getTimezone: () => getConfig().timezone,
+    linkStore: stores.links,
+    simplefinLinkStore: stores.simplefinLinks,
+    simplefinAccountStore: stores.simplefinAccounts,
+    accountStore: stores.accounts,
+    transactionStore: stores.transactions,
+    pendingChargeService,
+    ruleService,
+    mortgageService,
+    transactionRunner,
+    now,
+  });
+  const simplefinAccountService = new SimplefinAccountService({
+    accountStore: stores.accounts,
+    simplefinAccountStore: stores.simplefinAccounts,
+    transactionStore: stores.transactions,
+    transactionRunner,
+  });
   const syncService = new SyncService({
     getPlaidClient: () => clients.getPlaid().sync,
     encryptionKey: config.encryptionKey,
@@ -506,20 +548,21 @@ export function buildServices(
     linkStore: stores.links,
     accountStore: stores.accounts,
     transactionStore: stores.transactions,
-    taxTagStore: stores.taxTags,
     holdingStore: stores.holdings,
     investmentActivityStore: stores.investmentActivity,
     mortgageService,
-    receiptService,
-    splitService,
-    fundService,
+    pendingChargeService,
     ruleService,
     transactionRunner,
     historyLoadService,
+    simplefinSyncService,
   });
   const linkService = new LinkService({
     getPlaidClient: () => clients.getPlaid().link,
+    getSimplefinClient: clients.getSimplefin,
     linkStore: stores.links,
+    simplefinLinkStore: stores.simplefinLinks,
+    transactionRunner,
     syncService,
     historyLoadService,
     encryptionKey: config.encryptionKey,
@@ -622,6 +665,7 @@ export function buildServices(
     syncService,
     historyLoadService,
     linkService,
+    simplefinAccountService,
     taxService,
     exportService,
     askService,

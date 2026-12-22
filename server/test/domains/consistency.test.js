@@ -73,14 +73,14 @@ test('two syncs of the same connection share one Plaid run', async () => {
     accountsGet: async () => ({ data: { accounts: [] } }),
   };
   const sync = syncService(db, plaid, key);
-  const a = sync.syncConnection(item);
-  const b = sync.syncAllConnections();
+  const a = sync.syncConnection(item, 'auto');
+  const b = sync.syncAllConnections('auto');
   release();
   const [first, all] = await Promise.all([a, b]);
   assert.equal(calls, 1);
   assert.deepEqual(all.i1, first);
   // Once finished, a new sync runs again.
-  await sync.syncConnection(item);
+  await sync.syncConnection(item, 'auto');
   assert.equal(calls, 2);
 });
 
@@ -115,7 +115,7 @@ test('the Sync button and the auto-sync timer share one Plaid run', async (t) =>
     headers: { Authorization: 'Passcode test-pass' },
   });
   while (calls === 0) await new Promise((resolve) => setTimeout(resolve, 5));
-  const timer = services.syncService.syncAllConnections(); // what the auto-sync timer runs
+  const timer = services.syncService.syncAllConnections('auto'); // what the auto-sync timer runs
   release();
   const [res, fromTimer] = await Promise.all([button, timer]);
   assert.equal(res.status, 200);
@@ -137,11 +137,11 @@ test('a sync reads the connection afresh: newest cursor, and nothing for a remov
     accountsGet: async () => ({ data: { accounts: [] } }),
   };
   const sync = syncService(db, plaid, key);
-  await sync.syncConnection(stale);
-  await sync.syncConnection(stale);
+  await sync.syncConnection(stale, 'auto');
+  await sync.syncConnection(stale, 'auto');
   assert.deepEqual(cursors, [null, 'c1']);
   db.prepare("DELETE FROM items WHERE item_id = 'i1'").run();
-  assert.deepEqual(await sync.syncConnection(stale), { removed: true });
+  assert.deepEqual(await sync.syncConnection(stale, 'auto'), { removed: true });
   assert.equal(cursors.length, 2);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM items').get().n, 0);
 });
