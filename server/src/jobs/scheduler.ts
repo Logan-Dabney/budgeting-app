@@ -51,7 +51,7 @@ export async function scheduledTick({
   budgetSettingsService,
   receiptService,
   configService,
-  config,
+  getConfig,
   now = () => new Date(),
 }: {
   readonlyNetWorthSnapshotStore: IReadonlyNetWorthSnapshotStore;
@@ -64,8 +64,8 @@ export async function scheduledTick({
   budgetSettingsService: IReadonlyBudgetSettingsService;
   receiptService: Pick<IReceiptService, 'purgeDeletedReceipts'>;
   configService: Pick<IReadonlyConfigService, 'getConfigAlerts'>;
-  /** The settings in effect for this run. */
-  config: Config;
+  /** The settings in effect, asked for again after the home value lookups: one may be saved meanwhile. */
+  getConfig: () => Config;
   now?: () => Date;
 }) {
   // Receipt photos deleted long enough ago that Undo has passed go for good. A failure here
@@ -75,7 +75,7 @@ export async function scheduledTick({
   } catch (err) {
     console.error('Clearing deleted receipt photos failed:', err);
   }
-  const parts = localParts(config.timezone, now());
+  const parts = localParts(getConfig().timezone, now());
   if (homeValueService.hasHomeValueLookups()) {
     const homes = await homeValueService.refreshHomeValues(parts.date);
     for (const h of homes.filter((x) => !x.limited))
@@ -91,6 +91,7 @@ export async function scheduledTick({
   created.push(...alertService.addAlerts(configService.getConfigAlerts(parts.date)));
   const reportMonth = monthlyReportService.getDueReportMonth(parts);
   if (reportMonth) created.push(...monthlyReportService.createMonthlyReportAlert(reportMonth));
+  const config = getConfig();
   if (config.backup) {
     const opts = { now: now(), timezone: config.timezone };
     const result = backupService.runBackupIfDue(config.backup, opts);
@@ -114,7 +115,7 @@ export async function scheduledTick({
 export function createAutoSync({
   getHours,
   sync,
-  now = () => Date.now(),
+  now = () => performance.now(), // not the clock time, which can be set back
 }: {
   getHours: () => number;
   sync: () => Promise<unknown>;

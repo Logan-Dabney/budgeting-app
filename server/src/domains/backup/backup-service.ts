@@ -65,6 +65,13 @@ export function encryptBackup(plain: Buffer, passphrase: string): Buffer {
   return Buffer.concat([header, cipher.update(gzipSync(plain)), cipher.final(), cipher.getAuthTag()]);
 }
 
+/** The passphrase doesn't open the backup (a damaged file looks the same). */
+export class WrongPassphraseError extends Error {
+  constructor() {
+    super('Wrong passphrase, or the file is damaged');
+  }
+}
+
 export function decryptBackup(data: Buffer, passphrase: string): Buffer {
   if (data.length < HEADER_LEN + TAG_LEN || !data.subarray(0, MAGIC.length).equals(MAGIC)) {
     throw new Error('Not a budget backup file');
@@ -80,7 +87,7 @@ export function decryptBackup(data: Buffer, passphrase: string): Buffer {
   try {
     zipped = Buffer.concat([decipher.update(data.subarray(HEADER_LEN, data.length - TAG_LEN)), decipher.final()]);
   } catch {
-    throw new Error('Wrong passphrase, or the file is damaged');
+    throw new WrongPassphraseError();
   }
   return gunzipSync(zipped);
 }

@@ -44,6 +44,24 @@ test('the Ask limiter counts per hour and per day', () => {
   for (let i = 0; i < 500; i++) assert.equal(open.take(), null);
 });
 
+test('after a limit is lowered, the wait is until there is room under the new one', () => {
+  let limits = { perHour: 5, perDay: 0 };
+  let t = 0;
+  const limiter = createAskLimiter(
+    () => limits,
+    () => t,
+  );
+  for (const minute of [0, 10, 20, 30]) {
+    t = minute * 60_000;
+    assert.equal(limiter.take(), null);
+  }
+  limits = { perHour: 2, perDay: 0 };
+  const { retryAfter } = limiter.take();
+  assert.equal(retryAfter, 50 * 60); // the question at minute 20 has to pass, at minute 80
+  t += retryAfter * 1000;
+  assert.equal(limiter.take(), null);
+});
+
 test('Ask limits come from the environment', () => {
   assert.equal(askLimit(undefined, 20, 'X'), 20);
   assert.equal(askLimit('0', 20, 'X'), 0);

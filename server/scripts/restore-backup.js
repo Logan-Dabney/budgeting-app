@@ -5,7 +5,7 @@
 import 'dotenv/config';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
-import { decryptBackup } from '../src/domains/backup/backup-service.ts';
+import { decryptBackup, WrongPassphraseError } from '../src/domains/backup/backup-service.ts';
 
 const [input, output] = process.argv.slice(2);
 if (!input || !output) {
@@ -18,9 +18,15 @@ if (existsSync(output)) {
 }
 async function askPassphrase() {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = (await rl.question('Backup passphrase: ')).trim();
-  rl.close();
-  return answer;
+  try {
+    return await new Promise((resolve, reject) => {
+      // Input that ends without an answer (no terminal) would otherwise wait for ever.
+      rl.once('close', () => reject(new Error('no passphrase was entered')));
+      rl.question('Backup passphrase: ').then((answer) => resolve(answer.trim()), reject);
+    });
+  } finally {
+    rl.close();
+  }
 }
 
 // The passphrase may have been changed in the app since .env was written, or since this backup
@@ -31,6 +37,7 @@ async function openBackup(data) {
     try {
       return decryptBackup(data, fromEnv);
     } catch (err) {
+      if (!(err instanceof WrongPassphraseError)) throw err;
       console.error(`${err.message} (tried BACKUP_PASSPHRASE from .env).`);
     }
   }

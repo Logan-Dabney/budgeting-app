@@ -101,7 +101,8 @@ test('the scheduled job re-checks a home only after 30 days, and retries a failu
     { name: 'House', kind: 'property', balance: 450000, address: ADDRESS, auto_update: true },
     TODAY,
   );
-  const tick = (date) => scheduledTick({ ...tickDeps(wiring), config, now: () => new Date(`${date}T12:00:00Z`) });
+  const tick = (date) =>
+    scheduledTick({ ...tickDeps(wiring), getConfig: () => config, now: () => new Date(`${date}T12:00:00Z`) });
   const value = () =>
     db.prepare("SELECT balance_current FROM accounts WHERE subtype = 'property'").get().balance_current;
 
@@ -267,7 +268,8 @@ test('never more than the monthly cap of RentCast requests, failures included, e
     { name: 'Cabin', kind: 'property', balance: 200000, address: '9 Lake Rd, Frisco, CO 80443', auto_update: true },
     TODAY,
   );
-  const tick = (date) => scheduledTick({ ...tickDeps(wiring), config, now: () => new Date(`${date}T12:00:00Z`) });
+  const tick = (date) =>
+    scheduledTick({ ...tickDeps(wiring), getConfig: () => config, now: () => new Date(`${date}T12:00:00Z`) });
 
   for (const d of ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-20', '2026-12-31']) await tick(d);
   assert.equal(rc.calls.length, 2, 'two homes failing daily still stop at 2');

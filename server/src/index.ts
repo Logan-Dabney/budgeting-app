@@ -76,7 +76,7 @@ const tick = () =>
     budgetSettingsService: services.budgetSettingsService,
     receiptService: services.receiptService,
     configService,
-    config: getConfig(),
+    getConfig,
   }).catch((err) => console.error('Scheduled job failed:', err.message));
 tick();
 setInterval(tick, 10 * 60 * 1000).unref();

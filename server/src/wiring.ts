@@ -245,16 +245,17 @@ export function buildClients(getConfig: () => Config): Clients {
     };
   };
   return {
-    // Demo mode never calls Plaid, even with real Plaid keys set (createServerPlaidClient).
+    // Demo mode never calls an outside service, even with real keys set: its passcode is public.
+    // For Plaid, createServerPlaidClient sees to that.
     getPlaid: forConfig(createServerPlaidClient),
     push: createPushClient(),
     getClaude: forConfig((config) =>
-      config.anthropicApiKey
+      !config.demo && config.anthropicApiKey
         ? createAnthropicClient({ apiKey: config.anthropicApiKey, model: config.anthropicModel })
         : null,
     ),
     getRentcast: forConfig((config) =>
-      config.rentcastApiKey ? createRentCastClient({ apiKey: config.rentcastApiKey }) : null,
+      !config.demo && config.rentcastApiKey ? createRentCastClient({ apiKey: config.rentcastApiKey }) : null,
     ),
   };
 }

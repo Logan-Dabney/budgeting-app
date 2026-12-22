@@ -137,12 +137,12 @@ test('scheduled tick runs the backup and raises one alert when it stops', async 
     const db = seededDb();
     const config = { timezone: tz, backup: { dir, passphrase: PASS, hour: 3, keepDaily: 14, keepMonthly: 12 } };
     const wired = tickDeps(buildTestWiring(db));
-    await scheduledTick({ ...wired, config, now: () => new Date('2026-12-04T10:05:00Z') });
+    await scheduledTick({ ...wired, getConfig: () => config, now: () => new Date('2026-12-04T10:05:00Z') });
     assert.equal(readdirSync(dir).length, 1);
     rmSync(dir, { recursive: true, force: true });
-    const a = await scheduledTick({ ...wired, config, now: () => new Date('2026-12-06T10:05:00Z') });
+    const a = await scheduledTick({ ...wired, getConfig: () => config, now: () => new Date('2026-12-06T10:05:00Z') });
     assert.equal(a.filter((x) => x.kind === 'backup').length, 1);
-    const b = await scheduledTick({ ...wired, config, now: () => new Date('2026-12-06T11:15:00Z') });
+    const b = await scheduledTick({ ...wired, getConfig: () => config, now: () => new Date('2026-12-06T11:15:00Z') });
     assert.equal(b.filter((x) => x.kind === 'backup').length, 0); // not again
   } finally {
     rmSync(dir, { recursive: true, force: true });
