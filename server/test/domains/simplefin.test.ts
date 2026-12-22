@@ -289,6 +289,16 @@ test('matching pending charges: exact amounts first, closest first, and a tip on
     [{ transaction_id: 'x', pending_transaction_id: 'h' }],
     'a charge still listed keeps its own',
   );
+  assert.deepEqual(
+    matchReplacedCharges({
+      gone: [row('a', day(1), 5)],
+      listed: [row('b', day(2), 5)],
+      arrived: [row('x', day(3), 5), { ...row('c', day(2), 5), pending: 1 }],
+      earlier: [],
+    }),
+    [{ transaction_id: 'x', pending_transaction_id: 'a' }],
+    'a coffee a day: the posted one is for the charge that went',
+  );
   assert.deepEqual(pairs([row('a', day(1), 40)], [row('x', day(2), 48)]), ['a>x']);
   assert.deepEqual(
     pairs([row('a', day(1), 40)], [row('x', day(2), 40, 'HARDWARE'), row('y', day(2), 48)]),
