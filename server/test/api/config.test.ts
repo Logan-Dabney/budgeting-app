@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { createApp } from '../../src/app.ts';
 import { openDatabase } from '../../src/db/index.ts';
 import { buildClients, buildConfigService, buildServices } from '../../src/wiring.ts';
+import { fakeLog } from '../fakes.ts';
 import { buildStores } from '../wiring.ts';
 import type { Env } from '../../src/config/config.ts';
 import { encrypt } from '../../src/utils/crypto.ts';
@@ -36,13 +37,16 @@ async function start(t: TestContext, env: Env = ENV) {
   const now = () => new Date(clock);
   const stores = buildStores(openDatabase(':memory:'));
   const configService = buildConfigService(stores, env);
+  const logService = fakeLog();
   const getConfig = () => configService.getConfig();
-  const services = buildServices(stores, buildClients(getConfig), getConfig, now);
-  const guardOptions = { now: () => clock, log: () => {} };
-  const server = createApp({ stores, services, configService, getConfig, now, guardOptions }).listen(0, '127.0.0.1');
+  const services = buildServices(stores, buildClients(getConfig), getConfig, logService, now);
+  const guardOptions = { now: () => clock };
+  const server = createApp({ stores, services, configService, logService, getConfig, now, guardOptions }).listen(
+    0,
+    '127.0.0.1',
+  );
   await once(server, 'listening');
   t.after(() => server.close());
-  const logs = t.mock.method(console, 'log', () => {});
   const { port } = server.address() as AddressInfo;
   const send = async (method: string, path: string, auth: string, body?: unknown): Promise<Answer> => {
     const res = await fetch(`http://127.0.0.1:${port}/api${path}`, {
@@ -70,7 +74,7 @@ async function start(t: TestContext, env: Env = ENV) {
       institution_name: name,
       kind: 'bank',
     });
-  return { stores, configService, send, signIn, linkBank, logs, advance: (ms: number) => (clock += ms) };
+  return { stores, configService, send, signIn, linkBank, logService, advance: (ms: number) => (clock += ms) };
 }
 const find = (body: ConfigSettings, key: string) => body.settings.find((s) => s.key === key) as ConfigSetting;
 
@@ -185,7 +189,7 @@ test('a script that sends the passcode itself is not asked again', async (t) => 
 });
 
 test('a bad value is refused before the passcode, without repeating it, and nothing is saved', async (t) => {
-  const { signIn, stores, logs } = await start(t);
+  const { signIn, stores, logService } = await start(t);
   const { save } = await signIn();
   for (const values of [
     { ANTHROPIC_API_KEY: 'sk oops', TIMEZONE: 'UTC' },
@@ -205,7 +209,7 @@ test('a bad value is refused before the passcode, without repeating it, and noth
   }
   assert.deepEqual(stores.appConfig.getAppConfigRows(), []);
   await save({ ANTHROPIC_API_KEY: 'sk-oops' }, { passcode: PASSCODE });
-  const logged = logs.mock.calls.map((c) => c.arguments.join(' ')).join('\n');
+  const logged = logService.lines.map((line) => line.message).join('\n');
   assert.match(logged, /Settings changed in the app: ANTHROPIC_API_KEY/);
   assert.doesNotMatch(logged, /oops/);
 });
@@ -294,7 +298,6 @@ test('a failed write undoes the whole save', async (t) => {
   const { signIn, stores, configService } = await start(t);
   const { save } = await signIn();
   const upsert = stores.appConfig.upsertAppConfigValue.bind(stores.appConfig);
-  t.mock.method(console, 'error', () => {});
   t.mock.method(stores.appConfig, 'upsertAppConfigValue', (key: string, value: string) => {
     if (key === 'TIMEZONE') throw new Error('disk full');
     upsert(key as 'TIMEZONE', value);

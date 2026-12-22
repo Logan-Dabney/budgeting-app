@@ -18,6 +18,7 @@ Backups are off until you set a passphrase.
   linked again, and keys saved in the app have to be entered again.
 - The backup passphrase: without it the backups can't be opened. One saved in the app can't be got
   back from a backup, because the backup is locked with it.
+- The log files (`/data/logs`). Nothing needs them after a restore.
 
 Keep both in your password manager, not only on the server. When you change the passphrase, keep
 the old one too: backups made before still need it.

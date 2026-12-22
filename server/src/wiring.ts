@@ -3,6 +3,7 @@
 // calls these with the real database and settings; the tests call them through test/wiring.ts
 // with a test database and fakes. Nothing else builds a store or a service (openDatabase only
 // builds the two its default rows need, for that step).
+import { dirname, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { snapshot } from './db/connection.ts';
 import { Database } from './db/database.ts';
@@ -109,6 +110,7 @@ import { AskService } from './domains/ask/ask-service.ts';
 import { BackupService } from './domains/backup/backup-service.ts';
 import { ConfigService } from './domains/config/config-service.ts';
 import { PasskeyService } from './domains/auth/passkey-service.ts';
+import { LogService } from './domains/logging/log-service.ts';
 import { DemoService } from './domains/demo/demo-service.ts';
 import type { IPushService } from './domains/alerts/interfaces/push-service.ts';
 import type { VapidConfig } from './domains/alerts/types/push.ts';
@@ -146,10 +148,22 @@ import type { IReadonlyExportService } from './domains/export/interfaces/export-
 import type { IReadonlyAskService } from './domains/ask/interfaces/ask-service.ts';
 import type { IBackupService } from './domains/backup/interfaces/backup-service.ts';
 import type { IConfigService } from './domains/config/interfaces/config-service.ts';
+import type { ILogService } from './domains/logging/interfaces/log-service.ts';
 import type { IPasskeyService } from './domains/auth/interfaces/passkey-service.ts';
 import type { PasskeyConfig } from './domains/auth/types/passkey.ts';
 import type { IDemoService } from './domains/demo/interfaces/demo-service.ts';
 import type { Config, Env } from './config/config.ts';
+
+/**
+ * The server's log, with its file in logs/ beside the database (none for a database in memory).
+ * Built before everything else, so what goes wrong while the rest starts is logged.
+ */
+export function buildLogService(databasePath: string, getSecrets: () => string[]): ILogService {
+  return new LogService({
+    directory: databasePath === ':memory:' ? null : join(dirname(databasePath), 'logs'),
+    getSecrets,
+  });
+}
 
 /**
  * Every store and report, the transaction runner and the backup copy, over the one connection
@@ -343,6 +357,7 @@ export function buildServices(
   stores: Stores,
   clients: Clients,
   getConfig: () => ServiceConfig,
+  logService: ILogService,
   now: () => Date = () => new Date(),
 ): Services {
   const { transactionRunner, reports } = stores;
@@ -355,6 +370,7 @@ export function buildServices(
     pushClient: clients.push,
     vapidConfig: config,
     getVapidSubject: () => getConfig().vapidSubject,
+    logService,
   });
 
   // Sorting transactions by the auto-rules; categories, funds and transactions re-sort through it.
@@ -503,6 +519,7 @@ export function buildServices(
     netWorthService,
     getRentcastClient: clients.getRentcast,
     getMonthlyLimit: () => getConfig().rentcastMonthlyLimit,
+    logService,
   });
   const manualAccountService = new ManualAccountService({
     linkStore: stores.links,
@@ -543,6 +560,7 @@ export function buildServices(
     ruleService,
     mortgageService,
     transactionRunner,
+    logService,
     now,
   });
   const syncService = new SyncService({
@@ -560,6 +578,7 @@ export function buildServices(
     transactionRunner,
     historyLoadService,
     simplefinSyncService,
+    logService,
   });
   const simplefinAccountService = new SimplefinAccountService({
     accountStore: stores.accounts,
@@ -582,6 +601,7 @@ export function buildServices(
     historyLoadService,
     encryptionKey: config.encryptionKey,
     getRedirectUri: () => getConfig().plaidRedirectUri,
+    logService,
   });
 
   const taxService = new TaxService({
@@ -623,11 +643,13 @@ export function buildServices(
   const backupService = new BackupService({
     backupStatusStore: stores.settings.backupStatus,
     snapshot: stores.snapshot,
+    logService,
   });
   // Ends the sessions signed in with an earlier passcode.
   const passkeyService = new PasskeyService({
     passkeyStore: stores.passkeys,
     sessionStore: stores.sessions,
+    logService,
     config: { encryptionKey: config.encryptionKey, appPasscode: config.appPasscode, appOrigin: config.appOrigin },
     now: () => now().getTime(),
   });

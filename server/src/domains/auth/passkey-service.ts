@@ -25,6 +25,7 @@ import type {
 import { HttpError, errorMessage } from '../../utils/http-errors.ts';
 import type { IPasskeyStore } from '../../db/interfaces/passkey-store.ts';
 import type { ISessionStore } from '../../db/interfaces/session-store.ts';
+import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { IPasskeyService } from './interfaces/passkey-service.ts';
 import type { PasskeySummary } from '../../db/types/passkey.ts';
 import type { PasskeyConfig, NewSession } from './types/passkey.ts';
@@ -87,6 +88,7 @@ export function relyingParty(
 export class PasskeyService implements IPasskeyService {
   #passkeyStore: IPasskeyStore;
   #sessionStore: ISessionStore;
+  #logService: ILogService;
   #config: PasskeyConfig;
   #now: () => number;
   // challenge -> { kind: 'register' | 'login', expires }
@@ -98,16 +100,19 @@ export class PasskeyService implements IPasskeyService {
   constructor({
     passkeyStore,
     sessionStore,
+    logService,
     config,
     now = () => Date.now(),
   }: {
     passkeyStore: IPasskeyStore;
     sessionStore: ISessionStore;
+    logService: ILogService;
     config: PasskeyConfig;
     now?: () => number;
   }) {
     this.#passkeyStore = passkeyStore;
     this.#sessionStore = sessionStore;
+    this.#logService = logService;
     this.#config = config;
     this.#now = now;
     this.#endOldPasscodeSessions();
@@ -225,7 +230,10 @@ export class PasskeyService implements IPasskeyService {
       return await fn();
     } catch (err) {
       if (err instanceof HttpError) throw err;
-      console.error('Face ID error:', errorMessage(err));
+      // The reason can hold text the caller made up, and signing in is open to anyone, so it isn't
+      // kept in the file: a flood of made-up reasons would push out the rest.
+      this.#logService.logWarning("Face ID couldn't be checked.");
+      this.#logService.logInfo(`Why Face ID couldn't be checked: ${errorMessage(err)}`);
       throw new HttpError(400, "Face ID couldn't be checked. Try again.");
     }
   }

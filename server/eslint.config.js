@@ -41,6 +41,13 @@ const importRules = (files, ...patterns) => ({
   rules: { '@typescript-eslint/no-restricted-imports': ['error', { patterns }] },
 });
 
+// Everything the server says goes through the log service, which keeps errors and blanks secrets.
+const NO_CONSOLE = {
+  files: ['src/**/*.{js,ts}'],
+  ignores: ['src/domains/logging/log-service.ts'],
+  rules: { 'no-console': 'error' },
+};
+
 export default [
   js.configs.recommended,
   {
@@ -83,6 +90,7 @@ export default [
       ],
     },
   },
+  NO_CONSOLE,
   // TypeScript files: the typescript-eslint parser and its recommended rules.
   ...tseslint.configs.recommended.map((config) => ({ ...config, files: ['**/*.ts'] })),
   {

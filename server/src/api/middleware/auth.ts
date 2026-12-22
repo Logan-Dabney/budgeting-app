@@ -27,7 +27,7 @@ type Answer = Pick<Response, 'set' | 'status'>;
  * The passcode lockout (domains/auth/lockout.ts) as Express sees it: calls next() when
  * `candidate` is right; otherwise answers 401 (counted) or 429 (locked).
  */
-export function createPasscodeGuard(passcode: string, options?: PasscodeLockOptions) {
+export function createPasscodeGuard(passcode: string, options: PasscodeLockOptions) {
   const check = createPasscodeLock(passcode, options);
   return function passcodeGuard(candidate: string, res: Answer, next: () => void) {
     const result = check(candidate);

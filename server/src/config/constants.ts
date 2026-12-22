@@ -37,6 +37,9 @@ export const DEFAULT_AUTO_SYNC_HOURS = 6;
 export const MIN_AUTO_SYNC_HOURS = 0.25;
 export const MAX_AUTO_SYNC_HOURS = 168;
 
+// The log file (domains/logging/): the most each of its two files may hold.
+export const LOG_FILE_MAX_BYTES = 5 * 1024 * 1024;
+
 // SimpleFIN. The sites its tokens may lead to; how long to leave between automatic syncs (a little
 // under 12 hours, so a 6-hour timer doesn't just miss it) and between taps on Sync; the most
 // requests a day (SimpleFIN expects 24 or fewer), of which fetching older history may use fewer,

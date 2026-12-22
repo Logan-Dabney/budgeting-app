@@ -8,8 +8,9 @@ import type { IPlaidClient } from '../src/clients/plaid/interfaces/plaid-client.
 import type { IPushClient } from '../src/clients/web-push/interfaces/push-client.ts';
 import type { IClaudeClient } from '../src/clients/anthropic/interfaces/claude-client.ts';
 import type { IRentCastClient } from '../src/clients/rentcast/interfaces/rentcast-client.ts';
+import type { FakeLog } from './fakes.ts';
 import type { ISimplefinClient } from '../src/clients/simplefin/interfaces/simplefin-client.ts';
-import { fakePlaid, fakePush, fakeSimplefin } from './fakes.ts';
+import { fakeLog, fakePlaid, fakePush, fakeSimplefin } from './fakes.ts';
 
 // The store tests (test/db/) take the stores and reports alone, as the server builds them.
 export { buildStores } from '../src/wiring.ts';
@@ -33,6 +34,7 @@ export function buildTestWiring(
     claude = null,
     rentcast = null,
     config = {},
+    logService = fakeLog(),
     now,
   }: {
     push?: IPushClient | null;
@@ -41,6 +43,7 @@ export function buildTestWiring(
     claude?: IClaudeClient | null;
     rentcast?: IRentCastClient | null;
     config?: Partial<ServiceConfig> & Record<string, unknown>;
+    logService?: FakeLog;
     now?: () => Date;
   } = {},
 ) {
@@ -63,6 +66,7 @@ export function buildTestWiring(
         appPasscode: 'test-pass',
         ...config,
       }) as ServiceConfig,
+    logService,
     now,
   );
   const configService = buildConfigService(stores, {
@@ -71,11 +75,11 @@ export function buildTestWiring(
     PLAID_CLIENT_ID: 'id',
     PLAID_SECRET: 'secret',
   });
-  return { stores, services, configService };
+  return { stores, services, configService, logService };
 }
 
 /** The stores and services the scheduled tick (jobs/scheduler.ts) is handed, as index.ts hands them. */
-export function tickDeps({ stores, services, configService }: ReturnType<typeof buildTestWiring>) {
+export function tickDeps({ stores, services, configService, logService }: ReturnType<typeof buildTestWiring>) {
   return {
     readonlyNetWorthSnapshotStore: stores.netWorthSnapshots,
     netWorthService: services.netWorthService,
@@ -87,5 +91,6 @@ export function tickDeps({ stores, services, configService }: ReturnType<typeof 
     budgetSettingsService: services.budgetSettingsService,
     receiptService: services.receiptService,
     configService,
+    logService,
   };
 }

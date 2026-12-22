@@ -15,7 +15,6 @@ import {
 } from '../../config/constants.ts';
 import { SimplefinError } from '../../clients/simplefin/simplefin-client.ts';
 import { addDays, dayOfBankTime, localToday, sqliteUtcTime, utcToday, waitText } from '../../utils/dates.ts';
-import { errorMessage } from '../../utils/http-errors.ts';
 import { isDebt } from './manual-account-service.ts';
 import { guessMerchant } from './simplefin-categories.ts';
 import {
@@ -51,6 +50,7 @@ import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction
 import type { IPendingChargeService } from '../transactions/interfaces/pending-charge-service.ts';
 import type { IRuleService } from '../transactions/interfaces/rule-service.ts';
 import type { IMortgageService } from './interfaces/mortgage-service.ts';
+import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { ISimplefinSyncService } from './interfaces/simplefin-sync-service.ts';
 import type { SyncResult, SyncTrigger } from './types/sync.ts';
 
@@ -97,6 +97,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   #ruleService: IRuleService;
   #mortgageService: IMortgageService;
   #transactionRunner: ITransactionRunner;
+  #logService: ILogService;
   #now: () => Date;
 
   constructor({
@@ -115,6 +116,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     ruleService,
     mortgageService,
     transactionRunner,
+    logService,
     now,
   }: {
     getSimplefinClient: () => ISimplefinClient;
@@ -133,6 +135,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     ruleService: IRuleService;
     mortgageService: IMortgageService;
     transactionRunner: ITransactionRunner;
+    logService: ILogService;
     now: () => Date;
   }) {
     this.#getSimplefinClient = getSimplefinClient;
@@ -150,6 +153,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     this.#ruleService = ruleService;
     this.#mortgageService = mortgageService;
     this.#transactionRunner = transactionRunner;
+    this.#logService = logService;
     this.#now = now;
   }
 
@@ -170,11 +174,14 @@ export class SimplefinSyncService implements ISimplefinSyncService {
       const older = answer.problems.some((p) => p.tooManyRequests) ? { added: 0 } : await this.#fetchHistory(sync);
       const error = [...new Set([recent.error, older.error])].filter(Boolean).join(' ');
       if (older.error && this.#isStillLinked(sync)) this.#linkStore.setLinkError(itemId, error);
+      // Not in SimpleFIN's own words, which could name an amount. The connection keeps those.
+      if (error) this.#logService.logWarning('SimpleFIN synced with a problem. Settings > Accounts says which.');
       return { added: recent.added + older.added, removed: recent.removed, ...(error ? { error } : {}) };
     } catch (err) {
       if (err instanceof LinkReplaced || !this.#isStillLinked(sync)) return { removed: true };
       const message = err instanceof SimplefinError ? err.message : 'Saving what SimpleFIN sent failed.';
-      if (!(err instanceof SimplefinError)) console.error('SimpleFIN sync failed:', errorMessage(err));
+      if (err instanceof SimplefinError) this.#logService.logWarning(`Syncing SimpleFIN failed: ${message}`);
+      else this.#logService.logError('Saving what SimpleFIN sent failed', err);
       this.#linkStore.setLinkError(itemId, message);
       return { error: message };
     }

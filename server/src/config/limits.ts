@@ -8,8 +8,7 @@ import { BACKUP_LIMITS, DEFAULT_RENTCAST_MONTHLY_LIMIT, MAX_RENTCAST_MONTHLY_LIM
 export function askLimit(value: unknown, fallback: number, name: string): number {
   if (value == null || String(value).trim() === '') return fallback;
   const n = Number(value);
-  if (!Number.isInteger(n) || n < 0)
-    throw new Error(`${name} must be a whole number of questions (0 = no limit), got "${value}"`);
+  if (!Number.isInteger(n) || n < 0) throw new Error(`${name} must be a whole number of questions (0 = no limit)`);
   return n;
 }
 

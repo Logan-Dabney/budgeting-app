@@ -12,6 +12,7 @@ import { addDays } from '../../utils/dates.ts';
 import { errorMessage, errorStatus } from '../../utils/http-errors.ts';
 import { monthlyLimit } from '../../config/limits.ts';
 import type { HomeDetailFields, HomeValueRow } from '../../db/types/home-value.ts';
+import { RentCastError } from '../../clients/rentcast/rentcast-client.ts';
 import type { IRentCastClient } from '../../clients/rentcast/interfaces/rentcast-client.ts';
 import type { IHomeValueStore } from '../../db/interfaces/home-value-store.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
@@ -19,6 +20,7 @@ import type { IReadonlyHomeReport } from '../../db/interfaces/home-report.ts';
 import type { HomeToRefresh } from '../../db/types/home-report.ts';
 import type { IRentcastUsageStore } from '../../db/interfaces/rentcast-usage-store.ts';
 import type { INetWorthService } from '../insights/interfaces/net-worth-service.ts';
+import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { IHomeValueService } from './interfaces/home-value-service.ts';
 import type { HomeDetailsInput, HomeRefreshResult, HomeSummary, RentcastUsage } from './types/home-value.ts';
 
@@ -40,6 +42,7 @@ export class HomeValueService implements IHomeValueService {
   #netWorthService: INetWorthService;
   #getRentcastClient: () => IRentCastClient | null;
   #getMonthlyLimit: () => number | undefined;
+  #logService: ILogService;
 
   constructor({
     homeValueStore,
@@ -49,6 +52,7 @@ export class HomeValueService implements IHomeValueService {
     netWorthService,
     getRentcastClient,
     getMonthlyLimit,
+    logService,
   }: {
     homeValueStore: IHomeValueStore;
     accountStore: IAccountStore;
@@ -59,6 +63,7 @@ export class HomeValueService implements IHomeValueService {
     getRentcastClient: () => IRentCastClient | null;
     /** RENTCAST_MONTHLY_LIMIT; the default when not set. */
     getMonthlyLimit: () => number | undefined;
+    logService: ILogService;
   }) {
     this.#homeValueStore = homeValueStore;
     this.#accountStore = accountStore;
@@ -67,6 +72,7 @@ export class HomeValueService implements IHomeValueService {
     this.#netWorthService = netWorthService;
     this.#getRentcastClient = getRentcastClient;
     this.#getMonthlyLimit = getMonthlyLimit;
+    this.#logService = logService;
   }
 
   /** True when home values can update themselves (a RentCast API key is set). */
@@ -175,6 +181,9 @@ export class HomeValueService implements IHomeValueService {
         });
         results.push({ account_id: home.account_id, name: home.name, value: est.value, low: est.low, high: est.high });
       } catch (err) {
+        const what = `Updating the value of ${home.name} failed`;
+        if (err instanceof RentCastError) this.#logService.logWarning(`${what}: ${err.message}`);
+        else this.#logService.logWarning(what, err);
         homeValues.setHomeValueError(home.account_id, today, errorMessage(err));
         results.push({
           account_id: home.account_id,

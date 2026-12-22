@@ -77,7 +77,7 @@ function setup() {
   const simplefin = fakeSimplefin({ answer });
   const plaid = fakePlaid();
   const build = () => buildTestWiring(db, { simplefin, plaid, now: () => clock.now });
-  const { services, stores } = build();
+  const { services, stores, logService } = build();
   const rows = (sql: string) =>
     db
       .prepare(sql)
@@ -91,6 +91,7 @@ function setup() {
     plaid,
     services,
     stores,
+    logService,
     build,
     rows,
     link: () => services.linkService.linkSimplefin('token'),
@@ -947,4 +948,21 @@ test('the answer can be given while SimpleFIN has a general problem, and is kept
   await s.nextDay();
   assert.deepEqual(simplefinAccountService.getHeldAccounts(), []);
   assert.equal(s.rows('SELECT * FROM accounts').length, 2);
+});
+
+test("the log names a failed sync once, and never repeats SimpleFIN's own words", async () => {
+  const s = setup();
+  s.bank.accounts = [account('chk')];
+  await s.link();
+  assert.deepEqual(s.logService.lines, []);
+  s.bank.problems = [problem('Checking balance $1234.56 is stale', { connId: 'c1' })];
+  await s.nextDay();
+  assert.deepEqual(s.logService.lines, [
+    { level: 'warning', message: 'SimpleFIN synced with a problem. Settings > Accounts says which.' },
+  ]);
+  s.bank.fail = () => new SimplefinError("Couldn't reach SimpleFIN. Try again later.");
+  await s.nextDay();
+  assert.deepEqual(s.logService.lines.slice(1), [
+    { level: 'warning', message: "Syncing SimpleFIN failed: Couldn't reach SimpleFIN. Try again later." },
+  ]);
 });

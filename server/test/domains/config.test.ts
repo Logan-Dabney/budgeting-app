@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { createApp } from '../../src/app.ts';
 import { buildClients, buildServices } from '../../src/wiring.ts';
 import { buildStores, tickDeps } from '../wiring.ts';
-import { fakePlaid } from '../fakes.ts';
+import { fakeLog, fakePlaid } from '../fakes.ts';
 import { scheduledTick } from '../../src/jobs/scheduler.ts';
 import { localToday } from '../../src/utils/dates.ts';
 import type { IClaudeClient } from '../../src/clients/anthropic/interfaces/claude-client.ts';
@@ -255,7 +255,7 @@ test('a save reaches the clients and services that are already running', async (
   const { stores, service } = setUp({ ...ENV, ANTHROPIC_API_KEY: '', RENTCAST_API_KEY: '', PLAID_SECRET: '' });
   const getConfig = () => service.getConfig();
   const clients = buildClients(getConfig);
-  const services = buildServices(stores, clients, getConfig);
+  const services = buildServices(stores, clients, getConfig, fakeLog());
   assert.equal(services.askService.hasClaudeClient(), false);
   await assert.rejects(services.askService.askQuestion('2026-12-21', 'Hi?'), /needs an Anthropic API key/);
   assert.equal(services.homeValueService.hasHomeValueLookups(), false);
@@ -280,10 +280,10 @@ test('a save reaches the clients and services that are already running', async (
 test('the time zone and backup settings in the running app follow a save', async (t) => {
   const { stores, service } = setUp({ ...ENV, BACKUP_PASSPHRASE: '' });
   const getConfig = () => service.getConfig();
-  const services = buildServices(stores, buildClients(getConfig), getConfig);
+  const services = buildServices(stores, buildClients(getConfig), getConfig, fakeLog());
   // Morning in Chicago, already the next day in Kiritimati (UTC+14).
   const now = () => new Date('2026-12-21T12:00:00Z');
-  const app = createApp({ stores, services, configService: service, getConfig, now });
+  const app = createApp({ stores, services, configService: service, logService: fakeLog(), getConfig, now });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => server.close());
@@ -306,9 +306,12 @@ test('a lowered Ask limit applies through the route', async (t) => {
   const { stores, service } = setUp();
   const getConfig = () => service.getConfig();
   const clients = { ...buildClients(getConfig), getClaude: () => ({}) as IClaudeClient };
-  const services = buildServices(stores, clients, getConfig);
+  const services = buildServices(stores, clients, getConfig, fakeLog());
   services.askService.askQuestion = async () => ({ answer: 'ok' }) as never;
-  const server = createApp({ stores, services, configService: service, getConfig }).listen(0, '127.0.0.1');
+  const server = createApp({ stores, services, configService: service, logService: fakeLog(), getConfig }).listen(
+    0,
+    '127.0.0.1',
+  );
   await once(server, 'listening');
   t.after(() => server.close());
   const { port } = server.address() as AddressInfo;
@@ -350,7 +353,7 @@ test('linking and syncing use the Plaid client, redirect address and time zone i
       },
     });
   let plaid = makePlaid('old');
-  const services = buildServices(stores, { ...buildClients(getConfig), getPlaid: () => plaid }, getConfig);
+  const services = buildServices(stores, { ...buildClients(getConfig), getPlaid: () => plaid }, getConfig, fakeLog());
   // These two zones are 25 hours apart, so never on the same day.
   service.saveConfigValues({ TIMEZONE: 'Pacific/Pago_Pago' });
   const before = localToday('Pacific/Pago_Pago');
@@ -375,7 +378,7 @@ test('the scheduled job raises the alert about settings once', async () => {
   const { stores, build } = setUp();
   const configService = build({ ...ENV, PLAID_SECRET: '', RENTCAST_API_KEY: '', BACKUP_DIR: '' });
   const getConfig = () => configService.getConfig();
-  const services = buildServices(stores, buildClients(getConfig), getConfig);
+  const services = buildServices(stores, buildClients(getConfig), getConfig, fakeLog());
   stores.links.upsertLink({
     item_id: 'bank',
     access_token_enc: 'x',
@@ -385,7 +388,7 @@ test('the scheduled job raises the alert about settings once', async () => {
   });
   const tick = async () => {
     const created = await scheduledTick({
-      ...tickDeps({ stores, services, configService }),
+      ...tickDeps({ stores, services, configService, logService: fakeLog() }),
       getConfig,
       now: () => new Date('2026-12-22T18:00:00Z'),
     });

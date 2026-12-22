@@ -1,6 +1,6 @@
 import { localToday, addDays } from '../../utils/dates.ts';
 import { decrypt, encrypt } from '../../utils/crypto.ts';
-import { plaidErrorCode, describePlaidError } from '../../clients/plaid/plaid-client.ts';
+import { PlaidError, plaidErrorCode, describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { NO_LIABILITIES_ERRORS } from './mortgage-service.ts';
 import { IMPORT_MATCH_DAYS } from '../../config/constants.ts';
 import type {
@@ -24,6 +24,7 @@ import type { IPendingChargeService } from '../transactions/interfaces/pending-c
 import type { IRuleService } from '../transactions/interfaces/rule-service.ts';
 import type { IHistoryLoadService } from './interfaces/history-load-service.ts';
 import type { ISimplefinSyncService } from './interfaces/simplefin-sync-service.ts';
+import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
 import type { AppliedLiabilities } from './types/mortgage.ts';
 import type { SyncResult, SyncTrigger, TransactionChanges } from './types/sync.ts';
@@ -112,6 +113,9 @@ export function readAccessToken(
   }
 }
 
+// How the log names a sync.
+const syncOf = (item: LinkRow): string => `Syncing ${item.institution_name || 'a connection'}`;
+
 const DEFAULT_TIMEZONE = 'America/Denver';
 
 export class SyncService implements ISyncService {
@@ -129,6 +133,7 @@ export class SyncService implements ISyncService {
   #transactionRunner: ITransactionRunner;
   #historyLoadService: IHistoryLoadService;
   #simplefinSyncService: ISimplefinSyncService;
+  #logService: ILogService;
   // Syncs already running, by connection. There is one SyncService per server (wiring.ts), handed
   // to the routes, linking and the auto-sync timer alike, so they all share this map.
   #inFlight = new Map<string, Promise<SyncResult>>();
@@ -148,6 +153,7 @@ export class SyncService implements ISyncService {
     transactionRunner,
     historyLoadService,
     simplefinSyncService,
+    logService,
   }: {
     /** The client for the Plaid keys in effect now: they can change while the server runs. */
     getPlaidClient: () => IPlaidSync;
@@ -166,6 +172,7 @@ export class SyncService implements ISyncService {
     historyLoadService: IHistoryLoadService;
     /** Syncs the connections that go through SimpleFIN. */
     simplefinSyncService: ISimplefinSyncService;
+    logService: ILogService;
   }) {
     this.#getPlaidClient = getPlaidClient;
     this.#encryptionKey = encryptionKey;
@@ -181,6 +188,7 @@ export class SyncService implements ISyncService {
     this.#transactionRunner = transactionRunner;
     this.#historyLoadService = historyLoadService;
     this.#simplefinSyncService = simplefinSyncService;
+    this.#logService = logService;
   }
 
   // Syncs one connection. A second request for the same connection while one is running (auto-sync,
@@ -207,6 +215,7 @@ export class SyncService implements ISyncService {
       // Record it on this connection and carry on with the others.
       const message = item.provider === 'simplefin' ? UNREADABLE_SIMPLEFIN : UNREADABLE_TOKEN;
       links.setLinkError(item.item_id, message);
+      this.#logService.logWarning(`${syncOf(item)} failed: ${message}`);
       return { error: message };
     }
     if (item.provider === 'simplefin') {
@@ -218,9 +227,19 @@ export class SyncService implements ISyncService {
       return await this.#syncBankItem(item, accessToken);
     } catch (err) {
       const message = describePlaidError(err);
+      this.#logFailure(syncOf(item), err);
       links.setLinkError(item.item_id, message);
       return { error: message };
     }
+  }
+
+  // Every sync ends up here (the timer, the Sync button, linking), so a failure is logged once. One
+  // Plaid explains needs no stack.
+  #logFailure(what: string, err: unknown): void {
+    if (plaidErrorCode(err) === 'ITEM_LOGIN_REQUIRED') {
+      this.#logService.logWarning(`${what} failed: the bank needs you to sign in again (ITEM_LOGIN_REQUIRED)`);
+    } else if (err instanceof PlaidError) this.#logService.logWarning(`${what} failed: ${err.message}`);
+    else this.#logService.logWarning(`${what} failed`, err);
   }
 
   async syncAllConnections(trigger: SyncTrigger): Promise<Record<string, SyncResult>> {
@@ -409,6 +428,7 @@ export class SyncService implements ISyncService {
       });
       return { activity: txns.length };
     } catch (err) {
+      this.#logFailure(`${syncOf(item)}'s investment activity`, err);
       return { activity_error: describePlaidError(err) };
     }
   }

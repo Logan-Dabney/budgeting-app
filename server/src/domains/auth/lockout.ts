@@ -26,15 +26,16 @@ export function createPasscodeLock(
     maxLockMs = 60 * 60 * 1000,
     forgetAfterMs = 60 * 60 * 1000,
     now = () => Date.now(),
-    log = (msg: string) => console.warn(msg),
+    log,
   }: {
     freeTries?: number;
     baseLockMs?: number;
     maxLockMs?: number;
     forgetAfterMs?: number;
     now?: () => number;
-    log?: (msg: string) => void;
-  } = {},
+    /** Told when sign-in locks. */
+    log: (msg: string) => void;
+  },
 ): (candidate: string) => { ok: boolean; retryAfter?: number } {
   let failures = 0;
   let lastFailure = 0;
@@ -57,7 +58,8 @@ export function createPasscodeLock(
       const wait = Math.min(baseLockMs * 2 ** (failures - freeTries), maxLockMs);
       lockedUntil = t + wait;
       // Never log the passcode that was tried.
-      log(`Wrong passcode ${failures} times in a row; refusing all requests for ${Math.round(wait / 1000)}s.`);
+      // Always the same words, so the log can tell it's a repeat.
+      log('Wrong passcode several times in a row; refusing all requests for a while.');
     }
     return { ok: false };
   };

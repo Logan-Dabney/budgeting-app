@@ -8,6 +8,7 @@ import type { IPushClient } from '../../clients/web-push/interfaces/push-client.
 import type { VapidKeys } from '../../clients/web-push/types/push-client.ts';
 import type { IVapidKeyStore } from '../../db/interfaces/vapid-key-store.ts';
 import type { IPushSubscriptionStore } from '../../db/interfaces/push-subscription-store.ts';
+import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { IPushService } from './interfaces/push-service.ts';
 import type { PushAlert, PushSubscriptionInput, VapidConfig } from './types/push.ts';
 import { isObject } from '../../utils/values.ts';
@@ -39,6 +40,7 @@ export class PushService implements IPushService {
   #pushClient: IPushClient | null;
   #keys: Pick<VapidKeys, 'publicKey' | 'privateKey'>;
   #getVapidSubject: () => string;
+  #logService: ILogService;
 
   /**
    * Settles the keys straight away: the environment's, else the saved ones, else a new pair
@@ -51,6 +53,7 @@ export class PushService implements IPushService {
     pushClient,
     vapidConfig,
     getVapidSubject,
+    logService,
   }: {
     vapidKeyStore: IVapidKeyStore;
     pushSubscriptionStore: IPushSubscriptionStore;
@@ -58,10 +61,12 @@ export class PushService implements IPushService {
     vapidConfig: VapidConfig;
     /** The contact sent to push services now: it can change while the server runs. */
     getVapidSubject: () => string;
+    logService: ILogService;
   }) {
     this.#pushSubscriptionStore = pushSubscriptionStore;
     this.#pushClient = pushClient;
     this.#getVapidSubject = getVapidSubject;
+    this.#logService = logService;
     this.#keys = settleVapidKeys(vapidKeyStore, vapidConfig);
   }
 
@@ -118,7 +123,9 @@ export class PushService implements IPushService {
             this.#pushSubscriptionStore.deletePushSubscription(sub.endpoint);
             break;
           }
-          console.error('Push failed:', statusCode || errorMessage(err));
+          this.#logService.logWarning(
+            `An alert couldn't be sent to a phone: ${statusCode ? `error ${statusCode}` : errorMessage(err)}`,
+          );
         }
       }
     }

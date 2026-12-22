@@ -29,6 +29,7 @@ import { MIN_BACKUP_PASSPHRASE_LENGTH } from '../../config/constants.ts';
 import { localParts, daysBetween } from '../../utils/dates.ts';
 import { errorMessage } from '../../utils/http-errors.ts';
 import type { IBackupStatusStore } from '../../db/interfaces/backup-status-store.ts';
+import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { IBackupService } from './interfaces/backup-service.ts';
 import type {
   BackupSettings,
@@ -146,17 +147,21 @@ export function pickExpired<F extends Pick<BackupFile, 'name' | 'date'>>(
 export class BackupService implements IBackupService {
   #backupStatusStore: IBackupStatusStore;
   #snapshot: (path: string) => void;
+  #logService: ILogService;
 
   constructor({
     backupStatusStore,
     snapshot,
+    logService,
   }: {
     backupStatusStore: IBackupStatusStore;
     /** Copies the whole database to a new file at `path` (snapshot() in db/connection.ts). */
     snapshot: (path: string) => void;
+    logService: ILogService;
   }) {
     this.#backupStatusStore = backupStatusStore;
     this.#snapshot = snapshot;
+    this.#logService = logService;
   }
 
   getSavedBackupStatus(): SavedBackupStatus {
@@ -217,8 +222,9 @@ export class BackupService implements IBackupService {
       try {
         unlinkSync(join(dir, f.name));
         deleted.push(f.name);
-      } catch {
-        /* try again next time */
+      } catch (err) {
+        // Tried again next time.
+        this.#logService.logWarning(`An old backup couldn't be deleted: ${errorMessage(err)}`);
       }
     }
     return { file: name, size: encrypted.length, deleted };
@@ -243,6 +249,7 @@ export class BackupService implements IBackupService {
       });
       return { ok: true as const, ...result };
     } catch (err) {
+      this.#logService.logError('Backup failed', err);
       this.#writeStatus({ ...prev, lastAttempt: at, lastError: errorMessage(err) });
       return { ok: false as const, error: errorMessage(err) };
     }

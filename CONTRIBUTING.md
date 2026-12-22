@@ -52,7 +52,7 @@ server/src/api/middleware/  what runs around the routes: auth.ts (the Authorizat
                  the session check, the passcode lockout), errors.ts (the error handler),
                  headers.ts (the security headers)
 server/src/domains/ the logic, one folder per area (accounts/, transactions/, budget/, funds/,
-                 planning/, insights/, home/, taxes/, export/, alerts/, ask/, auth/, backup/, config/, demo/);
+                 planning/, insights/, home/, taxes/, export/, alerts/, ask/, auth/, backup/, config/, logging/, demo/);
                  plain values in and out, no Express objects
 server/src/clients/ the outside services' libraries, wrapped, one folder each (plaid/, simplefin/, web-push/,
                  rentcast/, anthropic/): <name>-client.ts builds the client, and
@@ -200,6 +200,8 @@ This is the design of the server. Every area follows it.
 The stores, reports, clients and services are built once, when the server starts, in
 `server/src/wiring.ts`:
 
+- `buildLogService(databasePath, getSecrets)` builds the log (`logService`), before the database is
+  opened, so a failure to open it is logged.
 - `buildStores(db)` takes the connection `openDatabase` returned and builds one `Database` over it,
   every store and report once, the `transactionRunner`, and `snapshot` (the backup copy). Its
   result is typed `Stores`: `stores.alerts`, `stores.settings.budget`, `stores.reports.taxes` and
@@ -210,14 +212,14 @@ The stores, reports, clients and services are built once, when the server starts
   time, rather than keeping a copy.
 - `buildClients(getConfig)` builds the outside services' clients (`Clients`): web push, and
   getters for Plaid (offline without its keys), Claude and RentCast (`null` without theirs).
-- `buildServices(stores, clients, getConfig)` builds every service (`Services`), each handed the
+- `buildServices(stores, clients, getConfig, logService)` builds every service (`Services`), each handed the
   stores, clients and other services it uses.
 
-`index.ts` calls the four with the real database and settings, then hands the stores and
+`index.ts` calls all of them with the real database and settings, then hands the stores and
 services to `createApp` and the jobs. The tests build the same way through `server/test/wiring.ts`:
 `buildTestWiring(db)` (the stores and services, with fakes for the clients, ready for
 `createApp`), and `buildStores` alone for the store tests in `test/db/`. `scripts/demo-data.js`
-calls all but the second. Nothing else builds a store or a service (`openDatabase` builds only the two
+calls all but `buildConfigService`. Nothing else builds a store or a service (`openDatabase` builds only the two
 its default rows need, for that step). Each class gets only the stores, clients and services it
 uses, through its constructor, and never the database or a bag of everything. ESLint refuses
 `createData`, `dataFor` and a `Data` type, the bag of every store that came before.
@@ -237,7 +239,7 @@ The services, by folder under `domains/`: `alerts/` (`PushService`,
 `CalendarService`, `DebtService`, `MortgagePayoffService`, `RetirementService`); `insights/`
 (`NetWorthService`, `MonthlyReportService`, `TrendService`); `taxes/` (`TaxService`); `export/` (`ExportService`: the CSV and JSON export); `ask/`
 (`AskService`, off without `ANTHROPIC_API_KEY`); `backup/` (`BackupService`); `config/` (`ConfigService`: settings saved in the app, over `.env`); `auth/`
-(`PasskeyService`: sessions and Face ID); and `demo/` (`DemoService`). One `SyncService` serves
+(`PasskeyService`: sessions and Face ID); `logging/` (`LogService`); and `demo/` (`DemoService`). One `SyncService` serves
 the routes, linking and the auto-sync timer, so a sync already running for a connection is waited
 for, not repeated. Pure helpers (`detectRecurring`, `amortize`, `taxCsv`, `encryptBackup` and the
 like) stay plain exported functions next to their service.
@@ -400,6 +402,25 @@ export class AlertStore extends BaseStore implements IAlertStore {
   writes in `runInTransaction(() => { ... })`.
 - The function passed in is synchronous. A write after an `await` would run outside the
   transaction. Calls to outside services (Plaid, RentCast) happen before the transaction starts.
+
+### Logging
+
+The server logs through the log service (`domains/logging/`), handed in as `logService`: ESLint
+refuses `console` in `server/src`. `logError` and `logWarning` also go to a file; `logInfo` is for
+the console only.
+
+- **Never log a secret, a balance, a transaction or a question to Ask**, and never put an outside
+  library's error object in a message. The service blanks the secrets it knows, as a second guard: a
+  new secret setting goes in `getConfigSecrets` (`config/config.ts`) too.
+- Pass the error (`logError('Backup failed', err)`) when its cause isn't known, so its stack is kept.
+  A failure the code expects goes in the message alone.
+- Log a failure once, where it is handled. An error that is thrown on is logged by the error handler
+  (`api/middleware/errors.ts`) or by the job that ran it (`index.ts`). To throw a clearer 5xx, give
+  it the first error as `cause`, which the handler logs.
+- Text from outside (a request, SimpleFIN's own words) stays out of the file: anyone could fill it.
+- A message is the same each time its problem is: no time, count or id made up for the call, so a
+  repeat is recognized.
+- Tests use `fakeLog()` (`test/fakes.ts`), which `buildTestWiring` hands in.
 
 ### Demo mode
 

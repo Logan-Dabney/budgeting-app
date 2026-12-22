@@ -4,7 +4,7 @@
 // Or skip this and start the server with DEMO_MODE=true (see the README).
 import { loadConfig } from '../src/config/config.ts';
 import { openDatabase } from '../src/db/index.ts';
-import { buildStores, buildClients, buildServices } from '../src/wiring.ts';
+import { buildLogService, buildStores, buildClients, buildServices } from '../src/wiring.ts';
 
 const config = loadConfig();
 // The same stores and services the server runs with (src/wiring.ts). Seeding calls no outside service.
@@ -13,6 +13,7 @@ const { demoService } = buildServices(
   stores,
   buildClients(() => config),
   () => config,
+  buildLogService(':memory:', () => []), // on the terminal only
 );
 
 if (process.argv.includes('--clear')) {

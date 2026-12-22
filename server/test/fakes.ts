@@ -6,6 +6,8 @@ import type { IPlaidClient, IPlaidLink, IPlaidSync } from '../src/clients/plaid/
 import { SimplefinError } from '../src/clients/simplefin/simplefin-client.ts';
 import type { ISimplefinClient } from '../src/clients/simplefin/interfaces/simplefin-client.ts';
 import type { SimplefinAnswer, SimplefinQuery } from '../src/clients/simplefin/types/simplefin-client.ts';
+import type { ILogService } from '../src/domains/logging/interfaces/log-service.ts';
+import type { LogLevel } from '../src/domains/logging/types/log.ts';
 import type { IPushClient } from '../src/clients/web-push/interfaces/push-client.ts';
 
 /** A Plaid client: pass the methods the test expects; any other call is recorded and fails. */
@@ -70,3 +72,18 @@ export function fakePush(fail: Record<string, number> = {}) {
   };
   return client;
 }
+
+/** A log that keeps what it is told, in `lines`, instead of printing it. */
+export function fakeLog() {
+  const lines: { level: LogLevel; message: string; err?: unknown }[] = [];
+  const add = (level: LogLevel) => (message: string, err?: unknown) =>
+    void lines.push({ level, message, ...(err === undefined ? {} : { err }) });
+  const log: ILogService & { lines: typeof lines } = {
+    lines,
+    logError: add('error'),
+    logWarning: add('warning'),
+    logInfo: add('info'),
+  };
+  return log;
+}
+export type FakeLog = ReturnType<typeof fakeLog>;

@@ -50,5 +50,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Relevant lines from `docker compose logs budget`, with anything personal removed.
+      description: Relevant lines from `docker compose logs budget` or the log file (docs/troubleshooting.md, "Reading the log"), with anything personal removed.
       render: text

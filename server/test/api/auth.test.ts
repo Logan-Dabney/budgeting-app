@@ -38,7 +38,7 @@ test('passcode lock: plain answers, counting misses, and a lock that says when t
   clock += 2500;
   assert.deepEqual(check('right'), { ok: true });
   assert.equal(logs.length, 1);
-  assert.match(logs[0], /Wrong passcode 2 times in a row; refusing all requests for 5s/);
+  assert.match(logs[0], /^Wrong passcode several times in a row/);
 });
 
 test('readCredentials: the scheme in lower case and the rest as the value', () => {
@@ -92,7 +92,8 @@ test('sessions: made, checked and ended with plain tokens, on the clock given', 
 
 test('Face ID steps: plain origin and response in, options or an HttpError out', async () => {
   const db = openDatabase(':memory:');
-  const passkeys = buildTestWiring(db, { config, now: () => new Date(1_000_000) }).services.passkeyService;
+  const { services, logService } = buildTestWiring(db, { config, now: () => new Date(1_000_000) });
+  const passkeys = services.passkeyService;
   assert.deepEqual(passkeys.getPasskeyStatus(), { enabled: false });
   assert.deepEqual(passkeys.getPasskeys(), []);
   assert.equal(passkeys.deletePasskey('nope'), false);
@@ -109,17 +110,12 @@ test('Face ID steps: plain origin and response in, options or an HttpError out',
   assert.equal(typeof options.challenge, 'string');
 
   // A response the WebAuthn library can't read becomes a plain 400, and the reason is logged.
-  const logged: unknown[][] = [];
-  const original = console.error;
-  console.error = (...args: unknown[]) => void logged.push(args);
-  try {
-    await assert.rejects(
-      passkeys.verifyRegistration(ORIGIN, { id: 'x' }, 'Phone'),
-      httpError(400, "Face ID couldn't be checked. Try again."),
-    );
-  } finally {
-    console.error = original;
-  }
-  assert.equal(logged.length, 1);
-  assert.equal(logged[0][0], 'Face ID error:');
+  await assert.rejects(
+    passkeys.verifyRegistration(ORIGIN, { id: 'x' }, 'Phone'),
+    httpError(400, "Face ID couldn't be checked. Try again."),
+  );
+  // Only the console gets the reason: it can hold text from the request.
+  assert.deepEqual(logService.lines[0], { level: 'warning', message: "Face ID couldn't be checked." });
+  assert.equal(logService.lines[1].level, 'info');
+  assert.match(logService.lines[1].message, /^Why Face ID couldn't be checked: ./);
 });
