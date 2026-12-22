@@ -58,12 +58,12 @@ Everything the app does, screen by screen. Want to see it first? Run the
     payment when it comes due. Escrow is left out, so only principal and interest count. It also shows
     what half your usual month-end leftover would do if it went to the mortgage too.
   - *Home value*: add your home under Settings > Accounts (Add > Home or property) with its address. With a free
-    [RentCast](https://app.rentcast.io/app/api) API key in `RENTCAST_API_KEY`, the server gets a new value
+    [RentCast](https://app.rentcast.io/app/api) API key in Settings > Keys and services, the server gets a new value
     estimate about once a month (1 of the free plan's 50 requests) and counts it in net worth. Zillow and
     Redfin have no public API, so RentCast is the source. Without a key, or with automatic updates off,
     you type the value in (from an appraisal, say). Only the address is sent to RentCast.
     The server never makes more than 2 RentCast requests a calendar month (failed ones count too), so
-    you stay inside the free plan. `RENTCAST_MONTHLY_LIMIT` changes it (at most 50). Once the month's
+    you stay inside the free plan. "Most lookups a month" there changes it (at most 50). Once the month's
     lookups are used up, the home keeps its last value until the 1st; account syncing isn't affected.
     If the estimate looks off, add the home's bedrooms, bathrooms and square feet: they're sent with each
     lookup in place of RentCast's public records, and the Debt tab shows what RentCast based its estimate on.

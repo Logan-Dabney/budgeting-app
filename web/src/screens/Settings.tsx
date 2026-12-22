@@ -670,11 +670,17 @@ function BackupsCard() {
       <ErrorNote error={status.error} />
       {s && !s.enabled && (
         <p className="note warn">
-          Backups are off: {s.problem}. Set the passphrase in <a href="#/settings/services">Keys and services</a>. The{' '}
+          Backups are off: {s.problem}.{' '}
+          {/passphrase/.test(s.problem) && (
+            <>
+              Set it in <a href="#/settings/services">Keys and services</a>.{' '}
+            </>
+          )}
+          The{' '}
           <a href={`${REPO_URL}/blob/main/docs/backups.md`} target="_blank" rel="noreferrer">
             backups guide
           </a>{' '}
-          covers the folder.
+          shows how to turn them on.
         </p>
       )}
       {s?.enabled && (

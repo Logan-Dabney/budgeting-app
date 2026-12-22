@@ -93,7 +93,7 @@ test('only what changed is sent, and a wrong passcode can be tried again', async
   await sheet.findByText("That passcode didn't work.");
   type(sheet.getByLabelText('Passcode'), 'right');
   fireEvent.click(sheet.getByRole('button', { name: 'Save' }));
-  await card.findByText('Saved.');
+  await card.findByText(/^Saved\. If a key is wrong/);
   expect(screen.queryByRole('dialog')).toBeNull();
   const values = { ANTHROPIC_API_KEY: 'sk-new' };
   expect(puts).toEqual([{ values }, { values, passcode: 'nope' }, { values, passcode: 'right' }]);
@@ -118,7 +118,7 @@ test('linked banks are named before the Plaid account changes, and closing saves
   fireEvent.click(card.getByRole('button', { name: 'Save' }));
   sheet = within(await screen.findByRole('dialog', { name: 'Change the Plaid account?' }));
   fireEvent.click(sheet.getByRole('button', { name: 'Change anyway' }));
-  await card.findByText('Saved.');
+  await card.findByText(/^Saved\./);
   expect(puts[2]).toEqual({ values: { PLAID_ENV: 'sandbox', PLAID_SECRET: 'sandbox-secret' }, confirmBanks: true });
 });
 
@@ -127,18 +127,25 @@ test('a refusal names the box, not the .env name', async () => {
   const card = await open(/^Ask/);
   type(card.getByLabelText('Most questions an hour'), '99');
   fireEvent.click(card.getByRole('button', { name: 'Save' }));
-  await card.findByText('Most questions an hour must be a whole number from 1 to 20');
+  const error = await card.findByText('Most questions an hour must be a whole number from 1 to 20');
+  const box = card.getByLabelText('Most questions an hour');
+  expect(box.getAttribute('aria-invalid')).toBe('true');
+  expect(box.getAttribute('aria-describedby')).toContain(error.id);
+  expect(document.activeElement).toBe(box);
+  type(box, '9');
+  expect(card.queryByText(/must be a whole number/)).toBeNull();
 });
 
 test('emptying a box goes back to .env, unless the value is from there', async () => {
+  config.settings.push(setting('VAPID_SUBJECT', 'general', { value: 'mailto:a@b.co', source: 'env', inEnv: true }));
   const card = await open(/Time zone/);
   type(card.getByLabelText('Hours between bank syncs'), '');
   fireEvent.click(card.getByRole('button', { name: 'Save' }));
   await card.findByText('Saved.');
   expect(puts).toEqual([{ values: { AUTO_SYNC_HOURS: null } }]);
-  type(card.getByLabelText('Time zone'), '');
+  type(card.getByLabelText('Contact for notifications'), '');
   fireEvent.click(card.getByRole('button', { name: 'Save' }));
-  await card.findByText(/Time zone is set in the server’s \.env file/);
+  await card.findByText(/Contact for notifications is set in the server’s \.env file/);
   expect(puts).toHaveLength(1);
 });
 
@@ -156,14 +163,88 @@ test('removing sends the whole group, after a question', async () => {
   );
 });
 
-test('the backups card warns about the passphrase, fewer copies and a missing folder', async () => {
+test('the backups card says Off while the folder is missing', async () => {
   backup = { enabled: false, problem: 'the backup folder (BACKUP_DIR) is not set' };
   const card = await open(/^Backups/);
   await card.findByText(/Backups are still off: the backup folder/);
+  card.getByRole('button', { name: /^Backups\s*Off$/ });
+});
+
+test('a new passphrase and fewer copies come with a warning, 0 and empty included', async () => {
+  config.settings[7] = setting('BACKUP_KEEP_DAILY', 'backups', { value: '60', source: 'app' });
+  const card = await open(/^Backups/);
   type(card.getByLabelText('Passphrase'), 'a new passphrase');
   card.getByText(/Save it in your password manager first.*still need the old one/);
-  type(card.getByLabelText('Daily backups to keep'), '3');
-  card.getByText(/the next backup deletes the oldest/);
+  const count = card.getByLabelText('Daily backups to keep');
+  for (const fewer of ['3', '0']) {
+    type(count, fewer);
+    card.getByText(/the next backup deletes the oldest ones over this number/);
+  }
+  type(count, '');
+  card.getByText(/If that’s fewer, the next backup deletes/);
+  type(count, '61');
+  expect(card.queryByText(/next backup deletes/)).toBeNull();
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  fireEvent.click(card.getByRole('button', { name: 'Remove what’s saved here' }));
+  expect(confirm.mock.calls[0][0]).toMatch(/still need the passphrase.*the next backup deletes the oldest/);
+});
+
+test('entering an unreadable passphrase again turns the card back on', async () => {
+  backup = { enabled: false, problem: 'no passphrase is set' };
+  config.settings[6] = setting('BACKUP_PASSPHRASE', 'backups', { secret: true, source: 'app', unusable: true });
+  const card = await open(/^Backups/);
+  expect(card.queryByText(/still off/)).toBeNull();
+  type(card.getByLabelText('Passphrase'), 'the passphrase again');
+  backup = { enabled: true, problem: null };
+  config = { ...config, settings: config.settings.map((s) => ({ ...s, unusable: false })) };
+  fireEvent.click(card.getByRole('button', { name: 'Save' }));
+  await card.findByText('Saved.');
+  expect(card.queryByText(/still off/)).toBeNull();
+  card.getByRole('button', { name: /^Backups\s*On$/ });
+});
+
+test('only one card saves at a time', async () => {
+  answers = [needsPasscode()];
+  const card = await open(/^Ask/);
+  fireEvent.click(screen.getByRole('button', { name: /Time zone/ }));
+  type(card.getByLabelText('Anthropic API key'), 'sk-new');
+  type(screen.getByLabelText('Hours between bank syncs'), '6');
+  fireEvent.click(card.getByRole('button', { name: 'Save' }));
+  const other = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+  expect(other.disabled).toBe(true);
+  fireEvent.submit(other.form as HTMLFormElement);
+  await screen.findByRole('dialog', { name: 'Enter your passcode' });
+  expect(puts).toHaveLength(1);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  await card.findByText('Not saved.');
+  expect(other.disabled).toBe(false);
+});
+
+test('new Plaid keys need the environment chosen', async () => {
+  config.settings[0] = setting('PLAID_CLIENT_ID', 'plaid', { secret: true });
+  config.settings[1] = setting('PLAID_SECRET', 'plaid', { secret: true });
+  config.settings[2] = setting('PLAID_ENV', 'plaid', { value: 'sandbox' });
+  const card = await open(/Bank linking/);
+  type(card.getByLabelText('Client ID'), 'id');
+  type(card.getByLabelText('Secret'), 'secret');
+  fireEvent.click(card.getByRole('button', { name: 'Save' }));
+  await card.findByText('Choose which environment these keys are for.');
+  type(card.getByLabelText('Environment'), 'sandbox');
+  fireEvent.click(card.getByRole('button', { name: 'Save' }));
+  await card.findByText(/^Saved\./);
+  expect(puts).toEqual([{ values: { PLAID_CLIENT_ID: 'id', PLAID_SECRET: 'secret', PLAID_ENV: 'sandbox' } }]);
+});
+
+test('a plain email address will do, and a limit of 0 is explained', async () => {
+  config.settings.push(setting('VAPID_SUBJECT', 'general', { value: 'mailto:budget-app@example.com' }));
+  config.settings[5] = setting('ASK_LIMIT_PER_HOUR', 'ask', { value: '0', source: 'env', inEnv: true });
+  const card = await open(/Time zone/);
+  fireEvent.click(screen.getByRole('button', { name: /^Ask/ }));
+  screen.getByText(/0 means no limit/);
+  type(card.getByLabelText('Contact for notifications'), 'me@example.com');
+  fireEvent.click(card.getByRole('button', { name: 'Save' }));
+  await card.findByText('Saved.');
+  expect(puts).toEqual([{ values: { VAPID_SUBJECT: 'mailto:me@example.com' } }]);
 });
 
 test('a value that cannot be read opens its card and says so', async () => {

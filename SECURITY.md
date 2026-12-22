@@ -18,9 +18,10 @@ Only the latest release gets security fixes.
   (transactions, investments, liabilities). It can't move money.
 - **Encrypted bank connections.** Plaid access tokens are encrypted (AES-256-GCM) with
   `ENCRYPTION_KEY`, which lives only in your `.env`, never in the image or the database.
-- **Passcode with lockout.** The app sends `APP_PASSCODE` (at least 12 characters) once, to
-  `/api/login`, and gets a session token back; every other call carries only that token
-  (`Authorization: Session <token>`). The phone keeps the session, never the passcode, and it
+- **Passcode with lockout.** The app sends `APP_PASSCODE` (at least 12 characters) to
+  `/api/login` and gets a session token back; every other call carries only that token
+  (`Authorization: Session <token>`). It's sent again only when you type it to set up Face ID or change keys. The phone keeps the
+  session, never the passcode, and it
   ends after 30 days without use. Changing `APP_PASSCODE` ends every passcode session. After
   5 wrong passcodes the server refuses sign-in and passcode requests for a minute, doubling up
   to an hour; devices already signed in keep working.

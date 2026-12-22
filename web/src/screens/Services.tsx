@@ -25,7 +25,8 @@ type Field = {
   label: string;
   hint?: string;
   options?: { value: string; label: string }[];
-  numeric?: boolean;
+  /** Which number keys the phone shows. */
+  numbers?: 'numeric' | 'decimal';
   placeholder?: string;
 };
 
@@ -44,8 +45,9 @@ const FIELDS: Record<Group, Field[]> = {
       label: 'Environment',
       options: [
         { value: 'sandbox', label: 'Sandbox (made-up banks)' },
-        { value: 'production', label: 'Production (your real banks)' },
+        { value: 'production', label: 'Production (real banks)' },
       ],
+      hint: 'Choose Production for your real banks.',
     },
     {
       key: 'PLAID_REDIRECT_URI',
@@ -57,11 +59,11 @@ const FIELDS: Record<Group, Field[]> = {
   ask: [
     { key: 'ANTHROPIC_API_KEY', label: 'Anthropic API key' },
     { key: 'ANTHROPIC_MODEL', label: 'Claude model', placeholder: 'The usual one' },
-    { key: 'ASK_LIMIT_PER_HOUR', label: 'Most questions an hour', numeric: true },
+    { key: 'ASK_LIMIT_PER_HOUR', label: 'Most questions an hour', numbers: 'numeric' },
     {
       key: 'ASK_LIMIT_PER_DAY',
       label: 'Most questions a day',
-      numeric: true,
+      numbers: 'numeric',
       hint: "Each question costs a little. Up to 20 an hour and 100 a day can be set here; more only in the server's .env file.",
     },
   ],
@@ -70,7 +72,7 @@ const FIELDS: Record<Group, Field[]> = {
     {
       key: 'RENTCAST_MONTHLY_LIMIT',
       label: 'Most lookups a month',
-      numeric: true,
+      numbers: 'numeric',
       hint: 'RentCast’s free plan has 50. Each home needs about one a month.',
     },
   ],
@@ -81,21 +83,26 @@ const FIELDS: Record<Group, Field[]> = {
       label: 'Time of night',
       options: Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourText(h) })),
     },
-    { key: 'BACKUP_KEEP_DAILY', label: 'Daily backups to keep', numeric: true },
-    { key: 'BACKUP_KEEP_MONTHLY', label: 'Monthly backups to keep', numeric: true },
+    { key: 'BACKUP_KEEP_DAILY', label: 'Daily backups to keep', numbers: 'numeric' },
+    { key: 'BACKUP_KEEP_MONTHLY', label: 'Monthly backups to keep', numbers: 'numeric' },
   ],
   general: [
-    { key: 'TIMEZONE', label: 'Time zone', hint: 'Decides “today”, when a month starts, and when reports arrive.' },
+    {
+      key: 'TIMEZONE',
+      label: 'Time zone',
+      options: Intl.supportedValuesOf('timeZone').map((zone) => ({ value: zone, label: zone.replaceAll('_', ' ') })),
+      hint: 'Decides “today”, when a month starts, and when reports arrive.',
+    },
     {
       key: 'AUTO_SYNC_HOURS',
       label: 'Hours between bank syncs',
-      numeric: true,
+      numbers: 'decimal',
       hint: '0 turns automatic syncing off.',
     },
     {
       key: 'VAPID_SUBJECT',
       label: 'Contact for notifications',
-      hint: 'An email as mailto:you@example.com. Apple or Google can write to it if notifications cause trouble.',
+      hint: 'Your email. Apple or Google can write to it if notifications cause trouble.',
     },
   ],
 };
@@ -107,7 +114,8 @@ const CARDS: { group: Group; title: string; about: ReactNode; offText?: string }
     about: (
       <>
         Links your banks. Get the keys at {link('https://dashboard.plaid.com/developers/keys', 'dashboard.plaid.com')},
-        under Developers › Keys.
+        under Developers › Keys. Copy both into your password manager first: with Face ID on, the app locks after a
+        minute away and forgets what you typed.
       </>
     ),
     offText: 'Linking and syncing are off until then.',
@@ -136,7 +144,7 @@ const CARDS: { group: Group; title: string; about: ReactNode; offText?: string }
   {
     group: 'backups',
     title: 'Backups',
-    about: 'An encrypted copy of everything, every night. The passphrase turns them on.',
+    about: 'An encrypted copy of everything, every night. Needs a passphrase, and a backup folder on the server.',
     offText: 'Backups are off until then.',
   },
   { group: 'general', title: 'Time zone, syncing and notifications', about: null },
@@ -150,11 +158,21 @@ const LABELS = new Map(
 // The server names a setting as .env does; here it's called what its box is.
 const inWords = (text: string) => [...LABELS].reduce((t, [key, label]) => t.replaceAll(key, label), text);
 
-/** Thrown when a prompt is closed without an answer. */
-class NotSaved extends Error {
-  constructor() {
-    super('Not saved.');
+/** Why nothing was saved when nothing went wrong, like a prompt closed without an answer. */
+class Notice extends Error {}
+/** A refusal about one setting, shown at its box. */
+class FieldError extends Error {
+  key: string;
+  constructor(key: string, message: string) {
+    super(message);
+    this.key = key;
   }
+}
+// The server's refusal, at the box it names first.
+function toFieldError(err: unknown): unknown {
+  if (!(err instanceof ApiError)) return err;
+  const key = [...LABELS.keys()].find((k) => err.message.startsWith(`${k} `));
+  return key ? new FieldError(key, inWords(err.message)) : err;
 }
 
 const refusalOf = (err: unknown): ConfigSaveRefusal | null =>
@@ -169,16 +187,20 @@ type Prompt = { error?: Error; answer: (value: string | null) => void } & (
 
 export default function Services() {
   const config = useApi<ConfigSettings>(() => api('/config'), []);
+  const backup = useApi<BackupState>(() => api('/backup'), []);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
+  // One save at a time: there is one passcode sheet.
+  const [busy, setBusy] = useState(false);
 
   const ask = (p: { kind: 'passcode'; error?: Error } | { kind: 'banks'; banks: string[] }) =>
     new Promise<string>((resolve, reject) => {
-      setPrompt({ ...p, answer: (value) => (value === null ? reject(new NotSaved()) : resolve(value)) });
+      setPrompt({ ...p, answer: (value) => (value === null ? reject(new Notice('Not saved.')) : resolve(value)) });
     });
 
   // Sends the values, asking for the passcode or a yes when the server wants one, and sends again.
   const save: Save = async (values) => {
     let saved: ConfigSettings;
+    setBusy(true);
     const more: { passcode?: string; confirmBanks?: boolean } = {};
     try {
       for (;;) {
@@ -193,16 +215,17 @@ export default function Services() {
             more.confirmBanks = true;
           } else if (more.passcode && err instanceof ApiError && err.status === 401)
             more.passcode = await ask({ kind: 'passcode', error: new Error("That passcode didn't work.") });
-          else throw err instanceof ApiError ? new Error(inWords(err.message)) : err;
+          else throw toFieldError(err);
         }
       }
     } finally {
       setPrompt(null);
+      setBusy(false);
     }
     // The rest of the app works out "today" with this.
     const zone = saved.settings.find((x) => x.key === 'TIMEZONE')?.value;
     if (zone) setServerTimeZone(zone);
-    await config.reload();
+    await Promise.all([config.reload(), backup.reload()]);
   };
 
   return (
@@ -224,6 +247,8 @@ export default function Services() {
               key={card.group}
               {...card}
               settings={config.data?.settings.filter((s) => s.group === card.group) ?? []}
+              backup={card.group === 'backups' ? backup.data : null}
+              busy={busy}
               onSave={save}
             />
           ))}
@@ -235,12 +260,22 @@ export default function Services() {
   );
 }
 
+// GET /api/backup: the parts this screen shows.
+type BackupState = { enabled: boolean; problem: string | null };
+
+// What a box starts with. A new setup has to pick the Plaid environment: the usual one is
+// Sandbox, and with real keys that only shows once linking a bank fails.
+const startValue = (s: ConfigSetting): string =>
+  s.key === 'PLAID_ENV' && s.source === 'default' ? '' : (s.value ?? '');
+
 function GroupCard({
   group,
   title,
   about,
   offText,
   settings,
+  backup,
+  busy,
   onSave,
 }: {
   group: Group;
@@ -249,6 +284,10 @@ function GroupCard({
   /** What to say while a saved value can't be read. */
   offText?: string;
   settings: ConfigSetting[];
+  /** Whether backups run, on their card: they need more than what is set here. */
+  backup: BackupState | null;
+  /** A save is running, here or on another card. */
+  busy: boolean;
   onSave: Save;
 }) {
   const result = useSave();
@@ -260,19 +299,29 @@ function GroupCard({
   const needed = settings.filter((s) => s.secret);
   const on = needed.every((s) => s.source !== 'default');
   const inEnv = needed.every((s) => s.inEnv);
+  // The passphrase is set and can be read, and backups still don't run: the folder, say.
+  const backupProblem = on && !unusable.length && backup?.enabled === false ? backup.problem : null;
+  const { error } = result;
 
   const changes = (): Values => {
     const values: Values = {};
     for (const [key, text] of Object.entries(typed)) {
       const s = setting(key);
-      const value = text.trim();
-      if (!s || value === (s.value ?? '')) continue;
+      let value = text.trim();
+      if (key === 'VAPID_SUBJECT' && /^[^\s:@]+@[^\s:@]+$/.test(value)) value = `mailto:${value}`;
+      if (!s || value === startValue(s)) continue;
       if (value) values[key] = value;
       else if (s.source === 'app') values[key] = null;
       else if (s.source === 'env')
-        throw new Error(`${LABELS.get(key)} is set in the server’s .env file, so it can only be cleared there.`);
+        throw new FieldError(
+          key,
+          `${LABELS.get(key)} is set in the server’s .env file, so it can only be cleared there.`,
+        );
     }
-    if (!Object.keys(values).length) throw new Error('Nothing has changed.');
+    if (!Object.keys(values).length) throw new Notice('Nothing has changed.');
+    const env = setting('PLAID_ENV');
+    if (env && !startValue(env) && !values.PLAID_ENV && values.PLAID_SECRET)
+      throw new FieldError('PLAID_ENV', 'Choose which environment these keys are for.');
     return values;
   };
   const save = (get: () => Values) =>
@@ -286,14 +335,18 @@ function GroupCard({
       : inEnv
         ? 'The ones in the server’s .env file are used instead.'
         : 'That turns it off.';
-    if (!window.confirm(`Remove what’s saved here for ${title}? ${then}`)) return;
+    const copies =
+      group === 'backups'
+        ? ' Backups you already have still need the passphrase they were made with. If fewer are kept after this, the next backup deletes the oldest.'
+        : '';
+    if (!window.confirm(`Remove what’s saved here for ${title}? ${then}${copies}`)) return;
     save(() => Object.fromEntries(settings.map((s) => [s.key, null])));
   };
 
   const summary = unusable.length ? (
     <span className="neg">⚠ Enter again</span>
   ) : needed.length ? (
-    on ? (
+    on && !backupProblem ? (
       'On'
     ) : (
       'Off'
@@ -314,7 +367,7 @@ function GroupCard({
         onChange={result.reset}
         onSubmit={(e) => {
           e.preventDefault();
-          save(changes);
+          if (!busy) save(changes);
         }}
       >
         {about && <p className="muted small">{about}</p>}
@@ -322,6 +375,12 @@ function GroupCard({
           <p className="note warn">
             Can’t be read any more: {unusable.map((s) => LABELS.get(s.key)).join(', ')}. Enter{' '}
             {unusable.length > 1 ? 'them' : 'it'} again. {offText}
+          </p>
+        )}
+        {backupProblem && (
+          <p className="note warn">
+            Backups are still off: {backupProblem}. The {link(`${REPO_URL}/blob/main/docs/backups.md`, 'backups guide')}{' '}
+            shows how to turn them on.
           </p>
         )}
         {FIELDS[group].map((field) => {
@@ -333,18 +392,30 @@ function GroupCard({
               field={field}
               setting={s}
               text={typed[field.key]}
+              error={error instanceof FieldError && error.key === field.key ? error : null}
               onChange={(text) => setTyped((t) => ({ ...t, [field.key]: text }))}
             />
           );
         })}
-        <SaveButton {...result} />
+        <SaveButton
+          {...result}
+          error={error instanceof FieldError || error instanceof Notice ? null : error}
+          disabled={busy}
+          savedText={
+            needed.length && !backup ? 'Saved. If a key is wrong, you’ll see it the next time it’s used.' : 'Saved.'
+          }
+        />
+        {error instanceof Notice && (
+          <p className="note" role="status">
+            {error.message}
+          </p>
+        )}
         {savedHere && (
-          <button type="button" className="link danger" disabled={result.saving} onClick={remove}>
+          <button type="button" className="link danger" disabled={busy} onClick={remove}>
             Remove what’s saved here
           </button>
         )}
       </form>
-      {group === 'backups' && on && <BackupFolder />}
     </Section>
   );
 }
@@ -362,25 +433,36 @@ function SettingField({
   field,
   setting,
   text,
+  error,
   onChange,
 }: {
   field: Field;
   setting: ConfigSetting;
   /** What was typed, if anything. */
   text: string | undefined;
+  error: Error | null;
   onChange: (text: string) => void;
 }) {
   const [shown, setShown] = useState(false);
   const id = `config-${setting.key}`;
-  const value = text ?? setting.value ?? '';
+  const value = text ?? startValue(setting);
+  useEffect(() => {
+    if (error) document.getElementById(id)?.focus();
+  }, [error, id]);
   const passphrase = setting.key === 'BACKUP_PASSPHRASE';
-  const fewer = setting.key.startsWith('BACKUP_KEEP') && Number(value) > 0 && Number(value) < Number(setting.value);
+  const count = setting.key.startsWith('BACKUP_KEEP');
+  const fewer = count && value.trim() !== '' && Number(value) < Number(setting.value);
+  const cleared = count && value.trim() === '' && setting.source === 'app';
+  const noLimit = setting.key.startsWith('ASK_LIMIT') && setting.value === '0';
+  const about = { 'aria-describedby': `${id}-hint ${id}-error`, 'aria-invalid': error ? true : undefined };
   return (
     <>
       <label htmlFor={id}>{field.label}</label>
       {field.options ? (
-        <select id={id} value={value} aria-describedby={`${id}-hint`} onChange={(e) => onChange(e.target.value)}>
+        <select id={id} value={value} {...about} onChange={(e) => onChange(e.target.value)}>
           {!value && <option value="">Choose</option>}
+          {/* One .env has that isn't in the list, like an older time zone name. */}
+          {value && !field.options.some((o) => o.value === value) && <option value={value}>{value}</option>}
           {field.options.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -391,16 +473,16 @@ function SettingField({
         <div className={setting.secret ? 'secret-input' : undefined}>
           <input
             id={id}
-            type={setting.secret && !shown ? 'password' : 'text'}
+            type={passphrase && !shown ? 'password' : 'text'}
+            className={setting.secret && !passphrase && !shown ? 'masked' : undefined}
             // new-password lets the phone's password manager make and keep the passphrase.
             autoComplete={passphrase ? 'new-password' : 'off'}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            inputMode={field.numeric ? 'numeric' : undefined}
-            list={setting.key === 'TIMEZONE' ? 'time-zones' : undefined}
+            inputMode={field.numbers}
             placeholder={field.placeholder}
-            aria-describedby={`${id}-hint`}
+            {...about}
             value={value}
             onChange={(e) => onChange(e.target.value)}
           />
@@ -416,15 +498,11 @@ function SettingField({
           )}
         </div>
       )}
-      {setting.key === 'TIMEZONE' && (
-        <datalist id="time-zones">
-          {Intl.supportedValuesOf('timeZone').map((zone) => (
-            <option key={zone} value={zone} />
-          ))}
-        </datalist>
-      )}
+      <p id={`${id}-error`} className="field-error" role="alert" hidden={!error}>
+        {error?.message}
+      </p>
       <p id={`${id}-hint`} className="muted small field-hint">
-        {[sourceText(setting), field.hint].filter(Boolean).join(' ')}
+        {[sourceText(setting), noLimit && '0 means no limit.', field.hint].filter(Boolean).join(' ')}
       </p>
       {passphrase && value && (
         <p className="note warn">
@@ -433,25 +511,24 @@ function SettingField({
         </p>
       )}
       {fewer && <p className="note warn">Fewer than now: the next backup deletes the oldest ones over this number.</p>}
+      {cleared && (
+        <p className="note warn">
+          Empty means the number in the server’s .env file, or the usual one. If that’s fewer, the next backup deletes
+          the oldest ones over it.
+        </p>
+      )}
     </>
-  );
-}
-
-// With a passphrase set, what still keeps backups off (the folder, which only .env can set).
-function BackupFolder() {
-  const backup = useApi<{ enabled: boolean; problem: string | null }>(() => api('/backup'), []);
-  if (!backup.data || backup.data.enabled) return null;
-  return (
-    <p className="note warn">
-      Backups are still off: {backup.data.problem}. The {link(`${REPO_URL}/blob/main/docs/backups.md`, 'backups guide')}{' '}
-      shows how to set the folder.
-    </p>
   );
 }
 
 function PasscodeSheet({ error, onAnswer }: { error?: Error; onAnswer: Prompt['answer'] }) {
   const [passcode, setPasscode] = useState('');
   const [busy, setBusy] = useState(false);
+  // After the sheet has taken the focus itself.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => document.getElementById('config-passcode')?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, []);
   // Each wrong try comes back as a new error, with the sheet still open.
   useEffect(() => {
     if (!error) return;
@@ -489,7 +566,7 @@ function PasscodeSheet({ error, onAnswer }: { error?: Error; onAnswer: Prompt['a
 
 function BanksSheet({ banks, onAnswer }: { banks: string[]; onAnswer: Prompt['answer'] }) {
   return (
-    <Sheet title="Change the Plaid account?" onClose={() => onAnswer(null)}>
+    <Sheet title="Change the Plaid account?" closeLabel="Cancel" onClose={() => onAnswer(null)}>
       <p>
         A linked bank only works with the client ID and environment it was linked with. If these are different, syncing
         stops for:

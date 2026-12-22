@@ -230,7 +230,7 @@ test('an alert says when saved settings are not in use, once a month', () => {
   const [alert, ...rest] = after.getConfigAlerts('2026-12-21');
   assert.deepEqual(rest, []);
   assert.deepEqual([alert.key, alert.kind, alert.title], ['setup-backups-2026-12', 'setup', 'Backups are off']);
-  assert.match(alert.body, /BACKUP_PASSPHRASE/);
+  assert.match(alert.body, /No backup is made until it is entered again/);
 });
 
 test('missing Plaid keys raise an alert only when a bank is linked', () => {

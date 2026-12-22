@@ -77,7 +77,7 @@ describe('Settings cards that save', () => {
           fail = reject;
         });
       fireEvent.click(save);
-      expect(within(card).getByRole('button', { name: 'Saving…' })).toHaveProperty('disabled', true);
+      expect(within(card).getByRole('button', { name: 'Saving…' })).toHaveProperty('ariaDisabled', 'true');
       await act(async () => fail(new ApiError(500, 'Request failed (500)')));
       expect(within(card).getByRole('alert').textContent).toBe('Request failed (500)');
       expect(within(card).queryByText('Saved.')).toBeNull();

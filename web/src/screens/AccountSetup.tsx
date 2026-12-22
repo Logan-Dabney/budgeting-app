@@ -578,8 +578,8 @@ function ManualSheet({
               </label>
             ) : (
               <p className="muted small">
-                Want the value to update itself? Add a free RentCast key in{' '}
-                <a href="#/settings/services">Settings › Keys and services</a>. Until then, type the value in.
+                Want the value to update itself? Add a free RentCast key in Settings › Keys and services. Until then,
+                type the value in.
               </p>
             )}
             {account.value_error && auto && <p className="note error">Last estimate failed: {account.value_error}</p>}

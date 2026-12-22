@@ -56,11 +56,14 @@ export function Sheet({
   title,
   onClose,
   actions,
+  closeLabel = 'Done',
   children,
 }: {
   title: string;
   onClose: () => void;
   actions?: ReactNode;
+  /** For a sheet that asks a question, where Done could mean yes. */
+  closeLabel?: string;
   children: ReactNode;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
@@ -201,7 +204,7 @@ export function Sheet({
               <div className="sheet-actions">
                 {actions}
                 <button ref={doneButton} className="link" onClick={done}>
-                  Done
+                  {closeLabel}
                 </button>
               </div>
             </>

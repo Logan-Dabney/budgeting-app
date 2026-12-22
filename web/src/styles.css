@@ -649,6 +649,14 @@ textarea:focus {
   border-color: var(--accent);
   background-color: var(--surface);
 }
+input[aria-invalid='true'],
+select[aria-invalid='true'] {
+  border-color: var(--neg);
+}
+/* An API key's box. Not type=password: the phone would offer this app's passcode for it. */
+input.masked {
+  -webkit-text-security: disc;
+}
 input::placeholder,
 textarea::placeholder {
   color: var(--muted);
@@ -711,7 +719,8 @@ select {
   padding: 6px 16px;
 }
 /* A link in a card's small print, readable in both themes. */
-.form p.muted a {
+.form p.muted a,
+.note a {
   color: var(--accent);
   font-weight: 700;
 }
@@ -830,7 +839,8 @@ button.secondary:active,
 .chip:active {
   transform: scale(0.97);
 }
-button:disabled {
+button:disabled,
+button[aria-disabled='true'] {
   opacity: 0.45;
   cursor: default;
 }
