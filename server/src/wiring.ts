@@ -4,6 +4,8 @@
 // with a test database and fakes. Nothing else builds a store or a service (openDatabase only
 // builds the two its default rows need, for that step).
 import { dirname, join } from 'node:path';
+import { DateService } from './domains/dates/date-service.ts';
+import type { IReadonlyDateService } from './domains/dates/interfaces/date-service.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { snapshot } from './db/connection.ts';
 import { Database } from './db/database.ts';
@@ -296,6 +298,8 @@ export function buildClients(getConfig: () => Config): Clients {
 
 /** Keyed by kind, like every dependency (CONTRIBUTING.md, "Names of what is handed in"): `alertService`, not `alerts`. */
 export type Services = {
+  /** What day and time it is: the only one, so the routes, jobs and services agree. */
+  dateService: IReadonlyDateService;
   pushService: IPushService;
   alertService: IAlertService;
   budgetSettingsService: IBudgetSettingsService;
@@ -340,7 +344,7 @@ export type Services = {
 export type ServiceConfig = VapidConfig &
   PasskeyConfig & {
     vapidSubject: string;
-    /** "Today" for syncs, in the owner's time zone. */
+    /** The owner's time zone, for every "today" (DateService). */
     timezone?: string;
     plaidRedirectUri?: string;
     rentcastMonthlyLimit?: number;
@@ -348,8 +352,8 @@ export type ServiceConfig = VapidConfig &
 
 /**
  * The services, each handed only the stores, clients and services it uses. `getConfig` is asked
- * again for each setting that can change while the server runs. `now` is the clock sign-in
- * sessions and SimpleFIN's limits use.
+ * again for each setting that can change while the server runs. `now` is the clock
+ * the date service reads; the tests set it.
  */
 export function buildServices(
   stores: Stores,
@@ -359,6 +363,7 @@ export function buildServices(
   now: () => Date = () => new Date(),
 ): Services {
   const { transactionRunner, reports } = stores;
+  const dateService = new DateService({ getConfiguredTimeZone: () => getConfig().timezone, now });
   // Only .env sets the encryption key, the passcode and the push keys, so these don't change.
   const config = getConfig();
   // Makes and saves the web push keys if the environment and the database have none.
@@ -408,6 +413,7 @@ export function buildServices(
   const receiptService = new ReceiptService({
     receiptStore: stores.receipts,
     readonlyTransactionStore: stores.transactions,
+    dateService,
   });
   const transactionService = new TransactionService({
     activityReport: reports.activity,
@@ -443,7 +449,7 @@ export function buildServices(
     forecastReport: reports.forecast,
     recurringService,
   });
-  const historyLoadService = new HistoryLoadService({ readonlyLinkStore: stores.links });
+  const historyLoadService = new HistoryLoadService({ readonlyLinkStore: stores.links, dateService });
   const budgetService = new BudgetService({
     budgetReport: reports.budget,
     fundReport: reports.funds,
@@ -547,7 +553,6 @@ export function buildServices(
   });
   const simplefinSyncService = new SimplefinSyncService({
     getSimplefinClient: clients.getSimplefin,
-    getTimezone: () => getConfig().timezone,
     linkStore: stores.links,
     simplefinLinkStore: stores.simplefinLinks,
     simplefinAccountStore: stores.simplefinAccounts,
@@ -562,12 +567,11 @@ export function buildServices(
     mortgageService,
     transactionRunner,
     logService,
-    now,
+    dateService,
   });
   const syncService = new SyncService({
     getPlaidClient: () => clients.getPlaid().sync,
     encryptionKey: config.encryptionKey,
-    getTimezone: () => getConfig().timezone,
     linkStore: stores.links,
     accountStore: stores.accounts,
     transactionStore: stores.transactions,
@@ -580,6 +584,7 @@ export function buildServices(
     historyLoadService,
     simplefinSyncService,
     logService,
+    dateService,
   });
   const simplefinAccountService = new SimplefinAccountService({
     accountStore: stores.accounts,
@@ -614,7 +619,7 @@ export function buildServices(
     readonlyHoldingStore: stores.holdings,
     mortgageService,
   });
-  const exportService = new ExportService({ exportReport: reports.exports });
+  const exportService = new ExportService({ exportReport: reports.exports, dateService });
   const monthlyReportService = new MonthlyReportService({
     readonlyNetWorthSnapshotStore: stores.netWorthSnapshots,
     readonlyInvestmentActivityStore: stores.investmentActivity,
@@ -627,6 +632,7 @@ export function buildServices(
     trendService,
     recurringService,
     homeValueService,
+    dateService,
   });
   const askService = new AskService({
     getClaudeClient: clients.getClaude,
@@ -644,6 +650,7 @@ export function buildServices(
     backupStatusStore: stores.settings.backupStatus,
     snapshot: stores.snapshot,
     logService,
+    dateService,
   });
   // Ends the sessions signed in with an earlier passcode.
   const passkeyService = new PasskeyService({
@@ -651,7 +658,7 @@ export function buildServices(
     sessionStore: stores.sessions,
     logService,
     config: { encryptionKey: config.encryptionKey, appPasscode: config.appPasscode, appOrigin: config.appOrigin },
-    now: () => now().getTime(),
+    dateService,
   });
   const demoService = new DemoService({
     linkStore: stores.links,
@@ -670,9 +677,11 @@ export function buildServices(
     fundService,
     netWorthService,
     transactionRunner,
+    dateService,
   });
 
   return {
+    dateService,
     pushService,
     alertService,
     budgetSettingsService,

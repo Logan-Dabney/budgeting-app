@@ -155,7 +155,7 @@ export class TransactionService implements ITransactionService {
               category_id: categoryId,
               ...(hasOwnKey(body, 'apply_past') ? { apply_past: applyPast !== false } : {}),
             },
-            existing,
+            existing ?? {},
             today,
           );
           // Leaving the past ones out starts the new rule today, even when the merchant's rule

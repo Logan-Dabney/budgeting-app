@@ -12,8 +12,8 @@ export interface IReadonlyAllocationService {
    * Month end screen opens on), and the debts it leaves out and why.
    */
   getMonthEndDebt(today: string): MonthEndDebt;
-  /** Where the month's leftover could go, most important first; `today` dates the fund set-asides. */
-  suggestAllocations(month: string, options?: { today?: string }): AllocationPlan;
+  /** Where the month's leftover could go, most important first; `today` dates the fund set-asides and a mortgage's months left. */
+  suggestAllocations(month: string, options: { today: string }): AllocationPlan;
 }
 
 export interface IAllocationService extends IReadonlyAllocationService {

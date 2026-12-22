@@ -11,9 +11,9 @@ export interface IReadonlyManualAccountService {
 
 export interface IManualAccountService extends IReadonlyManualAccountService {
   /** Adds an account from the form's fields (400 for one that doesn't check out). */
-  createManualAccount(body: Record<string, unknown>, today?: string): ManualAccount | null;
+  createManualAccount(body: Record<string, unknown>, today: string): ManualAccount | null;
   /** Null when there is no such account. */
-  updateManualAccount(id: string, body: Record<string, unknown>, today?: string): ManualAccount | null;
+  updateManualAccount(id: string, body: Record<string, unknown>, today: string): ManualAccount | null;
   /** False when there is no such account (a linked one is never removed here). */
   deleteManualAccount(id: string): boolean;
   /** For any card or loan, linked or yours; null when there is no such account. */

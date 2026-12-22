@@ -5,7 +5,6 @@
 import { randomUUID } from 'node:crypto';
 import { PROPERTY_TYPES } from '../home/home-value-service.ts';
 import { HttpError } from '../../utils/http-errors.ts';
-import { utcToday } from '../../utils/dates.ts';
 import { toNumberOrNull } from '../../utils/values.ts';
 import type { AccountRow, ManualAccountFields } from '../../db/types/account.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
@@ -195,7 +194,7 @@ export class ManualAccountService implements IManualAccountService {
     });
   }
 
-  createManualAccount(body: Record<string, unknown>, today = utcToday()): ManualAccount | null {
+  createManualAccount(body: Record<string, unknown>, today: string): ManualAccount | null {
     const v = validate(body, null);
     const { name, kind: kindKey, balance } = v;
     // validate() requires all three for a new account.
@@ -223,7 +222,7 @@ export class ManualAccountService implements IManualAccountService {
     return a ? { ...a, manual_kind: kindOf(a) } : null;
   }
 
-  updateManualAccount(id: string, body: Record<string, unknown>, today = utcToday()): ManualAccount | null {
+  updateManualAccount(id: string, body: Record<string, unknown>, today: string): ManualAccount | null {
     const existing = this.#getManualAccount(id);
     if (!existing) return null;
     const v = validate(body, existing);

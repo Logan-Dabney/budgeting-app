@@ -1,4 +1,4 @@
-import { localToday, addDays } from '../../utils/dates.ts';
+import { addDays } from '../../utils/dates.ts';
 import { decrypt, encrypt } from '../../utils/crypto.ts';
 import { PlaidError, plaidErrorCode, describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { NO_LIABILITIES_ERRORS } from './mortgage-service.ts';
@@ -28,6 +28,7 @@ import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
 import type { AppliedLiabilities } from './types/mortgage.ts';
 import type { SyncResult, SyncTrigger, TransactionChanges } from './types/sync.ts';
+import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
 
 // Mortgage, card and student loan details, for banks that have them. Most
 // checking-only banks don't, and that's not an error. For a bank, a
@@ -116,12 +117,9 @@ export function readAccessToken(
 // How the log names a sync.
 const syncOf = (item: LinkRow): string => `Syncing ${item.institution_name || 'a connection'}`;
 
-const DEFAULT_TIMEZONE = 'America/Denver';
-
 export class SyncService implements ISyncService {
   #getPlaidClient: () => IPlaidSync;
   #encryptionKey: Buffer;
-  #getTimezone: () => string | undefined;
   #linkStore: ILinkStore;
   #accountStore: IAccountStore;
   #transactionStore: ITransactionStore;
@@ -134,6 +132,7 @@ export class SyncService implements ISyncService {
   #historyLoadService: IHistoryLoadService;
   #simplefinSyncService: ISimplefinSyncService;
   #logService: ILogService;
+  #dateService: IReadonlyDateService;
   // Syncs already running, by connection. There is one SyncService per server (wiring.ts), handed
   // to the routes, linking and the auto-sync timer alike, so they all share this map.
   #inFlight = new Map<string, Promise<SyncResult>>();
@@ -141,7 +140,6 @@ export class SyncService implements ISyncService {
   constructor({
     getPlaidClient,
     encryptionKey,
-    getTimezone,
     linkStore,
     accountStore,
     transactionStore,
@@ -154,12 +152,11 @@ export class SyncService implements ISyncService {
     historyLoadService,
     simplefinSyncService,
     logService,
+    dateService,
   }: {
     /** The client for the Plaid keys in effect now: they can change while the server runs. */
     getPlaidClient: () => IPlaidSync;
     encryptionKey: Buffer;
-    /** "Today" for investment activity, in the owner's time zone; America/Denver when not set. */
-    getTimezone: () => string | undefined;
     linkStore: ILinkStore;
     accountStore: IAccountStore;
     transactionStore: ITransactionStore;
@@ -173,10 +170,10 @@ export class SyncService implements ISyncService {
     /** Syncs the connections that go through SimpleFIN. */
     simplefinSyncService: ISimplefinSyncService;
     logService: ILogService;
+    dateService: IReadonlyDateService;
   }) {
     this.#getPlaidClient = getPlaidClient;
     this.#encryptionKey = encryptionKey;
-    this.#getTimezone = getTimezone;
     this.#linkStore = linkStore;
     this.#accountStore = accountStore;
     this.#transactionStore = transactionStore;
@@ -189,6 +186,7 @@ export class SyncService implements ISyncService {
     this.#historyLoadService = historyLoadService;
     this.#simplefinSyncService = simplefinSyncService;
     this.#logService = logService;
+    this.#dateService = dateService;
   }
 
   // Syncs one connection. A second request for the same connection while one is running (auto-sync,
@@ -204,7 +202,6 @@ export class SyncService implements ISyncService {
   }
 
   async #syncConnectionNow(staleItem: LinkRow, trigger: SyncTrigger): Promise<SyncResult> {
-    const timezone = this.#getTimezone() || DEFAULT_TIMEZONE;
     // Read the row again: another sync may have moved the cursor on, or the connection may have been
     // removed, since the caller read it.
     const links = this.#linkStore;
@@ -222,7 +219,7 @@ export class SyncService implements ISyncService {
       return this.#simplefinSyncService.syncSimplefinLink(item.item_id, accessToken, trigger);
     }
     try {
-      if (item.kind === 'investments') return await this.#syncInvestmentItem(item, accessToken, timezone);
+      if (item.kind === 'investments') return await this.#syncInvestmentItem(item, accessToken);
       if (item.kind === 'liabilities') return await this.#syncLiabilitiesItem(item, accessToken);
       return await this.#syncBankItem(item, accessToken);
     } catch (err) {
@@ -337,7 +334,7 @@ export class SyncService implements ISyncService {
     return { accounts: accounts.length, liabilities: counts };
   }
 
-  async #syncInvestmentItem(item: LinkRow, accessToken: string, timezone: string): Promise<SyncResult> {
+  async #syncInvestmentItem(item: LinkRow, accessToken: string): Promise<SyncResult> {
     const inv = await this.#getPlaidClient().holdings(accessToken);
     const securities = new Map<string, Security>(inv.securities.map((s) => [s.security_id, s]));
     const holdings = this.#holdingStore;
@@ -363,7 +360,7 @@ export class SyncService implements ISyncService {
       }
       links.markLinkSynced(item.item_id);
     });
-    const activity = await this.#syncInvestmentTransactions(item, accessToken, securities, timezone);
+    const activity = await this.#syncInvestmentTransactions(item, accessToken, securities);
     return { holdings: inv.holdings.length, ...activity };
   }
 
@@ -374,14 +371,12 @@ export class SyncService implements ISyncService {
     item: LinkRow,
     accessToken: string,
     securities: Map<string, Security>,
-    timezone: string,
   ): Promise<SyncResult> {
     const plaid = this.#getPlaidClient();
     const accounts = this.#accountStore;
     const investmentActivity = this.#investmentActivityStore;
     const hasAny = investmentActivity.hasActivityForAccounts(accounts.getAccountIdsForLink(item.item_id));
-    // "Today" in the owner's time zone, like the rest of the server.
-    const end = localToday(timezone);
+    const end = this.#dateService.getToday();
     const start = addDays(end, -(hasAny ? 30 : 730));
     try {
       const txns: InvestmentTransaction[] = [];

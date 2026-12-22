@@ -2,18 +2,19 @@ import express from 'express';
 import type { ICategoryService } from '../domains/transactions/interfaces/category-service.ts';
 import type { IRuleService } from '../domains/transactions/interfaces/rule-service.ts';
 import type { IReadonlyCategoryStore } from '../db/interfaces/category-store.ts';
+import type { IReadonlyDateService } from '../domains/dates/interfaces/date-service.ts';
 
 // Categories and auto-rules.
 export default function categoriesRoutes({
   categoryService,
   ruleService,
   readonlyCategoryStore,
-  today,
+  dateService,
 }: {
   categoryService: ICategoryService;
   ruleService: IRuleService;
   readonlyCategoryStore: IReadonlyCategoryStore;
-  today: () => string;
+  dateService: IReadonlyDateService;
 }) {
   const router = express.Router();
 
@@ -21,7 +22,9 @@ export default function categoriesRoutes({
   router.post('/categories', (req, res) => res.status(201).json(categoryService.createCategory(req.body || {})));
   // A new usual budget applies from this month on.
   router.put('/categories/:id', (req, res) =>
-    res.json(categoryService.updateCategory(req.params.id, req.body || {}, { budgetFrom: today().slice(0, 7) })),
+    res.json(
+      categoryService.updateCategory(req.params.id, req.body || {}, { budgetFrom: dateService.getCurrentMonth() }),
+    ),
   );
   router.delete('/categories/:id', (req, res) => res.json({ deleted: categoryService.deleteCategory(req.params.id) }));
 
@@ -31,15 +34,15 @@ export default function categoriesRoutes({
   // Merchants you keep moving by hand: offered as rules.
   router.get('/rules/suggestions', (req, res) => res.json(ruleService.getRuleSuggestions()));
 
-  router.get('/rules/preview', (req, res) => res.json(ruleService.previewRule(req.query, today())));
+  router.get('/rules/preview', (req, res) => res.json(ruleService.previewRule(req.query, dateService.getToday())));
 
   // include_by_hand: also re-sort past transactions you categorized yourself that the rule catches.
   router.post('/rules', async (req, res) => {
-    res.status(201).json(ruleService.addRule(req.body, today()));
+    res.status(201).json(ruleService.addRule(req.body, dateService.getToday()));
   });
 
   router.put('/rules/:id', async (req, res) => {
-    res.json(ruleService.changeRule(req.params.id, req.body, today()));
+    res.json(ruleService.changeRule(req.params.id, req.body, dateService.getToday()));
   });
 
   // The rule that sorted one transaction into its category (null: no rule did).

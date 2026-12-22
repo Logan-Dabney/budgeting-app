@@ -20,6 +20,7 @@ import type { IReadonlyRecurringService } from '../planning/interfaces/recurring
 import type { IReadonlyHomeValueService } from '../home/interfaces/home-value-service.ts';
 import type { IMonthlyReportService } from './interfaces/monthly-report-service.ts';
 import type { MonthlyReport, NetWorthChange, ReportAlert } from './types/monthly-report.ts';
+import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
 
 export class MonthlyReportService implements IMonthlyReportService {
   #readonlyNetWorthSnapshotStore: IReadonlyNetWorthSnapshotStore;
@@ -33,6 +34,7 @@ export class MonthlyReportService implements IMonthlyReportService {
   #trendService: IReadonlyTrendService;
   #recurringService: IReadonlyRecurringService;
   #homeValueService: IReadonlyHomeValueService;
+  #dateService: IReadonlyDateService;
 
   constructor({
     readonlyNetWorthSnapshotStore,
@@ -46,6 +48,7 @@ export class MonthlyReportService implements IMonthlyReportService {
     trendService,
     recurringService,
     homeValueService,
+    dateService,
   }: {
     readonlyNetWorthSnapshotStore: IReadonlyNetWorthSnapshotStore;
     readonlyInvestmentActivityStore: IReadonlyInvestmentActivityStore;
@@ -59,6 +62,7 @@ export class MonthlyReportService implements IMonthlyReportService {
     trendService: IReadonlyTrendService;
     recurringService: IReadonlyRecurringService;
     homeValueService: IReadonlyHomeValueService;
+    dateService: IReadonlyDateService;
   }) {
     this.#readonlyNetWorthSnapshotStore = readonlyNetWorthSnapshotStore;
     this.#readonlyInvestmentActivityStore = readonlyInvestmentActivityStore;
@@ -71,6 +75,7 @@ export class MonthlyReportService implements IMonthlyReportService {
     this.#trendService = trendService;
     this.#recurringService = recurringService;
     this.#homeValueService = homeValueService;
+    this.#dateService = dateService;
   }
 
   // Net worth at the start and end of the month, from the daily snapshots. The
@@ -206,7 +211,7 @@ export class MonthlyReportService implements IMonthlyReportService {
     const homes = this.#homeValueService.getHomeSummary();
     const home = homes.homes.length ? { value: homes.total_value, equity: homes.total_equity, as_of: 'today' } : null;
 
-    const plan = this.#allocationService.suggestAllocations(month);
+    const plan = this.#allocationService.suggestAllocations(month, { today: this.#dateService.getToday() });
     const leftover = {
       amount: plan.leftover,
       suggestions: plan.suggestions,

@@ -295,7 +295,7 @@ test('the CSV has every section and is safe to open in a spreadsheet', () => {
 test('tax routes: summary, tagging, settings and export', async () => {
   const db = seed();
   const now = () => new Date(`${TODAY}T12:00:00Z`);
-  const app = createApp({ ...buildTestWiring(db, { config, now }), getConfig: () => config, now });
+  const app = createApp({ ...buildTestWiring(db, { config, now }), getConfig: () => config });
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}/api`;
   const call = (path, init = {}) =>

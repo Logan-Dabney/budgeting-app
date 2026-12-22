@@ -41,6 +41,7 @@ All notable changes to this project are listed here. The format follows
 - Secondary text is a little darker in light mode, so it passes WCAG AA on the lilac fields, and the dropdown chevron is lighter in dark mode (#152).
 
 ### Fixed
+- The monthly report's ideas for your leftover, and the debt month end aims at, count from today in your time zone (`TIMEZONE`). They used the UTC day, which is already tomorrow in the evening in the Americas (#122).
 - Insights shows all eight views in two rows. Debt, Taxes and Ask used to be off the edge of the screen with nothing to say so (#183).
 - The monthly report shows spending more in red and less in green, as Trends does, and has a link back to Month end and more space between its rows (#183).
 - Trends says how much of last month's and this month's spending sinking funds paid, which is why its total can be more than Budget's (#183).

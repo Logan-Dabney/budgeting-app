@@ -10,6 +10,7 @@ import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-
 import type { IReceiptService } from './interfaces/receipt-service.ts';
 import { RECEIPT_UNDO_MINUTES } from '../../config/constants.ts';
 import { sqliteUtcTime } from '../../utils/dates.ts';
+import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
 
 export const MAX_RECEIPT_BYTES = 3 * 1024 * 1024; // a shrunk photo is ~200-500 KB
 export const MAX_RECEIPTS_PER_TRANSACTION = 10;
@@ -27,16 +28,20 @@ export function sniffImageType(buf: Buffer | null | undefined): string | null {
 export class ReceiptService implements IReceiptService {
   #receiptStore: IReceiptStore;
   #readonlyTransactionStore: IReadonlyTransactionStore;
+  #dateService: IReadonlyDateService;
 
   constructor({
     receiptStore,
     readonlyTransactionStore,
+    dateService,
   }: {
     receiptStore: IReceiptStore;
     readonlyTransactionStore: IReadonlyTransactionStore;
+    dateService: IReadonlyDateService;
   }) {
     this.#receiptStore = receiptStore;
     this.#readonlyTransactionStore = readonlyTransactionStore;
+    this.#dateService = dateService;
   }
 
   addReceipt(transactionId: string, buf: Buffer | null): ReceiptInfo {
@@ -58,14 +63,14 @@ export class ReceiptService implements IReceiptService {
 
   // A delete can be undone for RECEIPT_UNDO_MINUTES: the photo is only marked deleted, and
   // photos marked longer ago than that are removed for good now.
-  deleteReceipt(id: unknown, now: Date = new Date()): boolean {
-    this.purgeDeletedReceipts(now);
-    return this.#receiptStore.markReceiptDeleted(Number(id), sqliteUtcTime(now));
+  deleteReceipt(id: unknown): boolean {
+    this.purgeDeletedReceipts();
+    return this.#receiptStore.markReceiptDeleted(Number(id), sqliteUtcTime(this.#dateService.getNow()));
   }
 
-  restoreReceipt(id: unknown, now: Date = new Date()): boolean {
+  restoreReceipt(id: unknown): boolean {
     // Past the Undo window it is gone, even if the scheduler hasn't purged it yet.
-    this.purgeDeletedReceipts(now);
+    this.purgeDeletedReceipts();
     // Photos added since the delete may have used its place.
     const deleted = this.#receiptStore.getDeletedReceiptTransaction(Number(id));
     if (deleted && this.#receiptStore.countReceiptsForTransaction(deleted) >= MAX_RECEIPTS_PER_TRANSACTION) {
@@ -74,9 +79,9 @@ export class ReceiptService implements IReceiptService {
     return this.#receiptStore.restoreReceipt(Number(id));
   }
 
-  purgeDeletedReceipts(now: Date = new Date()): number {
+  purgeDeletedReceipts(): number {
     return this.#receiptStore.purgeDeletedReceipts(
-      sqliteUtcTime(new Date(now.getTime() - RECEIPT_UNDO_MINUTES * 60_000)),
+      sqliteUtcTime(new Date(this.#dateService.getNow().getTime() - RECEIPT_UNDO_MINUTES * 60_000)),
     );
   }
 

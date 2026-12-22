@@ -6,6 +6,7 @@ import type { IReadonlyCalendarService } from '../domains/planning/interfaces/ca
 import type { IReadonlyNetWorthService } from '../domains/insights/interfaces/net-worth-service.ts';
 import type { IReadonlyMonthlyReportService } from '../domains/insights/interfaces/monthly-report-service.ts';
 import type { IReadonlyAlertService } from '../domains/alerts/interfaces/alert-service.ts';
+import type { IReadonlyDateService } from '../domains/dates/interfaces/date-service.ts';
 
 // Bills, the cash forecast, bill calendar, net worth, monthly report and weekly digest.
 export default function insightsRoutes({
@@ -15,8 +16,7 @@ export default function insightsRoutes({
   netWorthService,
   monthlyReportService,
   alertService,
-  today,
-  monthParam,
+  dateService,
 }: {
   recurringService: IReadonlyRecurringService;
   forecastService: IReadonlyForecastService;
@@ -24,21 +24,22 @@ export default function insightsRoutes({
   netWorthService: IReadonlyNetWorthService;
   monthlyReportService: IReadonlyMonthlyReportService;
   alertService: IReadonlyAlertService;
-  today: () => string;
-  monthParam: (req: express.Request) => string;
+  dateService: IReadonlyDateService;
 }) {
   const router = express.Router();
 
-  router.get('/recurring', (req, res) => res.json(recurringService.getRecurringSummary(today())));
+  router.get('/recurring', (req, res) => res.json(recurringService.getRecurringSummary(dateService.getToday())));
 
-  router.get('/forecast', (req, res) => res.json(forecastService.getCashForecast(today())));
+  router.get('/forecast', (req, res) => res.json(forecastService.getCashForecast(dateService.getToday())));
 
   // Bills and paychecks on a month calendar, with the projected checking balance.
-  router.get('/bill-calendar', async (req, res) => res.json(calendarService.getBillCalendar(today(), monthParam(req))));
+  router.get('/bill-calendar', async (req, res) =>
+    res.json(calendarService.getBillCalendar(dateService.getToday(), dateService.parseMonthParam(req.query.month))),
+  );
 
   router.get('/net-worth', (req, res) => {
     const days = Math.min(Number(req.query.days) || 180, 3650);
-    res.json(netWorthService.getNetWorthHistory(addDays(today(), -days)));
+    res.json(netWorthService.getNetWorthHistory(addDays(dateService.getToday(), -days)));
   });
 
   // The look back at a finished month (sent as a notification on the 1st).
@@ -51,7 +52,7 @@ export default function insightsRoutes({
   router.get('/digest', (req, res) => {
     const { date } = req.query;
     if (date !== undefined && !isDate(date)) return res.status(400).json({ error: 'date must look like YYYY-MM-DD' });
-    res.json(alertService.getWeeklyDigest((date as string) || today()));
+    res.json(alertService.getWeeklyDigest((date as string) || dateService.getToday()));
   });
 
   return router;

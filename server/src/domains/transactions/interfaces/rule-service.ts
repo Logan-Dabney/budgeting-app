@@ -11,8 +11,8 @@ export interface IReadonlyRuleService {
    * more_examples: it catches more merchant names than `examples` lists.
    */
   previewRule(
-    query?: RuleQuery,
-    today?: string,
+    query: RuleQuery,
+    today: string,
   ): { matches: number; by_hand: number; past?: number; examples: string[]; more_examples: boolean };
   /** Merchants moved to the same category by hand at least twice without a rule, most first. */
   getRuleSuggestions(): RuleSuggestion[];
@@ -26,9 +26,9 @@ export interface IRuleService extends IReadonlyRuleService {
   /**
    * Adds a rule as the newest, replacing the ones with the same words, amount range and kind that
    * start on or after its start day (one that starts earlier stays under it); returns its id and the
-   * rules it replaced. Takes clean fields, or the words and a category.
+   * rules it replaced.
    */
-  saveRule(pattern: string | RuleFields, categoryId?: number, options?: object): RuleReplacement;
+  saveRule(rule: RuleFields): RuleReplacement;
   /** From the app: checks and saves a new rule, then re-sorts. 400 for a bad rule. */
   addRule(body: Record<string, unknown> | undefined, today: string): SavedRule;
   /**

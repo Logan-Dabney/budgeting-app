@@ -7,7 +7,7 @@ export interface IReadonlyDemoService {
 
 export interface IDemoService extends IReadonlyDemoService {
   /** Six months of made-up accounts and transactions, replacing any earlier ones; returns how many transactions. */
-  seedDemoData(options?: { timezone?: string }): number;
+  seedDemoData(): number;
   /** Removes the made-up connections and everything under them, the net worth history and the alerts. */
   clearDemoData(): void;
 }

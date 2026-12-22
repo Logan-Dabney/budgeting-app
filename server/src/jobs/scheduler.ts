@@ -1,5 +1,4 @@
 // Work that runs after each sync and on a timer.
-import { localParts } from '../utils/dates.ts';
 import type { Config } from '../config/config.ts';
 import type { IReadonlyNetWorthSnapshotStore } from '../db/interfaces/net-worth-snapshot-store.ts';
 import type { IAlertService } from '../domains/alerts/interfaces/alert-service.ts';
@@ -15,6 +14,7 @@ import type { IHistoryLoadService } from '../domains/accounts/interfaces/history
 import type { ISyncService } from '../domains/accounts/interfaces/sync-service.ts';
 import type { ILogService } from '../domains/logging/interfaces/log-service.ts';
 import type { IReceiptService } from '../domains/transactions/interfaces/receipt-service.ts';
+import type { IReadonlyDateService } from '../domains/dates/interfaces/date-service.ts';
 
 // Today's net worth point, then new alerts, raised by the alert service and sent by the push
 // service.
@@ -23,17 +23,15 @@ export async function afterSync({
   recurringService,
   alertService,
   pushService,
-  config,
-  now = () => new Date(),
+  dateService,
 }: {
   netWorthService: INetWorthService;
   recurringService: IReadonlyRecurringService;
   alertService: IAlertService;
   pushService: Pick<IPushService, 'sendAlerts'>;
-  config: Pick<Config, 'timezone'>;
-  now?: () => Date;
+  dateService: IReadonlyDateService;
 }) {
-  const { date } = localParts(config.timezone, now());
+  const date = dateService.getToday();
   netWorthService.recordNetWorth(date);
   const created = alertService.checkAlerts(date, { recurring: recurringService.getRecurring(date) });
   await pushService.sendAlerts(created);
@@ -54,9 +52,9 @@ export async function scheduledTick({
   budgetSettingsService,
   receiptService,
   configService,
+  dateService,
   logService,
   getConfig,
-  now = () => new Date(),
 }: {
   readonlyNetWorthSnapshotStore: IReadonlyNetWorthSnapshotStore;
   netWorthService: INetWorthService;
@@ -68,19 +66,19 @@ export async function scheduledTick({
   budgetSettingsService: IReadonlyBudgetSettingsService;
   receiptService: Pick<IReceiptService, 'purgeDeletedReceipts'>;
   configService: Pick<IReadonlyConfigService, 'getConfigAlerts'>;
+  dateService: IReadonlyDateService;
   logService: ILogService;
   /** The settings in effect, asked for again after the home value lookups: one may be saved meanwhile. */
-  getConfig: () => Config;
-  now?: () => Date;
+  getConfig: () => Pick<Config, 'backup'>;
 }) {
   // Receipt photos deleted long enough ago that Undo has passed go for good. A failure here
   // mustn't stop the alerts and backups below.
   try {
-    receiptService.purgeDeletedReceipts(now());
+    receiptService.purgeDeletedReceipts();
   } catch (err) {
     logService.logError('Clearing deleted receipt photos failed', err);
   }
-  const parts = localParts(getConfig().timezone, now());
+  const parts = dateService.getLocalParts();
   if (homeValueService.hasHomeValueLookups()) {
     const homes = await homeValueService.refreshHomeValues(parts.date);
     // Failures are logged where they happen (home-value-service.ts), and never the value itself.
@@ -98,13 +96,12 @@ export async function scheduledTick({
   if (reportMonth) created.push(...monthlyReportService.createMonthlyReportAlert(reportMonth));
   const config = getConfig();
   if (config.backup) {
-    const opts = { now: now(), timezone: config.timezone };
-    const result = backupService.runBackupIfDue(config.backup, opts);
+    const result = backupService.runBackupIfDue(config.backup);
     if (result?.ok)
       logService.logInfo(
         `Backup written: ${result.file}${result.deleted.length ? ` (removed ${result.deleted.length} old)` : ''}`,
       );
-    created.push(...alertService.addAlerts(backupService.getBackupAlerts(config.backup, opts)));
+    created.push(...alertService.addAlerts(backupService.getBackupAlerts(config.backup)));
   }
   await pushService.sendAlerts(created);
   return created;

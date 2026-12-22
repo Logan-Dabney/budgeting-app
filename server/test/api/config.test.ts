@@ -41,7 +41,7 @@ async function start(t: TestContext, env: Env = ENV) {
   const getConfig = () => configService.getConfig();
   const services = buildServices(stores, buildClients(getConfig), getConfig, logService, now);
   const guardOptions = { now: () => clock };
-  const server = createApp({ stores, services, configService, logService, getConfig, now, guardOptions }).listen(
+  const server = createApp({ stores, services, configService, logService, getConfig, guardOptions }).listen(
     0,
     '127.0.0.1',
   );
