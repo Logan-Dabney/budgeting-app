@@ -108,7 +108,8 @@ const TOOLS = [
   },
   {
     name: 'get_cash_forecast',
-    description: 'Projected checking balance from today until the next payday, with the bills due before then.',
+    description:
+      'Projected checking balance from today until the next payday, with the bills due through that day (late ones count as today).',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {

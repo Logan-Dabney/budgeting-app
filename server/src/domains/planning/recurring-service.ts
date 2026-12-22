@@ -192,6 +192,46 @@ export function occurrencesBetween(
   return out;
 }
 
+// The pending charges (or deposits) that look like this bill (or paycheck): same merchant, about
+// the same amount. Several on one day count as one, as in detection.
+function getPendingMatches(item: RecurringItem, txns: RecurringCandidate[]): RecurringCandidate[] {
+  const byDate = new Map<string, RecurringCandidate[]>();
+  for (const t of txns) {
+    if (!t.pending || t.category_kind === 'transfer') continue;
+    if (`${t.amount < 0 ? 'in' : 'out'}:${merchantKey(t)}` !== item.key) continue;
+    byDate.set(t.date, [...(byDate.get(t.date) ?? []), t]);
+  }
+  return [...byDate.values()]
+    .filter((day) => {
+      const total = day.reduce((s, t) => s + t.amount, 0);
+      return isNearAmount(total, item.amount, total < 0);
+    })
+    .flat();
+}
+
+// Detection leaves pending charges out, but a bill whose charge is pending has already left the
+// balance (ForecastService.getCashAccounts). It isn't late or still to come: its next date moves
+// on, once per day charged, and past a cycle that was skipped before the charge.
+function settlePendingBill(bill: RecurringItem, pending: RecurringCandidate[], today: string): RecurringItem {
+  const matched = getPendingMatches(bill, pending).filter((t) => t.date > bill.last_date);
+  if (!matched.length) return bill;
+  const days = [...new Set(matched.map((t) => t.date))].sort();
+  const cadence = CADENCES.find((c) => c.id === bill.cadence);
+  if (!cadence) throw new Error(`Unknown cadence ${bill.cadence}`);
+  let next = bill.next_date;
+  for (const day of days) {
+    do next = nextDate({ ...cadence, monthDays: bill.month_days }, next, today).next;
+    while (next <= day);
+  }
+  return {
+    ...bill,
+    next_date: next,
+    overdue: next < today,
+    days_until: daysBetween(today, next),
+    transaction_ids: [...bill.transaction_ids, ...matched.map((t) => t.transaction_id)],
+  };
+}
+
 export class RecurringService implements IReadonlyRecurringService {
   #recurringReport: IReadonlyRecurringReport;
 
@@ -201,7 +241,14 @@ export class RecurringService implements IReadonlyRecurringService {
 
   getRecurring(today: string): Recurring {
     const txns = this.#recurringReport.getTransactionsSince(addDays(today, -760));
-    return detectRecurring(txns, today);
+    const { bills, income } = detectRecurring(txns, today);
+    const pending = txns.filter((t) => t.pending && t.date <= today);
+    return {
+      bills: bills
+        .map((b) => settlePendingBill(b, pending, today))
+        .sort((a, b) => a.next_date.localeCompare(b.next_date)),
+      income,
+    };
   }
 
   // Bills and paychecks for the Bills screen, with the monthly cost of the bills.
@@ -226,14 +273,9 @@ export class RecurringService implements IReadonlyRecurringService {
     const month = monthOf(today);
     const first = `${month}-01`;
     const last = lastDayOfMonth(month);
-    const pending = txns.filter((t) => t.pending && t.category_kind !== 'transfer');
     const left = (items: RecurringItem[]) =>
       items.map((item) => {
-        const matched = pending.filter(
-          (t) =>
-            `${t.amount < 0 ? 'in' : 'out'}:${merchantKey(t)}` === item.key &&
-            isNearAmount(t.amount, item.amount, t.amount < 0),
-        );
+        const matched = getPendingMatches(item, txns);
         const paid = new Set(matched.filter((t) => t.date >= first).map((t) => t.date)).size;
         const dates = occurrencesBetween(item, first, last).slice(paid);
         return {
