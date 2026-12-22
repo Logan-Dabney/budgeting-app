@@ -1,10 +1,18 @@
 // What the accounts report returns (db/reports/account-report.ts).
 import type { AccountRow } from './account.ts';
-import type { LinkKind } from './link.ts';
+import type { LinkKind, LinkProvider } from './link.ts';
 import type { HoldingRow } from './holding.ts';
 
 /** An account with its connection, as the Accounts list shows it. */
-export type AccountWithLink = AccountRow & { institution_name: string | null; kind: LinkKind; manual: number };
+export type AccountWithLink = AccountRow & {
+  institution_name: string | null;
+  kind: LinkKind;
+  manual: number;
+  provider: LinkProvider;
+  /** SimpleFIN only: what is wrong with this one account, and the day it stopped coming. */
+  sync_error: string | null;
+  missing_since: string | null;
+};
 
 /** A manual account with its mortgage and home details, as the app shows it. */
 export type ManualAccountRow = AccountRow & {

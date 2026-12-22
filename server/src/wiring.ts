@@ -38,6 +38,8 @@ import { MortgagePlanStore } from './db/stores/mortgage-plan-store.ts';
 import { HomeValueStore } from './db/stores/home-value-store.ts';
 import { RentcastUsageStore } from './db/stores/rentcast-usage-store.ts';
 import { SimplefinLinkStore } from './db/stores/simplefin-link-store.ts';
+import { SimplefinMovedTransactionStore } from './db/stores/simplefin-moved-transaction-store.ts';
+import { SimplefinHeldAccountStore } from './db/stores/simplefin-held-account-store.ts';
 import { SimplefinPendingPairStore } from './db/stores/simplefin-pending-pair-store.ts';
 import { SimplefinAccountStore } from './db/stores/simplefin-account-store.ts';
 import { AppConfigStore } from './db/stores/app-config-store.ts';
@@ -195,6 +197,8 @@ export function buildStores(db: DatabaseSync) {
     simplefinLinks: new SimplefinLinkStore(database),
     simplefinAccounts: new SimplefinAccountStore(database),
     simplefinPendingPairs: new SimplefinPendingPairStore(database),
+    simplefinHeldAccounts: new SimplefinHeldAccountStore(database),
+    simplefinMovedTransactions: new SimplefinMovedTransactionStore(database),
     appConfig: new AppConfigStore(database),
     // One read-only report per feature, for queries that join tables (db/reports/).
     reports: {
@@ -530,6 +534,8 @@ export function buildServices(
     simplefinLinkStore: stores.simplefinLinks,
     simplefinAccountStore: stores.simplefinAccounts,
     simplefinPendingPairStore: stores.simplefinPendingPairs,
+    simplefinHeldAccountStore: stores.simplefinHeldAccounts,
+    simplefinMovedTransactionStore: stores.simplefinMovedTransactions,
     accountStore: stores.accounts,
     transactionStore: stores.transactions,
     readonlyTransactionReport: reports.transactions,
@@ -538,12 +544,6 @@ export function buildServices(
     mortgageService,
     transactionRunner,
     now,
-  });
-  const simplefinAccountService = new SimplefinAccountService({
-    accountStore: stores.accounts,
-    simplefinAccountStore: stores.simplefinAccounts,
-    transactionStore: stores.transactions,
-    transactionRunner,
   });
   const syncService = new SyncService({
     getPlaidClient: () => clients.getPlaid().sync,
@@ -560,6 +560,17 @@ export function buildServices(
     transactionRunner,
     historyLoadService,
     simplefinSyncService,
+  });
+  const simplefinAccountService = new SimplefinAccountService({
+    accountStore: stores.accounts,
+    simplefinAccountStore: stores.simplefinAccounts,
+    simplefinHeldAccountStore: stores.simplefinHeldAccounts,
+    simplefinMovedTransactionStore: stores.simplefinMovedTransactions,
+    linkStore: stores.links,
+    transactionStore: stores.transactions,
+    syncService,
+    netWorthService,
+    transactionRunner,
   });
   const linkService = new LinkService({
     getPlaidClient: () => clients.getPlaid().link,

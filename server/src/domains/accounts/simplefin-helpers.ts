@@ -1,16 +1,31 @@
 // Working out what SimpleFIN doesn't say: what kind of account one is, and which posted charge
 // took a pending one's place.
+import { createHash } from 'node:crypto';
 import { PENDING_MATCH_DAYS, PENDING_MAX_TIP } from '../../config/constants.ts';
 import { daysBetween } from '../../utils/dates.ts';
 import { toCents } from '../../utils/money.ts';
 import { merchantKey } from '../planning/recurring-service.ts';
 import type { AccountRow } from '../../db/types/account.ts';
+import type { MovedTransactionMatch } from '../../db/types/simplefin-moved-transaction.ts';
 import type { TransactionRow } from '../../db/types/transaction.ts';
 import type { ReplacedCharge, SimplefinAccountKind } from './types/simplefin.ts';
 
 /** Only these bring in transactions: a brokerage's trades or a loan's payments aren't spending. */
 export const keepsTransactions = (account: Pick<AccountRow, 'type'>): boolean =>
   account.type === 'depository' || account.type === 'credit';
+
+/** An id of ours, since SimpleFIN's are unique only within a connection or an account. */
+export const makeSimplefinId = (...parts: string[]): string =>
+  `sfin-${createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 32)}`;
+
+/** The same bank, however its name is written. */
+export const bankKey = (name: string | null | undefined): string =>
+  (name ?? '')
+    .toLowerCase()
+    .replace(/\b(the|bank|banking|online|n\.?a)\b\.?/g, ' ')
+    .replace(/[^a-z0-9]+/g, '') || (name ?? '').trim().toLowerCase();
+
+type Moved = Pick<TransactionRow, 'transaction_id' | 'date' | 'amount' | 'name'>;
 
 // First match wins: "Mortgage" before "Loan", and "Roth IRA Savings" is an investment.
 const NAME_WORDS: [RegExp, SimplefinAccountKind][] = [
@@ -28,6 +43,85 @@ const NAME_WORDS: [RegExp, SimplefinAccountKind][] = [
 /** The kind an account's name suggests; 'other' when it says nothing. */
 export const guessAccountKind = (name: string): SimplefinAccountKind =>
   NAME_WORDS.find(([words]) => words.test(name))?.[1] ?? 'other';
+
+type IsSame = (arrived: Moved, here: Moved) => boolean;
+const nameKey = (t: Moved): string => merchantKey({ merchant_name: null, name: t.name }) || t.name;
+const DAY_OFFSETS = [0, -1, 1];
+
+/**
+ * The transactions here that each arriving one is, from before their account got new ids. Each is
+ * used once, and matched by amount and:
+ * - the day and description, or the day and merchant. When the ones that don't repeat line up better a
+ *   day off (the bank's times or the time zone changed), that day instead;
+ * - the merchant a day off, as when the bank corrects a date. For one that repeats, not from before
+ *   the first arriving day: a daily fare the day after is another one;
+ * - the day alone, while that has found more than the descriptions have, now and before: the bank
+ *   writes its descriptions another way. Otherwise another merchant is another transaction.
+ */
+export function matchMovedTransactions(
+  arrived: Moved[],
+  here: (Moved & { new_id: string | null; by_day_only: number })[],
+): MovedTransactionMatch[] {
+  if (!arrived.length) return [];
+  const byCents = Map.groupBy(
+    here.filter((h) => !h.new_id),
+    (t) => toCents(t.amount),
+  );
+  // Tries each step on all of `list` before the next one, passing over those `taken` has.
+  const matchAll = (list: Moved[], steps: IsSame[], taken = new Map<Moved, Moved>()): Map<Moved, Moved> => {
+    const used = new Set(taken.values());
+    const matches = new Map<Moved, Moved>();
+    for (const isSame of steps) {
+      for (const a of list) {
+        if (matches.has(a) || taken.has(a)) continue;
+        const found = byCents.get(toCents(a.amount))?.find((h) => !used.has(h) && isSame(a, h));
+        if (!found) continue;
+        used.add(found);
+        matches.set(a, found);
+      }
+    }
+    return matches;
+  };
+  const isOff = (a: Moved, h: Moved, days: number) => daysBetween(a.date, h.date) === days;
+  const sameMerchant = (a: Moved, h: Moved) => nameKey(a) === nameKey(h);
+  const lineUp = (days: number): IsSame[] => [
+    (a, h) => isOff(a, h, days) && a.name === h.name,
+    (a, h) => isOff(a, h, days) && sameMerchant(a, h),
+  ];
+
+  // Which day is right shows in what came once, two of them or more; what repeats, like a daily fare,
+  // lines up on many days, so it only has to agree.
+  const key = (t: Moved) => `${toCents(t.amount)} ${nameKey(t)}`;
+  const arrivedByKey = Map.groupBy(arrived, key);
+  const hereByKey = Map.groupBy(here, key);
+  const repeats = (t: Moved) => (arrivedByKey.get(key(t))?.length ?? 0) > 1 || (hereByKey.get(key(t))?.length ?? 0) > 1;
+  const [often, once] = [arrived.filter(repeats), arrived.filter((a) => !repeats(a))];
+  const fits = DAY_OFFSETS.map((days) => ({
+    days,
+    once: matchAll(once, lineUp(days)).size,
+    often: matchAll(often, lineUp(days)).size,
+  }));
+  const [onTheDay] = fits;
+  const best = fits.reduce((a, b) => (b.once > Math.max(a.once, 1) && b.often >= onTheDay.often ? b : a)).days;
+
+  const first = arrived.map((a) => a.date).reduce((a, b) => (a < b ? a : b));
+  const byName = matchAll(arrived, [
+    ...lineUp(best),
+    ...lineUp(0),
+    (a, h) => (h.date >= first || !repeats(a)) && Math.abs(daysBetween(a.date, h.date)) === 1 && sameMerchant(a, h),
+  ]);
+  const byDay = matchAll(arrived, [(a, h) => isOff(a, h, 0)], byName);
+  const before = here.filter((h) => h.new_id);
+  const beforeByDay = before.filter((h) => h.by_day_only).length;
+  const isRewritten = byDay.size + beforeByDay > byName.size + before.length - beforeByDay;
+  const toMatches = (list: Map<Moved, Moved>, byDayOnly: boolean) =>
+    [...list].map(([a, h]) => ({
+      transaction_id: h.transaction_id,
+      new_id: a.transaction_id,
+      by_day_only: byDayOnly,
+    }));
+  return [...toMatches(byName, false), ...(isRewritten ? toMatches(byDay, true) : [])];
+}
 
 type Charge = Pick<TransactionRow, 'transaction_id' | 'date' | 'authorized_date' | 'amount' | 'name' | 'pending'>;
 type Pair = { pending: Charge; arrived: Charge; days: number; sameName: boolean; sameAmount: boolean };

@@ -22,9 +22,14 @@ export type SimplefinAccountRow = {
   history_before: string | null;
   last_error: string | null;
   missing_since: string | null;
+  /** 0 when the last answer left it out, whatever the reason. */
+  in_last_answer: number;
 };
 
 export type NewSimplefinAccount = Pick<SimplefinAccountRow, 'account_id' | 'conn_id' | 'remote_id' | 'added_on'>;
 
 /** What a sync changes. */
 export type SimplefinAccountPosition = Omit<SimplefinAccountRow, 'conn_id' | 'remote_id' | 'added_on'>;
+
+/** An account that came back: SimpleFIN's new ids for it. */
+export type RejoinedSimplefinAccount = Pick<SimplefinAccountRow, 'account_id' | 'conn_id' | 'remote_id'>;

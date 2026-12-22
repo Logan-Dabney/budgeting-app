@@ -1579,7 +1579,7 @@
       ]
     },
     "simplefin_accounts": {
-      "sql": "CREATE TABLE simplefin_accounts (\n  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,\n  conn_id TEXT NOT NULL,                      -- SimpleFIN's ids: an account's is unique only within\n  remote_id TEXT NOT NULL,                    -- its connection (one sign-in at one bank)\n  added_on TEXT NOT NULL DEFAULT (date('now')), -- the day it was first seen: it counts as in use since then\n  synced_through TEXT,                        -- the last day its transactions came in without an error\n  history_before TEXT,                        -- older transactions are still to be fetched from before this day; NULL = done\n  last_error TEXT,                            -- what SimpleFIN last said was wrong with it\n  missing_since TEXT,                         -- the day SimpleFIN stopped sending it\n  UNIQUE (conn_id, remote_id)\n)",
+      "sql": "CREATE TABLE simplefin_accounts (\n  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,\n  conn_id TEXT NOT NULL,                      -- SimpleFIN's ids: an account's is unique only within\n  remote_id TEXT NOT NULL,                    -- its connection (one sign-in at one bank)\n  added_on TEXT NOT NULL DEFAULT (date('now')), -- the day it was first seen: it counts as in use since then\n  synced_through TEXT,                        -- the last day its transactions came in without an error\n  history_before TEXT,                        -- older transactions are still to be fetched from before this day; NULL = done\n  last_error TEXT,                            -- what SimpleFIN last said was wrong with it\n  missing_since TEXT, in_last_answer INTEGER NOT NULL DEFAULT 1,                         -- the day SimpleFIN stopped sending it\n  UNIQUE (conn_id, remote_id)\n)",
       "columns": [
         {
           "name": "account_id",
@@ -1607,6 +1607,13 @@
           "type": "TEXT",
           "notnull": 0,
           "default": null,
+          "pk": 0
+        },
+        {
+          "name": "in_last_answer",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "1",
           "pk": 0
         },
         {
@@ -1644,6 +1651,81 @@
       "indexes": [
         "sqlite_autoindex_simplefin_accounts_1 unique=1 origin=pk",
         "sqlite_autoindex_simplefin_accounts_2 unique=1 origin=u"
+      ]
+    },
+    "simplefin_held_accounts": {
+      "sql": "CREATE TABLE simplefin_held_accounts (\n  held_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  conn_id TEXT NOT NULL,                      -- SimpleFIN's ids for it\n  remote_id TEXT NOT NULL,\n  name TEXT NOT NULL,\n  institution_name TEXT NOT NULL,\n  balance REAL NOT NULL,                      -- as SimpleFIN sends it: what you owe is negative\n  -- NULL: waiting. 'new': another account, added by the next sync. 'replaced': the first ids of\n  -- replaced_by, which has new ones now. Left out while that account comes, so it isn't counted\n  -- twice; waits while it doesn't, with replaced_by kept for when it comes again.\n  answer TEXT CHECK (answer IN ('new', 'replaced')),\n  replaced_by TEXT REFERENCES accounts(account_id) ON DELETE CASCADE,\n  CHECK (answer IS NOT 'replaced' OR replaced_by IS NOT NULL)\n)",
+      "columns": [
+        {
+          "name": "answer",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "balance",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "conn_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "held_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "institution_name",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "item_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "remote_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "replaced_by",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "item_id -> items(item_id) on delete CASCADE on update NO ACTION",
+        "replaced_by -> accounts(account_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "sqlite_autoindex_simplefin_held_accounts_1 unique=1 origin=pk"
       ]
     },
     "simplefin_links": {
@@ -1690,6 +1772,39 @@
       ],
       "indexes": [
         "sqlite_autoindex_simplefin_links_1 unique=1 origin=pk"
+      ]
+    },
+    "simplefin_moved_transactions": {
+      "sql": "CREATE TABLE simplefin_moved_transactions (\n  transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  new_id TEXT UNIQUE,\n  -- 1: only the day and amount matched, not the description.\n  by_day_only INTEGER NOT NULL DEFAULT 0\n)",
+      "columns": [
+        {
+          "name": "by_day_only",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
+          "pk": 0
+        },
+        {
+          "name": "new_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "transaction_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        }
+      ],
+      "foreignKeys": [
+        "transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "sqlite_autoindex_simplefin_moved_transactions_1 unique=1 origin=pk",
+        "sqlite_autoindex_simplefin_moved_transactions_2 unique=1 origin=u"
       ]
     },
     "simplefin_pending_pairs": {

@@ -7,6 +7,7 @@ import type {
   UnbalancedSplit,
   ExpenseLineWithCategory,
   PendingCharge,
+  MovedTransaction,
 } from '../types/transaction-report.ts';
 import { BaseReport } from './base-report.ts';
 
@@ -37,6 +38,9 @@ export class TransactionReport extends BaseReport implements IReadonlyTransactio
           OR EXISTS (SELECT 1 FROM tax_tags g WHERE g.transaction_id = t.transaction_id)) AS edited
       FROM transactions t
       WHERE t.account_id = ? AND t.pending = 1 AND t.import_source IS NULL`);
+  #moved = this.db.prepare<[accountId: string], MovedTransaction>(`
+      SELECT t.transaction_id, t.date, t.amount, t.name, m.new_id, m.by_day_only
+      FROM simplefin_moved_transactions m JOIN transactions t USING (transaction_id) WHERE t.account_id = ?`);
 
   getTransactionWithCategory(transactionId: string): TransactionWithCategory | undefined {
     return this.#withCategory.get(transactionId);
@@ -56,6 +60,10 @@ export class TransactionReport extends BaseReport implements IReadonlyTransactio
 
   getExpenseLinesBetween(from: string, to: string): ExpenseLineWithCategory[] {
     return this.#expenseLines.all({ from, to });
+  }
+
+  getMovedTransactions(accountId: string): MovedTransaction[] {
+    return this.#moved.all(accountId);
   }
 
   getPendingCharges(accountId: string): PendingCharge[] {

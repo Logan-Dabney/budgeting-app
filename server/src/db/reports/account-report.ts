@@ -12,7 +12,9 @@ const SELECT_MANUAL = `SELECT a.*, m.escrow_monthly, m.payment_match, m.anchor_d
 
 export class AccountReport extends BaseReport implements IReadonlyAccountReport {
   #withLinks = this.db.prepare<[], AccountWithLink>(`
-      SELECT a.*, COALESCE(a.institution_name, i.institution_name) AS institution_name, i.kind, i.kind = 'manual' AS manual FROM accounts a JOIN items i USING (item_id)
+      SELECT a.*, COALESCE(a.institution_name, i.institution_name) AS institution_name, i.kind, i.kind = 'manual' AS manual,
+        i.provider, s.last_error AS sync_error, s.missing_since
+      FROM accounts a JOIN items i USING (item_id) LEFT JOIN simplefin_accounts s USING (account_id)
       ORDER BY COALESCE(a.institution_name, i.institution_name), a.name`);
   #manualByName = this.db.prepare<[], ManualAccountRow>(`${SELECT_MANUAL} WHERE ${IS_MANUAL} ORDER BY a.name`);
   #manualById = this.db.prepare<[accountId: string], ManualAccountRow>(

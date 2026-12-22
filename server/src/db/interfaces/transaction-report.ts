@@ -7,6 +7,7 @@ import type {
   UnbalancedSplit,
   ExpenseLineWithCategory,
   PendingCharge,
+  MovedTransaction,
 } from '../types/transaction-report.ts';
 
 export interface IReadonlyTransactionReport {
@@ -20,6 +21,8 @@ export interface IReadonlyTransactionReport {
   getUnbalancedSplitTransactions(): UnbalancedSplit[];
   /** Spending lines between two days (inclusive), with their category's name. */
   getExpenseLinesBetween(from: string, to: string): ExpenseLineWithCategory[];
+  /** An account's transactions that can come again under new ids, or have. */
+  getMovedTransactions(accountId: string): MovedTransaction[];
   /** An account's pending charges from its bank sync. */
   getPendingCharges(accountId: string): PendingCharge[];
 }
