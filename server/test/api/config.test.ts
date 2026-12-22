@@ -276,6 +276,7 @@ test('an unusable redirect address can be put right alone', async (t) => {
   const { signIn, stores } = await start(t);
   const { save } = await signIn();
   stores.appConfig.upsertAppConfigValue('PLAID_REDIRECT_URI', 'garbage');
+  assert.equal((await save({ TIMEZONE: 'UTC' })).status, 200, 'any save reads it, which turns Plaid off');
   assert.equal((await save({ PLAID_REDIRECT_URI: null }, { passcode: PASSCODE })).status, 200);
 });
 

@@ -208,7 +208,7 @@ export class PasskeyService implements IPasskeyService {
     const opened = this.#passcodeWindows.get(hashToken(token));
     if (opened === undefined) return false;
     if (this.#isRecent(opened)) return true;
-    this.#passcodeWindows.delete(hashToken(token)); // closed for good, whatever the clock does next
+    this.#passcodeWindows.delete(hashToken(token)); // so a clock set back later doesn't open it again
     return false;
   }
 

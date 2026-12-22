@@ -28,7 +28,8 @@ Only the latest release gets security fixes.
   minutes without use. Adding a Face ID key needs the passcode again, so a signed-in phone or a
   stolen session can't add a key of its own.
 - **Keys and settings changed in the app.** Keys and the backup passphrase are encrypted in the
-  database with `ENCRYPTION_KEY` and never sent back. Changing them, or a spending limit, needs
+  database with `ENCRYPTION_KEY` and never sent back whole: the app shows the last 4 characters of
+  an API key, and only that a passphrase is set. Changing them, or a spending limit, needs
   the passcode again, which then covers that phone or browser for 10 minutes. Wrong tries count
   toward the same lockout.
 - **Local by default.** The server listens on `127.0.0.1`. In Docker it's published on the
