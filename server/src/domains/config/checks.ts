@@ -12,7 +12,7 @@ import {
   PLAID_ENVIRONMENTS,
 } from '../../config/constants.ts';
 import { isTimeZone } from '../../utils/dates.ts';
-import { isPlainNumber } from '../../utils/values.ts';
+import { isHttpsUrl, isPlainNumber } from '../../utils/values.ts';
 
 /** Whether the text (already trimmed) fits, and what does fit, to end "X must be ...". */
 type Check = { fits: (text: string) => boolean; must: string };
@@ -29,7 +29,6 @@ const API_KEY: Check = {
   fits: (text) => /^[\x21-\x7e]+$/.test(text),
   must: 'plain letters, digits and symbols, with no spaces',
 };
-const isUrl = (text: string, allowed: (url: URL) => boolean): boolean => URL.canParse(text) && allowed(new URL(text));
 
 const CHECKS: Record<AppConfigKey, Check> = {
   PLAID_CLIENT_ID: API_KEY,
@@ -39,7 +38,7 @@ const CHECKS: Record<AppConfigKey, Check> = {
     must: PLAID_ENVIRONMENTS.map((env) => `"${env}"`).join(' or '),
   },
   PLAID_REDIRECT_URI: {
-    fits: (text) => isUrl(text, (url) => url.protocol === 'https:' && !url.username && !url.password),
+    fits: isHttpsUrl,
     must: 'an https:// address',
   },
   ANTHROPIC_API_KEY: API_KEY,
@@ -67,7 +66,7 @@ const CHECKS: Record<AppConfigKey, Check> = {
   },
   TIMEZONE: { fits: isTimeZone, must: 'a time zone name like America/Denver' },
   VAPID_SUBJECT: {
-    fits: (text) => /^mailto:[^\s@]+@[^\s@]+$/.test(text) || isUrl(text, (url) => url.protocol === 'https:'),
+    fits: (text) => /^mailto:[^\s@]+@[^\s@]+$/.test(text) || isHttpsUrl(text),
     must: 'a mailto: or https: address',
   },
 };

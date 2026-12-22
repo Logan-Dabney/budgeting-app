@@ -14,6 +14,7 @@ export interface IConfigService extends IReadonlyConfigService {
   /**
    * Checks and saves settings, all or none. `changes` is what the app sent: setting names with
    * text, or null to remove the saved value. An error names the setting, never the value.
+   * Don't call it inside a transaction: getConfig would keep a value the rollback undid.
    */
   saveConfigValues(changes: unknown): void;
 }

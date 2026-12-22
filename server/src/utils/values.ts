@@ -23,6 +23,16 @@ export const toNumberOrNull = (v: unknown): number | null => (v === '' || v == n
 export const isPlainNumber = (v: unknown): boolean =>
   typeof v === 'number' || (typeof v === 'string' && /^-?(\d+\.?\d*|\.\d+)$/.test(v.trim()));
 
+/**
+ * Whether the text is a whole https:// address with no spaces and no sign-in in it. URL alone would
+ * also take 'https:example.com' and addresses with line breaks inside.
+ */
+export function isHttpsUrl(text: string): boolean {
+  if (!/^https:\/\/[\x21-\x7e]+$/i.test(text) || !URL.canParse(text)) return false;
+  const url = new URL(text);
+  return !url.username && !url.password;
+}
+
 /** Whether `value` is set and has `key` as its own property (not one it inherits). */
 export const hasOwnKey = (value: unknown, key: string): boolean =>
   Boolean(value) && Object.prototype.hasOwnProperty.call(value, key);

@@ -121,8 +121,14 @@ test('numbers out of range are refused, not moved into it', () => {
     BACKUP_KEEP_MONTHLY: ['121'],
     AUTO_SYNC_HOURS: ['0.1', '169', '-1', 'often', '0x10'],
     TIMEZONE: ['Mars/Base', '+05:00'],
-    PLAID_REDIRECT_URI: ['http://example.com', 'example.com', 'https://me:pw@example.com'],
-    VAPID_SUBJECT: ['me@example.com', 'http://example.com'],
+    PLAID_REDIRECT_URI: [
+      'http://example.com',
+      'example.com',
+      'https:example.com',
+      'https://a.b/x\ny',
+      'https://me:pw@example.com',
+    ],
+    VAPID_SUBJECT: ['me@example.com', 'http://example.com', 'https://a.b/\r\nX: y'],
     BACKUP_PASSPHRASE: ['eleven char', 'passphräse-long'],
   };
   for (const [key, values] of Object.entries(good))
