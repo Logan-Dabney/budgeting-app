@@ -16,6 +16,7 @@ import type { LinkRow } from '../../db/types/link.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
+import type { ITaxTagStore } from '../../db/interfaces/tax-tag-store.ts';
 import type { IHoldingStore } from '../../db/interfaces/holding-store.ts';
 import type { IInvestmentActivityStore } from '../../db/interfaces/investment-activity-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
@@ -109,6 +110,7 @@ export class SyncService implements ISyncService {
   #linkStore: ILinkStore;
   #accountStore: IAccountStore;
   #transactionStore: ITransactionStore;
+  #taxTagStore: ITaxTagStore;
   #holdingStore: IHoldingStore;
   #investmentActivityStore: IInvestmentActivityStore;
   #mortgageService: IMortgageService;
@@ -129,6 +131,7 @@ export class SyncService implements ISyncService {
     linkStore,
     accountStore,
     transactionStore,
+    taxTagStore,
     holdingStore,
     investmentActivityStore,
     mortgageService,
@@ -147,6 +150,7 @@ export class SyncService implements ISyncService {
     linkStore: ILinkStore;
     accountStore: IAccountStore;
     transactionStore: ITransactionStore;
+    taxTagStore: ITaxTagStore;
     holdingStore: IHoldingStore;
     investmentActivityStore: IInvestmentActivityStore;
     mortgageService: IMortgageService;
@@ -163,6 +167,7 @@ export class SyncService implements ISyncService {
     this.#linkStore = linkStore;
     this.#accountStore = accountStore;
     this.#transactionStore = transactionStore;
+    this.#taxTagStore = taxTagStore;
     this.#holdingStore = holdingStore;
     this.#investmentActivityStore = investmentActivityStore;
     this.#mortgageService = mortgageService;
@@ -274,10 +279,12 @@ export class SyncService implements ISyncService {
       }
       this.#upsertTransactions([...changes.added, ...changes.modified]);
       this.#receiptService.carryReceiptsToPosted(changes.added);
-      // Your note, name and hidden follow a pending charge to its posted transaction.
+      // Your note, name, hidden, category and tax tag follow a pending charge to its posted
+      // transaction, before the rules sort what you haven't picked.
       for (const t of changes.added) {
-        if (t.pending_transaction_id && t.pending_transaction_id !== t.transaction_id)
-          this.#transactionStore.copyDetailsToPosted(t.pending_transaction_id, t.transaction_id);
+        if (!t.pending_transaction_id || t.pending_transaction_id === t.transaction_id) continue;
+        this.#transactionStore.copyDetailsToPosted(t.pending_transaction_id, t.transaction_id);
+        this.#taxTagStore.copyTaxTagToPosted(t.pending_transaction_id, t.transaction_id);
       }
       this.#splitService.carryOverSplits(changes.added);
       this.#fundService.carryFundsToPosted(changes.added);
