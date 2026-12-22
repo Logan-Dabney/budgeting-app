@@ -1654,7 +1654,7 @@
       ]
     },
     "simplefin_held_accounts": {
-      "sql": "CREATE TABLE simplefin_held_accounts (\n  held_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  conn_id TEXT NOT NULL,                      -- SimpleFIN's ids for it\n  remote_id TEXT NOT NULL,\n  name TEXT NOT NULL,\n  institution_name TEXT NOT NULL,\n  balance REAL NOT NULL,                      -- as SimpleFIN sends it: what you owe is negative\n  -- NULL: waiting. 'new': another account, added by the next sync. 'replaced': the first ids of an\n  -- account that has new ones now, left out for as long as SimpleFIN sends them with an error.\n  answer TEXT CHECK (answer IN ('new', 'replaced'))\n)",
+      "sql": "CREATE TABLE simplefin_held_accounts (\n  held_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  conn_id TEXT NOT NULL,                      -- SimpleFIN's ids for it\n  remote_id TEXT NOT NULL,\n  name TEXT NOT NULL,\n  institution_name TEXT NOT NULL,\n  balance REAL NOT NULL,                      -- as SimpleFIN sends it: what you owe is negative\n  -- NULL: waiting. 'new': another account, added by the next sync. 'replaced': the first ids of\n  -- replaced_by, which has new ones now. Left out while that account comes, so it isn't counted twice.\n  answer TEXT CHECK (answer IN ('new', 'replaced')),\n  replaced_by TEXT REFERENCES accounts(account_id) ON DELETE CASCADE,\n  CHECK ((answer IS 'replaced') = (replaced_by IS NOT NULL))\n)",
       "columns": [
         {
           "name": "answer",
@@ -1711,10 +1711,18 @@
           "notnull": 1,
           "default": null,
           "pk": 0
+        },
+        {
+          "name": "replaced_by",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
         }
       ],
       "foreignKeys": [
-        "item_id -> items(item_id) on delete CASCADE on update NO ACTION"
+        "item_id -> items(item_id) on delete CASCADE on update NO ACTION",
+        "replaced_by -> accounts(account_id) on delete CASCADE on update NO ACTION"
       ],
       "indexes": [
         "sqlite_autoindex_simplefin_held_accounts_1 unique=1 origin=pk"

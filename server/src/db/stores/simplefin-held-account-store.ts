@@ -11,8 +11,10 @@ export class SimplefinHeldAccountStore extends BaseStore implements ISimplefinHe
     'SELECT * FROM simplefin_held_accounts WHERE held_id = ?',
   );
   #insert = this.db.prepare<SimplefinHeldAccountRow>(`
-      INSERT INTO simplefin_held_accounts (held_id, item_id, conn_id, remote_id, name, institution_name, balance, answer)
-      VALUES (:held_id, :item_id, :conn_id, :remote_id, :name, :institution_name, :balance, :answer)`);
+      INSERT INTO simplefin_held_accounts (held_id, item_id, conn_id, remote_id, name, institution_name, balance, answer,
+        replaced_by)
+      VALUES (:held_id, :item_id, :conn_id, :remote_id, :name, :institution_name, :balance, :answer,
+        :replaced_by)`);
   #markNew = this.db.prepare<[heldId: string]>("UPDATE simplefin_held_accounts SET answer = 'new' WHERE held_id = ?");
   #delete = this.db.prepare<[heldId: string]>('DELETE FROM simplefin_held_accounts WHERE held_id = ?');
   #deleteWaiting = this.db.prepare<[]>('DELETE FROM simplefin_held_accounts WHERE answer IS NULL');

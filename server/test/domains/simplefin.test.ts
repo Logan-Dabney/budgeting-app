@@ -683,9 +683,9 @@ test('a paycheck, groceries and a paid card add up as with Plaid; an unknown dep
 });
 
 // Checking at First Bank, linked with two transactions, then sent under new ids after a new sign-in.
+const past = [tx('a', '2026-12-10', -5, { description: 'COFFEE' }), tx('b', '2026-12-11', -80)];
 async function withReconnected() {
   const s = setup();
-  const past = [tx('a', '2026-12-10', -5, { description: 'COFFEE' }), tx('b', '2026-12-11', -80)];
   s.bank.accounts = [account('chk', { transactions: past }), account('sav', { name: 'Savings', balance: 7 })];
   await s.link();
   s.db.exec("UPDATE transactions SET category_id = 1, category_source = 'user' WHERE name = 'COFFEE'");
@@ -739,7 +739,7 @@ test('an account that waits and is another one is added; the one that stopped ca
   const [sav] = s.rows("SELECT account_id FROM accounts WHERE name = 'Savings'");
   await assert.rejects(
     simplefinAccountService.answerHeldAccount(held.held_id, sav.account_id as string),
-    /no longer sends/,
+    /accounts it can be/,
   );
   await simplefinAccountService.answerHeldAccount(held.held_id, null);
   assert.deepEqual(s.held(), []);
@@ -766,19 +766,54 @@ test('a new account is added right away at a bank where all the others still com
   assert.equal(s.rows('SELECT * FROM accounts').length, 3);
 });
 
-test('an account that took new ids and one that comes under its first ids are two accounts', async () => {
+test('the first ids of an account with new ones stay out while it comes, and are asked about once it stops', async () => {
   const s = await withReconnected();
   const [held] = s.held();
   await s.services.simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
-  s.bank.accounts.push(account('chk', { name: 'Other Checking' }));
-  assert.equal((await s.nextDay()).error, undefined);
+  const total = s.transactions().length;
+  const [replacement] = s.bank.accounts;
+  const first = account('chk', { transactions: past });
+  s.bank.accounts.push(first);
+  // Working again, during a general problem, and failing.
+  for (const problems of [[], [problem('Busy')], [problem('Sign in again', { connId: 'c1' })], []]) {
+    s.bank.problems = problems;
+    await s.nextDay();
+    assert.deepEqual([s.held(), s.rows('SELECT * FROM accounts').length], [[], 2]);
+    assert.equal(s.transactions().length, total);
+  }
+  s.bank.accounts = s.bank.accounts.filter((a) => a !== replacement);
+  await s.nextDay();
+  const [again] = s.held();
   assert.deepEqual(
-    s.rows('SELECT name FROM accounts ORDER BY name').map((a) => a.name),
-    ['Checking', 'Other Checking', 'Savings'],
+    again.choices.map((c) => c.account_id),
+    [held.choices[0].account_id],
   );
+  await s.services.simplefinAccountService.answerHeldAccount(again.held_id, again.choices[0].account_id);
+  assert.deepEqual([s.held(), s.rows('SELECT * FROM accounts').length], [[], 2]);
+  assert.equal(s.transactions().length, total);
 });
 
-test('after an account got new ids, a corrected day or another time zone adds nothing twice', async () => {
+test('an account keeps waiting when the one it can be works again', async () => {
+  for (const first of [problem('Sign in again', { connId: 'c1' }), problem('Something went wrong')]) {
+    const s = setup();
+    s.bank.accounts = [account('chk')];
+    await s.link();
+    s.bank.problems = [first];
+    s.bank.accounts.push(account('chk2', { connId: 'c9' }));
+    await s.nextDay();
+    s.bank.problems = [];
+    await s.nextDay();
+    const { simplefinAccountService } = s.services;
+    const [held] = simplefinAccountService.getHeldAccounts();
+    assert.equal(s.rows('SELECT * FROM accounts').length, 1);
+    await simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
+    await s.nextDay();
+    assert.equal(s.rows('SELECT * FROM accounts').length, 1);
+    assert.deepEqual(simplefinAccountService.getHeldAccounts(), []);
+  }
+});
+
+test('after an account got new ids, a corrected day adds nothing twice, and another shop is another charge', async () => {
   const s = await withReconnected();
   const [held] = s.held();
   await s.services.simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);

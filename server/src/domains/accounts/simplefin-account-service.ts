@@ -124,13 +124,18 @@ export class SimplefinAccountService implements ISimplefinAccountService {
       }));
   }
 
-  // The accounts a waiting one can be: at the same bank, and not sent any more or failing.
+  // The accounts a waiting one can be, at the same bank: those not sent any more or failing, and one
+  // of the same name, which may work again. With none of these, any.
   #getChoices(held: SimplefinHeldAccountRow): AccountRow[] {
-    return this.#simplefinAccountStore
-      .getSimplefinAccounts()
-      .filter((a) => !a.in_last_answer || a.last_error)
-      .flatMap((a) => this.#accountStore.getAccountById(a.account_id) ?? [])
-      .filter((a) => bankKey(a.institution_name) === bankKey(held.institution_name))
+    const atBank = this.#simplefinAccountStore.getSimplefinAccounts().flatMap((synced) => {
+      const account = this.#accountStore.getAccountById(synced.account_id);
+      return account && bankKey(account.institution_name) === bankKey(held.institution_name)
+        ? [{ account, likely: !synced.in_last_answer || synced.last_error || account.name === held.name }]
+        : [];
+    });
+    const likely = atBank.filter((c) => c.likely);
+    return (likely.length ? likely : atBank)
+      .map((c) => c.account)
       .sort((a, b) => Number(b.name === held.name) - Number(a.name === held.name) || a.name.localeCompare(b.name));
   }
 
@@ -143,7 +148,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
         return held.item_id;
       }
       if (!this.#getChoices(held).some((a) => a.account_id === accountId)) {
-        throw badRequest('Pick an account at the same bank that SimpleFIN no longer sends');
+        throw badRequest('Pick one of the accounts it can be');
       }
       const first = this.#simplefinAccountStore.getSimplefinAccountById(accountId)!; // one of the choices
       this.#simplefinHeldAccountStore.deleteHeldAccount(heldId);
@@ -159,6 +164,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
         conn_id: first.conn_id,
         remote_id: first.remote_id,
         answer: 'replaced',
+        replaced_by: accountId,
       });
       return held.item_id;
     });

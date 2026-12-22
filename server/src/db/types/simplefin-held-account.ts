@@ -13,7 +13,8 @@ export type SimplefinHeldAccountRow = {
   balance: number;
   /**
    * null while it waits; 'new' when it is another account, for the next sync to add; 'replaced' for the
-   * first ids of an account that has new ones, left out while SimpleFIN sends them with an error.
+   * first ids of an account that has new ones (`replaced_by`), left out while that account comes.
    */
   answer: 'new' | 'replaced' | null;
+  replaced_by: string | null;
 };

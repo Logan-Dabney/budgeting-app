@@ -22,7 +22,7 @@ export class SimplefinAccountStore extends BaseStore implements ISimplefinAccoun
       WHERE account_id = :account_id`);
   #rejoin = this.db.prepare<RejoinedSimplefinAccount>(`
       UPDATE simplefin_accounts SET conn_id = :conn_id, remote_id = :remote_id,
-        missing_since = NULL, last_error = NULL
+        missing_since = NULL, last_error = NULL, in_last_answer = 1
       WHERE account_id = :account_id`);
 
   getSimplefinAccountById(accountId: string): SimplefinAccountRow | undefined {
