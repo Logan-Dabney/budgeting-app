@@ -10,14 +10,19 @@ import { Empty } from '../components/Empty.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Section } from '../components/Section.tsx';
 import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
+import { HeldAccountCard } from '../components/HeldAccountCard.tsx';
+import { SimplefinAccountSheet } from '../components/SimplefinAccountSheet.tsx';
+import { SimplefinLinkSheet } from '../components/SimplefinLinkSheet.tsx';
 import { ImportSheet } from '../components/ImportSheet.tsx';
 import { dayAndTime, shortDateFromTimestamp } from '../utils/dates.ts';
 import { Balance } from '../components/Balance.tsx';
 import { isDebt, plural } from '../utils/format.ts';
+import { accountsByBank, staleLabel } from '../utils/accounts.ts';
+import type { SimplefinSetup } from '../../../shared/types/simplefin.ts';
 import type { Account, Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
-import { INSIGHT_VIEWS } from '../constants.ts';
+import { INSIGHT_VIEWS, SIMPLEFIN_URL } from '../constants.ts';
 
 const LINK_KEY = 'budget.pendingLink';
 
@@ -92,11 +97,17 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
   const items = useApi<Item[]>(() => api('/items'), []);
   const accounts = useApi<LinkedAccount[]>(() => api('/accounts'), []);
   const manual = useApi<ManualAccounts>(() => api('/manual-accounts'), []);
+  const simplefin = useApi<SimplefinSetup>(() => api('/simplefin'), []);
+  const [linkingSimplefin, setLinkingSimplefin] = useState(false);
+  const [editSimplefin, setEditSimplefin] = useState<LinkedAccount | null>(null);
   const [editManual, setEditManual] = useState<Account | null>(null);
   const [editTerms, setEditTerms] = useState<ComponentProps<typeof DebtTermsSheet>['debt'] | null>(null);
   const [importing, setImporting] = useState(false);
   const [link, setLink] = useState<{ token: string; kind: string; receivedRedirectUri?: string } | null>(null);
   const [status, setStatus] = useState('');
+  // What had focus goes once it is answered or linked: the message about it takes over.
+  const statusNote = useRef<HTMLParagraphElement>(null);
+  const focusStatus = () => setTimeout(() => statusNote.current?.focus());
   const [error, setError] = useError();
   const [busy, setBusy] = useState(false);
 
@@ -109,11 +120,12 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
     const own = manual.data.accounts.find((a) => a.account_id === editId);
     if (own) return setEditManual(own);
     const linked = accounts.data.find((a) => a.account_id === editId);
-    if (linked && isDebt(linked)) setEditTerms(linked);
+    if (linked?.provider === 'simplefin') setEditSimplefin(linked);
+    else if (linked && isDebt(linked)) setEditTerms(linked);
   }, [editId, manual.data, accounts.data]);
   const back = backLink(params);
 
-  const reloadAll = () => Promise.all([items.reload(), accounts.reload(), manual.reload()]);
+  const reloadAll = () => Promise.all([items.reload(), accounts.reload(), manual.reload(), simplefin.reload()]);
 
   // Returning from an OAuth bank sign-in.
   useEffect(() => {
@@ -176,20 +188,19 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
     }
   };
 
-  const unlink = async (item: { item_id: string; institution_name: string | null }) => {
-    if (
-      !window.confirm(
-        `Unlink ${item.institution_name || 'this institution'}? Its transactions will be deleted from the app.`,
-      )
-    )
-      return;
+  const unlink = async (item: Item) => {
+    const question =
+      item.provider === 'simplefin'
+        ? 'Unlink SimpleFIN? Every bank linked through it goes, and their transactions are deleted from the app. To end its access too, remove this app’s connection on SimpleFIN’s site.'
+        : `Unlink ${item.institution_name || 'this institution'}? Its transactions will be deleted from the app.`;
+    if (!window.confirm(question)) return;
     setError(null);
     try {
       try {
         await api(`/items/${item.item_id}`, { method: 'DELETE' });
       } catch (err) {
         // Plaid couldn't be told (its keys changed or are missing, say): offer to remove it here alone.
-        if (!(err instanceof ApiError) || err.status < 500) throw err;
+        if (item.provider === 'simplefin' || !(err instanceof ApiError) || err.status < 500) throw err;
         const alone = `Plaid couldn't be told: ${err.message}\n\nRemove it from the app anyway? It stays connected at Plaid until you disconnect it at my.plaid.com.`;
         if (!window.confirm(alone)) throw err;
         await api(`/items/${item.item_id}?here_only=true`, { method: 'DELETE' });
@@ -199,6 +210,8 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
       setError(err);
     }
   };
+
+  const hasSimplefin = items.data?.some((i) => i.provider === 'simplefin');
 
   // Bank accounts and cards, linked or added by you, can take transactions from a file.
   const importable = [...(accounts.data ?? []), ...(manual.data?.accounts ?? [])].filter(
@@ -210,20 +223,32 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
     <>
       <Header title="Manage accounts" back={back} />
       {status && (
-        <p className="note" role="status">
+        <p className="note" role="status" ref={statusNote} tabIndex={-1}>
           {status}
         </p>
       )}
       <ErrorNote error={error} />
-      <ErrorNote error={items.error || accounts.error || manual.error} onRetry={reloadAll} />
+      <ErrorNote error={items.error || accounts.error || manual.error || simplefin.error} onRetry={reloadAll} />
       <p className="muted small">
-        Link a bank, card or brokerage, or add an account yourself. Tap a card, a loan or an account you added to edit
-        it. Balances and net worth are on the Accounts tab.
+        Link a bank, card or brokerage, or add an account yourself. Tap a card, a loan, a SimpleFIN account or an
+        account you added to edit it. Balances and net worth are on the Accounts tab.
       </p>
 
       {items.data?.length === 0 && !manual.data?.accounts.length && (
         <Empty>No accounts yet. Link one, or add one yourself.</Empty>
       )}
+
+      {simplefin.data?.held_accounts?.map((h) => (
+        <HeldAccountCard
+          key={h.held_id}
+          account={h}
+          onAnswered={(message) => {
+            setStatus(message);
+            focusStatus();
+            reloadAll();
+          }}
+        />
+      ))}
 
       {items.data?.map((item) => {
         const accts = (accounts.data ?? []).filter((a) => a.item_id === item.item_id);
@@ -236,39 +261,67 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
                   : item.last_error}
               </p>
             )}
-            <ul className="list tight">
-              {accts.map((a) => {
-                const row = (
-                  <>
-                    <div>
-                      <span>{a.name}</span>
-                      <span className="muted small">
-                        {[
-                          a.subtype,
-                          a.mask && `••${a.mask}`,
-                          isDebt(a) && (a.interest_rate != null ? `${a.interest_rate}% APR` : 'tap to add APR'),
-                          a.terms_source === 'plaid' && 'from lender',
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                    </div>
-                    <Balance account={a} />
-                  </>
-                );
-                return (
-                  <li key={a.account_id}>
-                    {isDebt(a) ? (
-                      <button className="acct as-button" onClick={() => setEditTerms(a)}>
-                        {row}
-                      </button>
-                    ) : (
-                      <div className="acct">{row}</div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            {item.last_error && item.provider === 'simplefin' && (
+              <div className="simplefin-fix">
+                <a className="link" href={SIMPLEFIN_URL} target="_blank" rel="noreferrer">
+                  Open SimpleFIN’s site
+                </a>
+                <button className="link" onClick={() => setLinkingSimplefin(true)}>
+                  Paste a new setup token
+                </button>
+              </div>
+            )}
+            {accountsByBank(item, accts).map((bank) => (
+              <div key={bank.name}>
+                {item.provider === 'simplefin' && <h3 className="bank-name">{bank.name}</h3>}
+                <ul className="list tight">
+                  {bank.accounts.map((a) => {
+                    const row = (
+                      <>
+                        <div>
+                          <span>{a.name}</span>
+                          <span className="muted small">
+                            {[
+                              a.subtype,
+                              a.mask && `••${a.mask}`,
+                              isDebt(a) && (a.interest_rate != null ? `${a.interest_rate}% APR` : 'tap to add APR'),
+                              a.terms_source === 'plaid' && 'from lender',
+                              staleLabel(a),
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        </div>
+                        <Balance account={a} />
+                      </>
+                    );
+                    return (
+                      <li key={a.account_id}>
+                        {a.provider === 'simplefin' || isDebt(a) ? (
+                          <button
+                            className="acct as-button"
+                            onClick={() => (a.provider === 'simplefin' ? setEditSimplefin(a) : setEditTerms(a))}
+                          >
+                            {row}
+                          </button>
+                        ) : (
+                          <div className="acct">{row}</div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+            {item.provider === 'simplefin' && (
+              <p className="muted small">
+                Tap an account to say what it is. To add a bank, connect it on{' '}
+                <a href={SIMPLEFIN_URL} target="_blank" rel="noreferrer">
+                  SimpleFIN’s site
+                </a>
+                . It shows here after the next sync, or tap Sync on the Accounts tab.
+              </p>
+            )}
             {item.kind === 'investments' && navigate && (
               <button className="link invest-link" onClick={() => navigate('insights', { view: 'invest' })}>
                 See holdings in Invest{' '}
@@ -343,6 +396,11 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
         <button className="secondary" onClick={() => startLink('liabilities')} disabled={busy}>
           Link a mortgage or loan lender
         </button>
+        {items.data && !hasSimplefin && (
+          <button className="secondary" onClick={() => setLinkingSimplefin(true)} disabled={busy}>
+            Bank not listed? Link with SimpleFIN
+          </button>
+        )}
         {importable.length > 0 && (
           <button className="secondary" onClick={() => setImporting(true)} disabled={busy}>
             Import transactions from a file
@@ -376,6 +434,33 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
           onClose={() => setEditTerms(null)}
           onSaved={() => {
             setEditTerms(null);
+            reloadAll();
+          }}
+        />
+      )}
+
+      {linkingSimplefin && (
+        <SimplefinLinkSheet
+          again={Boolean(hasSimplefin)}
+          onClose={() => setLinkingSimplefin(false)}
+          onLinked={(message) => {
+            setLinkingSimplefin(false);
+            setStatus(message);
+            focusStatus();
+            reloadAll();
+          }}
+        />
+      )}
+      {editSimplefin && simplefin.data && (
+        <SimplefinAccountSheet
+          account={editSimplefin}
+          kinds={simplefin.data.kinds}
+          mayBeBack={simplefin.data.held_accounts.some((h) =>
+            h.choices.some((c) => c.account_id === editSimplefin.account_id),
+          )}
+          onClose={() => setEditSimplefin(null)}
+          onSaved={() => {
+            setEditSimplefin(null);
             reloadAll();
           }}
         />

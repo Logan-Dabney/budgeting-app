@@ -61,7 +61,7 @@ Plaid sends about the last 30 days first and older transactions over the next mi
 keeps checking until they are in; budgets from spending wait for them.
 
 New transactions sync every 6 hours (`AUTO_SYNC_HOURS`), or tap **Sync**. Anything Plaid
-can't reach (cash, a car, a lender Plaid doesn't support) can be added by hand under
+can't reach (cash, a car, a lender Plaid doesn't support) can come through [SimpleFIN](simplefin.md) or be added by hand under
 **Add** in Settings > Accounts.
 
 The app only asks Plaid for read-only products. It can't move money.

@@ -9,6 +9,8 @@ import { Empty } from '../components/Empty.tsx';
 import { Section } from '../components/Section.tsx';
 import { Balance } from '../components/Balance.tsx';
 import { fmt, isDebt, netBalance } from '../utils/format.ts';
+import { accountsByBank, staleLabel } from '../utils/accounts.ts';
+import type { SimplefinSetup } from '../../../shared/types/simplefin.ts';
 import type { Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
 import { dayAndTime, shortDateFromTimestamp } from '../utils/dates.ts';
 import { useApi } from '../hooks/useApi.ts';
@@ -22,11 +24,12 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
   const items = useApi<Item[]>(() => api('/items'), []);
   const accounts = useApi<LinkedAccount[]>(() => api('/accounts'), []);
   const manual = useApi<ManualAccounts>(() => api('/manual-accounts'), []);
+  const simplefin = useApi<SimplefinSetup>(() => api('/simplefin'), []);
   const [status, setStatus] = useState('');
   const [error, setError] = useError();
   const [busy, setBusy] = useState(false);
 
-  const reloadAll = () => Promise.all([items.reload(), accounts.reload(), manual.reload()]);
+  const reloadAll = () => Promise.all([items.reload(), accounts.reload(), manual.reload(), simplefin.reload()]);
 
   const syncNow = async () => {
     setBusy(true);
@@ -34,8 +37,11 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
     setStatus('Syncing…');
     try {
       const res = await api('/sync', { method: 'POST' });
-      const failed = Object.entries(res as Record<string, { error?: string }>).filter(([, r]) => r.error);
-      setStatus(failed.length ? `Synced, with problems at ${failed.map(([n]) => n).join(', ')}.` : 'Up to date.');
+      const results = Object.entries(res as Record<string, { error?: string; skipped?: string }>);
+      const failed = results.filter(([, r]) => r.error).map(([name]) => name);
+      const skipped = results.flatMap(([, r]) => r.skipped ?? []);
+      const synced = failed.length ? `Synced, with problems at ${failed.join(', ')}.` : 'Up to date.';
+      setStatus([results.length > skipped.length || !skipped.length ? synced : '', ...skipped].join(' ').trim());
       await reloadAll();
     } catch (err) {
       setStatus('');
@@ -70,6 +76,15 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
       <ErrorNote error={items.error || accounts.error || manual.error} onRetry={reloadAll} />
       {!loaded && !items.error && !manual.error && <LoadingRows label="Loading accounts" />}
 
+      {Boolean(simplefin.data?.held_accounts?.length) && (
+        <p className="note warn">
+          SimpleFIN sent an account that may be one you already have.{' '}
+          <a className="link" href={`#/${SETUP}?from=accounts`}>
+            Say which it is
+          </a>
+        </p>
+      )}
+
       {(accounts.data?.length ?? 0) > 0 && (
         <section className="card hero">
           <span className="label">Net across accounts</span>
@@ -100,60 +115,79 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
         </>
       )}
 
+      {/* One connection covers all its banks, and its message names the one with a problem. */}
+      {items.data
+        ?.filter((item) => item.provider === 'simplefin' && item.last_error)
+        .map((item) => (
+          <p key={item.item_id} className="note error">
+            {item.last_error}{' '}
+            <a className="link" href={`#/${SETUP}?from=accounts`}>
+              Fix it in Settings
+            </a>
+          </p>
+        ))}
+
       {items.data?.map((item) => {
-        const accts = (accounts.data ?? []).filter((a) => a.item_id === item.item_id);
-        const sum = netBalance(accts);
-        return (
-          <Section
-            key={item.item_id}
-            id={`accounts.${item.item_id}`}
-            title={item.institution_name || 'Institution'}
-            summary={accts.length ? <span className={sum < 0 ? 'neg' : undefined}>{fmt(sum)}</span> : null}
-          >
-            {item.last_error && (
-              <p className="note error">
-                {item.last_error.startsWith('ITEM_LOGIN_REQUIRED')
-                  ? 'This bank needs you to sign in again.'
-                  : item.last_error}{' '}
-                <a className="link" href={`#/${SETUP}?from=accounts`}>
-                  Fix it in Settings
-                </a>
+        const linked = (accounts.data ?? []).filter((a) => a.item_id === item.item_id);
+        return accountsByBank(item, linked).map(({ name, accounts: accts }) => {
+          const sum = netBalance(accts);
+          return (
+            <Section
+              key={`${item.item_id}.${name}`}
+              id={item.provider === 'simplefin' ? `accounts.${item.item_id}.${name}` : `accounts.${item.item_id}`}
+              title={name}
+              summary={accts.length ? <span className={sum < 0 ? 'neg' : undefined}>{fmt(sum)}</span> : null}
+            >
+              {item.last_error && item.provider !== 'simplefin' && (
+                <p className="note error">
+                  {item.last_error.startsWith('ITEM_LOGIN_REQUIRED')
+                    ? 'This bank needs you to sign in again.'
+                    : item.last_error}{' '}
+                  <a className="link" href={`#/${SETUP}?from=accounts`}>
+                    Fix it in Settings
+                  </a>
+                </p>
+              )}
+              <ul className="list tight">
+                {accts.map((a) => (
+                  <li key={a.account_id}>
+                    <AccountRow id={isDebt(a) || a.provider === 'simplefin' ? a.account_id : null}>
+                      <div>
+                        <span>{a.name}</span>
+                        <span className="muted small">
+                          {[
+                            a.subtype,
+                            a.mask && `••${a.mask}`,
+                            isDebt(a) && a.interest_rate != null && `${a.interest_rate}% APR`,
+                            staleLabel(a),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </div>
+                      <Balance account={a} />
+                    </AccountRow>
+                  </li>
+                ))}
+              </ul>
+              {item.kind === 'investments' && (
+                <button className="link invest-link" onClick={() => navigate('insights', { view: 'invest' })}>
+                  See holdings in Invest{' '}
+                  <span className="link-arrow" aria-hidden="true">
+                    ›
+                  </span>
+                </button>
+              )}
+              <p className="muted small fold-foot">
+                {accts.length > 0 && accts.every(staleLabel)
+                  ? 'Not updated in the last sync'
+                  : item.last_synced_at
+                    ? `Last synced ${dayAndTime(item.last_synced_at)}`
+                    : 'Not synced yet'}
               </p>
-            )}
-            <ul className="list tight">
-              {accts.map((a) => (
-                <li key={a.account_id}>
-                  <AccountRow id={isDebt(a) ? a.account_id : null}>
-                    <div>
-                      <span>{a.name}</span>
-                      <span className="muted small">
-                        {[
-                          a.subtype,
-                          a.mask && `••${a.mask}`,
-                          isDebt(a) && a.interest_rate != null && `${a.interest_rate}% APR`,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                    </div>
-                    <Balance account={a} />
-                  </AccountRow>
-                </li>
-              ))}
-            </ul>
-            {item.kind === 'investments' && (
-              <button className="link invest-link" onClick={() => navigate('insights', { view: 'invest' })}>
-                See holdings in Invest{' '}
-                <span className="link-arrow" aria-hidden="true">
-                  ›
-                </span>
-              </button>
-            )}
-            <p className="muted small fold-foot">
-              {item.last_synced_at ? `Last synced ${dayAndTime(item.last_synced_at)}` : 'Not synced yet'}
-            </p>
-          </Section>
-        );
+            </Section>
+          );
+        });
       })}
 
       {(manual.data?.accounts.length ?? 0) > 0 && (

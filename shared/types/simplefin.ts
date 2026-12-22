@@ -10,3 +10,9 @@ export type HeldAccount = {
   /** The accounts it can be, the likeliest first. */
   choices: { account_id: string; name: string; type: string | null; balance_current: number | null }[];
 };
+
+/** What a SimpleFIN account can be. Its type and subtype say which one an account is now. */
+export type SimplefinKindOption = { id: string; label: string; type: string; subtype: string | null };
+
+/** GET /api/simplefin. */
+export type SimplefinSetup = { kinds: SimplefinKindOption[]; held_accounts: HeldAccount[] };

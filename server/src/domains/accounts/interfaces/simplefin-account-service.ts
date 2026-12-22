@@ -1,6 +1,6 @@
 // What the owner decides about SimpleFIN accounts. SimplefinAccountService
 // (../simplefin-account-service.ts) fills this.
-import type { HeldAccount } from '../../../../../shared/types/simplefin.ts';
+import type { HeldAccount, SimplefinKindOption } from '../../../../../shared/types/simplefin.ts';
 import type { AccountRow } from '../../../db/types/account.ts';
 import type { SyncResult } from '../types/sync.ts';
 
@@ -11,6 +11,8 @@ export interface ISimplefinAccountService {
    * says so unless `removeTransactions` is set. 404 for an account that isn't SimpleFIN's.
    */
   setAccountKind(accountId: string, kind: unknown, options?: { removeTransactions?: boolean }): AccountRow;
+  /** What a SimpleFIN account can be. */
+  getAccountKinds(): SimplefinKindOption[];
   /** Accounts that may be ones that stopped coming, each with those it can be, the likeliest first. */
   getHeldAccounts(): HeldAccount[];
   /**

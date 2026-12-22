@@ -87,12 +87,16 @@ export default function accountsRoutes({
     );
   });
 
-  // Accounts SimpleFIN sends that may be ones it stopped sending: the owner says which is which.
-  router.get('/simplefin/held', (req, res) => {
-    res.json(simplefinAccountService.getHeldAccounts());
+  // What a SimpleFIN account can be, and the accounts SimpleFIN sends that may be ones it stopped
+  // sending: the owner says which is which.
+  router.get('/simplefin', (req, res) => {
+    res.json({
+      kinds: simplefinAccountService.getAccountKinds(),
+      held_accounts: simplefinAccountService.getHeldAccounts(),
+    });
   });
 
-  // account_id: the account it is, or null when it is another one.
+  // The answer for one of them. account_id: the account it is, or null when it is another one.
   router.post('/simplefin/held/:id', async (req, res) => {
     const accountId = (req.body || {}).account_id;
     if (typeof accountId !== 'string' && accountId !== null) {
