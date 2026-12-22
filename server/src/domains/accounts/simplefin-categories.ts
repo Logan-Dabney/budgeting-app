@@ -146,10 +146,13 @@ const PLACES: [RegExp, Codes][] = [
 const PAYMENT =
   /\b(payments?|paymn?ts?|pymn?ts?|pmts?|auto ?pay|e-?pay(ment)?|cc?p[ay]?y?mt|crcardpmt|direct ?pay|bill ?pay|web pay)\b/i;
 const CARD_ISSUER =
-  /\b(credit ?c(ar)?r?ds?|crd|card|cardmember|applecard|gsbank|barclaycard|amex|american express|discover|citi|citibank|capital one|chase|synchrony|syf|comenity|bk of amer|bank of america|wells fargo)\b/i;
+  /\b(credit ?c(ar)?r?ds?|crd|cardmember|applecard|gsbank|barclaycard|amex|american express|discover|citi(?! ?bike)|citibank|capital one|chase|synchrony|syf|comenity|bk of amer|bank of america|wells fargo)\b/i;
 // A purchase paid with the account's own debit card, whatever other words follow.
 const DEBIT_CARD_PURCHASE =
-  /\b(debit card|check ?card|card purchase|pos (debit|purchase)|(visa|mastercard) (debit|check)|purchase authorized)\b/i;
+  /\b(debit card|check ?card|card purchase|merchant payment|debit purchase|dda pur|dbt crd|debit crd|pos (debit|purchase)|(visa|mastercard) (debit|check)|purchase authorized)\b/i;
+// A card's network or the word itself, which make a payment that names a shop one to its card.
+const CARD_WORD = /\b(amex|american express|visa|mastercard|card|crd)\b/i;
+const CAR_LENDER = /\bauto\b(?! ?pay\b)|\bdealer\b/i;
 const REFUND = /\b(refund|return|returned|reversal|chargeback|credit voucher)\b/i;
 const TRANSFER = /\b(transfer|xfer|tfr|zelle|venmo|cash ?app)\b|\bpaypal\b.*\binst xfer\b/i;
 const INVESTING =
@@ -188,26 +191,38 @@ const FEES =
 const find = (table: [RegExp, Codes][], text: string): Codes | null =>
   table.find(([words]) => words.test(text))?.[1] ?? null;
 
+// Money from a bank account to a card's bank, or to a shop for its store card.
+function isCardPayment(text: string, known: Codes | null, place: Codes | null): boolean {
+  if (/\b(credit ?card|barclaycard|applecard)\b/i.test(text)) return true;
+  if (!PAYMENT.test(text)) return false;
+  if (known) {
+    const isShop = /^(GENERAL_MERCHANDISE|HOME_IMPROVEMENT)$/.test(known[0]);
+    return CARD_WORD.test(text) || (isShop && !/\bprime\b|\.com\b/i.test(text));
+  }
+  if (place || !CARD_ISSUER.test(text)) return false;
+  return CARD_WORD.test(text) || !CAR_LENDER.test(text);
+}
+
 function guessCodes(accountType: AccountRow['type'], text: string, amount: number, known: Codes | null): Codes | null {
   const place = known ?? find(PLACES, text);
   const isCard = accountType === 'credit';
-  if (amount < 0) {
-    if (REFUND.test(text)) return find(DEPOSITS.slice(0, 1), text) ?? place;
+  if (amount < 0 && isCard) {
+    if (REFUND.test(text)) return place;
     // Money in on a card is you paying it, or money back from the shop.
-    if (isCard) return PAYMENT.test(text) || TRANSFER.test(text) || /\bthank you\b/i.test(text) ? CARD_PAYMENT : place;
-    // Money in on a bank account that names a shop is as likely pay from it as money back.
+    return PAYMENT.test(text) || TRANSFER.test(text) || /\bthank you\b/i.test(text) ? CARD_PAYMENT : place;
+  }
+  if (amount < 0) {
+    const deposit = find(DEPOSITS, text);
+    if (deposit) return deposit;
     if (INVESTING.test(text) || TRANSFER.test(text)) return ['TRANSFER_IN', 'TRANSFER_IN_ACCOUNT_TRANSFER'];
-    return find(DEPOSITS, text);
+    // A deposit that names a shop is as likely pay from it as money back, unless it says so.
+    return REFUND.test(text) ? place : null;
   }
   if (FEES.test(text)) return FEE;
   if (isCard || DEBIT_CARD_PURCHASE.test(text)) return place;
   const loan = find(LOANS_AND_CASH, text);
   if (loan) return loan;
-  // Paying a shop from a bank account, not buying there, is paying its store card.
-  const isStoreCard = known && /^(GENERAL_MERCHANDISE|HOME_IMPROVEMENT)$/.test(known[0]);
-  if (/\bcredit ?card\b/i.test(text) || (PAYMENT.test(text) && (isStoreCard || (!known && CARD_ISSUER.test(text))))) {
-    return CARD_PAYMENT;
-  }
+  if (isCardPayment(text, known, place)) return CARD_PAYMENT;
   if (INVESTING.test(text)) return ['TRANSFER_OUT', 'TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS'];
   if (TRANSFER.test(text)) return ['TRANSFER_OUT', 'TRANSFER_OUT_ACCOUNT_TRANSFER'];
   return place;
