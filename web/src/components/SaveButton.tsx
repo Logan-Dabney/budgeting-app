@@ -7,19 +7,22 @@ export function SaveButton({
   saving,
   saved,
   error,
+  notice = '',
   savedText = 'Saved.',
   disabled = false,
 }: {
   saving: boolean;
   saved: boolean;
   error: Error | null;
+  /** Why nothing was saved when nothing went wrong. */
+  notice?: string;
   savedText?: string;
   disabled?: boolean;
 }) {
   const result = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (saved || error) result.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [saved, error]);
+    if (saved || error || notice) result.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [saved, error, notice]);
   return (
     <>
       {/* aria-disabled while saving, so it keeps the focus (and gets it back from a sheet). */}
@@ -37,6 +40,11 @@ export function SaveButton({
         {saved && (
           <p className="note" role="status">
             {savedText}
+          </p>
+        )}
+        {notice && (
+          <p className="note" role="status">
+            {notice}
           </p>
         )}
         <ErrorNote error={error} />

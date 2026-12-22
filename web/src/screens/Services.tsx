@@ -263,10 +263,14 @@ export default function Services() {
 // GET /api/backup: the parts this screen shows.
 type BackupState = { enabled: boolean; problem: string | null };
 
-// What a box starts with. A new setup has to pick the Plaid environment: the usual one is
-// Sandbox, and with real keys that only shows once linking a bank fails.
-const startValue = (s: ConfigSetting): string =>
-  s.key === 'PLAID_ENV' && s.source === 'default' ? '' : (s.value ?? '');
+// What each box starts with. Without a Plaid secret yet, the environment has to be picked: the usual
+// one, also in the sample .env, is Sandbox, and with real keys that only shows once linking fails.
+const startValues = (settings: ConfigSetting[]): Record<string, string> => {
+  const noSecret = settings.some((s) => s.key === 'PLAID_SECRET' && s.source === 'default');
+  return Object.fromEntries(
+    settings.map((s) => [s.key, s.key === 'PLAID_ENV' && s.source !== 'app' && noSecret ? '' : (s.value ?? '')]),
+  );
+};
 
 function GroupCard({
   group,
@@ -293,6 +297,7 @@ function GroupCard({
   const result = useSave();
   // Only what was typed; the rest shows what the server has.
   const [typed, setTyped] = useState<Record<string, string>>({});
+  const start = startValues(settings);
   const setting = (key: string) => settings.find((s) => s.key === key);
   const unusable = settings.filter((s) => s.unusable);
   const savedHere = settings.some((s) => s.source === 'app');
@@ -309,7 +314,7 @@ function GroupCard({
       const s = setting(key);
       let value = text.trim();
       if (key === 'VAPID_SUBJECT' && /^[^\s:@]+@[^\s:@]+$/.test(value)) value = `mailto:${value}`;
-      if (!s || value === startValue(s)) continue;
+      if (!s || value === start[key]) continue;
       if (value) values[key] = value;
       else if (s.source === 'app') values[key] = null;
       else if (s.source === 'env')
@@ -319,15 +324,16 @@ function GroupCard({
         );
     }
     if (!Object.keys(values).length) throw new Notice('Nothing has changed.');
-    const env = setting('PLAID_ENV');
-    if (env && !startValue(env) && !values.PLAID_ENV && values.PLAID_SECRET)
+    if (start.PLAID_ENV === '' && !values.PLAID_ENV && values.PLAID_SECRET)
       throw new FieldError('PLAID_ENV', 'Choose which environment these keys are for.');
     return values;
   };
   const save = (get: () => Values) =>
     result.save(async () => {
+      const sent = typed;
       await onSave(get());
-      setTyped({});
+      // What was typed while it saved stays.
+      setTyped((now) => Object.fromEntries(Object.entries(now).filter(([key, text]) => text !== sent[key])));
     });
   const remove = () => {
     const then = !needed.length
@@ -391,6 +397,7 @@ function GroupCard({
               key={field.key}
               field={field}
               setting={s}
+              start={start[field.key]}
               text={typed[field.key]}
               error={error instanceof FieldError && error.key === field.key ? error : null}
               onChange={(text) => setTyped((t) => ({ ...t, [field.key]: text }))}
@@ -401,15 +408,11 @@ function GroupCard({
           {...result}
           error={error instanceof FieldError || error instanceof Notice ? null : error}
           disabled={busy}
+          notice={error instanceof Notice ? error.message : ''}
           savedText={
             needed.length && !backup ? 'Saved. If a key is wrong, you’ll see it the next time it’s used.' : 'Saved.'
           }
         />
-        {error instanceof Notice && (
-          <p className="note" role="status">
-            {error.message}
-          </p>
-        )}
         {savedHere && (
           <button type="button" className="link danger" disabled={busy} onClick={remove}>
             Remove what’s saved here
@@ -432,12 +435,14 @@ function sourceText({ secret, source, unusable, last4 }: ConfigSetting): string 
 function SettingField({
   field,
   setting,
+  start,
   text,
   error,
   onChange,
 }: {
   field: Field;
   setting: ConfigSetting;
+  start: string;
   /** What was typed, if anything. */
   text: string | undefined;
   error: Error | null;
@@ -445,7 +450,7 @@ function SettingField({
 }) {
   const [shown, setShown] = useState(false);
   const id = `config-${setting.key}`;
-  const value = text ?? startValue(setting);
+  const value = text ?? start;
   useEffect(() => {
     if (error) document.getElementById(id)?.focus();
   }, [error, id]);
@@ -502,7 +507,9 @@ function SettingField({
         {error?.message}
       </p>
       <p id={`${id}-hint`} className="muted small field-hint">
-        {[sourceText(setting), noLimit && '0 means no limit.', field.hint].filter(Boolean).join(' ')}
+        {[start === (setting.value ?? '') && sourceText(setting), noLimit && '0 means no limit.', field.hint]
+          .filter(Boolean)
+          .join(' ')}
       </p>
       {passphrase && value && (
         <p className="note warn">

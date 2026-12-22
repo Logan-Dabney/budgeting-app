@@ -20,11 +20,11 @@ Only the latest release gets security fixes.
   `ENCRYPTION_KEY`, which lives only in your `.env`, never in the image or the database.
 - **Passcode with lockout.** The app sends `APP_PASSCODE` (at least 12 characters) to
   `/api/login` and gets a session token back; every other call carries only that token
-  (`Authorization: Session <token>`). It's sent again only when you type it to set up Face ID or change keys. The phone keeps the
-  session, never the passcode, and it
-  ends after 30 days without use. Changing `APP_PASSCODE` ends every passcode session. After
-  5 wrong passcodes the server refuses sign-in and passcode requests for a minute, doubling up
-  to an hour; devices already signed in keep working.
+  (`Authorization: Session <token>`). It's sent again only when you type it to set up Face ID or
+  change keys. The phone keeps the session, never the passcode, and it ends after 30 days
+  without use. Changing `APP_PASSCODE` ends every passcode session. After 5 wrong passcodes the
+  server refuses sign-in and passcode requests for a minute, doubling up to an hour; devices
+  already signed in keep working.
 - **Face ID** uses passkeys (WebAuthn). Its sessions live in memory only and end after 30
   minutes without use. Adding a Face ID key needs the passcode again, so a signed-in phone or a
   stolen session can't add a key of its own.

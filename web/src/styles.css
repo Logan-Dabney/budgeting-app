@@ -719,8 +719,12 @@ select {
   padding: 6px 16px;
 }
 /* A link in a card's small print, readable in both themes. */
-.form p.muted a,
+/* In a note, the note's own colour: the accent is under 4.5:1 on a dark warning. */
 .note a {
+  color: inherit;
+  font-weight: 700;
+}
+.form p.muted a {
   color: var(--accent);
   font-weight: 700;
 }

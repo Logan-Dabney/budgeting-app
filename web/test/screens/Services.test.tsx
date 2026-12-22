@@ -203,6 +203,26 @@ test('entering an unreadable passphrase again turns the card back on', async () 
   card.getByRole('button', { name: /^Backups\s*On$/ });
 });
 
+test('what is typed during a save stays, and a notice scrolls into view', async () => {
+  answers = [needsPasscode()];
+  const card = await open(/Time zone/);
+  const hours = card.getByLabelText('Hours between bank syncs') as HTMLInputElement;
+  type(hours, '6');
+  fireEvent.click(card.getByRole('button', { name: 'Save' }));
+  const sheet = within(await screen.findByRole('dialog'));
+  type(hours, '8');
+  type(sheet.getByLabelText('Passcode'), 'right');
+  fireEvent.click(sheet.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await card.findByRole('button', { name: 'Save' });
+  expect(hours.value).toBe('8');
+  type(hours, '12');
+  vi.mocked(Element.prototype.scrollIntoView).mockClear();
+  fireEvent.click(card.getByRole('button', { name: 'Save' }));
+  await card.findByText('Nothing has changed.');
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+});
+
 test('only one card saves at a time', async () => {
   answers = [needsPasscode()];
   const card = await open(/^Ask/);
@@ -220,10 +240,10 @@ test('only one card saves at a time', async () => {
   expect(other.disabled).toBe(false);
 });
 
-test('new Plaid keys need the environment chosen', async () => {
+test.each(['default', 'env'] as const)('new Plaid keys need the environment chosen (%s)', async (source) => {
   config.settings[0] = setting('PLAID_CLIENT_ID', 'plaid', { secret: true });
   config.settings[1] = setting('PLAID_SECRET', 'plaid', { secret: true });
-  config.settings[2] = setting('PLAID_ENV', 'plaid', { value: 'sandbox' });
+  config.settings[2] = setting('PLAID_ENV', 'plaid', { value: 'sandbox', source });
   const card = await open(/Bank linking/);
   type(card.getByLabelText('Client ID'), 'id');
   type(card.getByLabelText('Secret'), 'secret');
