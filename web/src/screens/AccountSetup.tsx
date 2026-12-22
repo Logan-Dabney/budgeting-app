@@ -17,7 +17,7 @@ import { ImportSheet } from '../components/ImportSheet.tsx';
 import { dayAndTime, shortDateFromTimestamp } from '../utils/dates.ts';
 import { Balance } from '../components/Balance.tsx';
 import { isDebt, plural } from '../utils/format.ts';
-import { accountsByBank } from '../utils/accounts.ts';
+import { accountsByBank, staleLabel } from '../utils/accounts.ts';
 import type { SimplefinSetup } from '../../../shared/types/simplefin.ts';
 import type { Account, Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
 import { useApi } from '../hooks/useApi.ts';
@@ -260,11 +260,6 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
             {accountsByBank(item, accts).map((bank) => (
               <div key={bank.name}>
                 {item.provider === 'simplefin' && <h3 className="bank-name">{bank.name}</h3>}
-                {bank.errors.map((e) => (
-                  <p key={e} className="note error">
-                    {e}
-                  </p>
-                ))}
                 <ul className="list tight">
                   {bank.accounts.map((a) => {
                     const row = (
@@ -277,7 +272,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
                               a.mask && `••${a.mask}`,
                               isDebt(a) && (a.interest_rate != null ? `${a.interest_rate}% APR` : 'tap to add APR'),
                               a.terms_source === 'plaid' && 'from lender',
-                              a.missing_since && 'no longer sent by SimpleFIN',
+                              staleLabel(a),
                             ]
                               .filter(Boolean)
                               .join(' · ')}

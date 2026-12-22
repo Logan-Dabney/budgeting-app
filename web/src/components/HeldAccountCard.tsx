@@ -21,6 +21,8 @@ export function HeldAccountCard({
   const [error, setError] = useError();
 
   const answer = async (choice: { account_id: string; name: string } | null) => {
+    if (choice && !window.confirm(`Carry on ${choice.name} with the new ${account.name}? This can’t be undone.`))
+      return;
     setSaving(true);
     setError(null);
     try {
@@ -29,8 +31,8 @@ export function HeldAccountCard({
         body: { account_id: choice?.account_id ?? null },
       });
       const done = choice ? `${choice.name} carries on.` : `${account.name} is another account.`;
-      const wait = sync.skipped || sync.error;
-      onAnswered(wait ? `${done} Its balance and transactions come with the next sync.` : done);
+      // Counts come back only when SimpleFIN's answer was saved.
+      onAnswered(sync.added == null ? `${done} Its balance and transactions come with the next sync.` : done);
     } catch (err) {
       setError(err);
       setSaving(false);
@@ -57,7 +59,7 @@ export function HeldAccountCard({
         </button>
       </div>
       <p className="muted small">
-        Yes keeps the old account’s transactions, notes and budgets, and carries on from there. This can’t be undone.
+        Yes keeps the old account’s transactions, notes and budgets, and carries on from there.
       </p>
     </section>
   );

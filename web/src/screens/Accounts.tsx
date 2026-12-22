@@ -9,7 +9,7 @@ import { Empty } from '../components/Empty.tsx';
 import { Section } from '../components/Section.tsx';
 import { Balance } from '../components/Balance.tsx';
 import { fmt, isDebt, netBalance } from '../utils/format.ts';
-import { accountsByBank } from '../utils/accounts.ts';
+import { accountsByBank, staleLabel } from '../utils/accounts.ts';
 import type { SimplefinSetup } from '../../../shared/types/simplefin.ts';
 import type { Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
 import { dayAndTime, shortDateFromTimestamp } from '../utils/dates.ts';
@@ -115,9 +115,21 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
         </>
       )}
 
+      {/* One connection covers all its banks, and its message names the one with a problem. */}
+      {items.data
+        ?.filter((item) => item.provider === 'simplefin' && item.last_error)
+        .map((item) => (
+          <p key={item.item_id} className="note error">
+            {item.last_error}{' '}
+            <a className="link" href={`#/${SETUP}?from=accounts`}>
+              Fix it in Settings
+            </a>
+          </p>
+        ))}
+
       {items.data?.map((item) => {
         const linked = (accounts.data ?? []).filter((a) => a.item_id === item.item_id);
-        return accountsByBank(item, linked).map(({ name, accounts: accts, errors }) => {
+        return accountsByBank(item, linked).map(({ name, accounts: accts }) => {
           const sum = netBalance(accts);
           return (
             <Section
@@ -126,12 +138,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
               title={name}
               summary={accts.length ? <span className={sum < 0 ? 'neg' : undefined}>{fmt(sum)}</span> : null}
             >
-              {errors.map((e) => (
-                <p key={e} className="note error">
-                  {e}
-                </p>
-              ))}
-              {item.last_error && (
+              {item.last_error && item.provider !== 'simplefin' && (
                 <p className="note error">
                   {item.last_error.startsWith('ITEM_LOGIN_REQUIRED')
                     ? 'This bank needs you to sign in again.'
@@ -152,7 +159,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
                             a.subtype,
                             a.mask && `••${a.mask}`,
                             isDebt(a) && a.interest_rate != null && `${a.interest_rate}% APR`,
-                            a.missing_since && 'no longer sent by SimpleFIN',
+                            staleLabel(a),
                           ]
                             .filter(Boolean)
                             .join(' · ')}

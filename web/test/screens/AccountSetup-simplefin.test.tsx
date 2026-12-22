@@ -75,7 +75,7 @@ test('pasting a setup token links SimpleFIN, and an error keeps the sheet and th
   expect(calls.at(-1)).toEqual({ method: 'POST', path: '/link/simplefin', body: { setup_token: 'abc' } });
 });
 
-test('accounts are listed by bank, with what is wrong said once', async () => {
+test('accounts are listed by bank, with what is wrong', async () => {
   answers['/accounts'] = [
     account('Checking A'),
     account('Card B', { institution_name: 'Second Bank', sync_error: 'Second Bank: sign in again.' }),
@@ -85,7 +85,9 @@ test('accounts are listed by bank, with what is wrong said once', async () => {
   show();
   await screen.findByRole('heading', { name: 'First Bank' });
   screen.getByRole('heading', { name: 'Second Bank' });
-  expect(screen.getAllByText('Second Bank: sign in again.')).toHaveLength(1);
+  expect(screen.getAllByText(/not updating/)).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: /^Card C/ }));
+  within(screen.getByRole('dialog')).getByText('Second Bank: sign in again.');
   screen.getByText(/no longer sent by SimpleFIN/);
   // Linked once is enough: the button to link it is gone, and a new token can still be pasted.
   expect(screen.queryByRole('button', { name: /Link with SimpleFIN/ })).toBeNull();
@@ -143,8 +145,12 @@ test('an account that came back is asked about, and the answer is sent', async (
     ],
   };
   onCall = () => ({ skipped: 'Asked too often.' });
+  vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   show();
-  fireEvent.click(await screen.findByRole('button', { name: /Yes, it’s Checking/ }));
+  const yes = await screen.findByRole('button', { name: /Yes, it’s Checking/ });
+  fireEvent.click(yes);
+  expect(calls).toEqual([]);
+  fireEvent.click(yes);
   await screen.findByText('Checking carries on. Its balance and transactions come with the next sync.');
   expect(calls).toEqual([{ method: 'POST', path: '/simplefin/held/h1', body: { account_id: 'old' } }]);
 });
@@ -162,10 +168,14 @@ test('unlinking says it covers every bank, and never sends you to Plaid', async 
 
 test('the Accounts tab gives each SimpleFIN bank its card, and Sync says when it was too soon', async () => {
   answers['/accounts'] = [account('A'), account('B', { institution_name: 'Second Bank' })];
+  answers['/items'] = [
+    { item_id: 'simplefin', institution_name: 'SimpleFIN', provider: 'simplefin', last_error: 'B: sign in again.' },
+  ];
   onCall = () => ({ SimpleFIN: { skipped: 'Try again in 40 minutes.' } });
   render(<Accounts navigate={() => {}} />);
   await screen.findByRole('button', { name: /First Bank/ });
   screen.getByRole('button', { name: /Second Bank/ });
+  expect(screen.getAllByText(/B: sign in again/)).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
   await screen.findByText('Try again in 40 minutes.');
 });
