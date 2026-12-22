@@ -131,7 +131,7 @@ test('a refusal names the box, not the .env name', async () => {
   const box = card.getByLabelText('Most questions an hour');
   expect(box.getAttribute('aria-invalid')).toBe('true');
   expect(box.getAttribute('aria-describedby')).toContain(error.id);
-  expect(document.activeElement).toBe(box);
+  await waitFor(() => expect(document.activeElement).toBe(box));
   type(box, '9');
   expect(card.queryByText(/must be a whole number/)).toBeNull();
 });

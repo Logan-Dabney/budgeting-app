@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { api, ApiError } from '../../src/api/client.ts';
 import AccountSetup from '../../src/screens/AccountSetup.tsx';
 
@@ -38,7 +38,11 @@ const show = () => render(<AccountSetup navigate={() => {}} params={new URLSearc
 test('a return address Plaid does not know is explained', async () => {
   show();
   fireEvent.click(await screen.findByRole('button', { name: 'Link a bank or card' }));
-  await screen.findByText(/Plaid doesn’t know your return address yet/);
+  const message = await screen.findByText(/Plaid doesn’t know your return address yet/);
+  // It is above the button, so it comes into view.
+  await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  expect(document.activeElement?.contains(message)).toBe(true);
+  expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(document.activeElement);
 });
 
 test('coming back from a bank with no link under way says so, once', async () => {

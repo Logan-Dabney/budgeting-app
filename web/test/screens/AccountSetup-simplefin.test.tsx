@@ -72,6 +72,9 @@ test('pasting a setup token links SimpleFIN, and an error keeps the sheet and th
   fireEvent.click(link);
   await screen.findByText(/^Linked, with a problem: Bank B: sign in\. Check what each account is/);
   expect(screen.queryByRole('dialog')).toBeNull();
+  // The message is above what was tapped: it comes into view and has the focus, not the closed sheet's button.
+  await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^Linked, with a problem/));
+  expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(document.activeElement);
   expect(calls.at(-1)).toEqual({ method: 'POST', path: '/link/simplefin', body: { setup_token: 'abc' } });
 });
 

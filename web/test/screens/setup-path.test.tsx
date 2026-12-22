@@ -76,3 +76,12 @@ test('hidden steps are brought back, and are still there after a visit to one', 
   fireEvent.click(document.querySelector('.back-link')!);
   await screen.findByText('Set up your budget');
 });
+
+test('another tab opens at the top', async () => {
+  render(<App />);
+  await screen.findByRole('heading', { name: 'Budget' });
+  vi.mocked(window.scrollTo).mockClear();
+  fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+  await screen.findByRole('heading', { name: 'Activity' });
+  expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+});

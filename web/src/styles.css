@@ -3178,6 +3178,7 @@ a.as-button {
   }
 }
 /* The sheet takes focus when it opens; the ring is for what's inside it. */
+.messages:focus,
 .sheet:focus {
   outline: none;
 }
