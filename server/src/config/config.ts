@@ -7,6 +7,7 @@ import {
   MAX_AUTO_SYNC_HOURS,
   MIN_PASSCODE_LENGTH,
   DEFAULT_ASK_LIMITS,
+  PLAID_ENVIRONMENTS,
 } from './constants.ts';
 
 // DEMO_MODE=true starts the app with made-up data and no Plaid keys, so people
@@ -22,7 +23,7 @@ const DEMO_DEFAULTS = {
 };
 
 /** The environment, as process.env holds it. */
-type Env = Record<string, string | undefined>;
+export type Env = Record<string, string | undefined>;
 
 export function isDemoMode(env: Env = process.env): boolean {
   return /^(1|true|yes|on)$/i.test(String(env.DEMO_MODE || '').trim());
@@ -45,13 +46,29 @@ export function autoSyncHours(value: unknown): number {
   return Math.min(Math.max(hours, MIN_AUTO_SYNC_HOURS), MAX_AUTO_SYNC_HOURS);
 }
 
-export function loadConfig(env: Env = process.env) {
+/** The settings the server runs with. */
+export type Config = ReturnType<typeof parseConfig>;
+
+/** The settings from the environment. Stops the server when a required one is missing or one is wrong. */
+export function loadConfig(env: Env = process.env): Config {
+  if (!isDemoMode(env)) {
+    required(env, 'PLAID_CLIENT_ID');
+    required(env, 'PLAID_SECRET');
+  }
+  return parseConfig(env);
+}
+
+/**
+ * The settings `env` holds, which may be the environment with the values saved in the app over it
+ * (domains/config/config-service.ts). Without Plaid keys their settings are empty.
+ */
+export function parseConfig(env: Env) {
   const demo = isDemoMode(env);
   if (demo) {
     env = { ...env, ...Object.fromEntries(Object.entries(DEMO_DEFAULTS).filter(([name]) => !env[name])) };
   }
   const plaidEnv = env.PLAID_ENV || 'sandbox';
-  if (!['sandbox', 'production'].includes(plaidEnv)) {
+  if (!(PLAID_ENVIRONMENTS as readonly string[]).includes(plaidEnv)) {
     throw new Error(`PLAID_ENV must be "sandbox" or "production", got "${plaidEnv}"`);
   }
   const encryptionKey = Buffer.from(required(env, 'ENCRYPTION_KEY'), 'base64');
@@ -72,8 +89,8 @@ export function loadConfig(env: Env = process.env) {
     // tailscale serve forwards from the tailnet to 127.0.0.1, so this is enough.
     host: env.HOST || '127.0.0.1',
     port: Number(env.PORT || 8787),
-    plaidClientId: required(env, 'PLAID_CLIENT_ID'),
-    plaidSecret: required(env, 'PLAID_SECRET'),
+    plaidClientId: env.PLAID_CLIENT_ID || '',
+    plaidSecret: env.PLAID_SECRET || '',
     plaidEnv,
     plaidRedirectUri: env.PLAID_REDIRECT_URI || undefined,
     appPasscode,

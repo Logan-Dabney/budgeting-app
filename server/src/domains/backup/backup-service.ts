@@ -24,6 +24,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { MIN_BACKUP_PASSPHRASE_LENGTH } from '../../config/constants.ts';
 import { localParts, daysBetween } from '../../utils/dates.ts';
 import { errorMessage } from '../../utils/http-errors.ts';
 import type { IBackupStatusStore } from '../../db/interfaces/backup-status-store.ts';
@@ -46,7 +47,6 @@ const TAG_LEN = 16;
 const HEADER_LEN = MAGIC.length + 1 + SALT_LEN + IV_LEN;
 // scrypt cost: ~0.1–0.3 s and 32 MB per backup or restore.
 const SCRYPT = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
-export const MIN_PASSPHRASE_LENGTH = 12;
 // Backups are named budget-YYYY-MM-DD-HHMM.db.gz.enc; only files like that are ever deleted.
 const FILE_RE = /^budget-(\d{4}-\d{2}-\d{2})-(\d{4})\.db\.gz\.enc$/;
 // How long without a good backup before the app raises an alert.
@@ -89,8 +89,8 @@ export function decryptBackup(data: Buffer, passphrase: string): Buffer {
 export function setupProblem(cfg: BackupSettings | undefined): string | null {
   if (!cfg?.dir) return 'BACKUP_DIR is not set';
   if (!cfg.passphrase) return 'BACKUP_PASSPHRASE is not set in server/.env';
-  if (cfg.passphrase.length < MIN_PASSPHRASE_LENGTH)
-    return `BACKUP_PASSPHRASE must be at least ${MIN_PASSPHRASE_LENGTH} characters`;
+  if (cfg.passphrase.length < MIN_BACKUP_PASSPHRASE_LENGTH)
+    return `BACKUP_PASSPHRASE must be at least ${MIN_BACKUP_PASSPHRASE_LENGTH} characters`;
   return null;
 }
 

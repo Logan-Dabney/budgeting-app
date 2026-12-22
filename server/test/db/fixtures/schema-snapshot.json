@@ -266,6 +266,36 @@
       "foreignKeys": [],
       "indexes": []
     },
+    "app_config": {
+      "sql": "CREATE TABLE app_config (\n  key TEXT PRIMARY KEY,\n  value TEXT NOT NULL,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "columns": [
+        {
+          "name": "key",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "value",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        "sqlite_autoindex_app_config_1 unique=1 origin=pk"
+      ]
+    },
     "categories": {
       "sql": "CREATE TABLE categories (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL UNIQUE,\n  kind TEXT NOT NULL DEFAULT 'expense' CHECK (kind IN ('expense', 'income', 'transfer')),\n  monthly_budget REAL NOT NULL DEFAULT 0,\n  sort_order INTEGER NOT NULL DEFAULT 0\n, rollover_since TEXT)",
       "columns": [

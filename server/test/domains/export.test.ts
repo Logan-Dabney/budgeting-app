@@ -30,6 +30,7 @@ const SECRET_COLUMNS = [
 const NEVER_EXPORTED = [
   'settings', // only the chosen keys, under "settings" (never the push keys)
   'passkeys', // Face ID keys
+  'app_config', // keys and service settings saved in the app
   'sessions', // sign-ins
   'push_subscriptions', // this phone's push address
   'alerts', // notifications the app made, not your data
@@ -185,7 +186,8 @@ function setUp() {
     INSERT INTO push_subscriptions (endpoint, subscription) VALUES ('https://push.example/${SECRET}', '{"k":"${SECRET}"}');
     INSERT INTO funds (id, name) VALUES (1, 'Vacation');
     INSERT INTO settings (key, value) VALUES ('vapid', '{"privateKey":"${SECRET}"}'), ('largeChargeAmount', '250'),
-      ('tax_filing_status', '"single"'), ('retirementPlan', '{"age":60}');`);
+      ('tax_filing_status', '"single"'), ('retirementPlan', '{"age":60}');
+    INSERT INTO app_config (key, value) VALUES ('PLAID_SECRET', '${SECRET}');`);
   const cat = (name: string) => (db.prepare('SELECT id FROM categories WHERE name = ?').get(name) as { id: number }).id;
   const add =
     db.prepare(`INSERT INTO transactions (transaction_id, account_id, date, name, merchant_name, amount, pending, hidden, category_id, fund_id)

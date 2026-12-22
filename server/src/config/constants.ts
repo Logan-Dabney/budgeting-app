@@ -108,6 +108,17 @@ export const ALERT_KINDS = [
   'backup',
 ] as const;
 
+// The Plaid environments the server can run against (PLAID_ENV).
+export const PLAID_ENVIRONMENTS = ['sandbox', 'production'] as const;
+
+// The nightly backup's hour and how many to keep: what is allowed, and the default.
+export const BACKUP_LIMITS = {
+  hour: { min: 0, max: 23, fallback: 3 },
+  keepDaily: { min: 1, max: 365, fallback: 14 },
+  keepMonthly: { min: 0, max: 120, fallback: 12 },
+};
+export const MIN_BACKUP_PASSPHRASE_LENGTH = 12;
+
 // The shortest APP_PASSCODE the server starts with (config.ts).
 export const MIN_PASSCODE_LENGTH = 12;
 

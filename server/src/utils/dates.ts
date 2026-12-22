@@ -31,6 +31,17 @@ export function localParts(
 
 export const localToday = (timeZone: string, now?: Date): string => localParts(timeZone, now).date;
 
+/** Whether `name` is a time zone this server knows by name (America/Denver), not an offset (+05:00). */
+export function isTimeZone(name: string): boolean {
+  if (!/^[A-Za-z]/.test(name)) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Today in the server's own time zone (not TIMEZONE): what the clock of the machine says.
 export function serverLocalToday(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
