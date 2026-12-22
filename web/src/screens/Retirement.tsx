@@ -105,6 +105,9 @@ export default function Retirement({ navigate }: { navigate: Navigate }) {
 }
 
 function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate: Navigate; onSaved: () => void }) {
+  // Opened with no yearly spending, so no number and no chart yet: the chart then shows up below the
+  // sliders, since above them it would push away the one being dragged.
+  const [chartBelow] = useState(initial.used.annual_spending <= 0);
   const [plan, setPlan] = useState(() => pick(initial.saved_plan));
   const [shown, setShown] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -162,11 +165,67 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
   );
   const spendMax = Math.max(100000, Math.ceil((Math.max(a.spending * 12, used.annual_spending) * 2) / 5000) * 5000);
   const noData = a.investments <= 0 && a.months === 0;
+  // Without yearly spending there is no number to reach, and $0 of $0 would read as "done".
+  const noNumber = used.annual_spending <= 0;
+  const chart = (
+    <section className="card">
+      <div className="row-head">
+        <h2>📈 Your money over time</h2>
+        <span className="muted small">today's dollars</span>
+      </div>
+      <LineChart
+        points={points}
+        format={fmt0}
+        label="Projected savings by age"
+        height={150}
+        markers={retireIndex > 0 ? [{ index: retireIndex }] : []}
+        target={p.fi_number}
+        targetLabel="Your number"
+        defaultIndex={retireIndex > 0 ? retireIndex : null}
+      />
+      <div className="chart-legend muted small">
+        <span>
+          <i className="swatch line" /> Savings
+        </span>
+        <span>
+          <i className="swatch target" /> Your number
+        </span>
+        {retireIndex > 0 && (
+          <span>
+            <i className="swatch marker" /> Retire at {p.retire_age}
+          </span>
+        )}
+      </div>
+      <p className="muted small" style={{ marginTop: 10 }}>
+        If you retire at {p.retire_age} (the slider {chartBelow ? 'above' : 'below'}), you'd have about{' '}
+        <strong>{fmt0(p.at_retirement)}</strong>.{' '}
+        {p.lasts ? (
+          <>
+            Spending {fmt0(used.annual_spending)} a year from {p.retire_age}, it lasts past{' '}
+            {plan.end_age ?? initial.plan.end_age}.
+          </>
+        ) : (
+          <>
+            Spending {fmt0(used.annual_spending)} a year from {p.retire_age}, it{' '}
+            <strong className="neg">runs out at about {ageText(p.depleted_age)}</strong>.
+          </>
+        )}
+      </p>
+    </section>
+  );
 
   return (
     <>
       <section className="hero retire-hero">
-        {yearsAway == null ? (
+        {noNumber ? (
+          <>
+            <span className="label">When could you retire?</span>
+            <strong>Not known yet</strong>
+            <span className="muted">
+              It depends on what you spend in a year. Add your accounts, or set “Spend each year in retirement” below.
+            </span>
+          </>
+        ) : yearsAway == null ? (
           <>
             <span className="label">Your savings reach your number</span>
             <strong>Not yet</strong>
@@ -187,16 +246,17 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
             </span>
           </>
         )}
+        {/* Kept while there is no number, so the sliders below don't move once there is one. */}
         <div className="hero-pills">
           <span className="hero-pill">
-            Your number<b>{short(p.fi_number)}</b>
+            Your number<b>{noNumber ? '–' : short(p.fi_number)}</b>
           </span>
           <span className="hero-pill">
-            Saved so far<b>{p.progress_pct}%</b>
+            Saved so far<b>{noNumber ? '–' : `${p.progress_pct}%`}</b>
           </span>
         </div>
         <div className="retire-progress" aria-hidden="true">
-          <div style={{ width: `${p.progress_pct}%` }} />
+          <div style={{ width: `${noNumber ? 0 : p.progress_pct}%` }} />
         </div>
       </section>
 
@@ -233,49 +293,8 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
         </p>
       )}
 
-      <section className="card">
-        <div className="row-head">
-          <h2>📈 Your money over time</h2>
-          <span className="muted small">today's dollars</span>
-        </div>
-        <LineChart
-          points={points}
-          format={fmt0}
-          label="Projected savings by age"
-          height={150}
-          markers={retireIndex > 0 ? [{ index: retireIndex }] : []}
-          target={p.fi_number}
-          targetLabel="Your number"
-          defaultIndex={retireIndex > 0 ? retireIndex : null}
-        />
-        <div className="chart-legend muted small">
-          <span>
-            <i className="swatch line" /> Savings
-          </span>
-          <span>
-            <i className="swatch target" /> Your number
-          </span>
-          {retireIndex > 0 && (
-            <span>
-              <i className="swatch marker" /> Retire at {p.retire_age}
-            </span>
-          )}
-        </div>
-        <p className="muted small" style={{ marginTop: 10 }}>
-          If you retire at {p.retire_age} (the slider below), you'd have about <strong>{fmt0(p.at_retirement)}</strong>.{' '}
-          {p.lasts ? (
-            <>
-              Spending {fmt0(used.annual_spending)} a year from {p.retire_age}, it lasts past{' '}
-              {plan.end_age ?? initial.plan.end_age}.
-            </>
-          ) : (
-            <>
-              Spending {fmt0(used.annual_spending)} a year from {p.retire_age}, it{' '}
-              <strong className="neg">runs out at about {ageText(p.depleted_age)}</strong>.
-            </>
-          )}
-        </p>
-      </section>
+      {/* Dragged down to $0, it stays, so the slider doesn't jump. */}
+      {!chartBelow && chart}
 
       <section className="card">
         <h2>🎚️ Try your numbers</h2>
@@ -367,6 +386,8 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
         />
       </section>
 
+      {chartBelow && !noNumber && chart}
+
       <section className="card">
         <h2>🧩 Also count</h2>
         <label className="check">
@@ -433,44 +454,46 @@ function Planner({ initial, navigate, onSaved }: { initial: Retirement; navigate
         </div>
       </section>
 
-      <section className="card">
-        <h2>💡 What moves the date</h2>
-        <ul className="callouts">
-          {p.monthly_needed != null && (
+      {!noNumber && (
+        <section className="card">
+          <h2>💡 What moves the date</h2>
+          <ul className="callouts">
+            {p.monthly_needed != null && (
+              <li>
+                <span aria-hidden="true">🎯</span>
+                <span>
+                  {p.monthly_needed <= used.monthly_savings ? (
+                    <>
+                      To retire at {p.retire_age} you need about {fmt0(p.monthly_needed)} a month. You're saving{' '}
+                      {fmt0(used.monthly_savings)}, so you're on track.
+                    </>
+                  ) : (
+                    <>
+                      To retire at {p.retire_age}, save about <strong>{fmt0(p.monthly_needed)}</strong> a month,{' '}
+                      {fmt0(p.monthly_needed - used.monthly_savings)} more than now.
+                    </>
+                  )}
+                </span>
+              </li>
+            )}
             <li>
-              <span aria-hidden="true">🎯</span>
+              <span aria-hidden="true">📊</span>
               <span>
-                {p.monthly_needed <= used.monthly_savings ? (
-                  <>
-                    To retire at {p.retire_age} you need about {fmt0(p.monthly_needed)} a month. You're saving{' '}
-                    {fmt0(used.monthly_savings)}, so you're on track.
-                  </>
-                ) : (
-                  <>
-                    To retire at {p.retire_age}, save about <strong>{fmt0(p.monthly_needed)}</strong> a month,{' '}
-                    {fmt0(p.monthly_needed - used.monthly_savings)} more than now.
-                  </>
-                )}
+                With returns 2 points lower you'd get there at{' '}
+                {ageText(p.range.low_return) === '—' ? 'no age' : ageText(p.range.low_return)}; 2 points higher, at{' '}
+                {ageText(p.range.high_return)}.
               </span>
             </li>
-          )}
-          <li>
-            <span aria-hidden="true">📊</span>
-            <span>
-              With returns 2 points lower you'd get there at{' '}
-              {ageText(p.range.low_return) === '—' ? 'no age' : ageText(p.range.low_return)}; 2 points higher, at{' '}
-              {ageText(p.range.high_return)}.
-            </span>
-          </li>
-          <li>
-            <span aria-hidden="true">✂️</span>
-            <span>
-              Every $1,000 a year less you plan to spend lowers your number by{' '}
-              {fmt0(1000 / ((plan.withdrawal_pct ?? 0) / 100))}.
-            </span>
-          </li>
-        </ul>
-      </section>
+            <li>
+              <span aria-hidden="true">✂️</span>
+              <span>
+                Every $1,000 a year less you plan to spend lowers your number by{' '}
+                {fmt0(1000 / ((plan.withdrawal_pct ?? 0) / 100))}.
+              </span>
+            </li>
+          </ul>
+        </section>
+      )}
 
       <ErrorNote error={error} />
       {dirty && (

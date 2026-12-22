@@ -245,6 +245,23 @@ test('forecast: the bank accounts (account store) and recent spending lines', ()
   );
 });
 
+test('money in without a category: left out of forecast spending, and totalled for the budget', () => {
+  const { reports, db, txn, food } = setup();
+  const none = (db.prepare("SELECT id FROM categories WHERE name = 'Uncategorized'").get() as { id: number }).id;
+  txn('deposit', '2026-12-01', -900, none);
+  txn('shop', '2026-12-02', 40, none);
+  txn('refund', '2026-12-03', -15, food);
+  assert.deepEqual(
+    reports.forecast
+      .getExpenseLinesAfter('2026-11-30', '2026-12-31')
+      .map((t) => t.transaction_id)
+      .sort(),
+    ['refund', 'shop'],
+  );
+  assert.equal(reports.budget.getUncategorizedMoneyIn('2026-12-01', '2026-12-31'), 900);
+  assert.equal(reports.budget.getUncategorizedMoneyIn('2026-11-01', '2026-11-30'), 0);
+});
+
 test('alerts: lines with their category, large charges and spending lines', () => {
   const { reports, txn, split, food, fun, move } = setup();
   txn('a', '2026-11-03', 30, food);

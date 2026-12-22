@@ -41,6 +41,8 @@ export type MonthSummary = {
    * of the leftover it divides up when it's more than 0.
    */
   rolled_over: number;
+  /** What came in without a category. It counts against spending, not as income, until it gets one. */
+  uncategorized_in: number;
   /** income - spent. */
   leftover: number;
   categories: CategorySummary[];

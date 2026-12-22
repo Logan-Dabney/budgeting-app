@@ -38,6 +38,7 @@ type CashForecast = {
   accounts: string[];
   start_balance: number;
   payday: { date: string; name: string; amount: number } | null;
+  end_date: string;
   daily_spend: number;
   bills_total: number;
   events: { date: string; name: string; amount: number }[];
@@ -196,14 +197,20 @@ function ForecastCard() {
   const { data: f, error, reload } = useApi<CashForecast>(() => api('/forecast'), []);
   if (error) return <CardError title="Cash until payday" error={error} onRetry={reload} />;
   if (!f) return <LoadingRows label="Loading cash until payday" />;
-  if (f.accounts.length === 0) return null;
+  if (f.accounts.length === 0)
+    return (
+      <p className="note">
+        No checking account yet, so there’s no balance to look ahead with.{' '}
+        <a href="#/settings/accounts?from=insights">Add accounts</a>
+      </p>
+    );
   const points = f.points.map((p) => ({ y: p.balance, label: shortDate(p.date) }));
   const tight = f.low.balance < 200;
   const negative = f.low.balance < 0;
   return (
     <section className="card">
       <div className="row-head">
-        <h2>Cash until payday</h2>
+        <h2>{f.payday ? 'Cash until payday' : 'Cash ahead'}</h2>
         <span className="muted small">{f.payday ? `${shortDate(f.payday.date)} payday` : 'next 2 weeks'}</span>
       </div>
       {negative && <p className="note error">Checking could go below $0 on {dayLabel(f.low.date)}.</p>}
@@ -225,13 +232,14 @@ function ForecastCard() {
           <strong className={tight ? 'neg' : ''}>{fmt0(f.low.balance)}</strong>
         </div>
         <div>
-          <span className="label">After payday</span>
+          <span className="label">{f.payday ? 'After payday' : `On ${shortDate(f.end_date)}`}</span>
           <strong>{fmt0(f.end_balance)}</strong>
         </div>
       </div>
       <p className="muted small">
-        {fmt0(f.bills_total)} in bills through payday, plus about {fmt0(f.daily_spend)} a day of everyday spending.
-        {tight && ' Your balance gets low before payday, so watch the extras.'}
+        {fmt0(f.bills_total)} in bills {f.payday ? 'through payday' : 'by then'}, plus about {fmt0(f.daily_spend)} a day
+        of everyday spending.
+        {tight && ` Your balance gets low${f.payday ? ' before payday' : ''}, so watch the extras.`}
       </p>
       {f.events.length > 0 && (
         <details className="more">
@@ -472,7 +480,7 @@ function NetWorthCard({ navigate }: { navigate: Navigate }) {
         )}
         <li className="acct">
           <span>Cards and loans</span>
-          <strong className="neg">−{fmt0(c.liabilities)}</strong>
+          <strong className={c.liabilities > 0 ? 'neg' : ''}>{fmt0(-c.liabilities)}</strong>
         </li>
       </ul>
       {c.home_equity != null && (

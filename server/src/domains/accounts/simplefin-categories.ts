@@ -176,7 +176,7 @@ const LOANS_AND_CASH: [RegExp, Codes][] = [
 const DEPOSITS: [RegExp, Codes][] = [
   [/\btax ?(ref(und)?|rfd)\b/i, ['INCOME', 'INCOME_TAX_REFUND']],
   [
-    /\b(payroll|payrl|pay ?check|salary|wages?|net pay|(dasher|driver) pay|direct ?dep(osit)?|dir ?dep|gusto|adp|edi pa?ymn?t)\b|\bdes:pay\b/i,
+    /\b(payroll|payrl|pay ?check|pay ?day(?! ?(loan|advance))|salary|wages?|net pay|(dasher|driver) pay|direct ?dep(osit)?|dir ?dep|gusto|adp|edi pa?ymn?t)\b|\bdes:pay\b/i,
     ['INCOME', 'INCOME_WAGES'],
   ],
   [/\binterest\b|\bint (paid|pymt|payment|earned)\b/i, ['INCOME', 'INCOME_INTEREST_EARNED']],

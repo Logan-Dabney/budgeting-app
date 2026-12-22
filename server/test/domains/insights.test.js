@@ -342,6 +342,32 @@ test('weekly digest compares with a typical week and flags unusual charges', () 
   assert.match(d.headline, /You spent \$650 this week/);
 });
 
+test('weekly digest compares with nothing when there is nothing to compare with', () => {
+  const { db } = setup();
+  const d = buildTestWiring(db).services.alertService.getWeeklyDigest(TODAY);
+  assert.equal(d.headline, 'You spent $0 this week (not counting bills).');
+});
+
+test('pay without a category is not negative spending in the weekly digest or the report', () => {
+  const ctx = setup();
+  ctx.add('2026-12-08', 'Corner Store', 100, 'GENERAL_MERCHANDISE');
+  ctx.add('2026-12-09', 'Zelle', -2262, null);
+  ctx.db.prepare("UPDATE categories SET monthly_budget = 500 WHERE name = 'Shopping'").run();
+  const { ruleService, alertService, budgetService, monthlyReportService } = buildTestWiring(ctx.db).services;
+  ruleService.categorizeAllTransactions();
+  const d = alertService.getWeeklyDigest('2026-12-13');
+  assert.equal(d.spent, 100);
+  assert.match(d.headline, /^You spent \$100 this week.*\$400 left in this month's budget/);
+
+  const report = monthlyReportService.getMonthlyReport('2026-12');
+  assert.equal(report.totals.uncategorized_in, 2262);
+  assert.match(report.headline, /spent -\$2,162.*\$2,262 came in without a category/);
+
+  // Counted as income in Settings: nothing to point out.
+  ctx.db.prepare("UPDATE categories SET kind = 'income' WHERE name = 'Uncategorized'").run();
+  assert.equal(budgetService.getMonthSummary('2026-12').uncategorized_in, 0);
+});
+
 test('Sunday digest is sent once, only on Sunday evening', async () => {
   const ctx = setup();
   seed(ctx);

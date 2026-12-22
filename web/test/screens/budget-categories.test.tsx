@@ -19,6 +19,7 @@ const summary = {
   spent: 334.8,
   budgeted: 100,
   leftover: 2665.2,
+  uncategorized_in: 0,
   from_funds: 0,
   carried: 0,
   categories: [
@@ -51,6 +52,15 @@ test('a category with spending and no budget is not "over": muted, and no bar', 
   const spent = screen.getByText('$380 spent');
   expect(spent.className).toBe('muted');
   expect(row('Gifts').querySelector('.bar')).toBeNull();
+});
+
+test('money in without a category is pointed out', async () => {
+  await showBudget(summary);
+  expect(screen.queryByText(/came in without a category/)).toBeNull();
+  cleanup();
+  await showBudget({ ...summary, uncategorized_in: 2262.24 });
+  screen.getByText(/\$2,262 came in without a category/);
+  screen.getByRole('button', { name: 'Show uncategorized' });
 });
 
 test("budgets from spending wait for a new bank's history, and show up by themselves", async () => {

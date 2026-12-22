@@ -28,6 +28,8 @@ export type MonthlyReport = {
     saved_pct: number | null;
     bills: number;
     everyday: number;
+    /** Money in without a category, which lowers `spent` (MonthSummary.uncategorized_in). */
+    uncategorized_in: number;
   };
   previous: Record<string, unknown>;
   categories: {
