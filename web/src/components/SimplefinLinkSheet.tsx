@@ -33,7 +33,7 @@ export function SimplefinLinkSheet({
       const linked =
         added == null
           ? `Linked, but nothing came in yet${problem || skipped ? `: ${problem || skipped}` : '.'}`
-          : `${problem ? `Linked, with a problem: ${problem}` : 'Linked.'} Check what each account is below: the app guessed from its name.`;
+          : `${problem ? `Linked, with a problem: ${problem.replace(/\.$/, '')}.` : 'Linked.'} Check what each account is below: the app guessed from its name.`;
       onLinked(linked);
     } catch (err) {
       setError(err);

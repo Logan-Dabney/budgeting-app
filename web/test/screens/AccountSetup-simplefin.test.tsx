@@ -68,7 +68,7 @@ test('pasting a setup token links SimpleFIN, and an error keeps the sheet and th
   };
   fireEvent.click(link);
   await sheet.findByText('That token was used already.');
-  onCall = () => ({ item_id: 'simplefin', sync: { added: 2, removed: 0, error: 'Bank B: sign in.' } });
+  onCall = () => ({ item_id: 'simplefin', sync: { added: 2, removed: 0, error: 'Bank B: sign in' } });
   fireEvent.click(link);
   await screen.findByText(/^Linked, with a problem: Bank B: sign in\. Check what each account is/);
   expect(screen.queryByRole('dialog')).toBeNull();
