@@ -117,7 +117,7 @@ export default function accountsRoutes({
     if (!homeValueService.hasHomeValueLookups()) {
       return res
         .status(400)
-        .json({ error: 'Add RENTCAST_API_KEY to the server .env to update home values automatically.' });
+        .json({ error: 'Add a RentCast API key in Settings > Keys and services to update home values automatically.' });
     }
     const result = await homeValueService.refreshHome(req.params.id, today());
     if (!result) return res.status(404).json({ error: 'No home with an address and automatic updates on' });

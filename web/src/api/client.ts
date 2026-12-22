@@ -5,8 +5,8 @@ import { OFFLINE_TEXT, failedText } from '../utils/errors.ts';
 const SESSION_KEY = 'budget.session';
 const FACE_ID_KEY = 'budget.faceid';
 
-// The session token from signing in with the passcode or Face ID. The
-// passcode itself is only ever sent to /api/login. With Face ID on, the token
+// The session token from signing in with the passcode or Face ID. The passcode
+// itself is only sent where it's typed: to sign in, set up Face ID or change keys. With Face ID on, the token
 // lives in memory only, so the app needs Face ID again after it's closed or
 // left for a while; otherwise the phone keeps it (30 days without use).
 let memoryToken = '';
@@ -34,9 +34,12 @@ export const authHeader = () => ({ Authorization: `Session ${getToken()}` });
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** The whole answer, for a call whose refusal says more than its message. */
+  data: unknown;
+  constructor(status: number, message: string, data?: unknown) {
     super(message);
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -75,6 +78,6 @@ export async function api(
   // On the calls that check a typed passcode, a 401 means the passcode was wrong instead.
   const wrongPasscode = data.passcode === true && PASSCODE_CHECKS.includes(path);
   if (res.status === 401 && getToken() && !wrongPasscode) window.dispatchEvent(new Event('budget:locked'));
-  if (!res.ok) throw new ApiError(res.status, data.error || failedText(res.status));
+  if (!res.ok) throw new ApiError(res.status, data.error || failedText(res.status), data);
   return data;
 }

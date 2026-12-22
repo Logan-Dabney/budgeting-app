@@ -17,7 +17,7 @@ import { isDebt, plural } from '../utils/format.ts';
 import type { Account, Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
-import { INSIGHT_VIEWS, REPO_URL } from '../constants.ts';
+import { INSIGHT_VIEWS } from '../constants.ts';
 
 const LINK_KEY = 'budget.pendingLink';
 
@@ -578,11 +578,8 @@ function ManualSheet({
               </label>
             ) : (
               <p className="muted small">
-                Want the value to update itself? Add a free RentCast key to the server (see{' '}
-                <a href={`${REPO_URL}/blob/main/docs/configuration.md`} target="_blank" rel="noreferrer">
-                  configuration
-                </a>
-                ). Until then, type the value in.
+                Want the value to update itself? Add a free RentCast key in Settings › Keys and services. Until then,
+                type the value in.
               </p>
             )}
             {account.value_error && auto && <p className="note error">Last estimate failed: {account.value_error}</p>}

@@ -16,7 +16,7 @@ export class ClaudeError extends HttpError {}
 // API) is passed on as it is.
 export function toClaudeError(err: unknown): unknown {
   if (err instanceof Anthropic.AuthenticationError)
-    return new ClaudeError(502, 'The Anthropic API key was rejected. Check ANTHROPIC_API_KEY in the server .env.');
+    return new ClaudeError(502, 'The Anthropic API key was rejected. Check it in Settings > Keys and services.');
   if (err instanceof Anthropic.PermissionDeniedError)
     return new ClaudeError(502, "This Anthropic API key isn't allowed to use that model.");
   if (err instanceof Anthropic.RateLimitError)

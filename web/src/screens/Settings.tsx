@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import type { Category, CategoryKind } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
@@ -8,6 +8,7 @@ import { api, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Sheet } from '../components/Sheet.tsx';
+import { SaveButton } from '../components/SaveButton.tsx';
 import { Section } from '../components/Section.tsx';
 import {
   faceIdCancelled,
@@ -19,7 +20,7 @@ import {
 } from '../api/faceid.ts';
 import { FaceIdGlyph } from '../components/FaceIdGlyph.tsx';
 import { FundSelect } from '../components/FundSelect.tsx';
-import { dayAndTime, dayLabel, localToday, shiftDay, shortDateFromTimestamp } from '../utils/dates.ts';
+import { dayAndTime, dayLabel, hourText, localToday, shiftDay, shortDateFromTimestamp } from '../utils/dates.ts';
 import { shareOrSaveFile } from '../utils/files.ts';
 import { fetchFile } from '../api/files.ts';
 import { fmt, fmt0, isAmountText, keepAmountChars, plural } from '../utils/format.ts';
@@ -174,6 +175,19 @@ export default function Settings({
       <RulesCard rules={rules} categories={cats.data} />
 
       {settings.data && <Preferences value={settings.data} onSave={saveSettings} />}
+
+      <h2 className="group-h">Server</h2>
+      <a className="card settings-row" href="#/settings/services">
+        <span>
+          <strong>Keys and services</strong>
+          <span className="muted small">
+            Plaid, Claude and home value keys, spending limits, backup passphrase, time zone
+          </span>
+        </span>
+        <svg className="row-chevron" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      </a>
 
       <h2 className="group-h">Your data</h2>
       <BackupsCard />
@@ -356,30 +370,6 @@ function checkNumbers(fields: [boolean, string, string, string][]) {
   input?.setAttribute('aria-invalid', 'true');
   input?.focus();
   throw new Error(`${bad[2]} needs a number.`);
-}
-
-// A card's Save button, with its result right under it, scrolled into view so the floating
-// tab bar doesn't cover it.
-function SaveButton({ saving, saved, error }: { saving: boolean; saved: boolean; error: Error | null }) {
-  const result = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (saved || error) result.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [saved, error]);
-  return (
-    <>
-      <button className="secondary" disabled={saving}>
-        {saving ? 'Saving…' : 'Save'}
-      </button>
-      <div ref={result} className="save-result">
-        {saved && (
-          <p className="note" role="status">
-            Saved.
-          </p>
-        )}
-        <ErrorNote error={error} />
-      </div>
-    </>
-  );
 }
 
 function Notifications({
@@ -643,7 +633,6 @@ function Notifications({
 // Nightly encrypted backups to a folder off the server.
 const sizeText = (b: number) =>
   b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
-const hourText = (h: number) => (h === 0 ? '12 AM' : h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`);
 
 function BackupsCard() {
   const status = useApi(() => api('/backup'), []);
@@ -681,7 +670,13 @@ function BackupsCard() {
       <ErrorNote error={status.error} />
       {s && !s.enabled && (
         <p className="note warn">
-          Backups are off: {s.problem}. The{' '}
+          Backups are off: {s.problem}.{' '}
+          {/passphrase/.test(s.problem) && (
+            <>
+              Set it in <a href="#/settings/services">Keys and services</a>.{' '}
+            </>
+          )}
+          The{' '}
           <a href={`${REPO_URL}/blob/main/docs/backups.md`} target="_blank" rel="noreferrer">
             backups guide
           </a>{' '}
@@ -713,8 +708,8 @@ function BackupsCard() {
           <p className="muted small">
             Every night around {hourText(s.hour)}, an encrypted copy of everything (receipt photos included) goes to
             your backup folder. It keeps one a day for {s.keepDaily} days and one a month for {s.keepMonthly} months.
-            Your passcode, ENCRYPTION_KEY and BACKUP_PASSPHRASE are not in it: keep the values in the server's .env file
-            in your password manager.
+            The passcode, the encryption key and the passphrase that opens it are not in there: keep all three in your
+            password manager.
           </p>
           <button className="secondary" onClick={now} disabled={busy}>
             {busy ? 'Backing up…' : 'Back up now'}

@@ -649,6 +649,14 @@ textarea:focus {
   border-color: var(--accent);
   background-color: var(--surface);
 }
+input[aria-invalid='true'],
+select[aria-invalid='true'] {
+  border-color: var(--neg);
+}
+/* An API key's box. Not type=password: the phone would offer this app's passcode for it. */
+input.masked {
+  -webkit-text-security: disc;
+}
 input::placeholder,
 textarea::placeholder {
   color: var(--muted);
@@ -693,6 +701,38 @@ select {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+/* A key you can type but not read back: Show sits inside the box. */
+.secret-input {
+  position: relative;
+}
+.secret-input input {
+  width: 100%;
+  padding-right: 76px;
+}
+.secret-input button.link {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  min-width: 44px;
+  padding: 6px 16px;
+}
+/* A link in a card's small print, readable in both themes. */
+/* In a note, the note's own colour: the accent is under 4.5:1 on a dark warning. */
+.note a {
+  color: inherit;
+  font-weight: 700;
+}
+.form p.muted a {
+  color: var(--accent);
+  font-weight: 700;
+}
+.form .field-hint {
+  margin: 0 4px;
+}
+.form .field-hint:empty {
+  display: none;
 }
 /* A card's save result: kept clear of the floating tab bar when scrolled into view. */
 .save-result {
@@ -803,7 +843,8 @@ button.secondary:active,
 .chip:active {
   transform: scale(0.97);
 }
-button:disabled {
+button:disabled,
+button[aria-disabled='true'] {
   opacity: 0.45;
   cursor: default;
 }

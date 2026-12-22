@@ -34,13 +34,13 @@ const secretContext = (key: AppConfigKey): string => `app_config:${key}`;
 
 // What the alert says when a group's saved settings can't be used.
 const GROUP_OFF: Record<AppConfigGroup, { title: string; until: string }> = {
-  plaid: { title: 'Bank syncing is off', until: 'Your banks stop updating until they are entered again.' },
-  ask: { title: 'Ask is off', until: 'Ask is off until they are entered again.' },
+  plaid: { title: 'Bank syncing is off', until: 'Your banks stop updating until it is entered again.' },
+  ask: { title: 'Ask is off', until: 'Ask is off until it is entered again.' },
   home: {
     title: 'Home value updates are off',
-    until: "Your home's value stops updating until they are entered again.",
+    until: "Your home's value stops updating until it is entered again.",
   },
-  backups: { title: 'Backups are off', until: 'No backup is made until they are entered again.' },
+  backups: { title: 'Backups are off', until: 'No backup is made until it is entered again.' },
   general: { title: 'A saved setting is not in use', until: 'The server .env or the usual value is used instead.' },
 };
 
@@ -119,15 +119,20 @@ export class ConfigService implements IConfigService {
       kind: 'setup',
       title: GROUP_OFF[group].title,
       body,
-      url: '#/settings',
+      url: '#/settings/services',
     });
     const { config, problems } = this.#current;
-    const alerts = problems.map(({ group, keys }) =>
-      alert(group, `Saved settings that can't be used: ${keys.join(', ')}. ${GROUP_OFF[group].until}`),
+    const alerts = problems.map(({ group }) =>
+      alert(group, `Something saved in Keys and services can't be read any more. ${GROUP_OFF[group].until}`),
     );
     const noPlaid = !config.plaidClientId || !config.plaidSecret;
     if (noPlaid && !problems.some((p) => p.group === 'plaid') && this.#readonlyLinkStore.getSyncableLinks().length)
-      alerts.push(alert('plaid', `The Plaid keys are missing. ${GROUP_OFF.plaid.until}`));
+      alerts.push(
+        alert(
+          'plaid',
+          'The Plaid keys are missing. Your banks stop updating until they are entered in Keys and services.',
+        ),
+      );
     return alerts;
   }
 
@@ -200,10 +205,10 @@ export class ConfigService implements IConfigService {
     // Plaid gives each client id and environment its own secret. The app never sees the saved one,
     // so it can't tell that it no longer fits.
     if (checked.PLAID_SECRET === undefined && this.#changesPlaidAccount(checked))
-      throw badRequest('Enter the Plaid secret too: each client id and environment has its own');
+      throw badRequest('PLAID_SECRET is needed too: each client ID and environment has its own');
     if (this.#pairsEnvSecretWrongly(checked))
       throw badRequest(
-        'The Plaid secret in .env goes with the client id and environment there. Enter the secret for these, or go back to .env for all three',
+        'PLAID_SECRET in .env goes with the client ID and environment there. Enter the secret for these, or go back to .env for all three',
       );
     return checked;
   }

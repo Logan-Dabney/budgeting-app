@@ -7,9 +7,11 @@ own window; your bank password never reaches this app.
 ## 1. Start in sandbox
 
 1. Create a free account at https://dashboard.plaid.com/signup.
-2. Under **Developers > Keys**, copy your **client ID** and **sandbox secret** into your
-   `.env` as `PLAID_CLIENT_ID` and `PLAID_SECRET`, with `PLAID_ENV=sandbox`.
-3. Restart (`docker compose up -d`) and tap **Link a bank or card** in Settings > Accounts
+2. Under **Developers > Keys**, copy your **client ID** and **sandbox secret** into the app, in
+   Settings > **Keys and services** > Bank linking, with the environment on Sandbox. (Or into
+   `.env` as `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV=sandbox`, then
+   `docker compose up -d`.)
+3. Tap **Link a bank or card** in Settings > Accounts
    (the gear at the top). Pick any bank and sign in with username `user_good`, password
    `pass_good`. Fake accounts and transactions appear after a few seconds.
 
@@ -22,14 +24,15 @@ accounts.
    use limits how many banks ("Items") you can link, and on some plans removing a bank
    doesn't give the slot back. Check the dashboard for the current terms before you
    link, so you don't use up slots testing.
-2. Set `PLAID_ENV=production` and `PLAID_SECRET` to the production secret, then restart.
-3. If you linked sandbox banks, unlink them in Settings > Accounts first; they won't sync against
+2. If you linked sandbox banks, unlink them in Settings > Accounts first; they won't sync against
    production.
+3. In Settings > **Keys and services**, change the environment to Production and enter the
+   production secret, then save. (Or set `PLAID_ENV` and `PLAID_SECRET` in `.env` and restart.)
 
 ### Banks that sign in on their own site (OAuth)
 
 Chase, Capital One, Wells Fargo and others send you to their own site to sign in. For
-those, set `PLAID_REDIRECT_URI` to the address you open the app at, for example
+those, set the return address in Settings > Keys and services (`PLAID_REDIRECT_URI` in `.env`) to the address you open the app at, for example
 `https://budget.your-tailnet.ts.net/`, and add the same address in the Plaid dashboard
 under **Developers > API > Allowed redirect URIs**. It must be HTTPS (see
 [phone.md](phone.md)).

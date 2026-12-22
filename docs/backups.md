@@ -10,16 +10,17 @@ the last 12 months, and deletes older ones. A run of failed nights never eats in
 backups you already have. Settings > **Backups** shows when the last one ran and has a
 **Back up now** button. If no backup succeeds for 36 hours, you get an alert.
 
-Backups are off until you set `BACKUP_PASSPHRASE`.
+Backups are off until you set a passphrase.
 
 ## What's not in a backup
 
-Your `.env` (or `server/.env`). It holds:
+- `ENCRYPTION_KEY`, in your `.env` (or `server/.env`): without it every linked bank has to be
+  linked again, and keys saved in the app have to be entered again.
+- The backup passphrase: without it the backups can't be opened. One saved in the app can't be got
+  back from a backup, because the backup is locked with it.
 
-- `ENCRYPTION_KEY`: without it every linked bank has to be linked again.
-- `BACKUP_PASSPHRASE`: without it the backups can't be opened.
-
-Keep both in your password manager, not only on the server.
+Keep both in your password manager, not only on the server. When you change the passphrase, keep
+the old one too: backups made before still need it.
 
 ## Turn it on
 
@@ -45,8 +46,9 @@ Keep both in your password manager, not only on the server.
    same server.
 
 3. **Choose a passphrase** of at least 12 characters (let your password manager make one
-   and save it there), and add it to the file with your other secrets (`.env` or
-   `server\.env`):
+   and save it there). Enter it in the app, in Settings > **Keys and services** > Backups, where
+   the hour and how many to keep are too. Or add it to the file with your other secrets (`.env`
+   or `server\.env`):
    ```sh
    BACKUP_PASSPHRASE=your-long-passphrase
    ```
@@ -64,7 +66,8 @@ passphrase with scrypt, before they leave the container.
 
 ## Restore a backup
 
-Use the same `BACKUP_PASSPHRASE` the backup was made with and, for linked banks to keep
+Use the same passphrase the backup was made with (the script asks for it when the one in `.env`
+doesn't open the backup) and, for linked banks to keep
 working, the same `ENCRYPTION_KEY`.
 
 1. Decrypt it into a `restore` folder:

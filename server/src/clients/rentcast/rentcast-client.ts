@@ -51,7 +51,7 @@ export function createRentCastClient({
       if (!res.ok) {
         const why = {
           400: "RentCast couldn't find that address. Check the street, city, state and ZIP.",
-          401: 'RentCast rejected the API key. Check RENTCAST_API_KEY in the server .env.',
+          401: 'RentCast rejected the API key. Check it in Settings > Keys and services.',
           403: 'RentCast says the API key has no active plan. Pick the free Developer plan in your RentCast dashboard.',
           404: 'RentCast has no estimate for that address (not enough nearby sales).',
           429: 'RentCast is rate limiting. It will try again tomorrow.',

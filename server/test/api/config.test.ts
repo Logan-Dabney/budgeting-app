@@ -238,7 +238,7 @@ test('a new client id or environment needs its secret with it', async (t) => {
   for (const values of [{ PLAID_CLIENT_ID: 'other' }, { PLAID_ENV: 'sandbox' }]) {
     const { status, body } = await save(values, { passcode: PASSCODE });
     assert.equal(status, 400);
-    assert.match(body.error ?? '', /Plaid secret too/);
+    assert.match(body.error ?? '', /PLAID_SECRET is needed too/);
   }
   assert.equal((await save({ PLAID_REDIRECT_URI: 'https://me.example.com/' }, { passcode: PASSCODE })).status, 200);
 });
@@ -250,7 +250,7 @@ test("removing the app's secret never leaves the one in .env with another accoun
   const yes = { passcode: PASSCODE, confirmBanks: true };
   const paired = await save({ PLAID_CLIENT_ID: 'other', PLAID_SECRET: null }, yes);
   assert.equal(paired.status, 400);
-  assert.match(paired.body.error ?? '', /secret in \.env goes with/);
+  assert.match(paired.body.error ?? '', /PLAID_SECRET in \.env goes with/);
   assert.equal((await save({ PLAID_CLIENT_ID: 'other', PLAID_SECRET: 'other-secret' }, yes)).status, 200);
   assert.equal((await save({ PLAID_SECRET: null }, yes)).status, 400);
   assert.equal(configService.getConfig().plaidSecret, 'other-secret');

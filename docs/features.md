@@ -58,12 +58,12 @@ Everything the app does, screen by screen. Want to see it first? Run the
     payment when it comes due. Escrow is left out, so only principal and interest count. It also shows
     what half your usual month-end leftover would do if it went to the mortgage too.
   - *Home value*: add your home under Settings > Accounts (Add > Home or property) with its address. With a free
-    [RentCast](https://app.rentcast.io/app/api) API key in `RENTCAST_API_KEY`, the server gets a new value
+    [RentCast](https://app.rentcast.io/app/api) API key in Settings > Keys and services, the server gets a new value
     estimate about once a month (1 of the free plan's 50 requests) and counts it in net worth. Zillow and
     Redfin have no public API, so RentCast is the source. Without a key, or with automatic updates off,
     you type the value in (from an appraisal, say). Only the address is sent to RentCast.
     The server never makes more than 2 RentCast requests a calendar month (failed ones count too), so
-    you stay inside the free plan. `RENTCAST_MONTHLY_LIMIT` changes it (at most 50). Once the month's
+    you stay inside the free plan. "Most lookups a month" there changes it (at most 50). Once the month's
     lookups are used up, the home keeps its last value until the 1st; account syncing isn't affected.
     If the estimate looks off, add the home's bedrooms, bathrooms and square feet: they're sent with each
     lookup in place of RentCast's public records, and the Debt tab shows what RentCast based its estimate on.
@@ -77,8 +77,8 @@ Everything the app does, screen by screen. Want to see it first? Run the
     itemizing with the standard deduction for your filing status (2025 and 2026 IRS amounts), and
     "Export CSV" makes a file for your tax preparer.
   - *Ask*: questions in plain English ("how much did I spend at Amazon this year?"). Claude looks up
-    the answer in your data with read-only tools. Needs `ANTHROPIC_API_KEY` in `server/.env`
-    (from console.anthropic.com); without it the tab says how to turn it on. Your question and the
+    the answer in your data with read-only tools. Needs an Anthropic API key
+    (from console.anthropic.com) in Settings > Keys and services; without it the tab says how to turn it on. Your question and the
     data Claude looks up are sent to Anthropic's API to answer it, and each question costs a little API usage.
 - **Receipt photos**: open a transaction in Activity and tap "Take photo" or "Choose photo". The
   phone shrinks each photo (about 200-500 KB) before uploading it. Photos are kept in the database,

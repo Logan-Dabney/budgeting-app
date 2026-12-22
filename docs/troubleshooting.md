@@ -42,9 +42,15 @@ plans every link uses one of a limited number of connections. Instead:
    again. This pulls in up to 2 years of history; categories picked by hand on single
    transactions are lost. Unlink first, so accounts don't show up twice.
 
+## Settings says a saved key can't be read
+
+Keys saved in the app are encrypted with `ENCRYPTION_KEY`, so they can't be read after it changes.
+What they were for is off until you enter them again in Settings > **Keys and services**, or put
+the old `ENCRYPTION_KEY` back. The app doesn't go back to an older key in `.env` by itself.
+
 ## Backups say "Off" or keep failing
 
-Settings > Backups says what's missing. Usually `BACKUP_PASSPHRASE` isn't set, or the
+Settings > Backups says what's missing. Usually no passphrase is set (Settings > Keys and services), or the
 backups land in the wrong folder because `BACKUP_HOST_DIR` is in `server/.env` instead
 of the `.env` next to `compose.yaml`. After moving it, run
 `docker compose up -d --force-recreate`. See [backups.md](backups.md).
