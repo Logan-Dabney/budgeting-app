@@ -121,7 +121,7 @@ describe('Recent problems', () => {
     expect(within(card).queryByRole('button', { name: /Copy/ })).toBeNull();
   });
 
-  it('lists five, the rest on request, and copies every one with the version', async () => {
+  it('lists five, the rest on request, and copies the ones shown with the version', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     problems = [
@@ -129,19 +129,40 @@ describe('Recent problems', () => {
       ...[2, 3, 4, 5, 6, 7].map((n) => problem(`problem ${n}`)),
     ];
     show();
-    const card = await openCard(/Recent problems\s*Dec 1/);
+    const card = await openCard(/Recent problems\s*7/);
     expect(within(card).getAllByRole('listitem')).toHaveLength(5);
-    expect(within(card).getByText(/^Error · Dec 1, .* 3 times since Nov 30$/)).toBeTruthy();
+    expect(within(card).getAllByRole('listitem')[0].textContent).toMatch(/Error · Dec 1, .* 3 times since Nov 30$/);
+    await act(async () => fireEvent.click(within(card).getByRole('button', { name: 'Copy these 5' })));
+    expect(writeText.mock.calls[0][0].split('\n')).toHaveLength(6);
     fireEvent.click(within(card).getByRole('button', { name: 'Show 2 more' }));
     expect(within(card).getAllByRole('listitem')).toHaveLength(7);
     await act(async () => fireEvent.click(within(card).getByRole('button', { name: 'Copy all 7' })));
-    const copied = writeText.mock.calls[0][0].split('\n');
+    const copied = writeText.mock.calls[1][0].split('\n');
     expect(copied).toHaveLength(8);
     expect(copied[0]).toBe('Budget 1.2.3');
     expect(copied[1]).toBe(
       '2026-12-01T18:00:00.000Z Error: Backup failed: disk full (3 times since 2026-11-30T18:00:00.000Z)',
     );
-    expect(within(card).getByRole('status').textContent).toBe('Copied.');
+    expect(within(card).getByRole('status').textContent).toBe('Copied. Take out names before you post it.');
+    fireEvent.click(within(card).getByRole('button', { name: 'Show less' }));
+    expect(within(card).getAllByRole('listitem')).toHaveLength(5);
+  });
+
+  it('says it could not load them instead of pointing to itself, and tries again', async () => {
+    const answers = vi.mocked(api).getMockImplementation()!;
+    vi.mocked(api).mockImplementation((path, opts) =>
+      path === '/problems'
+        ? Promise.reject(new ApiError(500, 'Settings > Recent problems has details.'))
+        : answers(path, opts),
+    );
+    show();
+    const card = await openCard(/Recent problems/);
+    const alert = await within(card).findByRole('alert');
+    expect(alert.textContent).toContain("Couldn't load recent problems.");
+    expect(within(card).queryByText(/logged no errors/)).toBeNull();
+    vi.mocked(api).mockImplementation(answers);
+    await act(async () => fireEvent.click(within(card).getByRole('button', { name: 'Try again' })));
+    expect(within(card).getByText(/logged no errors/)).toBeTruthy();
   });
 
   it('is not there in demo mode', async () => {

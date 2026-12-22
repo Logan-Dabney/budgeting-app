@@ -2,7 +2,7 @@
 // warnings also to a file beside the database, which outlives the container. It is built first at
 // startup (index.ts), so a database that can't be opened is logged too.
 import { LOG_FILE_MAX_BYTES } from '../../config/constants.ts';
-import { errorMessage } from '../../utils/http-errors.ts';
+import { errorMessage, HttpError } from '../../utils/http-errors.ts';
 import { isObject, plainText } from '../../utils/values.ts';
 import { LogFile } from './log-file.ts';
 import { maskSecrets } from './mask.ts';
@@ -48,8 +48,8 @@ export class LogService implements ILogService {
   #file: LogFile | null;
   #getSecrets: () => string[];
   #now: () => Date;
-  /** When each message last went in the file, and how often it came since. The oldest is first. */
-  #written = new Map<string, { at: number; repeats: number }>();
+  /** When each message last went in the file, and what came since. The oldest is first. */
+  #written = new Map<string, { at: number; repeats: number; lastAt: string }>();
   #fileFails = false;
 
   constructor({
@@ -87,8 +87,7 @@ export class LogService implements ILogService {
     try {
       lines = this.#file?.readLines() ?? [];
     } catch (err) {
-      this.logError("The log file can't be read", err);
-      return [];
+      throw new HttpError(500, "The log file can't be read.", { cause: err });
     }
     const problems = new Map<string, RecentProblem>();
     for (const line of lines) {
@@ -106,7 +105,17 @@ export class LogService implements ILogService {
         lastAt: time,
       });
     }
-    return [...problems.values()].slice(-MAX_RECENT_PROBLEMS).reverse();
+    // What came within the hour is only counted so far, so a problem still going on is newer than its line.
+    for (const [key, { repeats, lastAt }] of this.#written) {
+      const problem = problems.get(key);
+      if (!problem || !repeats) continue;
+      problem.count += repeats;
+      if (lastAt > problem.lastAt) problem.lastAt = lastAt;
+    }
+    return [...problems.values()]
+      .reverse()
+      .sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt))
+      .slice(0, MAX_RECENT_PROBLEMS);
   }
 
   #log(level: LogLevel, what: string, err?: unknown): void {
@@ -136,6 +145,7 @@ export class LogService implements ILogService {
     // A clock set back counts as an hour gone by.
     if (last && at >= last.at && at - last.at < REPEAT_MS) {
       last.repeats++;
+      last.lastAt = entry.time;
       return;
     }
     try {
@@ -148,7 +158,7 @@ export class LogService implements ILogService {
     }
     this.#fileFails = false;
     this.#written.delete(key);
-    this.#written.set(key, { at, repeats: 0 });
+    this.#written.set(key, { at, repeats: 0, lastAt: entry.time });
     if (this.#written.size > MAX_REMEMBERED) this.#written.delete(this.#written.keys().next().value!);
   }
 }

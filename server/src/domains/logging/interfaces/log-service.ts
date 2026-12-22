@@ -4,8 +4,8 @@ import type { RecentProblem } from '../../../../../shared/types/problems.ts';
 
 export interface IReadonlyLogService {
   /**
-   * The newest errors and warnings in the file, each once with how often it came. Empty when there is no
-   * file or it can't be read.
+   * The newest errors and warnings in the file, each once with how often it came, those counted since its
+   * last line too. Empty when there is no file; an HttpError when it can't be read.
    */
   getRecentProblems(): RecentProblem[];
 }

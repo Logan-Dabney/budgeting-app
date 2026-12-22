@@ -213,14 +213,36 @@ test('recent problems are the newest first, each once with how often it came, fr
   ]);
 });
 
-test('at most 50 recent problems, and none when the file cannot be read', (t) => {
+test('at most 50 recent problems, and an error, not none, when the file cannot be read', (t) => {
   const { log, path } = setUp(t);
   for (let i = 0; i < 60; i++) log.logError(`problem ${i}`);
   const problems = log.getRecentProblems();
   assert.deepEqual([problems.length, problems[0].message, problems[49].message], [50, 'problem 59', 'problem 10']);
   rmSync(path);
   mkdirSync(path);
-  assert.deepEqual(log.getRecentProblems(), []);
+  assert.throws(() => log.getRecentProblems(), { status: 500, message: "The log file can't be read." });
+});
+
+test('a problem still going on counts and dates what the file does not have yet, and comes first', (t) => {
+  const { log, advance } = setUp(t);
+  log.logWarning('sync failed');
+  advance(MINUTE);
+  log.logError('backup failed');
+  advance(MINUTE);
+  log.logWarning('sync failed');
+  advance(MINUTE);
+  log.logWarning('sync failed');
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 22, 18, minute)).toISOString();
+  const expected = [
+    { level: 'warning', message: 'sync failed', count: 3, firstAt: at(0), lastAt: at(3) },
+    { level: 'error', message: 'backup failed', count: 1, firstAt: at(1), lastAt: at(1) },
+  ];
+  assert.deepEqual(log.getRecentProblems(), expected);
+  // Asking again counts nothing twice, nor does the line that says how often it came.
+  assert.deepEqual(log.getRecentProblems(), expected);
+  advance(60 * MINUTE);
+  log.logWarning('sync failed');
+  assert.deepEqual(log.getRecentProblems()[0], { ...expected[0], count: 4, lastAt: at(63) });
 });
 
 test('a thrown value that cannot be read, or secrets that cannot be, never throw from the log', (t) => {

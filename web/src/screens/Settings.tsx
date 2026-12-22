@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import type { Category, CategoryKind } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
@@ -6,6 +6,7 @@ import type { RecentProblem, RecentProblems } from '../../../shared/types/proble
 import type { Health, ServerInfo } from '../../../shared/types/server.ts';
 import { pushSupport, currentSubscription, enablePush, disablePush } from '../api/push.ts';
 import { api, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api/client.ts';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Sheet } from '../components/Sheet.tsx';
@@ -663,12 +664,23 @@ function RecentProblemsCard({ version }: { version?: string }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useError();
   const problems = recent.data?.problems;
+  const shown = problems?.slice(0, showAll ? undefined : FIRST_PROBLEMS) ?? [];
+  const copyResult = useRef<HTMLDivElement>(null);
+  // The server's own words point here for details.
+  const loadError =
+    recent.error instanceof ApiError && recent.error.status >= 500
+      ? new Error("Couldn't load recent problems.")
+      : recent.error;
+
+  useEffect(() => {
+    if (copied || error) copyResult.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [copied, error]);
 
   const copy = async () => {
     setError(null);
     setCopied(false);
     try {
-      const lines = (problems ?? []).map(
+      const lines = shown.map(
         (p) =>
           `${p.lastAt} ${PROBLEM_LEVELS[p.level]}: ${p.message}${p.count > 1 ? ` (${p.count} times since ${p.firstAt})` : ''}`,
       );
@@ -684,41 +696,49 @@ function RecentProblemsCard({ version }: { version?: string }) {
       id="settings.problems"
       title="Recent problems"
       defaultOpen={false}
-      summary={!problems ? null : problems.length ? relativeDay(problems[0].lastAt) : 'None'}
+      summary={!problems ? null : problems.length || 'None'}
     >
-      <ErrorNote error={recent.error} onRetry={recent.reload} />
+      <ErrorNote error={loadError} onRetry={recent.reload} />
+      {!problems && recent.loading && <LoadingRows label="Loading recent problems" rows={2} />}
       {problems?.length === 0 && <p className="muted small">The server has logged no errors or warnings.</p>}
       {problems && problems.length > 0 && (
         <>
           <ul className="list problem-list">
-            {problems.slice(0, showAll ? undefined : FIRST_PROBLEMS).map((p) => (
+            {shown.map((p) => (
               <li key={`${p.level} ${p.message}`}>
                 <span>{p.message}</span>
                 <span className="muted small">
-                  {PROBLEM_LEVELS[p.level]} · {problemTimes(p)}
+                  <span className={p.level === 'error' ? 'neg' : undefined}>{PROBLEM_LEVELS[p.level]}</span> ·{' '}
+                  {problemTimes(p)}
                 </span>
               </li>
             ))}
           </ul>
-          {!showAll && problems.length > FIRST_PROBLEMS && (
-            <button className="link" onClick={() => setShowAll(true)}>
-              Show {problems.length - FIRST_PROBLEMS} more
+          {problems.length > FIRST_PROBLEMS && (
+            <button className="link" onClick={() => setShowAll(!showAll)}>
+              {showAll ? 'Show less' : `Show ${problems.length - FIRST_PROBLEMS} more`}
             </button>
           )}
           <p className="muted small">
             These can name your banks, accounts and home. Take those out before you post a copy anywhere.
           </p>
           <button className="secondary" onClick={copy}>
-            {problems.length === 1 ? 'Copy it' : `Copy all ${problems.length}`}
+            {problems.length === 1
+              ? 'Copy it'
+              : shown.length < problems.length
+                ? `Copy these ${shown.length}`
+                : `Copy all ${problems.length}`}
           </button>
-          {copied && (
-            <p className="note" role="status">
-              Copied.
-            </p>
-          )}
+          <div ref={copyResult} className="save-result">
+            {copied && (
+              <p className="note" role="status">
+                Copied. Take out names before you post it.
+              </p>
+            )}
+            <ErrorNote error={error} />
+          </div>
         </>
       )}
-      <ErrorNote error={error} />
     </Section>
   );
 }
