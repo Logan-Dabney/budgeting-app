@@ -6,6 +6,7 @@ import type {
   SplitPart,
   UnbalancedSplit,
   ExpenseLineWithCategory,
+  SyncedCharge,
 } from '../types/transaction-report.ts';
 import { BaseReport } from './base-report.ts';
 
@@ -27,6 +28,15 @@ export class TransactionReport extends BaseReport implements IReadonlyTransactio
   #expenseLines = this.db.prepare<{ from: string; to: string }, ExpenseLineWithCategory>(`
       SELECT t.*, c.name AS category FROM transaction_lines t JOIN categories c ON c.id = t.category_id
       WHERE c.kind = 'expense' AND t.date BETWEEN :from AND :to`);
+  #syncedCharges = this.db.prepare<{ accountId: string; from: string }, SyncedCharge>(`
+      SELECT t.transaction_id, t.date, t.amount, t.name, t.pending,
+        (t.category_source IS 'user' OR t.fund_source IS 'user' OR t.hidden = 1
+          OR EXISTS (SELECT 1 FROM transaction_notes n WHERE n.transaction_id = t.transaction_id)
+          OR EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)
+          OR EXISTS (SELECT 1 FROM receipts r WHERE r.transaction_id = t.transaction_id)
+          OR EXISTS (SELECT 1 FROM tax_tags g WHERE g.transaction_id = t.transaction_id)) AS edited
+      FROM transactions t
+      WHERE t.account_id = :accountId AND t.import_source IS NULL AND (t.pending = 1 OR t.date >= :from)`);
 
   getTransactionWithCategory(transactionId: string): TransactionWithCategory | undefined {
     return this.#withCategory.get(transactionId);
@@ -46,5 +56,9 @@ export class TransactionReport extends BaseReport implements IReadonlyTransactio
 
   getExpenseLinesBetween(from: string, to: string): ExpenseLineWithCategory[] {
     return this.#expenseLines.all({ from, to });
+  }
+
+  getSyncedChargesSince(accountId: string, from: string): SyncedCharge[] {
+    return this.#syncedCharges.all({ accountId, from });
   }
 }

@@ -140,25 +140,24 @@ test('linking brings in every bank: money out is positive, what you owe is posit
   assert.deepEqual(s.plaid.calls, [], 'Plaid is never asked about it');
 });
 
-test('older history comes in 90 days at a time until there is none; a bank that joins later gets its own', async () => {
+test('two years of history come in 90 days at a time, past a quiet stretch; a bank that joins later gets its own', async () => {
   const s = setup();
   const old = (n: number) => addDays(TODAY, -n);
   s.bank.accounts = [
-    account('chk', { transactions: [tx('t1', old(10), -1), tx('t2', old(120), -2), tx('t3', old(200), -3)] }),
+    account('chk', { transactions: [tx('t1', old(10), -1), tx('t2', old(120), -2), tx('t3', old(500), -3)] }),
   ];
   assert.equal((await s.link()).sync.added, 3);
-  // Two with transactions, then the empty one that ends it.
-  assert.equal(s.simplefin.queries.length, 4);
+  assert.equal(s.simplefin.queries.length, 9);
   for (const q of s.simplefin.queries.slice(1)) assert.equal(addDays(q.from, 90), q.before);
   assert.equal(s.simplefin.queries[1].before, s.simplefin.queries[0].from, 'no day is skipped');
 
   await s.nextDay();
-  assert.equal(s.simplefin.queries.length, 5, 'after that, one request a sync');
+  assert.equal(s.simplefin.queries.length, 10, 'after that, one request a sync');
 
   s.bank.accounts.push(account('sav', { connId: 'c2', name: 'Savings', transactions: [tx('s1', old(100), -9)] }));
   await s.nextDay();
   assert.equal(s.rows("SELECT * FROM transactions WHERE name = 'S1'").length, 1);
-  assert.deepEqual(s.simplefin.queries[6].accountIds, ['sav']);
+  assert.deepEqual(s.simplefin.queries[11].accountIds, ['sav']);
 });
 
 test('history that fails half way keeps what came in and goes on from there', async () => {
@@ -264,6 +263,12 @@ test('matching pending charges: exact amounts first, closest first, and a tip on
   ]);
   assert.deepEqual(pairs([row('a', day(1), 5)], [row('x', day(7), 5)]), [], 'too far apart');
   assert.deepEqual(pairs([row('a', day(1), 40)], [row('x', day(2), 48)]), ['a>x']);
+  assert.deepEqual(
+    pairs([row('a', day(1), 40)], [row('x', day(2), 40, 'HARDWARE'), row('y', day(2), 48)]),
+    ['a>y'],
+    'the same merchant before the same amount',
+  );
+  assert.deepEqual(pairs([row('a', day(1), 40)], [row('x', day(2), 40, 'DINER LLC')]), ['a>x'], 'renamed');
   assert.deepEqual(pairs([row('a', day(1), 40)], [row('x', day(2), 60)]), [], 'more than a tip');
   assert.deepEqual(pairs([row('a', day(1), 40)], [row('x', day(2), 48, 'HARDWARE')]), [], 'another merchant');
   assert.deepEqual(pairs([row('a', day(1), 40)], [row('x', day(2), 48), row('y', day(2), 47)]), [], 'two choices');
@@ -384,17 +389,155 @@ test('a connection removed while SimpleFIN answers does not come back', async ()
   assert.deepEqual(s.rows('SELECT * FROM accounts'), []);
 });
 
-test('each bank counts from its own first transaction, not from the day SimpleFIN was linked', async () => {
+test('each bank counts from the day it was first seen, or its first transaction if that is earlier', async () => {
   const s = setup();
   s.bank.accounts = [
     account('chk', { transactions: [tx('a', '2026-08-03', -1), tx('b', '2026-12-03', -1)] }),
-    account('sav', {
-      connId: 'c2',
-      bankName: 'Second Bank',
-      name: 'Savings',
-      transactions: [tx('c', '2026-12-05', -1)],
-    }),
+    account('visa', { connId: 'c2', name: 'Visa' }),
   ];
   await s.link();
-  assert.deepEqual(s.stores.reports.budget.getHistoryStarts().sort(), ['2026-08-03', '2026-12-05']);
+  const starts = () => s.stores.reports.budget.getHistoryStarts().sort();
+  assert.deepEqual(starts(), ['2026-08-03']);
+  // A card not used for months has been there since it was linked, even at a bank of the same name.
+  s.clock.now = new Date('2027-03-10T20:00:00Z');
+  s.bank.accounts[1].transactions = [tx('c', '2027-03-09', -1)];
+  await s.nextDay();
+  assert.deepEqual(starts(), ['2026-08-03', TODAY]);
+});
+
+// A pending diner charge you put a note and a category on.
+async function withEditedPending() {
+  const s = setup();
+  s.bank.accounts = [account('chk', { transactions: [pendingTx('p1', '2026-12-21', -40, 'DINER')] })];
+  await s.link();
+  const [{ transaction_id: id }] = s.rows('SELECT transaction_id FROM transactions');
+  s.db.prepare("INSERT INTO transaction_notes (transaction_id, note) VALUES (?, 'Birthday')").run(id as string);
+  return {
+    ...s,
+    send: (...transactions: SimplefinTransaction[]) => (s.bank.accounts[0].transactions = transactions),
+    notes: () =>
+      s.rows(`SELECT t.name, t.amount, t.pending, n.note FROM transactions t
+        LEFT JOIN transaction_notes n USING (transaction_id) ORDER BY t.pending, t.amount`),
+  };
+}
+const posted = { name: 'DINER', amount: 40, pending: 0, note: 'Birthday' };
+
+test('what you set on a pending charge survives both being listed, or neither, for a day', async () => {
+  const both = await withEditedPending();
+  both.send(pendingTx('p1', '2026-12-21', -40, 'DINER'), tx('x1', '2026-12-22', -40, { description: 'DINER' }));
+  await both.nextDay();
+  both.send(tx('x1', '2026-12-22', -40, { description: 'DINER' }));
+  await both.nextDay();
+  assert.deepEqual(both.notes(), [posted]);
+
+  const neither = await withEditedPending();
+  neither.send();
+  await neither.nextDay();
+  assert.deepEqual(neither.notes(), [{ ...posted, pending: 1 }], 'kept while its posted one may still come');
+  neither.send(tx('x1', '2026-12-23', -40, { description: 'DINER' }));
+  await neither.nextDay();
+  assert.deepEqual(neither.notes(), [posted]);
+
+  const dropped = await withEditedPending();
+  dropped.send();
+  dropped.clock.now = new Date('2027-01-02T20:00:00Z');
+  await dropped.nextDay();
+  assert.deepEqual(dropped.notes(), [], 'but not forever');
+});
+
+test('a problem with everything at once deletes no pending charge and skips no days', async () => {
+  const s = await withEditedPending();
+  s.db.exec('DELETE FROM transaction_notes');
+  s.bank.problems = [problem('Something went wrong')];
+  s.send();
+  await s.nextDay();
+  assert.equal(s.transactions().length, 1);
+  assert.deepEqual(s.rows('SELECT synced_through FROM simplefin_accounts'), [{ synced_through: TODAY }]);
+});
+
+test('a bank back after a long outage gets what it missed, past an empty stretch', async () => {
+  const s = setup();
+  s.bank.accounts = [account('chk')];
+  await s.link();
+  s.clock.now = new Date('2027-07-15T20:00:00Z');
+  s.bank.accounts[0].transactions = [tx('missed', '2026-12-29', -500)];
+  await s.nextDay();
+  assert.deepEqual(
+    s.transactions().map((t) => t.name),
+    ['MISSED'],
+  );
+});
+
+test('a split still adds up when its charge posts under the same id with a tip', async () => {
+  const s = setup();
+  s.bank.accounts = [account('chk', { transactions: [pendingTx('p1', '2026-12-21', -40)] })];
+  await s.link();
+  const [{ transaction_id: id }] = s.rows('SELECT transaction_id FROM transactions');
+  const add = s.db.prepare(`INSERT INTO transaction_splits (transaction_id, category_id, amount, sort_order)
+    VALUES (?, (SELECT MIN(id) FROM categories), ?, ?)`);
+  add.run(id as string, 30, 0);
+  add.run(id as string, 10, 1);
+  s.bank.accounts[0].transactions = [tx('p1', '2026-12-22', -48)];
+  await s.nextDay();
+  assert.deepEqual(s.rows('SELECT amount FROM transaction_splits ORDER BY sort_order'), [
+    { amount: 36 },
+    { amount: 12 },
+  ]);
+});
+
+test('one account whose history fails does not hold up the others', async () => {
+  const s = setup();
+  s.bank.accounts = [account('bad')];
+  s.bank.fail = (q) => (q.accountIds?.includes('bad') ? new SimplefinError('history is down') : null);
+  await s.link();
+  s.bank.accounts.push(account('sav', { connId: 'c2', name: 'Savings', transactions: [tx('old', '2026-06-01', -1)] }));
+  s.clock.now = new Date('2026-12-23T20:00:00Z');
+  const result = await s.nextDay();
+  assert.equal(result.error, 'history is down');
+  assert.equal(s.stores.links.getLinkById('simplefin')?.last_error, 'history is down');
+  assert.deepEqual(
+    s.transactions().map((t) => t.name),
+    ['OLD'],
+  );
+});
+
+test('an answer to a login that was removed and linked again meanwhile is thrown away', async () => {
+  const s = setup();
+  s.bank.accounts = [account('old', { name: 'Old Checking' })];
+  await s.link();
+  // Removed and linked again, with another token, while the request is out.
+  s.bank.fail = () => {
+    s.stores.links.deleteLink('simplefin');
+    s.stores.links.upsertLink({
+      item_id: 'simplefin',
+      access_token_enc: 'another token',
+      institution_id: null,
+      institution_name: 'SimpleFIN',
+      kind: 'bank',
+      provider: 'simplefin',
+    });
+    return null;
+  };
+  assert.deepEqual(await s.nextDay(), { removed: true });
+  assert.deepEqual(s.rows('SELECT name FROM accounts'), []);
+});
+
+test('the same account twice, and a pasted token on a used-up day, do no harm', async () => {
+  const s = setup();
+  s.bank.accounts = [account('chk'), account('chk')];
+  assert.deepEqual((await s.link()).sync, { added: 0, removed: 0 });
+  const made = () => s.rows('SELECT requests_made FROM simplefin_links')[0].requests_made;
+  assert.equal(made(), 9);
+  await s.link();
+  assert.equal(made(), 10, 'a new token keeps the count');
+  s.db.prepare('UPDATE simplefin_links SET requests_made = 20').run();
+  assert.match(String((await s.link()).sync.skipped), /tomorrow/);
+});
+
+test('matching hundreds of charges at one merchant is quick', () => {
+  const many = (prefix: string, amount: number) =>
+    Array.from({ length: 500 }, (_, i) => ({ transaction_id: prefix + i, date: TODAY, amount, name: 'DINER' }));
+  const started = performance.now();
+  assert.deepEqual(matchReplacedCharges(many('p', 10), many('x', 11)), []);
+  assert.ok(performance.now() - started < 5000);
 });

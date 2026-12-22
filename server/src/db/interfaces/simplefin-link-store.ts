@@ -4,7 +4,7 @@ import type { SimplefinLinkRow } from '../types/simplefin.ts';
 
 export interface ISimplefinLinkStore {
   getSimplefinLink(itemId: string): SimplefinLinkRow | undefined;
-  /** A new token: nothing asked with it yet, and no pause. Makes the row if it isn't there. */
+  /** A new token may be used right away, but today's count and pause stay. Makes the row if it isn't there. */
   resetSimplefinLink(itemId: string): void;
   /** A sync starts now (`at` is UTC, as SQLite writes times). */
   setSimplefinLastTried(itemId: string, at: string): void;

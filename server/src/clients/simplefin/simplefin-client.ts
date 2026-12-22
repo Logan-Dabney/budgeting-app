@@ -2,10 +2,10 @@
 // address holds a user name and password, so it goes out as a header and is never in an error.
 // Counting requests against SimpleFIN's daily allowance is not done here:
 // domains/accounts/simplefin-sync-service.ts does it before each call.
-import { SIMPLEFIN_HOSTS } from '../../config/constants.ts';
+import { SIMPLEFIN_HOSTS, SIMPLEFIN_MAX_ANSWER_BYTES, SIMPLEFIN_MAX_CLAIM_BYTES } from '../../config/constants.ts';
 import { utcDayStart } from '../../utils/dates.ts';
 import { HttpError, badRequest } from '../../utils/http-errors.ts';
-import { finiteOrNull, isObject, plainText, toNumberOrNull, trimmedOrNull } from '../../utils/values.ts';
+import { finiteOrNull, isObject, isPlainNumber, plainText, toNumberOrNull, trimmedOrNull } from '../../utils/values.ts';
 import type { ISimplefinClient } from './interfaces/simplefin-client.ts';
 import type {
   SimplefinAccount,
@@ -29,6 +29,8 @@ const NOT_A_TOKEN = "That isn't a SimpleFIN setup token. Copy the whole token fr
 const USED_TOKEN =
   "SimpleFIN didn't accept that token: it was already used, or it isn't one of theirs. If you didn't use it yourself, someone else may have: disable it at SimpleFIN. Then create a new token and paste that.";
 const UNREADABLE = "SimpleFIN sent an answer the app can't read. Try again later.";
+// More than any account holds: a number past it is a mistake, and adding up such numbers breaks totals.
+const MAX_AMOUNT = 1e12;
 const TOO_MANY = /\b(quota|rate.?limit|too many requests|request limit)/i;
 
 // Only SimpleFIN's own sites over HTTPS, so a pasted token can't send the server anywhere else.
@@ -36,6 +38,24 @@ function simplefinUrl(text: string): URL | null {
   if (!URL.canParse(text)) return null;
   const url = new URL(text);
   return url.protocol === 'https:' && !url.port && SIMPLEFIN_HOSTS.includes(url.hostname) ? url : null;
+}
+
+// The user name and password in an access address, as a login header wants them; null when it has none.
+function readLogin(url: URL): string | null {
+  if (!url.username || !url.password) return null;
+  try {
+    return `${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`;
+  } catch {
+    return null; // a stray %
+  }
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new SimplefinError(UNREADABLE);
+  }
 }
 
 function claimUrl(setupToken: string): URL {
@@ -61,21 +81,30 @@ export function createSimplefinClient({
       throw new SimplefinError("Couldn't reach SimpleFIN. Try again later.");
     }
   }
-  const readBody = async <T>(read: Promise<T>): Promise<T> => {
+  // The body as text, given up on once it is over the limit.
+  async function readBody(res: Response, maxBytes: number): Promise<string> {
+    const chunks: Uint8Array[] = [];
+    let size = 0;
     try {
-      return await read;
+      for await (const chunk of res.body ?? []) {
+        size += chunk.length;
+        if (size > maxBytes) break;
+        chunks.push(chunk);
+      }
     } catch {
       throw new SimplefinError(UNREADABLE);
     }
-  };
+    if (size > maxBytes) throw new SimplefinError(UNREADABLE);
+    return Buffer.concat(chunks).toString('utf8');
+  }
 
   return {
     async claimAccessUrl(setupToken) {
       const res = await send(claimUrl(setupToken), { method: 'POST', headers: { 'Content-Length': '0' } }, 20);
       if (res.status === 403) throw badRequest(USED_TOKEN);
       if (!res.ok) throw new SimplefinError(`SimpleFIN answered with an error (${res.status}). Try again later.`);
-      const access = simplefinUrl((await readBody(res.text())).trim());
-      if (!access?.username || !access.password) {
+      const access = simplefinUrl((await readBody(res, SIMPLEFIN_MAX_CLAIM_BYTES)).trim());
+      if (!access || !readLogin(access)) {
         throw new SimplefinError(
           "SimpleFIN's answer to that token can't be used, and a token works once. Create a new one and try again.",
         );
@@ -85,8 +114,9 @@ export function createSimplefinClient({
 
     async getAccounts(accessUrl, { from, before, accountIds = [] }) {
       const access = simplefinUrl(accessUrl);
-      if (!access) throw new SimplefinError("The saved SimpleFIN access can't be used. Paste a new setup token.");
-      const login = `${decodeURIComponent(access.username)}:${decodeURIComponent(access.password)}`;
+      const login = access && readLogin(access);
+      if (!access || !login)
+        throw new SimplefinError("The saved SimpleFIN access can't be used. Paste a new setup token.");
       const url = new URL(`${access.origin}${access.pathname.replace(/\/$/, '')}/accounts`);
       url.searchParams.set('version', '2');
       url.searchParams.set('pending', '1');
@@ -110,7 +140,7 @@ export function createSimplefinClient({
         });
       }
       if (!res.ok) throw new SimplefinError(`SimpleFIN answered with an error (${res.status}). Try again later.`);
-      return readAnswer(await readBody(res.json()));
+      return readAnswer(parseJson(await readBody(res, SIMPLEFIN_MAX_ANSWER_BYTES)));
     },
   };
 }
@@ -177,17 +207,21 @@ function readAnswer(body: unknown): SimplefinAnswer {
 
 function readProblem(e: Record<string, unknown>): SimplefinProblem {
   const message = plainText(e.msg, 300) ?? 'SimpleFIN reported a problem.';
+  const connId = trimmedOrNull(e.conn_id);
+  const accountId = trimmedOrNull(e.account_id);
   return {
     message,
-    connId: trimmedOrNull(e.conn_id),
-    accountId: trimmedOrNull(e.account_id),
-    tooManyRequests: TOO_MANY.test(`${String(e.code ?? '')} ${message}`),
+    connId,
+    accountId,
+    // About one bank, it is that bank's own limit and no reason to stop asking about the others.
+    tooManyRequests: !connId && !accountId && TOO_MANY.test(`${trimmedOrNull(e.code) ?? ''} ${message}`),
   };
 }
 
 // Amounts come as text ("-12.50").
 function numberOrNull(v: unknown): number | null {
-  return typeof v === 'string' || typeof v === 'number' ? finiteOrNull(toNumberOrNull(v)) : null;
+  const n = isPlainNumber(v) ? finiteOrNull(toNumberOrNull(v)) : null;
+  return n !== null && Math.abs(n) < MAX_AMOUNT ? n : null;
 }
 
 const timeOrNull = (v: unknown): number | null => {

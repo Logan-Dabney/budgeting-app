@@ -49,11 +49,17 @@ export const SIMPLEFIN_BUTTON_SYNC_HOURS = 1;
 export const SIMPLEFIN_MAX_REQUESTS = 20;
 export const SIMPLEFIN_MAX_HISTORY_REQUESTS = 16;
 export const SIMPLEFIN_WINDOW_DAYS = 90;
+// The most SimpleFIN may send, so a broken answer can't fill the memory.
+export const SIMPLEFIN_MAX_CLAIM_BYTES = 4 * 1024;
+export const SIMPLEFIN_MAX_ANSWER_BYTES = 20 * 1024 * 1024;
 export const SIMPLEFIN_HISTORY_DAYS = 730;
 // A pending charge and its posted one are at most this many days apart, and a tip adds at most
 // this share to it.
 export const PENDING_MATCH_DAYS = 5;
 export const PENDING_MAX_TIP = 0.35;
+// A pending charge you edited that the bank dropped, with nothing yet in its place, is kept this
+// long after its date in case the posted one is still to come.
+export const PENDING_HOLD_DAYS = 10;
 
 // What a SimpleFIN account can be: it sends no type, so the app guesses and the owner can change
 // it. Only checking, savings and cards bring in transactions.

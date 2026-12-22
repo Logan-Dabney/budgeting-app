@@ -58,7 +58,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
         if (count && !removeTransactions) {
           throw new HttpError(
             409,
-            `Only checking, savings and cards keep transactions. Changing this account removes the ${count} synced into it.`,
+            `Only checking, savings and cards keep transactions. Changing this account removes the ${count} synced into it, with the notes, splits, tax tags and receipts on them.`,
           );
         }
         this.#transactionStore.deleteSyncedTransactions(accountId);

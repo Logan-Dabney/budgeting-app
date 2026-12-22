@@ -67,6 +67,11 @@ test('a setup token is swapped once, by POST, and only at SimpleFIN itself', asy
 test('an access address that leads elsewhere, or a used token, is refused', async () => {
   await assert.rejects(clientFor('https://user:s3cret@evil.example/x').client.claimAccessUrl(CLAIM), SimplefinError);
   await assert.rejects(clientFor('https://beta-bridge.simplefin.org/x').client.claimAccessUrl(CLAIM), SimplefinError);
+  await assert.rejects(
+    clientFor('https://us%er:s3cret@beta-bridge.simplefin.org/x').client.claimAccessUrl(CLAIM),
+    SimplefinError,
+  );
+  await assert.rejects(clientFor(`${ACCESS}${'x'.repeat(5000)}`).client.claimAccessUrl(CLAIM), /can't read/);
   await assert.rejects(clientFor('Forbidden', 403).client.claimAccessUrl(CLAIM), /already used/);
 });
 
@@ -159,4 +164,21 @@ test('a failed request says what to do and never shows the user name or password
     return e instanceof SimplefinError && !`${e.stack}${String(e.cause)}`.includes('s3cret');
   });
   await assert.rejects(clientFor('<html>').client.getAccounts(ACCESS, { from: '2026-10-01' }), /can't read/);
+});
+
+test('broken numbers and codes are caught where they come in', async () => {
+  for (const balance of ['1e308', ' ', '0x10', 'NaN', 1e15]) {
+    const got = await clientFor(answer({}, { balance })).client.getAccounts(ACCESS, { from: '2026-10-01' });
+    assert.deepEqual([got.accounts, got.problems[0].accountId], [[], 'a1'], String(balance));
+  }
+  const errlist = [
+    { code: { toString: 1 }, msg: 'Hm' },
+    { code: 'con.', msg: 'Too many requests', conn_id: 'c1' },
+  ];
+  const { problems } = await clientFor(answer({ errlist })).client.getAccounts(ACCESS, { from: '2026-10-01' });
+  assert.deepEqual(
+    problems.map((p) => p.tooManyRequests),
+    [false, false],
+    "one bank's own limit doesn't stop the others",
+  );
 });

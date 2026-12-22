@@ -17,7 +17,6 @@ import type {
   ExistingTransaction,
   ImportedTransaction,
   ImportedTwinQuery,
-  PendingTransaction,
 } from '../types/transaction.ts';
 
 export interface IReadonlyTransactionStore {
@@ -42,8 +41,6 @@ export interface IReadonlyTransactionStore {
   getFirstSyncedTransactionDate(accountId: string): string | null;
   /** Every transaction of one account between two days (inclusive), hidden ones too. */
   getAccountTransactionsBetween(accountId: string, from: string, to: string): ExistingTransaction[];
-  /** An account's pending transactions from its bank sync, in no set order. */
-  getPendingTransactions(accountId: string): PendingTransaction[];
   /** How many of an account's transactions a bank sync brought in, not an import. */
   countSyncedTransactions(accountId: string): number;
 }

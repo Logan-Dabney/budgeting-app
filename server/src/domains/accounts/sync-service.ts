@@ -1,5 +1,5 @@
 import { localToday, addDays } from '../../utils/dates.ts';
-import { decrypt } from '../../utils/crypto.ts';
+import { decrypt, encrypt } from '../../utils/crypto.ts';
 import { plaidErrorCode, describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { NO_LIABILITIES_ERRORS } from './mortgage-service.ts';
 import { IMPORT_MATCH_DAYS } from '../../config/constants.ts';
@@ -12,7 +12,7 @@ import type {
   TransactionsSyncResponse,
 } from 'plaid/legacy';
 import type { IPlaidSync } from '../../clients/plaid/interfaces/plaid-client.ts';
-import type { LinkRow } from '../../db/types/link.ts';
+import type { LinkProvider, LinkRow } from '../../db/types/link.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
@@ -92,11 +92,21 @@ export const UNREADABLE_TOKEN =
 const UNREADABLE_SIMPLEFIN =
   "Can't read the SimpleFIN connection: ENCRYPTION_KEY has changed since it was linked. Put the old key back, or paste a new setup token from SimpleFIN.";
 
-export function readAccessToken(item: Pick<LinkRow, 'access_token_enc'>, encryptionKey: Buffer): string | null {
+// SimpleFIN's access is encrypted for SimpleFIN only, so it can't be passed off as a Plaid token.
+const tokenContext = (provider: LinkProvider): string | undefined =>
+  provider === 'simplefin' ? 'items:simplefin' : undefined;
+
+export const encryptAccessToken = (token: string, provider: LinkProvider, encryptionKey: Buffer): string =>
+  encrypt(token, encryptionKey, tokenContext(provider));
+
+export function readAccessToken(
+  item: Pick<LinkRow, 'access_token_enc' | 'provider'>,
+  encryptionKey: Buffer,
+): string | null {
   // No token stored: nothing to send to Plaid.
   if (!item.access_token_enc) return null;
   try {
-    return decrypt(item.access_token_enc, encryptionKey);
+    return decrypt(item.access_token_enc, encryptionKey, tokenContext(item.provider));
   } catch {
     return null;
   }

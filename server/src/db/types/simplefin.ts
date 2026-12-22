@@ -14,6 +14,8 @@ export type SimplefinAccountRow = {
   account_id: string;
   conn_id: string;
   remote_id: string;
+  /** The day it was first seen (UTC). */
+  added_on: string;
   /** The last day its transactions came in without an error; null until they have. */
   synced_through: string | null;
   /** Older transactions are still to be fetched from before this day; null when there are none to fetch. */
@@ -21,3 +23,8 @@ export type SimplefinAccountRow = {
   last_error: string | null;
   missing_since: string | null;
 };
+
+export type NewSimplefinAccount = Pick<SimplefinAccountRow, 'account_id' | 'conn_id' | 'remote_id' | 'added_on'>;
+
+/** What a sync changes. */
+export type SimplefinAccountPosition = Omit<SimplefinAccountRow, 'conn_id' | 'remote_id' | 'added_on'>;

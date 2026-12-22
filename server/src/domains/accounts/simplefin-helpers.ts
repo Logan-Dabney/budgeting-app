@@ -5,7 +5,7 @@ import { daysBetween } from '../../utils/dates.ts';
 import { toCents } from '../../utils/money.ts';
 import { merchantKey } from '../planning/recurring-service.ts';
 import type { AccountRow } from '../../db/types/account.ts';
-import type { PendingTransaction } from '../../db/types/transaction.ts';
+import type { SyncedCharge } from '../../db/types/transaction-report.ts';
 import type { ReplacedCharge, SimplefinAccountKind } from './types/simplefin.ts';
 
 /** Only these bring in transactions: a brokerage's trades or a loan's payments aren't spending. */
@@ -29,48 +29,48 @@ const NAME_WORDS: [RegExp, SimplefinAccountKind][] = [
 export const guessAccountKind = (name: string): SimplefinAccountKind =>
   NAME_WORDS.find(([words]) => words.test(name))?.[1] ?? 'other';
 
-/**
- * Pairs each pending charge that is gone with the new transaction that replaced it, each used once:
- * first the same amount within a few days (the same description, then the closest day, wins), then
- * the same description with a little more on it, as for a tip, when there is only one choice.
- */
-export function matchReplacedCharges(gone: PendingTransaction[], arrived: PendingTransaction[]): ReplacedCharge[] {
-  const usedGone = new Set<string>();
-  const usedArrived = new Set<string>();
-  const pairs: ReplacedCharge[] = [];
-  const pair = (g: PendingTransaction, a: PendingTransaction) => {
-    usedGone.add(g.transaction_id);
-    usedArrived.add(a.transaction_id);
-    pairs.push({ transaction_id: a.transaction_id, pending_transaction_id: g.transaction_id });
-  };
-  const isFree = ({ g, a }: { g: PendingTransaction; a: PendingTransaction }) =>
-    !usedGone.has(g.transaction_id) && !usedArrived.has(a.transaction_id);
-  const near = gone.flatMap((g) =>
-    arrived
-      .map((a) => ({
-        g,
-        a,
-        days: Math.abs(daysBetween(g.date, a.date)),
-        renamed: Number(merchantKey({ ...g, merchant_name: null }) !== merchantKey({ ...a, merchant_name: null })),
-      }))
-      .filter((p) => p.days <= PENDING_MATCH_DAYS),
-  );
-  const exact = near
-    .filter(({ g, a }) => toCents(g.amount) === toCents(a.amount))
-    .sort((x, y) => x.renamed - y.renamed || x.days - y.days);
-  for (const p of exact) if (isFree(p)) pair(p.g, p.a);
+type Charge = Pick<SyncedCharge, 'transaction_id' | 'date' | 'amount' | 'name'>;
+type Pair = { gone: Charge; arrived: Charge; days: number; sameName: boolean; sameAmount: boolean };
 
-  const tipped = near.filter(
-    (p) =>
-      isFree(p) &&
-      !p.renamed &&
-      p.g.amount > 0 &&
-      p.a.amount > p.g.amount &&
-      p.a.amount <= p.g.amount * (1 + PENDING_MAX_TIP),
-  );
-  for (const p of tipped) {
-    const choices = tipped.filter((o) => o.g === p.g || o.a === p.a);
-    if (choices.length === 1) pair(p.g, p.a);
+// The pairs whose two charges are in no other pair.
+function onlyChoices(pairs: Pair[]): Pair[] {
+  const uses = new Map<Charge, number>();
+  for (const c of pairs.flatMap((p) => [p.gone, p.arrived])) uses.set(c, (uses.get(c) ?? 0) + 1);
+  return pairs.filter((p) => uses.get(p.gone) === 1 && uses.get(p.arrived) === 1);
+}
+
+/**
+ * Pairs each pending charge that is gone with the transaction that replaced it, each used once and
+ * at most a few days apart. The same description and amount wins, the closest day first; then the
+ * same description with a little more on it, as for a tip; then the same amount under another
+ * description. The last two only when there is a single choice.
+ */
+export function matchReplacedCharges(gone: Charge[], arrived: Charge[]): ReplacedCharge[] {
+  const used = new Set<Charge>();
+  const replaced: ReplacedCharge[] = [];
+  const isFree = (p: Pair) => !used.has(p.gone) && !used.has(p.arrived);
+  const take = (pairs: Pair[]) => {
+    for (const p of pairs) {
+      if (!isFree(p)) continue;
+      used.add(p.gone).add(p.arrived);
+      replaced.push({ transaction_id: p.arrived.transaction_id, pending_transaction_id: p.gone.transaction_id });
+    }
+  };
+  const keyOf = new Map([...gone, ...arrived].map((c) => [c, merchantKey({ name: c.name, merchant_name: null })]));
+  const near: Pair[] = [];
+  for (const g of gone) {
+    for (const a of arrived) {
+      const sameName = keyOf.get(g) === keyOf.get(a);
+      const sameAmount = toCents(g.amount) === toCents(a.amount);
+      if (!sameName && !sameAmount) continue;
+      const days = Math.abs(daysBetween(g.date, a.date));
+      if (days <= PENDING_MATCH_DAYS) near.push({ gone: g, arrived: a, days, sameName, sameAmount });
+    }
   }
-  return pairs;
+  const isTipped = ({ gone: g, arrived: a }: Pair) =>
+    g.amount > 0 && a.amount > g.amount && a.amount <= g.amount * (1 + PENDING_MAX_TIP);
+  take(near.filter((p) => p.sameName && p.sameAmount).sort((x, y) => x.days - y.days));
+  take(onlyChoices(near.filter((p) => isFree(p) && p.sameName && isTipped(p))));
+  take(onlyChoices(near.filter((p) => isFree(p) && p.sameAmount)));
+  return replaced;
 }

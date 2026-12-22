@@ -872,7 +872,7 @@
       ]
     },
     "items": {
-      "sql": "CREATE TABLE items (\n  item_id TEXT PRIMARY KEY,\n  access_token_enc TEXT NOT NULL,\n  institution_id TEXT,\n  institution_name TEXT,\n  kind TEXT NOT NULL DEFAULT 'bank',          -- 'bank', 'investments', 'liabilities' or 'manual' (balances you enter)\n  cursor TEXT,                                -- transactions/sync cursor\n  last_synced_at TEXT,\n  last_error TEXT,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n, provider TEXT NOT NULL DEFAULT 'plaid')",
+      "sql": "CREATE TABLE items (\n  item_id TEXT PRIMARY KEY,\n  access_token_enc TEXT NOT NULL,\n  institution_id TEXT,\n  institution_name TEXT,\n  kind TEXT NOT NULL DEFAULT 'bank',          -- 'bank', 'investments', 'liabilities' or 'manual' (balances you enter)\n  cursor TEXT,                                -- transactions/sync cursor\n  last_synced_at TEXT,\n  last_error TEXT,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n, provider TEXT NOT NULL DEFAULT 'plaid' CHECK (provider IN ('plaid', 'simplefin')))",
       "columns": [
         {
           "name": "access_token_enc",
@@ -1579,7 +1579,7 @@
       ]
     },
     "simplefin_accounts": {
-      "sql": "CREATE TABLE simplefin_accounts (\n  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,\n  conn_id TEXT NOT NULL,                      -- SimpleFIN's ids: an account's is unique only within\n  remote_id TEXT NOT NULL,                    -- its connection (one sign-in at one bank)\n  synced_through TEXT,                        -- the last day its transactions came in without an error\n  history_before TEXT,                        -- older transactions are still to be fetched from before this day; NULL = done\n  last_error TEXT,                            -- what SimpleFIN last said was wrong with it\n  missing_since TEXT,                         -- the day SimpleFIN stopped sending it\n  UNIQUE (conn_id, remote_id)\n)",
+      "sql": "CREATE TABLE simplefin_accounts (\n  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,\n  conn_id TEXT NOT NULL,                      -- SimpleFIN's ids: an account's is unique only within\n  remote_id TEXT NOT NULL,                    -- its connection (one sign-in at one bank)\n  added_on TEXT NOT NULL DEFAULT (date('now')), -- the day it was first seen: it counts as in use since then\n  synced_through TEXT,                        -- the last day its transactions came in without an error\n  history_before TEXT,                        -- older transactions are still to be fetched from before this day; NULL = done\n  last_error TEXT,                            -- what SimpleFIN last said was wrong with it\n  missing_since TEXT,                         -- the day SimpleFIN stopped sending it\n  UNIQUE (conn_id, remote_id)\n)",
       "columns": [
         {
           "name": "account_id",
@@ -1587,6 +1587,13 @@
           "notnull": 0,
           "default": null,
           "pk": 1
+        },
+        {
+          "name": "added_on",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "date('now')",
+          "pk": 0
         },
         {
           "name": "conn_id",

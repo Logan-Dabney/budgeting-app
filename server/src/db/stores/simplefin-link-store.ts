@@ -5,7 +5,9 @@ import { BaseStore } from './base-store.ts';
 
 export class SimplefinLinkStore extends BaseStore implements ISimplefinLinkStore {
   #byId = this.db.prepare<[itemId: string], SimplefinLinkRow>('SELECT * FROM simplefin_links WHERE item_id = ?');
-  #reset = this.db.prepare<[itemId: string]>('INSERT OR REPLACE INTO simplefin_links (item_id) VALUES (?)');
+  #reset = this.db.prepare<[itemId: string]>(
+    'INSERT INTO simplefin_links (item_id) VALUES (?) ON CONFLICT(item_id) DO UPDATE SET last_tried_at = NULL',
+  );
   #setLastTried = this.db.prepare<{ itemId: string; at: string }>(
     'UPDATE simplefin_links SET last_tried_at = :at WHERE item_id = :itemId',
   );

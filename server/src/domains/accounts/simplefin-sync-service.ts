@@ -4,6 +4,8 @@
 import { createHash } from 'node:crypto';
 import {
   IMPORT_MATCH_DAYS,
+  PENDING_HOLD_DAYS,
+  PENDING_MATCH_DAYS,
   SIMPLEFIN_ACCOUNT_KINDS,
   SIMPLEFIN_AUTO_SYNC_HOURS,
   SIMPLEFIN_BUTTON_SYNC_HOURS,
@@ -34,6 +36,7 @@ import type { ISimplefinAccountStore } from '../../db/interfaces/simplefin-accou
 import type { ISimplefinLinkStore } from '../../db/interfaces/simplefin-link-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
+import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
 import type { IPendingChargeService } from '../transactions/interfaces/pending-charge-service.ts';
 import type { IRuleService } from '../transactions/interfaces/rule-service.ts';
 import type { IMortgageService } from './interfaces/mortgage-service.ts';
@@ -41,6 +44,7 @@ import type { ISimplefinSyncService } from './interfaces/simplefin-sync-service.
 import type { SyncResult, SyncTrigger } from './types/sync.ts';
 
 const DEFAULT_TIMEZONE = 'America/Denver';
+const MAX_PROBLEMS_SHOWN = 5;
 const MIN_HOURS: Record<SyncTrigger, number> = {
   auto: SIMPLEFIN_AUTO_SYNC_HOURS,
   button: SIMPLEFIN_BUTTON_SYNC_HOURS,
@@ -59,6 +63,14 @@ const problemOf = (problems: SimplefinProblem[], a: { conn_id: string; remote_id
       : Boolean(p.connId) && p.connId === a.conn_id,
   );
 
+// Problems with everything at once. A warning about asking too often leaves the answer whole.
+const isGeneral = (p: SimplefinProblem): boolean => !p.connId && !p.accountId && !p.tooManyRequests;
+
+/** One sync, and the stored token it began with. */
+type RunningSync = { itemId: string; accessUrl: string; token: string };
+
+class LinkReplaced extends Error {}
+
 export class SimplefinSyncService implements ISimplefinSyncService {
   #getSimplefinClient: () => ISimplefinClient;
   #getTimezone: () => string | undefined;
@@ -67,6 +79,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   #simplefinAccountStore: ISimplefinAccountStore;
   #accountStore: IAccountStore;
   #transactionStore: ITransactionStore;
+  #readonlyTransactionReport: IReadonlyTransactionReport;
   #pendingChargeService: IPendingChargeService;
   #ruleService: IRuleService;
   #mortgageService: IMortgageService;
@@ -81,6 +94,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     simplefinAccountStore,
     accountStore,
     transactionStore,
+    readonlyTransactionReport,
     pendingChargeService,
     ruleService,
     mortgageService,
@@ -95,6 +109,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     simplefinAccountStore: ISimplefinAccountStore;
     accountStore: IAccountStore;
     transactionStore: ITransactionStore;
+    readonlyTransactionReport: IReadonlyTransactionReport;
     pendingChargeService: IPendingChargeService;
     ruleService: IRuleService;
     mortgageService: IMortgageService;
@@ -108,6 +123,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     this.#simplefinAccountStore = simplefinAccountStore;
     this.#accountStore = accountStore;
     this.#transactionStore = transactionStore;
+    this.#readonlyTransactionReport = readonlyTransactionReport;
     this.#pendingChargeService = pendingChargeService;
     this.#ruleService = ruleService;
     this.#mortgageService = mortgageService;
@@ -118,16 +134,23 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   async syncSimplefinLink(itemId: string, accessUrl: string, trigger: SyncTrigger): Promise<SyncResult> {
     const skipped = this.#getSkipReason(itemId, trigger);
     if (skipped) return { skipped };
+    const token = this.#linkStore.getLinkById(itemId)?.access_token_enc;
+    if (!token) return { removed: true };
+    const sync: RunningSync = { itemId, accessUrl, token };
     this.#simplefinLinkStore.setSimplefinLastTried(itemId, sqliteUtcTime(this.#now()));
     try {
       const from = addDays(utcToday(this.#now()), 1 - SIMPLEFIN_WINDOW_DAYS);
-      const answer = await this.#ask(itemId, accessUrl, { from });
-      const recent = this.#transactionRunner.runInTransaction(() => this.#saveRecent(itemId, answer, from));
-      const older = answer.problems.some((p) => p.tooManyRequests) ? 0 : await this.#fetchHistory(itemId, accessUrl);
-      return { ...recent, added: recent.added + older };
+      const answer = await this.#ask(sync, { from });
+      const recent = this.#transactionRunner.runInTransaction(() => {
+        this.#checkStillLinked(sync);
+        return this.#saveRecent(itemId, answer, from);
+      });
+      const older = answer.problems.some((p) => p.tooManyRequests) ? { added: 0 } : await this.#fetchHistory(sync);
+      const error = [recent.error, older.error].filter(Boolean).join(' ');
+      if (older.error) this.#linkStore.setLinkError(itemId, error);
+      return { added: recent.added + older.added, removed: recent.removed, ...(error ? { error } : {}) };
     } catch (err) {
-      // The connection can be removed while a request is out: there is nothing to record it on.
-      if (!this.#linkStore.getLinkById(itemId)) return { removed: true };
+      if (err instanceof LinkReplaced || !this.#isStillLinked(sync)) return { removed: true };
       const message = err instanceof SimplefinError ? err.message : 'Saving what SimpleFIN sent failed.';
       if (!(err instanceof SimplefinError)) console.error('SimpleFIN sync failed:', errorMessage(err));
       this.#linkStore.setLinkError(itemId, message);
@@ -135,15 +158,25 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     }
   }
 
+  // While a request is out the connection can be removed, and another login linked under the same id:
+  // the answer belongs to neither then.
+  #isStillLinked({ itemId, token }: RunningSync): boolean {
+    return this.#linkStore.getLinkById(itemId)?.access_token_enc === token;
+  }
+
+  #checkStillLinked(sync: RunningSync): void {
+    if (!this.#isStillLinked(sync)) throw new LinkReplaced();
+  }
+
   // Why not to ask SimpleFIN now, or null to go ahead.
   #getSkipReason(itemId: string, trigger: SyncTrigger): string | null {
     const link = this.#simplefinLinkStore.getSimplefinLink(itemId);
-    if (!link || trigger === 'link') return null;
+    if (!link) return null;
     const today = utcToday(this.#now());
     if (link.paused_on === today || this.#countRequestsToday(itemId) >= SIMPLEFIN_MAX_REQUESTS) {
       return 'SimpleFIN was asked as often as it allows today. It will be asked again tomorrow.';
     }
-    if (!link.last_tried_at) return null;
+    if (trigger === 'link' || !link.last_tried_at) return null;
     const secondsAgo = (this.#now().getTime() - Date.parse(`${link.last_tried_at.replace(' ', 'T')}Z`)) / 1000;
     const wait = MIN_HOURS[trigger] * 3600 - secondsAgo;
     // A time ahead of the clock (it was set back) doesn't hold syncs up.
@@ -158,7 +191,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   }
 
   // One request, counted before it is sent, so one that fails or a restart counts too.
-  async #ask(itemId: string, accessUrl: string, query: SimplefinQuery): Promise<SimplefinAnswer> {
+  async #ask({ itemId, accessUrl }: RunningSync, query: SimplefinQuery): Promise<SimplefinAnswer> {
     const today = utcToday(this.#now());
     this.#simplefinLinkStore.countSimplefinRequest(itemId, today);
     try {
@@ -179,12 +212,11 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     { accounts, problems }: SimplefinAnswer,
     from: string,
   ): { added: number; removed: number; error?: string } {
-    // The connection was removed while the request was out; its accounts must not come back.
-    if (!this.#linkStore.getLinkById(itemId)) throw new SimplefinError('The SimpleFIN connection was removed.');
     const today = utcToday(this.#now());
     const known = new Map(
       this.#simplefinAccountStore.getSimplefinAccounts().map((a) => [makeId(a.conn_id, a.remote_id), a]),
     );
+    const general = problems.some(isGeneral);
     const sent = new Set<string>();
     let added = 0;
     let removed = 0;
@@ -192,20 +224,22 @@ export class SimplefinSyncService implements ISimplefinSyncService {
       // Points and miles aren't dollars.
       if (!/^[A-Z]{3}$/.test(account.currency)) continue;
       const key = makeId(account.connId, account.id);
+      if (sent.has(key)) continue;
       sent.add(key);
       const saved = this.#saveAccount(itemId, account, known.get(key));
       const problem = problemOf(problems, saved.synced);
-      const complete = !problem && account.transactions !== null;
-      const counts =
-        complete && keepsTransactions(saved.account)
-          ? this.#saveTransactions(saved.account, account.transactions ?? [], { removeGone: true })
-          : { added: 0, removed: 0 };
+      const usable = !problem && account.transactions !== null && keepsTransactions(saved.account);
+      // With something wrong in general, what was sent is good but may not be all of it.
+      const complete = usable && !general;
+      const counts = usable
+        ? this.#saveRecentTransactions(saved.account, account.transactions ?? [], { complete })
+        : { added: 0, removed: 0 };
       added += counts.added;
       removed += counts.removed;
       const { synced_through: through, history_before: before } = saved.synced;
       this.#simplefinAccountStore.updateSimplefinAccount({
         ...saved.synced,
-        ...(complete && keepsTransactions(saved.account)
+        ...(complete
           ? // Never synced, or not for so long that this request doesn't reach back to then.
             { synced_through: today, history_before: !through || through < from ? from : before }
           : {}),
@@ -213,7 +247,6 @@ export class SimplefinSyncService implements ISimplefinSyncService {
         missing_since: null,
       });
     }
-    const general = problems.filter((p) => !p.connId && !p.accountId);
     for (const [key, account] of known) {
       if (sent.has(key)) continue;
       const problem = problemOf(problems, account);
@@ -221,7 +254,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
         ...account,
         last_error: problem?.message ?? null,
         // Gone only when SimpleFIN had nothing to complain about that could explain it.
-        missing_since: account.missing_since ?? (problem || general.length ? null : today),
+        missing_since: account.missing_since ?? (problem || general ? null : today),
       });
     }
     this.#ruleService.categorizeAllTransactions();
@@ -243,7 +276,11 @@ export class SimplefinSyncService implements ISimplefinSyncService {
       const bankName = p.connId ? bankNames.get(p.connId) : undefined;
       return bankName && !p.message.includes(bankName) ? `${bankName}: ${p.message}` : p.message;
     });
-    return lines.length ? [...new Set(lines)].join(' ') : null;
+    const unique = [...new Set(lines)];
+    const more = unique.length - MAX_PROBLEMS_SHOWN;
+    return unique.length
+      ? [...unique.slice(0, MAX_PROBLEMS_SHOWN), ...(more > 0 ? [`And ${more} more.`] : [])].join(' ')
+      : null;
   }
 
   // The account's name, bank and balance. A new one gets the kind its name suggests; after that the
@@ -275,6 +312,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
         account_id: accountId,
         conn_id: account.connId,
         remote_id: account.id,
+        added_on: utcToday(this.#now()),
       });
     }
     return {
@@ -283,26 +321,50 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     };
   }
 
-  // Saves one account's transactions. With `removeGone` the list is everything recent, so a pending
-  // charge that isn't in it any more has posted under another id or was dropped.
-  #saveTransactions(
-    account: AccountRow,
-    transactions: SimplefinTransaction[],
-    { removeGone }: { removeGone: boolean },
-  ): { added: number; removed: number } {
+  // Adds or updates one account's transactions. Returns those that were new.
+  #saveTransactions(account: AccountRow, transactions: SimplefinTransaction[]): SyncedTransaction[] {
     const store = this.#transactionStore;
-    const accountId = account.account_id;
-    const rows = transactions.map((t) => this.#toRow(account, t));
+    const rows = [...new Map(transactions.map((t) => [t.id, this.#toRow(account, t)])).values()];
     const added = rows.filter((r) => !store.hasTransaction(r.transaction_id));
     for (const row of rows) store.upsertSyncedTransaction(row);
     // A posted transaction a file import already added: SimpleFIN's copy replaces the imported one.
     for (const row of added) if (!row.pending) store.deleteImportedTwin(row, IMPORT_MATCH_DAYS);
-    if (!removeGone) return { added: added.length, removed: 0 };
-    const ids = new Set(rows.map((r) => r.transaction_id));
-    const gone = store.getPendingTransactions(accountId).filter((t) => !ids.has(t.transaction_id));
-    if (gone.length) this.#pendingChargeService.movePicksToPosted(matchReplacedCharges(gone, added));
-    for (const t of gone) store.deleteTransaction(t.transaction_id);
-    return { added: added.length, removed: gone.length };
+    return added;
+  }
+
+  // Saves the recent list, then settles the pending charges that aren't in it any more: what you set
+  // on one moves to the charge that took its place, and it goes. `complete` is false when the list
+  // may lack some: then only those with a replacement go.
+  #saveRecentTransactions(
+    account: AccountRow,
+    transactions: SimplefinTransaction[],
+    { complete }: { complete: boolean },
+  ): { added: number; removed: number } {
+    const added = this.#saveTransactions(account, transactions);
+    const sentIds = new Set(transactions.map((t) => makeId(account.account_id, t.id)));
+    const addedIds = new Set(added.map((t) => t.transaction_id));
+    const today = localToday(this.#getTimezone() || DEFAULT_TIMEZONE, this.#now());
+    const charges = this.#readonlyTransactionReport.getSyncedChargesSince(
+      account.account_id,
+      addDays(today, -PENDING_HOLD_DAYS - PENDING_MATCH_DAYS),
+    );
+    const gone = charges.filter((t) => t.pending && !sentIds.has(t.transaction_id));
+    const replaced = matchReplacedCharges(gone, added);
+    // A bank can list both for a while, so the one it became may have come in earlier.
+    const matched = new Set(replaced.map((r) => r.pending_transaction_id));
+    const unsettled = gone.filter((t) => t.edited && !matched.has(t.transaction_id));
+    const earlier = charges.filter((t) => !t.pending && !t.edited && !addedIds.has(t.transaction_id));
+    replaced.push(...matchReplacedCharges(unsettled, earlier));
+    // Called with none too: it also evens out a split whose charge changed its amount.
+    this.#pendingChargeService.movePicksToPosted(replaced);
+
+    for (const r of replaced) matched.add(r.pending_transaction_id);
+    const holdFrom = addDays(today, -PENDING_HOLD_DAYS);
+    const removed = gone.filter(
+      (t) => matched.has(t.transaction_id) || (complete && !(t.edited && t.date >= holdFrom)),
+    );
+    for (const t of removed) this.#transactionStore.deleteTransaction(t.transaction_id);
+    return { added: added.length, removed: removed.length };
   }
 
   #toRow(account: AccountRow, t: SimplefinTransaction): SyncedTransaction {
@@ -330,14 +392,15 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     };
   }
 
-  // Older transactions, 90 days at a time, for accounts that still need them: until 90 days come
-  // back empty or two years are in. Each step is saved, so one that fails is asked for again next
-  // time and nothing before it is lost. Returns how many transactions came in.
-  async #fetchHistory(itemId: string, accessUrl: string): Promise<number> {
+  // Older transactions, 90 days at a time, for accounts that still need them, back to two years ago.
+  // An empty 90 days doesn't end it: a quiet account can have older ones. Each step is saved, so one
+  // that fails is asked for again next time and nothing before it is lost.
+  async #fetchHistory(sync: RunningSync): Promise<{ added: number; error?: string }> {
     const oldest = addDays(utcToday(this.#now()), -SIMPLEFIN_HISTORY_DAYS);
     const failed = new Set<string>();
     let added = 0;
-    while (this.#countRequestsToday(itemId) < SIMPLEFIN_MAX_HISTORY_REQUESTS) {
+    let error: string | undefined;
+    while (this.#countRequestsToday(sync.itemId) < SIMPLEFIN_MAX_HISTORY_REQUESTS) {
       const waiting = this.#simplefinAccountStore
         .getSimplefinAccounts()
         .filter((a) => a.history_before && !a.last_error && !a.missing_since && !failed.has(a.account_id));
@@ -346,33 +409,39 @@ export class SimplefinSyncService implements ISimplefinSyncService {
       const before = waiting.map((a) => a.history_before!).reduce((a, b) => (a > b ? a : b));
       const from = addDays(before, -SIMPLEFIN_WINDOW_DAYS);
       const group = waiting.filter((a) => a.history_before === before);
-      const answer = await this.#ask(itemId, accessUrl, {
-        from,
-        before,
-        accountIds: [...new Set(group.map((a) => a.remote_id))],
-      });
+      let answer: SimplefinAnswer;
+      try {
+        answer = await this.#ask(sync, { from, before, accountIds: [...new Set(group.map((a) => a.remote_id))] });
+      } catch (err) {
+        if (!(err instanceof SimplefinError)) throw err;
+        error = err.message;
+        if (err.tooManyRequests) break;
+        // The other accounts still get their turn.
+        for (const a of group) failed.add(a.account_id);
+        continue;
+      }
       added += this.#transactionRunner.runInTransaction(() => {
+        this.#checkStillLinked(sync);
+        const general = answer.problems.some(isGeneral);
         let count = 0;
         for (const { account_id: accountId } of group) {
-          // Read again: its kind may have changed, or it may be gone, while the request was out.
+          // Read again: the owner may have changed its kind while the request was out.
           const synced = this.#simplefinAccountStore.getSimplefinAccountById(accountId);
           const account = this.#accountStore.getAccountById(accountId);
           const sent = answer.accounts.find((a) => a.connId === synced?.conn_id && a.id === synced?.remote_id);
-          const general = answer.problems.some((p) => !p.connId && !p.accountId);
-          if (!synced || !account || synced.history_before !== before || !sent?.transactions) {
-            failed.add(accountId);
-            continue;
-          }
-          if (general || problemOf(answer.problems, synced)) {
+          const usable = synced?.history_before === before && !problemOf(answer.problems, synced);
+          if (!synced || !account || !sent?.transactions || !usable || general) {
             failed.add(accountId);
             continue;
           }
           // Pending ones belong to the recent list, which decides when they are gone.
-          const posted = sent.transactions.filter((t) => !t.pending);
-          count += this.#saveTransactions(account, posted, { removeGone: false }).added;
+          count += this.#saveTransactions(
+            account,
+            sent.transactions.filter((t) => !t.pending),
+          ).length;
           this.#simplefinAccountStore.updateSimplefinAccount({
             ...synced,
-            history_before: posted.length && from > oldest ? from : null,
+            history_before: from > oldest ? from : null,
           });
         }
         if (count) {
@@ -383,6 +452,6 @@ export class SimplefinSyncService implements ISimplefinSyncService {
       });
       if (answer.problems.some((p) => p.tooManyRequests)) break;
     }
-    return added;
+    return { added, error };
   }
 }

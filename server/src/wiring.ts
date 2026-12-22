@@ -529,6 +529,7 @@ export function buildServices(
     simplefinAccountStore: stores.simplefinAccounts,
     accountStore: stores.accounts,
     transactionStore: stores.transactions,
+    readonlyTransactionReport: reports.transactions,
     pendingChargeService,
     ruleService,
     mortgageService,

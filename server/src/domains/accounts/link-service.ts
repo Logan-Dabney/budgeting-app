@@ -1,9 +1,8 @@
 // Linking a bank, brokerage or lender through Plaid, or banks through SimpleFIN, and removing a link.
-import { encrypt } from '../../utils/crypto.ts';
 import { SIMPLEFIN_LINK_ID } from '../../config/constants.ts';
 import { HttpError, errorMessage } from '../../utils/http-errors.ts';
 import { describePlaidError } from '../../clients/plaid/plaid-client.ts';
-import { readAccessToken } from './sync-service.ts';
+import { encryptAccessToken, readAccessToken } from './sync-service.ts';
 import type { IPlaidLink } from '../../clients/plaid/interfaces/plaid-client.ts';
 import type { ISimplefinClient } from '../../clients/simplefin/interfaces/simplefin-client.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
@@ -108,7 +107,7 @@ export class LinkService implements ILinkService {
     const linked = await this.#getPlaidClient().exchangePublicToken(publicToken);
     links.upsertLink({
       item_id: linked.item_id,
-      access_token_enc: encrypt(linked.access_token, this.#encryptionKey),
+      access_token_enc: encryptAccessToken(linked.access_token, 'plaid', this.#encryptionKey),
       institution_id: institution?.institution_id ?? null,
       institution_name: institution?.name ?? null,
       kind: linkKind(kind),
@@ -128,7 +127,7 @@ export class LinkService implements ILinkService {
       this.#transactionRunner.runInTransaction(() => {
         this.#linkStore.upsertLink({
           item_id: SIMPLEFIN_LINK_ID,
-          access_token_enc: encrypt(accessUrl, this.#encryptionKey),
+          access_token_enc: encryptAccessToken(accessUrl, 'simplefin', this.#encryptionKey),
           institution_id: null,
           institution_name: 'SimpleFIN',
           kind: 'bank',

@@ -3,7 +3,7 @@
 
 -- Which service a connection goes through: 'plaid' or 'simplefin'. It means nothing for the
 -- connection that holds the accounts you enter yourself (kind 'manual').
-ALTER TABLE items ADD COLUMN provider TEXT NOT NULL DEFAULT 'plaid';
+ALTER TABLE items ADD COLUMN provider TEXT NOT NULL DEFAULT 'plaid' CHECK (provider IN ('plaid', 'simplefin'));
 
 -- The bank an account is at, when its connection covers several (SimpleFIN). NULL: the
 -- connection's own institution_name.
@@ -24,6 +24,7 @@ CREATE TABLE simplefin_accounts (
   account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
   conn_id TEXT NOT NULL,                      -- SimpleFIN's ids: an account's is unique only within
   remote_id TEXT NOT NULL,                    -- its connection (one sign-in at one bank)
+  added_on TEXT NOT NULL DEFAULT (date('now')), -- the day it was first seen: it counts as in use since then
   synced_through TEXT,                        -- the last day its transactions came in without an error
   history_before TEXT,                        -- older transactions are still to be fetched from before this day; NULL = done
   last_error TEXT,                            -- what SimpleFIN last said was wrong with it
