@@ -20,6 +20,12 @@ export function readCredentials(req: { get(name: string): string | undefined }):
   return { scheme: header.slice(0, space).toLowerCase(), value: header.slice(space + 1) };
 }
 
+/** The session token a signed-in request came with, or null when it came with the passcode itself. */
+export function readSessionToken(req: { get(name: string): string | undefined }): string | null {
+  const { scheme, value } = readCredentials(req);
+  return scheme !== 'passcode' && isSessionShaped(value) ? value : null;
+}
+
 export type PasscodeLockOptions = Parameters<typeof createPasscodeLock>[1];
 type Answer = Pick<Response, 'set' | 'status'>;
 

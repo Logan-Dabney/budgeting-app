@@ -283,7 +283,7 @@ test('the time zone and backup settings in the running app follow a save', async
   const services = buildServices(stores, buildClients(getConfig), getConfig);
   // Morning in Chicago, already the next day in Kiritimati (UTC+14).
   const now = () => new Date('2026-12-21T12:00:00Z');
-  const app = createApp({ stores, services, getConfig, now });
+  const app = createApp({ stores, services, configService: service, getConfig, now });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => server.close());
@@ -308,7 +308,7 @@ test('a lowered Ask limit applies through the route', async (t) => {
   const clients = { ...buildClients(getConfig), getClaude: () => ({}) as IClaudeClient };
   const services = buildServices(stores, clients, getConfig);
   services.askService.askQuestion = async () => ({ answer: 'ok' }) as never;
-  const server = createApp({ stores, services, getConfig }).listen(0, '127.0.0.1');
+  const server = createApp({ stores, services, configService: service, getConfig }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => server.close());
   const { port } = server.address() as AddressInfo;

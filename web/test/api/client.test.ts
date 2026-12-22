@@ -98,6 +98,7 @@ describe('api() errors', () => {
     mod.setToken('s_signed_in');
     await expect(mod.api('/passkey/register/options', { method: 'POST', body: { passcode: 'x' } })).rejects.toThrow();
     await expect(mod.api('/login', { method: 'POST', body: { passcode: 'x' } })).rejects.toThrow();
+    await expect(mod.api('/config', { method: 'PUT', body: { passcode: 'x' } })).rejects.toThrow();
     expect(locked).not.toHaveBeenCalled();
     window.removeEventListener('budget:locked', locked);
   });

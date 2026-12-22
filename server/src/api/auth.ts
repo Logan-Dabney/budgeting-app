@@ -6,10 +6,11 @@
 //
 // The routes go straight on the app (not a Router) so they run in exactly the
 // order app.ts gives: sign-in routes, then the check, then the signed-in routes.
-import type { Express, Request } from 'express';
+import type { Express, Request, RequestHandler } from 'express';
 import type { IPasskeyService } from '../domains/auth/interfaces/passkey-service.ts';
-import { readCredentials, createPasscodeGuard, createRequireSignIn } from './middleware/auth.ts';
+import { readCredentials, readSessionToken, createPasscodeGuard, createRequireSignIn } from './middleware/auth.ts';
 import type { PasscodeLockOptions } from './middleware/auth.ts';
+import type { ConfigSaveRefusal } from '../../../shared/types/config.ts';
 
 interface AuthContext {
   /** Sessions and Face ID, built once (wiring.ts). */
@@ -49,6 +50,23 @@ export function authRoutes({ passkeyService, config, guardOptions = {} }: AuthCo
 
   const requireSignIn = createRequireSignIn(passkeyService, passcodeGuard);
 
+  // In front of saving keys and other sensitive settings, after requireSignIn: the passcode has to
+  // be typed again, in the body's `passcode`. That covers this session for 10 minutes, so an
+  // unlocked phone or a stolen token isn't enough by itself. Wrong ones count toward the lockout.
+  const requireRecentPasscode: RequestHandler = (req, res, next) => {
+    const token = readSessionToken(req);
+    if (!token) return next(); // signed in with the passcode itself on this very request
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+    if (passcode)
+      return passcodeGuard(passcode, res, () => {
+        passkeyService.openPasscodeWindow(token);
+        next();
+      });
+    if (passkeyService.isPasscodeWindowOpen(token)) return next();
+    const refusal: ConfigSaveRefusal = { error: 'Enter your passcode to save this.', needs: 'passcode' };
+    res.status(403).json(refusal);
+  };
+
   // Face ID setup and removal, and signing out. Add after requireSignIn.
   function signedInRoutes(app: Express) {
     // Adding a Face ID key needs the passcode again, not just a session, so a
@@ -86,5 +104,5 @@ export function authRoutes({ passkeyService, config, guardOptions = {} }: AuthCo
     }
   }
 
-  return { signInRoutes, requireSignIn, signedInRoutes };
+  return { signInRoutes, requireSignIn, signedInRoutes, requireRecentPasscode };
 }

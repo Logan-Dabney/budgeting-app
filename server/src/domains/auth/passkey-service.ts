@@ -36,6 +36,8 @@ type ChallengeKind = 'register' | 'login';
 export const SESSION_PREFIX = 's_';
 // Exactly the shape createSession makes: the prefix and 32 random bytes in base64url.
 export const isSessionShaped = (token: string): boolean => /^s_[A-Za-z0-9_-]{43}$/.test(token);
+/** How long after typing the passcode again a session may save sensitive settings. */
+export const PASSCODE_WINDOW_MS = 10 * 60 * 1000;
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const MAX_PENDING_CHALLENGES = 20;
 // A session ends after 30 minutes without a request, or 12 hours at most.
@@ -89,6 +91,9 @@ export class PasskeyService implements IPasskeyService {
   #now: () => number;
   // challenge -> { kind: 'register' | 'login', expires }
   #challenges = new Map<string, { kind: ChallengeKind; expires: number }>();
+
+  // Session token hash -> when the passcode was typed again. In memory: a restart closes them all.
+  #passcodeWindows = new Map<string, number>();
 
   constructor({
     passkeyStore,
@@ -188,7 +193,26 @@ export class PasskeyService implements IPasskeyService {
   }
 
   endSession(token: string): void {
-    if (token?.startsWith(SESSION_PREFIX)) this.#sessionStore.deleteSession(hashToken(token));
+    if (!token?.startsWith(SESSION_PREFIX)) return;
+    this.#sessionStore.deleteSession(hashToken(token));
+    this.#passcodeWindows.delete(hashToken(token));
+  }
+
+  openPasscodeWindow(token: string): void {
+    const windows = this.#passcodeWindows;
+    windows.set(hashToken(token), this.#now());
+    for (const [hash, opened] of windows) if (!this.#isRecent(opened)) windows.delete(hash);
+  }
+
+  isPasscodeWindowOpen(token: string): boolean {
+    const opened = this.#passcodeWindows.get(hashToken(token));
+    return opened !== undefined && this.#isRecent(opened);
+  }
+
+  // A clock set back since then closes the window rather than making it longer.
+  #isRecent(opened: number): boolean {
+    const age = this.#now() - opened;
+    return age >= 0 && age < PASSCODE_WINDOW_MS;
   }
 
   // A failed check from the WebAuthn library becomes a plain 400 for the app;

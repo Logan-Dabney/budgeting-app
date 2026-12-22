@@ -35,7 +35,7 @@ if (config.demo) {
   );
 }
 checkVapidKeys(services.pushService.getVapidKeys());
-const app = createApp({ stores, services, getConfig });
+const app = createApp({ stores, services, configService, getConfig });
 
 app.listen(config.port, config.host, () => {
   console.log(
