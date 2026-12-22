@@ -3267,3 +3267,19 @@ a.as-button {
   align-items: center;
   min-height: 44px;
 }
+
+/* ---- SimpleFIN ---- */
+.bank-name {
+  margin: 14px 0 0;
+  font-size: 15px;
+}
+.held-account .actions {
+  margin: 12px 0;
+}
+.steps {
+  margin: 12px 0;
+  padding-left: 22px;
+}
+.steps li {
+  margin: 6px 0;
+}

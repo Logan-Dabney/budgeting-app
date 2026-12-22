@@ -90,7 +90,7 @@ export function SetupCard({
             <>
               <p>
                 {!hasKeys
-                  ? 'Plaid links your banks. Don’t use it? Skip this and add accounts by hand.'
+                  ? 'Plaid links your banks. Don’t use it? Skip this, and link with SimpleFIN or add accounts by hand.'
                   : sandbox
                     ? 'Keys saved, for Sandbox: it only links made-up banks.'
                     : 'Keys saved. Linking a bank shows whether they work.'}{' '}

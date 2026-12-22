@@ -23,7 +23,8 @@ your data.
 ## Features
 
 - **Linked accounts**: banks, cards, brokerages (Robinhood and others) and mortgage lenders through Plaid,
-  synced every 6 hours. Add anything Plaid can't reach (cash, a car, a home, crypto) by hand.
+  synced every 6 hours. Banks Plaid doesn't have can come through
+  [SimpleFIN](docs/simplefin.md). Add anything else (cash, a car, a home, crypto) by hand.
 - **Automatic categories**: from Plaid's categories, overridden by your own rules ("anything from
   King Soopers is Groceries"), which the app suggests when you recategorize the same merchant twice.
 - **Budget** per category, **split transactions**, **receipt photos** and **sinking funds** for
@@ -60,7 +61,7 @@ You need a computer that stays on (a home server, NAS or spare PC), Docker, and 
 Plaid account. The app is meant for one person or household on a private network.
 
 1. [Install with Docker](docs/install.md): Windows, macOS or Linux, from the published image or from source.
-2. [Get Plaid keys and link your accounts](docs/plaid.md).
+2. [Get Plaid keys and link your accounts](docs/plaid.md), or [link them with SimpleFIN](docs/simplefin.md).
 3. [Reach it from your phone](docs/phone.md) over HTTPS with Tailscale, and add it to your Home Screen.
 4. [Turn on nightly backups](docs/backups.md).
 

@@ -1,5 +1,6 @@
 // The SimpleFIN routes: linking with a pasted token, saying what an account is, and neither in demo mode.
 import { test } from 'node:test';
+import type { SimplefinSetup } from '../../../shared/types/simplefin.ts';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -69,7 +70,17 @@ test('a pasted token links the banks, and an account can be told what it is', as
   assert.equal((await send('PUT', `/accounts/${id}/kind`, { kind: 'boat' })).status, 400);
   assert.equal((await send('PUT', '/accounts/nope/kind', { kind: 'card' })).status, 404);
 
-  assert.deepEqual(await send('GET', '/simplefin/held'), { status: 200, body: [] });
+  const setup = (await send('GET', '/simplefin')).body as SimplefinSetup;
+  assert.deepEqual(setup.held_accounts, []);
+  assert.deepEqual(
+    setup.kinds.find((k) => k.id === 'mortgage'),
+    {
+      id: 'mortgage',
+      label: 'Mortgage',
+      type: 'loan',
+      subtype: 'mortgage',
+    },
+  );
   assert.equal((await send('POST', '/simplefin/held/nope', {})).status, 400);
   assert.equal((await send('POST', '/simplefin/held/nope', { account_id: null })).status, 404);
   assert.equal((await send('DELETE', `/simplefin/accounts/${id}`)).status, 409);

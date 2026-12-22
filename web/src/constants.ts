@@ -43,6 +43,8 @@ export const SEARCH_PAUSE_MS = 250;
 export const REPO_URL = 'https://github.com/Logan-Dabney/budgeting-app';
 export const PHONE_GUIDE_URL = `${REPO_URL}/blob/main/docs/phone.md`;
 export const PLAID_GUIDE_URL = `${REPO_URL}/blob/main/docs/plaid.md`;
+export const SIMPLEFIN_GUIDE_URL = `${REPO_URL}/blob/main/docs/simplefin.md`;
+export const SIMPLEFIN_URL = 'https://beta-bridge.simplefin.org/';
 
 // How often Budget looks again while a newly linked bank's history is coming in.
 export const HISTORY_CHECK_MS = 20 * 1000;

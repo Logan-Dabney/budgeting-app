@@ -5,7 +5,7 @@ import { HttpError, badRequest, notFound } from '../../utils/http-errors.ts';
 import { hasOwnKey } from '../../utils/values.ts';
 import { isDebt } from './manual-account-service.ts';
 import { bankKey, keepsTransactions, makeSimplefinId } from './simplefin-helpers.ts';
-import type { HeldAccount } from '../../../../shared/types/simplefin.ts';
+import type { HeldAccount, SimplefinKindOption } from '../../../../shared/types/simplefin.ts';
 import type { AccountRow } from '../../db/types/account.ts';
 import type { SimplefinHeldAccountRow } from '../../db/types/simplefin-held-account.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
@@ -104,6 +104,10 @@ export class SimplefinAccountService implements ISimplefinAccountService {
       }
       return this.#accountStore.getAccountById(accountId)!; // the account just changed
     });
+  }
+
+  getAccountKinds(): SimplefinKindOption[] {
+    return Object.entries(SIMPLEFIN_ACCOUNT_KINDS).map(([id, kind]) => ({ id, ...kind }));
   }
 
   getHeldAccounts(): HeldAccount[] {

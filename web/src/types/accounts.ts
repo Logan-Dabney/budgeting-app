@@ -7,6 +7,8 @@ export type Item = {
   kind: string;
   last_synced_at: string | null;
   last_error: string | null;
+  /** Who it is linked through. SimpleFIN is one connection for all the banks in its login. */
+  provider?: 'plaid' | 'simplefin' | null;
   /** One of Plaid's made-up test banks, linked with Sandbox keys. */
   sandbox?: boolean;
 };
@@ -24,6 +26,12 @@ export type LinkedAccount = {
   min_payment: number | null;
   next_payment_due: string | null;
   terms_source: string | null;
+  institution_name?: string | null;
+  provider?: 'plaid' | 'simplefin' | null;
+  /** SimpleFIN: what it says is wrong with this account. */
+  sync_error?: string | null;
+  /** SimpleFIN: the day it stopped sending this account. */
+  missing_since?: string | null;
 };
 
 // A manual account, or the parts of a linked one the sheets show.
