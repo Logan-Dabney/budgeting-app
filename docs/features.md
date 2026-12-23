@@ -44,9 +44,11 @@ Everything the app does, screen by screen. Want to see it first? Run the
   raised budgets apply next month. **It never moves money.** You do that in your bank or Robinhood.
 - **Insights**:
   - *This week*: what you spent (bills listed separately), compared with a typical week, plus anything unusual.
-  - *Cash until payday*: your checking balance projected to the next paycheck, from upcoming bills and your usual daily spending.
+  - *Cash until payday*: your checking balance projected to the next paycheck, from upcoming bills, your usual
+    card payments and your usual daily spending. Until every card has a regular monthly payment, what you spend on
+    cards counts as you spend it.
   - *Bills and subscriptions*: found automatically from charges that repeat on a schedule, with the next date and a flag when a price goes up.
-  - *Bills* (calendar): every bill and paycheck on a month calendar, paid ones greyed out, with your
+  - *Bills* (calendar): every bill, card payment and paycheck on a month calendar, paid ones greyed out, with your
     checking balance projected for each day ahead (up to 3 months out). Days where it would drop under
     your low-balance amount ($100 by default, in Settings) are tinted red, and you get a notification
     about two weeks ahead saying which bill causes it and how much to move into checking.

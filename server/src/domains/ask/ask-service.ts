@@ -114,7 +114,7 @@ const TOOLS = [
   {
     name: 'get_cash_forecast',
     description:
-      'Projected checking balance from today until the next payday, with the bills due through that day (late ones count as today).',
+      'Projected checking balance from today until the next payday, with the bills due through that day (late ones count as today). When every card has a regular monthly payment, those payments are counted and daily_spend leaves out what is spent on cards.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -296,7 +296,7 @@ export class AskService implements IReadonlyAskService {
         return this.#trendService.getSpendingTrends(today);
       case 'get_bills': {
         const { bills, income } = this.#recurringService.getRecurring(today);
-        const strip = ({ transaction_ids: _ids, ...rest }: RecurringItem) => rest;
+        const strip = ({ transaction_ids: _ids, schedule: _schedule, ...rest }: RecurringItem) => rest;
         return { bills: bills.map(strip), income: income.map(strip) };
       }
       case 'get_cash_forecast': {

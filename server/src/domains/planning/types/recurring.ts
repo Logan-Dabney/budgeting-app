@@ -1,5 +1,7 @@
 // The shapes RecurringService takes and returns (../interfaces/recurring-service.ts).
 
+import type { PaySchedule } from './pay-schedule.ts';
+
 /** One bill or paycheck that repeats, and when it's next expected. */
 export type RecurringItem = {
   key: string;
@@ -9,6 +11,8 @@ export type RecurringItem = {
   cadence_label: string;
   /** The two days of the month, for twice-a-month ones; otherwise null. */
   month_days: number[] | null;
+  /** When it's paid, for a paycheck whose schedule was found; otherwise dates follow the cadence. */
+  schedule: PaySchedule | null;
   amount: number;
   monthly_cost: number;
   variable: boolean;
@@ -25,12 +29,20 @@ export type RecurringItem = {
 };
 
 /** The bills and paychecks found. */
-export type Recurring = { bills: RecurringItem[]; income: RecurringItem[] };
+export type Recurring = {
+  bills: RecurringItem[];
+  income: RecurringItem[];
+  /**
+   * The usual monthly payment to each credit card. Empty when a card has none that is regular: then
+   * card spending counts as it happens instead.
+   */
+  card_payments: RecurringItem[];
+};
 
-/** What the Bills screen shows: the transaction ids are left out. */
+/** What the Bills screen shows: the transaction ids and pay schedules are left out. */
 export type RecurringSummary = {
-  bills: Omit<RecurringItem, 'transaction_ids'>[];
-  income: Omit<RecurringItem, 'transaction_ids'>[];
+  bills: Omit<RecurringItem, 'transaction_ids' | 'schedule'>[];
+  income: Omit<RecurringItem, 'transaction_ids' | 'schedule'>[];
   monthly_total: number;
 };
 

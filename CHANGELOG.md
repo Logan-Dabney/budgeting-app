@@ -50,6 +50,9 @@ All notable changes to this project are listed here. The format follows
 - Secondary text is a little darker in light mode, so it passes WCAG AA on the lilac fields, and the dropdown chevron is lighter in dark mode (#152).
 
 ### Fixed
+- Paydays: pay on the last day of the month, or moved to Friday when payday is on a weekend, gets the right next date, and a raise, a bonus or hours that vary no longer make the paycheck disappear. "Cash until payday", the bill calendar, the low-balance alert, "At this pace" and Ask all use it. A bigger paycheck is expected only once it has come twice, and monthly interest no longer counts as a payday.
+- "Cash until payday", the bill calendar and the low-balance alert count your usual card payment on its day, instead of spreading card spending over the month, when every card has a regular monthly payment. The calendar lists it. Pay that goes to savings, and a pending paycheck the balance already includes, are no longer counted as still coming to checking.
+- What a sinking fund paid for no longer counts as usual everyday spending in the forecasts.
 - Budget's "At this pace" line says how much pay still to come and bills still due it counts (#150).
 - Debt's two "Extra each month" fields say what each is for: one loan, or all your debts together (#151).
 - "Settings › Accounts" on Debt, Taxes and an empty Activity is a link, straight to the account where there is one. The escrow note on a linked mortgage no longer sends you to a field that is not there (#149).
