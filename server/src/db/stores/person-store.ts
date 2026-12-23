@@ -7,7 +7,6 @@ import { BaseStore } from './base-store.ts';
 export class PersonStore extends BaseStore implements IPersonStore {
   #byId = this.db.prepare<[id: number], PersonRow>('SELECT * FROM people WHERE id = ?');
   #owner = this.db.prepare<[], PersonRow>("SELECT * FROM people WHERE role = 'owner'");
-  #byName = this.db.prepare<[name: string], PersonRow>('SELECT * FROM people WHERE name = ?');
   #ownerFirst = this.db.prepare<[], Person>(
     "SELECT id, name, role, created_at FROM people ORDER BY role = 'owner' DESC, id",
   );
@@ -27,10 +26,6 @@ export class PersonStore extends BaseStore implements IPersonStore {
 
   getOwner(): PersonRow {
     return this.#owner.getOrThrow();
-  }
-
-  getPersonByName(name: string): PersonRow | undefined {
-    return this.#byName.get(name);
   }
 
   getPeopleOwnerFirst(): Person[] {

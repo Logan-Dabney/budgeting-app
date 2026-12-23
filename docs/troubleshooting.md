@@ -15,7 +15,7 @@
 
 ## "That passcode didn't work" and then everything is refused
 
-After 5 wrong passcodes the server refuses every request for a minute, then longer, up
+After 5 wrong passcodes the server refuses that person's passcode for a minute, then longer, up
 to an hour. Wait, or restart it with `docker compose restart budget`.
 
 ## A bank shows an error or stops syncing

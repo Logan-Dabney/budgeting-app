@@ -49,10 +49,10 @@ server/src/api/     one express.Router per area. A route reads and checks the re
                  api/auth.ts: sign-in and Face ID routes, and the passcode asked for again before
                  sensitive settings are saved (api/config.ts)
 server/src/api/middleware/  what runs around the routes: auth.ts (the Authorization header,
-                 the session check, the passcode lockout), errors.ts (the error handler),
+                 the session check, the owner check), errors.ts (the error handler),
                  headers.ts (the security headers)
 server/src/domains/ the logic, one folder per area (accounts/, transactions/, budget/, funds/,
-                 planning/, insights/, home/, taxes/, export/, alerts/, ask/, auth/, backup/, config/, logging/, demo/);
+                 planning/, insights/, home/, taxes/, export/, alerts/, ask/, auth/, identity/, backup/, config/, logging/, demo/);
                  plain values in and out, no Express objects
 server/src/clients/ the outside services' libraries, wrapped, one folder each (plaid/, simplefin/, web-push/,
                  rentcast/, anthropic/): <name>-client.ts builds the client, and

@@ -26,6 +26,9 @@ const toSignedInPerson = ({ id, name, role }: PersonRow): SignedInPerson => ({ i
 // The same letters can be typed as different characters (é in one or two); NFC makes them one.
 const readName = (value: unknown): string | null => plainText(value, 200)?.normalize('NFC') ?? null;
 
+// Names are the same whatever their case, in any alphabet (the database only ignores it for A to Z).
+const isSameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
 function requireName(value: unknown, whose: string): string {
   const name = readName(value);
   if (!name) throw badRequest(`Enter ${whose} name.`);
@@ -82,12 +85,15 @@ export class IdentityService implements IIdentityService {
 
   signIn({ name, passcode, lasting = false }: PasscodeSignIn): Promise<NewSession> {
     const person =
-      name === undefined || name === null
-        ? this.#personStore.getOwner()
-        : this.#personStore.getPersonByName(requireName(name, 'your'));
+      name === undefined || name === null ? this.#personStore.getOwner() : this.#findByName(requireName(name, 'your'));
     return this.#withPasscode(person, passcode, ({ id }) =>
       this.#passkeyService.createPasscodeSession(id, { lasting }),
     );
+  }
+
+  #findByName(name: string): PersonRow | undefined {
+    const match = this.#personStore.getPeopleOwnerFirst().find((person) => isSameName(person.name, name));
+    return match && this.#personStore.getPersonById(match.id);
   }
 
   checkOwnerPasscode(passcode: string): Promise<SignedInPerson> {
@@ -104,7 +110,7 @@ export class IdentityService implements IIdentityService {
     passcode: string,
     onRight: (person: PersonRow) => T | Promise<T>,
   ): Promise<T> {
-    // A name that isn't anyone's gets the same answers, and all of them share one count.
+    // All names that aren't anyone's share one count, so made-up ones can't fill the memory.
     if (!person) return this.#refuse('unknown');
     if (person.role === 'owner') {
       this.#refuseWhileLocked(person.id);
@@ -157,13 +163,9 @@ export class IdentityService implements IIdentityService {
     const newOwnerName =
       ownerName != null || owner.name === DEFAULT_OWNER_NAME ? requireName(ownerName, 'your own') : owner.name;
     const checkNames = () => {
-      if (this.#personStore.getPersonByName(memberName)?.role === 'member')
-        throw badRequest('Someone already has that name.');
-      if (this.#personStore.getPersonByName(newOwnerName)?.role === 'member')
-        throw badRequest('Someone already has your name.');
-      // Their name is compared as the database does, ignoring case.
-      if (memberName.toLowerCase() === newOwnerName.toLowerCase())
-        throw badRequest('Pick a name different from yours.');
+      if (this.#findByName(memberName)?.role === 'member') throw badRequest('Someone already has that name.');
+      if (this.#findByName(newOwnerName)?.role === 'member') throw badRequest('Someone already has your name.');
+      if (isSameName(memberName, newOwnerName)) throw badRequest('Pick a name different from yours.');
     };
     checkNames();
     await this.#withPasscode(owner, requireTypedPasscode(ownerPasscode), () => {});
@@ -199,6 +201,7 @@ export class IdentityService implements IIdentityService {
     const newPasscode = requireNewPasscode(next);
     await this.#withPasscode(person, currentPasscode, async () => {
       const passcodeHash = await hashPasscode(newPasscode, this.#config.encryptionKey);
+      if (!this.#personStore.getPersonById(personId)) throw new PasscodeError(); // removed while that ran
       this.#transactionRunner.runInTransaction(() => {
         this.#personStore.setMemberPasscodeHash(personId, passcodeHash);
         this.#passkeyService.endOtherSessions(personId, token);

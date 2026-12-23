@@ -4,8 +4,6 @@ import type { NewMemberRow, PersonRow } from '../types/person.ts';
 
 export interface IReadonlyPersonStore {
   getPersonById(id: number): PersonRow | undefined;
-  /** Ignoring case, as names are unique. */
-  getPersonByName(name: string): PersonRow | undefined;
   /** Everyone, without their passcode hashes: the owner, then the members as they were added. */
   getPeopleOwnerFirst(): Person[];
   hasMembers(): boolean;

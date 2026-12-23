@@ -151,6 +151,16 @@ test('adding someone: what is refused, and nobody is added', async (t) => {
   assert.equal((await add({ name: 'Kim', owner_name: undefined })).status, 201, 'the owner has given a name by now');
 });
 
+test('names ignore case in every alphabet', async (t) => {
+  const { add, signIn } = await start(t);
+  assert.equal((await add({ name: 'Élodie', owner_name: 'Zoé' })).status, 201);
+  await signIn('élodie', SAM_PASSCODE);
+  await signIn('E\u0301LODIE', SAM_PASSCODE); // the accent as a character of its own
+  await signIn('ZOÉ', OWNER_PASSCODE);
+  assert.equal((await add({ name: 'ÉLODIE', owner_name: undefined })).status, 400);
+  assert.equal((await add({ name: 'zoÉ', owner_name: undefined })).status, 400);
+});
+
 test('demo mode adds nobody: its passcode is public', async (t) => {
   const { add } = await start(t, { demo: true });
   assert.equal((await add()).status, 403);
@@ -175,6 +185,18 @@ test("the lockout counts for each person: a member can't clear the owner's by si
   for (let i = 0; i < 5; i++) assert.equal((await login(`nobody-${i}`, 'x')).status, 401);
   assert.equal((await login('someone else', 'x')).status, 429);
   await signIn('Sam', SAM_PASSCODE);
+});
+
+test("a member's wrong passcodes count together wherever they are typed", async (t) => {
+  const { login, addSam, call } = await start(t);
+  const { auth } = await addSam();
+  const signInWrong = () => login('Sam', 'wrong-passcode');
+  const faceIdWrong = () => call('POST', '/passkey/register/options', auth, { passcode: 'wrong-passcode' });
+  const changeWrong = () =>
+    call('PUT', '/passcode', auth, { passcode: 'wrong-passcode', new_passcode: 'a-brand-new-passcode' });
+  for (const wrong of [signInWrong, faceIdWrong, changeWrong, faceIdWrong, changeWrong])
+    assert.equal((await wrong()).status, 401);
+  for (const wrong of [signInWrong, faceIdWrong, changeWrong]) assert.equal((await wrong()).status, 429);
 });
 
 test("guesses at a member's passcode sent all at once are still counted one by one", async (t) => {
@@ -419,7 +441,10 @@ type Layer = { route?: { path: string; methods: Record<string, boolean> }; handl
 const getRoutes = (stack: Layer[]): string[] =>
   stack.flatMap(({ route, handle }) => {
     if (handle.stack && !route) return getRoutes(handle.stack);
-    if (typeof route?.path !== 'string') return [];
+    if (!route) return [];
+    // The web app's page, for every path outside /api.
+    if ((route.path as unknown) instanceof RegExp) return [];
+    assert.equal(typeof route.path, 'string', 'give each route its own path, so this test sees it');
     const methods = Object.keys(route.methods);
     return methods.map((method) => `${method.toUpperCase()} ${route.path.replace(/^\/api/, '')}`);
   });
