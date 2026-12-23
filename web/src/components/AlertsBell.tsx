@@ -10,6 +10,7 @@ const ICON: Record<string, AlertIconShape> = {
   lowbalance: 'warning',
   subscription: 'repeat',
   refund: 'undo',
+  paycheck: 'down',
   digest: 'sparkle',
   report: 'star',
   backup: 'warning',

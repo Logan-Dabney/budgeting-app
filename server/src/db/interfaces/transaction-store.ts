@@ -28,9 +28,9 @@ export interface IReadonlyTransactionStore {
   getTransactionsBetween(from: string, to: string): TransactionDay[];
   /** Every transaction (the rule preview). */
   getAllTransactions(): TransactionRow[];
-  /** Every transaction whose category you didn't pick by hand. */
+  /** Every transaction whose category you didn't pick by hand, except sorted ones someone owes you for. */
   getTransactionsWithoutHandPickedCategory(): CategorizeCandidate[];
-  /** Every transaction whose category you picked by hand. */
+  /** Every transaction whose category you picked by hand, except charges someone owes you for. */
   getTransactionsWithHandPickedCategory(): HandPicked[];
   /** Your note and name for it; undefined when you set neither. */
   getTransactionNote(transactionId: string): TransactionNote | undefined;

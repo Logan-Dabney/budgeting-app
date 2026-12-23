@@ -1,16 +1,17 @@
 // Alerts (category near its limit, large charges, price increases, low balance ahead, new
 // subscriptions, refunds), each of which can be turned off in the budget settings, the
 // weekly digest, and the alerts inbox. New alerts go to the phones through the push service.
-import { addDays, weekStart, daysInMonth, shortDate } from '../../utils/dates.ts';
+import { addDays, weekStart, daysBetween, daysInMonth, shortDate } from '../../utils/dates.ts';
 import { merchantKey } from '../planning/recurring-service.ts';
 import { wholeTransactions } from '../transactions/split-service.ts';
 import { findLowBalance } from '../planning/calendar-service.ts';
-import { round2, formatMoneyAbs, formatMoneyWholeAbs } from '../../utils/money.ts';
-import { OWNER_ALERT_KINDS } from '../../config/constants.ts';
+import { round2, formatMoneyAbs, formatMoneyWholeAbs, sumMoney } from '../../utils/money.ts';
+import { OWED_REMINDER_DAYS, OWNER_ALERT_KINDS } from '../../config/constants.ts';
 import type { PersonRole } from '../../../../shared/types/people.ts';
 import type { IAlertStore } from '../../db/interfaces/alert-store.ts';
 import type { ExpenseLineWithCategory } from '../../db/types/transaction-report.ts';
 import type { IReadonlyAlertReport } from '../../db/interfaces/alert-report.ts';
+import type { IReadonlyOwedReport } from '../../db/interfaces/owed-report.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IPushService } from './interfaces/push-service.ts';
@@ -20,7 +21,9 @@ import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget
 import type { BudgetSettings } from '../budget/types/budget-settings.ts';
 import type { IReadonlyRecurringService } from '../planning/interfaces/recurring-service.ts';
 import type { Recurring, RecurringItem } from '../planning/types/recurring.ts';
+import type { IReadonlyPaycheckPlanService } from '../planning/interfaces/paycheck-plan-service.ts';
 import type { IReadonlyCalendarService } from '../planning/interfaces/calendar-service.ts';
+import type { IReadonlyPaybackService } from '../transactions/interfaces/payback-service.ts';
 import type { IAlertService } from './interfaces/alert-service.ts';
 import type { AlertCandidate, RaisedAlert, InboxAlert, WeeklyDigest } from './types/alert.ts';
 
@@ -34,50 +37,71 @@ const NEW_SUBSCRIPTION_DAYS = 100;
 
 const getHiddenKinds = (role: PersonRole) => (role === 'owner' ? [] : OWNER_ALERT_KINDS);
 
+/** The end of the weekly notification: who still owes you. '' when nobody has for long. */
+function getOwedSentence(owed: WeeklyDigest['still_owed']): string {
+  if (!owed.length) return '';
+  const total = formatMoneyAbs(sumMoney(owed, (o) => o.amount));
+  const people = new Set(owed.map((o) => o.owed_by));
+  if (people.size > 1) return ` ${people.size} people still owe you ${total}.`;
+  return ` ${owed[0].owed_by} still owes you ${total}${owed.length === 1 ? ` for ${owed[0].name}` : ''}.`;
+}
+
 export class AlertService implements IAlertService {
   #alertStore: IAlertStore;
   #alertReport: IReadonlyAlertReport;
   #transactionReport: IReadonlyTransactionReport;
+  #owedReport: IReadonlyOwedReport;
   #readonlyTransactionStore: IReadonlyTransactionStore;
+  #paybackService: IReadonlyPaybackService;
   #pushService: IPushService;
   #budgetService: IReadonlyBudgetService;
   #budgetSettingsService: IReadonlyBudgetSettingsService;
   #recurringService: IReadonlyRecurringService;
   #calendarService: IReadonlyCalendarService;
+  #paycheckPlanService: IReadonlyPaycheckPlanService;
   #readonlyHistoryLoadService: IReadonlyHistoryLoadService;
 
   constructor({
     alertStore,
     alertReport,
     transactionReport,
+    owedReport,
     readonlyTransactionStore,
+    paybackService,
     pushService,
     budgetService,
     budgetSettingsService,
     recurringService,
     calendarService,
+    paycheckPlanService,
     readonlyHistoryLoadService,
   }: {
     alertStore: IAlertStore;
     alertReport: IReadonlyAlertReport;
     transactionReport: IReadonlyTransactionReport;
+    owedReport: IReadonlyOwedReport;
     readonlyTransactionStore: IReadonlyTransactionStore;
+    paybackService: IReadonlyPaybackService;
     pushService: IPushService;
     budgetService: IReadonlyBudgetService;
     budgetSettingsService: IReadonlyBudgetSettingsService;
     recurringService: IReadonlyRecurringService;
     calendarService: IReadonlyCalendarService;
+    paycheckPlanService: IReadonlyPaycheckPlanService;
     readonlyHistoryLoadService: IReadonlyHistoryLoadService;
   }) {
     this.#alertStore = alertStore;
     this.#alertReport = alertReport;
     this.#transactionReport = transactionReport;
+    this.#owedReport = owedReport;
     this.#readonlyTransactionStore = readonlyTransactionStore;
+    this.#paybackService = paybackService;
     this.#pushService = pushService;
     this.#budgetService = budgetService;
     this.#budgetSettingsService = budgetSettingsService;
     this.#recurringService = recurringService;
     this.#calendarService = calendarService;
+    this.#paycheckPlanService = paycheckPlanService;
     this.#readonlyHistoryLoadService = readonlyHistoryLoadService;
   }
 
@@ -129,6 +153,9 @@ export class AlertService implements IAlertService {
     if (settings.subscriptionAlertsEnabled && !this.#readonlyHistoryLoadService.isHistoryLoading())
       candidates.push(...this.#getNewSubscriptionAlerts(today, bills));
     if (settings.refundAlertsEnabled) candidates.push(...this.#getRefundAlerts(today, settings));
+    // With only those days in, pay is found before the monthly bills are.
+    if (settings.paycheckAlertsEnabled && !this.#readonlyHistoryLoadService.isHistoryLoading())
+      candidates.push(...this.#getPaycheckAlerts(today, rec));
     // Checking is projected to run low in the next two weeks. One alert per dip
     // (keyed by the day it starts), so it isn't repeated every day until then.
     const low = settings.lowBalanceAlertsEnabled ? this.#getLowBalanceWarning(today, rec, settings) : null;
@@ -213,15 +240,72 @@ export class AlertService implements IAlertService {
       }));
   }
 
-  // Money back from a merchant in the last 3 days, so a return can be checked off.
+  // Money back from a merchant in the last 3 days, so a return can be checked off. Money that may be what
+  // someone owes you asks that instead, where Budget links it.
   #getRefundAlerts(today: string, settings: BudgetSettings): AlertCandidate[] {
-    return this.#alertReport.getRefundsSince(settings.refundAlertAmount, addDays(today, -3)).map((t) => ({
-      key: `refund:${t.transaction_id}`,
-      kind: 'refund' as const,
-      title: `Refund: ${formatMoneyAbs(t.amount)} back`,
-      body: `${t.merchant_name || t.name}${t.category ? ` · ${t.category}` : ''}`,
-      url: `#/activity?month=${t.date.slice(0, 7)}`,
-    }));
+    const refunds = this.#alertReport.getRefundsSince(settings.refundAlertAmount, addDays(today, -3));
+    if (!refunds.length) return [];
+    const matches = this.#paybackService.getPaybackMatches();
+    return refunds.map((t) => {
+      const match = matches.find((m) => m.transaction_id === t.transaction_id);
+      const alert = { key: `refund:${t.transaction_id}`, kind: 'refund' as const };
+      const from = t.merchant_name || t.name;
+      if (match)
+        return {
+          ...alert,
+          title: match.same_amount
+            ? `Is this ${match.owed_by}'s ${formatMoneyAbs(match.remaining)}?`
+            : `Is this ${formatMoneyAbs(match.unused)} from ${match.owed_by}?`,
+          body: `${from}. They owe you for ${match.charge_name}. Link it on Budget.`,
+          url: `#/budget?owed=${encodeURIComponent(match.transaction_id)}`,
+        };
+      return {
+        ...alert,
+        title: `Refund: ${formatMoneyAbs(t.amount)} back`,
+        body: `${from}${t.category ? ` · ${t.category}` : ''}`,
+        url: `#/activity?month=${t.date.slice(0, 7)}`,
+      };
+    });
+  }
+
+  // A paycheck that came in over the last 3 days: what it covers before the next one, and what's left to
+  // use. One alert per payday, also when two people are paid that day.
+  #getPaycheckAlerts(today: string, recurring: Recurring): AlertCandidate[] {
+    const paychecks = this.#paycheckPlanService.getPaychecksSince(addDays(today, -3), recurring);
+    if (!paychecks.length) return [];
+    const plan = this.#paycheckPlanService.getPaycheckPlan(today, { recurring });
+    const now = plan.periods[0];
+    if (!plan.has_paydays || !now) return [];
+    const until = shortDate(now.to);
+    const shortage = plan.shortage_before_payday;
+    const isShort = shortage !== null && shortage.amount >= 1;
+    const latest = paychecks.map((p) => p.date).sort()[paychecks.length - 1];
+    // The ones before it had their own alert.
+    const names = [...new Set(paychecks.filter((p) => p.date === latest).map((p) => p.name))];
+    const parts = [`${names.join(' and ')}.`];
+    if (isShort && shortage.bill)
+      parts.push(
+        `The biggest bill by then is ${shortage.bill.name} (${formatMoneyWholeAbs(shortage.bill.amount)}), due ${shortDate(shortage.bill.date)}.`,
+      );
+    else if (now.bills.length) parts.push(`Bills until ${until} come to ${formatMoneyWholeAbs(now.bills_total)}.`);
+    if (now.funds >= 1) parts.push(`${formatMoneyWholeAbs(now.funds)} is for sinking funds.`);
+    if (now.keep >= 1)
+      parts.push(
+        `Keep ${formatMoneyWholeAbs(now.keep)} for later${now.keep_for ? ` (${now.keep_for.name}, due ${shortDate(now.keep_for.date)})` : ''}.`,
+      );
+    for (const p of plan.awaited)
+      parts.push(`${p.name} (${formatMoneyWholeAbs(p.amount)}) isn't in yet and isn't counted.`);
+    return [
+      {
+        key: `paycheck:${latest}`,
+        kind: 'paycheck',
+        title: isShort
+          ? `Paycheck in, but checking could be ${formatMoneyWholeAbs(shortage.amount)} short by ${shortDate(shortage.date)}`
+          : `Paycheck in: ${formatMoneyWholeAbs(now.left)} left to use until ${until}`,
+        body: parts.join(' '),
+        url: '#/insights?view=bills&by=paycheck',
+      },
+    ];
   }
 
   #getLowBalanceWarning(today: string, recurring: Recurring, settings: BudgetSettings): AlertCandidate | null {
@@ -352,6 +436,11 @@ export class AlertService implements IAlertService {
       b.price_change && b.price_change.on >= addDays(from, -7) ? [{ name: b.name, ...b.price_change }] : [],
     );
 
+    const stillOwed = this.#owedReport
+      .getOpenOwedPartsOldestFirst()
+      .filter((p) => daysBetween(p.date, today) > OWED_REMINDER_DAYS)
+      .map((p) => ({ owed_by: p.owed_by, name: p.name, amount: p.remaining, date: p.date }));
+
     // Rollover categories' carried-in money is theirs to spend this month too.
     // Money in without a category isn't room in the budget here either.
     const monthSpent = summary.spent + summary.uncategorized_in;
@@ -387,6 +476,7 @@ export class AlertService implements IAlertService {
       unusual,
       upcoming_bills: upcoming,
       price_increases: priceIncreases,
+      still_owed: stillOwed,
       headline: `You spent ${formatMoneyWholeAbs(spent)} this week (not counting bills)${compare}.${budgetLeft}`,
     };
   }
@@ -405,7 +495,7 @@ export class AlertService implements IAlertService {
         key: `digest:${digest.week.from}`,
         kind: 'digest',
         title: 'Your week in money',
-        body: digest.headline + (extras.length ? ` ${extras.join(', ')}.` : ''),
+        body: digest.headline + (extras.length ? ` ${extras.join(', ')}.` : '') + getOwedSentence(digest.still_owed),
         data: digest,
         url: '#/insights',
       },

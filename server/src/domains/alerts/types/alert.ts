@@ -35,5 +35,7 @@ export type WeeklyDigest = {
   unusual: { name: string; amount: number; date: string; reason: string }[];
   upcoming_bills: { name: string; amount: number; date: string }[];
   price_increases: { name: string; from: number; to: number; on: string }[];
+  /** What others have owed you for more than two weeks, oldest charge first. */
+  still_owed: { owed_by: string; name: string; amount: number; date: string }[];
   headline: string;
 };

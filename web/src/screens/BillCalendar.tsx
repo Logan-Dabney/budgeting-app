@@ -8,10 +8,10 @@ import { thisMonth, shiftMonth, dayLabel, shortDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
-// One bill, paycheck or fund due date on a day of GET /api/bill-calendar.
+// One bill, card payment, paycheck or fund due date on a day of GET /api/bill-calendar.
 interface CalendarItem {
   key: string;
-  type: 'bill' | 'income' | 'fund';
+  type: 'bill' | 'card' | 'income' | 'fund';
   status: 'paid' | 'pending' | 'upcoming' | 'late' | 'past';
   name: string;
   amount: number;
@@ -245,8 +245,8 @@ export default function BillCalendar({ params }: { params: URLSearchParams }) {
       )}
       {cal.projected && cal.daily_spend != null && cal.daily_spend > 0 && (
         <p className="muted small center">
-          Projected from {cal.accounts.join(' + ') || 'checking'} ({fmt0(cal.start_balance)} today), your bills and
-          paychecks, and about {fmt0(cal.daily_spend)} a day of everyday spending.
+          Projected from {cal.accounts.join(' + ') || 'checking'} ({fmt0(cal.start_balance)} today), your bills, card
+          payments and paychecks, and about {fmt0(cal.daily_spend)} a day of everyday spending.
         </p>
       )}
     </>
@@ -264,7 +264,8 @@ function DayCell({
   selected: boolean;
   onPick: (date: string) => void;
 }) {
-  const bills = day.items.filter((x) => x.type === 'bill');
+  // A card payment looks like a bill here: it's due, then paid.
+  const bills = day.items.filter((x) => x.type === 'bill' || x.type === 'card');
   const due = bills.filter((x) => x.status === 'upcoming' || x.status === 'late');
   const paid = bills.filter((x) => x.status === 'paid' || x.status === 'pending');
   const income = day.items.some((x) => x.type === 'income');
@@ -337,6 +338,7 @@ function DayDetail({ day, today, threshold }: { day: CalendarDay; today: string;
                 <div className="txn-main">
                   <span className="txn-name">{x.name}</span>
                   <span className="txn-meta muted">
+                    {x.type === 'card' ? 'Card payment · ' : ''}
                     {x.cadence_label}
                     {x.variable ? ', amount varies' : ''}
                   </span>

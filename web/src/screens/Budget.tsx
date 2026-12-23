@@ -10,6 +10,7 @@ import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
+import { OwedCard } from '../components/OwedCard.tsx';
 import { FundsCard } from '../components/FundsCard.tsx';
 import { SetupCard, setupProgress } from '../components/SetupCard.tsx';
 import { SpendingBudgetsSheet } from '../components/SpendingBudgetsSheet.tsx';
@@ -62,6 +63,7 @@ type BudgetSummary = {
 const saveSetupHidden = (hidden: boolean) => api('/settings', { method: 'PUT', body: { setupCardHidden: hidden } });
 
 // params: setup=1 brings the setup steps back, also when they're done (Settings > Setup steps).
+// owed=<payment> opens "Owed to you" and asks about that payment first (owed=all: only opens it).
 export default function Budget({
   navigate,
   params = new URLSearchParams(),
@@ -328,6 +330,7 @@ export default function Budget({
               </button>
             )}
           </section>
+          <OwedCard key={params.get('owed')} navigate={navigate} askAbout={params.get('owed')} onChanged={reload} />
           <FundsCard asOfToday={month !== thisMonth()} />
         </>
       )}

@@ -24,6 +24,7 @@ const SETTINGS = {
   lowBalanceAlertsEnabled: true,
   subscriptionAlertsEnabled: true,
   refundAlertsEnabled: true,
+  paycheckAlertsEnabled: true,
   digestHour: 18,
   digestEnabled: true,
   reportEnabled: true,

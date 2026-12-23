@@ -44,12 +44,22 @@ Everything the app does, screen by screen. Want to see it first? Run the
   raised budgets apply next month. **It never moves money.** You do that in your bank or Robinhood.
 - **Insights**:
   - *This week*: what you spent (bills listed separately), compared with a typical week, plus anything unusual.
-  - *Cash until payday*: your checking balance projected to the next paycheck, from upcoming bills and your usual daily spending.
+  - *Cash until payday*: your checking balance projected to the next paycheck, from upcoming bills, your usual
+    card payments and your usual daily spending. Until every card has a regular monthly payment, what you spend on
+    cards counts as you spend it.
   - *Bills and subscriptions*: found automatically from charges that repeat on a schedule, with the next date and a flag when a price goes up.
-  - *Bills* (calendar): every bill and paycheck on a month calendar, paid ones greyed out, with your
+  - *Bills* (calendar): every bill, card payment and paycheck on a month calendar, paid ones greyed out, with your
     checking balance projected for each day ahead (up to 3 months out). Days where it would drop under
     your low-balance amount ($100 by default, in Settings) are tinted red, and you get a notification
     about two weeks ahead saying which bill causes it and how much to move into checking.
+  - *Bills* › *By paycheck*: what each paycheck covers before the next one, for now and the next two. From what's in
+    checking (or the paycheck) it takes the bills up to and including the next payday, everyday spending, the
+    low-balance amount from Settings, money you've already set aside, and this month's sinking-fund amounts. When a
+    later paycheck can't cover its bills, the earlier one keeps the difference. The rest is "Left to use". It says how
+    much checking would be short and by when, and it doesn't count a late paycheck until it's in. It asks once whether
+    your sinking-fund money is in checking or in savings. It only estimates: it moves no money, and month end still
+    decides about what's left. A rollover budget's money spent on a card counts as spent right away, not when you
+    pay the card.
   - *Savings goals*: progress, and how much a month each needs to hit its date. Month end feeds them.
   - *Net worth*: bank, brokerage and card balances over time (one point per day). When accounts were added in the
     period shown, it names them, since their balances aren't money you made.
@@ -101,7 +111,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
   notes, and ⋯ › Show hidden brings hidden ones back. They follow a pending charge
   when it posts, and so do a category and tax tag you picked.
 - **Alerts and notifications**: when a category passes 90% of its budget, a charge over $200 posts,
-  or a bill goes up, plus a summary every Sunday at 6 PM. They appear under the bell, and as phone
+  a bill goes up, or a paycheck is in (with what's left to use until the next one), plus a summary every Sunday at 6 PM. They appear under the bell, and as phone
   notifications once you turn them on in Settings. On iPhone this needs iOS 16.4+ and the app added
   to your Home Screen.
 
@@ -112,6 +122,14 @@ Everything the app does, screen by screen. Want to see it first? Run the
   calendar shows when they come due.
 - **Split transactions**: split one charge across several categories (a Target run that's half
   groceries, half household), from the transaction in Activity.
+- **Money you're owed back**: tap "Someone owes me for this" in a transaction and say who owes you how much. Your
+  budget, trends, reports, taxes and Ask then count only your share, and an "Owed to you" card on Budget shows who
+  still owes you and for how long. When money comes in with the same amount or their name, that card and the payment's
+  own sheet ask "Is this Sam's $90?". One tap links it, and nothing is linked without your tap. You can also link a
+  payment by hand, part of one, or one payment to several charges, or say it was paid in cash. "Stop expecting it"
+  makes the rest your spending again. The Sunday summary lists what has been open for more than two weeks. Month end
+  counts the whole charge in its month and the payment once it's in your account, so it never suggests using money
+  that isn't back yet. Ask knows who owes you too: the names you typed go to Anthropic with the data it looks up.
 - **Retirement** (Insights > Retire): when you could stop working, from what you have and what you
   save today, and how saving more or retiring later changes it.
 - **Monthly report**: on the 1st, a notification with what came in, what went out, what was left over and how

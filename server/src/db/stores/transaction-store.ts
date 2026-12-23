@@ -32,10 +32,14 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
   #notCategorizedByHand = this.db.prepare<[], CategorizeCandidate>(`
       SELECT transaction_id, date, amount, name, merchant_name, plaid_category_primary, plaid_category_detailed,
         category_id, category_source
-      FROM transactions WHERE category_source IS NULL OR category_source != 'user'`);
+      FROM transactions t
+      WHERE (category_source IS NULL OR category_source != 'user')
+        AND (category_source IS NULL OR category_id IS NULL OR NOT EXISTS (SELECT 1 FROM transaction_splits s
+          WHERE s.transaction_id = t.transaction_id AND s.owed_by IS NOT NULL))`);
   #categorizedByHand = this.db.prepare<[], HandPicked>(`
-      SELECT transaction_id, date, amount, name, merchant_name FROM transactions
-      WHERE category_source = 'user'`);
+      SELECT transaction_id, date, amount, name, merchant_name FROM transactions t
+      WHERE category_source = 'user' AND NOT EXISTS (SELECT 1 FROM transaction_splits s
+        WHERE s.transaction_id = t.transaction_id AND s.owed_by IS NOT NULL)`);
   #withoutHandPickedFund = this.db.prepare<[], FundCandidate>(`
       SELECT transaction_id, date, amount, name, merchant_name, fund_id, fund_source
       FROM transactions WHERE fund_source IS NULL OR fund_source = 'rule'`);

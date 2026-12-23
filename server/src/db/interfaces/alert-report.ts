@@ -7,6 +7,7 @@ export interface IReadonlyAlertReport {
   getLineCategoriesBetween(from: string, to: string): LineCategory[];
   /** Whole transactions of at least that amount from that day on, except transfers. */
   getLargeChargesSince(minAmount: number, since: string): ChargeWithCategory[];
-  /** Posted refunds of at least that amount (a positive number) from that day on, on spending categories. */
+  /** Posted refunds of at least that amount (a positive number) from that day on, on spending
+   *  categories, except money linked to what someone owed you. */
   getRefundsSince(minAmount: number, since: string): ChargeWithCategory[];
 }

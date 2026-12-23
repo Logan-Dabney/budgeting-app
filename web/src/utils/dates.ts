@@ -70,6 +70,17 @@ export function shiftDay(date: string, delta: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// How many days from one day to another; negative when `to` is before `from`.
+export const daysBetween = (from: string, to: string): number =>
+  Math.round((asDate(to).getTime() - asDate(from).getTime()) / 86400000);
+
+// How long ago a day was, for something that is waiting: 'today', 'yesterday', '33 days ago'.
+export function daysAgo(date: string, today: string = localToday()): string {
+  const days = daysBetween(date, today);
+  if (days <= 0) return 'today';
+  return days === 1 ? 'yesterday' : `${days} days ago`;
+}
+
 // 'Dec 5'
 export const shortDate = (date: string): string =>
   asDate(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });

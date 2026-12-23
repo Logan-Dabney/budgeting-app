@@ -19,6 +19,9 @@ export default function owedRoutes({
   // What you still expect, oldest charge first.
   router.get('/owed', (req, res) => res.json(owedReport.getOpenOwedPartsOldestFirst()));
 
+  // Payments that may be from someone who owes you, best guess first.
+  router.get('/owed/matches', (req, res) => res.json(paybackService.getPaybackMatches()));
+
   // A charge's payments, or the charges a payment covers.
   router.get('/transactions/:id/paybacks', (req, res) =>
     res.json(owedReport.getPaybacksOfTransactionOldestFirst(req.params.id)),

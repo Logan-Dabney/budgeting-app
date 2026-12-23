@@ -2,6 +2,7 @@
 // before any real account is linked. Used by `npm run demo` and by DEMO_MODE.
 import { ruleFields } from '../transactions/rule-service.ts';
 import { addDays, daysBetween } from '../../utils/dates.ts';
+import { CARD_PAYMENT_CODE } from '../../config/constants.ts';
 import { round2 } from '../../utils/money.ts';
 import type { LinkKind } from '../../db/types/link.ts';
 import type { SyncedAccount, ManualAccountFields } from '../../db/types/account.ts';
@@ -416,6 +417,14 @@ export class DemoService implements IDemoService {
           if (merchant === 'Netflix' && offset >= -1) value = 17.99;
           const account = amount < 0 || fixed ? 'demo-checking' : n % 3 === 0 ? 'demo-credit' : 'demo-checking';
           add(date, name, merchant, value, primary, detailed, account);
+        }
+      }
+      // The card's side of each payment to it, the next day.
+      for (let offset = -6; offset <= 0; offset++) {
+        for (const [, , amount, primary, detailed, d] of monthly) {
+          const date = day(ym(offset), d + 1);
+          if (detailed === CARD_PAYMENT_CODE && date <= today)
+            add(date, 'PAYMENT THANK YOU', null, -amount, primary, detailed, 'demo-credit');
         }
       }
       // Some month-to-month swings for Trends: more dining out last month, a big

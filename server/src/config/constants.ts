@@ -132,18 +132,27 @@ export const SETTING_DEFAULTS = {
   lowBalanceAlertsEnabled: true, // checking may run low in the next two weeks
   subscriptionAlertsEnabled: true, // a new repeating charge was found
   refundAlertsEnabled: true, // money back from a merchant
+  paycheckAlertsEnabled: true, // a paycheck is in: what it covers and what's left to use
   digestEnabled: true, // weekly Sunday digest
   digestHour: 18, // hour of day (owner's time zone) the digest goes out
   reportEnabled: true, // monthly report on the 1st
   reportHour: 9, // hour of day on the 1st the monthly report goes out
   debtStrategy: 'avalanche', // 'avalanche' (highest rate first) or 'snowball' (smallest balance first)
   debtExtra: 0, // extra per month on top of minimums, for the payoff plan
+  // Where sinking-fund money is kept: 'ask' until you say, then in checking or in savings.
+  fundMoneyPlace: 'ask',
   debtShare: 0.5, // max share of leftover (after the emergency fund) suggested for debt
   setupCardHidden: false, // Budget's setup steps: done, or hidden by you
   debtMinRate: 5, // month end only suggests extra payments on debts at or above this APR (%)
 };
 
-export const SETTING_CHOICES = { debtStrategy: ['avalanche', 'snowball'] };
+export const SETTING_CHOICES = {
+  debtStrategy: ['avalanche', 'snowball'],
+  fundMoneyPlace: ['ask', 'checking', 'savings'],
+};
+
+// Plaid's code for paying a credit card, which SimpleFIN's transactions are given too.
+export const CARD_PAYMENT_CODE = 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT';
 
 // The other keys in the settings table, one per owner (db/stores/*-store.ts built
 // on the setting store). The budget settings use the keys of SETTING_DEFAULTS, and
@@ -171,6 +180,7 @@ export const ALERT_KINDS = [
   'lowbalance',
   'subscription',
   'refund',
+  'paycheck',
   'digest',
   'report',
   'backup',
@@ -215,6 +225,13 @@ export const MAX_TRANSACTION_NAME_LENGTH = 80;
 
 // The longest name for who owes you a part of a charge (SplitService).
 export const MAX_OWED_BY_LENGTH = 60;
+
+// A payment of exactly what is owed is asked about from this many days before the charge: a card charge
+// can post after your friend has paid (PaybackService).
+export const PAYBACK_MATCH_DAYS_BEFORE = 7;
+
+// The weekly summary lists money owed to you once the charge is older than this many days (AlertService).
+export const OWED_REMINDER_DAYS = 14;
 
 // A deleted receipt photo can be put back (Undo) for this long; then it is gone for good
 // (ReceiptService.purgeDeletedReceipts, run on the scheduler's tick and on each delete).

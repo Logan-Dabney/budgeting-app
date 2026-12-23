@@ -4,7 +4,18 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AlertsBell } from '../../src/components/AlertsBell.tsx';
 import { AlertIcon } from '../../src/components/AlertIcon.tsx';
 
-const KINDS = ['budget', 'large', 'price', 'lowbalance', 'subscription', 'refund', 'digest', 'report', 'backup'];
+const KINDS = [
+  'budget',
+  'large',
+  'price',
+  'lowbalance',
+  'subscription',
+  'refund',
+  'paycheck',
+  'digest',
+  'report',
+  'backup',
+];
 
 vi.mock('../../src/api/client.ts', () => ({
   api: vi.fn(async (path: string) =>

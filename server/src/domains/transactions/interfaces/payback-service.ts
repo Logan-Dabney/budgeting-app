@@ -1,8 +1,16 @@
 // Money you're owed back: linking what came in to the parts of charges it pays.
 // PaybackService (../payback-service.ts) fills this.
-import type { OwedPart } from '../../../../../shared/types/owed.ts';
+import type { OwedPart, PaybackMatch } from '../../../../../shared/types/owed.ts';
 
-export interface IPaybackService {
+export interface IReadonlyPaybackService {
+  /**
+   * Money that came in and may be what someone owes you: the same amount as an open part, or their name in
+   * it. Best guess first; a payment or a part can be in several.
+   */
+  getPaybackMatches(): PaybackMatch[];
+}
+
+export interface IPaybackService extends IReadonlyPaybackService {
   /**
    * Links a payment to an owed part: { transaction_id, amount? } for money that came into an account,
    * { cash: true, amount?, paid_on? } for cash. Without an amount it is as much as fits. Returns the
