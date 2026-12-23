@@ -599,7 +599,7 @@ test('an auto-rule leaves a charge someone owes you for where it is; searching f
     { field: 'merchant', pattern: 'Bistro', category_id: cat('Shopping'), include_by_hand: true },
     '2026-12-01',
   );
-  assert.equal(byHand.released, 0);
+  assert.equal(byHand.released, 1); // only the one nobody owes you for
   assert.deepEqual(dinnerNow(), [cat('Travel'), 'user']);
   assert.deepEqual(
     services.transactionService.getTransactions({ q: 'sam' }).map((t) => t.transaction_id),
