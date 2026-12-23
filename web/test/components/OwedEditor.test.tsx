@@ -38,7 +38,7 @@ const part = (fields: Partial<SplitPart>): SplitPart => ({
   ...fields,
 });
 
-const show = (fields: object, onSaved = vi.fn(), picks: object = {}) => {
+const show = (fields: object, onSaved = vi.fn()) => {
   const txn = {
     transaction_id: 't1',
     amount: 120,
@@ -46,15 +46,7 @@ const show = (fields: object, onSaved = vi.fn(), picks: object = {}) => {
     fund_id: null as number | null,
     ...fields,
   };
-  render(
-    <OwedEditor
-      txn={txn}
-      picked={{ category_id: txn.category_id, fund_id: txn.fund_id, ...picks }}
-      categories={categories}
-      onCancel={() => {}}
-      onSaved={onSaved}
-    />,
-  );
+  render(<OwedEditor txn={txn} categories={categories} onCancel={() => {}} onSaved={onSaved} />);
   return onSaved;
 };
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -159,17 +151,17 @@ test('nothing left for a second person: no $0.00, and it says why', () => {
     expect(half).toHaveProperty('disabled', true);
 });
 
-test('a category and fund picked in the sheet but not saved go with it; a failure after that is said', async () => {
-  failing = '/fund';
-  const onSaved = show({ category_id: 3 }, undefined, { category_id: 2, fund_id: 5 });
+test('a failure after who owes you is saved is said beside it', async () => {
+  failing = '/transactions/t1';
+  const onSaved = show({ category_id: 3 });
+  type('What was the charge for?', '2');
   type('Name of person 1', 'Sam');
   fireEvent.click(screen.getByRole('button', { name: 'All of it' }));
   await save(onSaved);
-  expect(calls[0].body).toEqual({ splits: [{ ...own, category_id: 2, fund_id: 5, amount: 120, owed_by: 'Sam' }] });
+  expect(calls[0].body).toEqual({ splits: [{ ...own, category_id: 2, amount: 120, owed_by: 'Sam' }] });
   expect(onSaved.mock.calls[0][0]).toEqual({
     message: "Sam owes you $120.00. The rest didn't save: No connection",
     now: [],
-    category_id: 2,
   });
 });
 

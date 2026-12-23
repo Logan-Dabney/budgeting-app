@@ -83,14 +83,11 @@ export interface OwedSaved {
 // Who owes you for a charge, and how much: a name and an amount each, with Half and All of it.
 export function OwedEditor({
   txn,
-  picked: picks,
   categories,
   onCancel,
   onSaved,
 }: {
   txn: Charge;
-  /** The category and fund picked in the sheet but not saved yet. */
-  picked: { category_id: number | null; fund_id: number | null };
   categories: Category[];
   onCancel: () => void;
   onSaved: (res: OwedSaved) => void;
@@ -100,7 +97,7 @@ export function OwedEditor({
   const wasOwed = splits.some((s) => s.owed_by);
   // Only spending can be owed back, so a charge in Transfers or without a category gets one first.
   const needsCategory = !splits.length && !isSpending(txn.category_id);
-  const [picked, setPicked] = useState(isSpending(picks.category_id) ? String(picks.category_id) : '');
+  const [picked, setPicked] = useState('');
   const before: SplitPartInput[] = splits.length
     ? splits.map(({ id, category_id, amount, note, tax_tag, fund_id, owed_by }) => ({
         id,
@@ -117,7 +114,7 @@ export function OwedEditor({
           amount: txn.amount,
           note: null,
           tax_tag: null,
-          fund_id: picks.fund_id,
+          fund_id: txn.fund_id,
         },
       ];
   const totals = categoryTotals(before);
@@ -202,10 +199,10 @@ export function OwedEditor({
         : 'Nobody owes you for this now.',
       now,
     };
-    // Then the charge itself: its first spending category and its fund, or what your part had once it's all
+    // Then the charge itself: its first spending category, or what your part had once it's all
     // yours. Who owes you is saved by now, so a failure here is said beside that.
     const category = needsCategory ? Number(picked) : whole ? only.category_id : txn.category_id;
-    const fund = whole ? only.fund_id : splits.length ? txn.fund_id : picks.fund_id;
+    const fund = whole ? only.fund_id : txn.fund_id;
     try {
       if (category !== null && category !== txn.category_id) {
         await api(path, { method: 'PATCH', body: { category_id: category } });

@@ -7,6 +7,7 @@ const calls: { path: string; method?: string; body?: unknown }[] = [];
 let rows: Record<string, unknown>[] = [];
 let owed: Record<string, unknown>[] = [];
 let links: Record<string, unknown>[] = [];
+let applied: unknown[] = [];
 let owedFails = false;
 let answer: Promise<unknown> | undefined;
 
@@ -70,6 +71,7 @@ vi.mock('../../src/api/client.ts', () => ({
       if (owedFails) throw new Error('No connection');
       return owed;
     }
+    if (path.endsWith('/suggestions')) return { applied };
     if (path.endsWith('/closed')) return answer;
     if (path.endsWith('/splits')) return { splits: options?.body?.splits?.length ? saved : [] };
     if (path === '/transactions/zelle/paybacks') return links;
@@ -85,6 +87,7 @@ afterEach(() => {
   owed = [];
   links = [];
   owedFails = false;
+  applied = [];
   answer = undefined;
   localStorage.clear();
 });
@@ -201,20 +204,30 @@ test('Undo after marking a charge that was in Transfers puts it back there, once
   ]);
 });
 
-test('a category picked but not saved is still there after marking who owes you', async () => {
+test('with a pick not saved yet, saying who owes you waits for Save, so the pick is not lost', async () => {
   rows = [txn()];
   await open('Bistro');
+  const mark = screen.getByRole('button', { name: 'Someone owes me for this' });
   fireEvent.change(screen.getByLabelText('Category'), { target: { value: '2' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Someone owes me for this' }));
-  fireEvent.change(screen.getByLabelText('Name of person 1'), { target: { value: 'Sam' } });
-  fireEvent.change(screen.getByLabelText('What person 1 owes you'), { target: { value: '90' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save', hidden: false }));
-  await screen.findByText('Sam owes you $90.00.');
-  expect(screen.getByRole('dialog')).toBeTruthy();
-  expect(screen.getByText('Your share').nextSibling?.textContent).toBe('$30.00');
-  expect(screen.getByLabelText('Category')).toHaveProperty('value', '2');
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(writes().at(-1)?.slice(0, 2)).toEqual(['PATCH', '/transactions/t1']));
+  expect(mark).toHaveProperty('disabled', true);
+  screen.getByText('Save your changes first.');
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  expect(mark).toHaveProperty('disabled', false);
+});
+
+test('unlinking says a month you planned can change, also when nothing is owed any more', async () => {
+  rows = [txn({ transaction_id: 'zelle', name: 'Zelle', merchant_name: null, amount: -90, date: '2026-11-25' })];
+  applied = [{ id: 1 }];
+  links = [
+    { id: 7, split_id: 2, owed_by: 'Sam', charge_id: 't1', charge_name: 'Bistro', charge_date: '2026-11-20', transaction_id: 'zelle', payment_name: 'Zelle', amount: 90, date: '2026-11-25' }, // prettier-ignore
+  ];
+  await open('Zelle');
+  const unlink = await screen.findByRole('button', { name: 'Unlink $90.00 from Bistro' });
+  links = [];
+  fireEvent.click(unlink);
+  await screen.findByText(/already divided up/);
+  await waitFor(() => expect(screen.queryByText('Pays you back for')).toBeNull());
+  screen.getByText(/already divided up/);
 });
 
 test('a reply that comes after the sheet closed does not open it again', async () => {

@@ -569,9 +569,10 @@ test('what rollover keeps and what you paid for others add up to what is left ou
 });
 
 test('an auto-rule leaves a charge someone owes you for where it is; searching for them finds it', () => {
-  const { services, stores, cat, add, owe } = setUp();
+  const { services, stores, db, cat, add, owe } = setUp();
   add('mine', '2026-11-18', 40, 'Dining Out');
   add('dinner', '2026-11-20', 120, 'Dining Out');
+  db.exec("UPDATE transactions SET name = 'Bistro', merchant_name = 'Bistro', category_source = 'plaid'");
   owe('dinner', 120, 90);
   const { name } = stores.transactions.getTransactionById('mine')!;
   const change = services.transactionService.changeTransactionCategory(
@@ -581,7 +582,17 @@ test('an auto-rule leaves a charge someone owes you for where it is; searching f
   );
   assert.ok(change.rule, `a rule for ${name}`);
   assert.equal(change.rule.recategorized, 0);
-  assert.equal(stores.transactions.getTransactionById('dinner')!.category_id, cat('Dining Out'));
+  const dinnerNow = () => {
+    const t = stores.transactions.getTransactionById('dinner')!;
+    return [t.category_id, t.category_source];
+  };
+  assert.equal(dinnerNow()[0], cat('Dining Out'));
+  // Undo of a category you picked still hands it back to be sorted.
+  const change2 = (category_id: number | null) =>
+    services.transactionService.changeTransactionCategory('dinner', { category_id }, '2026-12-01');
+  change2(cat('Travel'));
+  change2(null);
+  assert.deepEqual(dinnerNow(), [cat('Groceries'), 'rule']);
   assert.deepEqual(
     services.transactionService.getTransactions({ q: 'sam' }).map((t) => t.transaction_id),
     ['dinner'],

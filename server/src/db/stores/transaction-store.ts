@@ -34,7 +34,7 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
         category_id, category_source
       FROM transactions t
       WHERE (category_source IS NULL OR category_source != 'user')
-        AND (category_id IS NULL OR NOT EXISTS (SELECT 1 FROM transaction_splits s
+        AND (category_source IS NULL OR category_id IS NULL OR NOT EXISTS (SELECT 1 FROM transaction_splits s
           WHERE s.transaction_id = t.transaction_id AND s.owed_by IS NOT NULL))`);
   #categorizedByHand = this.db.prepare<[], HandPicked>(`
       SELECT transaction_id, date, amount, name, merchant_name FROM transactions

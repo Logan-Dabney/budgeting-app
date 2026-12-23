@@ -497,7 +497,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             say(said.join(' '), { label: 'Undo', onSelect: () => undoSave(txn, res) });
             txns.reload();
           }}
-          onOwedSaved={(res, keepOpen) => {
+          onOwedSaved={(res) => {
             const txn = selected;
             const saved = {
               splits: res.now,
@@ -506,15 +506,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               tax: res.tax,
               category: res.category_id ? { category_id: res.category_id } : undefined,
             };
-            setSelected(
-              keepOpen
-                ? {
-                    ...txn,
-                    category_id: res.category_id ?? txn.category_id,
-                    splits: res.now.map((p) => ({ ...p, fund: p.fund ?? null })),
-                  }
-                : null,
-            );
+            setSelected(null);
             say(res.message, { label: 'Undo', onSelect: () => undoSave(txn, saved) });
             txns.reload();
             if (res.fund) funds.reload();
@@ -611,8 +603,7 @@ function Recategorize({
   onReceiptDeleted: (id: number, putBack: () => void) => void;
   /** A split saved, or removed (with the parts it had). */
   onSplitSaved: (removed?: SplitPart[]) => void;
-  /** Who owes you for it saved; keepOpen when the sheet has picks you haven't saved yet. */
-  onOwedSaved: (res: OwedSaved, keepOpen: boolean) => void;
+  onOwedSaved: (res: OwedSaved) => void;
   /** A payment linked or unlinked, or a part you stopped (or started) expecting. */
   onOwedChanged: (part: OwedPart) => void;
   /** Money that came in was linked or unlinked: how much of it pays you back now. */
@@ -834,23 +825,7 @@ function Recategorize({
           onRemoved={onSplitSaved}
         />
       )}
-      {owing && (
-        <OwedEditor
-          txn={txn}
-          picked={{
-            category_id: Number(categoryId) || null,
-            fund_id: fundChanged && fundId !== AUTO ? Number(fundId) || null : txn.fund_id,
-          }}
-          categories={categories}
-          onCancel={() => setOwing(false)}
-          onSaved={(res) => {
-            setOwing(false);
-            // It saved the fund, and a category only where the charge needed one. The rest waits for Save.
-            const categoryWaits = categoryChanged && categoryId !== String(res.category_id);
-            onOwedSaved(res, categoryWaits || taxChanged);
-          }}
-        />
-      )}
+      {owing && <OwedEditor txn={txn} categories={categories} onCancel={() => setOwing(false)} onSaved={onOwedSaved} />}
       {owedPart && (
         <OwedPartDetail
           part={owedPart}
@@ -940,9 +915,10 @@ function Recategorize({
                 </li>
               ))}
             </ul>
-            <button type="button" className="secondary" onClick={() => setOwing(true)}>
+            <button type="button" className="secondary" disabled={changed || saving} onClick={() => setOwing(true)}>
               Change who owes you
             </button>
+            {changed && <p className="muted small">Save your changes first.</p>}
           </>
         )}
         {txn.amount < 0 && !txn.hidden && !txn.splits?.length && (
@@ -969,11 +945,13 @@ function Recategorize({
             ))}
             {!split && !isOwed && txn.category_source === 'user' && <option value={AUTO}>{LET_THE_APP_DECIDE}</option>}
           </select>
-          {txn.category_source === 'rule' && !categoryChanged && startCategory === String(txn.category_id) && (
-            <p className="muted small">
-              {sortedBy ? `Your auto-rule for “${sortedBy.pattern}” put this here.` : 'An auto-rule put this here.'}
-            </p>
-          )}
+          {txn.category_source === 'rule' &&
+            !categoryChanged &&
+            (!isOwed || startCategory === String(txn.category_id)) && (
+              <p className="muted small">
+                {sortedBy ? `Your auto-rule for “${sortedBy.pattern}” put this here.` : 'An auto-rule put this here.'}
+              </p>
+            )}
           {showRule && (
             <>
               <label className="check">
@@ -1064,9 +1042,17 @@ function Recategorize({
           </button>
         </form>
         {!isOwed && txn.amount > 0 && !txn.hidden && (
-          <button type="button" className="secondary owed-mark" onClick={() => setOwing(true)}>
-            Someone owes me for this
-          </button>
+          <>
+            <button
+              type="button"
+              className="secondary owed-mark"
+              disabled={changed || saving}
+              onClick={() => setOwing(true)}
+            >
+              Someone owes me for this
+            </button>
+            {changed && <p className="muted small">Save your changes first.</p>}
+          </>
         )}
         <Receipts txn={txn} onChanged={onChanged} onDeleted={onReceiptDeleted} />
       </div>

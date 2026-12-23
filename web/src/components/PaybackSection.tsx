@@ -43,7 +43,13 @@ export function PaybackSection({
       <ErrorNote error={owed.error} onRetry={owed.reload} />
     </>
   );
-  if (!linked.data || (!links.length && !open.length)) return loadErrors;
+  if (!linked.data || (!links.length && !open.length))
+    return (
+      <>
+        {loadErrors}
+        <PlannedMonthNote month={planned} />
+      </>
+    );
 
   const refresh = async (paysBackCents: number) => {
     setPicked(null);

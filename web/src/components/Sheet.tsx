@@ -135,12 +135,11 @@ export function Sheet({
     lostField(f) || differs(f, (el) => submitted.current.get(el) ?? opened.current.get(el));
   const changedForms = () =>
     forms().filter((f) => {
-      const failed = submittedForms.current.has(f) && f.querySelector('[role="alert"]') !== null;
-      if (f.dataset.unsaved !== undefined || failed) return true;
+      if (f.dataset.unsaved !== undefined) return true;
       if (!lostField(f) && !differs(f, (el) => opened.current.get(el))) return false;
       if (!submittedForms.current.has(f)) return true;
       // Already submitted as it is: still unsaved only if the form shows an error.
-      return changedSinceSubmit(f);
+      return changedSinceSubmit(f) || f.querySelector('[role="alert"]') !== null;
     });
   // A form submitted as it is whose Save is disabled: its save is still running.
   const saving = () =>
