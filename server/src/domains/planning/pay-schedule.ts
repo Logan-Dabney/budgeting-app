@@ -57,24 +57,32 @@ export function getPaydayAfter(schedule: PaySchedule, deposited: string): string
   return getDueDates(schedule, addDays(deposited, MAX_DAYS_EARLY + 1), addDays(deposited, 40))[0].date;
 }
 
-/** How well a schedule explains the deposits: how many don't fit, and how many days off the rest are. */
+/**
+ * How well a schedule explains the deposits: how many don't fit, and how many days early the rest
+ * came, as they are (`off`) and against a Friday for weekend paydays (`offEarly`).
+ */
 function scoreSchedule(schedule: PaySchedule, dates: string[]): { misses: number; off: number; offEarly: number } {
   const last = dates[dates.length - 1];
   const open = getDueDates(schedule, dates[0], addDays(last, MAX_DAYS_EARLY)).map((p) => p.due);
-  let misses = 0;
   let off = 0;
   let offEarly = 0;
+  const unmatched: string[] = [];
   for (const date of dates) {
     const i = open.findIndex((due) => due >= date && daysBetween(date, due) <= MAX_DAYS_EARLY);
     if (i === -1) {
-      misses++;
+      unmatched.push(date);
       continue;
     }
     const [due] = open.splice(i, 1);
     off += daysBetween(date, due);
     offEarly += Math.abs(daysBetween(date, paidOn(due, true)));
   }
-  return { misses: misses + open.length, off, offEarly };
+  // A deposit a few days late misses its payday, once: not as an extra deposit and a skipped payday.
+  for (const date of unmatched) {
+    const i = open.findIndex((due) => due < date && daysBetween(due, date) <= MAX_DAYS_EARLY);
+    if (i !== -1) open.splice(i, 1);
+  }
+  return { misses: unmatched.length + open.length, off, offEarly };
 }
 
 function getCandidates(dates: string[]): PaySchedule[] {
@@ -105,8 +113,9 @@ function getCandidates(dates: string[]): PaySchedule[] {
 }
 
 /**
- * The pay schedule these deposits follow, and what a paycheck is likely to be: the middle of the
- * last three, so one bonus or a first raised paycheck doesn't change it. Null when no schedule
+ * The pay schedule these deposits follow, and what the next paycheck is at least likely to be: the
+ * lower of the last two, or the middle of the last three if that is less. So a bonus or a first raised
+ * paycheck doesn't count yet, and a smaller one does at once. Null when no schedule
  * fits or the amounts have nothing in common.
  * @param deposits one per day, oldest first
  */
@@ -119,20 +128,26 @@ export function findPaySchedule(deposits: Deposit[]): PayMatch | null {
   if (near < Math.ceil((amounts.length * 2) / 3)) return null;
 
   const dates = recent.map((d) => d.date);
-  let best: { schedule: PaySchedule; misses: number; off: number } | null = null;
+  const last = dates[dates.length - 1];
+  const allowed = recent.length >= MIN_DEPOSITS_FOR_A_MISS ? 1 : 0;
+  let best: { schedule: PaySchedule; cost: number; next: string } | null = null;
   for (const candidate of getCandidates(dates)) {
     const { misses, off, offEarly } = scoreSchedule(candidate, dates);
+    if (misses > allowed) continue;
     // Weekend paydays come early only when they have so far; otherwise the later date is the safe one.
-    const weekendEarly = offEarly < off;
-    const daysOff = Math.min(off, offEarly);
-    if (!best || misses < best.misses || (misses === best.misses && daysOff < best.off))
-      best = { schedule: { ...candidate, weekend_early: weekendEarly }, misses, off: daysOff };
+    const schedule = { ...candidate, weekend_early: offEarly < off };
+    // One miss is worse than one early payday, but better than nearly all of them being early.
+    const cost = misses * (MAX_DAYS_EARLY + 1) + Math.min(off, offEarly);
+    if (best && cost > best.cost) continue;
+    const next = getPaydayAfter(schedule, last);
+    // Two that fit as well: the one whose next payday is later, so money isn't counted too soon.
+    if (!best || cost < best.cost || next > best.next) best = { schedule, cost, next };
   }
-  const allowed = recent.length >= MIN_DEPOSITS_FOR_A_MISS ? 1 : 0;
-  if (!best || best.misses > allowed) return null;
+  if (!best) return null;
+  const paid = recent.map((d) => d.amount);
   return {
     schedule: best.schedule,
-    amount: median(recent.slice(-3).map((d) => d.amount)),
+    amount: Math.min(median(paid.slice(-3)), ...paid.slice(-2)),
     variable: amounts.some((a) => Math.abs(a - typical) > typical * 0.01),
   };
 }

@@ -2,7 +2,7 @@
 // already been paid, and the projected checking balance for the days ahead,
 // so a low point shows up before it happens.
 import { addDays, addMonths, daysBetween, lastDayOfMonth } from '../../utils/dates.ts';
-import { occurrencesBetween } from './recurring-service.ts';
+import { getPaychecks, occurrencesBetween } from './recurring-service.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IReadonlyRecurringService } from './interfaces/recurring-service.ts';
@@ -36,7 +36,7 @@ export function findLowBalance(
     if (days[i].low < lowest.low) lowest = days[i];
   }
   const bills = events.filter((e) => e.type !== 'income' && e.date >= days[start].date && e.date <= lowest.date);
-  const payday = events.find((e) => e.type === 'income' && e.date >= lowest.date);
+  const payday = getPaychecks(events.filter((e) => e.type === 'income')).find((e) => e.date >= lowest.date);
   return {
     starts: days[start].date,
     date: lowest.date,

@@ -114,7 +114,7 @@ const TOOLS = [
   {
     name: 'get_cash_forecast',
     description:
-      'Projected checking balance from today until the next payday, with the bills due through that day (late ones count as today).',
+      'Projected checking balance from today until the next payday, with the bills due through that day (late ones count as today). When every card has a regular monthly payment, those payments are counted and daily_spend leaves out what is spent on cards.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {

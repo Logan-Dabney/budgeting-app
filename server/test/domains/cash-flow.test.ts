@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
+import { findLowBalance } from '../../src/domains/planning/calendar-service.ts';
 import { addDays, addMonths } from '../../src/utils/dates.ts';
 import { CARD_PAYMENT_CODE } from '../../src/config/constants.ts';
 import { buildTestWiring } from '../wiring.ts';
@@ -72,14 +73,20 @@ const cardSpending = (account = 'card'): Txn[] =>
     account,
     primary: 'FOOD_AND_DRINK',
   }));
-const cardPayments = (days = ['20', '20', '20', '20', '20'], name = 'CARD AUTOPAY'): Txn[] =>
-  days.map((d, i) => ({
-    date: `${MONTHS[i]}-${d}`,
-    name,
-    amount: 500 + i * 10,
-    primary: 'LOAN_PAYMENTS',
-    detailed: CARD_PAYMENT_CODE,
-  }));
+// What leaves checking, and the same amount on the card two days later.
+const cardPayments = (days = ['20', '20', '20', '20', '20'], card: string | null = 'card'): Txn[] =>
+  days.flatMap((d, i) => {
+    const out = {
+      date: `${MONTHS[i]}-${d}`,
+      name: 'CARD AUTOPAY',
+      amount: 500 + i * 10,
+      primary: 'LOAN_PAYMENTS',
+      detailed: CARD_PAYMENT_CODE,
+    };
+    return card
+      ? [out, { ...out, date: addDays(out.date, 2), name: 'THANK YOU', amount: -out.amount, account: card }]
+      : [out];
+  });
 
 test('a card paid every month counts as that payment, not as the spending on it', () => {
   const s = setup([...pay(), ...cardSpending(), ...cardPayments()]);
@@ -127,6 +134,10 @@ test('without a regular payment to every card, card spending counts day by day',
   assert.ok(daily(cardSpending()) > 5, 'no payments at all');
   assert.ok(daily([...cardSpending(), ...cardPayments(['02', '28', '05', '25', '11'])]) > 5, 'paid now and then');
   assert.ok(daily([...cardSpending(), ...cardSpending('card2'), ...cardPayments()]) > 5, 'one card of two');
+  assert.ok(daily([...cardSpending(), ...cardPayments(undefined, 'card2')]) > 5, 'the payments go to another card');
+  assert.ok(daily([...cardSpending(), ...cardPayments(undefined, null)]) > 5, 'the payments go to a card not linked');
+  const old = cardPayments().map((t) => ({ ...t, date: addDays(t.date, -90) }));
+  assert.ok(daily([...cardSpending(), ...old]) > 5, 'the payments stopped');
 });
 
 test('a card payment not seen on its day counts today, and a pending one has been paid', () => {
@@ -201,7 +212,48 @@ test('what a sinking fund paid for is not everyday spending', () => {
   assert.equal(forecastService.getCashForecast(TODAY).daily_spend, 0);
 });
 
+test('a payment to a card that isn’t linked still leaves checking', () => {
+  const p = setup([...pay(), ...cardPayments(undefined, null)]).calendarService.getBalanceProjection(
+    TODAY,
+    '2026-12-31',
+  );
+  assert.deepEqual(
+    p.events.filter((e) => e.type === 'card').map((e) => e.date),
+    ['2026-12-20'],
+  );
+});
+
+test('a monthly transfer to savings is not a card payment', () => {
+  const saving = MONTHS.map((m) => ({
+    date: `${m}-08`,
+    name: 'TO SAVINGS',
+    amount: 200,
+    primary: 'TRANSFER_OUT',
+    detailed: 'TRANSFER_OUT_SAVINGS',
+  }));
+  assert.deepEqual(setup([...pay(), ...saving]).recurringService.getRecurring(TODAY).card_payments, []);
+});
+
+test('pay that stopped is not expected, and regular money back from a shop is not pay', () => {
+  const income = (txns: Txn[]) => setup(txns).recurringService.getRecurring(TODAY).income;
+  assert.equal(income(pay().filter((t) => t.date < '2026-10-20')).length, 0);
+  const refunds = pay().map((t, i) => ({
+    ...t,
+    name: 'CORNER MARKET',
+    amount: i % 2 ? -20 : -26,
+    primary: 'FOOD_AND_DRINK',
+  }));
+  assert.equal(income(refunds).length, 0);
+});
+
+test('a small pending deposit from an employer is not the paycheck', () => {
+  const refund: Txn = { date: '2026-12-08', name: 'ACME PAYROLL', amount: -80, primary: 'INCOME', pending: 1 };
+  assert.equal(setup([...pay(), refund]).forecastService.getCashForecast(TODAY).payday?.date, '2026-12-15');
+});
+
 test('monthly interest is not a payday', () => {
   const interest = MONTHS.map((m) => ({ date: `${m}-10`, name: 'INTEREST PAID', amount: -4, primary: 'INCOME' }));
   assert.equal(setup([...pay(), ...interest]).forecastService.getCashForecast(TODAY).payday?.date, '2026-12-15');
+  const { events, days } = setup([...pay(), ...interest]).calendarService.getBalanceProjection(TODAY, '2026-12-31');
+  assert.equal(findLowBalance({ events, days: days.slice(0, 2) }, 100000)?.payday?.date, '2026-12-15');
 });

@@ -248,7 +248,8 @@ function ForecastCard() {
       </div>
       <p className="muted small">
         {fmt0(f.bills_total)} in {f.events.some((e) => e.type === 'card') ? 'bills and card payments' : 'bills'}{' '}
-        {f.payday ? 'through payday' : 'by then'}, plus about {fmt0(f.daily_spend)} a day of everyday spending.
+        {f.payday ? 'through payday' : 'by then'}
+        {f.daily_spend >= 1 && `, plus about ${fmt0(f.daily_spend)} a day of everyday spending`}.
         {tight && ` Your balance gets low${f.payday ? ' before payday' : ''}, so watch the extras.`}
       </p>
       {f.events.length > 0 && (

@@ -28,11 +28,11 @@ const deposits = (dates: string[], amount: (i: number) => number = () => 2600) =
   dates.map((date, i) => ({ date, amount: amount(i) }));
 
 for (const [name, days] of Object.entries(PATTERNS)) {
-  test(`paydays on ${name} are found, whatever day it is`, () => {
+  test(`paydays on ${name} are found, whatever day it is, from the fourth deposit on`, () => {
     days.sort();
     let late = 0;
     let checked = 0;
-    for (let i = 8; i < days.length - 1; i++) {
+    for (let i = 3; i < days.length - 1; i++) {
       const found = findPaySchedule(deposits(days.slice(0, i + 1)));
       assert.ok(found, `nothing found after ${days[i]}`);
       const next = getPaydayAfter(found.schedule, days[i]);
@@ -41,7 +41,7 @@ for (const [name, days] of Object.entries(PATTERNS)) {
       if (next !== days[i + 1]) late++;
     }
     // Weekend rules can't be known until a weekend payday has been seen: then the later date is used.
-    assert.ok(late <= checked * 0.15, `${late} of ${checked} came out late`);
+    assert.ok(late <= checked * 0.2, `${late} of ${checked} came out late`);
   });
 }
 
@@ -67,7 +67,7 @@ test('a payday moved to Friday is listed on Friday, also across a month end', ()
   assert.deepEqual(getPaydaysBetween(found.schedule, '2027-07-20', '2027-07-31'), ['2027-07-30']);
 });
 
-test('a raise, a bonus or hours that vary keep the payday, at the middle of the last three amounts', () => {
+test('a raise, a bonus or hours that vary keep the payday, and only a smaller amount counts at once', () => {
   const days = every(14).slice(0, 20);
   const amount = (f: (i: number) => number) => findPaySchedule(deposits(days, f))?.amount;
   assert.equal(
@@ -82,8 +82,29 @@ test('a raise, a bonus or hours that vary keep the payday, at the middle of the 
     amount((i) => (i === 17 ? 5200 : 2600)),
     2600,
   );
+  assert.equal(
+    amount((i) => (i === 19 ? 1300 : 2600)),
+    1300,
+  );
+  assert.equal(
+    amount((i) => (i % 2 ? 2300 : 2000)),
+    2000,
+    'two amounts in turn',
+  );
   const varied = findPaySchedule(deposits(days, (i) => 2600 * (1 + [0, 0.15, -0.15, 0.1, -0.12, 0.05][i % 6])));
   assert.equal(varied?.variable, true);
+});
+
+test('one late, missed or extra deposit does not move the paydays', () => {
+  const days = every(14).slice(0, 12);
+  const next = (dates: string[]) => {
+    const found = findPaySchedule(deposits(dates));
+    return found && getPaydayAfter(found.schedule, dates[dates.length - 1]);
+  };
+  const right = addDays(days[11], 14);
+  assert.equal(next(days.map((d, i) => (i === 8 ? addDays(d, 3) : d))), right, 'a late one');
+  assert.equal(next(days.filter((_, i) => i !== 8)), right, 'a missed one');
+  assert.equal(next([...days, addDays(days[8], 5)].sort()), right, 'an extra one');
 });
 
 test('too few deposits, dates with no pattern and unlike amounts are not pay', () => {

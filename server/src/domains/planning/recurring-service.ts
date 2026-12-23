@@ -27,6 +27,8 @@ const MIN_PAYDAY_SHARE = 0.1;
 
 // How long a card still counts as in use after a charge on it.
 const CARD_IN_USE_DAYS = 90;
+// A card payment leaves the bank and lands on the card within this many days.
+const CARD_PAYMENT_DAYS_APART = 5;
 
 // Categories whose bills change a little every month (power, water...).
 const VARIABLE_CATEGORIES = new Set<string | null>(['Utilities']);
@@ -115,23 +117,21 @@ function sumByDay(list: RecurringCandidate[]): RecurringCandidate[] {
   return byDate;
 }
 
-// A payee's deposits, or one group for each account when it pays into several on the same day (part
-// to checking, part to savings): each part is its own paycheck.
+// A payee's deposits, or one group for each account when it pays into several on the same days (part
+// to checking, part to savings): each part is its own paycheck. One such day can be a move to another bank.
 function splitByAccount(key: string, list: RecurringCandidate[]): [string, RecurringCandidate[]][] {
-  const accountOn = new Map<string, string>();
-  const split = list.some((t) => {
-    const other = accountOn.get(t.date);
-    accountOn.set(t.date, t.account_id);
-    return other !== undefined && other !== t.account_id;
-  });
-  if (!split) return [[key, list]];
+  const accountsOn = new Map<string, Set<string>>();
+  for (const t of list) accountsOn.set(t.date, (accountsOn.get(t.date) ?? new Set()).add(t.account_id));
+  const splitDays = [...accountsOn.values()].filter((ids) => ids.size > 1).length;
+  if (splitDays < 2) return [[key, list]];
   const accounts = [...new Set(list.map((t) => t.account_id))];
   return accounts.map((id) => [`${key}@${id}`, list.filter((t) => t.account_id === id)]);
 }
 
 /**
  * The usual payment to each credit card, from what goes out of bank accounts. Empty unless every card
- * in use has a monthly one: a card paid now and then can't be planned for.
+ * in use gets a monthly one: a card paid now and then, or from elsewhere, can't be planned for. A card
+ * gets a payment when the same amount shows up on it within a few days.
  */
 function detectCardPayments(txns: RecurringCandidate[], today: string): RecurringItem[] {
   const groups = new Map<string, RecurringCandidate[]>();
@@ -158,7 +158,19 @@ function detectCardPayments(txns: RecurringCandidate[], today: string): Recurrin
       buildItem({ key, list, byDate, cadence: monthly, amount, variable: true, priceChange: null, pay: null, today }),
     );
   }
-  return items.length >= cardsInUse.size ? items : [];
+  const paid = txns.filter((t) => items.some((i) => i.transaction_ids.includes(t.transaction_id)));
+  const getsPaid = (card: string) =>
+    txns.some(
+      (t) =>
+        t.account_id === card &&
+        t.amount < 0 &&
+        t.date > addDays(today, -CARD_IN_USE_DAYS) &&
+        paid.some(
+          (p) =>
+            Math.abs(p.amount + t.amount) < 0.01 && Math.abs(daysBetween(p.date, t.date)) <= CARD_PAYMENT_DAYS_APART,
+        ),
+    );
+  return [...cardsInUse].every(getsPaid) ? items : [];
 }
 
 const isCardPayment = (t: RecurringCandidate): boolean =>
@@ -302,7 +314,7 @@ export function detectRecurring(txns: RecurringCandidate[], today: string): Recu
 }
 
 /** The income whose dates count as paydays: not interest and the like, next to a paycheck. */
-export function getPaychecks(income: RecurringItem[]): RecurringItem[] {
+export function getPaychecks<T extends { amount: number }>(income: T[]): T[] {
   const biggest = Math.max(0, ...income.map((i) => i.amount));
   return income.filter((i) => i.amount >= biggest * MIN_PAYDAY_SHARE);
 }
