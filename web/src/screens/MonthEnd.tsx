@@ -7,7 +7,7 @@ import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Empty } from '../components/Empty.tsx';
-import { thisMonth, shiftMonth, monthLabel } from '../utils/dates.ts';
+import { thisMonth, shiftMonth, monthLabel, shortDate } from '../utils/dates.ts';
 import { fmt0, keepAmountChars } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
@@ -68,6 +68,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
   const total = included.reduce((a, r) => a + Number(r.amount), 0);
   const leftover = Math.floor(data?.leftover ?? 0);
   const applied = data?.applied ?? [];
+  const held = (data?.summary.rolled_over ?? 0) > 0;
   const isCurrent = month >= thisMonth();
 
   const update = (i: number, changes: Partial<Row>) =>
@@ -118,7 +119,10 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
       {data && (
         <>
           <section className="card hero">
-            <span className="label">Left over in {monthLabel(month)}</span>
+            {/* Rollover categories keep some of what was left over: this is the rest. */}
+            <span className="label">
+              {held ? 'Left to plan' : 'Left over'} in {monthLabel(month)}
+            </span>
             <strong className={leftover < 0 ? 'neg' : 'pos'}>{fmt0(data.leftover)}</strong>
             <span className="muted">
               {fmt0(data.summary.income)} in, {fmt0(data.summary.spent)} spent
@@ -185,6 +189,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                       <input
                         type="checkbox"
                         checked={r.include}
+                        disabled={isCurrent}
                         onChange={(e) => update(i, { include: e.target.checked })}
                       />
                       <span className="sugg-label">{r.label}</span>
@@ -194,6 +199,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                       <input
                         inputMode="numeric"
                         value={r.amount}
+                        disabled={isCurrent}
                         aria-label={`Amount for ${r.label}`}
                         // Typing an amount ticks the row, so the change is applied (clearing it doesn't).
                         onChange={(e) => {
@@ -222,11 +228,24 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                   {fmt0(total)} of {fmt0(leftover)}
                 </strong>
               </div>
-              {total > leftover && <p className="field-error">That's more than you have left over.</p>}
+              {total > leftover && (
+                <p className="field-error">That's more than you have {held ? 'left to plan' : 'left over'}.</p>
+              )}
               <ErrorNote error={actionError} />
-              <button className="primary" onClick={apply} disabled={busy || included.length === 0 || total > leftover}>
-                {busy ? 'Saving…' : 'Use this plan'}
-              </button>
+              {isCurrent ? (
+                <p className="muted small">
+                  You can change and use this plan once {monthLabel(month)} is over, on{' '}
+                  {shortDate(`${shiftMonth(month, 1)}-01`)}.
+                </p>
+              ) : (
+                <button
+                  className="primary"
+                  onClick={apply}
+                  disabled={busy || included.length === 0 || total > leftover}
+                >
+                  {busy ? 'Saving…' : 'Use this plan'}
+                </button>
+              )}
             </section>
           ) : (
             !data.shortfall && (

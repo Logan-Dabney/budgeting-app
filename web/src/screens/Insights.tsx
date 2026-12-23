@@ -93,6 +93,7 @@ type NetWorthHistory = {
   points: { date: string; net_worth: number }[];
   change: number;
   since: string | null;
+  accounts_added: { name: string; date: string }[];
 };
 
 const inDays = (n: number) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
@@ -403,12 +404,28 @@ function GoalsCard() {
   );
 }
 
+// How many added accounts the net worth card names.
+const MAX_ACCOUNTS_NAMED = 3;
+
 const RANGES = [
   { id: 90, label: '3M' },
   { id: 180, label: '6M' },
   { id: 365, label: '1Y' },
   { id: 3650, label: 'All' },
 ];
+
+// An account you add comes with its whole balance, which isn't money made or lost.
+function AccountsAdded({ accounts }: { accounts: NetWorthHistory['accounts_added'] }) {
+  const named = accounts.slice(0, MAX_ACCOUNTS_NAMED);
+  const more = accounts.length - named.length;
+  return (
+    <p className="muted small">
+      Some of this is from {accounts.length === 1 ? 'an account' : 'accounts'} you added:{' '}
+      {named.map((a) => `${a.name} (${shortDate(a.date)})`).join(', ')}
+      {more > 0 && ` and ${more} more`}.
+    </p>
+  );
+}
 
 function NetWorthCard({ navigate }: { navigate: Navigate }) {
   const [days, setDays] = useState(180);
@@ -445,6 +462,7 @@ function NetWorthCard({ navigate }: { navigate: Navigate }) {
           {fmt0(Math.abs(data.change))} since {shortDate(data.since)}
         </p>
       )}
+      {data.accounts_added.length > 0 && <AccountsAdded accounts={data.accounts_added} />}
       <ul className="list tight">
         <li className="acct">
           <span>Cash</span>

@@ -50,6 +50,9 @@ export const utcToday = (now: Date): string => now.toISOString().slice(0, 10);
 // and compare as text.
 export const sqliteUtcTime = (date: Date): string => date.toISOString().slice(0, 19).replace('T', ' ');
 
+/** The moment a time SQLite wrote ('YYYY-MM-DD HH:MM:SS', UTC) stands for. */
+export const fromSqliteUtcTime = (time: string): Date => new Date(`${time.replace(' ', 'T')}Z`);
+
 const toUTC = (date: string): number => {
   const [y, m, d] = date.split('-').map(Number);
   return Date.UTC(y, m - 1, d);

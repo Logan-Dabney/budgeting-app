@@ -35,12 +35,12 @@ Everything the app does, screen by screen. Want to see it first? Run the
   unspent money" in a category's sheet and what it doesn't spend carries into next month's budget,
   while going over comes out of it ("+$42 from October"). It starts the month you turn it on.
 - **Month end**: works out income minus spending (leaving out what rollover categories keep) and suggests, in order:
-  1. raising next month's budget for categories you overspent in 2 of the last 3 months,
+  1. raising next month's budget for categories you overspent three months in a row,
   2. building your emergency fund (3 months of spending by default),
   3. the extra mortgage payments your mortgage payoff plan calls for that month, then paying extra on your debt with an interest rate of 5% or more, aimed at the debt your payoff plan targets first,
   4. staying on pace for goals with a date,
   5. splitting the rest between investing and savings.
-  You can edit or untick any line, then tap "Use this plan". Goals get credited and
+  You can edit or untick any line, then tap "Use this plan" once the month is over. Goals get credited and
   raised budgets apply next month. **It never moves money.** You do that in your bank or Robinhood.
 - **Insights**:
   - *This week*: what you spent (bills listed separately), compared with a typical week, plus anything unusual.
@@ -51,9 +51,11 @@ Everything the app does, screen by screen. Want to see it first? Run the
     your low-balance amount ($100 by default, in Settings) are tinted red, and you get a notification
     about two weeks ahead saying which bill causes it and how much to move into checking.
   - *Savings goals*: progress, and how much a month each needs to hit its date. Month end feeds them.
-  - *Net worth*: bank, brokerage and card balances over time (one point per day).
+  - *Net worth*: bank, brokerage and card balances over time (one point per day). When accounts were added in the
+    period shown, it names them, since their balances aren't money you made.
   - *Trends*: spending by category month over month, with callouts like "92% more on Dining Out
-    than in October", and this month so far vs the same point last month.
+    than in October", and this month so far vs the same point last month. Tap a category's
+    bar to see that month's transactions.
   - *Debt*: a payoff plan for your cards and loans. Avalanche (highest interest first, least
     interest overall) or snowball (smallest balance first). Set an extra amount per month and see
     your debt-free date, total interest, the payoff order, and how it compares with paying only minimums.

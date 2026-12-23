@@ -68,7 +68,9 @@ export default function budgetsRoutes({
     const allocations = req.body?.allocations;
     if (!Array.isArray(allocations)) return res.status(400).json({ error: 'allocations must be a list' });
     res.json({
-      applied: allocationService.applyAllocations(dateService.parseMonthParam(req.params.month), allocations),
+      applied: allocationService.applyAllocations(dateService.parseMonthParam(req.params.month), allocations, {
+        today: dateService.getToday(),
+      }),
     });
   });
 

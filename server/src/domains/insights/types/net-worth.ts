@@ -22,4 +22,6 @@ export type NetWorthHistory = {
   points: NetWorthSnapshotRow[];
   change: number;
   since: string | null;
+  /** Accounts added after `since`, oldest first: their balances are in `change`. */
+  accounts_added: { name: string; date: string }[];
 };

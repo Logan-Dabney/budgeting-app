@@ -366,6 +366,7 @@ const MEMBER_ROUTES = [
   'GET /digest',
   'GET /export/all.json',
   'GET /export/transactions.csv',
+  'GET /first-month',
   'GET /forecast',
   'GET /funds',
   'GET /funds/:id/activity',

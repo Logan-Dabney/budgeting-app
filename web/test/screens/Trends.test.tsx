@@ -1,7 +1,7 @@
 // Trends (issue #151 finding 25): a phone can't show a `title` tooltip, so each month's total
 // spending is read by picking its bar (a radio button), as in LineChart.
 import { test, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import Trends from '../../src/screens/Trends.tsx';
 
 // 6M answers three months; 12M two more before them.
@@ -14,7 +14,9 @@ vi.mock('../../src/api/client.ts', () => ({
       last_month: '2026-11',
       last_month_from_funds: 90,
       so_far: { total: 300, last_total: 400, from_funds: 130 },
-      categories: [],
+      categories: twelve
+        ? []
+        : [{ id: 7, name: 'Groceries', series: [410, 380, 120], last_month: 380, usual: 400, change_pct: -7 }],
       callouts: [],
     };
   }),
@@ -98,4 +100,15 @@ test('what sinking funds paid is named beside each month', async () => {
   await screen.findByText(
     /November 2026: \$950 \(\$90 of it from sinking funds\)\. This month so far: \$300 \(\$130 of it from sinking funds\), vs \$400/,
   );
+});
+
+test("tapping a category's bar opens that month's transactions, and its row the category's", async () => {
+  const navigate = vi.fn();
+  render(<Trends navigate={navigate} />);
+  const bars = within(await screen.findByRole('group', { name: 'Groceries by month' }));
+  fireEvent.click(bars.getByRole('button', { name: 'October 2026: $410' }));
+  expect(navigate).toHaveBeenLastCalledWith('activity', { category_id: 7, month: '2026-10' });
+  bars.getByRole('button', { name: 'December 2026 so far: $120' });
+  fireEvent.click(screen.getByRole('button', { name: /Usually about \$400/ }));
+  expect(navigate).toHaveBeenLastCalledWith('activity', { category_id: 7 });
 });

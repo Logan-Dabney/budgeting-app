@@ -40,5 +40,6 @@ test('spending more is red, spending less is green, and the header leads back to
   expect(bubble('Dining Out was up $80')).toBe('alert-icon price');
   expect(bubble('Groceries was down $90')).toBe('alert-icon digest');
   expect(screen.getByRole('link', { name: /Month end/ }).getAttribute('href')).toBe('#/month-end?month=2026-11');
+  screen.getByText('Left over in November');
   screen.getByText(/\$500 came in without a category/);
 });

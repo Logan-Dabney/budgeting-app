@@ -197,7 +197,7 @@ test('each part of a split can come from its own fund', () => {
 });
 
 test('month end tops up funds first, credits them, and undo takes it back', () => {
-  const { db } = setup();
+  const { db, add } = setup();
   const ins = buildTestWiring(db).services.fundService.createFund({
     name: 'Insurance',
     target_amount: 900,
@@ -209,11 +209,23 @@ test('month end tops up funds first, credits them, and undo takes it back', () =
   assert.equal(suggestions[0].type, 'fund');
   assert.equal(suggestions[0].target_id, ins);
   assert.equal(suggestions[0].amount, 300);
-  assert.match(suggestions[0].reason, /due Mar 1, 2027/);
+  assert.match(suggestions[0].reason, /^For December: \$0 of \$\d+ saved, due Mar 1, 2027/);
+  // This month's own plan is for January; a month long past is for now.
+  add('dec', '2026-12-01', 'Paycheck', -3000, 'INCOME');
+  add('aug', '2026-08-01', 'Paycheck', -3000, 'INCOME');
+  buildTestWiring(db).services.ruleService.categorizeAllTransactions();
+  const fundReason = (month) =>
+    buildTestWiring(db)
+      .services.allocationService.suggestAllocations(month, { today: TODAY })
+      .suggestions.find((x) => x.type === 'fund').reason;
+  assert.match(fundReason('2026-12'), /^For January: \$0 of \$900 saved/);
+  assert.match(fundReason('2026-08'), /^For December: \$0 of \$900 saved/);
 
-  buildTestWiring(db).services.allocationService.applyAllocations('2026-11', [
-    { type: 'fund', target_id: ins, label: 'Insurance', amount: 300 },
-  ]);
+  buildTestWiring(db).services.allocationService.applyAllocations(
+    '2026-11',
+    [{ type: 'fund', target_id: ins, label: 'Insurance', amount: 300 }],
+    { today: TODAY },
+  );
   let f = byName(buildTestWiring(db).services.fundService.getFundPlan(TODAY), 'Insurance');
   assert.deepEqual([f.balance, f.contributed_this_month, f.still_this_month], [300, 300, 0]);
   // Already covered for December: no suggestion now.
@@ -229,9 +241,11 @@ test('month end tops up funds first, credits them, and undo takes it back', () =
   assert.equal(f.balance, 0);
   assert.throws(
     () =>
-      buildTestWiring(db).services.allocationService.applyAllocations('2026-11', [
-        { type: 'fund', target_id: 999, label: 'x', amount: 5 },
-      ]),
+      buildTestWiring(db).services.allocationService.applyAllocations(
+        '2026-11',
+        [{ type: 'fund', target_id: 999, label: 'x', amount: 5 }],
+        { today: TODAY },
+      ),
     /no longer exists/,
   );
 });

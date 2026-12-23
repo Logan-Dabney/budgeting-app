@@ -89,7 +89,7 @@ function addRows(db: DatabaseSync, { withFunds }: { withFunds: boolean }) {
   db.exec('PRAGMA foreign_keys = OFF'); // for the link that's already broken
   db.exec(`INSERT INTO categories (id, name, kind) VALUES (1, 'Groceries', 'expense');
     INSERT INTO goals (name, is_emergency_fund) VALUES ('Emergency fund', 1);
-    INSERT INTO items (item_id, access_token_enc) VALUES ('i', 'x');
+    INSERT INTO items (item_id, access_token_enc, created_at) VALUES ('i', 'x', '2026-09-01 02:30:00');
     INSERT INTO accounts (account_id, item_id, name) VALUES ('a', 'i', 'Checking');
     INSERT INTO funds (id, name) VALUES (1, 'Car');
     INSERT INTO transaction_splits (transaction_id, amount) VALUES ('t1', 80);
@@ -185,10 +185,11 @@ for (const [kind, make] of Object.entries(LEGACY)) {
       ['Owner'],
     );
     delete after.people;
+    // 0012 adds added_at to accounts: when the connection was made.
     const added: Record<string, Record<string, unknown>> = {
       transactions: { hidden: 0, import_source: null },
       items: { provider: 'plaid' },
-      accounts: { import_column_map: null, institution_name: null },
+      accounts: { import_column_map: null, institution_name: null, added_at: '2026-09-01 02:30:00' },
       categories: { rollover_since: null },
       receipts: { deleted_at: null },
     };
@@ -548,6 +549,36 @@ test("0011: sign-ins, Face ID keys and phones there before are the owner's, and 
       .all()
       .map((r) => r.token_hash),
     ['code'],
+  );
+});
+
+test("0012: an account there before is dated by its connection or by SimpleFIN's day, and one entered by hand isn't", (t) => {
+  const dir = tempDir(t);
+  for (const m of readMigrations().filter((m) => m.version < 12)) {
+    const file = `${String(m.version).padStart(4, '0')}_${m.name}.sql`;
+    copyFileSync(join(MIGRATIONS_DIR, file), join(dir, file));
+  }
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  runMigrations(db, dir);
+  db.exec(`INSERT INTO items (item_id, access_token_enc, kind, provider, created_at) VALUES
+      ('plaid', 'x', 'bank', 'plaid', '2026-08-01 02:00:00'),
+      ('sf', 'x', 'bank', 'simplefin', '2026-09-01 03:00:00'),
+      ('manual', '', 'manual', 'plaid', '2026-07-01 00:00:00');
+    INSERT INTO accounts (account_id, item_id, name) VALUES
+      ('p', 'plaid', 'Checking'), ('s1', 'sf', 'First'), ('s2', 'sf', 'Later'), ('m', 'manual', 'Car');
+    INSERT INTO simplefin_accounts (account_id, conn_id, remote_id, added_on) VALUES
+      ('s1', 'c', '1', '2026-09-01'), ('s2', 'c', '2', '2026-11-05');`);
+
+  runMigrations(db);
+  assert.deepEqual(
+    Object.fromEntries(
+      db
+        .prepare('SELECT account_id, added_at FROM accounts')
+        .all()
+        .map((r) => [r.account_id, r.added_at]),
+    ),
+    { p: '2026-08-01 02:00:00', s1: '2026-09-01 03:00:00', s2: '2026-11-05 12:00:00', m: null },
   );
 });
 

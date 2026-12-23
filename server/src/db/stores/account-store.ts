@@ -23,9 +23,9 @@ export class AccountStore extends BaseStore implements IAccountStore {
       WHERE type IN (SELECT value FROM json_each(:types)) AND (:subtype IS NULL OR subtype = :subtype)`);
   #upsertSynced = this.db.prepare<Required<SyncedAccount> & { item_id: string }>(`
       INSERT INTO accounts (account_id, item_id, name, official_name, mask, type, subtype,
-        balance_current, balance_available, balance_limit, iso_currency_code, institution_name, updated_at)
+        balance_current, balance_available, balance_limit, iso_currency_code, institution_name, updated_at, added_at)
       VALUES (:account_id, :item_id, :name, :official_name, :mask, :type, :subtype,
-        :balance_current, :balance_available, :balance_limit, :iso_currency_code, :institution_name, datetime('now'))
+        :balance_current, :balance_available, :balance_limit, :iso_currency_code, :institution_name, datetime('now'), datetime('now'))
       ON CONFLICT(account_id) DO UPDATE SET
         name = excluded.name, official_name = excluded.official_name, mask = excluded.mask,
         type = excluded.type, subtype = excluded.subtype,
@@ -42,9 +42,9 @@ export class AccountStore extends BaseStore implements IAccountStore {
   );
   #insertManual = this.db.prepare<ManualAccountFields & { account_id: string; item_id: string }>(`
       INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, balance_available,
-        iso_currency_code, interest_rate, min_payment, note)
+        iso_currency_code, interest_rate, min_payment, note, added_at)
       VALUES (:account_id, :item_id, :name, :type, :subtype, :balance_current, :balance_available,
-        'USD', :interest_rate, :min_payment, :note)`);
+        'USD', :interest_rate, :min_payment, :note, datetime('now'))`);
   #updateManual = this.db.prepare<ManualAccountFields & { account_id: string }>(`
       UPDATE accounts SET name = :name, type = :type, subtype = :subtype, balance_current = :balance_current,
         balance_available = :balance_available, interest_rate = :interest_rate, min_payment = :min_payment,
@@ -65,6 +65,9 @@ export class AccountStore extends BaseStore implements IAccountStore {
       UPDATE accounts SET type = :type, subtype = :subtype, balance_current = :balance_current,
         balance_available = :balance_available
       WHERE account_id = :account_id`);
+  #setAddedAt = this.db.prepare<{ account_id: string; added_at: string }>(
+    'UPDATE accounts SET added_at = :added_at WHERE account_id = :account_id',
+  );
   #setImportColumnMap = this.db.prepare<{ account_id: string; column_map: string }>(
     'UPDATE accounts SET import_column_map = :column_map WHERE account_id = :account_id',
   );
@@ -156,6 +159,10 @@ export class AccountStore extends BaseStore implements IAccountStore {
       balance_current: change.balance_current,
       balance_available: change.balance_available,
     });
+  }
+
+  setAccountAddedAt(accountId: string, addedAt: string): void {
+    this.#setAddedAt.run({ account_id: accountId, added_at: addedAt });
   }
 
   setImportColumnMap(accountId: string, columnMap: string): void {

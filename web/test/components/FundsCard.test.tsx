@@ -70,3 +70,12 @@ test('"Next due" in another year shows the year', async () => {
   await openCar();
   expect((await screen.findByText('Next due')).nextElementSibling?.textContent).toBe(`Apr 15, ${nextYear}`);
 });
+
+test("Budget on another month says the funds are today's", async () => {
+  vi.mocked(api).mockImplementation(async () => ({ month: '2026-12', funds: [car], totals }));
+  const { rerender } = render(<FundsCard />);
+  await screen.findByText('Car');
+  expect(screen.queryByText(/^As of today/)).toBeNull();
+  rerender(<FundsCard asOfToday />);
+  screen.getByText(/^As of today/);
+});

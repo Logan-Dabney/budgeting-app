@@ -74,6 +74,12 @@ test('API: applying and undoing a month end', async (t) => {
     400,
   );
   const allocations = [{ type: 'goal', target_id: ef().id, label: 'Emergency fund', amount: 300 }];
+  // December is still going: what's left over can change.
+  assert.deepEqual(await call('POST', '/api/months/2026-12/apply', { allocations }), {
+    status: 400,
+    body: { error: "December isn't over yet" },
+  });
+  assert.equal(ef().saved_amount, 0);
   const applied = await call<{ applied: AllocationRow[] }>('POST', '/api/months/2026-11/apply', { allocations });
   assert.equal(applied.status, 200);
   assert.deepEqual(
@@ -84,6 +90,16 @@ test('API: applying and undoing a month end', async (t) => {
   assert.equal((await call('POST', '/api/months/2026-11/apply', { allocations })).status, 409);
   assert.deepEqual(await call('DELETE', '/api/months/2026-11/apply'), { status: 200, body: { undone: true } });
   assert.equal(ef().saved_amount, 0);
+});
+
+test('API: the first month with a transaction is how far back the month arrows go', async (t) => {
+  const { db, call } = await start(t);
+  const first = async () => (await call<{ month: string }>('GET', '/api/first-month')).body;
+  assert.deepEqual(await first(), { month: '2026-11' });
+  db.exec("UPDATE transactions SET date = '2027-01-02'");
+  assert.deepEqual(await first(), { month: '2026-12' }, 'only later ones: this month');
+  db.exec('DELETE FROM transactions');
+  assert.deepEqual(await first(), { month: '2026-12' }, 'none: this month');
 });
 
 test('API: goals', async (t) => {

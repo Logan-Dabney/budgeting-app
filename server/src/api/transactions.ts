@@ -25,6 +25,11 @@ export default function transactionsRoutes({
 
   router.get('/transactions', (req, res) => res.json(transactionService.getTransactions(req.query)));
 
+  // The first month with a transaction: how far back the app's month arrows go.
+  router.get('/first-month', (req, res) =>
+    res.json({ month: transactionService.getFirstMonth(dateService.getCurrentMonth()) }),
+  );
+
   // Change one transaction's category, or the fund that paid for it (see
   // domains/transactions/transaction-service.ts).
   router.patch('/transactions/:id', async (req, res) => {

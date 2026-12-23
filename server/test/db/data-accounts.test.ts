@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
+import { isSqliteTime } from '../../src/utils/dates.ts';
 import { buildStores } from '../wiring.ts';
 import type { SyncedAccount, ManualAccountFields } from '../../src/db/types/account.ts';
 import type { NewLink } from '../../src/db/types/link.ts';
@@ -578,7 +579,8 @@ test('named writes: every column a write names is stored', () => {
     'item-1',
     plaidAccount({ balance_limit: 5000, iso_currency_code: 'CAD', official_name: 'Official' }),
   );
-  assert.deepEqual(without(one("SELECT * FROM accounts WHERE account_id = 'acc-1'"), 'updated_at'), {
+  assert.ok(isSqliteTime(one("SELECT added_at FROM accounts WHERE account_id = 'acc-1'")?.added_at));
+  assert.deepEqual(without(one("SELECT * FROM accounts WHERE account_id = 'acc-1'"), 'updated_at', 'added_at'), {
     account_id: 'acc-1',
     item_id: 'item-1',
     name: 'Checking',
