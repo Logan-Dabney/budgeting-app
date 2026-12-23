@@ -427,6 +427,22 @@ test('a one-off from a shop that already bills you is a purchase, not a new pric
   assert.ok(!may.notable.some((n) => n.kind === 'price'));
 });
 
+test('the charge after a jump tells a one-off from a new price', () => {
+  const s = setup();
+  s.live('2025-01', '2026-12');
+  for (let m = '2025-01'; m <= '2026-12'; m = shiftMonth(m, 1)) {
+    s.add(`${m}-06`, 'Comcast', 60);
+    s.add(`${m}-07`, 'Hulu', m < '2026-07' ? 1.99 : 9.99);
+    s.add(`${m}-09`, 'Xcel Energy', m < '2026-04' ? 45 : 145 + (Number(m.slice(5)) % 4), ['RENT_AND_UTILITIES']);
+  }
+  s.add('2026-05-20', 'Comcast', 170); // a router
+  const r = s.review();
+  assert.equal(r.totals.everyday, 170);
+  const report = (month: string) => s.services.monthlyReportService.getMonthlyReport(month, '2027-01-02');
+  assert.ok(!report('2026-05').notable.some((n) => n.kind === 'price'));
+  assert.ok(report('2026-07').notable.some((n) => n.text === 'Hulu went up from $1.99 to $9.99.'));
+});
+
 test('a bill you cancelled is still a bill in its first months', () => {
   const s = setup();
   s.live('2025-10', '2026-08');
