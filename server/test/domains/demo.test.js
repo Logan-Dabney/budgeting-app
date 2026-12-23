@@ -49,6 +49,20 @@ test('seeds demo data, and clears it again', () => {
   assert.equal(demo.hasDemoData(), false);
 });
 
+test('the sample data gives the year in review a year to compare with, whatever month it is', () => {
+  const db = openDatabase(':memory:');
+  const { services } = buildTestWiring(db);
+  services.demoService.seedDemoData();
+  const today = services.dateService.getToday();
+  // The newest year with a month that is over.
+  const year = Number(addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 4));
+  const review = services.yearReviewService.getYearReview(year, today);
+  assert.equal(review.has_data, true);
+  assert.equal(review.totals.uncategorized_in, 0);
+  // In February and March the year is too short to compare.
+  if (review.months.length >= 3) assert.equal(review.comparison?.is_whole, true);
+});
+
 test('demo mode: health says so, linking is off, and Sync leaves demo data alone', async (t) => {
   const db = openDatabase(':memory:');
   const config = loadConfig({ DEMO_MODE: 'true' });

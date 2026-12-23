@@ -683,7 +683,7 @@ function Notifications({
           )}
           <label className="check">
             <input type="checkbox" checked={report} onChange={(e) => setReport(e.target.checked)} />
-            Monthly report on the 1st
+            Monthly report on the 1st, and your year in review in January
           </label>
           {report && (
             <>

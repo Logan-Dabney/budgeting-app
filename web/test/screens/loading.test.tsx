@@ -11,6 +11,7 @@ import Insights from '../../src/screens/Insights.tsx';
 import Investments from '../../src/screens/Investments.tsx';
 import MonthEnd from '../../src/screens/MonthEnd.tsx';
 import Report from '../../src/screens/Report.tsx';
+import YearReview from '../../src/screens/YearReview.tsx';
 import Settings from '../../src/screens/Settings.tsx';
 
 // Each test answers api() itself; by default the server never answers.
@@ -40,6 +41,7 @@ const screens: [string, () => ReactElement, string][] = [
   ['Budget', () => <Budget navigate={navigate} />, 'Loading the budget'],
   ['Month end', () => <MonthEnd params={params()} navigate={navigate} />, 'Loading month end'],
   ['Report', () => <Report params={params()} navigate={navigate} />, 'Loading the report'],
+  ['Year in review', () => <YearReview params={params()} navigate={navigate} />, 'Loading the year'],
   ['Accounts', () => <Accounts navigate={navigate} />, 'Loading accounts'],
   ['Settings > Accounts', () => <AccountSetup params={params()} navigate={navigate} />, 'Loading accounts'],
   ['Insights > Overview', () => <Insights params={params()} navigate={navigate} />, 'Loading net worth'],

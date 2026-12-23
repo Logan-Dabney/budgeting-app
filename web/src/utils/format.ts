@@ -11,6 +11,9 @@ export const fmt0 = (n: number | null | undefined) => withMinus(money0.format(n 
 export const signedMoney = (n: number, format: (n: number) => string = fmt) =>
   `${n < 0 ? '−' : '+'}${format(Math.abs(n))}`;
 
+// The colour class of a change: more is green, less is red, none is plain.
+export const tone = (n: number) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
+
 // '1 category', '3 categories': a count and its word.
 export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 

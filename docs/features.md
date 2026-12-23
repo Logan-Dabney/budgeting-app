@@ -134,6 +134,12 @@ Everything the app does, screen by screen. Want to see it first? Run the
   save today, and how saving more or retiring later changes it.
 - **Monthly report**: on the 1st, a notification with what came in, what went out, what was left over and how
   net worth moved, linking to a full report for the month.
+- **Year in review**: early in January, a notification opens a look back at the year: what came in, what you
+  spent and what was left over, each month's spending, what changed from the year before, your biggest
+  purchases, top places, and how net worth moved. Any year is a tap away from Insights > Trends or December's
+  report; the current one counts the months that are over. What sinking funds paid counts as spending here,
+  so the year isn't the twelve monthly reports added up. If a bank's history starts partway, it says which
+  months it compares.
 - **Face ID**: unlock with Face ID (a passkey) instead of staying signed in on the phone. See
   Settings > Face ID.
 - **People** (Settings > People): give someone else a sign-in of their own, with their own name, passcode and

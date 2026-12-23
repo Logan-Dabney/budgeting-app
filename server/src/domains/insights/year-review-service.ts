@@ -5,7 +5,7 @@
 // correcting an old transaction corrects the year.
 import { wholeTransactions } from '../transactions/split-service.ts';
 import { merchantKey } from '../planning/recurring-service.ts';
-import { compareSpending, describeSpendingChange } from './trend-service.ts';
+import { compareSpending, describeChangedAmounts } from './trend-service.ts';
 import {
   fromSqliteUtcTime,
   lastDayOfMonth,
@@ -80,16 +80,23 @@ function sumCategories(months: CountedMonth[]): Map<number, { name: string; spen
   return totals;
 }
 
+function getUncategorizedMonth(months: CountedMonth[]): YearReview['uncategorized'] {
+  const [most] = months.filter((m) => m.uncategorized_in > 0).sort((a, b) => b.uncategorized_in - a.uncategorized_in);
+  const id = most && [...most.categories].find(([, c]) => c.name === UNCATEGORIZED)?.[0];
+  return id === undefined ? null : { category_id: id, month: most.month };
+}
+
 // The categories that moved a lot, the biggest moves first, at most a few each way.
 function getChanges(now: CountedMonth[], before: CountedMonth[], previousYear: number): YearChange[] {
   const earlier = sumCategories(before);
+  const when = now.length === 12 ? `in ${previousYear}` : `in those months of ${previousYear}`;
   const changes = [...sumCategories(now)].flatMap(([id, c]) => {
     const was = earlier.get(id)?.spent ?? 0;
     // More refunded than spent: there is no "25% less" to say.
     if (c.spent < 0 || was < 0) return [];
     const change = compareSpending(c.spent, was, YEAR_REVIEW_CHANGE);
     if (!change) return [];
-    const text = describeSpendingChange({ ...change, name: c.name, now: c.spent, before: was }, `in ${previousYear}`);
+    const text = describeChangedAmounts({ ...change, name: c.name, now: c.spent, before: was }, when);
     return [{ category_id: id, direction: change.direction, text, diff: Math.abs(change.diff) }];
   });
   changes.sort((a, b) => b.diff - a.diff);
@@ -279,12 +286,15 @@ export class YearReviewService implements IYearReviewService {
         income: m.income,
         spent: m.spent,
         leftover: round2(m.income - m.spent),
+        from_funds: m.from_funds,
+        uncategorized_in: m.uncategorized_in,
       })),
       totals,
+      uncategorized: getUncategorizedMonth(months),
       categories,
       comparison,
       short_history:
-        history && months.length && history.first_full_month > shiftMonth(months[0].month, comparison ? 0 : -12)
+        history && months.length && history.first_full_month > shiftMonth(months[0].month, -12)
           ? { name: history.name, first_date: history.first_date }
           : null,
       biggest,
@@ -308,9 +318,11 @@ export class YearReviewService implements IYearReviewService {
       now: m,
       before: countMonth(this.#budgetService.getMonthSummary(shiftMonth(m.month, -12))),
     }));
-    // A month with nothing at all in it is a gap in the history, not a cheap month: start after the last one.
-    const gap = pairs.findLastIndex((p) => p.before.income === 0 && p.before.spent === 0);
-    const whole = pairs.slice(gap + 1);
+    // A month with nothing at all in it is a gap in the history, not a cheap month: stop where this year's
+    // history does, and start after the last gap before that.
+    const isEmpty = (m: CountedMonth) => m.income === 0 && m.spent === 0;
+    const upToEnd = pairs.slice(0, pairs.findLastIndex((p) => !isEmpty(p.now)) + 1);
+    const whole = upToEnd.slice(upToEnd.findLastIndex((p) => isEmpty(p.now) || isEmpty(p.before)) + 1);
     return whole.length < YEAR_REVIEW_MIN_MONTHS ? [] : whole;
   }
 
@@ -340,7 +352,9 @@ export class YearReviewService implements IYearReviewService {
       `You brought in ${formatMoneyWholeAbs(totals.income)} and spent ${totals.spent < 0 ? '-' : ''}${formatMoneyWholeAbs(totals.spent)}` +
         (totals.leftover >= 0
           ? `, with ${formatMoneyWholeAbs(totals.leftover)}${pct} left over.`
-          : `, ${formatMoneyWholeAbs(totals.leftover)} more than you earned.`),
+          : totals.uncategorized_in > -totals.leftover
+            ? '.' // With its pay left uncategorized, a year isn't overspent.
+            : `, ${formatMoneyWholeAbs(totals.leftover)} more than you earned.`),
     ];
     if (totals.uncategorized_in >= 1)
       parts.push(

@@ -22,14 +22,18 @@ export function compareSpending(
   return { direction: diff > 0 ? 'up' : 'down', pct, diff };
 }
 
-// "20% more on Dining ($300 vs $250) than <when>", or "$460 on Shopping; nothing <when>".
-export function describeSpendingChange(
-  c: { name: string; now: number; before: number; direction: string; pct: number | null },
-  when: string,
-): string {
+type NamedChange = { name: string; now: number; before: number; direction: string; pct: number | null };
+
+// "20% more on Dining ($300 vs $250)", or "$460 on Shopping; nothing <when>".
+export function describeChangedAmounts(c: NamedChange, when: string): string {
   if (c.pct === null) return `${formatMoneyWholeAbs(c.now)} on ${c.name}; nothing ${when}`;
   const word = c.direction === 'up' ? 'more' : 'less';
-  return `${Math.abs(c.pct)}% ${word} on ${c.name} (${formatMoneyWholeAbs(c.now)} vs ${formatMoneyWholeAbs(c.before)}) than ${when}`;
+  return `${Math.abs(c.pct)}% ${word} on ${c.name} (${formatMoneyWholeAbs(c.now)} vs ${formatMoneyWholeAbs(c.before)})`;
+}
+
+// The same for a list that doesn't say what it compares with: "20% more on Dining ($300 vs $250) than <when>".
+export function describeSpendingChange(c: NamedChange, when: string): string {
+  return `${describeChangedAmounts(c, when)}${c.pct === null ? '' : ` than ${when}`}`;
 }
 
 export class TrendService implements IReadonlyTrendService {
