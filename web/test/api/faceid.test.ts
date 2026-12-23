@@ -29,11 +29,15 @@ describe('turning Face ID off', () => {
     );
     vi.stubGlobal('fetch', fetch);
 
-    expect(await mod.turnOffFaceId('my-passcode')).toBe(true);
+    expect(await mod.turnOffFaceId('my-passcode', 'Sam')).toBe('removed');
 
     const calls = fetch.mock.calls.map(([url, init]) => `${init?.method} ${url}`);
     expect(calls).toEqual(['POST /api/login', 'DELETE /api/passkeys/cred-1']);
-    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ passcode: 'my-passcode', remember: true });
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+      name: 'Sam',
+      passcode: 'my-passcode',
+      remember: true,
+    });
     // The key is deleted with the new passcode session, which outlives the Face ID one.
     expect(client.faceIdOnThisDevice()).toBe(false);
     expect(localStorage.getItem('budget.session')).toBe('s_passcode');
@@ -53,18 +57,20 @@ describe('turning Face ID off', () => {
     client.setFaceIdOnThisDevice(true);
     const fetch = vi.fn(async () => reply(200, { token: 's_passcode' }));
     vi.stubGlobal('fetch', fetch);
-    expect(await mod.turnOffFaceId('my-passcode')).toBe(false);
+    expect(await mod.turnOffFaceId('my-passcode')).toBe('unknown');
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(client.faceIdOnThisDevice()).toBe(false);
   });
 
-  test('a key already removed elsewhere is fine', async () => {
+  test("a key that isn't yours still turns it off here, and isn't called removed", async () => {
     localStorage.setItem('budget.faceid.key', 'cred-1');
     vi.stubGlobal('fetch', async (url: string) =>
       url === '/api/login' ? reply(200, { token: 's_passcode' }) : reply(404, { error: 'Not found' }),
     );
-    expect(await mod.turnOffFaceId('my-passcode')).toBe(true);
-    expect(mod.faceIdKeyOnThisDevice()).toBe('');
+    expect(await mod.turnOffFaceId('my-passcode')).toBe('not-yours');
+    expect(client.faceIdOnThisDevice()).toBe(false);
+    // Whoever's it is still sees it marked as this phone in their list.
+    expect(mod.faceIdKeyOnThisDevice()).toBe('cred-1');
   });
 
   test("if removing the key fails, Face ID stays on and isn't kept signed in", async () => {

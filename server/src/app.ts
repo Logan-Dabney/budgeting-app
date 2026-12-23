@@ -208,7 +208,10 @@ export function createApp({
       monthParam,
     }),
   );
-  app.use('/api', alertsRoutes({ alertService, pushService, today }));
+  app.use(
+    '/api',
+    alertsRoutes({ alertService, pushService, readonlyPushSubscriptionStore: stores.pushSubscriptions, today }),
+  );
   app.use('/api', taxesRoutes({ taxService, today }));
   app.use('/api', exportRoutes({ exportService, now, today }));
   app.use('/api', settingsRoutes({ backupService, budgetSettingsService, getConfig, now }));

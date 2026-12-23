@@ -29,6 +29,14 @@ export async function currentSubscription() {
   return reg.pushManager.getSubscription();
 }
 
+/** Whether this phone gets your notifications: the server can have dropped it, or it can be someone else's. */
+export async function isPushOn(): Promise<boolean> {
+  const sub = await currentSubscription();
+  if (!sub) return false;
+  const phones: { endpoint: string }[] = await api('/push/phones');
+  return phones.some((p) => p.endpoint === sub.endpoint);
+}
+
 export async function enablePush() {
   const permission = await Notification.requestPermission();
   if (permission !== 'granted')

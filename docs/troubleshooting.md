@@ -17,6 +17,10 @@
 
 After 5 wrong passcodes the server refuses that person's passcode for a minute, then longer, up
 to an hour. Wait, or restart it with `docker compose restart budget`.
+Other people's passcodes, and phones already signed in, keep working.
+
+With more than one person, the sign-in screen asks for a name as well. It has to be the one shown in
+Settings > People. If someone you added forgot their passcode, remove them there and add them again.
 
 ## A bank shows an error or stops syncing
 

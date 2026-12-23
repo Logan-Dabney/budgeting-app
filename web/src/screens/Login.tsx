@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { signIn } from '../api/auth.ts';
-import { ApiError } from '../api/client.ts';
+import { rememberedName, signIn } from '../api/auth.ts';
+import { api, ApiError } from '../api/client.ts';
 import { FaceIdGlyph } from '../components/FaceIdGlyph.tsx';
 import { faceIdCancelled, unlockWithFaceId } from '../api/faceid.ts';
 import { toError } from '../utils/errors.ts';
+import type { SignInStatus } from '../../../shared/types/server.ts';
 
 export default function Login({
   onDone,
@@ -21,6 +22,24 @@ export default function Login({
   notice?: string;
 }) {
   const [value, setValue] = useState('');
+  const [name, setName] = useState(rememberedName);
+  // Whether there is more than one person, so the passcode needs a name with it. null until the
+  // server says; a phone that remembers a name shows it meanwhile.
+  const [askName, setAskName] = useState<boolean | null>(null);
+  const showName = askName ?? Boolean(name);
+  const nameField = useRef<HTMLInputElement>(null);
+  // The passcode has the cursor until the name is found to be needed; then the name comes first.
+  useEffect(() => {
+    if (showName && !nameField.current?.value) nameField.current?.focus();
+  }, [showName]);
+  const loadAskName = async (): Promise<boolean> => {
+    const status: SignInStatus = await api('/passkey/status');
+    setAskName(Boolean(status.askName));
+    return Boolean(status.askName);
+  };
+  useEffect(() => {
+    loadAskName().catch(() => {}); // asked again on Unlock
+  }, []);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [usePasscode, setUsePasscode] = useState(!faceId);
@@ -31,10 +50,14 @@ export default function Login({
     setBusy(true);
     setError('');
     try {
-      await signIn(value);
+      const needsName = askName ?? (await loadAskName());
+      // Without one it would be a try at the owner's passcode.
+      if (needsName && !name.trim()) return setError('Enter your name too.');
+      await signIn(value, needsName ? name.trim() : undefined);
       onDone();
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? "That passcode didn't work." : toError(err).message);
+      const wrong = showName ? "That name and passcode didn't work." : "That passcode didn't work.";
+      setError(err instanceof ApiError && err.status === 401 ? wrong : toError(err).message);
     } finally {
       setBusy(false);
     }
@@ -93,6 +116,21 @@ export default function Login({
         </div>
       ) : (
         <form onSubmit={submit}>
+          {showName && (
+            <>
+              <label htmlFor="name">Name</label>
+              <input
+                id="name"
+                ref={nameField}
+                autoComplete="username"
+                autoCapitalize="words"
+                autoCorrect="off"
+                spellCheck={false}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </>
+          )}
           <label htmlFor="passcode">Passcode</label>
           <input
             id="passcode"

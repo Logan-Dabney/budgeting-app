@@ -20,6 +20,7 @@ const NO = {
 };
 // The components that save something, so they may call api/ (CONTRIBUTING.md).
 const SAVING_COMPONENTS = [
+  'src/components/AddPersonSheet.tsx',
   'src/components/AlertsBell.tsx',
   'src/components/DebtTermsSheet.tsx',
   'src/components/FundsCard.tsx',

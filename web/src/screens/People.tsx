@@ -1,0 +1,107 @@
+import { useState } from 'react';
+import type { Person } from '../../../shared/types/people.ts';
+import { api } from '../api/client.ts';
+import { DEFAULT_OWNER_NAME } from '../constants.ts';
+import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
+import { shortDateFromTimestamp } from '../utils/dates.ts';
+import { AddPersonSheet } from '../components/AddPersonSheet.tsx';
+import { ErrorNote } from '../components/ErrorNote.tsx';
+import { Header } from '../components/Header.tsx';
+import { LoadingRows } from '../components/LoadingRows.tsx';
+
+// Settings > People, for the owner: who may use the app, adding someone and removing them.
+export default function People() {
+  const people = useApi<Person[]>(() => api('/people'), []);
+  const [adding, setAdding] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useError();
+  const owner = people.data?.find((p) => p.role === 'owner');
+  const members = people.data?.filter((p) => p.role === 'member') ?? [];
+
+  const remove = async (person: Person) => {
+    if (
+      !window.confirm(
+        `Remove ${person.name}? They’re signed out everywhere at once, and their Face ID and notifications stop working. Accounts, budgets and everything they changed stay.`,
+      )
+    )
+      return;
+    setMessage('');
+    setError(null);
+    try {
+      await api(`/people/${person.id}`, { method: 'DELETE' });
+      setMessage(`${person.name} is removed.`);
+      await people.reload();
+    } catch (err) {
+      setError(err);
+    }
+  };
+
+  return (
+    <>
+      <Header title="People" back={{ href: '#/settings', label: 'Settings' }} />
+      <p className="muted small">
+        Everyone you add signs in with their own name and passcode, and sees and changes the same accounts and budget as
+        you. Only you can reach keys, backups and this list, or delete an account’s history.
+      </p>
+      <ErrorNote error={people.error} onRetry={people.reload} />
+      {!people.data && !people.error && <LoadingRows label="Loading people" rows={2} />}
+      {people.data && (
+        <section className="card">
+          <ul className="list tight">
+            {people.data?.map((p) => (
+              <li key={p.id}>
+                <div className="acct">
+                  <div>
+                    <span>
+                      {p.role === 'member' ? p.name : p.name === DEFAULT_OWNER_NAME ? 'You' : `${p.name} (you)`}
+                    </span>
+                    <span className="muted small">
+                      {p.role === 'owner' ? 'Runs the app' : `Added ${shortDateFromTimestamp(p.created_at)}`}
+                    </span>
+                  </div>
+                  {p.role === 'member' && (
+                    <button className="link danger" onClick={() => remove(p)} aria-label={`Remove ${p.name}`}>
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {members.length > 0 && (
+        <p className="muted small">
+          Someone lost their phone or forgot their passcode? Remove them, then add them again. Nothing else is lost.
+        </p>
+      )}
+      {message && (
+        <p className="note" role="status">
+          {message}
+        </p>
+      )}
+      <ErrorNote error={error} />
+      {owner && (
+        <button
+          className="secondary"
+          onClick={() => {
+            setMessage('');
+            setError(null);
+            setAdding(true);
+          }}
+        >
+          Add someone
+        </button>
+      )}
+      {adding && owner && (
+        <AddPersonSheet
+          askOwnerName={owner.name === DEFAULT_OWNER_NAME}
+          first={!members.length}
+          onAdded={people.reload}
+          onClose={() => setAdding(false)}
+        />
+      )}
+    </>
+  );
+}

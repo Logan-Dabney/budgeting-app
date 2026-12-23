@@ -1,6 +1,7 @@
 import express from 'express';
 import { getSignedInPerson } from './middleware/auth.ts';
 import { badRequest } from '../utils/http-errors.ts';
+import type { IReadonlyPushSubscriptionStore } from '../db/interfaces/push-subscription-store.ts';
 import type { IAlertService } from '../domains/alerts/interfaces/alert-service.ts';
 import type { IPushService } from '../domains/alerts/interfaces/push-service.ts';
 
@@ -8,10 +9,12 @@ import type { IPushService } from '../domains/alerts/interfaces/push-service.ts'
 export default function alertsRoutes({
   alertService,
   pushService,
+  readonlyPushSubscriptionStore,
   today,
 }: {
   alertService: IAlertService;
   pushService: IPushService;
+  readonlyPushSubscriptionStore: IReadonlyPushSubscriptionStore;
   today: () => string;
 }) {
   const router = express.Router();
@@ -29,6 +32,11 @@ export default function alertsRoutes({
   router.post('/alerts/check', async (req, res) => res.json(await alertService.checkAlertsNow(today())));
 
   router.get('/push/key', (req, res) => res.json({ publicKey: pushService.getVapidPublicKey() }));
+
+  // Your own phones that get notifications, so ones you no longer have can be turned off.
+  router.get('/push/phones', (req, res) =>
+    res.json(readonlyPushSubscriptionStore.getPushPhonesOf(getSignedInPerson(res).id)),
+  );
 
   router.post('/push/subscribe', (req, res) => {
     pushService.subscribePush(getSignedInPerson(res).id, req.body?.subscription);

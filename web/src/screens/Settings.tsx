@@ -4,7 +4,7 @@ import type { Category, CategoryKind } from '../../../shared/types/categories.ts
 import type { FundPlan } from '../../../shared/types/funds.ts';
 import type { RecentProblem, RecentProblems } from '../../../shared/types/problems.ts';
 import type { Health, ServerInfo } from '../../../shared/types/server.ts';
-import { pushSupport, currentSubscription, enablePush, disablePush } from '../api/push.ts';
+import { pushSupport, isPushOn, enablePush, disablePush } from '../api/push.ts';
 import { api, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
@@ -20,6 +20,8 @@ import {
   turnOffFaceId,
 } from '../api/faceid.ts';
 import { FaceIdGlyph } from '../components/FaceIdGlyph.tsx';
+import { OtherPhones } from '../components/OtherPhones.tsx';
+import type { PasskeyRow } from '../types/passkeys.ts';
 import { FundSelect } from '../components/FundSelect.tsx';
 import {
   dayAndTime,
@@ -35,8 +37,9 @@ import { fetchFile } from '../api/files.ts';
 import { fmt, fmt0, isAmountText, keepAmountChars, plural } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
+import { useOtherPhones } from '../hooks/useOtherPhones.ts';
 import { useSave } from '../hooks/useSave.ts';
-import { REPO_URL } from '../constants.ts';
+import { MIN_PASSCODE_LENGTH, REPO_URL } from '../constants.ts';
 
 const KINDS: Record<CategoryKind, string> = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
 
@@ -116,6 +119,9 @@ export default function Settings({
     }
   };
 
+  const person = info?.person;
+  const isOwner = person?.role === 'owner';
+
   return (
     <>
       <Header title="Settings" settings />
@@ -130,7 +136,8 @@ export default function Settings({
         <span>
           <strong>Accounts</strong>
           <span className="muted small">
-            Link or unlink a bank, add an account yourself, edit details, import a file
+            {person?.role === 'member' ? 'Link a bank' : 'Link or unlink a bank'}, add an account yourself, edit
+            details, import a file
           </span>
         </span>
         <svg className="row-chevron" viewBox="0 0 24 24" aria-hidden="true">
@@ -138,7 +145,7 @@ export default function Settings({
         </svg>
       </a>
 
-      {!info?.demo && (
+      {isOwner && !info?.demo && (
         <a className="card settings-row" href="#/budget?setup=1">
           <span>
             <strong>Setup steps</strong>
@@ -151,7 +158,19 @@ export default function Settings({
       )}
 
       <h2 className="group-h">Security</h2>
-      <FaceIdCard show={params.get('view') === 'faceid'} />
+      <FaceIdCard show={params.get('view') === 'faceid'} name={person?.name} />
+      {person?.role === 'member' && <PasscodeCard />}
+      {isOwner && !info?.demo && (
+        <a className="card settings-row" href="#/settings/people">
+          <span>
+            <strong>People</strong>
+            <span className="muted small">Give someone their own sign-in to the same budget</span>
+          </span>
+          <svg className="row-chevron" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+        </a>
+      )}
       <section className="card lock-card">
         <button className="secondary" onClick={onSignOut}>
           Lock the app
@@ -197,23 +216,27 @@ export default function Settings({
 
       {settings.data && <Preferences value={settings.data} onSave={saveSettings} />}
 
-      <h2 className="group-h">Server</h2>
-      <a className="card settings-row" href="#/settings/services">
-        <span>
-          <strong>Keys and services</strong>
-          <span className="muted small">
-            Plaid, Claude and home value keys, spending limits, backup passphrase, time zone
-          </span>
-        </span>
-        <svg className="row-chevron" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M9 6l6 6-6 6" />
-        </svg>
-      </a>
+      {isOwner && (
+        <>
+          <h2 className="group-h">Server</h2>
+          <a className="card settings-row" href="#/settings/services">
+            <span>
+              <strong>Keys and services</strong>
+              <span className="muted small">
+                Plaid, Claude and home value keys, spending limits, backup passphrase, time zone
+              </span>
+            </span>
+            <svg className="row-chevron" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </a>
 
-      {info && !info.demo && <RecentProblemsCard version={info.version} />}
+          {!info?.demo && <RecentProblemsCard version={info?.version} />}
+        </>
+      )}
 
       <h2 className="group-h">Your data</h2>
-      <BackupsCard />
+      {isOwner && <BackupsCard />}
 
       <ExportCard />
 
@@ -407,6 +430,7 @@ function Notifications({
 }) {
   const result = useSave();
   const support = pushSupport();
+  const others = useOtherPhones();
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -430,8 +454,8 @@ function Notifications({
 
   useEffect(() => {
     if (support.supported)
-      currentSubscription()
-        .then((s) => setOn(Boolean(s)))
+      isPushOn()
+        .then(setOn)
         .catch(() => {});
   }, [support.supported]);
   useEffect(() => {
@@ -511,6 +535,7 @@ function Notifications({
           )}
         </div>
       )}
+      <OtherPhones {...others} />
       {message && (
         <p className="note" role="status">
           {message}
@@ -899,7 +924,7 @@ function ExportCard() {
 }
 
 // Face ID lock: a passkey on this phone unlocks the app instead of the passcode.
-function FaceIdCard({ show }: { show: boolean }) {
+function FaceIdCard({ show, name }: { show: boolean; name?: string }) {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [on, setOn] = useState(faceIdOnThisDevice);
   const keys = useApi<PasskeyRow[]>(() => api('/passkeys'), []);
@@ -938,13 +963,15 @@ function FaceIdCard({ show }: { show: boolean }) {
     setError(null);
     setMessage('');
     try {
-      const removed = await turnOffFaceId(passcode);
+      const key = await turnOffFaceId(passcode, name);
       setPasscode('');
       setOn(false);
       setMessage(
-        removed
+        key === 'removed'
           ? 'Face ID is off on this phone, and its key is removed. The app stays signed in here.'
-          : 'Face ID is off on this phone. To turn it on here again later, first remove this phone from the list below.',
+          : key === 'unknown'
+            ? 'Face ID is off on this phone. To turn it on here again later, first remove this phone from the list below.'
+            : 'Face ID is off on this phone. Its key wasn’t one of yours. If someone else set Face ID up here, they have to remove this phone in their own Settings before you can turn it on.',
       );
       await keys.reload();
     } catch (err) {
@@ -1056,13 +1083,74 @@ function FaceIdCard({ show }: { show: boolean }) {
   );
 }
 
-// GET /api/passkeys: a device that can unlock the app with Face ID.
-type PasskeyRow = {
-  id: string;
-  name: string;
-  created_at: string;
-  last_used_at: string | null;
-};
+// Settings > Your passcode, for a member. The owner's is APP_PASSCODE, on the server.
+function PasscodeCard() {
+  const result = useSave();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
+
+  const change = async () => {
+    if (next.length < MIN_PASSCODE_LENGTH)
+      throw new Error(`Your new passcode needs at least ${MIN_PASSCODE_LENGTH} characters.`);
+    if (next !== again) throw new Error("The new passcodes aren't the same.");
+    try {
+      await api('/passcode', { method: 'PUT', body: { passcode: current, new_passcode: next } });
+    } catch (err) {
+      throw err instanceof ApiError && err.status === 401 ? new Error("Your current passcode didn't work.") : err;
+    }
+    setCurrent('');
+    setNext('');
+    setAgain('');
+  };
+
+  return (
+    <Section id="settings.passcode" title="Your passcode" defaultOpen={false}>
+      <form
+        className="form"
+        onChange={result.reset}
+        onSubmit={(e) => {
+          e.preventDefault();
+          result.save(change);
+        }}
+      >
+        <p className="muted small">
+          Changing it signs you out on your other devices. If you think someone else got in, also look through the
+          devices under Face ID, and turn off notifications on your other phones under Alerts.
+        </p>
+        <label htmlFor="passcode-current">Current passcode</label>
+        <input
+          id="passcode-current"
+          type="password"
+          autoComplete="current-password"
+          value={current}
+          onChange={(e) => setCurrent(e.target.value)}
+        />
+        <label htmlFor="passcode-new">New passcode (at least {MIN_PASSCODE_LENGTH} characters)</label>
+        <input
+          id="passcode-new"
+          type="password"
+          autoComplete="new-password"
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+        />
+        <label htmlFor="passcode-again">New passcode again</label>
+        <input
+          id="passcode-again"
+          type="password"
+          autoComplete="new-password"
+          value={again}
+          onChange={(e) => setAgain(e.target.value)}
+        />
+        <SaveButton
+          {...result}
+          disabled={!current || !next || !again}
+          savedText="Your passcode is changed, and your other devices are signed out."
+        />
+      </form>
+    </Section>
+  );
+}
 
 // Rules sort new transactions automatically: "if it mentions X, it's category Y".
 function RulesCard({

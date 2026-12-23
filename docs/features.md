@@ -116,6 +116,12 @@ Everything the app does, screen by screen. Want to see it first? Run the
   net worth moved, linking to a full report for the month.
 - **Face ID**: unlock with Face ID (a passkey) instead of staying signed in on the phone. See
   Settings > Face ID.
+- **People** (Settings > People): give someone else a sign-in of their own, with their own name, passcode and
+  Face ID, to the same accounts and budget. You stay the owner: only you can reach keys, backups, recent
+  problems and people, link SimpleFIN, or delete a bank or account with its history. Everyone else can do the
+  rest, including linking a bank through Plaid, Ask and Export. Alerts are shared, so reading them marks them
+  read for everyone, changes don't say who made them, and when two people edit the same thing the last save
+  wins. Off in demo mode.
 - **Backups**: nightly encrypted copies of the database to a folder of your choice. See
   [backups.md](backups.md).
 - **Recent problems** (Settings > Recent problems): the newest errors and warnings from the server, such as a

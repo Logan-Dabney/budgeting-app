@@ -12,8 +12,10 @@ import MonthEnd from './screens/MonthEnd.tsx';
 import Accounts from './screens/Accounts.tsx';
 import Settings from './screens/Settings.tsx';
 import AccountSetup from './screens/AccountSetup.tsx';
+import People from './screens/People.tsx';
 import Services from './screens/Services.tsx';
 import { ScreenBoundary } from './components/ScreenBoundary.tsx';
+import { PersonContext } from './hooks/usePerson.ts';
 import Report from './screens/Report.tsx';
 import { setServerTimeZone } from './utils/dates.ts';
 
@@ -32,6 +34,7 @@ const PAGES: Record<string, string> = {
   settings: '',
   'settings/accounts': '',
   'settings/services': '',
+  'settings/people': '',
 };
 
 // Opens a tab or page, with its query parameters.
@@ -87,6 +90,8 @@ export default function App() {
     setAutoFaceId(auto);
     setLockCount((n) => n + 1);
     setAuthed(false);
+    // Someone else may sign in next.
+    setInfo((i) => (i ? { ...i, person: undefined } : i));
   };
 
   useEffect(() => {
@@ -190,6 +195,7 @@ export default function App() {
     settings: <Settings onSignOut={signOut} info={info} params={route.params} />,
     'settings/accounts': <AccountSetup navigate={navigate} params={route.params} />,
     'settings/services': <Services params={route.params} />,
+    'settings/people': <People />,
   };
 
   const activeTab = PAGES[route.tab] ?? route.tab;
@@ -202,7 +208,9 @@ export default function App() {
         </div>
       )}
       <main className="screen" key={screenKey}>
-        <ScreenBoundary>{screens[route.tab]}</ScreenBoundary>
+        <PersonContext value={info?.person ?? null}>
+          <ScreenBoundary>{screens[route.tab]}</ScreenBoundary>
+        </PersonContext>
       </main>
       <nav className="tabbar" aria-label="Sections">
         {TABS.map((t) => (

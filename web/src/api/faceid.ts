@@ -37,7 +37,7 @@ const friendly = (err: unknown) => {
   // The server lists the keys it already has, and the phone refuses to make a second one.
   if (name === 'InvalidStateError')
     return new Error(
-      'This phone already has a Face ID key. Remove it from "Devices that can unlock the app" below, then turn Face ID on again.',
+      'This phone already has a Face ID key. Remove it from "Devices that can unlock the app" below, then turn Face ID on again. If it isn’t listed there, it’s someone else’s, and they have to remove it.',
     );
   return err;
 };
@@ -76,33 +76,37 @@ export async function unlockWithFaceId() {
 /**
  * Turns Face ID off on this phone: signs in with the passcode (remembered on the phone, as
  * without Face ID), then removes this phone's key so Face ID can be turned on again later.
- * Returns false when this phone's key isn't known (set up before keys were remembered).
+ * `name` is who is signed in, so it can't sign in as someone else. Returns what became of the key:
+ * 'removed'; 'unknown' when this phone's isn't known (set up before keys were remembered); or
+ * 'not-yours' when you have no such key: it's someone else's, or was removed from another device.
  * Throws ApiError 401 for a wrong passcode.
  */
-export async function turnOffFaceId(passcode: string): Promise<boolean> {
-  const { token } = await api('/login', { method: 'POST', body: { passcode, remember: true } });
+export async function turnOffFaceId(passcode: string, name?: string): Promise<'removed' | 'unknown' | 'not-yours'> {
+  const { token } = await api('/login', { method: 'POST', body: { name, passcode, remember: true } });
   // In memory only until the key is gone: if removing it fails, Face ID stays fully on.
   // The passcode session outlives the key; only sessions opened with the key end with it.
   const before = getToken();
   setToken(token);
   const id = faceIdKeyOnThisDevice();
+  let key: 'removed' | 'unknown' | 'not-yours' = 'unknown';
   if (id) {
     try {
       await api(`/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      store.set(KEY_ID, '');
+      key = 'removed';
     } catch (err) {
-      // Already removed, from another device.
       if (!(err instanceof ApiError && err.status === 404)) {
         // Face ID stays on: end the passcode session just opened, and keep the one from before.
         await api('/logout', { method: 'POST' }).catch(() => {});
         setToken(before);
         throw err;
       }
+      key = 'not-yours';
     }
-    store.set(KEY_ID, '');
   }
   setFaceIdOnThisDevice(false);
   setToken(token, { remember: true });
-  return Boolean(id);
+  return key;
 }
 
 /** Forgets this phone's key id, after its key was removed from the list. */

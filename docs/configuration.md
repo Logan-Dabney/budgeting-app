@@ -18,7 +18,7 @@ server reads `server/.env`. After changing one, run `docker compose up -d`.
 | Setting | What it is |
 | --- | --- |
 | `APP_PASSCODE` | What you type to unlock the app. At least 12 characters. After 5 wrong tries the server refuses your passcode for a minute, doubling up to an hour. Changing it signs out every device. Scripts can call the API with `Authorization: Passcode <passcode>`. |
-| `ENCRYPTION_KEY` | 32 random bytes, base64. Encrypts Plaid access tokens. Keep it in a password manager: losing it means linking every bank again. |
+| `ENCRYPTION_KEY` | 32 random bytes, base64. Encrypts Plaid access tokens. Keep it in a password manager: losing it means linking every bank again, and removing and re-adding everyone in Settings > People. |
 
 In demo mode none of these are needed.
 

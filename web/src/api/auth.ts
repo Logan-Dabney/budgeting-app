@@ -4,12 +4,17 @@ import { api, setToken, faceIdOnThisDevice, ApiError } from './client.ts';
 
 // App versions before 1.1 kept the passcode itself on the phone.
 const OLD_PASSCODE_KEY = 'budget.passcode';
+const NAME_KEY = 'budget.name';
 
-/** Trades the passcode for a session. Throws ApiError (401 wrong, 429 locked). */
-export async function signIn(passcode: string) {
+/** The name last signed in with on this phone, when there is more than one person; '' if none. */
+export const rememberedName = () => store.get(NAME_KEY);
+
+/** Trades the passcode for a session. No name means the owner. Throws ApiError (401 wrong, 429 locked). */
+export async function signIn(passcode: string, name?: string) {
   const remember = !faceIdOnThisDevice();
-  const { token } = await api('/login', { method: 'POST', body: { passcode, remember } });
+  const { token } = await api('/login', { method: 'POST', body: { name, passcode, remember } });
   setToken(token, { remember });
+  if (name) store.set(NAME_KEY, name);
 }
 
 /** Once, after updating from an older version: trade the kept passcode for a session and forget it. */

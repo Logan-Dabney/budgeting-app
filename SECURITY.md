@@ -25,6 +25,12 @@ Only the latest release gets security fixes.
   without use. Changing `APP_PASSCODE` ends every passcode session. After 5 wrong passcodes the
   server refuses sign-in and passcode requests for a minute, doubling up to an hour; devices
   already signed in keep working.
+- **A sign-in for each person.** People you add in Settings > People have their own passcode, kept as
+  a scrypt hash mixed with `ENCRYPTION_KEY`, so a copy of the database alone can't be used to guess
+  it. Wrong passcodes are counted for each person. Only you, the owner, can reach keys, people,
+  backups and recent problems, or delete a bank or account with its history. Everyone sees all the
+  money. Someone who can reach the sign-in screen can find out which names exist, and whoever runs
+  the server can read its database.
 - **Face ID** uses passkeys (WebAuthn). Its sessions live in memory only and end after 30
   minutes without use. Adding a Face ID key needs the passcode again, so a signed-in phone or a
   stolen session can't add a key of its own.
@@ -52,8 +58,10 @@ Only the latest release gets security fixes.
 - **Keep `ENCRYPTION_KEY` and `BACKUP_PASSPHRASE` in a password manager**, apart from
   your backups.
 - **Stay updated.** See [Updating](docs/install.md#updating).
+- **Don't share your passcode.** Whoever uses it is you to the app. Add them in Settings > People. If
+  you shared it before, change `APP_PASSCODE`, restart, and remove their device in Settings > Face ID.
 - **If you lose your phone**, change `APP_PASSCODE`, restart, and remove the phone in
-  Settings > Face ID.
+  Settings > Face ID. For a phone of someone you added, remove them in Settings > People.
 - **Never commit `.env`.** The repo's `.gitignore` excludes it.
 - **Demo mode is for trying the app.** Its passcode is public, so don't put real data
   behind it.

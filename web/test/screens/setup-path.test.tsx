@@ -40,7 +40,8 @@ beforeEach(() => {
     if (path === '/manual-accounts') return { accounts: [] };
     if (path.startsWith('/budgets/suggested')) return { months: 0, categories: [], loading: false };
     if (path === '/funds') return { month: '2026-12', funds: [], totals: {} };
-    if (path === '/info' || path === '/backup') return {};
+    if (path === '/info') return { person: { name: 'Owner', role: 'owner' } };
+    if (path === '/backup') return {};
     if (path.startsWith('/summary'))
       return {
         month: path.split('month=')[1],

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { api, ApiError } from '../api/client.ts';
 import type { SimplefinKindOption } from '../../../shared/types/simplefin.ts';
 import type { LinkedAccount } from '../types/accounts.ts';
+import { useIsOwner } from '../hooks/usePerson.ts';
 import { useError } from '../hooks/useError.ts';
 import { longDate } from '../utils/dates.ts';
 import { fmt, isDebt } from '../utils/format.ts';
@@ -27,6 +28,7 @@ export function SimplefinAccountSheet({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const isOwner = useIsOwner();
   const now = kinds.find((k) => k.type === account.type && k.subtype === account.subtype)?.id ?? '';
   const [kind, setKind] = useState(now);
   const [rate, setRate] = useState(String(account.interest_rate ?? ''));
@@ -45,6 +47,11 @@ export function SimplefinAccountSheet({
       await put(false);
     } catch (err) {
       if (!(err instanceof ApiError) || err.status !== 409) throw err;
+      if (!isOwner)
+        throw new Error(
+          'That would delete the account’s transactions, so only the person who runs this app can do it.',
+          { cause: err },
+        );
       if (!window.confirm(`${err.message}\n\nChange it anyway?`)) return false;
       await put(true);
     }
@@ -89,7 +96,9 @@ export function SimplefinAccountSheet({
           SimpleFIN stopped sending this account on {longDate(account.missing_since)}.{' '}
           {mayBeBack
             ? 'It may have come back as a new one. Answer “Is this an account you already have?” in Manage accounts first.'
-            : 'Its balance is from before then and still counts. If you closed it, remove it. If not, check the bank on SimpleFIN’s site.'}
+            : isOwner
+              ? 'Its balance is from before then and still counts. If you closed it, remove it. If not, check the bank on SimpleFIN’s site.'
+              : 'Its balance is from before then and still counts. The person who runs this app can remove it.'}
         </p>
       ) : (
         account.sync_error && <p className="note error">{account.sync_error}</p>
@@ -147,7 +156,7 @@ export function SimplefinAccountSheet({
         <button className="primary" disabled={saving}>
           Save
         </button>
-        {account.missing_since && !mayBeBack && (
+        {isOwner && account.missing_since && !mayBeBack && (
           <button type="button" className="secondary danger remove-account" onClick={remove} disabled={saving}>
             Remove account
           </button>

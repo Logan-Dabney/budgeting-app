@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
+import { useIsOwner } from '../hooks/usePerson.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 
@@ -29,6 +30,7 @@ const load = (): Message[] => {
 };
 
 export default function Ask() {
+  const isOwner = useIsOwner();
   const status = useApi(() => api('/ask'), []);
   const [messages, setMessages] = useState(load);
   const [question, setQuestion] = useState('');
@@ -73,8 +75,14 @@ export default function Ask() {
         <h2>Ask your budget</h2>
         <p>Ask questions like “how much did I spend on dining last month?” and get answers from your own data.</p>
         <p className="muted small">
-          This uses Claude, so the server needs an Anthropic API key. Get one at console.anthropic.com and enter it in{' '}
-          <a href="#/settings/services">Settings › Keys and services</a>.
+          {isOwner ? (
+            <>
+              This uses Claude, so the server needs an Anthropic API key. Get one at console.anthropic.com and enter it
+              in <a href="#/settings/services">Settings › Keys and services</a>.
+            </>
+          ) : (
+            'This uses Claude, and needs a key only the person who runs this app can add.'
+          )}
         </p>
       </section>
     );

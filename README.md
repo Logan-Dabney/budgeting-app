@@ -40,7 +40,7 @@ your data.
   access to your data.
 - **Notifications** on iPhone (iOS 16.4+): budget warnings, large charges, bill increases, new
   subscriptions, refunds, a Sunday summary and a monthly report, each of which can be turned off.
-- **Face ID** unlock (passkeys), **nightly encrypted backups**, **CSV and JSON export**, and **light and dark** themes.
+- **Face ID** unlock (passkeys), **a sign-in for each person** in your home, **nightly encrypted backups**, **CSV and JSON export**, and **light and dark** themes.
 
 The full list, screen by screen, is in [docs/features.md](docs/features.md).
 

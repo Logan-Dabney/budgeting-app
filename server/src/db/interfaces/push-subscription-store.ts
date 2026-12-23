@@ -1,9 +1,10 @@
 // The push_subscriptions table: the phones that get push notifications
 // (domains/alerts/push-service.ts saves them and sends to them).
-import type { NewPushSubscription, PushSubscriptionRow } from '../types/push-subscription.ts';
+import type { NewPushSubscription, PushPhone, PushSubscriptionRow } from '../types/push-subscription.ts';
 
 export interface IReadonlyPushSubscriptionStore {
   getPushSubscriptions(): PushSubscriptionRow[];
+  getPushPhonesOf(personId: number): PushPhone[];
 }
 
 export interface IPushSubscriptionStore extends IReadonlyPushSubscriptionStore {

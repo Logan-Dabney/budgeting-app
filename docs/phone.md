@@ -47,7 +47,17 @@ Then, from the app's **Settings**:
 
 Android works the same way in Chrome (**Add to Home screen**).
 
+## Someone else's phone
+
+Don't share your passcode: a phone signed in with it counts as you. Add them in Settings > People instead,
+and they follow the steps above on their own phone with the name and starting passcode you gave them. Their
+phone has to be able to reach the server too, so it needs Tailscale and access to it. A phone or browser
+holds one person's Face ID.
+
 ## If you lose your phone
 
+If the phone was someone's you added, remove them in Settings > People and add them again. That ends their
+sign-ins, Face ID and notifications at once. If it was yours:
+
 Change `APP_PASSCODE` in `.env` and run `docker compose up -d`. That signs out every device
-signed in with the passcode, the lost phone included. In Settings > Face ID, remove the lost device and any key you don't recognise.
+signed in with the passcode, the lost phone included. In Settings > Face ID, remove the lost device and any key you don't recognise. In Settings > Alerts, turn off notifications on your other phones.
