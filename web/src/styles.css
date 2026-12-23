@@ -2761,6 +2761,34 @@ a.as-button {
   margin: 4px 0 0;
 }
 
+.split-owed {
+  margin: 0;
+  font-size: var(--fs-sub);
+  font-weight: 700;
+}
+/* Who owes you: a name with its amount, then Half and All of it. */
+.split-row .owed-name {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  background: var(--surface);
+}
+.owed-quick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.owed-quick .chip {
+  min-height: 44px;
+  background: var(--surface);
+}
+.owed-mark {
+  margin-top: 12px;
+}
+.payback-section {
+  margin-bottom: 12px;
+}
+
 /* Retirement projection (Insights > Retire) */
 .retire-progress {
   position: relative;

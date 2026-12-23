@@ -212,7 +212,15 @@ export class AllocationService implements IAllocationService {
     let remaining = Math.floor(leftover);
 
     if (remaining <= 0) {
-      return { summary, settings, leftover, owed, suggestions, shortfall: this.#getShortfall(summary, owed, kept) };
+      return {
+        summary,
+        settings,
+        leftover,
+        owed,
+        kept_in_rollover: Math.max(0, kept),
+        suggestions,
+        shortfall: this.#getShortfall(summary, owed, kept),
+      };
     }
 
     const take = (amount: number) => {
@@ -362,7 +370,7 @@ export class AllocationService implements IAllocationService {
     }
 
     const applied = this.#allocationStore.getAllocationsForMonthInAppliedOrder(month);
-    return { summary, settings, leftover, owed, suggestions, applied };
+    return { summary, settings, leftover, owed, kept_in_rollover: Math.max(0, kept), suggestions, applied };
   }
 
   // Why a month has nothing to divide up (its leftover, less what rollover categories keep and others owe you,

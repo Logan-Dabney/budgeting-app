@@ -27,7 +27,12 @@ vi.mock('../../src/api/client.ts', () => ({
     top_merchants: [],
     biggest: [],
     income: [],
-    leftover: { amount: 900, applied: [], suggestions: [] },
+    leftover: {
+      amount: 900,
+      applied: [],
+      suggestions: [],
+      owed: { held_back: 90, paid_back: 40, still_owed: 50 },
+    },
   })),
 }));
 
@@ -41,7 +46,10 @@ test('spending more is red, spending less is green, and the header leads back to
   expect(bubble('Groceries was down $90')).toBe('alert-icon digest');
   expect(screen.getByRole('link', { name: /Month end/ }).getAttribute('href')).toBe('#/month-end?month=2026-11');
   screen.getByText('Left over in November');
-  // Rollover categories keep $100 of the $1,000.
+  // Less than the $1,000: you paid for others, and rollover categories keep some.
   screen.getByText('Your $900 left to plan');
+  screen.getByText(
+    'This leaves out $90.00 you paid for other people and includes $40.00 people paid you back. $50.00 is still owed to you.',
+  );
   screen.getByText(/\$500 came in without a category/);
 });

@@ -1,0 +1,160 @@
+// Money owed back in Activity: your share in the list, who owes you in the sheet, and Undo that keeps it.
+import { test, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import Activity from '../../src/screens/Activity.tsx';
+
+const calls: { path: string; method?: string; body?: unknown }[] = [];
+let rows: Record<string, unknown>[] = [];
+let owed: Record<string, unknown>[] = [];
+let links: Record<string, unknown>[] = [];
+
+const part = (id: number, amount: number, extra = {}) => ({
+  id,
+  category_id: 1,
+  category: 'Dining Out',
+  amount,
+  note: null,
+  tax_tag: null,
+  fund_id: null,
+  fund: null,
+  owed_by: null,
+  owed_closed_on: null,
+  paid_back: 0,
+  counted: amount,
+  ...extra,
+});
+const sam = (extra = {}) => part(2, 90, { owed_by: 'Sam', counted: 0, ...extra });
+const txn = (extra: Record<string, unknown> = {}) => ({
+  transaction_id: 't1',
+  date: '2026-12-01',
+  name: 'Bistro',
+  merchant_name: 'Bistro',
+  account_name: 'Card',
+  amount: 120,
+  pending: 0,
+  category: 'Dining Out',
+  category_id: 1,
+  category_source: 'plaid',
+  fund: null,
+  fund_id: null,
+  fund_source: null,
+  tax_tag: null,
+  tax_tag_set: null,
+  tax_tag_source: null,
+  receipt_count: 0,
+  splits: [],
+  note: null,
+  display_name: null,
+  hidden: 0,
+  pays_back: 0,
+  ...extra,
+});
+const saved = [part(1, 30), sam()];
+
+vi.mock('../../src/api/client.ts', () => ({
+  api: vi.fn(async (path: string, options?: { method?: string; body?: { splits?: object[] } }) => {
+    calls.push({ path, method: options?.method, body: options?.body });
+    if (path.startsWith('/transactions?')) return rows;
+    if (path === '/categories')
+      return [
+        { id: 1, name: 'Dining Out', kind: 'expense' },
+        { id: 2, name: 'Groceries', kind: 'expense' },
+      ];
+    if (path === '/funds') return { funds: [] };
+    if (path.startsWith('/rules/preview')) return { matches: 1, by_hand: 0, past: 1, examples: [] };
+    if (path.endsWith('/receipts')) return [];
+    if (path === '/owed') return owed;
+    if (path.endsWith('/splits')) return { splits: options?.body?.splits?.length ? saved : [] };
+    if (path === '/transactions/zelle/paybacks') return links;
+    if (path === '/transactions/t1') return { category_id: 2 };
+    return {};
+  }),
+}));
+
+afterEach(() => {
+  cleanup();
+  calls.length = 0;
+  rows = [];
+  owed = [];
+  links = [];
+  localStorage.clear();
+});
+const writes = () => calls.filter((c) => c.method).map((c) => [c.method, c.path, c.body]);
+const open = async (name: string) => {
+  render(<Activity params={new URLSearchParams('month=2026-12')} navigate={() => {}} />);
+  fireEvent.click(await screen.findByText(name));
+  return screen.findByRole('dialog');
+};
+
+test('the list shows your share and who owes the rest, under its own category', async () => {
+  rows = [
+    txn({ splits: [part(1, 30), sam()] }),
+    txn({ transaction_id: 't2', name: 'Diner', merchant_name: 'Diner', splits: [part(3, 30), sam({ paid_back: 90 })] }),
+    txn({ transaction_id: 'zelle', name: 'Zelle', merchant_name: null, amount: -100, pays_back: 90 }),
+  ];
+  render(<Activity params={new URLSearchParams('month=2026-12')} navigate={() => {}} />);
+  const row = async (name: string) => (await screen.findByText(name)).closest('button')!.textContent;
+  expect(await row('Bistro')).toMatch(/Dining Out · \$90\.00 owed by Sam\$30\.00$/);
+  expect(await row('Diner')).toMatch(/Sam paid you back\$30\.00$/);
+  expect(await row('Zelle')).toMatch(/\$90\.00 pays you back\+\$100\.00$/);
+});
+
+test('marking a charge from its sheet, and Undo takes the part off again', async () => {
+  rows = [txn()];
+  await open('Bistro');
+  fireEvent.click(screen.getByRole('button', { name: 'Someone owes me for this' }));
+  fireEvent.change(screen.getByLabelText('Name of person 1'), { target: { value: 'Sam' } });
+  fireEvent.change(screen.getByLabelText('What person 1 owes you'), { target: { value: '90' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save', hidden: false }));
+  await screen.findByText('Sam owes you $90.00.');
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await screen.findByText('Put back as it was.');
+  expect(writes().at(-1)).toEqual(['PUT', '/transactions/t1/splits', { splits: [], removed_owed: [2] }]);
+});
+
+test('Undo after a category change sends the parts with their ids, so what is owed stays', async () => {
+  rows = [txn({ splits: [part(1, 30), sam({ paid_back: 40 })] })];
+  await open('Bistro');
+  // One category for all of it, so it's changed like any other charge, but not handed to the auto-rules.
+  const picker = screen.getByLabelText('Category') as HTMLSelectElement;
+  expect(picker.value).toBe('1');
+  fireEvent.change(picker, { target: { value: '2' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  await screen.findByText('Put back as it was.');
+  const put = writes().at(-1)!;
+  expect(put[1]).toBe('/transactions/t1/splits');
+  const { splits } = put[2] as { splits: { id: number; owed_by: string | null }[] };
+  expect(splits.map((s) => [s.id, s.owed_by])).toEqual([
+    [1, null],
+    [2, 'Sam'],
+  ]);
+  expect(put[2]).not.toHaveProperty('removed_owed');
+});
+
+test('money that came in is linked to a charge from its own sheet', async () => {
+  rows = [txn({ transaction_id: 'zelle', name: 'Zelle', merchant_name: null, amount: -100 })];
+  owed = [
+    { split_id: 2, transaction_id: 't1', date: '2026-11-20', name: 'Bistro', owed_by: 'Sam', amount: 90, paid_back: 0, remaining: 90, closed_on: null }, // prettier-ignore
+  ];
+  await open('Zelle');
+  fireEvent.click(await screen.findByRole('button', { name: 'This pays me back' }));
+  fireEvent.click(screen.getByText('Sam'));
+  expect(screen.getByLabelText('Amount')).toHaveProperty('value', '90.00');
+  links = [
+    { id: 7, split_id: 2, owed_by: 'Sam', charge_id: 't1', charge_name: 'Bistro', charge_date: '2026-11-20', transaction_id: 'zelle', payment_name: 'Zelle', amount: 90, date: '2026-12-01' }, // prettier-ignore
+  ];
+  fireEvent.click(screen.getByRole('button', { name: "Link to Sam's part" }));
+  await screen.findByText('The other $10.00 counts under the category below.');
+  expect(writes()).toEqual([['POST', '/owed/2/paybacks', { transaction_id: 'zelle', amount: 90 }]]);
+  fireEvent.click(screen.getByRole('button', { name: 'Unlink $90.00 from Bistro' }));
+  await waitFor(() => expect(writes().at(-1)).toEqual(['DELETE', '/paybacks/7', undefined]));
+});
+
+test('nobody owes you: a paycheck has nothing about it', async () => {
+  rows = [txn({ transaction_id: 'zelle', name: 'Payroll', merchant_name: null, amount: -100 })];
+  await open('Payroll');
+  await waitFor(() => expect(calls.some((c) => c.path === '/owed')).toBe(true));
+  expect(screen.queryByRole('button', { name: 'This pays me back' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Someone owes me for this' })).toBeNull();
+});

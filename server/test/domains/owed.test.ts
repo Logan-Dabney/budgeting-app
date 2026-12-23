@@ -546,3 +546,18 @@ test('month end and the monthly report say when money is still owed to you', () 
     'You paid $90.00 for other people this month, so nothing was left over.',
   );
 });
+
+test('what rollover keeps and what you paid for others add up to what is left out of the leftover', () => {
+  const s = setUp();
+  s.add('pay', '2026-11-01', -3000, 'Income');
+  s.add('dinner', '2026-11-20', 120, 'Dining Out');
+  s.db.prepare("UPDATE categories SET rollover_since = '2026-11', monthly_budget = 200 WHERE id = ?").run(s.dining);
+  const parts = () => {
+    const { summary, owed, kept_in_rollover: kept, leftover } = s.plan('2026-11');
+    return [summary.income, summary.spent, owed.held_back, kept, leftover];
+  };
+  assert.deepEqual(parts(), [3000, 120, 0, 80, 2800]);
+  s.owe('dinner', 120, 90);
+  // Rollover's balance has $170 now, but $90 of that is Sam's to bring back.
+  assert.deepEqual(parts(), [3000, 30, 90, 80, 2800]);
+});

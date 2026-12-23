@@ -29,6 +29,10 @@ export const MAX_TRANSACTIONS = 2000;
 // server/src/config/constants.ts).
 export const MAX_TRANSACTION_NOTE_LENGTH = 500;
 export const MAX_TRANSACTION_NAME_LENGTH = 80;
+export const MAX_OWED_BY_LENGTH = 60;
+
+// Payments offered for money you're owed start this many days before the charge: someone may pay you first.
+export const PAYBACK_LOOKBACK_DAYS = 31;
 
 // The shortest passcode a member can have, and the owner's name until they give their own (both
 // from server/src/config/constants.ts).

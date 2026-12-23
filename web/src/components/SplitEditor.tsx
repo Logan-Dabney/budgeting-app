@@ -2,23 +2,24 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Category } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
-import { api } from '../api/client.ts';
+import { saveSplits } from '../api/splits.ts';
 import { ErrorNote } from './ErrorNote.tsx';
 import { FundSelect } from './FundSelect.tsx';
-import type { SplitPart } from './SplitParts.tsx';
+import type { SplitPart, SplitPartInput } from '../types/splits.ts';
 import { TAX_TAG_OPTIONS } from '../constants.ts';
-import { fmt } from '../utils/format.ts';
+import { centsToText, fmt, toCents } from '../utils/format.ts';
 import { useError } from '../hooks/useError.ts';
-
-const toCents = (s: string | number) => Math.round(Number(s || 0) * 100);
-const fromCents = (c: number) => (c / 100).toFixed(2);
 
 /**
  * Split one charge across categories. Amounts are typed as positive numbers
  * and sent with the charge's sign (so refunds split the same way).
  */
-// One part as it's being typed: ids are '' until picked.
+// One part as it's being typed: ids are '' until picked. A part someone owes you (owed_by) keeps its id,
+// and with it what they paid back; who owes what is changed in OwedEditor.
 interface Part {
+  id?: number;
+  owed_by?: string;
+  paid_back?: number;
   category_id: number | string;
   amount: string;
   note: string;
@@ -54,15 +55,17 @@ export function SplitEditor({
     txn.splits?.length
       ? txn.splits.map((s) => ({
           category_id: s.category_id ?? '',
-          amount: fromCents(Math.abs(toCents(s.amount))),
+          amount: centsToText(Math.abs(toCents(s.amount))),
           note: s.note ?? '',
           tax_tag: s.tax_tag ?? '',
           fund_id: s.fund_id ?? '',
+          id: s.id,
+          ...(s.owed_by ? { owed_by: s.owed_by, paid_back: s.paid_back } : {}),
         }))
       : [
           {
             category_id: txn.category_id ?? '',
-            amount: fromCents(totalCents),
+            amount: centsToText(totalCents),
             note: '',
             tax_tag: '',
             fund_id: txn.fund_id ?? '',
@@ -84,35 +87,44 @@ export function SplitEditor({
       const next = ps.map((p, j) => (j === i ? { ...p, ...changes } : p));
       if (i !== 0 && 'amount' in changes && !firstTouched) {
         const others = next.slice(1).reduce((s, p) => s + toCents(p.amount), 0);
-        next[0] = { ...next[0], amount: fromCents(Math.max(0, totalCents - others)) };
+        next[0] = { ...next[0], amount: centsToText(Math.max(0, totalCents - others)) };
       }
       return next;
     });
   const add = () =>
     setParts((ps) => [
       ...ps,
-      { category_id: '', amount: left > 0 && firstTouched ? fromCents(left) : '', note: '', tax_tag: '', fund_id: '' },
+      {
+        category_id: '',
+        amount: left > 0 && firstTouched ? centsToText(left) : '',
+        note: '',
+        tax_tag: '',
+        fund_id: '',
+      },
     ]);
   const remove = (i: number) =>
     setParts((ps) => {
       const next = ps.filter((_, j) => j !== i);
       if (!firstTouched && next.length) {
         const others = next.slice(1).reduce((s, p) => s + toCents(p.amount), 0);
-        next[0] = { ...next[0], amount: fromCents(Math.max(0, totalCents - others)) };
+        next[0] = { ...next[0], amount: centsToText(Math.max(0, totalCents - others)) };
       }
       return next;
     });
-  const fillRest = (i: number) => update(i, { amount: fromCents(toCents(parts[i].amount) + left) });
+  const fillRest = (i: number) => update(i, { amount: centsToText(toCents(parts[i].amount) + left) });
 
   // What still stops Save split, first problem first; null when it can be saved.
   const missingCategory = parts.findIndex((p) => !p.category_id);
   const missingAmount = parts.findIndex((p) => toCents(p.amount) <= 0);
+  // Two of your own parts can't share a category; one someone owes you can sit beside yours.
+  const sameCategory = (a: Part, b: Part) =>
+    !a.owed_by && !b.owed_by && Boolean(a.category_id) && String(a.category_id) === String(b.category_id);
   // A split saved before this check may have two parts in one category: say which to change.
   const repeated = parts.findIndex(
-    (p, i) => p.category_id && parts.findIndex((o) => String(o.category_id) === String(p.category_id)) < i,
+    (p, i) => parts.findIndex((o) => sameCategory(o, p)) < i && !p.owed_by && Boolean(p.category_id),
   );
-  const repeatOf =
-    repeated >= 0 ? parts.findIndex((o) => String(o.category_id) === String(parts[repeated].category_id)) : -1;
+  const repeatOf = repeated >= 0 ? parts.findIndex((o) => sameCategory(o, parts[repeated])) : -1;
+  const underpaid = parts.findIndex((p) => toCents(p.amount) < toCents(p.paid_back ?? 0));
   const problem =
     left > 0
       ? `${fmt(left / 100)} left to assign`
@@ -124,23 +136,21 @@ export function SplitEditor({
             ? `Part ${missingAmount + 1} needs an amount`
             : repeated >= 0
               ? `Part ${repeated + 1} has the same category as part ${repeatOf + 1}: pick another`
-              : parts.length < 2
-                ? 'Add another part'
-                : null;
+              : underpaid >= 0
+                ? `${parts[underpaid].owed_by} already paid back ${fmt(parts[underpaid].paid_back)} of part ${underpaid + 1}`
+                : parts.length < 2 && !parts[0]?.owed_by
+                  ? 'Add another part'
+                  : null;
   const ready = problem === null;
 
-  const save = async (
-    splits: {
-      category_id: number;
-      amount: number;
-      note: string | null;
-      tax_tag: string | null;
-      fund_id: number | null;
-    }[],
-  ) => {
+  // One part is enough only when it's all owed to you. What was already paid back can't go.
+  const canRemove = (i: number) =>
+    !parts[i].paid_back && (parts.length > 2 || (parts.length === 2 && Boolean(parts[1 - i].owed_by)));
+
+  const save = async (splits: SplitPartInput[]) => {
     setSaving(true);
     try {
-      await api(`/transactions/${encodeURIComponent(txn.transaction_id)}/splits`, { method: 'PUT', body: { splits } });
+      await saveSplits(txn.transaction_id, splits, txn.splits);
       if (splits.length) onSaved();
       else onRemoved(txn.splits ?? []);
     } catch (err) {
@@ -153,6 +163,7 @@ export function SplitEditor({
     if (!ready) return;
     save(
       parts.map((p) => ({
+        ...(p.id ? { id: p.id } : {}),
         category_id: Number(p.category_id),
         amount: (sign * toCents(p.amount)) / 100,
         note: p.note.trim() || null,
@@ -171,6 +182,7 @@ export function SplitEditor({
       {parts.map((p, i) => (
         <fieldset key={i} className="split-part">
           <legend className="sr-only">Part {i + 1}</legend>
+          {p.owed_by && <p className="split-owed">{p.owed_by} owes you this part</p>}
           <div className="split-row">
             <select
               value={p.category_id}
@@ -181,11 +193,15 @@ export function SplitEditor({
                 Category…
               </option>
               {categories.map((c) => (
-                // A category another part already has can't be picked twice.
+                // A category another part already has can't be picked twice, and only spending can be owed to you.
                 <option
                   key={c.id}
                   value={c.id}
-                  disabled={parts.some((o, j) => j !== i && String(o.category_id) === String(c.id))}
+                  disabled={
+                    p.owed_by
+                      ? c.kind !== 'expense'
+                      : parts.some((o, j) => j !== i && !o.owed_by && String(o.category_id) === String(c.id))
+                  }
                 >
                   {c.name}
                 </option>
@@ -204,7 +220,7 @@ export function SplitEditor({
                 }}
               />
             </div>
-            {parts.length > 2 && (
+            {canRemove(i) && (
               <button type="button" className="icon-btn" onClick={() => remove(i)} aria-label={`Remove part ${i + 1}`}>
                 ×
               </button>
@@ -263,7 +279,7 @@ export function SplitEditor({
       <button className="primary" disabled={!ready || saving}>
         {saving ? 'Saving…' : 'Save split'}
       </button>
-      {(txn.splits?.length ?? 0) > 0 && (
+      {(txn.splits?.length ?? 0) > 0 && !txn.splits?.some((s) => s.owed_by) && (
         <button type="button" className="secondary danger" onClick={() => save([])} disabled={saving}>
           Remove the split
         </button>

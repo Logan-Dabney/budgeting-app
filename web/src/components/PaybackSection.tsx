@@ -1,0 +1,146 @@
+import { useState } from 'react';
+import type { OwedPart, Payback } from '../../../shared/types/owed.ts';
+import { api } from '../api/client.ts';
+import { addPayback, deletePayback } from '../api/owed.ts';
+import { ErrorNote } from './ErrorNote.tsx';
+import { PaybackAmount } from './PaybackAmount.tsx';
+import { PlannedMonthNote } from './PlannedMonthNote.tsx';
+import { shortDateWithYear } from '../utils/dates.ts';
+import { fmt, toCents } from '../utils/format.ts';
+import { usePlannedMonth } from '../hooks/usePlannedMonth.ts';
+import { useApi } from '../hooks/useApi.ts';
+import { useError } from '../hooks/useError.ts';
+
+// In the sheet of money that came in: the charges it pays back, and linking it to one that's still owed. It
+// can cover several. Nothing shows while nobody owes you and it pays nothing back.
+export function PaybackSection({
+  txn,
+  onChanged,
+}: {
+  txn: { transaction_id: string; date: string; amount: number; pending: boolean | number };
+  /** With how much of it pays you back now. */
+  onChanged: (paysBack: number) => void;
+}) {
+  const linked = useApi<Payback[]>(
+    () => api(`/transactions/${encodeURIComponent(txn.transaction_id)}/paybacks`),
+    [txn.transaction_id],
+  );
+  const owed = useApi<OwedPart[]>(() => api('/owed'), []);
+  const [choosing, setChoosing] = useState(false);
+  const [picked, setPicked] = useState<OwedPart | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useError();
+  const { planned, check } = usePlannedMonth();
+
+  const links = linked.data ?? [];
+  const linkedCents = links.reduce((sum, p) => sum + toCents(p.amount), 0);
+  const unused = -toCents(txn.amount) - linkedCents;
+  // A payment is linked to a charge once: a changed amount means unlinking it first.
+  const open = (owed.data ?? []).filter((o) => !links.some((p) => p.split_id === o.split_id));
+  if (!linked.data || (!links.length && !open.length))
+    return <ErrorNote error={linked.error} onRetry={linked.reload} />;
+
+  const refresh = async (paysBackCents: number) => {
+    setPicked(null);
+    setChoosing(false);
+    onChanged(paysBackCents / 100);
+    await Promise.all([linked.reload(), owed.reload()]);
+  };
+  const unlink = async (p: Payback) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await deletePayback(p.id);
+      await refresh(linkedCents - toCents(p.amount));
+      await check(p.charge_date, txn.date);
+    } catch (err) {
+      setError(err);
+    }
+    setBusy(false);
+  };
+
+  return (
+    <section className="payback-section">
+      {links.length > 0 && (
+        <>
+          <h3 className="sheet-sub">Pays you back for</h3>
+          <ul className="list tight roomy">
+            {links.map((p) => (
+              <li key={p.id} className="acct">
+                <div>
+                  <span>{p.charge_name}</span>
+                  <span className="muted small">
+                    {fmt(p.amount)} from {p.owed_by} · {shortDateWithYear(p.charge_date)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="link"
+                  disabled={busy}
+                  aria-label={`Unlink ${fmt(p.amount)} from ${p.charge_name}`}
+                  onClick={() => unlink(p)}
+                >
+                  Unlink
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">
+            {unused > 0
+              ? `The other ${fmt(unused / 100)} counts under the category below.`
+              : "All of it pays you back, so it doesn't count as income."}
+          </p>
+        </>
+      )}
+      <PlannedMonthNote month={planned} />
+      <ErrorNote error={error} />
+      {picked ? (
+        <PaybackAmount
+          key={picked.split_id}
+          most={Math.min(unused, toCents(picked.remaining)) / 100}
+          submitLabel={`Link to ${picked.owed_by}'s part`}
+          onCancel={() => setPicked(null)}
+          onSubmit={async (amount) => {
+            await addPayback(picked.split_id, { transaction_id: txn.transaction_id, amount });
+            await refresh(linkedCents + toCents(amount));
+            await check(picked.date, txn.date);
+          }}
+        >
+          <p>
+            {picked.owed_by} owes you {fmt(picked.remaining)} for {picked.name} on {shortDateWithYear(picked.date)}.
+          </p>
+        </PaybackAmount>
+      ) : choosing ? (
+        <>
+          <h3 className="sheet-sub">What does it pay back?</h3>
+          <ul className="list tight">
+            {open.map((o) => (
+              <li key={o.split_id}>
+                <button type="button" className="txn" onClick={() => setPicked(o)}>
+                  <div className="txn-main">
+                    <span className="txn-name">{o.owed_by}</span>
+                    <span className="txn-meta muted">
+                      {o.name} · {shortDateWithYear(o.date)}
+                    </span>
+                  </div>
+                  <span className="amount">{fmt(o.remaining)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="link" onClick={() => setChoosing(false)}>
+            Cancel
+          </button>
+        </>
+      ) : unused > 0 && open.length > 0 ? (
+        txn.pending ? (
+          <p className="muted small">If this pays you back, you can link it once it posts.</p>
+        ) : (
+          <button type="button" className="secondary" onClick={() => setChoosing(true)}>
+            {links.length ? 'It pays back another charge too' : 'This pays me back'}
+          </button>
+        )
+      ) : null}
+    </section>
+  );
+}

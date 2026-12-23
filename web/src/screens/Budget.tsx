@@ -10,6 +10,7 @@ import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
+import { OwedCard } from '../components/OwedCard.tsx';
 import { FundsCard } from '../components/FundsCard.tsx';
 import { SetupCard, setupProgress } from '../components/SetupCard.tsx';
 import { SpendingBudgetsSheet } from '../components/SpendingBudgetsSheet.tsx';
@@ -328,6 +329,7 @@ export default function Budget({
               </button>
             )}
           </section>
+          <OwedCard navigate={navigate} onChanged={reload} />
           <FundsCard asOfToday={month !== thisMonth()} />
         </>
       )}
