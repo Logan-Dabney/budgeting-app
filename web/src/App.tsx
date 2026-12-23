@@ -18,6 +18,7 @@ import { ErrorNote } from './components/ErrorNote.tsx';
 import { ScreenBoundary } from './components/ScreenBoundary.tsx';
 import { PersonContext } from './hooks/usePerson.ts';
 import Report from './screens/Report.tsx';
+import YearReview from './screens/YearReview.tsx';
 import { setServerTimeZone } from './utils/dates.ts';
 
 const TABS = [
@@ -32,6 +33,7 @@ const TABS = [
 // tab bar, and the tab that stays highlighted while they're open ('' for none).
 const PAGES: Record<string, string> = {
   report: 'month-end',
+  year: 'insights',
   settings: '',
   'settings/accounts': '',
   'settings/services': '',
@@ -170,9 +172,9 @@ export default function App() {
     };
   }, []);
 
-  // What makes it another screen (or another view or month of one), so it starts afresh, at the top.
+  // What makes it another screen (or another view, month or year of one), so it starts afresh, at the top.
   // Before the new screen's own effects, which may scroll to a card in it.
-  const screenKey = `${route.tab}-${route.params.get('view') || ''}-${route.params.get('month') || ''}`;
+  const screenKey = `${route.tab}-${route.params.get('view') || ''}-${route.params.get('month') || ''}-${route.params.get('year') || ''}`;
   useLayoutEffect(() => {
     // Not returned: newer browsers give a promise here, and React would call it as the cleanup.
     window.scrollTo(0, 0);
@@ -217,6 +219,7 @@ export default function App() {
     insights: <Insights params={route.params} navigate={navigate} />,
     'month-end': <MonthEnd params={route.params} navigate={navigate} />,
     report: <Report params={route.params} navigate={navigate} />,
+    year: <YearReview params={route.params} navigate={navigate} />,
     accounts: <Accounts navigate={navigate} />,
     settings: <Settings onSignOut={signOut} info={info} params={route.params} />,
     'settings/accounts': <AccountSetup navigate={navigate} params={route.params} />,

@@ -9,12 +9,12 @@ import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
+import { PlaceList, PurchaseList } from '../components/PurchaseLists.tsx';
 import { AlertIcon, type AlertIconShape } from '../components/AlertIcon.tsx';
 import { thisMonth, shiftMonth, monthLabel, shortDate } from '../utils/dates.ts';
-import { fmt, fmt0, plural, signedMoney } from '../utils/format.ts';
+import { fmt, fmt0, signedMoney, tone } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 
-const tone = (n: number) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
 const NOTE_ICON: Record<string, AlertIconShape> = { over: 'warning', up: 'up', down: 'down', price: 'dollar' };
 // Its bubble's colour: spending more is red and less is green, as on Trends.
 const NOTE_TONE: Record<string, string> = { over: 'budget', up: 'price', down: 'digest', price: 'price' };
@@ -175,35 +175,13 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
               {r.top_merchants.length > 0 && (
                 <>
                   <h3 className="sub">Top places</h3>
-                  <ul className="list tight roomy">
-                    {r.top_merchants.map((m: { name: string; amount: number; count: number }) => (
-                      <li key={m.name} className="acct">
-                        <div>
-                          <span>{m.name}</span>
-                          <span className="muted small">{plural(m.count, 'charge')}</span>
-                        </div>
-                        <strong>{fmt0(m.amount)}</strong>
-                      </li>
-                    ))}
-                  </ul>
+                  <PlaceList places={r.top_merchants} />
                 </>
               )}
               {r.biggest.length > 0 && (
                 <>
                   <h3 className="sub">Biggest purchases (not bills)</h3>
-                  <ul className="list tight roomy">
-                    {r.biggest.map((t: { name: string; amount: number; date: string; category: string }) => (
-                      <li key={`${t.name}-${t.date}-${t.amount}`} className="acct">
-                        <div>
-                          <span>{t.name}</span>
-                          <span className="muted small">
-                            {t.category} · {shortDate(t.date)}
-                          </span>
-                        </div>
-                        <strong>{fmt(t.amount)}</strong>
-                      </li>
-                    ))}
-                  </ul>
+                  <PurchaseList purchases={r.biggest} />
                 </>
               )}
             </section>
@@ -234,6 +212,15 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
           <NetWorthCard r={r} navigate={navigate} />
 
           <LeftoverCard r={r} month={month} navigate={navigate} />
+
+          {month.endsWith('-12') && (
+            <button
+              className="secondary report-link"
+              onClick={() => navigate('year', { year: Number(month.slice(0, 4)) })}
+            >
+              See your {month.slice(0, 4)} in review
+            </button>
+          )}
         </>
       )}
     </>

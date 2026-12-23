@@ -1,18 +1,13 @@
-import { useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import { useState } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Empty } from '../components/Empty.tsx';
-import { monthLabel } from '../utils/dates.ts';
+import { MonthAxis, MonthBars, barHeight, barLabel } from '../components/MonthBars.tsx';
+import { latestReviewYear, monthLabel } from '../utils/dates.ts';
 import { fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
-
-const short = (month: string) => {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' });
-};
 
 // GET /api/trends?months=: spending month by month, per category, and what changed.
 type SpendingTrends = {
@@ -31,12 +26,6 @@ type SpendingTrends = {
   }[];
   callouts: { category_id: number; direction: string; text: string }[];
 };
-
-// A bar's height, as a share of the tallest bar (never under 2%, so a $0 month still shows).
-const barHeight = (value: number, max: number) => ({ height: `${Math.max(2, (value / max) * 100)}%` });
-
-// A bar's month in words. The last one isn't over.
-const barLabel = (months: string[], i: number) => `${monthLabel(months[i])}${i === months.length - 1 ? ' so far' : ''}`;
 
 // A category's months, the current one lighter (it isn't over). Tapping a bar opens that month.
 function CategoryBars({
@@ -58,100 +47,13 @@ function CategoryBars({
           key={months[i]}
           type="button"
           className="mini-bar-col"
-          aria-label={`${name}, ${barLabel(months, i)}: ${fmt0(v)}`}
+          aria-label={`${name}, ${barLabel(months[i], i === values.length - 1)}: ${fmt0(v)}`}
           onClick={() => onOpen(months[i])}
         >
           <span className={i === values.length - 1 ? 'mini-bar partial' : 'mini-bar'} style={barHeight(v, max)} />
         </button>
       ))}
     </div>
-  );
-}
-
-// The months under a row of bars, whose labels already name them. At 12M every other name fits.
-function MonthAxis({ months }: { months: string[] }) {
-  return (
-    <div className="mini-axis muted small" aria-hidden="true">
-      {months.map((m, i) => (
-        <span key={m}>{months.length > 6 && (months.length - 1 - i) % 2 ? '' : short(m)}</span>
-      ))}
-    </div>
-  );
-}
-
-// The total spending chart. As in LineChart, a readout above the bars shows one month, so a
-// phone can read the amounts too. The bars are a radio group: tap or click a bar, or move with
-// the arrow keys, Home and End. The picked month stays while it is in range; otherwise the readout
-// shows defaultMonth (else the last bar).
-function MonthBars({
-  values,
-  months,
-  defaultMonth,
-  height,
-}: {
-  values: number[];
-  months: string[];
-  defaultMonth: string;
-  height: number;
-}) {
-  const [picked, setPicked] = useState<string | null>(null);
-  const bars = useRef<(HTMLButtonElement | null)[]>([]);
-  const max = Math.max(...values, 1);
-  const last = values.length - 1;
-  const shown = [picked, defaultMonth].map((m) => months.indexOf(m ?? '')).find((i) => i >= 0) ?? last;
-  const pick = (i: number) => {
-    setPicked(months[i]);
-    bars.current[i]?.focus();
-  };
-  // Arrows move one bar and wrap round, as in any radio group; Home and End go to either end.
-  const onKeyDown = (e: KeyboardEvent) => {
-    const before = shown === 0 ? last : shown - 1;
-    const after = shown === last ? 0 : shown + 1;
-    const keys: Partial<Record<string, number>> = {
-      ArrowLeft: before,
-      ArrowUp: before,
-      ArrowRight: after,
-      ArrowDown: after,
-      Home: 0,
-      End: last,
-    };
-    const to = keys[e.key];
-    if (to === undefined) return;
-    e.preventDefault();
-    pick(to);
-  };
-  return (
-    <figure className="chart">
-      <figcaption className="chart-readout">
-        <strong>{fmt0(values[shown])}</strong>
-        <span className="muted small">{barLabel(months, shown)}</span>
-      </figcaption>
-      <div
-        className="mini-bars"
-        style={{ height }}
-        role="radiogroup"
-        aria-label="Spending by month"
-        onKeyDown={onKeyDown}
-      >
-        {values.map((v, i) => (
-          <button
-            key={months[i]}
-            ref={(el) => {
-              bars.current[i] = el;
-            }}
-            type="button"
-            className="mini-bar-col"
-            role="radio"
-            aria-label={`${barLabel(months, i)}: ${fmt0(v)}`}
-            aria-checked={i === shown}
-            tabIndex={i === shown ? 0 : -1}
-            onClick={() => setPicked(months[i])}
-          >
-            <span className={i === last ? 'mini-bar partial' : 'mini-bar'} style={barHeight(v, max)} />
-          </button>
-        ))}
-      </div>
-    </figure>
   );
 }
 
@@ -166,13 +68,21 @@ export default function Trends({ navigate }: { navigate: Navigate }) {
     monthsShown = m;
     setMonths(m);
   };
+  const [picked, setPicked] = useState<string | null>(null);
   const { data: t, error, reload } = useApi<SpendingTrends>(() => api(`/trends?months=${months}`), [months]);
   if (error) return <ErrorNote error={error} onRetry={reload} />;
   if (!t) return <LoadingRows label="Loading trends" rows={5} />;
   const hasData = t.totals.some((v) => v > 0);
+  const year = latestReviewYear();
 
   return (
     <>
+      {hasData && (
+        <button className="secondary report-link" onClick={() => navigate('year', { year })}>
+          See your {year} in review
+        </button>
+      )}
+
       {t.callouts.length > 0 && (
         <section className="card">
           <h2>What changed</h2>
@@ -209,7 +119,14 @@ export default function Trends({ navigate }: { navigate: Navigate }) {
         </div>
         {hasData ? (
           <>
-            <MonthBars values={t.totals} months={t.months} defaultMonth={t.last_month} height={90} />
+            {/* The picked month stays while it is in range; otherwise last month. */}
+            <MonthBars
+              values={t.totals}
+              months={t.months}
+              shown={[picked, t.last_month].find((m) => m && t.months.includes(m)) ?? t.months[t.months.length - 1]}
+              onPick={setPicked}
+              lastIsPartial
+            />
             <MonthAxis months={t.months} />
             <p className="muted small">
               {monthLabel(t.last_month)}: {fmt0(t.totals[t.months.indexOf(t.last_month)] ?? 0)}

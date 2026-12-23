@@ -1,4 +1,4 @@
-// Six months of made-up accounts and transactions, so the app can be tried
+// Two years of made-up accounts and transactions, so the app can be tried
 // before any real account is linked. Used by `npm run demo` and by DEMO_MODE.
 import { ruleFields } from '../transactions/rule-service.ts';
 import { addDays, daysBetween } from '../../utils/dates.ts';
@@ -405,7 +405,8 @@ export class DemoService implements IDemoService {
         if (merchant === 'Target') targetRuns.push({ id, date });
       };
 
-      for (let offset = -6; offset <= 0; offset++) {
+      // Two years, so the year in review has a whole year to compare with.
+      for (let offset = -24; offset <= 0; offset++) {
         const month = ym(offset);
         for (const [name, merchant, amount, primary, detailed, d, fixed] of monthly) {
           const date = day(month, d);
@@ -414,6 +415,12 @@ export class DemoService implements IDemoService {
           if (!fixed) value = round2(amount * (0.85 + ((n * 37) % 30) / 100));
           // Netflix raised its price two months ago.
           if (merchant === 'Netflix' && offset >= -1) value = 17.99;
+          // The year before: smaller paychecks, more eating out and less shopping.
+          if (offset < -11) {
+            if (amount < 0) value = -2480;
+            if (detailed === 'FOOD_AND_DRINK_RESTAURANT') value = round2(value * 1.6);
+            if (primary === 'GENERAL_MERCHANDISE') value = round2(value * 0.7);
+          }
           const account = amount < 0 || fixed ? 'demo-checking' : n % 3 === 0 ? 'demo-credit' : 'demo-checking';
           add(date, name, merchant, value, primary, detailed, account);
         }
@@ -440,6 +447,16 @@ export class DemoService implements IDemoService {
         'GENERAL_MERCHANDISE_SPORTING_GOODS',
         'demo-credit',
       );
+      // A trip and a new sofa this year, and a new laptop the year before.
+      const bigPurchases: [number, number, string, string, number, string, string][] = [
+        [-4, 9, 'UNITED AIRLINES', 'United Airlines', 612.4, 'TRAVEL', 'TRAVEL_FLIGHTS'],
+        [-4, 16, 'HILTON HOTELS', 'Hilton', 748.2, 'TRAVEL', 'TRAVEL_LODGING'],
+        [-7, 3, 'IKEA', 'IKEA', 684.1, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_OTHER_GENERAL_MERCHANDISE'],
+        [-15, 21, 'APPLE STORE', 'Apple Store', 1199, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_ELECTRONICS'],
+        [-17, 11, 'AMTRAK', 'Amtrak', 214, 'TRAVEL', 'TRAVEL_OTHER_TRAVEL'],
+      ];
+      for (const [offset, d, name, merchant, amount, primary, detailed] of bigPurchases)
+        add(day(ym(offset), d), name, merchant, amount, primary, detailed, 'demo-credit');
       // A yearly subscription renewing soon.
       for (const offset of [-24, -12]) {
         add(

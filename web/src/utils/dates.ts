@@ -41,6 +41,15 @@ export function monthName(month: string): string {
   const [y, m] = month.split('-').map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long' });
 }
+// The month's name cut short: 'Oct'.
+export function shortMonthName(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' });
+}
+// The newest year with a month that is over: last year in January, this year after that.
+export function latestReviewYear(now?: Date): number {
+  return Number(shiftMonth(thisMonth(now), -1).slice(0, 4));
+}
 export function dayLabel(date: string, { withYear = false }: { withYear?: boolean } = {}): string {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString('en-US', {

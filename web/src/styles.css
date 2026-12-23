@@ -2429,6 +2429,10 @@ a.as-button {
   width: 100%;
   margin: 0 0 14px;
 }
+/* Year in review: which months the headline covers. */
+.year-note {
+  margin: 0 4px 14px;
+}
 /* ---- Tax helper ---- */
 .tax-years {
   margin: 0 0 12px;

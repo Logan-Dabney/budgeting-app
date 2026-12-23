@@ -70,6 +70,8 @@ export type YearReview = {
     /** What came in without a category: in neither income nor spent. */
     uncategorized_in: number;
   };
+  /** Where to sort what came in without a category: the month with the most of it. Null when nothing did. */
+  uncategorized: { category_id: number; month: string } | null;
   categories: YearCategory[];
   comparison: YearComparison | null;
   /**

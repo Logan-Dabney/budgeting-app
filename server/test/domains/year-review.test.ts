@@ -138,6 +138,9 @@ test('money in without a category is neither income nor less spending, and too m
   s.add('2026-05-05', 'Mystery Deposit', -1000, ['OTHER']);
   r = s.review();
   assert.equal(r.totals.leftover_pct, null);
+  // March has the most of it, so sorting starts there.
+  const id = s.db.prepare("SELECT id FROM categories WHERE name = 'Uncategorized'").get()?.id;
+  assert.deepEqual(r.uncategorized, { category_id: id, month: '2026-03' });
   assert.match(
     r.headline,
     /with \$26,400 left over\. \$3,000 came in without a category, so it isn't counted as income\./,

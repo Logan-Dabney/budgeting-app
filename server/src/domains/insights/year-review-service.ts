@@ -80,6 +80,12 @@ function sumCategories(months: CountedMonth[]): Map<number, { name: string; spen
   return totals;
 }
 
+function getUncategorizedMonth(months: CountedMonth[]): YearReview['uncategorized'] {
+  const [most] = months.filter((m) => m.uncategorized_in > 0).sort((a, b) => b.uncategorized_in - a.uncategorized_in);
+  const id = most && [...most.categories].find(([, c]) => c.name === UNCATEGORIZED)?.[0];
+  return id === undefined ? null : { category_id: id, month: most.month };
+}
+
 // The categories that moved a lot, the biggest moves first, at most a few each way.
 function getChanges(now: CountedMonth[], before: CountedMonth[], previousYear: number): YearChange[] {
   const earlier = sumCategories(before);
@@ -281,6 +287,7 @@ export class YearReviewService implements IYearReviewService {
         leftover: round2(m.income - m.spent),
       })),
       totals,
+      uncategorized: getUncategorizedMonth(months),
       categories,
       comparison,
       short_history:
