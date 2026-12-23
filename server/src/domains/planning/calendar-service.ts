@@ -85,7 +85,7 @@ export class CalendarService implements IReadonlyCalendarService {
       accounts: flow.accounts.map((a) => a.name),
       start_balance: round2(flow.balance),
       daily_spend: round2(flow.daily_spend),
-      events: flow.events.map((e) => ({ ...e, amount: round2(e.amount) })),
+      events: flow.events.map(({ fund_id: _fund, ...e }) => ({ ...e, amount: round2(e.amount) })),
       days: getDailyBalances(flow, today, to).map((d) => ({
         date: d.date,
         low: round2(d.low),

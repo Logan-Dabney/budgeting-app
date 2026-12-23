@@ -207,6 +207,93 @@ test('fund money spent on a card is kept out until the card is paid', () => {
   assert.equal(plan.periods[1].bills[0].type, 'card');
 });
 
+test('without a regular card payment, fund money on a card is kept out up to what is owed on it', () => {
+  const { db, fundService, getPlan } = setup([
+    ...pay(),
+    { date: '2026-12-02', name: 'BODY SHOP', amount: 800, account: 'card' },
+  ]);
+  const fund = fundService.createFund({ name: 'Car', starting_balance: 800 });
+  db.prepare("UPDATE transactions SET fund_id = ?, fund_source = 'user' WHERE name = 'BODY SHOP'").run(fund);
+  assert.equal(getPlan().set_aside.funds, 800);
+  db.exec("UPDATE accounts SET balance_current = 150 WHERE account_id = 'card'");
+  assert.equal(getPlan().set_aside.funds, 150);
+});
+
+// A bill due Dec 12 that a fund has paid each month, with `held` left in the fund.
+function setupFundBill(amount: number, held: number, balance: number) {
+  const app = setup([...pay(), ...monthly('12', 'INSURANCE CO', amount)], { balance });
+  const { n } = app.db.prepare("SELECT COUNT(*) AS n FROM transactions WHERE name = 'INSURANCE CO'").get() as {
+    n: number;
+  };
+  const fund = app.fundService.createFund({
+    name: 'Insurance',
+    target_amount: amount,
+    due_date: '2026-12-12',
+    repeat_months: 1,
+    starting_balance: n * amount + held,
+  });
+  app.db.prepare("UPDATE transactions SET fund_id = ?, fund_source = 'user' WHERE name = 'INSURANCE CO'").run(fund);
+  return app;
+}
+
+test('a bill whose fund is not filled yet is a bill, and is not also set aside for', () => {
+  const { getPlan } = setupFundBill(600, 0, 300);
+  const { shortage, periods } = getPlan();
+  assert.deepEqual([shortage?.amount, shortage?.date, shortage?.bill?.name], [400, '2026-12-12', 'INSURANCE CO']);
+  assert.deepEqual([periods[0].bills_total, periods[0].funds, periods[0].short], [600, 0, 400]);
+  assertAddsUp(periods);
+});
+
+test('a bill paid from a fund is a shortage when checking has less than the fund', () => {
+  const { budgetSettingsService, getPlan } = setupFundBill(1500, 1500, 1000);
+  const plan = getPlan();
+  assert.deepEqual([plan.shortage?.amount, plan.shortage?.date], [600, '2026-12-12']);
+  assert.equal(plan.set_aside.missing, 600);
+  // From savings, the fund's own money pays it.
+  budgetSettingsService.saveBudgetSettings({ fundMoneyPlace: 'savings' });
+  assert.equal(getPlan().shortage, null);
+});
+
+test('a split bill counts in full, whatever fund it was linked to before', () => {
+  const { db, getPlan } = setupFundBill(300, 300, 3000);
+  assert.equal(getPlan().periods[0].bills_total, 0);
+  const last = db
+    .prepare("SELECT transaction_id AS id FROM transactions WHERE name = 'INSURANCE CO' ORDER BY date DESC LIMIT 1")
+    .get() as { id: string };
+  const category = db.prepare("SELECT id FROM categories WHERE kind = 'expense' LIMIT 1").get() as { id: number };
+  for (const amount of [100, 200])
+    db.prepare('INSERT INTO transaction_splits (transaction_id, category_id, amount) VALUES (?, ?, ?)').run(
+      last.id,
+      category.id,
+      amount,
+    );
+  assert.equal(getPlan().periods[0].bills_total, 300);
+});
+
+test('sinking-fund amounts of a month without a payday come from the next one', () => {
+  // Paid on the 1st, or the Friday before a weekend: Oct 30 for Nov 1, so November has no payday.
+  const dates = ['2026-05-01', '2026-06-01', '2026-07-01', '2026-07-31', '2026-09-01', '2026-10-01'];
+  const { fundService, budgetSettingsService, getPlan } = setup(
+    dates.map((date) => ({ date, name: 'ACME PAYROLL', amount: -4000, primary: 'INCOME' })),
+    { today: '2026-10-10' },
+  );
+  fundService.createFund({ name: 'House', monthly_amount: 500 });
+  budgetSettingsService.saveBudgetSettings({ fundMoneyPlace: 'savings' });
+  assert.deepEqual(
+    getPlan().periods.map((p) => [p.from, p.funds]),
+    [
+      ['2026-10-10', 500],
+      ['2026-10-30', 0],
+      ['2026-12-01', 1000],
+    ],
+  );
+});
+
+test('checking that ends exactly at the low-balance amount is not short', () => {
+  const { getPlan } = setup([...pay(), ...monthly('12', 'LANDLORD', 500.55)], { balance: 600.55 });
+  assert.equal(getPlan().shortage, null);
+});
+
 test('what a rollover category is expected to have unspent stays kept out', () => {
   const { db, getPlan } = setup(pay());
   db.prepare("UPDATE categories SET monthly_budget = 310, rollover_since = '2026-12' WHERE name = 'Groceries'").run();

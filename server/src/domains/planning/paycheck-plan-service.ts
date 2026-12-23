@@ -95,15 +95,23 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
     const to = ends[ends.length - 1];
 
     const fundPlan = flatFunds(this.#fundService.getFundPlan(today));
-    const needs = this.#fundService.getFundNeeds(today, monthsBetween(monthOf(today), monthOf(to)) + 1);
-    const flow = this.#getFlow(today, to, recurring, fundPlan, needs);
+    const { cash, flow, needs } = this.#getFlows(
+      today,
+      to,
+      recurring,
+      fundPlan,
+      this.#fundService.getFundNeeds(today, monthsBetween(monthOf(today), monthOf(to)) + 1),
+    );
     const days = getDailyBalances(flow, today, to);
 
     const fundBalance = sum(fundPlan.map((f) => Math.max(0, f.balance)));
-    const inFunds = settings.fundMoneyPlace === 'savings' ? 0 : fundBalance + this.#getFundMoneyOnCards(recurring);
+    const isInSavings = settings.fundMoneyPlace === 'savings';
+    const inFunds = isInSavings ? 0 : fundBalance + this.#getFundMoneyOnCards();
     const rollover = this.#getUnspentRollover(today, recurring.bills);
     const reserve = inFunds + rollover;
 
+    // From checking, a bill a fund pays goes out in full, whether or not checking really has the fund's money.
+    const spent = isInSavings ? flow : cash;
     const periods = this.#getPeriods({ today, ends, days, flow, cushion, reserve, needs });
     const awaited = this.#getAwaited(paychecks, today);
     return {
@@ -112,7 +120,9 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
       has_paydays: hasPaydays,
       periods: accounts.length ? periods.slice(0, hasPaydays ? PAYCHECKS_SHOWN + 1 : 1) : [],
       daily_spend: round2(flow.daily_spend),
-      shortage: accounts.length ? this.#getShortage(days, flow.events, cushion, awaited, today) : null,
+      shortage: accounts.length
+        ? this.#getShortage(getDailyBalances(spent, today, to), spent.events, cushion, awaited, today)
+        : null,
       awaited,
       set_aside: {
         funds: round2(inFunds),
@@ -132,45 +142,50 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
     };
   }
 
-  // The calendar's bills and pay, less today's pay (it isn't in yet) and what sinking funds pay of a
-  // bill: the money a fund holds, and what it's due to get by then.
-  #getFlow(
+  // The calendar's bills and pay, less today's pay (it isn't in yet), as `cash`. In `flow` a bill a
+  // sinking fund pays counts only for what the fund doesn't hold now. What it is still due to get may
+  // not come in time, so the bill counts instead, and those amounts come off `needs`.
+  #getFlows(
     today: string,
     to: string,
     recurring: Recurring,
     funds: { id: number; balance: number }[],
-    needs: FundNeed[],
-  ): CashFlow {
-    const flow = this.#forecastService.getCashFlow(today, to, recurring);
-    const used = new Map<number, number>();
+    allNeeds: FundNeed[],
+  ): { cash: CashFlow; flow: CashFlow; needs: FundNeed[] } {
+    const found = this.#forecastService.getCashFlow(today, to, recurring);
+    const cash = { ...found, events: found.events.filter((e) => e.type !== 'income' || e.date !== today) };
+    const needs = allNeeds.map((n) => ({ ...n }));
+    const held = new Map(funds.map((f) => [f.id, Math.max(0, f.balance)]));
     const events: ForecastEvent[] = [];
-    for (const e of flow.events) {
-      if (e.type === 'income' && e.date === today) continue;
-      const fund = funds.find((f) => f.id === e.fund_id);
-      if (!fund) {
+    for (const e of cash.events) {
+      const has = e.fund_id === undefined ? undefined : held.get(e.fund_id);
+      if (e.fund_id === undefined || has === undefined) {
         events.push(e);
         continue;
       }
-      const has =
-        Math.max(0, fund.balance) +
-        sum(needs.filter((n) => n.fund_id === fund.id && n.month <= monthOf(e.date)).map((n) => n.amount)) -
-        (used.get(fund.id) ?? 0);
-      const paid = Math.min(-e.amount, Math.max(0, has));
-      used.set(fund.id, (used.get(fund.id) ?? 0) + paid);
-      if (-e.amount - paid >= 0.01) events.push({ ...e, amount: e.amount + paid });
+      const paid = Math.min(-e.amount, has);
+      held.set(e.fund_id, has - paid);
+      let rest = -e.amount - paid;
+      if (rest >= 0.01) events.push({ ...e, amount: -rest });
+      for (const need of needs) {
+        if (need.fund_id !== e.fund_id || need.month > monthOf(e.date)) continue;
+        const covered = Math.min(need.amount, rest);
+        need.amount -= covered;
+        rest -= covered;
+      }
     }
-    return { ...flow, events };
+    return { cash, flow: { ...cash, events }, needs };
   }
 
   // A fund's balance drops when you spend from it on a card, but the money is in checking until the
-  // card is paid. Which payment is for which card isn't known, so with several the earliest counts.
-  #getFundMoneyOnCards({ card_payments: payments }: Recurring): number {
-    if (!payments.length) return 0;
-    const lastPaid = payments.map((p) => p.last_date).sort()[0];
+  // card is paid: what funds paid for on each card since its last payment, at most what is owed on it.
+  #getFundMoneyOnCards(): number {
     return sum(
       this.#readonlyAccountStore
         .getAccountsOfType('credit')
-        .map((a) => Math.max(0, this.#fundReport.getFundSpendingOnCardAfter(a.account_id, lastPaid))),
+        .map((a) =>
+          Math.max(0, Math.min(a.balance_current ?? 0, this.#fundReport.getFundSpendingSinceCardPayment(a.account_id))),
+        ),
     );
   }
 
@@ -188,7 +203,8 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
         .map((c) => {
           const due = sum(
             bills
-              .filter((b) => b.category === c.name)
+              // What a fund pays doesn't use the budget.
+              .filter((b) => b.category === c.name && b.fund_id === null)
               .map((b) => (occurrencesBetween(b, today, end).length + (b.overdue ? 1 : 0)) * b.amount),
           );
           return Math.max(0, c.remaining - Math.max(due, (c.budget * daysLeft) / daysInMonth(month)));
@@ -236,7 +252,7 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
       const outgoing = flow.events.filter((e) => e.type !== 'income' && within(e));
       // This payday's pay, and anything small that comes in before the next.
       const income = flow.events.filter((e) => e.type === 'income' && e.date >= from && e.date < to);
-      const bills = -sum(outgoing.map((e) => e.amount));
+      const bills = sum(outgoing.map((e) => -e.amount));
       const everyday = flow.daily_spend * daysBetween(from, to);
       const balance = isFirst ? flow.balance : 0;
 
@@ -246,8 +262,10 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
       spendable = now;
       // Each month's fund amounts, from its first paycheck with room.
       if (monthOf(from) !== month) {
+        const before = month;
         month = monthOf(from);
-        owedToFunds += sum(needs.filter((n) => n.month === month).map((n) => n.amount));
+        // A month without a payday comes along with the next one.
+        owedToFunds += sum(needs.filter((n) => n.month > before && n.month <= month).map((n) => n.amount));
       }
       const funds = Math.min(free, owedToFunds);
       owedToFunds -= funds;
@@ -308,7 +326,10 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
   ): PaycheckPlan['shortage'] {
     const coming = sum(awaited.filter((p) => daysBetween(p.date, today) <= MAX_DAYS_LATE).map((p) => p.amount));
     const low = findLowBalance(
-      { events, days: days.map((d) => ({ ...d, low: d.low + coming, balance: d.balance + coming })) },
+      {
+        events,
+        days: days.map((d) => ({ date: d.date, low: round2(d.low + coming), balance: round2(d.balance + coming) })),
+      },
       cushion,
     );
     if (!low) return null;

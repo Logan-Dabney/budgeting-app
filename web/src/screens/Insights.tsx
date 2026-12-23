@@ -143,18 +143,16 @@ function Bills({ params, navigate }: { params: URLSearchParams; navigate: Naviga
   const byPaycheck = params?.get('by') === 'paycheck';
   return (
     <>
-      <div className="segmented wide by-paycheck" role="tablist" aria-label="Bills">
+      <div className="segmented wide by-paycheck" role="group" aria-label="Show bills">
         <button
-          role="tab"
-          aria-selected={!byPaycheck}
+          aria-pressed={!byPaycheck}
           className={byPaycheck ? '' : 'on'}
           onClick={() => navigate('insights', { view: 'bills' })}
         >
           Calendar
         </button>
         <button
-          role="tab"
-          aria-selected={byPaycheck}
+          aria-pressed={byPaycheck}
           className={byPaycheck ? 'on' : ''}
           onClick={() => navigate('insights', { view: 'bills', by: 'paycheck' })}
         >

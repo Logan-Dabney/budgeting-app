@@ -9,6 +9,6 @@ export interface IReadonlyFundReport {
   getFundSpendingNewestFirst(fundIds: number[], limit: number): FundSpendingRow[];
   /** Spending paid from funds between two days (inclusive), per category. */
   getFundSpendingByCategory(from: string, to: string): FundCategorySpending[];
-  /** What funds paid for on one credit card after a day. */
-  getFundSpendingOnCardAfter(accountId: string, after: string): number;
+  /** What funds paid for on one credit card after its last payment (ever, when it has none). */
+  getFundSpendingSinceCardPayment(accountId: string): number;
 }
