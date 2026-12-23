@@ -237,6 +237,14 @@ test('month end tops up funds first, credits them, and undo takes it back', () =
   );
 
   buildTestWiring(db).services.allocationService.undoAllocations('2026-11');
+  // An older month's money goes to the month its suggestion names, so that month isn't asked for twice.
+  const old = buildTestWiring(db).services.allocationService;
+  old.applyAllocations('2026-08', [{ type: 'fund', target_id: ins, label: 'Insurance', amount: 300 }], {
+    today: TODAY,
+  });
+  f = byName(buildTestWiring(db).services.fundService.getFundPlan(TODAY), 'Insurance');
+  assert.deepEqual([f.contributed_this_month, f.still_this_month], [300, 0]);
+  old.undoAllocations('2026-08');
   f = byName(buildTestWiring(db).services.fundService.getFundPlan(TODAY), 'Insurance');
   assert.equal(f.balance, 0);
   assert.throws(

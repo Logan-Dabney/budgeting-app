@@ -114,7 +114,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
   groceries, half household), from the transaction in Activity.
 - **Retirement** (Insights > Retire): when you could stop working, from what you have and what you
   save today, and how saving more or retiring later changes it.
-- **Monthly report**: on the 1st, a notification with what came in, what went out, what you kept and how
+- **Monthly report**: on the 1st, a notification with what came in, what went out, what was left over and how
   net worth moved, linking to a full report for the month.
 - **Face ID**: unlock with Face ID (a passkey) instead of staying signed in on the phone. See
   Settings > Face ID.

@@ -68,7 +68,8 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
   const total = included.reduce((a, r) => a + Number(r.amount), 0);
   const leftover = Math.floor(data?.leftover ?? 0);
   const applied = data?.applied ?? [];
-  const held = (data?.summary.rolled_over ?? 0) > 0;
+  // Rollover categories keep some of what was left over, so this is the rest.
+  const held = Boolean(data && data.summary.rolled_over > 0 && data.leftover >= 0);
   const isCurrent = month >= thisMonth();
 
   const update = (i: number, changes: Partial<Row>) =>
@@ -119,7 +120,6 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
       {data && (
         <>
           <section className="card hero">
-            {/* Rollover categories keep some of what was left over: this is the rest. */}
             <span className="label">
               {held ? 'Left to plan' : 'Left over'} in {monthLabel(month)}
             </span>
@@ -182,6 +182,12 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
           ) : rows.length > 0 ? (
             <section className="card">
               <h2>Suggestions</h2>
+              {isCurrent && (
+                <p className="muted small">
+                  You can change and use this plan once {monthLabel(month)} is over, on{' '}
+                  {shortDate(`${shiftMonth(month, 1)}-01`)}.
+                </p>
+              )}
               <ul className="list">
                 {rows.map((r, i) => (
                   <li key={`${r.type}-${r.target_id}-${i}`} className={r.include ? 'sugg' : 'sugg off'}>
@@ -232,12 +238,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                 <p className="field-error">That's more than you have {held ? 'left to plan' : 'left over'}.</p>
               )}
               <ErrorNote error={actionError} />
-              {isCurrent ? (
-                <p className="muted small">
-                  You can change and use this plan once {monthLabel(month)} is over, on{' '}
-                  {shortDate(`${shiftMonth(month, 1)}-01`)}.
-                </p>
-              ) : (
+              {!isCurrent && (
                 <button
                   className="primary"
                   onClick={apply}

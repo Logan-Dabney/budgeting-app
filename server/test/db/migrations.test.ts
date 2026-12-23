@@ -564,9 +564,11 @@ test("0012: an account there before is dated by its connection or by SimpleFIN's
   db.exec(`INSERT INTO items (item_id, access_token_enc, kind, provider, created_at) VALUES
       ('plaid', 'x', 'bank', 'plaid', '2026-08-01 02:00:00'),
       ('sf', 'x', 'bank', 'simplefin', '2026-09-01 03:00:00'),
+      ('demo-bank', '', 'bank', 'plaid', '2026-12-01 00:00:00'),
       ('manual', '', 'manual', 'plaid', '2026-07-01 00:00:00');
     INSERT INTO accounts (account_id, item_id, name) VALUES
-      ('p', 'plaid', 'Checking'), ('s1', 'sf', 'First'), ('s2', 'sf', 'Later'), ('m', 'manual', 'Car');
+      ('p', 'plaid', 'Checking'), ('s1', 'sf', 'First'), ('s2', 'sf', 'Later'), ('m', 'manual', 'Car'),
+      ('d', 'demo-bank', 'Sample');
     INSERT INTO simplefin_accounts (account_id, conn_id, remote_id, added_on) VALUES
       ('s1', 'c', '1', '2026-09-01'), ('s2', 'c', '2', '2026-11-05');`);
 
@@ -578,7 +580,7 @@ test("0012: an account there before is dated by its connection or by SimpleFIN's
         .all()
         .map((r) => [r.account_id, r.added_at]),
     ),
-    { p: '2026-08-01 02:00:00', s1: '2026-09-01 03:00:00', s2: '2026-11-05 12:00:00', m: null },
+    { p: '2026-08-01 02:00:00', s1: '2026-09-01 03:00:00', s2: '2026-11-05 12:00:00', m: null, d: null },
   );
 });
 

@@ -31,13 +31,13 @@ const show = async (names: string[]) => {
 
 test('names the accounts added since, and counts the ones past three', async () => {
   await show(['Car']);
-  screen.getByText('Some of this is from an account you added: Car (Sep 14).');
+  screen.getByText(/^An account added since then can change this number: Car \(Sep 14(, 2026)?\)\.$/);
   cleanup();
   await show(['A', 'B', 'C', 'D', 'E']);
-  screen.getByText(/accounts you added: A \(Sep 14\), B \(Sep 14\), C \(Sep 14\) and 2 more\.$/);
+  screen.getByText(/^Accounts added .*: A \(.*\), B \(.*\), C \(.*\) and 2 more\.$/);
 });
 
 test('says nothing when none were', async () => {
   await show([]);
-  expect(screen.queryByText(/you added/)).toBeNull();
+  expect(screen.queryByText(/added since/)).toBeNull();
 });

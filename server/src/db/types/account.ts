@@ -29,7 +29,8 @@ export type AccountRow = {
   import_column_map: string | null;
   /** The bank, when its connection covers several (SimpleFIN); null = the connection's own. */
   institution_name: string | null;
-  /** When it came into the app (UTC); null = not known (entered by hand before this was kept). */
+  /** When it came into the app (UTC); null = not known (entered by hand before
+   * this was kept). A bank's from before then has its connection's day, which can be too early. */
   added_at: string | null;
 };
 

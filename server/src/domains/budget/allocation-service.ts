@@ -38,6 +38,12 @@ import type {
   AllocationInput,
 } from './types/allocation.ts';
 
+// The month a fund's share of `month`'s leftover is for: the one after it, or today's once that has passed.
+function fundMonth(month: string, today: string): string {
+  const next = shiftMonth(month, 1);
+  return next > monthOf(today) ? next : monthOf(today);
+}
+
 export class AllocationService implements IAllocationService {
   #allocationStore: IAllocationStore;
   #fundContributionStore: IFundContributionStore;
@@ -384,10 +390,10 @@ export class AllocationService implements IAllocationService {
   // finished month goes toward what's coming next), less anything already put in. For a month from
   // before last, what this month needs. The reason says which month it is.
   #getFundSuggestions(month: string, today: string): AllocationSuggestion[] {
-    const planMonth = shiftMonth(month, 1);
+    const planMonth = fundMonth(month, today);
     const asOf = `${planMonth}-01` > today ? `${planMonth}-01` : today;
     const plan = flatFunds(this.#fundService.getFundPlan(asOf));
-    const forMonth = `For ${monthName(monthOf(asOf))}:`;
+    const forMonth = `For ${monthName(planMonth)}:`;
     return plan
       .filter((f) => f.still_this_month > 0)
       .map((f) => ({
@@ -440,10 +446,10 @@ export class AllocationService implements IAllocationService {
           amount,
         });
         if (a.type === 'fund') {
-          // Lands on the 1st of the next month: it's that month's set-aside.
+          // Lands on the 1st of the month its suggestion was for: it's that month's set-aside.
           fundContributions.insertFundContribution({
             fund_id: Number(a.target_id),
-            date: `${next}-01`,
+            date: `${fundMonth(month, today)}-01`,
             amount,
             note: `From ${month} leftover`,
             allocation_id: allocationId,

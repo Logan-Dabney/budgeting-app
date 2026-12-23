@@ -16,7 +16,7 @@ import Investments from './Investments.tsx';
 import BillCalendar from './BillCalendar.tsx';
 import Taxes from './Taxes.tsx';
 import Retirement from './Retirement.tsx';
-import { dayLabel, shortDate } from '../utils/dates.ts';
+import { dayLabel, shortDate, shortDateWithYear } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
@@ -414,14 +414,15 @@ const RANGES = [
   { id: 3650, label: 'All' },
 ];
 
-// An account you add comes with its whole balance, which isn't money made or lost.
+// An account you add comes with its whole balance, which isn't money made or lost. One you removed
+// and linked again is here too, so this doesn't say how much of the change is theirs.
 function AccountsAdded({ accounts }: { accounts: NetWorthHistory['accounts_added'] }) {
   const named = accounts.slice(0, MAX_ACCOUNTS_NAMED);
   const more = accounts.length - named.length;
   return (
     <p className="muted small">
-      Some of this is from {accounts.length === 1 ? 'an account' : 'accounts'} you added:{' '}
-      {named.map((a) => `${a.name} (${shortDate(a.date)})`).join(', ')}
+      {accounts.length === 1 ? 'An account' : 'Accounts'} added since then can change this number:{' '}
+      {named.map((a) => `${a.name} (${shortDateWithYear(a.date)})`).join(', ')}
       {more > 0 && ` and ${more} more`}.
     </p>
   );

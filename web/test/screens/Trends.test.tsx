@@ -106,9 +106,18 @@ test("tapping a category's bar opens that month's transactions, and its row the 
   const navigate = vi.fn();
   render(<Trends navigate={navigate} />);
   const bars = within(await screen.findByRole('group', { name: 'Groceries by month' }));
-  fireEvent.click(bars.getByRole('button', { name: 'October 2026: $410' }));
+  fireEvent.click(bars.getByRole('button', { name: 'Groceries, October 2026: $410' }));
   expect(navigate).toHaveBeenLastCalledWith('activity', { category_id: 7, month: '2026-10' });
-  bars.getByRole('button', { name: 'December 2026 so far: $120' });
+  bars.getByRole('button', { name: 'Groceries, December 2026 so far: $120' });
   fireEvent.click(screen.getByRole('button', { name: /Usually about \$400/ }));
   expect(navigate).toHaveBeenLastCalledWith('activity', { category_id: 7 });
+});
+
+test('coming back to Trends shows the months you had picked', async () => {
+  const { unmount } = render(<Trends navigate={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: '12M' }));
+  unmount();
+  render(<Trends navigate={() => {}} />);
+  await screen.findByRole('radio', { name: 'August 2026: $700' });
+  fireEvent.click(screen.getByRole('button', { name: '6M' }));
 });

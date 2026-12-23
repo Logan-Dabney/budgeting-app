@@ -72,6 +72,10 @@ test('what rollover categories leave is "left to plan"', async () => {
   render(<MonthEnd params={new URLSearchParams({ month: '2026-11' })} navigate={() => {}} />);
   await screen.findByText('Left to plan in November 2026');
   cleanup();
+  planFor(1200); // more than was left over
+  render(<MonthEnd params={new URLSearchParams({ month: '2026-11' })} navigate={() => {}} />);
+  await screen.findByText('Left over in November 2026');
+  cleanup();
   planFor(-50);
   render(<MonthEnd params={new URLSearchParams({ month: '2026-11' })} navigate={() => {}} />);
   await screen.findByText('Left over in November 2026');

@@ -35,9 +35,9 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 - The month arrows stop at your first month with transactions, and Budget's sinking funds card says "As of today" when you look at another month (#150).
-- Month end says which month each sinking fund's amount is for, suggests raising a budget only after three months over in a row (it was two of three), and lets you use its plan only once the month has ended (#150).
+- Month end says which month each sinking fund's amount is for and puts it in that month, also when you plan an older one, suggests raising a budget only after three months over in a row (it was two of three), and lets you use its plan only once the month has ended (#150).
 - The monthly report says "Left over", as Budget and Month end do, instead of "Kept". Where rollover categories hold some of it back, Month end and the report say "left to plan" (#150).
-- Net worth on Insights names the accounts you added in the period shown, since their balances aren't money you made (#151). Adds migration `0012_add_account_added_at.sql`. Back up before updating. Accounts you entered by hand before this update have no date, so they aren't named.
+- Net worth on Insights names the accounts added in the period shown, since their balances aren't money you made (#151). Adds migration `0012_add_account_added_at.sql`. Back up before updating. A bank's accounts from before this update get the day it was linked; ones you entered by hand have no date, so they aren't named.
 - Tap a category's bar on Trends to see that month's transactions (#151).
 - Deleting a receipt photo can be undone: an Undo bar shows for a few seconds, even after the sheet closes, and the server keeps the photo out of sight for 10 minutes before removing it for good. Delete moved to the top of the photo, away from Done (#152). Adds migration `0007_add_receipt_deleted_at.sql`.
 - Activity messages ("Rule made…", "Hidden…") show in a bar above the tab bar wherever you scrolled to, and hiding a transaction there has Undo (#152).

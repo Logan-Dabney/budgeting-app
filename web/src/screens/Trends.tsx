@@ -58,11 +58,22 @@ function CategoryBars({
           key={months[i]}
           type="button"
           className="mini-bar-col"
-          aria-label={`${barLabel(months, i)}: ${fmt0(v)}`}
+          aria-label={`${name}, ${barLabel(months, i)}: ${fmt0(v)}`}
           onClick={() => onOpen(months[i])}
         >
           <span className={i === values.length - 1 ? 'mini-bar partial' : 'mini-bar'} style={barHeight(v, max)} />
         </button>
+      ))}
+    </div>
+  );
+}
+
+// The months under a row of bars, whose labels already name them. At 12M every other name fits.
+function MonthAxis({ months }: { months: string[] }) {
+  return (
+    <div className="mini-axis muted small" aria-hidden="true">
+      {months.map((m, i) => (
+        <span key={m}>{months.length > 6 && (months.length - 1 - i) % 2 ? '' : short(m)}</span>
       ))}
     </div>
   );
@@ -146,12 +157,18 @@ function MonthBars({
 
 const fromFunds = (n: number) => (n > 0 ? ` (${fmt0(n)} of it from sinking funds)` : '');
 
+// 6 or 12, kept while the app is open: Back from a month you tapped shows the same bars.
+let monthsShown = 6;
+
 export default function Trends({ navigate }: { navigate: Navigate }) {
-  const [months, setMonths] = useState(6);
+  const [months, setMonths] = useState(monthsShown);
+  const showMonths = (m: number) => {
+    monthsShown = m;
+    setMonths(m);
+  };
   const { data: t, error, reload } = useApi<SpendingTrends>(() => api(`/trends?months=${months}`), [months]);
   if (error) return <ErrorNote error={error} onRetry={reload} />;
   if (!t) return <LoadingRows label="Loading trends" rows={5} />;
-  const labels = t.months.map(short);
   const hasData = t.totals.some((v) => v > 0);
 
   return (
@@ -182,7 +199,7 @@ export default function Trends({ navigate }: { navigate: Navigate }) {
               <button
                 key={m}
                 className={months === m ? 'on' : ''}
-                onClick={() => setMonths(m)}
+                onClick={() => showMonths(m)}
                 aria-pressed={months === m}
               >
                 {m}M
@@ -193,12 +210,7 @@ export default function Trends({ navigate }: { navigate: Navigate }) {
         {hasData ? (
           <>
             <MonthBars values={t.totals} months={t.months} defaultMonth={t.last_month} height={90} />
-            {/* The bars' labels already name the months. At 12M every other name fits under its bar. */}
-            <div className="mini-axis muted small" aria-hidden="true">
-              {labels.map((l, i) => (
-                <span key={i}>{labels.length > 6 && (labels.length - 1 - i) % 2 ? '' : l}</span>
-              ))}
-            </div>
+            <MonthAxis months={t.months} />
             <p className="muted small">
               {monthLabel(t.last_month)}: {fmt0(t.totals[t.months.indexOf(t.last_month)] ?? 0)}
               {fromFunds(t.last_month_from_funds)}. This month so far: {fmt0(t.so_far.total)}
@@ -244,6 +256,7 @@ export default function Trends({ navigate }: { navigate: Navigate }) {
                   months={t.months}
                   onOpen={(month) => navigate('activity', { category_id: c.id, month })}
                 />
+                <MonthAxis months={t.months} />
               </li>
             ))}
           </ul>
