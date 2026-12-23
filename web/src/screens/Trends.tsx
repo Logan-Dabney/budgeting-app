@@ -35,15 +35,45 @@ type SpendingTrends = {
 // A bar's height, as a share of the tallest bar (never under 2%, so a $0 month still shows).
 const barHeight = (value: number, max: number) => ({ height: `${Math.max(2, (value / max) * 100)}%` });
 
-// Tiny bar chart: one bar per month, the current month lighter (it isn't over).
-function Bars({ values, labels, height = 44 }: { values: number[]; labels: string[]; height?: number }) {
+// A bar's month in words. The last one isn't over.
+const barLabel = (months: string[], i: number) => `${monthLabel(months[i])}${i === months.length - 1 ? ' so far' : ''}`;
+
+// A category's months, the current one lighter (it isn't over). Tapping a bar opens that month.
+function CategoryBars({
+  name,
+  values,
+  months,
+  onOpen,
+}: {
+  name: string;
+  values: number[];
+  months: string[];
+  onOpen: (month: string) => void;
+}) {
   const max = Math.max(...values, 1);
   return (
-    <div className="mini-bars" style={{ height }} aria-hidden="true">
+    <div className="mini-bars touching" style={{ height: 44 }} role="group" aria-label={`${name} by month`}>
       {values.map((v, i) => (
-        <div key={i} className="mini-bar-col" title={`${labels[i]}: ${fmt0(v)}`}>
-          <div className={i === values.length - 1 ? 'mini-bar partial' : 'mini-bar'} style={barHeight(v, max)} />
-        </div>
+        <button
+          key={months[i]}
+          type="button"
+          className="mini-bar-col"
+          aria-label={`${name}, ${barLabel(months, i)}: ${fmt0(v)}`}
+          onClick={() => onOpen(months[i])}
+        >
+          <span className={i === values.length - 1 ? 'mini-bar partial' : 'mini-bar'} style={barHeight(v, max)} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// The months under a row of bars, whose labels already name them. At 12M every other name fits.
+function MonthAxis({ months }: { months: string[] }) {
+  return (
+    <div className="mini-axis muted small" aria-hidden="true">
+      {months.map((m, i) => (
+        <span key={m}>{months.length > 6 && (months.length - 1 - i) % 2 ? '' : short(m)}</span>
       ))}
     </div>
   );
@@ -69,7 +99,6 @@ function MonthBars({
   const max = Math.max(...values, 1);
   const last = values.length - 1;
   const shown = [picked, defaultMonth].map((m) => months.indexOf(m ?? '')).find((i) => i >= 0) ?? last;
-  const label = (i: number) => `${monthLabel(months[i])}${i === last ? ' so far' : ''}`;
   const pick = (i: number) => {
     setPicked(months[i]);
     bars.current[i]?.focus();
@@ -95,7 +124,7 @@ function MonthBars({
     <figure className="chart">
       <figcaption className="chart-readout">
         <strong>{fmt0(values[shown])}</strong>
-        <span className="muted small">{label(shown)}</span>
+        <span className="muted small">{barLabel(months, shown)}</span>
       </figcaption>
       <div
         className="mini-bars"
@@ -113,7 +142,7 @@ function MonthBars({
             type="button"
             className="mini-bar-col"
             role="radio"
-            aria-label={`${label(i)}: ${fmt0(v)}`}
+            aria-label={`${barLabel(months, i)}: ${fmt0(v)}`}
             aria-checked={i === shown}
             tabIndex={i === shown ? 0 : -1}
             onClick={() => setPicked(months[i])}
@@ -128,12 +157,18 @@ function MonthBars({
 
 const fromFunds = (n: number) => (n > 0 ? ` (${fmt0(n)} of it from sinking funds)` : '');
 
+// 6 or 12, kept while the app is open: Back from a month you tapped shows the same bars.
+let monthsShown = 6;
+
 export default function Trends({ navigate }: { navigate: Navigate }) {
-  const [months, setMonths] = useState(6);
+  const [months, setMonths] = useState(monthsShown);
+  const showMonths = (m: number) => {
+    monthsShown = m;
+    setMonths(m);
+  };
   const { data: t, error, reload } = useApi<SpendingTrends>(() => api(`/trends?months=${months}`), [months]);
   if (error) return <ErrorNote error={error} onRetry={reload} />;
   if (!t) return <LoadingRows label="Loading trends" rows={5} />;
-  const labels = t.months.map(short);
   const hasData = t.totals.some((v) => v > 0);
 
   return (
@@ -164,7 +199,7 @@ export default function Trends({ navigate }: { navigate: Navigate }) {
               <button
                 key={m}
                 className={months === m ? 'on' : ''}
-                onClick={() => setMonths(m)}
+                onClick={() => showMonths(m)}
                 aria-pressed={months === m}
               >
                 {m}M
@@ -175,12 +210,7 @@ export default function Trends({ navigate }: { navigate: Navigate }) {
         {hasData ? (
           <>
             <MonthBars values={t.totals} months={t.months} defaultMonth={t.last_month} height={90} />
-            {/* The bars' labels already name the months. At 12M every other name fits under its bar. */}
-            <div className="mini-axis muted small" aria-hidden="true">
-              {labels.map((l, i) => (
-                <span key={i}>{labels.length > 6 && (labels.length - 1 - i) % 2 ? '' : l}</span>
-              ))}
-            </div>
+            <MonthAxis months={t.months} />
             <p className="muted small">
               {monthLabel(t.last_month)}: {fmt0(t.totals[t.months.indexOf(t.last_month)] ?? 0)}
               {fromFunds(t.last_month_from_funds)}. This month so far: {fmt0(t.so_far.total)}
@@ -197,7 +227,10 @@ export default function Trends({ navigate }: { navigate: Navigate }) {
       {hasData && (
         <section className="card">
           <h2>By category</h2>
-          <p className="muted small">Last month vs the month before. The faded bar is this month so far.</p>
+          <p className="muted small">
+            Last month vs the month before. The faded bar is this month so far. Tap a bar to see that month's
+            transactions.
+          </p>
           <ul className="list">
             {t.categories.map((c) => (
               <li key={c.id}>
@@ -215,9 +248,15 @@ export default function Trends({ navigate }: { navigate: Navigate }) {
                       )}
                     </span>
                   </div>
-                  <Bars values={c.series} labels={labels} />
                   <div className="cat-sub muted">Usually about {fmt0(c.usual)} a month</div>
                 </button>
+                <CategoryBars
+                  name={c.name}
+                  values={c.series}
+                  months={t.months}
+                  onOpen={(month) => navigate('activity', { category_id: c.id, month })}
+                />
+                <MonthAxis months={t.months} />
               </li>
             ))}
           </ul>

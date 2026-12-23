@@ -328,7 +328,7 @@ export default function Budget({
               </button>
             )}
           </section>
-          <FundsCard />
+          <FundsCard asOfToday={month !== thisMonth()} />
         </>
       )}
       {editing && (

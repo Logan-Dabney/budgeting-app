@@ -609,14 +609,22 @@ export class DemoService implements IDemoService {
       // null only with no accounts, and the demo accounts were added above.
       if (!end) throw new Error('No accounts to record net worth for');
       const days = 182;
-      const ins = (date: string, cash: number, investments: number, liabilities: number, netWorth: number) =>
+      // The car and its loan came in partway, so the net worth card has added accounts to name.
+      const carDays = 100;
+      for (const { account_id: id } of accounts.getAllAccounts()) {
+        const ago = id === 'demo-car' || id === 'demo-car-loan' ? carDays : days + 1;
+        accounts.setAccountAddedAt(id, `${addDays(today, -ago)} 18:00:00`);
+      }
+      const car = accounts.getAccountById('demo-car')?.balance_current ?? 0;
+      const carLoan = accounts.getAccountById('demo-car-loan')?.balance_current ?? 0;
+      const ins = (date: string, cash: number, investments: number, otherAssets: number, liabilities: number) =>
         this.#netWorthSnapshotStore.upsertNetWorthSnapshot({
           date,
           cash,
           investments,
-          other_assets: 0,
+          other_assets: otherAssets,
           liabilities,
-          net_worth: netWorth,
+          net_worth: round2(cash + investments + otherAssets - liabilities),
         });
       for (let i = days; i >= 1; i--) {
         const date = addDays(today, -i);
@@ -624,8 +632,13 @@ export class DemoService implements IDemoService {
         const wobble = Math.sin(i / 9) * 180 + Math.sin(i / 3.3) * 60;
         const cash = round2(end.cash - 3100 * f + Math.sin(i / 15) * 900);
         const investments = round2(end.investments - 1500 * f + wobble);
-        const liabilities = round2(350 + Math.abs(Math.sin(i / 11)) * 500);
-        ins(date, cash, investments, liabilities, round2(cash + investments - liabilities));
+        const hasCar = i <= carDays;
+        const otherAssets = round2(end.other_assets - (hasCar ? 0 : car));
+        // Loans paid down a little each month, and the card up and down.
+        const liabilities = round2(
+          end.liabilities - (hasCar ? 0 : carLoan) + 3600 * f - Math.abs(Math.sin(i / 11)) * 500,
+        );
+        ins(date, cash, investments, otherAssets, liabilities);
       }
       if (daysBetween(addDays(today, -days), today) !== days) throw new Error('date math');
     });

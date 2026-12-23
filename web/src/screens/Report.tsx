@@ -60,7 +60,9 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
       {r && r.has_data && (
         <>
           <section className="card hero">
-            <span className="label">{r.totals.leftover >= 0 ? `Kept in ${r.label}` : `Overspent in ${r.label}`}</span>
+            <span className="label">
+              {r.totals.leftover >= 0 ? `Left over in ${r.label}` : `Overspent in ${r.label}`}
+            </span>
             <strong>{fmt0(Math.abs(r.totals.leftover))}</strong>
             <span className="muted">
               {fmt0(r.totals.income)} in, {fmt0(r.totals.spent)} spent
@@ -240,6 +242,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
 
 // The parts of GET /api/reports/:month the cards below show.
 interface ReportParts {
+  totals: { leftover: number };
   net_worth: {
     start: { date: string; net_worth: number };
     end: { date: string; net_worth: number };
@@ -360,10 +363,12 @@ function NetWorthCard({ r, navigate }: { r: ReportParts; navigate: Navigate }) {
 
 function LeftoverCard({ r, month, navigate }: { r: ReportParts; month: string; navigate: Navigate }) {
   const { amount, suggestions, applied, shortfall } = r.leftover;
+  // Less than what was left over when rollover categories keep some of it.
+  const what = amount < r.totals.leftover ? 'left to plan' : 'leftover';
   const open = () => navigate('month-end', { month });
   return (
     <section className="card">
-      <h2>{shortfall ? 'No leftover' : `Your ${fmt0(Math.floor(amount))} leftover`}</h2>
+      <h2>{shortfall ? 'No leftover' : `Your ${fmt0(Math.floor(amount))} ${what}`}</h2>
       {shortfall && <p>{shortfall.message}</p>}
       {applied.length > 0 ? (
         <>

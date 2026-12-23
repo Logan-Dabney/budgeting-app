@@ -57,8 +57,9 @@ function fundLine(f: Fund) {
   return parts.join(' · ');
 }
 
-// The card on the Budget screen: every fund, its groups, and this month's set-aside.
-export function FundsCard() {
+// The card on the Budget screen: every fund, its groups, and this month's set-aside. It is always
+// today's: `asOfToday` says so, for when Budget shows another month.
+export function FundsCard({ asOfToday = false }: { asOfToday?: boolean }) {
   const funds = useApi<TopFundPlan>(() => api('/funds'), []);
   const [open, setOpen] = useState<{ id?: number; new?: boolean; parent_id?: number } | null>(null);
   const plan = funds.data;
@@ -79,6 +80,7 @@ export function FundsCard() {
           </button>
         }
       >
+        {asOfToday && <p className="muted small">As of today, whichever month you're looking at.</p>}
         <ErrorNote error={funds.error} onRetry={funds.reload} />
         {plan && plan.funds.length === 0 && (
           <div className="fund-empty">

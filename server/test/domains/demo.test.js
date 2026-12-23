@@ -249,7 +249,7 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
   // Later files run again after it, so undo what they did too (0003: the transaction details;
   // 0004: category rollover; 0005: the import columns; 0007: receipts' deleted_at;
   // 0008: the settings saved in the app; 0009 and 0010: SimpleFIN;
-  // 0011: the people, whose empty tables it can rebuild as they are).
+  // 0011: the people, whose empty tables it can rebuild as they are; 0012: when accounts were added).
   db.prepare('DELETE FROM schema_migrations WHERE version >= 2').run();
   db.exec(`DROP VIEW transaction_lines;
     DROP TABLE transaction_notes;
@@ -257,6 +257,7 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
     ALTER TABLE categories DROP COLUMN rollover_since;
     ALTER TABLE transactions DROP COLUMN import_source;
     ALTER TABLE accounts DROP COLUMN import_column_map;
+    ALTER TABLE accounts DROP COLUMN added_at;
     ALTER TABLE receipts DROP COLUMN deleted_at;
     DROP TABLE app_config;
     DROP TABLE people;

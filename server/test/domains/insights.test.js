@@ -411,6 +411,22 @@ test('net worth adds accounts and subtracts debts', () => {
   assert.equal(h.points[0].net_worth, 2000 + 5000 + 4000 - 300);
   assert.equal(h.current.net_worth, 2000 + 5000 + 4500 - 300);
   assert.equal(h.change, 500);
+  assert.deepEqual(h.accounts_added, [], 'when these came in is not known');
+});
+
+test('net worth names the accounts added since its first point, by day in your time zone', () => {
+  const ctx = setup();
+  const { stores, services } = buildTestWiring(ctx.db);
+  const addedAt = (id, time) => stores.accounts.setAccountAddedAt(id, time);
+  const added = () => services.netWorthService.getNetWorthHistory('2026-11-01').accounts_added;
+  addedAt('inv', '2026-12-05 18:00:00');
+  assert.deepEqual(added(), [], 'nothing to compare with yet');
+  services.netWorthService.recordNetWorth('2026-12-01');
+  const [name] = [ctx.db.prepare("SELECT name FROM accounts WHERE account_id = 'inv'").get().name];
+  assert.deepEqual(added(), [{ name, date: '2026-12-05' }]);
+  // 6 PM on December 1 in Denver is already the 2nd in UTC: that day's point has it.
+  addedAt('inv', '2026-12-02 01:00:00');
+  assert.deepEqual(added(), []);
 });
 
 test('push: sends to every phone and forgets ones that unsubscribed', async () => {

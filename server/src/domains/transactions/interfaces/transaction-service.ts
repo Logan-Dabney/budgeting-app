@@ -6,6 +6,8 @@ import type { ActivityQuery, ActivityItem, CategoryChange, FundChange, DetailsCh
 export interface IReadonlyTransactionService {
   /** Newest first, at most `limit` (200 by default, 2000 at most), with splits, funds and tax tags. */
   getTransactions(query?: ActivityQuery): ActivityItem[];
+  /** The month ('YYYY-MM') of the oldest transaction: `currentMonth` with none, and never later than it. */
+  getFirstMonth(currentMonth: string): string;
 }
 
 export interface ITransactionService extends IReadonlyTransactionService {

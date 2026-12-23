@@ -91,7 +91,7 @@ test('suggestions: chronic overspend, emergency fund, dated goal, then invest an
   assert.ok(byType['Savings'].amount > 0);
 
   // Applying credits goals and raises next month's budget; undo reverses it.
-  buildTestWiring(db).services.allocationService.applyAllocations('2026-11', r.suggestions);
+  buildTestWiring(db).services.allocationService.applyAllocations('2026-11', r.suggestions, { today: '2026-12-01' });
   const ef = db.prepare('SELECT saved_amount FROM goals WHERE is_emergency_fund = 1').get();
   assert.equal(ef.saved_amount, 950);
   const dec = buildTestWiring(db)
@@ -99,7 +99,10 @@ test('suggestions: chronic overspend, emergency fund, dated goal, then invest an
     .categories.find((c) => c.name === 'Dining Out');
   assert.equal(dec.budget, 300);
   assert.throws(
-    () => buildTestWiring(db).services.allocationService.applyAllocations('2026-11', r.suggestions),
+    () =>
+      buildTestWiring(db).services.allocationService.applyAllocations('2026-11', r.suggestions, {
+        today: '2026-12-01',
+      }),
     /already applied/,
   );
 
@@ -167,7 +170,7 @@ test('month end reasons write money and dates the way the app shows them', () =>
       .services.allocationService.suggestAllocations('2026-11', { today: '2026-12-01' })
       .suggestions.map((s) => [s.label, s.reason]),
   );
-  assert.equal(reasons['Dining Out budget'], 'Over budget in 3 of the last 3 months, by about $1,250 on average.');
+  assert.equal(reasons['Dining Out budget'], 'Over budget three months in a row, by about $1,250 on average.');
   assert.equal(reasons['Emergency fund'], '$2,500 of a $11,957 target (3 months of spending).');
   assert.equal(reasons['Vacation'], '$12,000 to go by May 1, 2027, about $2,000 a month.');
 });

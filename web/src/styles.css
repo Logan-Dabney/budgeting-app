@@ -826,6 +826,15 @@ p.muted a,
   padding-left: 4px;
   color: var(--text);
 }
+.money-input:has(input:disabled) {
+  background: transparent;
+  border-color: var(--surface-2);
+}
+.money-input input:disabled {
+  color: var(--muted);
+  -webkit-text-fill-color: var(--muted);
+  opacity: 1;
+}
 .money-input input:focus {
   background: transparent;
 }
@@ -1782,14 +1791,26 @@ p .as-link {
   min-height: 6px;
 }
 .mini-bar.partial {
-  opacity: 0.35;
+  /* Still 3:1 on the card: it can be tapped. */
+  opacity: 0.68;
 }
-/* Total spending's bars are radio buttons: tap one to read its month above the chart. */
+/* Bars you can tap: Total spending's read their month above the chart, a category's open it. */
 button.mini-bar-col {
   background: none;
   border: 0;
   padding: 0;
   cursor: pointer;
+}
+/* A category's bars: the gaps belong to the buttons, so a tap between two bars isn't lost. */
+.mini-bars.touching {
+  gap: 0;
+  margin: 0 -2.5px;
+}
+.mini-bars.touching + .mini-axis {
+  margin-bottom: 12px;
+}
+.mini-bars.touching .mini-bar-col {
+  padding: 0 2.5px;
 }
 /* The month the readout shows. */
 button.mini-bar-col[aria-checked='true'] .mini-bar {

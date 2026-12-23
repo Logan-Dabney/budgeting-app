@@ -42,6 +42,8 @@ export interface IAccountStore extends IReadonlyAccountStore {
   setAccountBalance(accountId: string, balance: number): void;
   /** Another type for an account that comes without one (SimpleFIN), with its balance as that type counts it. */
   setAccountType(accountId: string, change: AccountTypeChange): void;
+  /** When it came into the app (UTC, 'YYYY-MM-DD HH:MM:SS'). A new account has it already; the sample data sets the past. */
+  setAccountAddedAt(accountId: string, addedAt: string): void;
   /** JSON: the CSV column layout an import used, for this account's next file. */
   setImportColumnMap(accountId: string, columnMap: string): void;
 }

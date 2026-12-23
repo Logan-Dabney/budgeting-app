@@ -90,7 +90,7 @@ test('monthly report sums up a finished month', () => {
   assert.ok(r.leftover.suggestions.length > 0);
   assert.match(
     r.headline,
-    /You brought in \$5,000 and spent \$3,018, keeping \$1,982 \(40%\)\. Net worth rose \$1,500\./,
+    /You brought in \$5,000 and spent \$3,018, with \$1,982 \(40%\) left over\. Net worth rose \$1,500\./,
   );
 });
 

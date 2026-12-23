@@ -3,7 +3,15 @@
 import { focusDebt } from '../planning/debt-service.ts';
 import { flatFunds } from '../funds/fund-service.ts';
 import { HttpError, badRequest } from '../../utils/http-errors.ts';
-import { monthBounds, shiftMonth, monthNumber, monthsBetween, monthOf, shortDateWithYear } from '../../utils/dates.ts';
+import {
+  monthBounds,
+  shiftMonth,
+  monthName,
+  monthNumber,
+  monthsBetween,
+  monthOf,
+  shortDateWithYear,
+} from '../../utils/dates.ts';
 import { round2, formatMoneyWhole } from '../../utils/money.ts';
 import type { IAllocationStore } from '../../db/interfaces/allocation-store.ts';
 import type { IFundContributionStore } from '../../db/interfaces/fund-contribution-store.ts';
@@ -29,6 +37,12 @@ import type {
   AllocationSuggestion,
   AllocationInput,
 } from './types/allocation.ts';
+
+// The month a fund's share of `month`'s leftover is for: the one after it, or today's once that has passed.
+function fundMonth(month: string, today: string): string {
+  const next = shiftMonth(month, 1);
+  return next > monthOf(today) ? next : monthOf(today);
+}
 
 export class AllocationService implements IAllocationService {
   #allocationStore: IAllocationStore;
@@ -160,7 +174,7 @@ export class AllocationService implements IAllocationService {
   /**
    * Suggest where a month's leftover money should go. Order of priority:
    *  0. Top up sinking funds: next month's set-aside for each fund and group.
-   *  1. Raise next month's budget for categories you keep overspending.
+   *  1. Raise next month's budget for categories over budget three months in a row.
    *  2. Build the emergency fund (up to emergencyFundShare of the leftover).
    *  3. Make the extra mortgage payments your payoff plan calls for, then pay
    *     extra on debt at debtMinRate APR or more (up to debtShare of what's left),
@@ -195,14 +209,14 @@ export class AllocationService implements IAllocationService {
       if (amount > 0) suggestions.push({ ...f, amount });
     }
 
-    // 1. Categories over budget in at least 2 of the last 3 months (this one included), against
-    // each month's own budget: what a rollover category carried in doesn't count.
+    // 1. Categories over budget three months in a row (this one the last), against each month's
+    // own budget: what a rollover category carried in doesn't count.
     const history = [0, -1, -2].map((d) => this.#budgetService.getMonthSummary(shiftMonth(month, d)));
     for (const cat of summary.categories.filter((c) => c.kind === 'expense' && c.budget > 0)) {
       const overages = history
         .map((h) => h.categories.find((c) => c.id === cat.id))
         .flatMap((c) => (c && c.spent > c.budget ? [round2(c.spent - c.budget)] : []));
-      if (overages.length >= 2) {
+      if (overages.length === history.length) {
         const avg = Math.ceil(overages.reduce((a, b) => a + b, 0) / overages.length);
         const amount = take(avg);
         if (amount > 0) {
@@ -211,7 +225,7 @@ export class AllocationService implements IAllocationService {
             target_id: cat.id,
             label: `${cat.name} budget`,
             amount,
-            reason: `Over budget in ${overages.length} of the last 3 months, by about ${formatMoneyWhole(avg)} on average.`,
+            reason: `Over budget three months in a row, by about ${formatMoneyWhole(avg)} on average.`,
           });
         }
       }
@@ -373,11 +387,13 @@ export class AllocationService implements IAllocationService {
   }
 
   // Each fund's set-aside for the month after `month` (the leftover of a
-  // finished month goes toward what's coming next), less anything already put in.
+  // finished month goes toward what's coming next), less anything already put in. For a month from
+  // before last, what this month needs. The reason says which month it is.
   #getFundSuggestions(month: string, today: string): AllocationSuggestion[] {
-    const planMonth = shiftMonth(month, 1);
+    const planMonth = fundMonth(month, today);
     const asOf = `${planMonth}-01` > today ? `${planMonth}-01` : today;
     const plan = flatFunds(this.#fundService.getFundPlan(asOf));
+    const forMonth = `For ${monthName(planMonth)}:`;
     return plan
       .filter((f) => f.still_this_month > 0)
       .map((f) => ({
@@ -388,16 +404,18 @@ export class AllocationService implements IAllocationService {
         // Without a set amount, a fund only has something to save when it has a due date.
         reason:
           f.monthly_amount != null
-            ? `Your set amount of ${formatMoneyWhole(f.monthly_amount)} a month.`
+            ? `${forMonth} your set amount of ${formatMoneyWhole(f.monthly_amount)} a month.`
             : f.past_due
-              ? `It was due ${shortDateWithYear(f.next_due ?? '')} and still needs ${formatMoneyWhole(f.need)}.`
-              : `${formatMoneyWhole(f.balance)} of ${formatMoneyWhole(f.target_amount ?? 0)} saved, due ${shortDateWithYear(f.next_due ?? '')}: about ${formatMoneyWhole(f.monthly)} a month.`,
+              ? `${forMonth} it was due ${shortDateWithYear(f.next_due ?? '')} and still needs ${formatMoneyWhole(f.need)}.`
+              : `${forMonth} ${formatMoneyWhole(f.balance)} of ${formatMoneyWhole(f.target_amount ?? 0)} saved, due ${shortDateWithYear(f.next_due ?? '')}: about ${formatMoneyWhole(f.monthly)} a month.`,
       }));
   }
 
   // Record what you decided. Goals get credited and raised budgets land on next month.
-  applyAllocations(month: string, allocations: AllocationInput[]): AllocationRow[] {
+  applyAllocations(month: string, allocations: AllocationInput[], { today }: { today: string }): AllocationRow[] {
     monthBounds(month);
+    // What's left over can still change until the month has ended.
+    if (month >= monthOf(today)) throw badRequest(`${monthName(month)} isn't over yet`);
     const fundContributions = this.#fundContributionStore;
     const allocationStore = this.#allocationStore;
     const goals = this.#goalStore;
@@ -428,10 +446,10 @@ export class AllocationService implements IAllocationService {
           amount,
         });
         if (a.type === 'fund') {
-          // Lands on the 1st of the next month: it's that month's set-aside.
+          // Lands on the 1st of the month its suggestion was for: it's that month's set-aside.
           fundContributions.insertFundContribution({
             fund_id: Number(a.target_id),
-            date: `${next}-01`,
+            date: `${fundMonth(month, today)}-01`,
             amount,
             note: `From ${month} leftover`,
             allocation_id: allocationId,
