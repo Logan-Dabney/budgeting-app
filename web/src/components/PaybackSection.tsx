@@ -30,15 +30,20 @@ export function PaybackSection({
   const [picked, setPicked] = useState<OwedPart | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useError();
-  const { planned, check } = usePlannedMonth();
+  const { planned, around } = usePlannedMonth();
 
   const links = linked.data ?? [];
   const linkedCents = links.reduce((sum, p) => sum + toCents(p.amount), 0);
   const unused = -toCents(txn.amount) - linkedCents;
   // A payment is linked to a charge once: a changed amount means unlinking it first.
   const open = (owed.data ?? []).filter((o) => !links.some((p) => p.split_id === o.split_id));
-  if (!linked.data || (!links.length && !open.length))
-    return <ErrorNote error={linked.error} onRetry={linked.reload} />;
+  const loadErrors = (
+    <>
+      <ErrorNote error={linked.error} onRetry={linked.reload} />
+      <ErrorNote error={owed.error} onRetry={owed.reload} />
+    </>
+  );
+  if (!linked.data || (!links.length && !open.length)) return loadErrors;
 
   const refresh = async (paysBackCents: number) => {
     setPicked(null);
@@ -50,9 +55,8 @@ export function PaybackSection({
     setBusy(true);
     setError(null);
     try {
-      await deletePayback(p.id);
+      await around(p.charge_date, txn.date, () => deletePayback(p.id));
       await refresh(linkedCents - toCents(p.amount));
-      await check(p.charge_date, txn.date);
     } catch (err) {
       setError(err);
     }
@@ -92,6 +96,7 @@ export function PaybackSection({
           </p>
         </>
       )}
+      {loadErrors}
       <PlannedMonthNote month={planned} />
       <ErrorNote error={error} />
       {picked ? (
@@ -101,13 +106,15 @@ export function PaybackSection({
           submitLabel={`Link to ${picked.owed_by}'s part`}
           onCancel={() => setPicked(null)}
           onSubmit={async (amount) => {
-            await addPayback(picked.split_id, { transaction_id: txn.transaction_id, amount });
+            await around(picked.date, txn.date, () =>
+              addPayback(picked.split_id, { transaction_id: txn.transaction_id, amount }),
+            );
             await refresh(linkedCents + toCents(amount));
-            await check(picked.date, txn.date);
           }}
         >
           <p>
             {picked.owed_by} owes you {fmt(picked.remaining)} for {picked.name} on {shortDateWithYear(picked.date)}.
+            {links.length > 0 && ` ${fmt(unused / 100)} of this payment isn't linked yet.`}
           </p>
         </PaybackAmount>
       ) : choosing ? (

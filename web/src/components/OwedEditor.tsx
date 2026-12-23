@@ -7,6 +7,7 @@ import { saveSplits } from '../api/splits.ts';
 import { ErrorNote } from './ErrorNote.tsx';
 import { MAX_OWED_BY_LENGTH } from '../constants.ts';
 import { centsToText, fmt, keepAmountChars, listNames, toCents } from '../utils/format.ts';
+import { toError } from '../utils/errors.ts';
 import { useError } from '../hooks/useError.ts';
 
 interface Charge {
@@ -16,6 +17,9 @@ interface Charge {
   fund_id: number | null;
   splits?: SplitPart[];
 }
+
+// The most parts a charge can have (the server's limit).
+const MAX_PARTS = 20;
 
 // Someone who owes you a part, with the category their part is in.
 interface Share {
@@ -53,9 +57,11 @@ export function partsWithShares(before: SplitPartInput[], shares: Share[]): Spli
     if (!yours.length && left > 0)
       out.push({ category_id: category, amount: left / 100, note: null, tax_tag, fund_id, owed_by: null });
     for (const s of theirs) {
-      const old = inCategory.find((p) => p.id !== undefined && p.id === s.id);
+      // Theirs from before keeps what it had, also when it moves to this category.
+      const old = before.find((p) => p.id !== undefined && p.id === s.id);
       out.push({
-        ...(old ?? { category_id: category, note: null, tax_tag, fund_id }),
+        ...(old ?? { note: null, tax_tag, fund_id }),
+        category_id: category,
         amount: s.cents / 100,
         owed_by: s.name,
       });
@@ -64,25 +70,37 @@ export function partsWithShares(before: SplitPartInput[], shares: Share[]): Spli
   return out;
 }
 
+/** What saving who owes you did, for the message and for Undo. */
+export interface OwedSaved {
+  message: string;
+  now: SplitPart[];
+  /** What else on the charge changed with it. */
+  category_id?: number;
+  fund?: boolean;
+  tax?: boolean;
+}
+
 // Who owes you for a charge, and how much: a name and an amount each, with Half and All of it.
 export function OwedEditor({
   txn,
+  picked: picks,
   categories,
   onCancel,
   onSaved,
 }: {
   txn: Charge;
+  /** The category and fund picked in the sheet but not saved yet. */
+  picked: { category_id: number | null; fund_id: number | null };
   categories: Category[];
   onCancel: () => void;
-  /** With what to say about it, and the parts it has now. */
-  onSaved: (message: string, now: SplitPart[]) => void;
+  onSaved: (res: OwedSaved) => void;
 }) {
   const splits = txn.splits ?? [];
   const isSpending = (id: number | null) => categories.some((c) => c.id === id && c.kind === 'expense');
   const wasOwed = splits.some((s) => s.owed_by);
   // Only spending can be owed back, so a charge in Transfers or without a category gets one first.
   const needsCategory = !splits.length && !isSpending(txn.category_id);
-  const [picked, setPicked] = useState('');
+  const [picked, setPicked] = useState(isSpending(picks.category_id) ? String(picks.category_id) : '');
   const before: SplitPartInput[] = splits.length
     ? splits.map(({ id, category_id, amount, note, tax_tag, fund_id, owed_by }) => ({
         id,
@@ -99,7 +117,7 @@ export function OwedEditor({
           amount: txn.amount,
           note: null,
           tax_tag: null,
-          fund_id: txn.fund_id,
+          fund_id: picks.fund_id,
         },
       ];
   const totals = categoryTotals(before);
@@ -140,6 +158,7 @@ export function OwedEditor({
   const problemWith = (r: (typeof rows)[number], i: number) => {
     const who = r.name.trim() || `Person ${i + 1}`;
     if (!r.name.trim()) return 'Enter who owes you';
+    if (roomFor(i) <= 0) return `Nothing is left for ${who}: lower another amount`;
     if (!(toCents(r.amount) > 0)) return `Enter what ${who} owes you`;
     if (toCents(r.amount) < paidOn(r)) return `${who} already paid back ${fmt(paidOn(r) / 100)}`;
     if (roomFor(i) < toCents(r.amount))
@@ -148,6 +167,7 @@ export function OwedEditor({
         : `That's more than the ${fmt(txn.amount)} charge`;
     return null;
   };
+  const over = rows.some((r, i) => roomFor(i) < toCents(r.amount));
   const problem = (needsCategory && !picked && 'Pick a category') || rows.map(problemWith).find(Boolean) || null;
 
   const save = async (e: FormEvent) => {
@@ -162,29 +182,47 @@ export function OwedEditor({
       cents: toCents(r.amount),
       category_id: categoryOf(r),
     }));
+    let now: SplitPart[];
+    let parts = partsWithShares(before, shares);
+    // Nobody owes you any more, and what's left is one part: an ordinary charge again.
+    const [only] = parts;
+    const whole = parts.length === 1 && !only.owed_by;
+    if (whole) parts = [];
     try {
-      if (needsCategory) await api(path, { method: 'PATCH', body: { category_id: Number(picked) } });
-      let parts = partsWithShares(before, shares);
-      // Nobody owes you any more, and what's left is one part: an ordinary charge again.
-      const [only] = parts;
-      const whole = parts.length === 1 && !only.owed_by;
-      if (whole) parts = [];
-      const now = await saveSplits(txn.transaction_id, parts, splits);
-      if (whole && only.category_id !== txn.category_id && only.category_id !== null)
-        await api(path, { method: 'PATCH', body: { category_id: only.category_id } });
-      if (whole && only.fund_id !== txn.fund_id)
-        await api(`${path}/fund`, { method: 'PUT', body: { fund_id: only.fund_id } });
-      const names = [...new Set(shares.map((s) => s.name))];
-      onSaved(
-        names.length
-          ? `${listNames(names)} ${names.length > 1 ? 'owe' : 'owes'} you ${fmt(owed / 100)}.`
-          : 'Nobody owes you for this now.',
-        now,
-      );
+      now = await saveSplits(txn.transaction_id, parts, splits);
     } catch (err) {
       setError(err);
       setSaving(false);
+      return;
     }
+    const names = [...new Set(shares.map((s) => s.name))];
+    const res: OwedSaved = {
+      message: names.length
+        ? `${listNames(names)} ${names.length > 1 ? 'owe' : 'owes'} you ${fmt(owed / 100)}.`
+        : 'Nobody owes you for this now.',
+      now,
+    };
+    // Then the charge itself: its first spending category and its fund, or what your part had once it's all
+    // yours. Who owes you is saved by now, so a failure here is said beside that.
+    const category = needsCategory ? Number(picked) : whole ? only.category_id : txn.category_id;
+    const fund = whole ? only.fund_id : splits.length ? txn.fund_id : picks.fund_id;
+    try {
+      if (category !== null && category !== txn.category_id) {
+        await api(path, { method: 'PATCH', body: { category_id: category } });
+        res.category_id = category;
+      }
+      if (fund !== txn.fund_id) {
+        await api(`${path}/fund`, { method: 'PUT', body: { fund_id: fund } });
+        res.fund = true;
+      }
+      if (whole && only.tax_tag) {
+        await api(`${path}/tax`, { method: 'PUT', body: { tag: only.tax_tag } });
+        res.tax = true;
+      }
+    } catch (err) {
+      res.message += ` The rest didn't save: ${toError(err).message}`;
+    }
+    onSaved(res);
   };
 
   if (!needsCategory && !sources.length)
@@ -233,16 +271,6 @@ export function OwedEditor({
               aria-label={`Name of person ${i + 1}`}
               onChange={(e) => update(i, { name: e.target.value })}
             />
-            <div className="money-input small">
-              <span aria-hidden="true">$</span>
-              <input
-                inputMode="decimal"
-                placeholder="0.00"
-                value={r.amount}
-                aria-label={`What person ${i + 1} owes you`}
-                onChange={(e) => update(i, { amount: keepAmountChars(e.target.value) })}
-              />
-            </div>
             {(rows.length > 1 || wasOwed) && paidOn(r) === 0 && (
               <button
                 type="button"
@@ -257,9 +285,7 @@ export function OwedEditor({
           {sources.length > 1 && (
             <select
               value={String(categoryOf(r))}
-              // A part with a payment stays where it is.
-              disabled={paidOn(r) > 0}
-              onChange={(e) => update(i, { category: e.target.value, id: undefined })}
+              onChange={(e) => update(i, { category: e.target.value })}
               aria-label={`Category person ${i + 1} owes you for`}
             >
               {sources.map((id) => (
@@ -270,29 +296,41 @@ export function OwedEditor({
             </select>
           )}
           <div className="owed-quick">
-            <button type="button" className="chip" onClick={() => setHalf(i)}>
+            <div className="money-input small">
+              <span aria-hidden="true">$</span>
+              <input
+                inputMode="decimal"
+                placeholder="0.00"
+                value={r.amount}
+                aria-invalid={roomFor(i) < toCents(r.amount)}
+                aria-label={`What person ${i + 1} owes you`}
+                onChange={(e) => update(i, { amount: keepAmountChars(e.target.value) })}
+              />
+            </div>
+            <button type="button" className="chip" disabled={roomFor(i) <= 0} onClick={() => setHalf(i)}>
               Half
             </button>
             <button
               type="button"
               className="chip"
+              disabled={roomFor(i) <= 0}
               onClick={() => update(i, { amount: centsToText(Math.max(0, roomFor(i))) })}
             >
               {rows.length > 1 ? 'The rest' : 'All of it'}
             </button>
-            {paidOn(r) > 0 && <span className="muted small">{fmt(paidOn(r) / 100)} paid back</span>}
           </div>
+          {paidOn(r) > 0 && <p className="muted small">{fmt(paidOn(r) / 100)} paid back so far</p>}
         </fieldset>
       ))}
       <button
         type="button"
         className="secondary"
-        disabled={splits.length + rows.length >= 20}
+        disabled={before.filter((p) => !p.owed_by).length + rows.length >= MAX_PARTS}
         onClick={() => setRows((rs) => [...rs, emptyRow])}
       >
         {rows.length ? 'Add another person' : 'Add a person'}
       </button>
-      <div className={`split-left${problem ? '' : ' done'}`} role="status">
+      <div className={`split-left${over ? ' over' : problem ? '' : ' done'}`} role="status">
         {problem ?? `Your share: ${fmt((all - owed) / 100)}`}
       </div>
       <ErrorNote error={error} />

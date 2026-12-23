@@ -2,13 +2,17 @@ import { useState } from 'react';
 import { isMonthPlanned } from '../api/owed.ts';
 import { thisMonth } from '../utils/dates.ts';
 
-// Linking or unlinking a payment can change a month whose leftover you already divided up. `check` is given
-// the dates of the charge and the payment, and remembers the month (the later of the two) if you had.
+// Linking or unlinking a payment can change a month whose leftover you already divided up. `around` runs the
+// change, given the days of the charge and the payment, and then remembers the month (the later of the two)
+// if you had. It looks first: a month with nothing left any more doesn't say what was divided.
 export function usePlannedMonth() {
   const [planned, setPlanned] = useState<string | null>(null);
-  const check = async (chargeDate: string, paymentDate: string) => {
+  const around = async <T>(chargeDate: string, paymentDate: string, change: () => Promise<T>): Promise<T> => {
     const month = (chargeDate > paymentDate ? chargeDate : paymentDate).slice(0, 7);
-    setPlanned(month < thisMonth() && (await isMonthPlanned(month)) ? month : null);
+    const wasPlanned = month < thisMonth() && (await isMonthPlanned(month));
+    const res = await change();
+    setPlanned(wasPlanned ? month : null);
+    return res;
   };
-  return { planned, check };
+  return { planned, around };
 }

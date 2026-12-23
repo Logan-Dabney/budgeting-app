@@ -48,14 +48,16 @@ export function OwedCard({ navigate, onChanged }: { navigate: Navigate; onChange
               owed.reload();
               onChanged();
             }}
+            footer={
+              <button
+                type="button"
+                className="link"
+                onClick={() => navigate('activity', { month: open.date.slice(0, 7), q: open.name })}
+              >
+                See the charge in Activity
+              </button>
+            }
           />
-          <button
-            type="button"
-            className="link"
-            onClick={() => navigate('activity', { month: open.date.slice(0, 7), q: open.name })}
-          >
-            See the charge in Activity
-          </button>
         </Sheet>
       )}
     </>

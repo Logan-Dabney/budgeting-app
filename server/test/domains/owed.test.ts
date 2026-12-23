@@ -560,4 +560,30 @@ test('what rollover keeps and what you paid for others add up to what is left ou
   s.owe('dinner', 120, 90);
   // Rollover's balance has $170 now, but $90 of that is Sam's to bring back.
   assert.deepEqual(parts(), [3000, 30, 90, 80, 2800]);
+  // Rollover keeps all that is left: what is still owed is said too.
+  s.db.exec("UPDATE transactions SET amount = -200 WHERE transaction_id = 'pay'");
+  assert.match(
+    s.plan('2026-11').shortfall!.message,
+    /^Rollover categories are keeping .* \$90\.00 is still owed to you\.$/,
+  );
+});
+
+test('an auto-rule leaves a charge someone owes you for where it is; searching for them finds it', () => {
+  const { services, stores, cat, add, owe } = setUp();
+  add('mine', '2026-11-18', 40, 'Dining Out');
+  add('dinner', '2026-11-20', 120, 'Dining Out');
+  owe('dinner', 120, 90);
+  const { name } = stores.transactions.getTransactionById('mine')!;
+  const change = services.transactionService.changeTransactionCategory(
+    'mine',
+    { category_id: cat('Groceries'), remember: true, apply_past: true },
+    '2026-12-01',
+  );
+  assert.ok(change.rule, `a rule for ${name}`);
+  assert.equal(change.rule.recategorized, 0);
+  assert.equal(stores.transactions.getTransactionById('dinner')!.category_id, cat('Dining Out'));
+  assert.deepEqual(
+    services.transactionService.getTransactions({ q: 'sam' }).map((t) => t.transaction_id),
+    ['dinner'],
+  );
 });

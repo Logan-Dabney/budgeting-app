@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { OwedPart, Payback } from '../../../shared/types/owed.ts';
 import { api } from '../api/client.ts';
 import { addPayback, deletePayback, setOwedClosed } from '../api/owed.ts';
@@ -9,6 +10,7 @@ import { PlannedMonthNote } from './PlannedMonthNote.tsx';
 import { MAX_TRANSACTIONS, PAYBACK_LOOKBACK_DAYS } from '../constants.ts';
 import { localToday, monthName, shiftDay, shortDateWithYear } from '../utils/dates.ts';
 import { fmt, toCents } from '../utils/format.ts';
+import { useSheetTop } from '../hooks/useSheetTop.ts';
 import { usePlannedMonth } from '../hooks/usePlannedMonth.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
@@ -34,20 +36,31 @@ const PAYMENTS_SHOWN = 8;
 
 // What one person owes you for one charge: what came back so far, and the ways to settle the rest. It is
 // the inside of a sheet, on Budget and in a transaction's.
-export function OwedPartDetail({ part: given, onChanged }: { part: OwedPart; onChanged: (part: OwedPart) => void }) {
+export function OwedPartDetail({
+  part: given,
+  onChanged,
+  footer,
+}: {
+  part: OwedPart;
+  onChanged: (part: OwedPart) => void;
+  /** Under the overview, not under a payment being linked. */
+  footer: ReactNode;
+}) {
   const [part, setPart] = useState(given);
   const [mode, setMode] = useState<'view' | 'link' | 'cash'>('view');
   const [picked, setPicked] = useState<MoneyIn | null>(null);
   const [paidOn, setPaidOn] = useState(localToday());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useError();
-  const { planned, check } = usePlannedMonth();
+  const { planned, around } = usePlannedMonth();
   const charge = encodeURIComponent(part.transaction_id);
   const paybacks = useApi<Payback[]>(
     async () => (await api(`/transactions/${charge}/paybacks`)).filter((p: Payback) => p.split_id === part.split_id),
     [part.split_id, part.paid_back],
   );
   const open = part.remaining > 0;
+  const box = useRef<HTMLDivElement>(null);
+  useSheetTop(box, picked ? 'amount' : mode);
 
   const changed = (now: OwedPart) => {
     setPart(now);
@@ -66,47 +79,55 @@ export function OwedPartDetail({ part: given, onChanged }: { part: OwedPart; onC
     setBusy(false);
   };
 
-  if (picked)
-    return (
-      <PaybackAmount
-        most={Math.min(unusedCents(picked), toCents(part.remaining)) / 100}
-        submitLabel="Link this payment"
-        onCancel={() => setPicked(null)}
-        onSubmit={async (amount) => {
-          changed(await addPayback(part.split_id, { transaction_id: picked.transaction_id, amount }));
-          await check(part.date, picked.date);
-        }}
-      >
-        <p>
-          {nameOf(picked)}, {fmt(-picked.amount)} on {shortDateWithYear(picked.date)}. {part.owed_by} still owes you{' '}
-          {fmt(part.remaining)}.
-        </p>
-      </PaybackAmount>
-    );
-  if (mode === 'link') return <PaymentPicker part={part} onPick={setPicked} onCancel={() => setMode('view')} />;
-  if (mode === 'cash')
-    return (
-      <PaybackAmount
-        most={part.remaining}
-        submitLabel="Save cash payment"
-        onCancel={() => setMode('view')}
-        onSubmit={async (amount) => changed(await addPayback(part.split_id, { cash: true, amount, paid_on: paidOn }))}
-      >
-        <p className="muted small">Cash isn't in an account, so month end doesn't count it as money you have.</p>
-        <label htmlFor="cash-day">Day</label>
-        <input
-          id="cash-day"
-          type="date"
-          value={paidOn}
-          max={localToday()}
-          required
-          onChange={(e) => setPaidOn(e.target.value)}
-        />
-      </PaybackAmount>
-    );
+  const step = picked ? (
+    <PaybackAmount
+      most={Math.min(unusedCents(picked), toCents(part.remaining)) / 100}
+      submitLabel="Link this payment"
+      onCancel={() => setPicked(null)}
+      onSubmit={async (amount) => {
+        changed(
+          await around(part.date, picked.date, () =>
+            addPayback(part.split_id, { transaction_id: picked.transaction_id, amount }),
+          ),
+        );
+      }}
+    >
+      <p>
+        {nameOf(picked)}, {fmt(-picked.amount)} on {shortDateWithYear(picked.date)}.{' '}
+        {picked.pays_back ? `${fmt(unusedCents(picked) / 100)} of it isn't linked yet. ` : ''}
+        {part.owed_by} still owes you {fmt(part.remaining)}.
+      </p>
+    </PaybackAmount>
+  ) : mode === 'link' ? (
+    <PaymentPicker
+      part={part}
+      linked={(paybacks.data ?? []).map((p) => p.transaction_id)}
+      onPick={setPicked}
+      onCancel={() => setMode('view')}
+    />
+  ) : mode === 'cash' ? (
+    <PaybackAmount
+      most={part.remaining}
+      submitLabel="Save cash payment"
+      onCancel={() => setMode('view')}
+      onSubmit={async (amount) => changed(await addPayback(part.split_id, { cash: true, amount, paid_on: paidOn }))}
+    >
+      <p className="muted small">Cash isn't in an account, so month end doesn't count it as money you have.</p>
+      <label htmlFor="cash-day">Day</label>
+      <input
+        id="cash-day"
+        type="date"
+        value={paidOn}
+        max={localToday()}
+        required
+        onChange={(e) => setPaidOn(e.target.value)}
+      />
+    </PaybackAmount>
+  ) : null;
+  if (step) return <div ref={box}>{step}</div>;
 
   return (
-    <div className="form owed-detail">
+    <div className="form owed-detail" ref={box}>
       <dl className="facts">
         <div>
           <dt>Charge</dt>
@@ -157,11 +178,9 @@ export function OwedPartDetail({ part: given, onChanged }: { part: OwedPart; onC
                   disabled={busy}
                   aria-label={`${p.transaction_id ? 'Unlink' : 'Remove'} ${fmt(p.amount)} from ${shortDateWithYear(p.date)}`}
                   onClick={() =>
-                    run(async () => {
-                      const now = await deletePayback(p.id);
-                      if (p.transaction_id) await check(part.date, p.date);
-                      return now;
-                    })
+                    run(() =>
+                      p.transaction_id ? around(part.date, p.date, () => deletePayback(p.id)) : deletePayback(p.id),
+                    )
                   }
                 >
                   {p.transaction_id ? 'Unlink' : 'Remove'}
@@ -207,6 +226,7 @@ export function OwedPartDetail({ part: given, onChanged }: { part: OwedPart; onC
           )}
         </>
       )}
+      {footer}
     </div>
   );
 }
@@ -215,10 +235,13 @@ export function OwedPartDetail({ part: given, onChanged }: { part: OwedPart; onC
 // name, then the newest.
 function PaymentPicker({
   part,
+  linked,
   onPick,
   onCancel,
 }: {
   part: OwedPart;
+  /** Payments already linked to this part: one is linked once. */
+  linked: (string | null)[];
   onPick: (t: MoneyIn) => void;
   onCancel: () => void;
 }) {
@@ -240,7 +263,7 @@ function PaymentPicker({
   const needle = q.trim().toLowerCase();
   const incoming = (found.data ?? []).filter((t) => t.amount < 0);
   const usable = incoming
-    .filter((t) => !t.pending && !t.splits?.length && unusedCents(t) > 0)
+    .filter((t) => !t.pending && !t.splits?.length && !linked.includes(t.transaction_id) && unusedCents(t) > 0)
     .filter((t) => !needle || `${words(t)} ${fmt(-t.amount)}`.includes(needle))
     .sort((a, b) => score(b) - score(a) || b.date.localeCompare(a.date));
   const shown = showAll ? usable : usable.slice(0, PAYMENTS_SHOWN);

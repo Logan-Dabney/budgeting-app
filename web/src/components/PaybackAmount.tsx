@@ -27,7 +27,9 @@ export function PaybackAmount({
   const problem = !(cents > 0) ? 'Enter an amount.' : cents > toCents(most) ? `At most ${fmt(most)}.` : null;
   return (
     <form
-      className="form payback-amount"
+      className="form"
+      // Filled in from what you picked: Done saves it, as its button does.
+      data-unsaved
       onSubmit={async (e) => {
         e.preventDefault();
         if (problem) return;

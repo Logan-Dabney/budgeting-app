@@ -7,6 +7,8 @@ const calls: { path: string; method?: string; body?: unknown }[] = [];
 let rows: Record<string, unknown>[] = [];
 let owed: Record<string, unknown>[] = [];
 let links: Record<string, unknown>[] = [];
+let owedFails = false;
+let answer: Promise<unknown> | undefined;
 
 const part = (id: number, amount: number, extra = {}) => ({
   id,
@@ -59,11 +61,16 @@ vi.mock('../../src/api/client.ts', () => ({
       return [
         { id: 1, name: 'Dining Out', kind: 'expense' },
         { id: 2, name: 'Groceries', kind: 'expense' },
+        { id: 3, name: 'Transfers', kind: 'transfer' },
       ];
     if (path === '/funds') return { funds: [] };
     if (path.startsWith('/rules/preview')) return { matches: 1, by_hand: 0, past: 1, examples: [] };
     if (path.endsWith('/receipts')) return [];
-    if (path === '/owed') return owed;
+    if (path === '/owed') {
+      if (owedFails) throw new Error('No connection');
+      return owed;
+    }
+    if (path.endsWith('/closed')) return answer;
     if (path.endsWith('/splits')) return { splits: options?.body?.splits?.length ? saved : [] };
     if (path === '/transactions/zelle/paybacks') return links;
     if (path === '/transactions/t1') return { category_id: 2 };
@@ -77,6 +84,8 @@ afterEach(() => {
   rows = [];
   owed = [];
   links = [];
+  owedFails = false;
+  answer = undefined;
   localStorage.clear();
 });
 const writes = () => calls.filter((c) => c.method).map((c) => [c.method, c.path, c.body]);
@@ -157,4 +166,74 @@ test('nobody owes you: a paycheck has nothing about it', async () => {
   await waitFor(() => expect(calls.some((c) => c.path === '/owed')).toBe(true));
   expect(screen.queryByRole('button', { name: 'This pays me back' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Someone owes me for this' })).toBeNull();
+});
+
+test('the row names the category that counts, not one a rule or an edit gave the charge', async () => {
+  rows = [
+    txn({ category: 'Groceries', category_id: 2, category_source: 'rule', splits: [part(1, 30), sam()] }),
+    txn({ transaction_id: 't2', name: 'Diner', merchant_name: 'Diner', splits: [part(3, 30), sam({ paid_back: 76, owed_closed_on: '2026-12-02', counted: 14 })] }), // prettier-ignore
+  ];
+  render(<Activity params={new URLSearchParams('month=2026-12')} navigate={() => {}} />);
+  const row = async (name: string) => (await screen.findByText(name)).closest('button')!.textContent;
+  expect(await row('Bistro')).toMatch(/BistroDining Out · \$90\.00 owed by Sam/);
+  // Paid in part, then given up on.
+  expect(await row('Diner')).toMatch(/\$14\.00 not expected from Sam\$44\.00$/);
+  // Searching for the person finds what they owe.
+  fireEvent.change(screen.getByLabelText('Search transactions'), { target: { value: 'sam' } });
+  expect(screen.getByText('Bistro')).toBeTruthy();
+});
+
+test('Undo after marking a charge that was in Transfers puts it back there, once nobody owes a part', async () => {
+  rows = [txn({ category: 'Transfers', category_id: 3 })];
+  await open('Bistro');
+  fireEvent.click(screen.getByRole('button', { name: 'Someone owes me for this' }));
+  fireEvent.change(screen.getByLabelText('What was the charge for?'), { target: { value: '1' } });
+  fireEvent.change(screen.getByLabelText('Name of person 1'), { target: { value: 'Sam' } });
+  fireEvent.change(screen.getByLabelText('What person 1 owes you'), { target: { value: '90' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save', hidden: false }));
+  await screen.findByText('Sam owes you $90.00.');
+  calls.length = 0;
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await screen.findByText('Put back as it was.');
+  expect(writes()).toEqual([
+    ['PUT', '/transactions/t1/splits', { splits: [], removed_owed: [2] }],
+    ['PATCH', '/transactions/t1', { category_id: null }],
+  ]);
+});
+
+test('a category picked but not saved is still there after marking who owes you', async () => {
+  rows = [txn()];
+  await open('Bistro');
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '2' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Someone owes me for this' }));
+  fireEvent.change(screen.getByLabelText('Name of person 1'), { target: { value: 'Sam' } });
+  fireEvent.change(screen.getByLabelText('What person 1 owes you'), { target: { value: '90' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save', hidden: false }));
+  await screen.findByText('Sam owes you $90.00.');
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(screen.getByText('Your share').nextSibling?.textContent).toBe('$30.00');
+  expect(screen.getByLabelText('Category')).toHaveProperty('value', '2');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(writes().at(-1)?.slice(0, 2)).toEqual(['PATCH', '/transactions/t1']));
+});
+
+test('a reply that comes after the sheet closed does not open it again', async () => {
+  rows = [txn({ splits: [part(1, 30), sam()] })];
+  let reply = (_: unknown) => {};
+  answer = new Promise((resolve) => (reply = resolve));
+  await open('Bistro');
+  fireEvent.click(screen.getByText('Sam'));
+  fireEvent.click(screen.getByRole('button', { name: 'Stop expecting it' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  const reads = calls.length;
+  reply({ split_id: 2, transaction_id: 't1', date: '2026-12-01', name: 'Bistro', owed_by: 'Sam', amount: 90, paid_back: 0, remaining: 90, closed_on: '2026-12-02' }); // prettier-ignore
+  await waitFor(() => expect(calls.length).toBeGreaterThan(reads));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test("what you're owed not loading says so on a payment's sheet", async () => {
+  owedFails = true;
+  rows = [txn({ transaction_id: 'zelle', name: 'Zelle', merchant_name: null, amount: -100 })];
+  await open('Zelle');
+  expect((await screen.findByRole('alert')).textContent).toContain('No connection');
 });

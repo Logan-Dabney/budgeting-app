@@ -19,15 +19,16 @@ export function isSplit(splits: SplitPart[] = []) {
 
 const remaining = (s: SplitPart) => (toCents(s.amount) - toCents(s.paid_back)) / 100;
 
-// "$90 owed by Sam", or "Sam paid you back" once nothing is open; null when nobody owes you a part.
+// "$90 owed by Sam"; once nothing is open, "Sam paid you back" or "$14 not expected from Sam"; null when nobody owes you a part.
 export function owedLabel(splits: SplitPart[] = []) {
   const owed = splits.filter((s) => s.owed_by);
   if (!owed.length) return null;
   const names = (parts: SplitPart[]) => listNames([...new Set(parts.map((s) => s.owed_by ?? ''))]);
   const open = owed.filter((s) => !s.owed_closed_on && remaining(s) > 0);
   if (open.length) return `${fmt(open.reduce((sum, s) => sum + remaining(s), 0))} owed by ${names(open)}`;
-  const paid = owed.filter((s) => s.paid_back > 0);
-  return paid.length ? `${names(paid)} paid you back` : `Not expected from ${names(owed)}`;
+  const never = owed.filter((s) => remaining(s) > 0);
+  if (!never.length) return `${names(owed)} paid you back`;
+  return `${fmt(never.reduce((sum, s) => sum + remaining(s), 0))} not expected from ${names(never)}`;
 }
 
 // The parts of a split transaction, for the transaction sheet.

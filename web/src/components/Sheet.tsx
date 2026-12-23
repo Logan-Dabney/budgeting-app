@@ -51,7 +51,8 @@ const defaultButton = (form: HTMLFormElement) =>
 // last submit left an error showing in that form still counts as changed; one that saved and
 // stayed open doesn't. While a submitted form's Save is disabled (its save is running), Done
 // and a tap outside wait. Only fields inside a <form> count: give a sheet's fields a form to
-// cover them.
+// cover them. A form that starts out filled in with something you picked, and isn't saved until you
+// submit it, says so with data-unsaved.
 export function Sheet({
   title,
   onClose,
@@ -134,10 +135,12 @@ export function Sheet({
     lostField(f) || differs(f, (el) => submitted.current.get(el) ?? opened.current.get(el));
   const changedForms = () =>
     forms().filter((f) => {
+      const failed = submittedForms.current.has(f) && f.querySelector('[role="alert"]') !== null;
+      if (f.dataset.unsaved !== undefined || failed) return true;
       if (!lostField(f) && !differs(f, (el) => opened.current.get(el))) return false;
       if (!submittedForms.current.has(f)) return true;
       // Already submitted as it is: still unsaved only if the form shows an error.
-      return changedSinceSubmit(f) || f.querySelector('[role="alert"]') !== null;
+      return changedSinceSubmit(f);
     });
   // A form submitted as it is whose Save is disabled: its save is still running.
   const saving = () =>

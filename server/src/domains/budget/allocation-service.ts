@@ -407,9 +407,9 @@ export class AllocationService implements IAllocationService {
         amount: 0,
         message:
           // Compared in whole dollars, as they're shown.
-          Math.round(kept) > Math.round(left)
+          (Math.round(kept) > Math.round(left)
             ? `${keeping}, more than the ${formatMoneyWhole(left)} left over.`
-            : `${keeping}, which is all that was left over.`,
+            : `${keeping}, which is all that was left over.`) + (stillOwed ? ` ${stillOwed}.` : ''),
       };
     }
     // There would have been something without what you paid for others.
@@ -422,7 +422,8 @@ export class AllocationService implements IAllocationService {
       };
     }
     // Under a dollar left over, or none.
-    return { amount: 0, message: 'You spent about what you earned, so nothing was left over.' };
+    const message = 'You spent about what you earned, so nothing was left over.';
+    return { amount: 0, message: stillOwed ? `${message} ${stillOwed}.` : message };
   }
 
   // Each fund's set-aside for the month after `month` (the leftover of a

@@ -37,15 +37,20 @@ const moneyIn = (id: string, name: string, amount: number, extra = {}) => ({
 });
 let parts: OwedPart[] = [];
 let applied: unknown[] = [];
+let linked: unknown[] = [];
 let answer: OwedPart = sam;
 beforeEach(() => {
   parts = [sam];
   applied = [];
+  linked = [];
   answer = { ...sam, paid_back: 90, remaining: 0 };
   vi.mocked(api).mockImplementation(async (path: string, options?: { method?: string }) => {
-    if (options?.method) return answer;
+    if (options?.method) {
+      applied = []; // a month with nothing left any more doesn't say what was divided
+      return answer;
+    }
     if (path === '/owed') return parts;
-    if (path.endsWith('/paybacks')) return [];
+    if (path.endsWith('/paybacks')) return linked;
     if (path.endsWith('/suggestions')) return { applied };
     if (path.startsWith('/transactions?'))
       return [
@@ -143,4 +148,19 @@ test('stop expecting it, and expect it again', async () => {
     ['PUT', '/owed/4/closed', { closed: true }],
     ['PUT', '/owed/4/closed', { closed: false }],
   ]);
+});
+
+test('Done saves a payment you picked, and one already linked here is not offered again', async () => {
+  linked = [{ id: 1, split_id: 4, transaction_id: 'pay', payment_name: 'ACME PAYROLL', amount: 5, date: sam.date }];
+  await openSam();
+  await screen.findByText('ACME PAYROLL');
+  fireEvent.click(screen.getByRole('button', { name: 'Link a payment' }));
+  fireEvent.click(await screen.findByText('Zelle from Sam'));
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  await screen.findByText('Zelle from Sam');
+  expect(screen.queryByText('ACME PAYROLL')).toBeNull();
+  fireEvent.click(screen.getByText('Zelle from Sam'));
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  await screen.findByText('All paid back ✓');
+  expect(writes()).toEqual([['POST', '/owed/4/paybacks', { transaction_id: 'zelle', amount: 90 }]]);
 });
