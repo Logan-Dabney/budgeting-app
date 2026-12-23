@@ -22,8 +22,7 @@ interface Message {
   content: string;
 }
 
-const load = (name: string | null): Message[] => {
-  if (name === null) return [];
+const load = (name: string): Message[] => {
   try {
     return JSON.parse(sessionStorage.getItem(keyOf(name)) || '[]');
   } catch {
@@ -32,12 +31,12 @@ const load = (name: string | null): Message[] => {
 };
 
 export default function Ask() {
-  const name = useContext(PersonContext)?.name ?? null;
-  return <Conversation key={name} name={name} />;
+  const person = useContext(PersonContext);
+  if (!person) return <LoadingRows label="Loading Ask" rows={2} />;
+  return <Conversation key={person.name} name={person.name} />;
 }
 
-/** `name` is null until it's known who is signed in; nothing is kept or shown again meanwhile. */
-function Conversation({ name }: { name: string | null }) {
+function Conversation({ name }: { name: string }) {
   const isOwner = useIsOwner();
   const status = useApi(() => api('/ask'), []);
   const [messages, setMessages] = useState(() => load(name));
@@ -48,7 +47,7 @@ function Conversation({ name }: { name: string | null }) {
 
   useEffect(() => {
     try {
-      if (name !== null) sessionStorage.setItem(keyOf(name), JSON.stringify(messages.slice(-20)));
+      sessionStorage.setItem(keyOf(name), JSON.stringify(messages.slice(-20)));
     } catch {
       /* ignore */
     }

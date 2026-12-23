@@ -84,6 +84,8 @@ working and people you added to sign in, the same `ENCRYPTION_KEY`.
 3. If you have added people, check Settings > People: someone you removed since the backup is back, with
    the passcode they had.
 4. Delete the `restore` folder: that copy isn't encrypted.
+5. If the backup is from before you added anyone in Settings > People and your phone's sign-in shows a
+   name, clear it and use your passcode alone.
 
 On macOS or Linux use `"$PWD/restore:/restore"`.
 

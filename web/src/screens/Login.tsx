@@ -49,6 +49,16 @@ export default function Login({
   const [usePasscode, setUsePasscode] = useState(!faceId);
   const tried = useRef(false);
 
+  const wrongText = async (): Promise<string> => {
+    if (!showName) return "That passcode didn't work.";
+    // With one person no name is needed, and after restoring an older backup the server may not
+    // know the owner's.
+    const needed = await loadAskName().catch(() => true);
+    return needed
+      ? "That name and passcode didn't work. If you can't get in, ask the person who runs this app."
+      : "That name and passcode didn't work. If you run this app, clear the name and try again. If you don't, ask the person who does.";
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -61,10 +71,7 @@ export default function Login({
       await signIn(value, typedName || undefined);
       onDone();
     } catch (err) {
-      const wrong = showName
-        ? "That name and passcode didn't work. If you can't get in, ask the person who runs this app."
-        : "That passcode didn't work.";
-      setError(err instanceof ApiError && err.status === 401 ? wrong : toError(err).message);
+      setError(err instanceof ApiError && err.status === 401 ? await wrongText() : toError(err).message);
     } finally {
       setBusy(false);
     }

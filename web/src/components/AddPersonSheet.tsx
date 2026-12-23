@@ -191,7 +191,8 @@ function SharedPasscodeCheck() {
       <h3 className="sub">2. Change your passcode</h3>
       <p className="small">
         Change <code>APP_PASSCODE</code> in the server’s <code>.env</code> file and restart the server. That signs out
-        every phone that used it, yours too.
+        every phone that used it, yours too. Then look at Settings &gt; Face ID once more, in case a device was added
+        again meanwhile.
       </p>
       <p className="muted small">
         You can do this later too: devices are in Settings &gt; Face ID, and other phones in Settings &gt; Alerts.

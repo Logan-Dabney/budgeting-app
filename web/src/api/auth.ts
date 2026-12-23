@@ -14,7 +14,7 @@ export async function signIn(passcode: string, name?: string) {
   const remember = !faceIdOnThisDevice();
   const { token } = await api('/login', { method: 'POST', body: { name, passcode, remember } });
   setToken(token, { remember });
-  if (name) store.set(NAME_KEY, name);
+  store.set(NAME_KEY, name ?? '');
 }
 
 /** Once, after updating from an older version: trade the kept passcode for a session and forget it. */

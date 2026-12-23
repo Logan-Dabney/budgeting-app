@@ -224,6 +224,9 @@ export default function App() {
     'settings/people': <People />,
   };
 
+  // Where not knowing who is signed in leaves something out.
+  const needsPerson = route.tab.startsWith('settings') || route.params.get('view') === 'ask';
+
   const activeTab = PAGES[route.tab] ?? route.tab;
 
   return (
@@ -235,9 +238,9 @@ export default function App() {
       )}
       <main className="screen" key={screenKey}>
         <PersonContext value={info?.person ?? null}>
-          {infoFailed && !info?.person && route.tab.startsWith('settings') && (
+          {infoFailed && !info?.person && needsPerson && (
             <ErrorNote
-              error={new Error("Couldn't load who is signed in, so some settings are missing here.")}
+              error={new Error("Couldn't load who is signed in, so some of this is missing.")}
               onRetry={() => setInfoTry((n) => n + 1)}
             />
           )}

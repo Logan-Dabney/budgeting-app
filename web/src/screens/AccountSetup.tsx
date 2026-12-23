@@ -702,7 +702,9 @@ function ManualSheet({
                   : 'Type the value in, and update it when it changes.'}
               </p>
             )}
-            {account.value_error && auto && <p className="note error">Last estimate failed: {account.value_error}</p>}
+            {account.value_error && auto && (
+              <ErrorNote error={new Error(`Last estimate failed: ${account.value_error}`)} />
+            )}
           </>
         )}
         <label htmlFor="m-bal">{debt ? 'How much you owe' : autoValue ? 'Estimated value' : "What it's worth"}</label>

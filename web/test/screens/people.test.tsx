@@ -69,6 +69,27 @@ describe('signing in', () => {
     expect(sent('POST /login')[0][1]).toEqual({ name: 'Sam', passcode: 'sams-passcode', remember: true });
   });
 
+  test('an owner whose name the server no longer knows can clear it, and it is forgotten', async () => {
+    // A backup from before anyone was added is restored: the owner has no name of their own there.
+    answers = {
+      'GET /passkey/status': () => ({ enabled: false, askName: false }),
+      'POST /login': (body) => {
+        if (body?.name) throw new ApiError(401, 'Unauthorized', { passcode: true });
+        return signedIn();
+      },
+    };
+    localStorage.setItem('budget.name', 'Alex');
+    const onDone = vi.fn();
+    render(<Login onDone={onDone} />);
+    type('Passcode', 'the-passcode');
+    press('Unlock');
+    expect((await screen.findByRole('alert')).textContent).toMatch(/clear the name and try again/);
+    type('Name', '');
+    press('Unlock');
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(localStorage.getItem('budget.name') || '').toBe('');
+  });
+
   test('someone added while the sign-in screen was open is asked for their name', async () => {
     let askName = false;
     answers = { 'GET /passkey/status': () => ({ enabled: false, askName }) };
@@ -258,11 +279,11 @@ describe('what a member sees', () => {
     );
     const { rerender } = render(ask(ALEX));
     await screen.findByText('A gift for Sam?');
-    for (const other of [null, SAM]) {
-      rerender(ask(other));
-      await screen.findByLabelText('Your question');
-      expect(screen.queryByText('A gift for Sam?')).toBeNull();
-    }
+    rerender(ask(null));
+    expect(screen.queryByText('A gift for Sam?')).toBeNull();
+    rerender(ask(SAM));
+    await screen.findByLabelText('Your question');
+    expect(screen.queryByText('A gift for Sam?')).toBeNull();
   });
 
   test('Settings has their passcode, and nothing only the owner can use', async () => {
