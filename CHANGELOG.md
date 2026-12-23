@@ -6,6 +6,27 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-23
+
+**Back up your database before updating.** This release changes the database on its first start
+(`0003` to `0013` in `server/src/db/migrations/`). To go back to an older version after that,
+restore the backup first: 1.1.0 refuses to start on the changed database, and 1.0.0 starts on it but
+doesn't know what changed, so don't run it there. Make the backup before you pull the new version:
+"Back up now" in Settings > Backups if backups are on, or [a one-off
+copy](https://github.com/Logan-Dabney/budgeting-app/blob/main/docs/backups.md#a-one-off-copy). Keep
+your `ENCRYPTION_KEY` too. There is nothing else to do: the update keeps your accounts, settings and
+sign-ins.
+
+The biggest changes:
+
+- Link banks through SimpleFIN, for the ones Plaid can't reach, or import a bank's CSV, OFX or QFX file.
+- Give someone else their own sign-in to the same accounts and budget.
+- Track money you're owed back, plan by paycheck, and look back on a whole year.
+- Enter keys and settings in the app instead of editing `.env`, with setup steps for a new install.
+- Budgets can roll over, start from your average spending, and show where the month is heading.
+- Add notes, your own names and "hide" to transactions, and export everything.
+- Settings is now the gear at the top of every screen, and linking banks moved to Settings > Accounts.
+
 ### Added
 - Transactions can have a note, a name you choose over the bank's, and "hide" for duplicates and charges refunded in full. Hidden transactions stay out of budgets, trends, reports, bills, alerts, taxes and Ask; Activity shows them again from its ⋯ menu (#133). Adds migration `0003_add_transaction_details.sql`.
 - Budget shows where the month is heading from the 5th on: "At this pace you'll have about $640 left on Dec 31", from money in and out so far, paychecks and bills still due, and your usual everyday spending (#135).
@@ -23,7 +44,7 @@ All notable changes to this project are listed here. The format follows
 - Linking explains a return address Plaid doesn't know yet, and says so when a bank's own sign-in page comes back to a different place than linking started from (#138).
 - Link banks through SimpleFIN, for the ones Plaid can't reach: one setup token brings in every bank in your SimpleFIN login, with up to two years of history as far as the bank gives it. The app asks SimpleFIN about twice a day by itself, and never more than 20 times a day for one connection. SimpleFIN sends no categories, so the app works them out from the words in each description (shops, paychecks, transfers, card payments, loans) and leaves the rest Uncategorized. An account that comes back under new ids after you link its bank again waits for you to say whether it is the same one, so nothing counts twice, and one SimpleFIN stopped sending can be removed. Settings > Accounts has the button to link it, what each account is, and the banks' problems (#130). Adds migrations `0009_add_simplefin.sql` and `0010_add_simplefin_held_accounts.sql`. Back up before updating: once this has run, an older version won't open the database.
 - Errors and warnings are kept in a log file beside the database (`/data/logs/budget.log` in Docker), which stays when the container is replaced by an update. It takes 10 MB at most, and keys, passcodes and tokens are blanked. Failed syncs, backups and home value updates are now logged as problems whoever started them, crashes are too, and each line on the console has a time and a level (#102).
-- Behind the scenes, every sign-in, Face ID key and phone with notifications now belongs to a person, ready for a second person to have a sign-in of their own (#120, #131). Everything there today is yours, and nothing looks different yet. Adds migration `0011_add_people.sql`. Back up before updating: to go back to an older version after this has run, restore that backup.
+- Behind the scenes, every sign-in, Face ID key and phone with notifications now belongs to a person, ready for a second person to have a sign-in of their own (#120, #131). Everything there today is yours. Adds migration `0011_add_people.sql`. Back up before updating: to go back to an older version after this has run, restore that backup.
 - A sign-in for each person: Settings > People gives someone else their own name, passcode and Face ID, to the same accounts and budget (#120, #131). With two or more people, the passcode screen asks for a name too. Your passcode stays `APP_PASSCODE`, and only you can reach keys, backups, recent problems and people, link SimpleFIN, or delete a bank or account with its history. Wrong passcodes are counted for each person. If anyone has used your passcode, change it: adding the first person shows how, with the other devices that open the app as you with Face ID and whether other phones get your notifications. Accounts nobody linked are now under "Added by hand".
 - Settings > Alerts can turn off notifications on your other phones, and shows whether this phone still gets them (#120).
 - Settings > Recent problems lists the newest errors and warnings from that log, each once with how often it came up, with a button to copy them for a bug report (#102).
@@ -36,8 +57,6 @@ All notable changes to this project are listed here. The format follows
 - Settings moved from the tab bar to a gear at the top of every screen, leaving five tabs. The alerts bell is on every screen too, with a link to its settings (#149).
 - The Accounts tab shows balances and net worth only. Linking, unlinking, adding accounts yourself, editing an account and importing a file moved to Settings > Accounts. What you owe shows as a negative amount (#149, #151).
 - Settings is grouped (Accounts, Security, Alerts, Budgeting, Your data), "Lock the app" sits with Face ID, stopped backups show in red, and a Settings card's whole header opens it (#149).
-
-### Changed
 - The month arrows stop at your first month with transactions, and Budget's sinking funds card says "As of today" when you look at another month (#150).
 - Month end says which month each sinking fund's amount is for and puts it in that month, also when you plan an older one, suggests raising a budget only after three months over in a row (it was two of three), and lets you use its plan only once the month has ended (#150).
 - The monthly report says "Left over", as Budget and Month end do, instead of "Kept". Where rollover categories hold some of it back, Month end and the report say "left to plan" (#150).
@@ -250,6 +269,7 @@ Everything built before the first public release:
 - Docker Compose setup, a hardened server (local-only by default, passcode lockout,
   encrypted Plaid tokens) and nightly encrypted backups.
 
-[Unreleased]: https://github.com/Logan-Dabney/budgeting-app/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Logan-Dabney/budgeting-app/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Logan-Dabney/budgeting-app/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Logan-Dabney/budgeting-app/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Logan-Dabney/budgeting-app/releases/tag/v1.0.0
