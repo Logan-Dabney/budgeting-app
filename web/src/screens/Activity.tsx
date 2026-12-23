@@ -18,6 +18,7 @@ import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { Toast } from '../components/Toast.tsx';
 import type { ToastAction } from '../components/Toast.tsx';
 import {
+  BULK_TOAST_MS,
   SEARCH_PAUSE_MS,
   TAX_TAG_OPTIONS,
   MAX_BULK_TRANSACTIONS,
@@ -25,7 +26,7 @@ import {
   MAX_TRANSACTION_NOTE_LENGTH,
   MAX_TRANSACTION_NAME_LENGTH,
 } from '../constants.ts';
-import { restoreTransactions } from '../api/transactions.ts';
+import { restoreTransactions, undoList } from '../api/transactions.ts';
 import { BulkEditSheet } from '../components/BulkEditSheet.tsx';
 import { uploadReceipt, receiptObjectUrl } from '../api/receipts.ts';
 import { SplitEditor } from '../components/SplitEditor.tsx';
@@ -89,6 +90,13 @@ const shownName = (t: Txn) => t.display_name || bankName(t);
 // What the list shows for it: your share only, when someone owes you some of it.
 const yourShare = (t: Txn) =>
   owedLabel(t.splits) ? (t.splits ?? []).reduce((sum, s) => sum + toCents(s.counted), 0) / 100 : t.amount;
+
+// The amount its row shows. Filtered to a category, only the part that counts there: of a split, or of
+// money that pays you back.
+const shownAmount = (t: Txn, categoryId: string) =>
+  categoryId && t.category_amount != null && (isSplit(t.splits) || t.pays_back) ? t.category_amount : yourShare(t);
+// Money that came in reads +$600.00.
+const amountText = (amount: number) => (amount < 0 ? `+${fmt(-amount)}` : fmt(amount));
 
 // "Changed 5 transactions. 1 split or owed one kept its category and fund."
 function bulkMessage({ changed, kept, missing }: BulkChange) {
@@ -156,14 +164,15 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   // Select: tapping a row picks it, to change several at once.
   const selecting = params.get('select') === '1';
   const [selected, setSelected] = useState<Txn | null>(null);
-  const [toast, setToast] = useState<{ id: number; message: string; action?: ToastAction } | null>(null);
+  const [toast, setToast] = useState<{ id: number; message: string; action?: ToastAction; ms?: number } | null>(null);
   // A message above the tab bar. Its action closes it first.
-  const say = (message: string, action?: ToastAction) =>
+  const say = (message: string, action?: ToastAction, ms?: number) =>
     setToast(
       message
         ? {
             id: Date.now(),
             message,
+            ms,
             action: action && {
               label: action.label,
               onSelect: () => {
@@ -175,11 +184,12 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         : null,
     );
 
-  const setParam = (changes: Record<string, string>) => {
+  const setParam = (changes: Record<string, string>, options?: { replace: boolean }) => {
     const next = Object.fromEntries(params);
     Object.assign(next, changes);
     for (const k of Object.keys(next)) if (!next[k]) delete next[k];
-    navigate('activity', next);
+    if (options) navigate('activity', next, options);
+    else navigate('activity', next);
   };
 
   const { from, to } = monthBounds(month);
@@ -219,11 +229,24 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   // so nothing out of sight changes.
   const listKey = JSON.stringify([month, categoryId, showHidden, allMonths, needle]);
   const [picked, setPicked] = useState<{ listKey: string; ids: ReadonlySet<string> }>({ listKey, ids: new Set() });
+  if (picked.listKey !== listKey) setPicked({ listKey, ids: new Set() });
   const chosen =
     selecting && picked.listKey === listKey ? filtered.filter((t) => picked.ids.has(t.transaction_id)) : [];
   const chosenIds = new Set(chosen.map((t) => t.transaction_id));
   const pick = (ids: Iterable<string>) => setPicked({ listKey, ids: new Set(ids) });
   const [bulkEditing, setBulkEditing] = useState(false);
+  // Back can leave Select with the sheet open.
+  if (bulkEditing && !selecting) setBulkEditing(false);
+  // Focus follows into Select and back out, for keyboard and VoiceOver users: what they pressed is gone.
+  const selectTools = useRef<HTMLDivElement>(null);
+  const menuBox = useRef<HTMLDivElement>(null);
+  const wasSelecting = useRef(selecting);
+  useEffect(() => {
+    if (selecting === wasSelecting.current) return;
+    wasSelecting.current = selecting;
+    const next = selecting ? selectTools.current : menuBox.current?.querySelector('button');
+    next?.focus({ preventScroll: true });
+  }, [selecting]);
   const pickable = Math.min(filtered.length, MAX_BULK_TRANSACTIONS);
 
   const groups = useMemo(() => {
@@ -239,7 +262,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   // The message bar. While a sheet is open it goes inside the sheet, so keyboard and VoiceOver
   // users, who are kept in the sheet, can reach its Undo.
   const toastBar = toast && (
-    <Toast key={toast.id} message={toast.message} action={toast.action} onClose={() => setToast(null)} />
+    <Toast key={toast.id} message={toast.message} action={toast.action} ms={toast.ms} onClose={() => setToast(null)} />
   );
 
   const categoryName = cats.data?.find((c) => String(c.id) === categoryId)?.name;
@@ -264,7 +287,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   };
   const stopSelecting = () => {
     pick([]);
-    setParam({ select: '', q: needle });
+    setParam({ select: '', q: needle }, { replace: true });
   };
   const togglePick = (t: Txn) => {
     const ids = new Set(chosenIds);
@@ -279,7 +302,12 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
       await restoreTransactions(before);
       say('Put back as they were.');
     } catch (err) {
-      say(`Couldn't undo: ${toError(err).message}`);
+      // What it was is only kept here, so it can be tried again.
+      say(
+        `Couldn't undo: ${toError(err).message}`,
+        { label: 'Try again', onSelect: () => undoBulk(before) },
+        BULK_TOAST_MS,
+      );
     }
     txns.reload();
     funds.reload();
@@ -343,16 +371,18 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   return (
     <>
       <Header title="Activity">
-        <MoreMenu
-          label="More Activity options"
-          items={[
-            ...(selecting || !filtered.length ? [] : [{ label: 'Select several', onSelect: startSelecting }]),
-            {
-              label: showHidden ? 'Stop showing hidden' : 'Show hidden',
-              onSelect: () => setParam({ hidden: showHidden ? '' : '1', q: needle }),
-            },
-          ]}
-        />
+        <div ref={menuBox}>
+          <MoreMenu
+            label="More Activity options"
+            items={[
+              ...(selecting || !filtered.length ? [] : [{ label: 'Select several', onSelect: startSelecting }]),
+              {
+                label: showHidden ? 'Stop showing hidden' : 'Show hidden',
+                onSelect: () => setParam({ hidden: showHidden ? '' : '1', q: needle }),
+              },
+            ]}
+          />
+        </div>
       </Header>
       {allMonths ? (
         <div className="all-months">
@@ -386,8 +416,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         </select>
       </div>
       {selecting && (
-        <div className="select-tools">
-          <span className="muted">Tap the ones to change.</span>
+        <div className="select-tools" ref={selectTools} tabIndex={-1} role="group" aria-label="Select transactions">
+          <span className="muted">Search first, then tap to pick.</span>
           <button
             className="link"
             disabled={!pickable}
@@ -400,9 +430,6 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               : filtered.length > pickable
                 ? `Select first ${pickable}`
                 : `Select all ${pickable || ''}`}
-          </button>
-          <button className="link" onClick={stopSelecting}>
-            Cancel
           </button>
         </div>
       )}
@@ -458,8 +485,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               const picked = !whole || whole.category_id === t.category_id;
               // Filtered to a category: show just the part that counts there.
               const part = split && categoryId && t.category_amount != null;
-              const yours = yourShare(t);
-              const amount = part || (categoryId && t.pays_back) ? (t.category_amount ?? yours) : yours;
+              const amount = shownAmount(t, categoryId);
               // The funds a split's parts come out of. One reads like a plain fund row ("🚗 Car upkeep");
               // more show each fund's emoji ("🚗🏠 funds").
               const splitFunds = [
@@ -524,9 +550,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                         {t.note ? ' · 📝 note' : ''}
                       </span>
                     </div>
-                    <span className={amount < 0 ? 'amount pos' : 'amount'}>
-                      {amount < 0 ? `+${fmt(-amount)}` : fmt(amount)}
-                    </span>
+                    <span className={amount < 0 ? 'amount pos' : 'amount'}>{amountText(amount)}</span>
                   </button>
                 </li>
               );
@@ -546,9 +570,14 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           <span role="status">
             <strong>{chosen.length} selected</strong>
             {chosen.length > 0 && (
-              <span className="muted">{fmt(chosen.reduce((sum, t) => sum + toCents(yourShare(t)), 0) / 100)}</span>
+              <span className="muted">
+                {amountText(chosen.reduce((sum, t) => sum + toCents(shownAmount(t, categoryId)), 0) / 100)}
+              </span>
             )}
           </span>
+          <button className="link" onClick={stopSelecting}>
+            Cancel
+          </button>
           <button
             className="primary"
             disabled={!chosen.length || !cats.data || !(funds.data || funds.error)}
@@ -568,11 +597,13 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           funds={funds.data}
           onClose={() => setBulkEditing(false)}
           onSaved={(res) => {
+            const before = undoList(res.before, chosen);
             setBulkEditing(false);
             stopSelecting();
             say(
               bulkMessage(res),
-              res.before.length ? { label: 'Undo', onSelect: () => undoBulk(res.before) } : undefined,
+              before.length ? { label: 'Undo', onSelect: () => undoBulk(before) } : undefined,
+              BULK_TOAST_MS,
             );
             txns.reload();
             funds.reload();

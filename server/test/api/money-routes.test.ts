@@ -1,5 +1,5 @@
 // The money routes no other test calls over HTTP: a month's budget, applying and undoing a
-// month end, goals, settings and deleting a fund contribution. Their answers and status codes.
+// month end, goals, settings, deleting a fund contribution, and changing several transactions. Their answers and status codes.
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +14,7 @@ import type { GoalWithPace } from '../../src/domains/funds/types/goal.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
 import type { SuggestedBudgets } from '../../../shared/types/budget.ts';
 import type { OwedPart, Payback } from '../../../shared/types/owed.ts';
+import type { BulkChange } from '../../../shared/types/transactions.ts';
 import type { AllocationRow } from '../../src/db/types/allocation.ts';
 
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
@@ -255,4 +256,21 @@ test('API: money owed back, from marking a charge to unlinking what paid it', as
   const removed = (body: unknown) => call('PUT', '/api/transactions/food/splits', body);
   assert.equal((await removed({ splits: [] })).status, 400);
   assert.equal((await removed({ splits: [], removed_owed: [sam] })).status, 200);
+});
+
+test('API: changing several transactions, and putting them back', async (t) => {
+  const { db, call, categoryId } = await start(t);
+  const categoryOf = (id: string) =>
+    db.prepare('SELECT category_id, category_source FROM transactions WHERE transaction_id = ?').get(id);
+  const groceries = categoryId('Groceries');
+  assert.equal((await call('PATCH', '/api/transactions', { ids: [], category_id: groceries })).status, 400);
+  const res = await call<BulkChange>('PATCH', '/api/transactions', { ids: ['food'], category_id: groceries });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.changed, 1);
+  assert.deepEqual({ ...categoryOf('food') }, { category_id: groceries, category_source: 'user' });
+  assert.equal((await call('POST', '/api/transactions/restore', {})).status, 400);
+  const undo = await call('POST', '/api/transactions/restore', { transactions: res.body.before });
+  assert.equal(undo.status, 200);
+  // Back to the category the app picks.
+  assert.deepEqual({ ...categoryOf('food') }, { category_id: categoryId('Dining Out'), category_source: 'plaid' });
 });

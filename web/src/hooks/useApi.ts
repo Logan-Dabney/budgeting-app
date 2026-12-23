@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
 import type { DependencyList } from 'react';
 import { toError } from '../utils/errors.ts';
 
@@ -34,5 +34,11 @@ export function useApi<T>(loader: () => Promise<T>, deps: DependencyList) {
   useEffect(() => {
     load();
   }, [load]);
-  return { ...state, reload: load };
+  // Always the newest loader, so an Undo kept from an earlier filter reloads what is shown now.
+  const newest = useRef(load);
+  useLayoutEffect(() => {
+    newest.current = load;
+  }, [load]);
+  const reload = useCallback(() => newest.current(), []);
+  return { ...state, reload };
 }

@@ -54,7 +54,7 @@ All notable changes to this project are listed here. The format follows
 - Secondary text is a little darker in light mode, so it passes WCAG AA on the lilac fields, and the dropdown chevron is lighter in dark mode (#152).
 
 ### Fixed
-- When a bank sync replaces a transaction you imported from a file, the category, sinking fund, tax tag, note, name, receipts and hidden setting you gave it move to the bank's copy instead of being lost.
+- When a bank sync replaces a transaction you imported from a file, the category, sinking fund, tax tag, note, name and receipts you gave it move to the bank's copy instead of being lost. Hidden moves too when both have the same name; a copy matched only by amount and date keeps counting, in case it is another purchase.
 - Paydays: pay on the last day of the month, or moved to Friday when payday is on a weekend, gets the right next date, and a raise, a bonus or hours that vary no longer make the paycheck disappear. "Cash until payday", the bill calendar, the low-balance alert, "At this pace" and Ask all use it. A bigger paycheck is expected only once it has come twice, and monthly interest no longer counts as a payday.
 - "Cash until payday", the bill calendar and the low-balance alert count your usual card payment on its day, instead of spreading card spending over the month, when every card has a regular monthly payment. The calendar lists it. Pay that goes to savings, and a pending paycheck the balance already includes, are no longer counted as still coming to checking.
 - What a sinking fund paid for no longer counts as usual everyday spending in the forecasts.

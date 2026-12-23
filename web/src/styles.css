@@ -1220,6 +1220,9 @@ button.secondary.danger {
   font-size: var(--fs-sub);
   font-weight: 600;
 }
+.select-tools:focus {
+  outline: none;
+}
 .select-tools > span {
   flex: 1;
 }
@@ -1251,7 +1254,7 @@ button.secondary.danger {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px;
   min-height: 66px;
   padding: 7px 8px 7px 22px;
   background: var(--surface);
@@ -1265,9 +1268,16 @@ button.secondary.danger {
   font-size: var(--fs-row);
   font-variant-numeric: tabular-nums;
 }
+.select-bar > span {
+  flex: 1;
+}
+.select-bar button.link {
+  min-height: 44px;
+  padding: 0 10px;
+}
 .select-bar button.primary {
   width: auto;
-  min-width: 120px;
+  min-width: 110px;
 }
 .app:has(.select-bar) .tabbar {
   visibility: hidden;

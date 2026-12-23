@@ -95,7 +95,7 @@ export function BulkEditSheet({
                   value={fundId}
                   onChange={setFundId}
                   noneLabel="No, it's everyday spending"
-                  extra={LEAVE_OPTION}
+                  first={LEAVE_OPTION}
                 />
               </>
             )}

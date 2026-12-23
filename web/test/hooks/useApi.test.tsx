@@ -1,4 +1,4 @@
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { useApi } from '../../src/hooks/useApi.ts';
 
@@ -47,4 +47,16 @@ test('a slow answer for an older month never replaces a newer one', async () => 
   await act(async () => pending['2026-11'].resolve('november'));
   await act(async () => pending['2026-10'].resolve('october'));
   expect(result.current.data).toBe('november');
+});
+
+test('a reload kept from before the deps changed loads what is wanted now', async () => {
+  const load = vi.fn(async (what: string) => what);
+  const { result, rerender } = renderHook(({ what }) => useApi(() => load(what), [what]), {
+    initialProps: { what: 'shopping' },
+  });
+  const kept = result.current.reload;
+  rerender({ what: 'all' });
+  await act(() => kept());
+  expect(load).toHaveBeenLastCalledWith('all');
+  expect(result.current.data).toBe('all');
 });
