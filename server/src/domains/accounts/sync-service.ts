@@ -2,7 +2,6 @@ import { addDays } from '../../utils/dates.ts';
 import { decrypt, encrypt } from '../../utils/crypto.ts';
 import { PlaidError, plaidErrorCode, describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { NO_LIABILITIES_ERRORS } from './mortgage-service.ts';
-import { IMPORT_MATCH_DAYS } from '../../config/constants.ts';
 import type {
   AccountBase,
   InvestmentAccount,
@@ -297,13 +296,11 @@ export class SyncService implements ISyncService {
     this.#transactionRunner.runInTransaction(() => {
       this.#upsertAccounts(item.item_id, accounts);
       if (liab) this.#mortgageService.applyLiabilities(liab.liabilities);
-      // A posted transaction a file import already added (history imported before Plaid's
-      // first sync had all of it): Plaid's copy replaces the imported one.
-      for (const t of changes.added) {
-        if (!t.pending) this.#transactionStore.deleteImportedTwin(t, IMPORT_MATCH_DAYS);
-      }
       this.#upsertTransactions([...changes.added, ...changes.modified]);
       this.#pendingChargeService.movePicksToPosted(changes.added);
+      // A posted transaction a file import already added (history imported before Plaid's
+      // first sync had all of it): Plaid's copy replaces the imported one.
+      this.#pendingChargeService.replaceImportedTwins(changes.added.filter((t) => !t.pending));
       for (const r of changes.removed) this.#transactionStore.deleteTransaction(r.transaction_id);
       // Plaid always sends a cursor; the store keeps null for none.
       this.#linkStore.setLinkCursor(item.item_id, changes.nextCursor);

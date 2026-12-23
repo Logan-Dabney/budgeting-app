@@ -9,6 +9,7 @@ import { SETTING_DEFAULTS, SETTING_KEYS, TAX_SETTING_KEY } from '../../config/co
 import type { IReadonlyExportReport } from '../interfaces/export-report.ts';
 import type { ExportRow, ExportTransactionLine } from '../types/export-report.ts';
 import type { SettingRow } from '../types/setting.ts';
+import { COUNTED_PART, COUNTED_WHOLE } from '../owed-sql.ts';
 import { BaseReport } from './base-report.ts';
 
 const EXPORTED_TABLES: Record<string, string> = {
@@ -18,6 +19,7 @@ const EXPORTED_TABLES: Record<string, string> = {
   accounts: 'SELECT * FROM accounts ORDER BY item_id, account_id',
   transactions: 'SELECT * FROM transactions ORDER BY date, transaction_id',
   transaction_splits: 'SELECT * FROM transaction_splits ORDER BY transaction_id, sort_order, id',
+  paybacks: 'SELECT * FROM paybacks ORDER BY id',
   transaction_notes: 'SELECT * FROM transaction_notes ORDER BY transaction_id',
   tax_tags: 'SELECT * FROM tax_tags ORDER BY transaction_id',
   // That a receipt is there, never the photo itself.
@@ -44,10 +46,12 @@ const isExportedSetting = (key: string): boolean => EXPORTED_SETTING_KEYS.includ
 export class ExportReport extends BaseReport implements IReadonlyExportReport {
   // A split transaction's line takes the part's amount, category, fund and tax tag (the
   // transaction's tag when the part has none), like the transaction_lines view, but hidden
-  // transactions are kept: this is everything you have.
+  // transactions are kept: this is everything you have. So are parts someone owes you and the money
+  // that paid them back, with the amount that counts (0 for one still owed).
   #lines = this.db.prepare<{ from: string | null; to: string | null }, ExportTransactionLine>(`
       SELECT t.transaction_id, t.date, a.name AS account_name, t.name, n.display_name, t.merchant_name,
-        COALESCE(s.amount, t.amount) AS amount, t.amount AS total_amount,
+        CASE WHEN s.id IS NULL THEN ${COUNTED_WHOLE} ELSE ${COUNTED_PART} END AS amount, t.amount AS total_amount,
+        s.owed_by,
         c.name AS category_name, f.name AS fund_name,
         CASE WHEN s.id IS NULL THEN NULL
           ELSE ROW_NUMBER() OVER (PARTITION BY t.transaction_id ORDER BY s.sort_order, s.id) END AS split_part,

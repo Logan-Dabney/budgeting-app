@@ -31,6 +31,7 @@ import { AllocationStore } from './db/stores/allocation-store.ts';
 import { GoalStore } from './db/stores/goal-store.ts';
 import { TransactionStore } from './db/stores/transaction-store.ts';
 import { TransactionSplitStore } from './db/stores/transaction-split-store.ts';
+import { PaybackStore } from './db/stores/payback-store.ts';
 import { ReceiptStore } from './db/stores/receipt-store.ts';
 import { LinkStore } from './db/stores/link-store.ts';
 import { AccountStore } from './db/stores/account-store.ts';
@@ -62,6 +63,7 @@ import { InvestmentReport } from './db/reports/investment-report.ts';
 import { RuleReport } from './db/reports/rule-report.ts';
 import { ActivityReport } from './db/reports/activity-report.ts';
 import { AccountReport } from './db/reports/account-report.ts';
+import { OwedReport } from './db/reports/owed-report.ts';
 import { ExportReport } from './db/reports/export-report.ts';
 import type { ITransactionRunner } from './db/interfaces/transaction-runner.ts';
 import { createServerPlaidClient } from './clients/plaid/plaid-client.ts';
@@ -79,6 +81,7 @@ import { AlertService } from './domains/alerts/alert-service.ts';
 import { RuleService } from './domains/transactions/rule-service.ts';
 import { CategoryService } from './domains/transactions/category-service.ts';
 import { SplitService } from './domains/transactions/split-service.ts';
+import { PaybackService } from './domains/transactions/payback-service.ts';
 import { ReceiptService } from './domains/transactions/receipt-service.ts';
 import { PendingChargeService } from './domains/transactions/pending-charge-service.ts';
 import { TransactionService } from './domains/transactions/transaction-service.ts';
@@ -121,6 +124,7 @@ import type { IAlertService } from './domains/alerts/interfaces/alert-service.ts
 import type { IRuleService } from './domains/transactions/interfaces/rule-service.ts';
 import type { ICategoryService } from './domains/transactions/interfaces/category-service.ts';
 import type { ISplitService } from './domains/transactions/interfaces/split-service.ts';
+import type { IPaybackService } from './domains/transactions/interfaces/payback-service.ts';
 import type { IReceiptService } from './domains/transactions/interfaces/receipt-service.ts';
 import type { ITransactionService } from './domains/transactions/interfaces/transaction-service.ts';
 import type { IImportService } from './domains/transactions/interfaces/import-service.ts';
@@ -204,6 +208,7 @@ export function buildStores(db: DatabaseSync) {
     goals: new GoalStore(database),
     transactions: new TransactionStore(database),
     transactionSplits: new TransactionSplitStore(database),
+    paybacks: new PaybackStore(database),
     receipts: new ReceiptStore(database),
     links: new LinkStore(database),
     accounts: new AccountStore(database),
@@ -237,6 +242,7 @@ export function buildStores(db: DatabaseSync) {
       rules: new RuleReport(database),
       activity: new ActivityReport(database),
       accounts: new AccountReport(database),
+      owed: new OwedReport(database),
       exports: new ExportReport(database),
     },
     /** Runs a function's writes all together or not at all (db/transaction-runner.ts). */
@@ -315,6 +321,7 @@ export type Services = {
   fundService: IFundService;
   goalService: IGoalService;
   splitService: ISplitService;
+  paybackService: IPaybackService;
   receiptService: IReceiptService;
   transactionService: ITransactionService;
   importService: IImportService;
@@ -417,7 +424,15 @@ export function buildServices(
     readonlyTransactionStore: stores.transactions,
     transactionReport: reports.transactions,
     readonlyCategoryStore: stores.categories,
+    readonlyPaybackStore: stores.paybacks,
     fundService,
+    transactionRunner,
+  });
+  const paybackService = new PaybackService({
+    paybackStore: stores.paybacks,
+    transactionSplitStore: stores.transactionSplits,
+    readonlyTransactionStore: stores.transactions,
+    owedReport: reports.owed,
   });
   const receiptService = new ReceiptService({
     receiptStore: stores.receipts,
@@ -508,6 +523,7 @@ export function buildServices(
     monthBudgetStore: stores.monthBudgets,
     readonlyFundStore: stores.funds,
     mortgageReport: reports.mortgage,
+    owedReport: reports.owed,
     budgetService,
     budgetSettingsService,
     fundService,
@@ -557,8 +573,10 @@ export function buildServices(
   // Demo mode never calls Plaid: its client is the offline one (buildClients).
   const pendingChargeService = new PendingChargeService({
     transactionStore: stores.transactions,
+    paybackStore: stores.paybacks,
     receiptService,
     splitService,
+    paybackService,
     fundService,
   });
   const simplefinSyncService = new SimplefinSyncService({
@@ -711,6 +729,7 @@ export function buildServices(
     fundService,
     goalService,
     splitService,
+    paybackService,
     receiptService,
     transactionService,
     importService,

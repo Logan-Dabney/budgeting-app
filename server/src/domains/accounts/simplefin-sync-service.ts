@@ -2,7 +2,6 @@
 // accounts, asked for again each time, then older history for accounts that are new. SimpleFIN
 // turns access off for an app that asks too often, so every request is counted before it is sent.
 import {
-  IMPORT_MATCH_DAYS,
   PENDING_HOLD_DAYS,
   PENDING_MATCH_DAYS,
   SIMPLEFIN_ACCOUNT_KINDS,
@@ -411,7 +410,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     const added = rows.filter((r) => !store.hasTransaction(r.transaction_id));
     for (const row of rows) store.upsertSyncedTransaction(row);
     // A posted transaction a file import already added: SimpleFIN's copy replaces the imported one.
-    for (const row of added) if (!row.pending) store.deleteImportedTwin(row, IMPORT_MATCH_DAYS);
+    this.#pendingChargeService.replaceImportedTwins(added.filter((row) => !row.pending));
     return added;
   }
 

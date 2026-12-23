@@ -108,6 +108,8 @@ export class CategoryService implements ICategoryService {
     if (next.rollover_since !== null && !isMonth(next.rollover_since))
       throw badRequest('rollover_since must be a month (YYYY-MM) or null');
     if (body.rollover_since && kind !== 'expense') throw badRequest('only spending categories roll over');
+    if (kind !== 'expense' && this.#transactionSplitStore.hasOwedSplitInCategory(cat.id))
+      throw badRequest(`${cat.name} has charges someone owes you for, so it has to stay a spending category`);
     const monthlyBudget = checkMonthlyBudget(next.monthly_budget);
     const rolloverSince = kind === 'expense' ? (next.rollover_since as string | null) : null;
     this.#transactionRunner.runInTransaction(() => {

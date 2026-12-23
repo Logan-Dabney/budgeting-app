@@ -43,6 +43,12 @@ export interface IReadonlyTransactionStore {
   getAccountTransactionsBetween(accountId: string, from: string, to: string): ExistingTransaction[];
   /** How many of an account's transactions a bank sync brought in, not an import. */
   countSyncedTransactions(accountId: string): number;
+  /**
+   * The row a file import already added for a transaction a bank sync brings in: the same account and
+   * amount, at most `days` apart. With `sameName`, the oldest one whose name is the bank's or a part
+   * of it (or the other way round); without, the one closest in date.
+   */
+  getImportedTwinId(transaction: ImportedTwinQuery, options: { days: number; sameName: boolean }): string | undefined;
 }
 
 export interface ITransactionStore extends IReadonlyTransactionStore {
@@ -50,11 +56,6 @@ export interface ITransactionStore extends IReadonlyTransactionStore {
   upsertSyncedTransaction(transaction: SyncedTransaction): void;
   /** A row from a bank file; one whose id is already there is left as it is. */
   insertImportedTransaction(transaction: ImportedTransaction): void;
-  /**
-   * A bank sync brought in a transaction a file import already added: deletes the imported row
-   * closest in date with the same account and amount, at most `days` apart. False if none.
-   */
-  deleteImportedTwin(transaction: ImportedTwinQuery, days: number): boolean;
   deleteTransaction(transactionId: string): void;
   /** Everything a bank sync brought into the account; what you imported stays. */
   deleteSyncedTransactions(accountId: string): void;

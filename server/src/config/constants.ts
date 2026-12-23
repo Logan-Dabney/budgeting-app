@@ -196,6 +196,9 @@ export const MAX_RENTCAST_MONTHLY_LIMIT = 50;
 export const MAX_TRANSACTION_NOTE_LENGTH = 500;
 export const MAX_TRANSACTION_NAME_LENGTH = 80;
 
+// The longest name for who owes you a part of a charge (SplitService).
+export const MAX_OWED_BY_LENGTH = 60;
+
 // A deleted receipt photo can be put back (Undo) for this long; then it is gone for good
 // (ReceiptService.purgeDeletedReceipts, run on the scheduler's tick and on each delete).
 export const RECEIPT_UNDO_MINUTES = 10;

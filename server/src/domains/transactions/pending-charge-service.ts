@@ -1,32 +1,44 @@
 // A pending charge posts under a new id. Everything you set on it moves to the posted one: receipts,
 // your note, name and hidden, category, tax tag, split and fund. Plaid says which charge replaced
 // which; for SimpleFIN, domains/accounts/simplefin-sync-service.ts works it out.
+import { IMPORT_MATCH_DAYS } from '../../config/constants.ts';
+import type { IPaybackStore } from '../../db/interfaces/payback-store.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
+import type { ImportedTwinQuery } from '../../db/types/transaction.ts';
 import type { IFundService } from '../funds/interfaces/fund-service.ts';
 import type { IPendingChargeService } from './interfaces/pending-charge-service.ts';
+import type { IPaybackService } from './interfaces/payback-service.ts';
 import type { IReceiptService } from './interfaces/receipt-service.ts';
 import type { ISplitService } from './interfaces/split-service.ts';
 
 export class PendingChargeService implements IPendingChargeService {
   #transactionStore: ITransactionStore;
+  #paybackStore: IPaybackStore;
   #receiptService: IReceiptService;
   #splitService: ISplitService;
+  #paybackService: IPaybackService;
   #fundService: IFundService;
 
   constructor({
     transactionStore,
+    paybackStore,
     receiptService,
     splitService,
+    paybackService,
     fundService,
   }: {
     transactionStore: ITransactionStore;
+    paybackStore: IPaybackStore;
     receiptService: IReceiptService;
     splitService: ISplitService;
+    paybackService: IPaybackService;
     fundService: IFundService;
   }) {
     this.#transactionStore = transactionStore;
+    this.#paybackStore = paybackStore;
     this.#receiptService = receiptService;
     this.#splitService = splitService;
+    this.#paybackService = paybackService;
     this.#fundService = fundService;
   }
 
@@ -36,7 +48,32 @@ export class PendingChargeService implements IPendingChargeService {
       if (!t.pending_transaction_id || t.pending_transaction_id === t.transaction_id) continue;
       this.#transactionStore.copyDetailsToPosted(t.pending_transaction_id, t.transaction_id);
     }
+    // First, because evening out a split keeps an owed part from going below what was paid on it.
+    this.#paybackService.fitPaybacksToPayments();
     this.#splitService.carryOverSplits(added);
     this.#fundService.carryFundsToPosted(added);
+  }
+
+  replaceImportedTwins(added: ImportedTwinQuery[]): void {
+    // One at a time, so two purchases of the same amount take the place of two imported ones. The ones
+    // that match best first: what someone owes you moves along, and must not land on another purchase.
+    // Oldest first, as the imported ones are taken, so two the bank dates later pair up in order.
+    let left = added.toSorted((a, b) => a.date.localeCompare(b.date));
+    for (const options of [
+      { days: 0, sameName: true },
+      { days: IMPORT_MATCH_DAYS, sameName: true },
+      { days: IMPORT_MATCH_DAYS, sameName: false },
+    ])
+      left = left.filter((t) => !this.#replaceTwin(t, options));
+  }
+
+  // False when no imported row matches.
+  #replaceTwin(t: ImportedTwinQuery, options: { days: number; sameName: boolean }): boolean {
+    const importedId = this.#transactionStore.getImportedTwinId(t, options);
+    if (!importedId) return false;
+    this.#splitService.moveSplitsToReplacement(importedId, t.transaction_id);
+    this.#paybackStore.movePaybacksToTransaction(importedId, t.transaction_id);
+    this.#transactionStore.deleteTransaction(importedId);
+    return true;
   }
 }

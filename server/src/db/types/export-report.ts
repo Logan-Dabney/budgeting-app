@@ -8,10 +8,15 @@ export type ExportTransactionLine = {
   name: string;
   display_name: string | null;
   merchant_name: string | null;
-  /** The line's amount: the part's for a split line. Positive = money out, as stored. */
+  /**
+   * What the line counts for: the part's amount for a split line, 0 for a part someone still owes you.
+   * Positive = money out, as stored.
+   */
   amount: number;
   /** The whole transaction's amount. */
   total_amount: number;
+  /** Who owes you the part; null when it is yours. */
+  owed_by: string | null;
   category_name: string | null;
   fund_name: string | null;
   /** 1, 2, ... for the parts of a split transaction; null when it isn't split. */

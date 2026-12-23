@@ -17,6 +17,14 @@ export type SplitPart = {
   note: string | null;
   tax_tag: string | null;
   fund_id: number | null;
+  /** Who owes you this part; null when it is yours. */
+  owed_by: string | null;
+  /** The day you stopped expecting it back; null while you still do. */
+  owed_closed_on: string | null;
+  /** What was paid back on it so far. */
+  paid_back: number;
+  /** How much of it counts as your spending: 0 while someone owes it to you. */
+  counted: number;
 };
 
 /** A split transaction whose parts no longer add up. */

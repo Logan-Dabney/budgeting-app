@@ -1,5 +1,8 @@
 // What you set on a pending charge, moved to the posted one that replaces it.
+// The same for a transaction imported from a file that the bank then sends.
 // PendingChargeService (../pending-charge-service.ts) fills this.
+
+import type { ImportedTwinQuery } from '../../../db/types/transaction.ts';
 
 export interface IPendingChargeService {
   /**
@@ -8,4 +11,10 @@ export interface IPendingChargeService {
    * and before the rules sort. What is already set on the posted one wins.
    */
   movePicksToPosted(added: { transaction_id: string; pending_transaction_id?: string | null }[]): void;
+  /**
+   * For each posted transaction a bank sync added that a file import had already added: its split and
+   * what it paid back move to the bank's copy, and the imported row is deleted. Call it with the
+   * bank's copies saved.
+   */
+  replaceImportedTwins(added: ImportedTwinQuery[]): void;
 }

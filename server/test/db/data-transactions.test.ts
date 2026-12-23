@@ -99,6 +99,7 @@ test('categorize sets, releases and counts without touching hand picks it is not
     tax_tag: null,
     fund_id: null,
     sort_order: 0,
+    owed_by: null,
   });
   splits.insertSplit({
     transaction_id: 't1',
@@ -108,6 +109,7 @@ test('categorize sets, releases and counts without touching hand picks it is not
     tax_tag: null,
     fund_id: null,
     sort_order: 1,
+    owed_by: null,
   });
   db.prepare('DELETE FROM categories WHERE id = ?').run(groceries);
   transactions.releaseCategoryPicksWithoutCategory();
@@ -172,6 +174,7 @@ test('a split round-trip: insert, read, tag, carry to the posted charge, rebalan
     tax_tag: null,
     fund_id: null,
     sort_order: 0,
+    owed_by: null,
   });
   splits.insertSplit({
     transaction_id: 't1',
@@ -181,6 +184,7 @@ test('a split round-trip: insert, read, tag, carry to the posted charge, rebalan
     tax_tag: 'charity',
     fund_id: null,
     sort_order: 1,
+    owed_by: null,
   });
   const parts = reports.getSplitPartsInOrder('t1');
   assert.deepEqual(
@@ -204,7 +208,7 @@ test('a split round-trip: insert, read, tag, carry to the posted charge, rebalan
     reports.getUnbalancedSplitTransactions().map((t) => ({ ...t })),
     [{ transaction_id: 't2', amount: 110 }],
   );
-  const amounts = splits.getSplitAmountsInOrder('t2');
+  const amounts = splits.getSplitsInOrder('t2');
   splits.setSplitAmount(amounts[0].id, 66);
   splits.setSplitAmount(amounts[1].id, 44);
   assert.deepEqual(reports.getUnbalancedSplitTransactions(), []);
@@ -294,6 +298,7 @@ test('named writes store every column: a synced transaction, a split part, a rec
     tax_tag: 'business',
     fund_id: fund,
     sort_order: 7,
+    owed_by: null,
   });
   assert.deepEqual(
     {

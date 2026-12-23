@@ -9,7 +9,18 @@ export type NewTransactionSplit = {
   tax_tag: string | null;
   fund_id: number | null;
   sort_order: number;
+  /** Who owes you this part; null when it is yours. */
+  owed_by: string | null;
 };
 
-/** A part's id and amount (for re-scaling a split). */
-export type TransactionSplitAmount = { id: number; amount: number };
+/** A part as it is stored. */
+export type TransactionSplitRow = Omit<NewTransactionSplit, 'category_id'> & {
+  id: number;
+  /** null only while its category is being deleted. */
+  category_id: number | null;
+  /** The day you stopped expecting it back; null while you still do. */
+  owed_closed_on: string | null;
+};
+
+/** What an edit can change on a part. */
+export type TransactionSplitEdit = Omit<NewTransactionSplit, 'transaction_id'> & { id: number };

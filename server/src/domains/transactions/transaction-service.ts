@@ -2,6 +2,7 @@
 // (its category or its fund, optionally remembering the choice as a rule for the merchant;
 // or your note, your name for it and whether it is hidden).
 import { rulePatternFor, ruleFields } from './rule-service.ts';
+import { checkOwedCategory } from './split-service.ts';
 import { effectiveTaxTag } from '../taxes/tax-service.ts';
 import { round2 } from '../../utils/money.ts';
 import { hasOwnKey } from '../../utils/values.ts';
@@ -115,9 +116,9 @@ export class TransactionService implements ITransactionService {
       // How much of it counts toward the category you filtered by.
       if (categoryId && parts.length) {
         out.category_amount = round2(
-          parts.filter((s) => s.category_id === categoryId).reduce((sum, s) => sum + s.amount, 0),
+          parts.filter((s) => s.category_id === categoryId).reduce((sum, s) => sum + s.counted, 0),
         );
-      }
+      } else if (categoryId && t.pays_back) out.category_amount = t.counted;
       return out;
     });
   }
@@ -140,6 +141,8 @@ export class TransactionService implements ITransactionService {
     if (categoryId !== null && !this.#readonlyCategoryStore.hasCategory(Number(categoryId))) {
       throw badRequest('Unknown category');
     }
+    const owed = this.#transactionSplitStore.getSplitsInOrder(txn.transaction_id).some((s) => s.owed_by !== null);
+    if (owed && categoryId !== null) checkOwedCategory(this.#readonlyCategoryStore.getCategoryById(Number(categoryId)));
     // The category, splits, rule and re-sort are saved together or not at all.
     this.#transactionRunner.runInTransaction(() => {
       if (categoryId === null) {
@@ -148,8 +151,10 @@ export class TransactionService implements ITransactionService {
         this.#ruleService.categorizeAllTransactions();
       } else {
         this.#transactionStore.setTransactionCategory(txn.transaction_id, Number(categoryId), 'user');
-        // One category for the whole thing replaces a split.
-        this.#transactionSplitStore.deleteSplitsOfTransaction(txn.transaction_id);
+        // One category for the whole thing replaces a split, unless someone owes you a part: then every
+        // part moves there, and what they owe stays.
+        if (owed) this.#transactionSplitStore.setCategoryOfSplits(txn.transaction_id, Number(categoryId));
+        else this.#transactionSplitStore.deleteSplitsOfTransaction(txn.transaction_id);
         const pattern = rulePatternFor(txn);
         if (remember && pattern) {
           // Start from the merchant's plain category rule, if there is one, so its fund

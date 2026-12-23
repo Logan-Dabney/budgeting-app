@@ -1,4 +1,5 @@
 // The shapes AllocationService takes and returns (../interfaces/allocation-service.ts).
+import type { MonthOwed } from '../../../../../shared/types/owed.ts';
 import type { AllocationRow } from '../../../db/types/allocation.ts';
 import type { MonthSummary } from './budget.ts';
 import type { BudgetSettings } from './budget-settings.ts';
@@ -25,6 +26,8 @@ export type AllocationPlan = {
   summary: MonthSummary;
   settings: BudgetSettings;
   leftover: number;
+  /** What charges others owe you for did to the leftover. */
+  owed: MonthOwed;
   suggestions: AllocationSuggestion[];
   /** What was already applied for the month (only when there was a leftover). */
   applied?: AllocationRow[];

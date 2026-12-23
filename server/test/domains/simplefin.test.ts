@@ -966,3 +966,31 @@ test("the log names a failed sync once, and never repeats SimpleFIN's own words"
     { level: 'warning', message: "Syncing SimpleFIN failed: Couldn't reach SimpleFIN. Try again later." },
   ]);
 });
+
+test("SimpleFIN's copy of an imported charge and payment keeps what someone owes you and what they paid", async () => {
+  const s = setup();
+  s.bank.accounts = [account('chk')];
+  await s.link();
+  s.db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, import_source)
+    SELECT 'dinner', account_id, '2026-12-19', 'Dinner', 120, 'ofx' FROM accounts
+    UNION ALL SELECT 'zelle', account_id, '2026-12-20', 'Zelle', -90, 'ofx' FROM accounts`);
+  const [{ id: dining }] = s.rows("SELECT id FROM categories WHERE name = 'Dining Out'");
+  const [sam] = s.services.splitService
+    .saveSplits('dinner', [
+      { category_id: dining, amount: 90, owed_by: 'Sam' },
+      { category_id: dining, amount: 30 },
+    ])
+    .filter((p) => p.owed_by);
+  s.services.paybackService.addPayback(sam.id, { transaction_id: 'zelle' }, TODAY);
+
+  s.bank.accounts = [
+    account('chk', { transactions: [tx('dinner', '2026-12-20', -120), tx('zelle', '2026-12-20', 90)] }),
+  ];
+  await s.nextDay();
+  assert.equal(s.transactions().length, 2);
+  assert.deepEqual(
+    s.rows('SELECT p.split_id, t.name, t.import_source FROM paybacks p JOIN transactions t USING (transaction_id)'),
+    [{ split_id: sam.id, name: 'ZELLE', import_source: null }],
+  );
+  assert.equal(s.stores.reports.owed.getOwedPart(sam.id)?.remaining, 0);
+});

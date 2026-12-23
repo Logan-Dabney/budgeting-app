@@ -37,9 +37,12 @@ export default function transactionsRoutes({
   });
 
   // Split one transaction across categories. splits: [{ category_id, amount,
-  // note?, tax_tag? }] adding up to the transaction's amount; [] un-splits it.
+  // note?, tax_tag?, fund_id?, id?, owed_by? }] adding up to the transaction's amount; [] un-splits
+  // it. removed_owed: the ids of parts someone owed you that are meant to go (see saveSplits).
   router.put('/transactions/:id/splits', async (req, res) => {
-    const saved = splitService.saveSplits(req.params.id, req.body?.splits);
+    const saved = splitService.saveSplits(req.params.id, req.body?.splits, {
+      removedOwed: req.body?.removed_owed,
+    });
     res.json({ transaction_id: req.params.id, splits: saved });
   });
 
