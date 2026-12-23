@@ -30,7 +30,7 @@ async function start(t: TestContext, extraConfig: { demo?: boolean } = {}) {
   };
   const push = fakePush();
   const wiring = buildTestWiring(db, { config, now, push });
-  const app = createApp({ ...wiring, getConfig: () => config, now });
+  const app = createApp({ ...wiring, getConfig: () => config });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => server.close());

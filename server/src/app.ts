@@ -1,11 +1,9 @@
 import express from 'express';
-import type { Request } from 'express';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { VERSION } from './config/version.ts';
 import { securityHeaders } from './api/middleware/headers.ts';
-import { localToday, monthBounds } from './utils/dates.ts';
 import { afterSync } from './jobs/scheduler.ts';
 import type { Stores, Services } from './wiring.ts';
 import type { Config } from './config/config.ts';
@@ -47,7 +45,6 @@ export function createApp({
   configService,
   logService,
   getConfig,
-  now = () => new Date(),
 }: {
   stores: Stores;
   services: Services;
@@ -56,23 +53,12 @@ export function createApp({
   logService: ILogService;
   /** The settings in effect now: some can change while the server runs, so ask each time. */
   getConfig: () => AppConfig;
-  now?: () => Date;
 }) {
   // Only .env sets these, so they stay as they were at the start.
   const { corsOrigin, demo, demoPasscodeHint, webDist: webDistDir } = getConfig();
-  const timezone = () => getConfig().timezone || 'America/Denver';
-  const today = () => localToday(timezone(), now());
   // Routes and jobs get the services and read-only stores, never the database itself.
-  const { alertService, pushService, netWorthService, recurringService } = services;
-  const runAfterSync = () =>
-    afterSync({ netWorthService, recurringService, alertService, pushService, config: { timezone: timezone() }, now });
-  // ?month=YYYY-MM (or :month), this month if not given.
-  const monthParam = (req: Request): string => {
-    // String(): a query value repeated (?month=a&month=b) arrives as a list, which then fails the check.
-    const month = String(req.query.month || req.params.month || today().slice(0, 7));
-    monthBounds(month);
-    return month;
-  };
+  const { alertService, pushService, netWorthService, recurringService, dateService } = services;
+  const runAfterSync = () => afterSync({ netWorthService, recurringService, alertService, pushService, dateService });
   const app = express();
   app.disable('x-powered-by');
   app.use(securityHeaders);
@@ -116,8 +102,8 @@ export function createApp({
       plaidEnv: getConfig().plaidEnv,
       demo: Boolean(demo),
       // The app uses these for "this month", so it agrees with the server.
-      timezone: timezone(),
-      today: today(),
+      timezone: dateService.getTimeZone(),
+      today: dateService.getToday(),
       person: { name: getSignedInPerson(res).name, role: getSignedInPerson(res).role },
     }),
   );
@@ -175,12 +161,12 @@ export function createApp({
       investmentService,
       accountReport: stores.reports.accounts,
       config: { demo },
-      today,
+      dateService,
       runAfterSync,
     }),
   );
-  app.use('/api', planningRoutes({ retirementService, trendService, today }));
-  app.use('/api', askRoutes({ askService, logService, getConfig, now, today }));
+  app.use('/api', planningRoutes({ retirementService, trendService, dateService }));
+  app.use('/api', askRoutes({ askService, logService, getConfig, dateService }));
   app.use(
     '/api',
     transactionsRoutes({
@@ -188,13 +174,16 @@ export function createApp({
       splitService,
       receiptService,
       readonlyReceiptStore: stores.receipts,
-      today,
+      dateService,
     }),
   );
   app.use('/api', importsRoutes({ importService }));
-  app.use('/api', categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, today }));
-  app.use('/api', budgetsRoutes({ budgetService, allocationService, goalService, today, monthParam }));
-  app.use('/api', fundsRoutes({ fundService, today }));
+  app.use(
+    '/api',
+    categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, dateService }),
+  );
+  app.use('/api', budgetsRoutes({ budgetService, allocationService, goalService, dateService }));
+  app.use('/api', fundsRoutes({ fundService, dateService }));
   app.use(
     '/api',
     insightsRoutes({
@@ -204,14 +193,13 @@ export function createApp({
       netWorthService,
       monthlyReportService,
       alertService,
-      today,
-      monthParam,
+      dateService,
     }),
   );
-  app.use('/api', alertsRoutes({ alertService, pushService, today }));
-  app.use('/api', taxesRoutes({ taxService, today }));
-  app.use('/api', exportRoutes({ exportService, now, today }));
-  app.use('/api', settingsRoutes({ backupService, budgetSettingsService, getConfig, now }));
+  app.use('/api', alertsRoutes({ alertService, pushService, dateService }));
+  app.use('/api', taxesRoutes({ taxService, dateService }));
+  app.use('/api', exportRoutes({ exportService, dateService }));
+  app.use('/api', settingsRoutes({ backupService, budgetSettingsService, getConfig }));
   app.use('/api', configRoutes({ configService, logService, requireRecentPasscode: auth.requireRecentPasscode }));
 
   app.use('/api', problemsRoutes({ readonlyLogService: logService, config: { demo } }));

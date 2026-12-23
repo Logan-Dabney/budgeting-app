@@ -32,7 +32,7 @@ async function start({ apiKey = 'rc-key', rentcast = fakeRentcast(), today = TOD
   const config = { ...baseConfig, rentcastApiKey: apiKey };
   const now = () => new Date(`${today}T12:00:00Z`);
   const wiring = buildTestWiring(db, { rentcast: apiKey ? rentcast.client : null, config, now });
-  const app = createApp({ ...wiring, getConfig: () => config, now });
+  const app = createApp({ ...wiring, getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -96,13 +96,16 @@ test('the scheduled job re-checks a home only after 30 days, and retries a failu
     fail ? { status: 404, body: { message: 'No results' } } : { status: 200, body: { price } },
   );
   const config = { ...baseConfig, rentcastApiKey: 'k' };
-  const wiring = buildTestWiring(db, { rentcast: rc.client, config });
+  let now;
+  const wiring = buildTestWiring(db, { rentcast: rc.client, config, now: () => now });
   wiring.services.manualAccountService.createManualAccount(
     { name: 'House', kind: 'property', balance: 450000, address: ADDRESS, auto_update: true },
     TODAY,
   );
-  const tick = (date) =>
-    scheduledTick({ ...tickDeps(wiring), getConfig: () => config, now: () => new Date(`${date}T12:00:00Z`) });
+  const tick = (date) => {
+    now = new Date(`${date}T12:00:00Z`);
+    return scheduledTick({ ...tickDeps(wiring), getConfig: () => config });
+  };
   const value = () =>
     db.prepare("SELECT balance_current FROM accounts WHERE subtype = 'property'").get().balance_current;
 
@@ -260,7 +263,8 @@ test('never more than the monthly cap of RentCast requests, failures included, e
   const db = openDatabase(':memory:');
   const rc = fakeRentcast(() => ({ status: 404, body: {} }));
   const config = { ...baseConfig, rentcastApiKey: 'k', rentcastMonthlyLimit: 2 };
-  const wiring = buildTestWiring(db, { rentcast: rc.client, config });
+  let now;
+  const wiring = buildTestWiring(db, { rentcast: rc.client, config, now: () => now });
   const { manualAccountService: manualAccounts, homeValueService: homeValues } = wiring.services;
   manualAccounts.createManualAccount(
     { name: 'House', kind: 'property', balance: 450000, address: ADDRESS, auto_update: true },
@@ -270,8 +274,10 @@ test('never more than the monthly cap of RentCast requests, failures included, e
     { name: 'Cabin', kind: 'property', balance: 200000, address: '9 Lake Rd, Frisco, CO 80443', auto_update: true },
     TODAY,
   );
-  const tick = (date) =>
-    scheduledTick({ ...tickDeps(wiring), getConfig: () => config, now: () => new Date(`${date}T12:00:00Z`) });
+  const tick = (date) => {
+    now = new Date(`${date}T12:00:00Z`);
+    return scheduledTick({ ...tickDeps(wiring), getConfig: () => config });
+  };
 
   for (const d of ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-20', '2026-12-31']) await tick(d);
   assert.equal(rc.calls.length, 2, 'two homes failing daily still stop at 2');

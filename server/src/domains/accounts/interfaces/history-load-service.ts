@@ -12,7 +12,7 @@ export interface IHistoryLoadService extends IReadonlyHistoryLoadService {
   /** Its history is all in, or the connection was removed. */
   finishHistoryLoad(itemId: string): void;
   /** At startup: banks linked in the last day are checked again, since what was loading isn't stored. */
-  resumeHistoryLoads(now: Date): void;
+  resumeHistoryLoads(): void;
   /** The banks to sync now. Each call uses up one of a bank's tries; one with none left is given up on. */
   takeLinksToSync(): LinkRow[];
 }

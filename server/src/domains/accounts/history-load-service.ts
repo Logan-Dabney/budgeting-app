@@ -6,14 +6,23 @@ import { sqliteUtcTime } from '../../utils/dates.ts';
 import type { IReadonlyLinkStore } from '../../db/interfaces/link-store.ts';
 import type { LinkRow } from '../../db/types/link.ts';
 import type { IHistoryLoadService } from './interfaces/history-load-service.ts';
+import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
 
 export class HistoryLoadService implements IHistoryLoadService {
   #readonlyLinkStore: IReadonlyLinkStore;
+  #dateService: IReadonlyDateService;
   // Syncs left before giving up, by connection. Counted, not timed, so a changed clock can't stretch it.
   #triesLeft = new Map<string, number>();
 
-  constructor({ readonlyLinkStore }: { readonlyLinkStore: IReadonlyLinkStore }) {
+  constructor({
+    readonlyLinkStore,
+    dateService,
+  }: {
+    readonlyLinkStore: IReadonlyLinkStore;
+    dateService: IReadonlyDateService;
+  }) {
     this.#readonlyLinkStore = readonlyLinkStore;
+    this.#dateService = dateService;
   }
 
   isHistoryLoading(): boolean {
@@ -28,8 +37,8 @@ export class HistoryLoadService implements IHistoryLoadService {
     this.#triesLeft.delete(itemId);
   }
 
-  resumeHistoryLoads(now: Date): void {
-    const since = sqliteUtcTime(new Date(now.getTime() - HISTORY_RESUME_HOURS * 60 * 60 * 1000));
+  resumeHistoryLoads(): void {
+    const since = sqliteUtcTime(new Date(this.#dateService.getNow().getTime() - HISTORY_RESUME_HOURS * 60 * 60 * 1000));
     for (const link of this.#readonlyLinkStore.getSyncableLinks('plaid'))
       if (link.kind === 'bank' && link.created_at >= since) this.startHistoryLoad(link.item_id);
   }

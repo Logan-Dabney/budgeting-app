@@ -14,7 +14,7 @@ import {
   SIMPLEFIN_WINDOW_DAYS,
 } from '../../config/constants.ts';
 import { SimplefinError } from '../../clients/simplefin/simplefin-client.ts';
-import { addDays, dayOfBankTime, localToday, sqliteUtcTime, utcToday, waitText } from '../../utils/dates.ts';
+import { addDays, dayOfBankTime, sqliteUtcTime, utcToday, waitText } from '../../utils/dates.ts';
 import { isDebt } from './manual-account-service.ts';
 import { guessMerchant } from './simplefin-categories.ts';
 import {
@@ -53,8 +53,8 @@ import type { IMortgageService } from './interfaces/mortgage-service.ts';
 import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { ISimplefinSyncService } from './interfaces/simplefin-sync-service.ts';
 import type { SyncResult, SyncTrigger } from './types/sync.ts';
+import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
 
-const DEFAULT_TIMEZONE = 'America/Denver';
 const MAX_PROBLEMS_SHOWN = 5;
 const MIN_HOURS: Record<SyncTrigger, number> = {
   auto: SIMPLEFIN_AUTO_SYNC_HOURS,
@@ -83,7 +83,6 @@ class LinkReplaced extends Error {}
 
 export class SimplefinSyncService implements ISimplefinSyncService {
   #getSimplefinClient: () => ISimplefinClient;
-  #getTimezone: () => string | undefined;
   #linkStore: ILinkStore;
   #simplefinLinkStore: ISimplefinLinkStore;
   #simplefinAccountStore: ISimplefinAccountStore;
@@ -98,11 +97,10 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   #mortgageService: IMortgageService;
   #transactionRunner: ITransactionRunner;
   #logService: ILogService;
-  #now: () => Date;
+  #dateService: IReadonlyDateService;
 
   constructor({
     getSimplefinClient,
-    getTimezone,
     linkStore,
     simplefinLinkStore,
     simplefinAccountStore,
@@ -117,11 +115,9 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     mortgageService,
     transactionRunner,
     logService,
-    now,
+    dateService,
   }: {
     getSimplefinClient: () => ISimplefinClient;
-    /** The owner's time zone, for the day a transaction falls on; America/Denver when not set. */
-    getTimezone: () => string | undefined;
     linkStore: ILinkStore;
     simplefinLinkStore: ISimplefinLinkStore;
     simplefinAccountStore: ISimplefinAccountStore;
@@ -136,10 +132,9 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     mortgageService: IMortgageService;
     transactionRunner: ITransactionRunner;
     logService: ILogService;
-    now: () => Date;
+    dateService: IReadonlyDateService;
   }) {
     this.#getSimplefinClient = getSimplefinClient;
-    this.#getTimezone = getTimezone;
     this.#linkStore = linkStore;
     this.#simplefinLinkStore = simplefinLinkStore;
     this.#simplefinAccountStore = simplefinAccountStore;
@@ -154,7 +149,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     this.#mortgageService = mortgageService;
     this.#transactionRunner = transactionRunner;
     this.#logService = logService;
-    this.#now = now;
+    this.#dateService = dateService;
   }
 
   async syncSimplefinLink(itemId: string, accessUrl: string, trigger: SyncTrigger): Promise<SyncResult> {
@@ -163,9 +158,9 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     const token = this.#linkStore.getLinkById(itemId)?.access_token_enc;
     if (!token) return { removed: true };
     const sync: RunningSync = { itemId, accessUrl, token };
-    this.#simplefinLinkStore.setSimplefinLastTried(itemId, sqliteUtcTime(this.#now()));
+    this.#simplefinLinkStore.setSimplefinLastTried(itemId, sqliteUtcTime(this.#dateService.getNow()));
     try {
-      const from = addDays(utcToday(this.#now()), 1 - SIMPLEFIN_WINDOW_DAYS);
+      const from = addDays(utcToday(this.#dateService.getNow()), 1 - SIMPLEFIN_WINDOW_DAYS);
       const answer = await this.#ask(sync, { from });
       const recent = this.#transactionRunner.runInTransaction(() => {
         this.#checkStillLinked(sync);
@@ -201,12 +196,13 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   #getSkipReason(itemId: string, trigger: SyncTrigger): string | null {
     const link = this.#simplefinLinkStore.getSimplefinLink(itemId);
     if (!link) return null;
-    const today = utcToday(this.#now());
+    const today = utcToday(this.#dateService.getNow());
     if (link.paused_on === today || this.#countRequestsToday(itemId) >= SIMPLEFIN_MAX_REQUESTS) {
       return 'SimpleFIN was asked as often as it allows today. It will be asked again tomorrow.';
     }
     if (trigger === 'link' || !link.last_tried_at) return null;
-    const secondsAgo = (this.#now().getTime() - Date.parse(`${link.last_tried_at.replace(' ', 'T')}Z`)) / 1000;
+    const secondsAgo =
+      (this.#dateService.getNow().getTime() - Date.parse(`${link.last_tried_at.replace(' ', 'T')}Z`)) / 1000;
     const wait = MIN_HOURS[trigger] * 3600 - secondsAgo;
     // A time ahead of the clock (it was set back) doesn't hold syncs up.
     return secondsAgo >= 0 && wait > 0
@@ -216,12 +212,12 @@ export class SimplefinSyncService implements ISimplefinSyncService {
 
   #countRequestsToday(itemId: string): number {
     const link = this.#simplefinLinkStore.getSimplefinLink(itemId);
-    return link?.requests_on === utcToday(this.#now()) ? link.requests_made : 0;
+    return link?.requests_on === utcToday(this.#dateService.getNow()) ? link.requests_made : 0;
   }
 
   // One request, counted before it is sent, so one that fails or a restart counts too.
   async #ask({ itemId, accessUrl }: RunningSync, query: SimplefinQuery): Promise<SimplefinAnswer> {
-    const today = utcToday(this.#now());
+    const today = utcToday(this.#dateService.getNow());
     this.#simplefinLinkStore.countSimplefinRequest(itemId, today);
     try {
       const answer = await this.#getSimplefinClient().getAccounts(accessUrl, query);
@@ -241,7 +237,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     { accounts, problems }: SimplefinAnswer,
     from: string,
   ): { added: number; removed: number; error?: string } {
-    const today = utcToday(this.#now());
+    const today = utcToday(this.#dateService.getNow());
     const known = new Map(
       this.#simplefinAccountStore.getSimplefinAccounts().map((a) => [makeSimplefinId(a.conn_id, a.remote_id), a]),
     );
@@ -391,7 +387,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
         account_id: accountId,
         conn_id: account.connId,
         remote_id: account.id,
-        added_on: utcToday(this.#now()),
+        added_on: utcToday(this.#dateService.getNow()),
       });
     }
     return {
@@ -404,7 +400,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   #makeAccountId({ connId, id }: SimplefinAccount): string {
     const accountId = makeSimplefinId(connId, id);
     return this.#accountStore.getAccountById(accountId)
-      ? makeSimplefinId(connId, id, sqliteUtcTime(this.#now()))
+      ? makeSimplefinId(connId, id, sqliteUtcTime(this.#dateService.getNow()))
       : accountId;
   }
 
@@ -480,7 +476,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     this.#pendingChargeService.movePicksToPosted(replaced);
 
     const settled = new Set(replaced.map((r) => r.pending_transaction_id));
-    const holdFrom = addDays(localToday(this.#getTimezone() || DEFAULT_TIMEZONE, this.#now()), -PENDING_HOLD_DAYS);
+    const holdFrom = addDays(this.#dateService.getToday(), -PENDING_HOLD_DAYS);
     const removed = gone.filter(
       (t) => settled.has(t.transaction_id) || (complete && !(t.edited && t.date >= holdFrom)),
     );
@@ -509,7 +505,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   }
 
   #toRow(account: AccountRow, t: SimplefinTransaction): SyncedTransaction {
-    const timezone = this.#getTimezone() || DEFAULT_TIMEZONE;
+    const timeZone = this.#dateService.getTimeZone();
     const id = makeSimplefinId(account.account_id, t.id);
     const time = t.postedAt ?? t.madeAt;
     // SimpleFIN counts money coming in as positive; the app counts money going out.
@@ -521,9 +517,9 @@ export class SimplefinSyncService implements ISimplefinSyncService {
       // A pending one with no time keeps the day it was first seen.
       date:
         time !== null
-          ? dayOfBankTime(time, timezone)
-          : (this.#transactionStore.getTransactionById(id)?.date ?? localToday(timezone, this.#now())),
-      authorized_date: t.madeAt !== null ? dayOfBankTime(t.madeAt, timezone) : null,
+          ? dayOfBankTime(time, timeZone)
+          : (this.#transactionStore.getTransactionById(id)?.date ?? this.#dateService.getToday()),
+      authorized_date: t.madeAt !== null ? dayOfBankTime(t.madeAt, timeZone) : null,
       name: t.description,
       merchant_name: guess.merchantName,
       amount,
@@ -540,7 +536,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   // An empty 44 days doesn't end it: a quiet account can have older ones. Each step is saved, so one
   // that fails is asked for again next time and nothing before it is lost.
   async #fetchHistory(sync: RunningSync): Promise<{ added: number; error?: string }> {
-    const oldest = addDays(utcToday(this.#now()), -SIMPLEFIN_HISTORY_DAYS);
+    const oldest = addDays(utcToday(this.#dateService.getNow()), -SIMPLEFIN_HISTORY_DAYS);
     const failed = new Set<string>();
     // Asked for on their own, after a request for several failed.
     const alone = new Set<string>();

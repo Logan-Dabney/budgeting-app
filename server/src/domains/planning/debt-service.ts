@@ -4,7 +4,7 @@
 //  - Snowball: smallest balance first. Clears whole debts soonest.
 // When a debt is paid off, its minimum rolls into the extra for the next one.
 import { principalAndInterest } from '../accounts/mortgage-service.ts';
-import { approxMonthsUntil, shiftMonth, utcToday } from '../../utils/dates.ts';
+import { approxMonthsUntil, shiftMonth } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IReadonlyDebtReport } from '../../db/interfaces/debt-report.ts';
 import type { DebtRow } from '../../db/types/debt-report.ts';
@@ -166,7 +166,7 @@ export class DebtService implements IReadonlyDebtService {
     this.#budgetSettingsService = budgetSettingsService;
   }
 
-  getDebts(today = utcToday()): Debt[] {
+  getDebts(today: string): Debt[] {
     return this.#debtReport.getDebtsByName().map((a) => {
       const balance = round2(a.balance_current);
       const minPayment = a.min_payment ?? 0;

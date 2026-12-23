@@ -12,16 +12,16 @@ import type {
 export interface IReadonlyBackupService {
   /** The last attempt and the last good backup, as saved. */
   getSavedBackupStatus(): SavedBackupStatus;
-  getBackupStatus(cfg: BackupSettings | undefined, options?: { now?: Date }): BackupStatus;
+  getBackupStatus(cfg: BackupSettings | undefined): BackupStatus;
   /** One alert per stretch without a good backup; none while they work or are off. */
-  getBackupAlerts(cfg: BackupSettings | undefined, options?: { now?: Date; timezone?: string }): BackupAlert[];
+  getBackupAlerts(cfg: BackupSettings | undefined): BackupAlert[];
 }
 
 export interface IBackupService extends IReadonlyBackupService {
   /** Makes one backup now; throws when it can't. */
-  runBackup(cfg: BackupSettings, options?: { now?: Date; timezone?: string }): BackupResult;
+  runBackup(cfg: BackupSettings): BackupResult;
   /** Makes one backup and records how it went, for the status and the alert. */
-  runBackupAndRecord(cfg: BackupSettings, options?: { now?: Date; timezone?: string }): BackupOutcome;
+  runBackupAndRecord(cfg: BackupSettings): BackupOutcome;
   /** One backup a night at or after the backup hour, retried hourly after a failure; null when none is due. */
-  runBackupIfDue(cfg: BackupSettings, options?: { now?: Date; timezone?: string }): BackupOutcome | null;
+  runBackupIfDue(cfg: BackupSettings): BackupOutcome | null;
 }

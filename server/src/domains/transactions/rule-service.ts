@@ -2,7 +2,7 @@
 // user's own rules and fixes taking priority: the auto-rules, and sorting every
 // transaction by them.
 import { badRequest, notFound } from '../../utils/http-errors.ts';
-import { dateShapedOrNull, isSqliteTime, serverLocalToday } from '../../utils/dates.ts';
+import { dateShapedOrNull, isSqliteTime } from '../../utils/dates.ts';
 import { RULE_PREVIEW_EXAMPLES } from '../../config/constants.ts';
 import { hasOwnKey, isObject, toNumberOrNull } from '../../utils/values.ts';
 import type { RuleFields, RuleRow, RuleWithCategory } from '../../db/types/rule.ts';
@@ -119,11 +119,11 @@ export function rulePatternFor(txn: Pick<RuleTarget, 'merchant_name' | 'name'>):
 
 // Turn what the app sent into a clean rule: trimmed text, a category (or none,
 // for a rule that only picks a fund), an optional amount range, and whether it
-// re-sorts past transactions.
+// re-sorts past transactions. One that doesn't starts on `today`.
 export function ruleFields(
   body: Record<string, unknown> | null | undefined,
-  existing: Partial<RuleRow> = {},
-  today = serverLocalToday(),
+  existing: Partial<RuleRow>,
+  today: string,
 ): RuleFields {
   // An amount limit is a size: the sign is dropped, and a value that isn't a number clears it.
   const num = (v: unknown) => {
@@ -291,8 +291,8 @@ export class RuleService implements IRuleService {
   // hand (left alone unless you say so), and a few example merchants (and
   // whether there are more).
   previewRule(
-    query: RuleQuery = {},
-    today?: string,
+    query: RuleQuery,
+    today: string,
   ): { matches: number; by_hand: number; past?: number; examples: string[]; more_examples: boolean } {
     const f = ruleFields(
       typeof query === 'string'
@@ -344,8 +344,7 @@ export class RuleService implements IRuleService {
   // has none. One that starts earlier stays under it and keeps sorting what came before the new
   // start day, so a rule that only looks forward leaves past transactions where they are, now and
   // in every later re-sort. Returns the rules it replaced, for Undo.
-  saveRule(pattern: string | RuleFields, categoryId?: number, options: object = {}): RuleReplacement {
-    const f = typeof pattern === 'object' ? pattern : ruleFields({ pattern, category_id: categoryId, ...options });
+  saveRule(f: RuleFields): RuleReplacement {
     const replaced = this.#ruleStore.getSameRulesNewestFirst(f);
     // Inserted before the old ones go, or SQLite could give the newest one's id to it again, and
     // Undo knows the rules a Save replaced by their older ids.
@@ -505,7 +504,8 @@ export class RuleService implements IRuleService {
     if (typeof previous.created_at !== 'string' || !isSqliteTime(previous.created_at)) {
       throw badRequest('previous needs its created_at');
     }
-    const f = { ...ruleFields(previous), starts_on: dateShapedOrNull(previous.starts_on) };
+    // Its start day comes from what was sent, so ruleFields needs no today.
+    const f = { ...ruleFields(previous, {}, ''), starts_on: dateShapedOrNull(previous.starts_on) };
     // The rule a Save replaced or changed always had the same words.
     if (f.pattern.toLowerCase() !== rule.pattern.toLowerCase()) throw badRequest('previous is a rule for other words');
     const problem = this.#checkRule(f);

@@ -23,7 +23,8 @@ const TEST_ENCRYPTION_KEY = Buffer.alloc(32, 7);
  * (a fake that records each notification unless given); `plaid` and `simplefin` fakes that fail any call
  * the test didn't set up; `claude` and `rentcast` are off unless given. `config` is the server
  * settings the services read (the same one a test hands createApp); the push keys are made and
- * saved in the database when it leaves them empty, as on a new server. `now` is the clock for sign-ins and SimpleFIN's limits.
+ * saved in the database when it leaves them empty, as on a new server. `now` is the clock: what
+ * the date service, and so every "today", reads.
  */
 export function buildTestWiring(
   db: DatabaseSync,
@@ -91,6 +92,7 @@ export function tickDeps({ stores, services, configService, logService }: Return
     budgetSettingsService: services.budgetSettingsService,
     receiptService: services.receiptService,
     configService,
+    dateService: services.dateService,
     logService,
   };
 }

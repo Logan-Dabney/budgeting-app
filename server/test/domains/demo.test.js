@@ -41,7 +41,7 @@ test('DEMO_MODE fills in everything Plaid and the passcode need', () => {
 test('seeds demo data, and clears it again', () => {
   const db = openDatabase(':memory:');
   const demo = demoFor(db);
-  const n = demo.seedDemoData({ timezone: 'America/Denver' });
+  const n = demo.seedDemoData();
   assert.ok(n > 50, `expected many transactions, got ${n}`);
   assert.equal(demo.hasDemoData(), true);
   assert.ok(db.prepare("SELECT COUNT(*) AS c FROM accounts WHERE item_id LIKE 'demo-%'").get().c >= 5);
@@ -54,7 +54,7 @@ test('demo mode: health says so, linking is off, and Sync leaves demo data alone
   const config = loadConfig({ DEMO_MODE: 'true' });
   const plaid = fakePlaid();
   const wiring = buildTestWiring(db, { plaid, config });
-  wiring.services.demoService.seedDemoData(config);
+  wiring.services.demoService.seedDemoData();
   const app = createApp({ ...wiring, getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
@@ -115,8 +115,8 @@ test('health says little without a login; the version is behind the passcode', a
 test('seeding fills in rates, mortgage terms, the brokerage balance and the home', () => {
   const db = openDatabase(':memory:');
   const { stores, services } = buildTestWiring(db);
-  services.demoService.seedDemoData({ timezone: 'America/Denver' });
-  const today = localToday('America/Denver');
+  services.demoService.seedDemoData();
+  const today = localToday('America/Denver', new Date());
   const thisMonthFirst = `${today.slice(0, 7)}-01`;
   const [y, m] = today.split('-').map(Number);
   const nextMonthFirst = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
@@ -181,8 +181,8 @@ test('seeding keeps what you set: budgets, the emergency fund, the Japan trip an
   const demo = demoFor(db);
   db.prepare("UPDATE categories SET monthly_budget = 123 WHERE name = 'Groceries'").run();
   db.prepare('UPDATE goals SET saved_amount = 10 WHERE is_emergency_fund = 1').run();
-  demo.seedDemoData({});
-  demo.seedDemoData({});
+  demo.seedDemoData();
+  demo.seedDemoData();
   const budget = (name) => db.prepare('SELECT monthly_budget FROM categories WHERE name = ?').get(name).monthly_budget;
   assert.equal(budget('Groceries'), 123, 'a budget you set stays');
   assert.equal(budget('Dining Out'), 120, 'an empty one gets the demo budget');
@@ -191,13 +191,13 @@ test('seeding keeps what you set: budgets, the emergency fund, the Japan trip an
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM funds WHERE name = 'Car'").get().n, 1, 'funds are added once');
 
   const fresh = openDatabase(':memory:');
-  demoFor(fresh).seedDemoData({});
+  demoFor(fresh).seedDemoData();
   assert.equal(fresh.prepare('SELECT saved_amount FROM goals WHERE is_emergency_fund = 1').get().saved_amount, 2500);
 });
 
 test('seeding moves the two newest Target runs to Groceries by hand', () => {
   const db = openDatabase(':memory:');
-  demoFor(db).seedDemoData({});
+  demoFor(db).seedDemoData();
   const targets = db
     .prepare("SELECT date, category_source FROM transactions WHERE merchant_name = 'Target' ORDER BY date DESC")
     .all();
@@ -229,7 +229,7 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
   const path = join(dir, 'budget.db');
   const key = randomBytes(32);
   let db = openDatabase(path);
-  demoFor(db).seedDemoData({});
+  demoFor(db).seedDemoData();
   // How seeding wrote them before: a made-up token, encrypted. Below, forget 0002 so
   // the next start runs it, as on a database from before this update.
   db.prepare("UPDATE items SET access_token_enc = ? WHERE kind != 'manual' AND item_id LIKE 'demo-%'").run(

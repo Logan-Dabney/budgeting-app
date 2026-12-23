@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { createHash } from 'node:crypto';
 import { askLimit, monthlyLimit, backupConfig } from './limits.ts';
 import {
+  DEFAULT_TIME_ZONE,
   DEFAULT_AUTO_SYNC_HOURS,
   MIN_AUTO_SYNC_HOURS,
   MAX_AUTO_SYNC_HOURS,
@@ -96,7 +97,7 @@ export function loadConfig(env: Env = process.env) {
     // Optional: pins Face ID to that address instead of trusting the browser's Origin header.
     appOrigin: (env.APP_ORIGIN || '').replace(/\/+$/, ''),
     // "Today", month boundaries and the Sunday digest use this time zone.
-    timezone: env.TIMEZONE || 'America/Denver',
+    timezone: env.TIMEZONE || DEFAULT_TIME_ZONE,
     vapidPublicKey: env.VAPID_PUBLIC_KEY || '',
     vapidPrivateKey: env.VAPID_PRIVATE_KEY || '',
     // "Ask your budget" is off unless this is set.

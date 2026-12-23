@@ -9,24 +9,20 @@ export default function settingsRoutes({
   backupService,
   budgetSettingsService,
   getConfig,
-  now,
 }: {
   backupService: IBackupService;
   budgetSettingsService: IBudgetSettingsService;
-  getConfig: () => { backup?: BackupSettings; timezone?: string };
-  now: () => Date;
+  getConfig: () => { backup?: BackupSettings };
 }) {
   const router = express.Router();
 
-  router.get('/backup', requireOwner, (req, res) =>
-    res.json(backupService.getBackupStatus(getConfig().backup, { now: now() })),
-  );
+  router.get('/backup', requireOwner, (req, res) => res.json(backupService.getBackupStatus(getConfig().backup)));
   router.post('/backup', requireOwner, async (req, res) => {
     const config = getConfig();
-    const result = backupService.runBackupAndRecord(config.backup || {}, { now: now(), timezone: config.timezone });
+    const result = backupService.runBackupAndRecord(config.backup || {});
     res
       .status(result.ok ? 200 : 400)
-      .json({ ...backupService.getBackupStatus(config.backup, { now: now() }), ok: result.ok, error: result.error });
+      .json({ ...backupService.getBackupStatus(config.backup), ok: result.ok, error: result.error });
   });
 
   router.get('/settings', (req, res) => res.json(budgetSettingsService.getBudgetSettings()));
