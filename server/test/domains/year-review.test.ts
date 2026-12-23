@@ -407,6 +407,35 @@ test('a power bill that came down is still a bill in the months before', () => {
   assert.equal(report('2026-02').totals.bills, 140);
 });
 
+test('a one-off from a shop that already bills you is a purchase, not a new price', () => {
+  const s = setup();
+  s.live('2025-01', '2026-12');
+  for (let m = '2025-01'; m <= '2026-12'; m = shiftMonth(m, 1)) {
+    s.add(`${m}-06`, 'Apple', 10);
+    s.add(`${m}-07`, 'Verizon', 65, ['RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_TELEPHONE']);
+  }
+  s.add('2026-05-20', 'Apple', 999);
+  s.add('2026-03-25', 'Verizon', 899, ['RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_TELEPHONE']);
+  const r = s.review();
+  assert.equal(r.totals.everyday, 999 + 899);
+  assert.deepEqual(
+    r.biggest.map((b) => b.amount),
+    [999, 899],
+  );
+  const may = s.services.monthlyReportService.getMonthlyReport('2026-05', '2027-01-02');
+  assert.equal(may.totals.everyday, 999);
+  assert.ok(!may.notable.some((n) => n.kind === 'price'));
+});
+
+test('a bill you cancelled is still a bill in its first months', () => {
+  const s = setup();
+  s.live('2025-10', '2026-08');
+  for (let m = '2026-01'; m <= '2026-05'; m = shiftMonth(m, 1)) s.add(`${m}-14`, 'Gym', 50);
+  s.sort();
+  for (const month of ['2026-01', '2026-02', '2026-05'])
+    assert.equal(s.services.monthlyReportService.getMonthlyReport(month, '2026-09-10').totals.everyday, 0);
+});
+
 test('one refund cancels one purchase before it, and a split purchase shows whole', () => {
   const s = setup();
   s.live('2026-01', '2026-12');

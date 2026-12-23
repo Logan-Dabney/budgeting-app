@@ -1,6 +1,6 @@
 // Finds bills, subscriptions and paychecks by looking for charges from the
 // same merchant that repeat on a regular schedule.
-import { addDays, addMonths, daysBetween, lastDayOfMonth, monthOf } from '../../utils/dates.ts';
+import { addDays, addMonths, daysBetween, lastDayOfMonth, monthOf, shiftMonth } from '../../utils/dates.ts';
 import { round2, sumMoney } from '../../utils/money.ts';
 import { median } from '../../utils/numbers.ts';
 import { RECURRING_LOOKBACK_DAYS } from '../../config/constants.ts';
@@ -193,25 +193,35 @@ export function occurrencesBetween(
   return out;
 }
 
+// Beyond this many times what a bill usually costs, a charge is something else bought there.
+const ONE_OFF_TIMES = 3;
+
+// Right after a $999 phone from the shop that bills $10 a month, detection takes it for a new price.
+// Until it is charged again it isn't one: the bill still costs what it did.
+function withoutOneOff(bill: RecurringItem): RecurringItem {
+  const change = bill.price_change;
+  if (!change || change.on !== bill.last_date || change.to <= change.from * ONE_OFF_TIMES) return bill;
+  return { ...bill, amount: change.from, price_change: null };
+}
+
 // A bill's own charges: at about its amount or what it cost before it went up, or an amount charged twice in a row,
-// which is what it cost before that. Everything from a power or water company is the bill, whatever the season makes
-// of it. Its transaction_ids hold everything bought there: a $999 phone from the same shop as a $10 subscription
-// too. Several on one day count as one, as in detection.
+// which is what it cost before that. A utility's are all the bill, whatever the season makes of it, but not a phone
+// bought from the phone company. Its transaction_ids hold everything bought there. Several on one day count as one,
+// as in detection.
 function getBillCharges(bill: RecurringItem, txns: RecurringCandidate[]): RecurringCandidate[] {
   const ids = new Set(bill.transaction_ids);
   const charges = txns.filter((t) => ids.has(t.transaction_id)).sort((a, b) => a.date.localeCompare(b.date));
-  if (VARIABLE_CATEGORIES.has(bill.category)) return charges;
   const days = [...Map.groupBy(charges, (t) => t.date).values()].map((list) => ({
     list,
     total: sumMoney(list, (t) => t.amount),
   }));
-  return days.flatMap(({ list, total }, i) => {
-    const isPrice = [bill.amount, bill.price_change?.from].some(
-      (a) => a !== undefined && isNearAmount(total, a, false),
-    );
-    const isRepeated = days[i - 1]?.total === total || days[i + 1]?.total === total;
-    return isPrice || isRepeated ? list : [];
-  });
+  const typical = median(days.map((d) => d.total));
+  const isBill = (total: number, i: number): boolean => {
+    if (VARIABLE_CATEGORIES.has(bill.category)) return total <= typical * ONE_OFF_TIMES;
+    if (days[i - 1]?.total === total || days[i + 1]?.total === total) return true;
+    return [bill.amount, bill.price_change?.from].some((a) => a !== undefined && isNearAmount(total, a, false));
+  };
+  return days.flatMap(({ list, total }, i) => (isBill(total, i) ? list : []));
 }
 
 // The pending charges (or deposits) that look like this bill (or paycheck): same merchant, about
@@ -275,15 +285,19 @@ export class RecurringService implements IReadonlyRecurringService {
 
   // Detection judges a bill by its last charges and drops one that stopped, so what was a bill on a
   // past day is found from the charges up to then: with later ones, a price rise since is all it sees.
+  // A monthly bill takes three charges to find, so the ends of the next two months are looked at too:
+  // one that has stopped since isn't found from today's.
   getPastBills(days: string[], today: string): PastBills {
     const transactionIds = new Set<string>();
     const priceChanges = new Map<string, PastBills['price_changes'][number]>();
     const [first] = [...days, today].sort();
     const txns = this.#recurringReport.getTransactionsSince(addDays(first, -RECURRING_LOOKBACK_DAYS));
-    for (const day of new Set([...days, today])) {
+    const monthsAfter = days.flatMap((d) => [1, 2].map((n) => lastDayOfMonth(shiftMonth(monthOf(d), n))));
+    for (const day of new Set([...days, ...monthsAfter.filter((d) => d < today), today])) {
       const from = addDays(day, -RECURRING_LOOKBACK_DAYS);
       const known = txns.filter((t) => t.date >= from && t.date <= day);
-      for (const bill of detectRecurring(known, day).bills) {
+      for (const found of detectRecurring(known, day).bills) {
+        const bill = withoutOneOff(found);
         for (const t of [...getBillCharges(bill, known), ...getPendingMatches(bill, known)])
           transactionIds.add(t.transaction_id);
         const change = bill.price_change;
