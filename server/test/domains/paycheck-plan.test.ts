@@ -207,6 +207,18 @@ test('fund money spent on a card is kept out until the card is paid', () => {
   assert.equal(plan.periods[1].bills[0].type, 'card');
 });
 
+test('a one-time fund that paid its cost needs no more', () => {
+  const { db, fundService } = setup([{ date: '2026-12-04', name: 'AIRLINE', amount: 600 }]);
+  const fund = fundService.createFund({
+    name: 'Trip',
+    target_amount: 600,
+    due_date: '2026-12-05',
+    starting_balance: 600,
+  });
+  db.prepare("UPDATE transactions SET fund_id = ?, fund_source = 'user' WHERE name = 'AIRLINE'").run(fund);
+  assert.deepEqual(fundService.getFundNeeds(TODAY, 3), []);
+});
+
 test('without a regular card payment, fund money on a card is kept out up to what is owed on it', () => {
   const { db, fundService, getPlan } = setup([
     ...pay(),
@@ -217,6 +229,10 @@ test('without a regular card payment, fund money on a card is kept out up to wha
   assert.equal(getPlan().set_aside.funds, 800);
   db.exec("UPDATE accounts SET balance_current = 150 WHERE account_id = 'card'");
   assert.equal(getPlan().set_aside.funds, 150);
+  // A pending charge isn't in the balance yet, but is owed.
+  db.exec("UPDATE accounts SET balance_current = 0 WHERE account_id = 'card'");
+  db.exec("UPDATE transactions SET pending = 1 WHERE name = 'BODY SHOP'");
+  assert.equal(getPlan().set_aside.funds, 800);
 });
 
 // A bill due Dec 12 that a fund has paid each month, with `held` left in the fund.

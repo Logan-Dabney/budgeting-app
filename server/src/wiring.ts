@@ -497,6 +497,7 @@ export function buildServices(
   const paycheckPlanService = new PaycheckPlanService({
     readonlyAccountStore: stores.accounts,
     fundReport: reports.funds,
+    forecastReport: reports.forecast,
     recurringService,
     forecastService,
     budgetService,

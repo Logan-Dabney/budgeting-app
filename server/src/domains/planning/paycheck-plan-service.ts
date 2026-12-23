@@ -13,6 +13,7 @@ import { findLowBalance } from './calendar-service.ts';
 import { getDailyBalances } from './forecast-service.ts';
 import { getPaychecks, occurrencesBetween } from './recurring-service.ts';
 import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
+import type { IReadonlyForecastReport } from '../../db/interfaces/forecast-report.ts';
 import type { IReadonlyFundReport } from '../../db/interfaces/fund-report.ts';
 import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
 import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
@@ -41,6 +42,7 @@ const sum = (xs: number[]): number => xs.reduce((s, x) => s + x, 0);
 export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
   #readonlyAccountStore: IReadonlyAccountStore;
   #fundReport: IReadonlyFundReport;
+  #forecastReport: IReadonlyForecastReport;
   #recurringService: IReadonlyRecurringService;
   #forecastService: IReadonlyForecastService;
   #budgetService: IReadonlyBudgetService;
@@ -50,6 +52,7 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
   constructor({
     readonlyAccountStore,
     fundReport,
+    forecastReport,
     recurringService,
     forecastService,
     budgetService,
@@ -58,6 +61,7 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
   }: {
     readonlyAccountStore: IReadonlyAccountStore;
     fundReport: IReadonlyFundReport;
+    forecastReport: IReadonlyForecastReport;
     recurringService: IReadonlyRecurringService;
     forecastService: IReadonlyForecastService;
     budgetService: IReadonlyBudgetService;
@@ -66,6 +70,7 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
   }) {
     this.#readonlyAccountStore = readonlyAccountStore;
     this.#fundReport = fundReport;
+    this.#forecastReport = forecastReport;
     this.#recurringService = recurringService;
     this.#forecastService = forecastService;
     this.#budgetService = budgetService;
@@ -179,13 +184,13 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
 
   // A fund's balance drops when you spend from it on a card, but the money is in checking until the
   // card is paid: what funds paid for on each card since its last payment, at most what is owed on it.
+  // The balance doesn't have pending charges in it yet.
   #getFundMoneyOnCards(): number {
     return sum(
-      this.#readonlyAccountStore
-        .getAccountsOfType('credit')
-        .map((a) =>
-          Math.max(0, Math.min(a.balance_current ?? 0, this.#fundReport.getFundSpendingSinceCardPayment(a.account_id))),
-        ),
+      this.#readonlyAccountStore.getAccountsOfType('credit').map((a) => {
+        const owed = (a.balance_current ?? 0) + this.#forecastReport.getPendingChargesTotal(a.account_id);
+        return Math.max(0, Math.min(owed, this.#fundReport.getFundSpendingSinceCardPayment(a.account_id)));
+      }),
     );
   }
 

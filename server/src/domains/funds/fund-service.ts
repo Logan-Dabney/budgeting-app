@@ -352,6 +352,8 @@ export class FundService implements IFundService {
     const thisMonth = monthOf(today);
     const needs: FundNeed[] = [];
     for (const f of flatFunds(this.getFundPlan(today))) {
+      // A one-time cost that was paid needs nothing more.
+      if (f.past_due && !f.repeat_months && f.spent >= (f.target_amount ?? 0)) continue;
       let balance = f.balance;
       let from = today;
       for (let k = 0; k < months; k++) {
