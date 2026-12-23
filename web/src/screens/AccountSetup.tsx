@@ -21,6 +21,7 @@ import { accountsByBank, staleLabel } from '../utils/accounts.ts';
 import type { SimplefinSetup } from '../../../shared/types/simplefin.ts';
 import type { Account, Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
 import { useIsOwner } from '../hooks/usePerson.ts';
+import { LoadingRows } from '../components/LoadingRows.tsx';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { INSIGHT_VIEWS, SIMPLEFIN_URL } from '../constants.ts';
@@ -247,7 +248,8 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
         account you added to edit it. Balances and net worth are on the Accounts tab.
       </p>
 
-      {items.data?.length === 0 && !manual.data?.accounts.length && (
+      {(!items.data || !manual.data) && !items.error && !manual.error && <LoadingRows label="Loading accounts" />}
+      {items.data?.length === 0 && manual.data?.accounts.length === 0 && (
         <Empty>No accounts yet. Link one, or add one yourself.</Empty>
       )}
 

@@ -803,7 +803,7 @@ function Recategorize({
         {split && (
           <>
             <h3 className="sheet-sub">Split across {txn.splits?.length} categories</h3>
-            <SplitParts txn={txn} />
+            <SplitParts txn={txn} funds={funds} />
             <button type="button" className="secondary" onClick={() => setSplitting(true)}>
               Edit split
             </button>

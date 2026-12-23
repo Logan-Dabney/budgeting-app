@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ComponentProps } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
+import { AccountSettingsLink } from '../components/AccountSettingsLink.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { CardError } from '../components/CardError.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
@@ -155,7 +156,7 @@ export function HomeEquity({
             .filter(Boolean)
             .join(' · ')}
           {h.comparables ? `, compared with ${h.comparables} nearby homes` : ''}. If that's off, add your home's details
-          under Settings › Accounts.
+          under <AccountSettingsLink back="debt" edit={h.account_id} />.
         </p>
       )}
       {h.last_error && <p className="note error">The last estimate failed: {h.last_error}</p>}
@@ -332,8 +333,9 @@ export function Mortgages({
       {m.source === 'manual' && (
         <p className="muted small">
           {m.needs_rate
-            ? 'Add the interest rate (Settings › Accounts, tap the mortgage) so each payment can bring the balance down.'
-            : `You set the balance on ${longDate(m.balance_as_of)}. ${m.payments_since ? `${plural(m.payments_since, 'payment')} since have` : 'Each mortgage payment from your bank will have'} its principal taken off. Correct it any time from Settings › Accounts.`}
+            ? 'Add the interest rate, so each payment can bring the balance down, under '
+            : `You set the balance on ${longDate(m.balance_as_of)}. ${m.payments_since ? `${plural(m.payments_since, 'payment')} since have` : 'Each mortgage payment from your bank will have'} its principal taken off. Correct it any time under `}
+          <AccountSettingsLink back="debt" edit={m.account_id} />.
         </p>
       )}
     </section>
@@ -504,7 +506,7 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
             save();
           }}
         >
-          <label htmlFor="debt-extra">Extra each month, on top of minimums</label>
+          <label htmlFor="debt-extra">Extra each month across all your debts</label>
           <div className="money-input">
             <span>$</span>
             <input
@@ -515,6 +517,13 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
               placeholder="0"
             />
           </div>
+          <p className="muted small">
+            On top of every minimum. It goes to number 1 in the payoff order
+            {d.debts.some((x: { subtype: string | null }) => x.subtype === 'mortgage')
+              ? ', and is separate from any extra in your mortgage’s own plan above'
+              : ''}
+            .
+          </p>
           <ErrorNote error={error} />
           {dirty ? (
             <button className="primary" disabled={busy}>

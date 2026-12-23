@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
+import { AccountSettingsLink } from '../components/AccountSettingsLink.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { monthLabel, shiftMonth, thisMonth } from '../utils/dates.ts';
@@ -241,14 +242,14 @@ function MortgagePayoff({
       </p>
       {now.never && (
         <p className="note error">
-          This payment doesn't cover the monthly interest, so the loan never shrinks. Check the rate and payment under
-          Settings › Accounts.
+          This payment doesn't cover the monthly interest, so the loan never shrinks. Check the rate and payment under{' '}
+          <AccountSettingsLink back="debt" edit={m.account_id} />.
         </p>
       )}
       {m.payment_from === 'payment_no_escrow' && (
         <p className="note warn">
           Planning with your full {fmt(m.monthly_payment)} payment. If part of it is escrow (taxes and insurance), add
-          that under Settings › Accounts so only principal and interest count.
+          that under <AccountSettingsLink back="debt" edit={m.account_id} /> so only principal and interest count.
         </p>
       )}
 
@@ -257,7 +258,7 @@ function MortgagePayoff({
       )}
 
       <form className="form" onSubmit={save}>
-        <label htmlFor={`mp-monthly-${m.account_id}`}>Extra each month</label>
+        <label htmlFor={`mp-monthly-${m.account_id}`}>Extra each month on {m.name}</label>
         <div className="money-input">
           <span>$</span>
           <input
