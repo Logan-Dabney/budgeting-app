@@ -262,3 +262,21 @@ test('a notification opens the folded card and asks about its payment first; com
   fireEvent(document, new Event('visibilitychange'));
   await screen.findByText(/^Venmo, /);
 });
+
+test('coming back to the app does not change the question on screen for a better guess', async () => {
+  const less = { ...samPays, transaction_id: 'part', unused: 40, amount: 40, same_amount: false };
+  parts = [sam, { ...sam, split_id: 5, owed_by: 'Lee' }];
+  matches = [less];
+  render(<OwedCard navigate={() => {}} onChanged={() => {}} />);
+  await screen.findByText('Is this $40.00 from Sam?');
+  matches = [samPays, { ...samPays, split_id: 5, owed_by: 'Lee', transaction_id: 'venmo' }, { ...less }];
+  vi.mocked(api).mockClear();
+  fireEvent(document, new Event('visibilitychange'));
+  await waitFor(() => expect(api).toHaveBeenCalledWith('/owed/matches'));
+  await Promise.resolve();
+  screen.getByText('Is this $40.00 from Sam?');
+  // Once it is settled, the next one comes.
+  matches = matches.slice(0, 2);
+  fireEvent(document, new Event('visibilitychange'));
+  await screen.findByText("Is this Sam's $90.00?");
+});

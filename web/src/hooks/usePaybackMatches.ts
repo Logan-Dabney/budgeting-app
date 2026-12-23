@@ -8,6 +8,8 @@ import { useApi } from './useApi.ts';
 const DISMISSED_KEY = 'owed.not_this';
 const DISMISSED_KEPT = 200;
 
+const isSamePair = (a: PaybackMatch, b: PaybackMatch) =>
+  a.split_id === b.split_id && a.transaction_id === b.transaction_id;
 const keyOf = (m: PaybackMatch) => `${m.split_id}:${m.transaction_id}`;
 const readDismissed = () => store.get(DISMISSED_KEY).split('\n').filter(Boolean);
 
@@ -43,6 +45,8 @@ export function usePaybackMatches(first?: string | null) {
     setDismissed(next);
   };
   return {
+    /** The pair as it is now, or undefined once it is linked, settled or dismissed. */
+    find: (m: PaybackMatch) => data?.find((d) => isSamePair(d, m) && !dismissed.includes(keyOf(d))),
     matches: pickMatches(data ?? [], dismissed, first),
     loaded: data !== null || error !== null,
     error,

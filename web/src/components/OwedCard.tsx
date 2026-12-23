@@ -43,7 +43,12 @@ export function OwedCard({
   // One question at a time, about a part that is still on the card. The next waits until the message about
   // the last is gone, so a second tap on Yes can't answer it.
   const next = asked.matches.find((m) => parts.some((p) => p.split_id === m.split_id));
-  const match = toast ? undefined : next;
+  // One on screen stays when a better guess comes in: it must not change as you tap it. Only the payment you
+  // came here for goes before it.
+  const [shown, setShown] = useState<PaybackMatch | null>(null);
+  const kept = next && next.transaction_id !== askAbout && shown ? asked.find(shown) : undefined;
+  const match = toast ? undefined : (kept ?? next);
+  if (match && match !== shown) setShown(match);
   const reload = () => {
     owed.reload();
     asked.reload();
@@ -58,9 +63,9 @@ export function OwedCard({
     reload();
   };
   const undo = async (m: PaybackMatch) => {
+    setToast(null); // a second tap can't undo it twice
     try {
       await around(m.charge_date, m.payment_date, () => undoPayback(m.split_id, m.transaction_id));
-      setToast(null);
       focusCard();
     } catch {
       say("That couldn't be undone.", { label: 'Try again', onSelect: () => undo(m) });
