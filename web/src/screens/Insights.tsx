@@ -16,7 +16,7 @@ import Investments from './Investments.tsx';
 import BillCalendar from './BillCalendar.tsx';
 import Taxes from './Taxes.tsx';
 import Retirement from './Retirement.tsx';
-import { dayLabel, shortDate, shortDateWithYear } from '../utils/dates.ts';
+import { dayLabel, daysAgo, shortDate, shortDateWithYear } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
@@ -31,6 +31,7 @@ type Digest = {
   ahead_of_pace: { name: string; percent: number }[];
   price_increases: { name: string; from: number; to: number }[];
   bills_paid: { name: string; amount: number }[];
+  still_owed: { owed_by: string; name: string; amount: number; date: string }[];
 };
 
 // GET /api/forecast: the checking balance day by day until the next paycheck.
@@ -179,6 +180,19 @@ function WeekCard() {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+      {d.still_owed.length > 0 && (
+        <div className="flags">
+          <h3>Still owed to you</h3>
+          <ul>
+            {d.still_owed.map((o, i) => (
+              <li key={i}>
+                <strong>{o.owed_by}</strong> {fmt(o.amount)} for {o.name}, {daysAgo(o.date)}
+              </li>
+            ))}
+          </ul>
+          <a href="#/budget">See them on Budget</a>
         </div>
       )}
       {d.bills_paid.length > 0 && (

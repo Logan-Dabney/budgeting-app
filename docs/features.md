@@ -112,6 +112,14 @@ Everything the app does, screen by screen. Want to see it first? Run the
   calendar shows when they come due.
 - **Split transactions**: split one charge across several categories (a Target run that's half
   groceries, half household), from the transaction in Activity.
+- **Money you're owed back**: tap "Someone owes me for this" in a transaction and say who owes you how much. Your
+  budget, trends, reports, taxes and Ask then count only your share, and an "Owed to you" card on Budget shows who
+  still owes you and for how long. When money comes in with the same amount or their name, that card and the payment's
+  own sheet ask "Is this Sam's $90?". One tap links it, and nothing is linked without your tap. You can also link a
+  payment by hand, part of one, or one payment to several charges, or say it was paid in cash. "Stop expecting it"
+  makes the rest your spending again. The Sunday summary lists what has been open for more than two weeks. Month end
+  counts the whole charge in its month and the payment once it's in your account, so it never suggests using money
+  that isn't back yet. Ask knows who owes you too: the names you typed go to Anthropic with the data it looks up.
 - **Retirement** (Insights > Retire): when you could stop working, from what you have and what you
   save today, and how saving more or retiring later changes it.
 - **Monthly report**: on the 1st, a notification with what came in, what went out, what was left over and how

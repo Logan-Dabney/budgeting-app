@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { api } from '../../src/api/client.ts';
 import { OwedCard } from '../../src/components/OwedCard.tsx';
 import { localToday, shiftDay } from '../../src/utils/dates.ts';
-import type { OwedPart } from '../../../shared/types/owed.ts';
+import type { OwedPart, PaybackMatch } from '../../../shared/types/owed.ts';
 
 vi.mock('../../src/api/client.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/api/client.ts')>()),
@@ -35,12 +35,29 @@ const moneyIn = (id: string, name: string, amount: number, extra = {}) => ({
   splits: [],
   ...extra,
 });
+const samPays: PaybackMatch = {
+  split_id: 4,
+  owed_by: 'Sam',
+  charge_name: 'Bistro',
+  charge_date: sam.date,
+  remaining: 90,
+  transaction_id: 'zelle',
+  payment_name: 'Zelle from Sam',
+  payment_date: localToday(),
+  account_name: 'Checking',
+  unused: 90,
+  amount: 90,
+  same_amount: true,
+  same_name: true,
+};
+let matches: PaybackMatch[] = [];
 let parts: OwedPart[] = [];
 let applied: unknown[] = [];
 let linked: unknown[] = [];
 let answer: OwedPart = sam;
 beforeEach(() => {
   parts = [sam];
+  matches = [];
   applied = [];
   linked = [];
   answer = { ...sam, paid_back: 90, remaining: 0 };
@@ -50,6 +67,7 @@ beforeEach(() => {
       return answer;
     }
     if (path === '/owed') return parts;
+    if (path === '/owed/matches') return matches;
     if (path.endsWith('/paybacks')) return linked;
     if (path.endsWith('/suggestions')) return { applied };
     if (path.startsWith('/transactions?'))
@@ -163,4 +181,48 @@ test('Done saves a payment you picked, and one already linked here is not offere
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   await screen.findByText('All paid back ✓');
   expect(writes()).toEqual([['POST', '/owed/4/paybacks', { transaction_id: 'zelle', amount: 90 }]]);
+});
+
+test("it asks about money that may be Sam's; one tap links it, and Undo takes it off", async () => {
+  matches = [samPays, { ...samPays, transaction_id: 'venmo', payment_name: 'Venmo', same_name: false }];
+  const onChanged = vi.fn();
+  render(<OwedCard navigate={() => {}} onChanged={onChanged} />);
+  await screen.findByText("Is this Sam's $90.00?");
+  expect(screen.queryByText(/^Venmo/)).toBeNull(); // one question at a time
+  expect(writes()).toEqual([]);
+  linked = [
+    { id: 7, split_id: 9 },
+    { id: 8, split_id: 4 },
+  ];
+  parts = [];
+  matches = [];
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, link it' }));
+  await screen.findByText('Linked $90.00 from Sam.');
+  expect(writes()).toEqual([['POST', '/owed/4/paybacks', { transaction_id: 'zelle', amount: 90 }]]);
+  expect(onChanged).toHaveBeenCalledTimes(1);
+  // The card is gone with the last part, and Undo is still there.
+  await waitFor(() => expect(screen.queryByText('Owed to you')).toBeNull());
+  parts = [sam];
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await screen.findByText('Owed to you');
+  expect(writes().at(-1)).toEqual(['DELETE', '/paybacks/8', undefined]);
+});
+
+test('No asks about the next one, is remembered, and can be undone', async () => {
+  matches = [
+    samPays,
+    { ...samPays, transaction_id: 'part', payment_name: 'Zelle Sam', unused: 200, same_amount: false },
+  ];
+  const card = render(<OwedCard navigate={() => {}} onChanged={() => {}} />);
+  await screen.findByText("Is this Sam's $90.00?");
+  fireEvent.click(screen.getByRole('button', { name: 'No' }));
+  screen.getByText('Is this from Sam?');
+  screen.getByText(/\$90\.00 of the payment goes to it\./);
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  screen.getByText("Is this Sam's $90.00?");
+  fireEvent.click(screen.getByRole('button', { name: 'No' }));
+  card.unmount();
+  render(<OwedCard navigate={() => {}} onChanged={() => {}} />);
+  await screen.findByText('Is this from Sam?');
+  expect(writes()).toEqual([]);
 });

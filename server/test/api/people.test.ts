@@ -385,6 +385,7 @@ const MEMBER_ROUTES = [
   'GET /mortgages',
   'GET /net-worth',
   'GET /owed',
+  'GET /owed/matches',
   'GET /passkeys',
   'GET /push/key',
   'GET /push/phones',

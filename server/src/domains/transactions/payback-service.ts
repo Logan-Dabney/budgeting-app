@@ -1,15 +1,21 @@
 // Money you're owed back. A part of a charge that someone owes you is a split part with their name
 // on it (split-service.ts); here the money that comes in is linked to it. A payment can cover part
 // of what is owed, or several charges at once. What is still owed is always worked out, never stored.
+import { PAYBACK_MATCH_DAYS_BEFORE } from '../../config/constants.ts';
 import { isDate } from '../../utils/dates.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { formatMoneyAbs, fromCents, toCents } from '../../utils/money.ts';
+import { hasAllWords } from '../../utils/values.ts';
 import type { IPaybackStore } from '../../db/interfaces/payback-store.ts';
 import type { ITransactionSplitStore } from '../../db/interfaces/transaction-split-store.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IReadonlyOwedReport } from '../../db/interfaces/owed-report.ts';
-import type { OwedPart } from '../../../../shared/types/owed.ts';
+import type { OwedPartWithMoneyIn } from '../../db/types/owed-report.ts';
+import type { OwedPart, PaybackMatch } from '../../../../shared/types/owed.ts';
 import type { IPaybackService } from './interfaces/payback-service.ts';
+
+// Friends don't pay onto your card or loan: money of the same amount there is a refund or your own payment.
+const OWN_DEBT_ACCOUNTS = ['credit', 'loan'];
 
 export class PaybackService implements IPaybackService {
   #paybackStore: IPaybackStore;
@@ -32,6 +38,16 @@ export class PaybackService implements IPaybackService {
     this.#transactionSplitStore = transactionSplitStore;
     this.#readonlyTransactionStore = readonlyTransactionStore;
     this.#owedReport = owedReport;
+  }
+
+  getPaybackMatches(): PaybackMatch[] {
+    return (
+      this.#owedReport
+        .getOpenPartsWithMoneyIn(PAYBACK_MATCH_DAYS_BEFORE)
+        .flatMap((pair) => toMatch(pair) ?? [])
+        // The report's order, oldest charge first, stays within each score.
+        .sort((a, b) => scoreMatch(b) - scoreMatch(a))
+    );
   }
 
   addPayback(splitId: unknown, body: Record<string, unknown> | undefined, today: string): OwedPart {
@@ -114,6 +130,27 @@ export class PaybackService implements IPaybackService {
     if (unused <= 0) throw badRequest('All of this payment is already linked');
     return fromCents(unused);
   }
+}
+
+const scoreMatch = (m: PaybackMatch): number => (m.same_amount ? 2 : 0) + (m.same_name ? 1 : 0);
+
+/** The pair as a question worth asking, or null when neither the amount nor the name says so. */
+function toMatch(pair: OwedPartWithMoneyIn): PaybackMatch | null {
+  const { account_type: accountType, category_kind: kind, payment_words: words, ...rest } = pair;
+  const sameName = hasAllWords(words, pair.owed_by);
+  const sameAmount = toCents(pair.unused) === toCents(pair.remaining);
+  // With only one of the two to go by, leave out what is more likely something else: another amount before
+  // the charge or on a paycheck (your employer can owe you too), and the same amount on a card.
+  const asks = sameAmount
+    ? sameName || !OWN_DEBT_ACCOUNTS.includes(accountType ?? '')
+    : sameName && kind !== 'income' && pair.payment_date >= pair.charge_date;
+  if (!asks) return null;
+  return {
+    ...rest,
+    amount: Math.min(pair.unused, pair.remaining),
+    same_amount: sameAmount,
+    same_name: sameName,
+  };
 }
 
 /** The amount in whole cents: as much as fits when none is given. */

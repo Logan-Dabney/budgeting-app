@@ -37,6 +37,20 @@ export function isHttpsUrl(text: string): boolean {
 export const hasOwnKey = (value: unknown, key: string): boolean =>
   Boolean(value) && Object.prototype.hasOwnProperty.call(value, key);
 
+const wordsOf = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/** Whether every word of `words` is a whole word of `text`, in any order and case: Sam is in "From Sam", not in "Sam's Club". */
+export function hasAllWords(text: string, words: string): boolean {
+  const found = new Set(wordsOf(text));
+  const wanted = wordsOf(words);
+  return wanted.length > 0 && wanted.every((w) => found.has(w));
+}
+
 /**
  * Text from an outside service made safe to store and show: on one line, without control or
  * invisible characters, cut to `max`. null when nothing is left, or it isn't text.
