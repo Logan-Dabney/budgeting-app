@@ -1305,7 +1305,7 @@
       ]
     },
     "paybacks": {
-      "sql": "CREATE TABLE paybacks (\n  id INTEGER PRIMARY KEY,\n  split_id INTEGER NOT NULL REFERENCES transaction_splits(id) ON DELETE CASCADE,\n  transaction_id TEXT REFERENCES transactions(transaction_id) ON DELETE CASCADE, -- the money that came in; NULL = cash\n  amount REAL NOT NULL CHECK (typeof(amount) = 'real' AND amount > 0), -- one payment can cover several parts, each with its own row\n  paid_on TEXT CHECK (paid_on GLOB '????-??-??'), -- the day, for cash only: a transaction has its own date\n  UNIQUE (split_id, transaction_id),\n  CHECK ((transaction_id IS NULL) = (paid_on IS NOT NULL))\n)",
+      "sql": "CREATE TABLE paybacks (\n  id INTEGER PRIMARY KEY,\n  split_id INTEGER NOT NULL REFERENCES transaction_splits(id) ON DELETE CASCADE,\n  transaction_id TEXT REFERENCES transactions(transaction_id) ON DELETE CASCADE, -- the money that came in; NULL = cash\n  amount REAL NOT NULL CHECK (typeof(amount) = 'real' AND amount > 0), -- one payment can cover several parts, each with its own row\n  paid_on TEXT CHECK (paid_on IS date(paid_on)), -- the day, for cash only: a transaction has its own date\n  UNIQUE (split_id, transaction_id),\n  CHECK ((transaction_id IS NULL) = (paid_on IS NOT NULL))\n)",
       "columns": [
         {
           "name": "amount",

@@ -44,8 +44,9 @@ export interface IReadonlyTransactionStore {
   /** How many of an account's transactions a bank sync brought in, not an import. */
   countSyncedTransactions(accountId: string): number;
   /**
-   * The row a file import already added for a transaction a bank sync brings in: the one closest in
-   * date with the same account and amount, at most `days` apart; with `sameName`, only one named the same.
+   * The row a file import already added for a transaction a bank sync brings in: the same account and
+   * amount, at most `days` apart. With `sameName`, the oldest one whose name is the bank's or a part
+   * of it (or the other way round); without, the one closest in date.
    */
   getImportedTwinId(transaction: ImportedTwinQuery, options: { days: number; sameName: boolean }): string | undefined;
 }

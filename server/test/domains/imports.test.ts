@@ -431,22 +431,55 @@ test("the bank's copy of an imported charge and payment keeps what someone owes 
   assert.equal(stores.reports.owed.getOwedPart(sam.id)?.remaining, 30);
 });
 
-test('two imported purchases of the same amount: what someone owes you stays with the one of that name', async () => {
-  const { db, services, rows } = setUp();
+test('two imported purchases of the same amount: what someone owes you stays with the right one', async () => {
+  // The bank's names and dates for them. It can name them its own way, date them later and send them in any order.
+  const cases: [string, string, string, string][] = [
+    ['Sushi Bar', '2026-01-04', 'Bookshop Main St', '2026-01-02'],
+    ['SUSHI BAR SEATTLE WA', '2026-01-03', 'BOOKSHOP 0012', '2026-01-04'],
+    ['SUSHI BAR SEATTLE WA', '2026-01-04', 'BOOKSHOP 0012', '2026-01-05'],
+    ['TST* 8841', '2026-01-02', 'SQ* 2210', '2026-01-03'],
+  ];
+  for (const [sushi, sushiDate, books, booksDate] of cases)
+    for (const newestFirst of [true, false]) {
+      const { db, services, rows } = setUp();
+      const dining = (db.prepare("SELECT id FROM categories WHERE name = 'Dining Out'").get() as { id: number }).id;
+      db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, import_source) VALUES
+        ('sushi', 'linked', '2026-01-02', 'SUSHI BAR', 50, 'ofx'), ('books', 'linked', '2026-01-03', 'BOOKSHOP', 50, 'ofx')`);
+      services.splitService.saveSplits('sushi', [
+        { category_id: dining, amount: 20 },
+        { category_id: dining, amount: 30, owed_by: 'Sam' },
+      ]);
+      const sent = [
+        { transaction_id: 'bank-sushi', date: sushiDate, name: sushi, amount: 50 },
+        { transaction_id: 'bank-books', date: booksDate, name: books, amount: 50 },
+      ];
+      await syncAdded(db, newestFirst ? sent.toReversed() : sent);
+      const what = `${sushi} on ${sushiDate}, ${newestFirst ? 'newest' : 'oldest'} first`;
+      assert.equal(rows('linked').length, 2, what);
+      assert.deepEqual(
+        [...services.splitService.getSplitsOfTransactions(['bank-sushi', 'bank-books']).keys()],
+        ['bank-sushi'],
+        what,
+      );
+    }
+});
+
+test('a charge and its payment that both get smaller: what is owed fits after one sync', async () => {
+  const { db, services, stores } = setUp();
   const dining = (db.prepare("SELECT id FROM categories WHERE name = 'Dining Out'").get() as { id: number }).id;
-  db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, import_source) VALUES
-    ('sushi', 'linked', '2026-01-02', 'SUSHI BAR', 50, 'ofx'), ('books', 'linked', '2026-01-04', 'BOOKSHOP', 50, 'ofx')`);
-  services.splitService.saveSplits('sushi', [
-    { category_id: dining, amount: 20 },
-    { category_id: dining, amount: 30, owed_by: 'Sam' },
+  db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES
+    ('dinner', 'linked', '2026-01-05', 'Dinner', 120), ('zelle', 'linked', '2026-01-08', 'Zelle', -90)`);
+  const [, sam] = services.splitService.saveSplits('dinner', [
+    { category_id: dining, amount: 30 },
+    { category_id: dining, amount: 90, owed_by: 'Sam' },
   ]);
+  services.paybackService.addPayback(sam.id, { transaction_id: 'zelle' }, '2026-01-10');
   await syncAdded(db, [
-    { transaction_id: 'bank-other', date: '2026-01-02', name: 'Bookshop Main St', amount: 50 },
-    { transaction_id: 'bank-sushi', date: '2026-01-04', name: 'Sushi Bar', amount: 50 },
+    { transaction_id: 'dinner', date: '2026-01-05', name: 'Dinner', amount: 60 },
+    { transaction_id: 'zelle', date: '2026-01-08', name: 'Zelle', amount: -50 },
   ]);
-  assert.equal(rows('linked').length, 2);
-  assert.equal(services.splitService.getSplitsOfTransactions(['bank-sushi']).get('bank-sushi')?.length, 2);
-  assert.equal(services.splitService.getSplitsOfTransactions(['bank-other']).size, 0);
+  const part = stores.reports.owed.getOwedPart(sam.id)!;
+  assert.deepEqual([part.amount, part.paid_back, part.remaining], [60, 50, 10]);
 });
 
 test('a CSV row a day or two before the link starts is matched to the synced copy', () => {

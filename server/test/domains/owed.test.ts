@@ -382,6 +382,19 @@ test('a paycheck that also pays you back is still a paycheck, for the rest of it
   assert.equal(services.recurringService.getRecurringLeftThisMonth('2027-01-15').income_expected, 0);
 });
 
+test('a few cents left of a payment do not pass for a paycheck from the same payer', () => {
+  const { db, add, owe, pay, services } = setUp();
+  for (const m of ['2026-10', '2026-11', '2026-12', '2027-01']) add(`acme-${m}`, `${m}-05`, -3000, 'Income');
+  add('acme-trip', '2026-12-19', -500.37, 'Income');
+  db.exec("UPDATE transactions SET name = 'ACME INC'");
+  add('hotel', '2026-12-10', 500, 'Travel');
+  pay(owe('hotel', 500, 500), { transaction_id: 'acme-trip' });
+  assert.deepEqual(
+    services.recurringService.getRecurring('2027-01-15').income.map((i) => i.amount),
+    [3000],
+  );
+});
+
 test('Activity and the CSV show the amount that counts', () => {
   const { services, dining, cat, pay, sam } = dinner();
   pay(sam, { transaction_id: 'zelle', amount: 50 });

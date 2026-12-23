@@ -624,6 +624,8 @@ test('paybacks: a payment is a transaction or cash with a day, once per part, an
   assert.throws(() => add(null, 5, null), /CHECK/);
   assert.throws(() => add('zelle', 5, '2026-11-09'), /CHECK/);
   assert.throws(() => add('zelle', 0, null), /CHECK/);
+  assert.throws(() => add('zelle', 'abc' as never, null), /CHECK/);
+  for (const day of ['soon', '2026-02-31', '2026-99-99']) assert.throws(() => add(null, 5, day), /CHECK/, day);
   add('zelle', 90, null);
   assert.throws(() => add('zelle', 5, null), /UNIQUE/);
   add(null, 5, '2026-11-10');
