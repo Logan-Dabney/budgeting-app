@@ -383,6 +383,30 @@ test('a big purchase from a shop that later bills you monthly is still a purchas
   assert.equal(r.totals.bills, 12 * 1800 + 69.93);
 });
 
+test("a bill's charges stay bills when its price drops, and a power bill's whatever the season", () => {
+  const s = setup();
+  s.live('2025-01', '2026-12');
+  for (let m = '2026-01'; m <= '2026-12'; m = shiftMonth(m, 1)) s.add(`${m}-12`, 'Comcast', m < '2026-03' ? 180 : 110);
+  const power = [170, 150, 120, 80, 60, 55, 75, 90, 90, 85, 95, 110];
+  const months = Array.from({ length: 24 }, (_, i) => shiftMonth('2025-01', i));
+  months.forEach((m, i) => s.add(`${m}-06`, 'Xcel Energy', power[i % 12] + (i % 5), ['RENT_AND_UTILITIES']));
+  const r = s.review();
+  assert.equal(r.totals.everyday, 0);
+  assert.deepEqual(r.biggest, []);
+  // The monthly reports too, read long after.
+  const january = s.services.monthlyReportService.getMonthlyReport('2026-01', '2027-01-02');
+  assert.equal(january.totals.everyday, 0);
+});
+
+test('a power bill that came down is still a bill in the months before', () => {
+  const s = setup();
+  [150, 140, 95, 85].forEach((amount, i) => s.add(`2026-0${i + 1}-06`, 'Xcel Energy', amount, ['RENT_AND_UTILITIES']));
+  s.sort();
+  const report = (month: string) => s.services.monthlyReportService.getMonthlyReport(month, '2026-04-20');
+  assert.equal(report('2026-01').totals.bills, 150);
+  assert.equal(report('2026-02').totals.bills, 140);
+});
+
 test('one refund cancels one purchase before it, and a split purchase shows whole', () => {
   const s = setup();
   s.live('2026-01', '2026-12');

@@ -1,7 +1,7 @@
 // Finds bills, subscriptions and paychecks by looking for charges from the
 // same merchant that repeat on a regular schedule.
 import { addDays, addMonths, daysBetween, lastDayOfMonth, monthOf } from '../../utils/dates.ts';
-import { round2 } from '../../utils/money.ts';
+import { round2, sumMoney } from '../../utils/money.ts';
 import { median } from '../../utils/numbers.ts';
 import { RECURRING_LOOKBACK_DAYS } from '../../config/constants.ts';
 import type { IReadonlyRecurringReport } from '../../db/interfaces/recurring-report.ts';
@@ -193,19 +193,24 @@ export function occurrencesBetween(
   return out;
 }
 
-// A bill's own charges, at about its amount or what it cost before it went up. Its transaction_ids hold everything
-// bought there: a $999 phone from the same shop as a $10 subscription too. Several on one day count as one, as in
-// detection.
+// A bill's own charges: at about its amount or what it cost before it went up, or an amount charged twice in a row,
+// which is what it cost before that. Everything from a power or water company is the bill, whatever the season makes
+// of it. Its transaction_ids hold everything bought there: a $999 phone from the same shop as a $10 subscription
+// too. Several on one day count as one, as in detection.
 function getBillCharges(bill: RecurringItem, txns: RecurringCandidate[]): RecurringCandidate[] {
   const ids = new Set(bill.transaction_ids);
-  const byDate = Map.groupBy(
-    txns.filter((t) => ids.has(t.transaction_id)),
-    (t) => t.date,
-  );
-  return [...byDate.values()].flatMap((day) => {
-    const total = day.reduce((s, t) => s + t.amount, 0);
-    const isBill = [bill.amount, bill.price_change?.from].some((a) => a !== undefined && isNearAmount(total, a, false));
-    return isBill ? day : [];
+  const charges = txns.filter((t) => ids.has(t.transaction_id)).sort((a, b) => a.date.localeCompare(b.date));
+  if (VARIABLE_CATEGORIES.has(bill.category)) return charges;
+  const days = [...Map.groupBy(charges, (t) => t.date).values()].map((list) => ({
+    list,
+    total: sumMoney(list, (t) => t.amount),
+  }));
+  return days.flatMap(({ list, total }, i) => {
+    const isPrice = [bill.amount, bill.price_change?.from].some(
+      (a) => a !== undefined && isNearAmount(total, a, false),
+    );
+    const isRepeated = days[i - 1]?.total === total || days[i + 1]?.total === total;
+    return isPrice || isRepeated ? list : [];
   });
 }
 
