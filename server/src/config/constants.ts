@@ -7,6 +7,9 @@ import type { ImportDateOrder } from '../../../shared/types/imports.ts';
 // (between your own accounts, card payments) is left out of both.
 export const CATEGORY_KINDS = ['expense', 'income', 'transfer'];
 
+// Where a transaction goes until it has a category.
+export const UNCATEGORIZED = 'Uncategorized';
+
 // The categories a new database starts with, in this order (openDatabase in
 // db/index.ts adds them when there are none).
 export const DEFAULT_CATEGORIES: { name: string; kind: CategoryKind }[] = [
@@ -21,7 +24,7 @@ export const DEFAULT_CATEGORIES: { name: string; kind: CategoryKind }[] = [
   { name: 'Entertainment', kind: 'expense' },
   { name: 'Travel', kind: 'expense' },
   { name: 'Bills & Services', kind: 'expense' },
-  { name: 'Uncategorized', kind: 'expense' },
+  { name: UNCATEGORIZED, kind: 'expense' },
   { name: 'Transfers', kind: 'transfer' },
 ];
 
@@ -97,6 +100,20 @@ export const MAX_SUGGESTED_BUDGET_MONTHS = 12;
 export const SUGGESTED_BUDGET_ROUNDING = 5;
 // The month a bank's history starts in counts as a full one only when it starts by this day.
 export const FULL_MONTH_FIRST_DAY = 5;
+
+// How far back bills and paychecks are looked for: two yearly charges, with some room.
+export const RECURRING_LOOKBACK_DAYS = 760;
+
+// The year in review.
+export const YEAR_REVIEW_LAST_DAY = 8; // its notification goes out from January 2 to this day
+export const YEAR_REVIEW_MIN_MONTHS = 3; // full months needed for the notification, and to compare two years
+export const YEAR_REVIEW_CHANGE = { minPct: 20, minDollars: 100 }; // a category's change worth listing
+export const YEAR_REVIEW_CHANGES_EACH_WAY = 3;
+export const YEAR_REVIEW_LIST_LENGTH = 5; // biggest purchases, top places
+export const YEAR_REVIEW_MAX_UNCATEGORIZED = 0.05; // no percent when more than this share of income has no category
+// Accounts from before the app kept the day each was added have none if you entered them by hand. They were all
+// in by this day, so only a net worth change that starts earlier can include one.
+export const ACCOUNT_ADDED_DATES_FROM = '2026-12-31';
 
 // Budget settings (Settings screen) and their defaults. A key that isn't here
 // can't be saved through the budget settings (see db/stores/budget-settings-store.ts).

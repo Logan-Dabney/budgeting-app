@@ -9,6 +9,7 @@ export interface IReadonlyAlertStore {
   getUnreadAlertCount(hiddenKinds?: readonly AlertKind[]): number;
   /** True when an alert with this key was raised before. */
   hasAlertWithKey(key: string): boolean;
+  getAlertWithKey(key: string): AlertRow | undefined;
 }
 
 export interface IAlertStore extends IReadonlyAlertStore {

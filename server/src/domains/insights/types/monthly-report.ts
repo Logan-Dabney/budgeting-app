@@ -1,18 +1,6 @@
 // The shapes MonthlyReportService takes and returns (../interfaces/monthly-report-service.ts).
 import type { MonthOwed } from '../../../../../shared/types/owed.ts';
-import type { NetWorthSnapshotRow } from '../../../db/types/net-worth-snapshot.ts';
-
-/** Net worth at the start and end of a month, from the daily snapshots, and how each part moved. */
-export type NetWorthChange = {
-  start: NetWorthSnapshotRow;
-  end: NetWorthSnapshotRow;
-  change: number;
-  cash_change: number;
-  investments_change: number;
-  other_change: number;
-  /** Positive when you owe less. */
-  debt_paid_down: number;
-};
+import type { NetWorthChange } from './net-worth.ts';
 
 /** The look back at one finished month. */
 export type MonthlyReport = {

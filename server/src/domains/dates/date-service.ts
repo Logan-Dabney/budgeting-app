@@ -2,7 +2,7 @@
 // zone and a test can set the clock once. Helpers that work on a date they are given need neither
 // the clock nor the time zone, and stay in utils/dates.ts.
 import { DEFAULT_TIME_ZONE } from '../../config/constants.ts';
-import { isMonth, localParts, monthOf } from '../../utils/dates.ts';
+import { isMonth, localParts, monthOf, yearOf } from '../../utils/dates.ts';
 import { badRequest } from '../../utils/http-errors.ts';
 import type { LocalParts } from '../../utils/dates.ts';
 import type { IReadonlyDateService } from './interfaces/date-service.ts';
@@ -48,5 +48,11 @@ export class DateService implements IReadonlyDateService {
     const month = String(value || this.getCurrentMonth());
     if (!isMonth(month)) throw badRequest('month must look like YYYY-MM');
     return month;
+  }
+
+  parseYearParam(value: unknown): number {
+    const year = Number(value || yearOf(this.getToday()));
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) throw badRequest('Pick a year');
+    return year;
   }
 }

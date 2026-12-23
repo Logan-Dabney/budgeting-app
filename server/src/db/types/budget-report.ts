@@ -15,6 +15,9 @@ export type CategoryMonthRow = {
   rollover_since: string | null;
 };
 
+/** Where one bank's history, or that of an account you added yourself, starts. */
+export type HistoryStart = { name: string; first_date: string };
+
 /** A rollover category's months before the one asked for, from its rollover_since month on. */
 export type RolloverTotalsRow = {
   id: number;

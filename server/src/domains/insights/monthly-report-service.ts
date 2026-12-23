@@ -5,24 +5,24 @@ import { wholeTransactions } from '../transactions/split-service.ts';
 import { shiftMonth, monthBounds, monthName } from '../../utils/dates.ts';
 import { round2, formatMoneyAbs, formatMoneyWholeAbs } from '../../utils/money.ts';
 import { INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
-import type { IReadonlyNetWorthSnapshotStore } from '../../db/interfaces/net-worth-snapshot-store.ts';
 import type { IReadonlyInvestmentActivityStore } from '../../db/interfaces/investment-activity-store.ts';
 import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
 import type { IAlertStore } from '../../db/interfaces/alert-store.ts';
 import type { NewAlert } from '../../db/types/alert.ts';
-import type { NetWorthSnapshotRow } from '../../db/types/net-worth-snapshot.ts';
 import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
 import type { IReadonlyAllocationService } from '../budget/interfaces/allocation-service.ts';
 import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget-settings-service.ts';
+import type { IReadonlyNetWorthService } from './interfaces/net-worth-service.ts';
 import type { IReadonlyTrendService } from './interfaces/trend-service.ts';
 import type { IReadonlyRecurringService } from '../planning/interfaces/recurring-service.ts';
 import type { IReadonlyHomeValueService } from '../home/interfaces/home-value-service.ts';
 import type { IMonthlyReportService } from './interfaces/monthly-report-service.ts';
-import type { MonthlyReport, NetWorthChange, ReportAlert } from './types/monthly-report.ts';
+import type { MonthlyReport, ReportAlert } from './types/monthly-report.ts';
+import type { NetWorthChange } from './types/net-worth.ts';
 
 export class MonthlyReportService implements IMonthlyReportService {
-  #readonlyNetWorthSnapshotStore: IReadonlyNetWorthSnapshotStore;
+  #netWorthService: IReadonlyNetWorthService;
   #readonlyInvestmentActivityStore: IReadonlyInvestmentActivityStore;
   #readonlyAccountStore: IReadonlyAccountStore;
   #transactionReport: IReadonlyTransactionReport;
@@ -35,7 +35,7 @@ export class MonthlyReportService implements IMonthlyReportService {
   #homeValueService: IReadonlyHomeValueService;
 
   constructor({
-    readonlyNetWorthSnapshotStore,
+    netWorthService,
     readonlyInvestmentActivityStore,
     readonlyAccountStore,
     transactionReport,
@@ -47,7 +47,7 @@ export class MonthlyReportService implements IMonthlyReportService {
     recurringService,
     homeValueService,
   }: {
-    readonlyNetWorthSnapshotStore: IReadonlyNetWorthSnapshotStore;
+    netWorthService: IReadonlyNetWorthService;
     readonlyInvestmentActivityStore: IReadonlyInvestmentActivityStore;
     readonlyAccountStore: IReadonlyAccountStore;
     transactionReport: IReadonlyTransactionReport;
@@ -60,7 +60,7 @@ export class MonthlyReportService implements IMonthlyReportService {
     recurringService: IReadonlyRecurringService;
     homeValueService: IReadonlyHomeValueService;
   }) {
-    this.#readonlyNetWorthSnapshotStore = readonlyNetWorthSnapshotStore;
+    this.#netWorthService = netWorthService;
     this.#readonlyInvestmentActivityStore = readonlyInvestmentActivityStore;
     this.#readonlyAccountStore = readonlyAccountStore;
     this.#transactionReport = transactionReport;
@@ -71,37 +71,6 @@ export class MonthlyReportService implements IMonthlyReportService {
     this.#trendService = trendService;
     this.#recurringService = recurringService;
     this.#homeValueService = homeValueService;
-  }
-
-  // Net worth at the start and end of the month, from the daily snapshots. The
-  // start is the last snapshot before the 1st (or the first one in the month,
-  // for the first month of history); the end is the last one in the month.
-  #getNetWorthChange(from: string, to: string): NetWorthChange | null {
-    const snapshots = this.#readonlyNetWorthSnapshotStore;
-    const before = snapshots.getLastNetWorthSnapshotBefore(from) ?? snapshots.getFirstNetWorthSnapshotBetween(from, to);
-    const after = snapshots.getLastNetWorthSnapshotOnOrBefore(to);
-    if (!before || !after || after.date <= before.date) return null;
-    const pick = (s: NetWorthSnapshotRow): NetWorthSnapshotRow => ({
-      date: s.date,
-      net_worth: s.net_worth,
-      cash: s.cash,
-      investments: s.investments,
-      other_assets: s.other_assets,
-      liabilities: s.liabilities,
-    });
-    const start = pick(before);
-    const end = pick(after);
-    const delta = (k: 'net_worth' | 'cash' | 'investments' | 'other_assets') => round2(end[k] - start[k]);
-    return {
-      start,
-      end,
-      change: delta('net_worth'),
-      cash_change: delta('cash'),
-      investments_change: delta('investments'),
-      other_change: delta('other_assets'),
-      // Positive when you owe less.
-      debt_paid_down: round2(start.liabilities - end.liabilities),
-    };
   }
 
   #getInvestmentMonth(from: string, to: string, nw: NetWorthChange | null) {
@@ -152,8 +121,8 @@ export class MonthlyReportService implements IMonthlyReportService {
       .sort((a, b) => b.amount - a.amount);
 
     // Fixed bills (rent, subscriptions) vs everyday spending.
-    const { bills } = this.#recurringService.getRecurring(to);
-    const billTxnIds = new Set(bills.flatMap((b) => b.transaction_ids));
+    const bills = this.#recurringService.getPastBills([to], today);
+    const billTxnIds = bills.transaction_ids;
     const expenses = this.#transactionReport.getExpenseLinesBetween(from, to);
     const billsTotal = round2(
       expenses.filter((t) => billTxnIds.has(t.transaction_id)).reduce((s, t) => s + t.amount, 0),
@@ -192,16 +161,12 @@ export class MonthlyReportService implements IMonthlyReportService {
     for (const t of trends.callouts.filter((x) => x.period === 'last_month').slice(0, 4)) {
       notable.push({ kind: t.direction, category_id: t.category_id, text: t.text });
     }
-    for (const b of bills) {
-      const change = b.price_change;
-      if (!change || change.on < from || change.on > to) continue;
-      notable.push({
-        kind: 'price',
-        text: `${b.name} went up from $${change.from.toFixed(2)} to $${change.to.toFixed(2)}.`,
-      });
+    for (const b of bills.price_changes) {
+      if (b.on < from || b.on > to) continue;
+      notable.push({ kind: 'price', text: `${b.name} went up from $${b.from.toFixed(2)} to $${b.to.toFixed(2)}.` });
     }
 
-    const nw = this.#getNetWorthChange(from, to);
+    const nw = this.#netWorthService.getNetWorthChange(from, to);
     const investments = this.#getInvestmentMonth(from, to, nw);
     const homes = this.#homeValueService.getHomeSummary();
     const home = homes.homes.length ? { value: homes.total_value, equity: homes.total_equity, as_of: 'today' } : null;

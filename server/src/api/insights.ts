@@ -6,10 +6,12 @@ import type { IReadonlyCalendarService } from '../domains/planning/interfaces/ca
 import type { IReadonlyPaycheckPlanService } from '../domains/planning/interfaces/paycheck-plan-service.ts';
 import type { IReadonlyNetWorthService } from '../domains/insights/interfaces/net-worth-service.ts';
 import type { IReadonlyMonthlyReportService } from '../domains/insights/interfaces/monthly-report-service.ts';
+import type { IReadonlyYearReviewService } from '../domains/insights/interfaces/year-review-service.ts';
 import type { IReadonlyAlertService } from '../domains/alerts/interfaces/alert-service.ts';
 import type { IReadonlyDateService } from '../domains/dates/interfaces/date-service.ts';
 
-// Bills, the cash forecast, bill calendar, plan by paycheck, net worth, monthly report and weekly digest.
+// Bills, the cash forecast, bill calendar, plan by paycheck, net worth, monthly report, year in review and
+// weekly digest.
 export default function insightsRoutes({
   recurringService,
   forecastService,
@@ -17,6 +19,7 @@ export default function insightsRoutes({
   paycheckPlanService,
   netWorthService,
   monthlyReportService,
+  yearReviewService,
   alertService,
   dateService,
 }: {
@@ -26,6 +29,7 @@ export default function insightsRoutes({
   paycheckPlanService: IReadonlyPaycheckPlanService;
   netWorthService: IReadonlyNetWorthService;
   monthlyReportService: IReadonlyMonthlyReportService;
+  yearReviewService: IReadonlyYearReviewService;
   alertService: IReadonlyAlertService;
   dateService: IReadonlyDateService;
 }) {
@@ -52,6 +56,12 @@ export default function insightsRoutes({
   router.get('/reports/:month', async (req, res) => {
     const month = dateService.parseMonthParam(req.params.month);
     res.json(monthlyReportService.getMonthlyReport(month, dateService.getToday()));
+  });
+
+  // The look back at a year (sent as a notification early in January).
+  router.get('/year-review/:year', (req, res) => {
+    const year = dateService.parseYearParam(req.params.year);
+    res.json(yearReviewService.getYearReview(year, dateService.getToday()));
   });
 
   router.get('/digest', (req, res) => {

@@ -152,6 +152,9 @@ export const lastDayOfMonth = (month: string): string => `${month}-${String(days
 // The month a date falls in.
 export const monthOf = (date: string): string => date.slice(0, 7);
 
+// The year a date or month falls in.
+export const yearOf = (date: string): number => Number(date.slice(0, 4));
+
 // Whole months from one month to another (negative if `to` is earlier).
 export function monthsBetween(fromMonth: string, toMonth: string): number {
   const [y1, m1] = fromMonth.split('-').map(Number);

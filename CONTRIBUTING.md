@@ -240,7 +240,7 @@ The services, by folder under `domains/`: `dates/` (`DateService`, see "What day
 (`SyncService`, `SimplefinSyncService` for the connection that goes through SimpleFIN and `SimplefinAccountService` for what each of its accounts is, `HistoryLoadService` for banks whose past transactions are still coming in, `LinkService`, `ManualAccountService`, `MortgageService`, `InvestmentService`);
 `home/` (`HomeValueService`); `planning/` (`RecurringService`, `ForecastService`,
 `CalendarService`, `DebtService`, `MortgagePayoffService`, `RetirementService`); `insights/`
-(`NetWorthService`, `MonthlyReportService`, `TrendService`); `taxes/` (`TaxService`); `export/` (`ExportService`: the CSV and JSON export); `ask/`
+(`NetWorthService`, `MonthlyReportService`, `YearReviewService`, `TrendService`); `taxes/` (`TaxService`); `export/` (`ExportService`: the CSV and JSON export); `ask/`
 (`AskService`, off without `ANTHROPIC_API_KEY`); `backup/` (`BackupService`); `config/` (`ConfigService`: settings saved in the app, over `.env`); `auth/`
 (`PasskeyService`: sessions and Face ID); `identity/` (`IdentityService`: people and their passcodes, and the count of wrong ones); `logging/` (`LogService`); and `demo/` (`DemoService`). One `SyncService` serves
 the routes, linking and the auto-sync timer, so a sync already running for a connection is waited

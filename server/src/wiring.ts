@@ -94,6 +94,7 @@ import { AllocationService } from './domains/budget/allocation-service.ts';
 import { NetWorthService } from './domains/insights/net-worth-service.ts';
 import { TrendService } from './domains/insights/trend-service.ts';
 import { MonthlyReportService } from './domains/insights/monthly-report-service.ts';
+import { YearReviewService } from './domains/insights/year-review-service.ts';
 import { RecurringService } from './domains/planning/recurring-service.ts';
 import { ForecastService } from './domains/planning/forecast-service.ts';
 import { CalendarService } from './domains/planning/calendar-service.ts';
@@ -137,6 +138,7 @@ import type { IAllocationService } from './domains/budget/interfaces/allocation-
 import type { INetWorthService } from './domains/insights/interfaces/net-worth-service.ts';
 import type { IReadonlyTrendService } from './domains/insights/interfaces/trend-service.ts';
 import type { IMonthlyReportService } from './domains/insights/interfaces/monthly-report-service.ts';
+import type { IYearReviewService } from './domains/insights/interfaces/year-review-service.ts';
 import type { IReadonlyRecurringService } from './domains/planning/interfaces/recurring-service.ts';
 import type { IReadonlyForecastService } from './domains/planning/interfaces/forecast-service.ts';
 import type { IReadonlyCalendarService } from './domains/planning/interfaces/calendar-service.ts';
@@ -330,6 +332,7 @@ export type Services = {
   netWorthService: INetWorthService;
   trendService: IReadonlyTrendService;
   monthlyReportService: IMonthlyReportService;
+  yearReviewService: IYearReviewService;
   recurringService: IReadonlyRecurringService;
   forecastService: IReadonlyForecastService;
   calendarService: IReadonlyCalendarService;
@@ -665,7 +668,7 @@ export function buildServices(
   });
   const exportService = new ExportService({ exportReport: reports.exports, dateService });
   const monthlyReportService = new MonthlyReportService({
-    readonlyNetWorthSnapshotStore: stores.netWorthSnapshots,
+    netWorthService,
     readonlyInvestmentActivityStore: stores.investmentActivity,
     readonlyAccountStore: stores.accounts,
     transactionReport: reports.transactions,
@@ -676,6 +679,17 @@ export function buildServices(
     trendService,
     recurringService,
     homeValueService,
+  });
+  const yearReviewService = new YearReviewService({
+    readonlyTransactionStore: stores.transactions,
+    transactionReport: reports.transactions,
+    alertStore: stores.alerts,
+    budgetService,
+    budgetSettingsService,
+    recurringService,
+    netWorthService,
+    historyLoadService,
+    dateService,
   });
   const askService = new AskService({
     getClaudeClient: clients.getClaude,
@@ -754,6 +768,7 @@ export function buildServices(
     netWorthService,
     trendService,
     monthlyReportService,
+    yearReviewService,
     recurringService,
     forecastService,
     calendarService,

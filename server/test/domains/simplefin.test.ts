@@ -435,7 +435,11 @@ test('each bank counts from the day it was first seen, or its first transaction 
     account('visa', { connId: 'c2', name: 'Visa' }),
   ];
   await s.link();
-  const starts = () => s.stores.reports.budget.getHistoryStarts().sort();
+  const starts = () =>
+    s.stores.reports.budget
+      .getHistoryStarts()
+      .map((h) => h.first_date)
+      .sort();
   assert.deepEqual(starts(), ['2026-08-03']);
   // A card not used for months has been there since it was linked, even at a bank of the same name.
   s.clock.now = new Date('2027-03-10T20:00:00Z');

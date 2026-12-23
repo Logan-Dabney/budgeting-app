@@ -13,4 +13,6 @@ export interface IReadonlyDateService {
   getLocalParts(at?: Date): LocalParts;
   /** A month a request named, or this month when it named none. 400 for anything that isn't a real month as YYYY-MM. */
   parseMonthParam(value: unknown): string;
+  /** A year a request named, or this year when it named none. 400 for anything that isn't one. */
+  parseYearParam(value: unknown): number;
 }

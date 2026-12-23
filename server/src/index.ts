@@ -101,6 +101,7 @@ const tick = () =>
     netWorthService: services.netWorthService,
     homeValueService: services.homeValueService,
     monthlyReportService: services.monthlyReportService,
+    yearReviewService: services.yearReviewService,
     backupService: services.backupService,
     alertService: services.alertService,
     pushService: services.pushService,

@@ -41,6 +41,12 @@ export type Recurring = {
   card_payments: RecurringItem[];
 };
 
+/** The bills of a past stretch: what they charged, and the ones that went up. */
+export type PastBills = {
+  transaction_ids: Set<string>;
+  price_changes: { name: string; from: number; to: number; on: string }[];
+};
+
 /** What the Bills screen shows: the transaction ids, pay schedules and funds are left out. */
 export type RecurringSummary = {
   bills: Omit<RecurringItem, 'transaction_ids' | 'schedule' | 'fund_id'>[];

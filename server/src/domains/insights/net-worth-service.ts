@@ -2,12 +2,13 @@
 // minus credit cards and loans.
 import { fromSqliteUtcTime } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import { INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
+import { ACCOUNT_ADDED_DATES_FROM, INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
 import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
 import type { INetWorthSnapshotStore } from '../../db/interfaces/net-worth-snapshot-store.ts';
 import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
 import type { INetWorthService } from './interfaces/net-worth-service.ts';
-import type { NetWorth, NetWorthHistory, RecordedNetWorth } from './types/net-worth.ts';
+import type { NetWorthSnapshotRow } from '../../db/types/net-worth-snapshot.ts';
+import type { AddedAccount, NetWorth, NetWorthChange, NetWorthHistory, RecordedNetWorth } from './types/net-worth.ts';
 
 export class NetWorthService implements INetWorthService {
   #readonlyAccountStore: IReadonlyAccountStore;
@@ -82,6 +83,45 @@ export class NetWorthService implements INetWorthService {
       since: first?.date ?? null,
       accounts_added: first ? this.#getAccountsAddedAfter(first.date) : [],
     };
+  }
+
+  // Net worth at the start and end of a month or a year, from the daily snapshots. The
+  // start is the last snapshot before `from` (or the first one after it, when
+  // history starts in between); the end is the last one up to `to`.
+  getNetWorthChange(from: string, to: string): NetWorthChange | null {
+    const snapshots = this.#netWorthSnapshotStore;
+    const before = snapshots.getLastNetWorthSnapshotBefore(from) ?? snapshots.getFirstNetWorthSnapshotBetween(from, to);
+    const after = snapshots.getLastNetWorthSnapshotOnOrBefore(to);
+    if (!before || !after || after.date <= before.date) return null;
+    const pick = (s: NetWorthSnapshotRow): NetWorthSnapshotRow => ({
+      date: s.date,
+      net_worth: s.net_worth,
+      cash: s.cash,
+      investments: s.investments,
+      other_assets: s.other_assets,
+      liabilities: s.liabilities,
+    });
+    const start = pick(before);
+    const end = pick(after);
+    const delta = (k: 'net_worth' | 'cash' | 'investments' | 'other_assets') => round2(end[k] - start[k]);
+    return {
+      start,
+      end,
+      change: delta('net_worth'),
+      cash_change: delta('cash'),
+      investments_change: delta('investments'),
+      other_change: delta('other_assets'),
+      // Positive when you owe less.
+      debt_paid_down: round2(start.liabilities - end.liabilities),
+    };
+  }
+
+  getAccountsAddedBetween(after: string, to: string): AddedAccount[] {
+    const unknown =
+      after < ACCOUNT_ADDED_DATES_FROM
+        ? this.#readonlyAccountStore.getAllAccounts().flatMap((a) => (a.added_at ? [] : [{ name: a.name, date: null }]))
+        : [];
+    return [...this.#getAccountsAddedAfter(after).filter((a) => a.date <= to), ...unknown];
   }
 
   // One added on `date` itself is in that day's snapshot, which is recorded again as accounts come in.
