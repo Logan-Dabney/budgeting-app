@@ -34,10 +34,11 @@ export function AddPersonSheet({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const [added, setAdded] = useState<{ name: string; first: boolean } | null>(null);
-  const tooShort = starting.length < MIN_PASSCODE_LENGTH;
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
+    if (starting.length < MIN_PASSCODE_LENGTH)
+      return setError(new Error(`The starting passcode needs at least ${MIN_PASSCODE_LENGTH} characters.`));
     setSaving(true);
     setError(null);
     try {
@@ -58,9 +59,13 @@ export function AddPersonSheet({
     return (
       <Sheet title={`${added.name} is added`} onClose={onClose}>
         <p className="small">
-          Tell {added.name} their name as you typed it, “{added.name}”, and the starting passcode{' '}
-          <strong className="starting-passcode">{starting}</strong>. They open the app at the same address as you, and
-          can change the passcode in Settings &gt; Your passcode. It isn’t shown again.
+          Name: <strong>{added.name}</strong>
+          <br />
+          Starting passcode: <strong>{starting}</strong>
+        </p>
+        <p className="small">
+          Give {added.name} both now: the passcode isn’t shown again. {added.name} opens the app at the same address as
+          you, and can change the passcode in Settings &gt; Your passcode.
         </p>
         {added.first && <SharedPasscodeCheck />}
       </Sheet>
@@ -106,7 +111,7 @@ export function AddPersonSheet({
         <p className="muted small" id="person-starting-hint">
           At least {MIN_PASSCODE_LENGTH} characters, and not the same as yours.
         </p>
-        <label htmlFor="person-passcode">Your passcode</label>
+        <label htmlFor="person-passcode">Your own passcode, to confirm it’s you</label>
         <input
           id="person-passcode"
           type="password"
@@ -116,7 +121,7 @@ export function AddPersonSheet({
           required
         />
         <ErrorNote error={error} />
-        <button className="primary" disabled={saving || !name.trim() || tooShort || !passcode}>
+        <button className="primary" disabled={saving || !name.trim() || !starting || !passcode}>
           {saving ? 'Adding…' : 'Add'}
         </button>
       </form>
@@ -133,6 +138,10 @@ function SharedPasscodeCheck() {
   const others = keys.data?.filter((k) => k.id !== faceIdKeyOnThisDevice()) ?? [];
 
   const remove = async (key: PasskeyRow) => {
+    if (
+      !window.confirm(`Remove the Face ID key for ${key.name}? That device will need the passcode to unlock the app.`)
+    )
+      return;
     setError(null);
     try {
       await api(`/passkeys/${encodeURIComponent(key.id)}`, { method: 'DELETE' });
@@ -146,19 +155,16 @@ function SharedPasscodeCheck() {
     <>
       <h3>Has anyone else used your passcode?</h3>
       <p className="small">
-        Then their phone is still signed in as you, with everything only you should reach. To end that:
+        Then their phone still opens the app as you, with everything only you should reach. To end that:
       </p>
-      <ol className="small shared-passcode">
-        <li>
-          Change <code>APP_PASSCODE</code> in the server’s <code>.env</code> file and restart the server. That signs out
-          every phone that used it, yours too.
-        </li>
-        <li>
+      <h3 className="sub">1. Remove devices that aren’t yours</h3>
+      {keys.data && (
+        <p className="small">
           {others.length
-            ? 'Remove any device below that isn’t yours. These unlock the app as you with Face ID.'
+            ? 'These can open the app as you with Face ID. This phone isn’t listed. If you remove one of your own by mistake, turn Face ID on there again.'
             : 'No other device has Face ID set up as you.'}
-        </li>
-      </ol>
+        </p>
+      )}
       <ErrorNote error={keys.error} onRetry={keys.reload} />
       {others.length > 0 && (
         <ul className="list tight">
@@ -182,6 +188,14 @@ function SharedPasscodeCheck() {
       )}
       <ErrorNote error={error} />
       <OtherPhones {...phones} />
+      <h3 className="sub">2. Change your passcode</h3>
+      <p className="small">
+        Change <code>APP_PASSCODE</code> in the server’s <code>.env</code> file and restart the server. That signs out
+        every phone that used it, yours too.
+      </p>
+      <p className="muted small">
+        You can do this later too: devices are in Settings &gt; Face ID, and other phones in Settings &gt; Alerts.
+      </p>
     </>
   );
 }

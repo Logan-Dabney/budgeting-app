@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
-import { useIsOwner } from '../hooks/usePerson.ts';
+import { PersonContext, useIsOwner } from '../hooks/usePerson.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 
@@ -14,25 +14,33 @@ const EXAMPLES = [
   'What did I spend at Amazon this year?',
 ];
 
-const KEY = 'budget.ask';
+// Each person's own: they may share a phone, and it stays when the app locks.
+const keyOf = (name: string) => `budget.ask.${name}`;
 // One message in the conversation.
 interface Message {
   role: 'user' | 'assistant';
   content: string;
 }
 
-const load = (): Message[] => {
+const load = (name: string | null): Message[] => {
+  if (name === null) return [];
   try {
-    return JSON.parse(sessionStorage.getItem(KEY) || '[]');
+    return JSON.parse(sessionStorage.getItem(keyOf(name)) || '[]');
   } catch {
     return [];
   }
 };
 
 export default function Ask() {
+  const name = useContext(PersonContext)?.name ?? null;
+  return <Conversation key={name} name={name} />;
+}
+
+/** `name` is null until it's known who is signed in; nothing is kept or shown again meanwhile. */
+function Conversation({ name }: { name: string | null }) {
   const isOwner = useIsOwner();
   const status = useApi(() => api('/ask'), []);
-  const [messages, setMessages] = useState(load);
+  const [messages, setMessages] = useState(() => load(name));
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useError();
@@ -40,12 +48,12 @@ export default function Ask() {
 
   useEffect(() => {
     try {
-      sessionStorage.setItem(KEY, JSON.stringify(messages.slice(-20)));
+      if (name !== null) sessionStorage.setItem(keyOf(name), JSON.stringify(messages.slice(-20)));
     } catch {
       /* ignore */
     }
     end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages, busy]);
+  }, [messages, busy, name]);
 
   const send = async (text: string) => {
     const q = text.trim();

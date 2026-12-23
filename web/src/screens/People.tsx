@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import type { Person } from '../../../shared/types/people.ts';
 import { api } from '../api/client.ts';
 import { DEFAULT_OWNER_NAME } from '../constants.ts';
+import { PersonContext } from '../hooks/usePerson.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { shortDateFromTimestamp } from '../utils/dates.ts';
@@ -10,8 +11,21 @@ import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Header } from '../components/Header.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
 
+const BACK = { href: '#/settings', label: 'Settings' };
+
 // Settings > People, for the owner: who may use the app, adding someone and removing them.
 export default function People() {
+  const person = useContext(PersonContext);
+  if (person?.role === 'owner') return <OwnerPeople />;
+  return (
+    <>
+      <Header title="People" back={BACK} />
+      {person && <p className="note">Only the person who runs this app can see or change this.</p>}
+    </>
+  );
+}
+
+function OwnerPeople() {
   const people = useApi<Person[]>(() => api('/people'), []);
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState('');
@@ -39,7 +53,7 @@ export default function People() {
 
   return (
     <>
-      <Header title="People" back={{ href: '#/settings', label: 'Settings' }} />
+      <Header title="People" back={BACK} />
       <p className="muted small">
         Everyone you add signs in with their own name and passcode, and sees and changes the same accounts and budget as
         you. Only you can reach keys, backups and this list, or delete an account’s history.

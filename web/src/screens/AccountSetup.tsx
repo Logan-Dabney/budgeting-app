@@ -362,7 +362,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
 
       <Section
         id="setup.manual"
-        title="Added by you"
+        title="Added by hand"
         action={
           <button className="link add-btn" onClick={() => setEditManual({})}>
             Add
@@ -427,7 +427,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
       </section>
       {!importable.length && (manual.data || accounts.data) && (
         <p className="muted small">
-          To import transactions from a bank file (CSV, OFX or QFX), first add the account under "Added by you" as a
+          To import transactions from a bank file (CSV, OFX or QFX), first add the account under "Added by hand" as a
           bank account or a credit card.
         </p>
       )}

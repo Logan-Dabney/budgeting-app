@@ -193,7 +193,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
       {(manual.data?.accounts.length ?? 0) > 0 && (
         <Section
           id="accounts.manual"
-          title="Added by you"
+          title="Added by hand"
           summary={<span className={manualSum < 0 ? 'neg' : undefined}>{fmt(manualSum)}</span>}
         >
           <ul className="list tight">

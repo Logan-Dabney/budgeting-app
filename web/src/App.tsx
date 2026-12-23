@@ -14,6 +14,7 @@ import Settings from './screens/Settings.tsx';
 import AccountSetup from './screens/AccountSetup.tsx';
 import People from './screens/People.tsx';
 import Services from './screens/Services.tsx';
+import { ErrorNote } from './components/ErrorNote.tsx';
 import { ScreenBoundary } from './components/ScreenBoundary.tsx';
 import { PersonContext } from './hooks/usePerson.ts';
 import Report from './screens/Report.tsx';
@@ -65,15 +66,39 @@ export default function App() {
       .then((h) => setInfo((i) => ({ ...i, ...h })))
       .catch(() => {});
   }, []);
+  // Who is signed in comes with /info. Until it has loaded, what only the owner may use stays
+  // hidden, so a failed load is asked again (infoTry) and Settings says so.
+  const [infoFailed, setInfoFailed] = useState(false);
+  const [infoTry, setInfoTry] = useState(0);
   useEffect(() => {
     if (!authed) return;
+    let current = true; // false once locked: a late answer is about whoever was signed in before
     api('/info')
       .then((x) => {
+        if (!current) return;
         if (x.timezone) setServerTimeZone(x.timezone);
         setInfo((i) => ({ ...i, ...x }));
+        setInfoFailed(false);
       })
-      .catch(() => {});
-  }, [authed]);
+      .catch(() => {
+        if (current) setInfoFailed(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [authed, infoTry]);
+  useEffect(() => {
+    if (!infoFailed) return;
+    const retry = () => {
+      if (document.visibilityState === 'visible') setInfoTry((n) => n + 1);
+    };
+    window.addEventListener('online', retry);
+    document.addEventListener('visibilitychange', retry);
+    return () => {
+      window.removeEventListener('online', retry);
+      document.removeEventListener('visibilitychange', retry);
+    };
+  }, [infoFailed]);
   const authedRef = useRef(authed);
   authedRef.current = authed;
 
@@ -92,6 +117,7 @@ export default function App() {
     setAuthed(false);
     // Someone else may sign in next.
     setInfo((i) => (i ? { ...i, person: undefined } : i));
+    setInfoFailed(false);
   };
 
   useEffect(() => {
@@ -209,6 +235,12 @@ export default function App() {
       )}
       <main className="screen" key={screenKey}>
         <PersonContext value={info?.person ?? null}>
+          {infoFailed && !info?.person && route.tab.startsWith('settings') && (
+            <ErrorNote
+              error={new Error("Couldn't load who is signed in, so some settings are missing here.")}
+              onRetry={() => setInfoTry((n) => n + 1)}
+            />
+          )}
           <ScreenBoundary>{screens[route.tab]}</ScreenBoundary>
         </PersonContext>
       </main>

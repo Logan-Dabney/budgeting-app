@@ -158,7 +158,7 @@ export default function Settings({
       )}
 
       <h2 className="group-h">Security</h2>
-      <FaceIdCard show={params.get('view') === 'faceid'} name={person?.name} />
+      <FaceIdCard show={params.get('view') === 'faceid'} />
       {person?.role === 'member' && <PasscodeCard />}
       {isOwner && !info?.demo && (
         <a className="card settings-row" href="#/settings/people">
@@ -572,6 +572,7 @@ function Notifications({
             });
           }}
         >
+          <p className="muted small">These choices are for everyone who uses this app, not only this phone.</p>
           <label className="check">
             <input type="checkbox" checked={kinds.budgetAlertsEnabled} onChange={switchKind('budgetAlertsEnabled')} />
             Category near its budget
@@ -924,7 +925,7 @@ function ExportCard() {
 }
 
 // Face ID lock: a passkey on this phone unlocks the app instead of the passcode.
-function FaceIdCard({ show, name }: { show: boolean; name?: string }) {
+function FaceIdCard({ show }: { show: boolean }) {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [on, setOn] = useState(faceIdOnThisDevice);
   const keys = useApi<PasskeyRow[]>(() => api('/passkeys'), []);
@@ -963,7 +964,7 @@ function FaceIdCard({ show, name }: { show: boolean; name?: string }) {
     setError(null);
     setMessage('');
     try {
-      const key = await turnOffFaceId(passcode, name);
+      const key = await turnOffFaceId(passcode);
       setPasscode('');
       setOn(false);
       setMessage(
@@ -971,7 +972,7 @@ function FaceIdCard({ show, name }: { show: boolean; name?: string }) {
           ? 'Face ID is off on this phone, and its key is removed. The app stays signed in here.'
           : key === 'unknown'
             ? 'Face ID is off on this phone. To turn it on here again later, first remove this phone from the list below.'
-            : 'Face ID is off on this phone. Its key wasn’t one of yours. If someone else set Face ID up here, they have to remove this phone in their own Settings before you can turn it on.',
+            : 'Face ID is off on this phone. Its key isn’t on your list any more. If you can’t turn it on here again, the key is someone else’s, and they have to remove it in their own Settings.',
       );
       await keys.reload();
     } catch (err) {

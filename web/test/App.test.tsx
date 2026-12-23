@@ -1,0 +1,65 @@
+// Who is signed in, as the whole app keeps it: loading it again after a failure, and not mixing up
+// two people on one phone.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import App from '../src/App.tsx';
+import { api } from '../src/api/client.ts';
+
+vi.mock('../src/api/client.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/api/client.ts')>()),
+  api: vi.fn(),
+  getToken: () => 's_token',
+}));
+
+const ALEX = { person: { name: 'Alex', role: 'owner' } };
+const SAM = { person: { name: 'Sam', role: 'member' } };
+let info: () => unknown;
+
+beforeEach(() => {
+  localStorage.clear();
+  window.location.hash = '#/settings';
+  window.scrollTo = vi.fn() as typeof window.scrollTo;
+  vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ ok: true }) }));
+  vi.mocked(api).mockImplementation(async (path) => {
+    if (path === '/info') return info();
+    if (path === '/passkey/status') return { enabled: false, askName: false };
+    if (path === '/login') return { token: 's_new' };
+    return [];
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.location.hash = '';
+});
+
+const people = () => screen.queryByRole('link', { name: /People/ });
+
+test("when who is signed in can't be loaded, Settings says so and tries again", async () => {
+  let online = false;
+  info = () => {
+    if (!online) throw new Error('offline');
+    return ALEX;
+  };
+  render(<App />);
+  await screen.findByText(/Couldn't load who is signed in/);
+  expect(people()).toBeNull();
+  online = true;
+  act(() => void window.dispatchEvent(new Event('online')));
+  await waitFor(() => expect(people()).toBeTruthy());
+  expect(screen.queryByText(/Couldn't load who is signed in/)).toBeNull();
+});
+
+test('a late answer about the person before is ignored', async () => {
+  let answerAlex = (_: unknown) => {};
+  info = () => new Promise((resolve) => (answerAlex = resolve));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Lock the app' }));
+  fireEvent.change(await screen.findByLabelText('Passcode'), { target: { value: 'sams-passcode' } });
+  info = () => SAM;
+  fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+  await screen.findByRole('button', { name: 'Your passcode' });
+  await act(async () => answerAlex(ALEX));
+  expect(people()).toBeNull();
+  expect(screen.getByRole('button', { name: 'Your passcode' })).toBeTruthy();
+});

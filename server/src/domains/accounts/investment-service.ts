@@ -84,7 +84,7 @@ export class InvestmentService implements IReadonlyInvestmentService {
       accountRows.push({
         account_id: a.account_id,
         name: a.name,
-        institution: a.kind === 'manual' ? 'Added by you' : a.institution_name,
+        institution: a.kind === 'manual' ? 'Added by hand' : a.institution_name,
         manual: a.kind === 'manual',
         value: round2(value),
         gain: accountGain == null ? null : round2(accountGain),

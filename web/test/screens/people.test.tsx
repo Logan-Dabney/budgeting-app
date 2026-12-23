@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { api, ApiError } from '../../src/api/client.ts';
 import { PersonContext } from '../../src/hooks/usePerson.ts';
+import { ErrorNote } from '../../src/components/ErrorNote.tsx';
 import AccountSetup from '../../src/screens/AccountSetup.tsx';
+import Ask from '../../src/screens/Ask.tsx';
 import Login from '../../src/screens/Login.tsx';
 import People from '../../src/screens/People.tsx';
 import Services from '../../src/screens/Services.tsx';
@@ -48,14 +50,46 @@ describe('signing in', () => {
 
   test('with one person, only the passcode is asked for', async () => {
     answers = { 'GET /passkey/status': () => ({ enabled: false, askName: false }), 'POST /login': signedIn };
-    localStorage.setItem('budget.name', 'Sam'); // from when there were two
     const onDone = vi.fn();
     render(<Login onDone={onDone} />);
-    await waitFor(() => expect(screen.queryByLabelText('Name')).toBeNull());
     type('Passcode', 'the-passcode');
     press('Unlock');
     await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(screen.queryByLabelText('Name')).toBeNull();
     expect(sent('POST /login')[0][1]).toEqual({ passcode: 'the-passcode', remember: true });
+  });
+
+  test("a removed person's phone keeps sending their name, so it isn't a try at the owner's passcode", async () => {
+    answers = { 'GET /passkey/status': () => ({ enabled: false, askName: false }), 'POST /login': signedIn };
+    localStorage.setItem('budget.name', 'Sam');
+    render(<Login onDone={() => {}} />);
+    type('Passcode', 'sams-passcode');
+    press('Unlock');
+    await waitFor(() => expect(sent('POST /login')).toHaveLength(1));
+    expect(sent('POST /login')[0][1]).toEqual({ name: 'Sam', passcode: 'sams-passcode', remember: true });
+  });
+
+  test('someone added while the sign-in screen was open is asked for their name', async () => {
+    let askName = false;
+    answers = { 'GET /passkey/status': () => ({ enabled: false, askName }) };
+    render(<Login onDone={() => {}} />);
+    await waitFor(() => expect(sent('GET /passkey/status')).toHaveLength(1));
+    askName = true;
+    type('Passcode', 'sams-passcode');
+    press('Unlock');
+    expect((await screen.findByRole('alert')).textContent).toBe('Enter your name too.');
+    expect(screen.getByLabelText('Name')).toBeTruthy();
+    expect(sent('POST /login')).toEqual([]);
+  });
+
+  test("the cursor stays in the passcode when you're already typing it", async () => {
+    let answer = (_: unknown) => {};
+    answers = { 'GET /passkey/status': () => new Promise((resolve) => (answer = resolve)) };
+    render(<Login onDone={() => {}} />);
+    type('Passcode', 'half-');
+    answer({ enabled: false, askName: true });
+    await screen.findByLabelText('Name');
+    expect(document.activeElement).toBe(screen.getByLabelText('Passcode'));
   });
 
   test('with two, the name is asked for too, and this phone remembers it', async () => {
@@ -106,7 +140,7 @@ describe('signing in', () => {
     type('Name', 'Sam');
     type('Passcode', 'wrong');
     press('Unlock');
-    expect((await screen.findByRole('alert')).textContent).toBe("That name and passcode didn't work.");
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^That name and passcode didn't work\./);
   });
 });
 
@@ -135,11 +169,14 @@ describe('Settings > People', () => {
     type('Your name', 'Alex');
     type('Their name', 'Sam');
     type('A starting passcode for them', 'too-short');
-    type('Your passcode', 'my-passcode');
-    expect(add.disabled).toBe(true);
+    type(/^Your own passcode/, 'my-passcode');
+    fireEvent.click(add);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/at least 12 characters/);
+    expect(sent('POST /people')).toEqual([]);
     type('A starting passcode for them', 'long-enough-passcode');
     fireEvent.click(add);
 
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const sheet = await screen.findByRole('dialog', { name: 'Sam is added' });
     expect(sent('POST /people')[0][1]).toEqual({
       name: 'Sam',
@@ -171,7 +208,7 @@ describe('Settings > People', () => {
     expect(screen.queryByLabelText('Your name')).toBeNull();
     type('Their name', 'Kim');
     type('A starting passcode for them', 'long-enough-passcode');
-    type('Your passcode', 'wrong');
+    type(/^Your own passcode/, 'wrong');
     press('Add');
     expect((await screen.findByRole('alert')).textContent).toBe("Your passcode didn't work.");
     expect((screen.getByLabelText('Their name') as HTMLInputElement).value).toBe('Kim');
@@ -198,6 +235,36 @@ describe('Settings > People', () => {
 });
 
 describe('what a member sees', () => {
+  test('People says whose it is, and an error only the owner can fix says so', () => {
+    render(
+      <PersonContext value={SAM}>
+        <People />
+        <ErrorNote error={new Error('Plaid keys are missing. Add them in Settings > Keys and services.')} />
+      </PersonContext>,
+    );
+    expect(screen.getByText(/Only the person who runs this app can see or change this/)).toBeTruthy();
+    expect(sent('GET /people')).toEqual([]);
+    expect(screen.getByRole('alert').textContent).toMatch(/Only the person who runs this app can open that/);
+  });
+
+  test("Ask shows nobody else's questions", async () => {
+    sessionStorage.setItem('budget.ask.Alex', JSON.stringify([{ role: 'user', content: 'A gift for Sam?' }]));
+    answers['GET /ask'] = () => ({ enabled: true });
+    Element.prototype.scrollIntoView = vi.fn();
+    const ask = (person: typeof SAM | typeof ALEX | null) => (
+      <PersonContext value={person}>
+        <Ask />
+      </PersonContext>
+    );
+    const { rerender } = render(ask(ALEX));
+    await screen.findByText('A gift for Sam?');
+    for (const other of [null, SAM]) {
+      rerender(ask(other));
+      await screen.findByLabelText('Your question');
+      expect(screen.queryByText('A gift for Sam?')).toBeNull();
+    }
+  });
+
   test('Settings has their passcode, and nothing only the owner can use', async () => {
     render(<Settings onSignOut={() => {}} info={{ person: SAM }} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Your passcode' }));

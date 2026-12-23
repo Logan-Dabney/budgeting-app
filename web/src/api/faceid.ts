@@ -2,6 +2,7 @@
 import { startRegistration, startAuthentication, platformAuthenticatorIsAvailable } from '@simplewebauthn/browser';
 import { api, getToken, setToken, setFaceIdOnThisDevice, ApiError } from './client.ts';
 import { store } from '../utils/storage.ts';
+import type { ServerInfo } from '../../../shared/types/server.ts';
 
 // The id of this phone's Face ID key (its passkey), so turning Face ID off can remove it.
 const KEY_ID = 'budget.faceid.key';
@@ -76,13 +77,14 @@ export async function unlockWithFaceId() {
 /**
  * Turns Face ID off on this phone: signs in with the passcode (remembered on the phone, as
  * without Face ID), then removes this phone's key so Face ID can be turned on again later.
- * `name` is who is signed in, so it can't sign in as someone else. Returns what became of the key:
+ * Signs in as whoever is signed in now, under the name the server has for them. Returns what became of the key:
  * 'removed'; 'unknown' when this phone's isn't known (set up before keys were remembered); or
  * 'not-yours' when you have no such key: it's someone else's, or was removed from another device.
  * Throws ApiError 401 for a wrong passcode.
  */
-export async function turnOffFaceId(passcode: string, name?: string): Promise<'removed' | 'unknown' | 'not-yours'> {
-  const { token } = await api('/login', { method: 'POST', body: { name, passcode, remember: true } });
+export async function turnOffFaceId(passcode: string): Promise<'removed' | 'unknown' | 'not-yours'> {
+  const { person }: ServerInfo = await api('/info');
+  const { token } = await api('/login', { method: 'POST', body: { name: person.name, passcode, remember: true } });
   // In memory only until the key is gone: if removing it fails, Face ID stays fully on.
   // The passcode session outlives the key; only sessions opened with the key end with it.
   const before = getToken();

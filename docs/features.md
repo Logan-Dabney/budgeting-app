@@ -10,7 +10,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
   link banks and cards (transactions and balances) and brokerages like Robinhood (holdings
   and balances). New transactions sync every 6 hours, or tap Sync on the Accounts tab.
   Anything you can't link (cash, a car or home, crypto, a personal loan) you can add yourself
-  under "Added by you" in Settings > Accounts and update the balance when it changes. These
+  under "Added by hand" in Settings > Accounts and update the balance when it changes. These
   count toward net worth, and loans or cards you add go into the debt planner. Tap any card
   or loan to enter its interest rate and minimum payment.
 - **SimpleFIN** (Settings > Accounts > Link with SimpleFIN): banks Plaid can't reach, all linked with
