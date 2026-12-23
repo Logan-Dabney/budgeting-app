@@ -74,10 +74,14 @@ export class PendingChargeService implements IPendingChargeService {
     if (!importedId) return false;
     const pair = [{ transaction_id: t.transaction_id, pending_transaction_id: importedId }];
     this.#receiptService.carryReceiptsToPosted(pair);
-    const hidden = Boolean(this.#transactionStore.getTransactionById(t.transaction_id)?.hidden);
+    const was = this.#transactionStore.getTransactionById(t.transaction_id);
     this.#transactionStore.copyDetailsToPosted(importedId, t.transaction_id);
-    // Matched by amount and date alone, it could be another purchase: never stop counting that.
-    if (!options.sameName) this.#transactionStore.setTransactionHidden(t.transaction_id, hidden);
+    // Matched by amount and date alone, it could be another purchase: never stop counting
+    // that, or say you checked it.
+    if (!options.sameName) {
+      this.#transactionStore.setTransactionHidden(t.transaction_id, Boolean(was?.hidden));
+      this.#transactionStore.setCheckedCategory(t.transaction_id, was?.checked_category_id ?? null);
+    }
     this.#fundService.carryFundsToPosted(pair);
     this.#splitService.moveSplitsToReplacement(importedId, t.transaction_id);
     this.#paybackStore.movePaybacksToTransaction(importedId, t.transaction_id);

@@ -128,10 +128,10 @@ test("a month with categories you haven't checked says how many, and leads to th
   ];
   const navigate = vi.fn();
   render(<MonthEnd params={new URLSearchParams({ month: '2026-11' })} navigate={navigate} />);
-  await screen.findByText(/The app picked the category of 6 transactions you haven’t checked yet/);
+  await screen.findByText(/6 transactions are still to check, so these numbers may change/);
   fireEvent.click(screen.getByRole('button', { name: 'Check them' }));
   expect(navigate).toHaveBeenCalledWith('activity', { check: '1', month: '2026-11' });
   // Nothing about a month with none, or an older one the list never asks about.
   fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
-  await waitFor(() => expect(screen.queryByText(/haven’t checked yet/)).toBeNull());
+  await waitFor(() => expect(screen.queryByText(/still to check/)).toBeNull());
 });

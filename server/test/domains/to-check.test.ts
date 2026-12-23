@@ -155,3 +155,11 @@ test('what it cannot take is refused, all of it', () => {
   // One a sync replaced since is left out.
   assert.deepEqual(save({ transactions: [good, { ...good, transaction_id: 'gone' }] })(), { saved: 1 });
 });
+
+test('with Uncategorized renamed, one the app has no idea about is still to check', () => {
+  const { db, services, add, listed, counts } = setUp();
+  db.exec("UPDATE categories SET name = 'Misc' WHERE name = 'Uncategorized'");
+  add('unknown', '2026-12-05', { primary: null });
+  services.ruleService.categorizeAllTransactions();
+  assert.deepEqual([listed(), counts()], [['unknown'], [0, 1]]);
+});

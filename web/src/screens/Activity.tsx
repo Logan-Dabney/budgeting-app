@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import type { Category } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
-import type { MonthToCheck, BulkChange, TransactionBefore } from '../../../shared/types/transactions.ts';
+import type { BulkChange, TransactionBefore } from '../../../shared/types/transactions.ts';
 import type { OwedPart } from '../../../shared/types/owed.ts';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
@@ -19,6 +19,7 @@ import { Toast } from '../components/Toast.tsx';
 import type { ToastAction } from '../components/Toast.tsx';
 import {
   BULK_TOAST_MS,
+  TICK_PAUSE_MS,
   SEARCH_PAUSE_MS,
   TAX_TAG_OPTIONS,
   MAX_BULK_TRANSACTIONS,
@@ -42,6 +43,7 @@ import { dayLabel, thisMonth, monthLabel, monthBounds, shiftMonth } from '../uti
 import { fmt, plural, toCents } from '../utils/format.ts';
 import { useSheetTop } from '../hooks/useSheetTop.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useMonthsToCheck } from '../hooks/useMonthsToCheck.ts';
 import { useError } from '../hooks/useError.ts';
 import { toError } from '../utils/errors.ts';
 
@@ -97,6 +99,9 @@ const shownAmount = (t: Txn, categoryId: string) =>
   categoryId && t.category_amount != null && (isSplit(t.splits) || t.pays_back) ? t.category_amount : yourShare(t);
 // Money that came in reads +$600.00.
 const amountText = (amount: number) => (amount < 0 ? `+${fmt(-amount)}` : fmt(amount));
+
+// The app couldn't place it: it needs a category, so there is none to say is right.
+const needsCategory = (t: Txn) => !t.category || t.category === 'Uncategorized';
 
 // A category you said is right, on one transaction. In another category it is a new question.
 const tickKey = (t: Txn) => `${t.transaction_id} ${t.category_id}`;
@@ -176,7 +181,6 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     message: string;
     action?: ToastAction;
     ms?: number;
-    marked?: Txn[];
   } | null>(null);
   // A message above the tab bar. Its action closes it first.
   const say = (message: string, action?: ToastAction, ms?: number) =>
@@ -230,7 +234,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   );
   // Typed text the server hasn't searched yet, or is still searching.
   const searching = allMonths && Boolean(needle) && (serverNeedle !== needle || txns.loading);
-  const toCheck = useApi<MonthToCheck[]>(() => api('/transactions/to-check'), []);
+  const toCheck = useMonthsToCheck();
   const reload = () => {
     txns.reload();
     toCheck.reload();
@@ -337,9 +341,10 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   };
 
   // "The category is right", for one row or all of them. They leave the list at once and come back if it
-  // couldn't be saved. While the message is up, Undo takes back every one it counts.
+  // couldn't be saved. Undo takes back the last tap, then the one before it, as long as you stay here.
   const checkList = useRef<HTMLDivElement>(null);
   const intro = useRef<HTMLParagraphElement>(null);
+  const marked = useRef<Txn[][]>([]);
   const setGone = (list: Txn[], gone: boolean) =>
     setTicked((was) => {
       const now = new Set(was);
@@ -349,55 +354,51 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
       }
       return now;
     });
+  const undoLast = (label: string) => (marked.current.length ? { label, onSelect: undoRight } : undefined);
   const markRight = async (list: Txn[]) => {
     setGone(list, true);
     try {
       await saveChecked(list.map((t) => ({ transaction_id: t.transaction_id, category_id: t.category_id })));
+      marked.current.push(list);
+      say(`Marked ${list.length} as right.`, undoLast('Undo'), BULK_TOAST_MS);
     } catch (err) {
       setGone(list, false);
       say(`Couldn't save: ${toError(err).message}`, { label: 'Try again', onSelect: () => markRight(list) });
-      return;
     }
-    setToast((was) => {
-      const marked = [...(was?.marked ?? []), ...list];
-      return {
-        id: (was?.id ?? Date.now()) + 1,
-        message: `Marked ${marked.length} as right.`,
-        ms: BULK_TOAST_MS,
-        marked,
-        action: { label: 'Undo', onSelect: () => undoRight(marked) },
-      };
-    });
     reload();
   };
-  const undoRight = async (list: Txn[]) => {
-    setToast(null);
+  const undoRight = async () => {
+    const list = marked.current.pop();
+    if (!list) return;
+    intro.current?.focus({ preventScroll: true });
     try {
-      // As many at a time as the server takes.
-      for (let i = 0; i < list.length; i += MAX_BULK_TRANSACTIONS)
-        await saveChecked(
-          list
-            .slice(i, i + MAX_BULK_TRANSACTIONS)
-            .map((t) => ({ transaction_id: t.transaction_id, category_id: null })),
-        );
-      setGone(list, false);
-      say(`${list.length === 1 ? 'It’s' : 'They’re'} back on the list.`);
+      await saveChecked(list.map((t) => ({ transaction_id: t.transaction_id, category_id: null })));
+      say(`${list.length === 1 ? 'It’s' : 'They’re'} back on the list.`, undoLast('Undo one more'), BULK_TOAST_MS);
     } catch (err) {
-      say(
-        `Couldn't undo: ${toError(err).message}`,
-        { label: 'Try again', onSelect: () => undoRight(list) },
-        BULK_TOAST_MS,
-      );
+      marked.current.push(list);
+      say(`Couldn't undo: ${toError(err).message}`, undoLast('Try again'), BULK_TOAST_MS);
     }
+    // Also after a failure: it may have been saved, and the list says which are left.
+    setGone(list, false);
     reload();
   };
   // The row you ticked is gone: the keyboard goes on from the next one's ✓, or from the top.
+  const lastTick = useRef(-TICK_PAUSE_MS);
   const tick = (t: Txn, button: HTMLElement) => {
+    if (performance.now() - lastTick.current < TICK_PAUSE_MS) return;
+    lastTick.current = performance.now();
     const buttons = [...(checkList.current?.querySelectorAll<HTMLElement>('.check-btn') ?? [])];
     const at = buttons.indexOf(button);
     (buttons[at + 1] ?? buttons[at - 1] ?? intro.current)?.focus({ preventScroll: true });
     markRight([t]);
   };
+  // The row whose sheet you had open can leave the list with what you changed: then from the top too.
+  const openedRow = useRef(false);
+  useEffect(() => {
+    if (!checking || selected || !openedRow.current || document.activeElement !== document.body) return;
+    openedRow.current = false;
+    intro.current?.focus({ preventScroll: true });
+  }, [checking, selected, filtered]);
 
   // Undo "Remove the split": save the parts it had again.
   const putSplitBack = async (t: Txn) => {
@@ -465,10 +466,18 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           },
         ]),
   ];
-  // Everything to check, on this list or behind the card that leads to it.
-  const leftToCheck = (toCheck.data ?? [])
-    .filter((m) => !checkMonth || m.month === checkMonth)
-    .reduce((sum, m) => sum + m.count, 0);
+  // Everything to check, on this list or behind the card that leads to it, and in the month it leaves out.
+  const allToCheck = toCheck.months.reduce((sum, m) => sum + m.count, 0);
+  const leftToCheck = checkMonth ? (toCheck.months.find((m) => m.month === checkMonth)?.count ?? 0) : allToCheck;
+  const elsewhere = allToCheck - leftToCheck;
+  const right = filtered.filter((t) => !needsCategory(t));
+  // It came full, so there are more behind these.
+  const moreToCheck = checking && (txns.data?.length ?? 0) >= MAX_BULK_TRANSACTIONS;
+  const allChecked = checking && txns.data && !txns.error && !moreToCheck && filtered.length === 0;
+  // Until it's known whether the card is there, nothing below it shows, so nothing moves under a tap.
+  const settling = !checking && !toCheck.ready;
+  // Back goes to the month you came from.
+  const cameFrom = params.get('back');
 
   return (
     <>
@@ -478,26 +487,48 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           checking
             ? checkMonth
               ? { href: `#/month-end?month=${checkMonth}`, label: 'Month end' }
-              : { href: '#/activity', label: 'Activity' }
+              : { href: cameFrom ? `#/activity?month=${cameFrom}` : '#/activity', label: 'Activity' }
             : undefined
         }
       >
         <div ref={menuBox}>{menuItems.length > 0 && <MoreMenu label="More Activity options" items={menuItems} />}</div>
       </Header>
       {checking ? (
-        <p className="muted to-check-intro" ref={intro} tabIndex={-1}>
-          {checkMonth && `${monthLabel(checkMonth)}. `}
-          {!selecting && filtered.length > 0 && 'Tap ✓ if the category is right, or tap the row to change it.'}
-        </p>
-      ) : (
         <>
-          {leftToCheck > 0 && !selecting && !allMonths && !needle && !categoryId && (
-            <button className="card to-check-card" onClick={() => navigate('activity', { check: '1' })}>
-              <span>
-                <strong>{leftToCheck.toLocaleString()} to check</strong>
-                <span className="muted">The app picked these categories</span>
+          <p className="muted to-check-intro" ref={intro} tabIndex={-1}>
+            {allChecked
+              ? checkMonth
+                ? `Nothing left to check in ${monthLabel(checkMonth)}.`
+                : 'All checked. When the app picks a category for something new, it shows up here.'
+              : `${checkMonth ? `${monthLabel(checkMonth)}. ` : ''}${
+                  selecting
+                    ? ''
+                    : txns.data && filtered.length > 0 && !right.length
+                      ? 'Tap a row to give it a category.'
+                      : 'Tap ✓ if the category is right, or tap the row to change it.'
+                }`}
+          </p>
+          {allChecked && checkMonth && elsewhere > 0 && (
+            <button className="link check-rest" onClick={() => navigate('activity', { check: '1' })}>
+              Check the {elsewhere.toLocaleString()} in the other month
+            </button>
+          )}
+        </>
+      ) : settling ? null : (
+        <>
+          {leftToCheck > 0 && !selecting && !allMonths && (
+            <button
+              className="card settings-row to-check-card"
+              onClick={() => navigate('activity', { check: '1', ...(month !== thisMonth() ? { back: month } : {}) })}
+            >
+              <span className="cat-icon sm" aria-hidden="true">
+                👀
               </span>
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <span className="to-check-text">
+                <strong>{leftToCheck.toLocaleString()} to check</strong>
+                <span className="muted small">The app picked these categories</span>
+              </span>
+              <svg className="row-chevron" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M9 6l6 6-6 6" />
               </svg>
             </button>
@@ -561,14 +592,16 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         </p>
       )}
       {/* Waiting on the server for a search of every month counts as loading too. */}
-      {(searching || (!txns.data && txns.loading)) && <LoadingRows label="Loading transactions" rows={6} />}
-      {allMonths && !needle ? (
+      {(searching ||
+        settling ||
+        (!txns.data && txns.loading) ||
+        // The next ones are on their way.
+        (moreToCheck && !filtered.length && !txns.error)) && <LoadingRows label="Loading transactions" rows={6} />}
+      {settling ? null : allMonths && !needle ? (
         <Empty>Type what to look for.</Empty>
-      ) : txns.data && !searching && !(checking && txns.loading) && filtered.length === 0 ? (
+      ) : txns.data && !searching && !checking && filtered.length === 0 ? (
         <Empty>
-          {checking ? (
-            'All checked. When the app picks a category for something new, it shows up here.'
-          ) : needle ? (
+          {needle ? (
             <>
               Nothing matches “{needle}”{inCategory} {allMonths ? 'in any month' : `in ${monthLabel(month)}`}.
               {!allMonths && (
@@ -595,7 +628,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         </Empty>
       ) : null}
       <div ref={checkList}>
-        {(allMonths && !needle ? [] : groups).map(([date, list]) => (
+        {(settling || (allMonths && !needle) ? [] : groups).map(([date, list]) => (
           <section key={date} className="day">
             <h3>{dayLabel(date, { withYear: allMonths })}</h3>
             <ul className="card list tight">
@@ -626,6 +659,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                       onClick={() => {
                         if (selecting) return togglePick(t);
                         setToast(null);
+                        openedRow.current = true;
                         setSelected(t);
                       }}
                     >
@@ -645,7 +679,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                             `Split · ${splitLabel(t.splits ?? [])}`
                           ) : (
                             <>
-                              {category || 'Uncategorized'}
+                              {checking && needsCategory(t) ? 'Needs a category' : category || 'Uncategorized'}
                               {picked && t.category_source === 'user'
                                 ? ' · set by you'
                                 : picked && t.category_source === 'rule'
@@ -677,10 +711,10 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                       </div>
                       <span className={amount < 0 ? 'amount pos' : 'amount'}>{amountText(amount)}</span>
                     </button>
-                    {checking && !selecting && (
+                    {checking && !selecting && !needsCategory(t) && (
                       <button
                         className="check-btn"
-                        aria-label={`${category || 'Uncategorized'} is right for ${shownName(t)}`}
+                        aria-label={`Mark ${category} as right for ${shownName(t)}, ${amountText(amount)}`}
                         onClick={(e) => tick(t, e.currentTarget)}
                       >
                         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -695,12 +729,22 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           </section>
         ))}
       </div>
-      {checking && !selecting && filtered.length > 0 && (
-        <button className="primary check-all" onClick={() => markRight(filtered)}>
-          {filtered.length === 1 ? 'It looks right' : `All ${filtered.length} look right`}
+      {checking && !selecting && right.length > 0 && (
+        <button
+          className="primary check-all"
+          onClick={() => {
+            intro.current?.focus({ preventScroll: true });
+            markRight(right);
+          }}
+        >
+          {right.length < filtered.length
+            ? `The ${right.length} with a ✓ ${right.length === 1 ? 'looks' : 'look'} right`
+            : right.length === 1
+              ? 'It looks right'
+              : `All ${right.length} look right`}
         </button>
       )}
-      {checking && leftToCheck > MAX_BULK_TRANSACTIONS && (
+      {moreToCheck && filtered.length > 0 && (
         <p className="muted small">The newest {MAX_BULK_TRANSACTIONS} are here. The rest follow as you check these.</p>
       )}
       {!checking && !allMonths && needle && filtered.length > 0 && (

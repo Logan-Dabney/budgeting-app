@@ -1284,37 +1284,28 @@ button.secondary.danger {
 
 /* The categories to check: the card that leads there, and the ✓ beside each row. */
 .to-check-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   width: 100%;
   margin: 4px 0 14px;
   padding: 12px 16px;
   border: 0;
   text-align: left;
 }
-.to-check-card > span {
+.to-check-card.settings-row > .cat-icon {
+  display: grid;
+}
+.to-check-card.settings-row > .to-check-text {
   display: flex;
   flex: 1;
   flex-direction: column;
-}
-.to-check-card .muted {
-  font-size: var(--fs-note);
-  font-weight: 600;
-}
-.to-check-card svg {
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  color: var(--accent);
 }
 .to-check-intro {
   margin: 0 6px;
   font-size: var(--fs-sub);
   font-weight: 600;
+}
+.check-rest {
+  min-height: 44px;
+  margin-left: 6px;
 }
 .to-check-intro:focus {
   outline: none;
@@ -1328,6 +1319,13 @@ button.secondary.danger {
   flex: 1;
   min-width: 0;
 }
+/* The ✓ takes room, and the name is what you judge the category by. */
+.to-check-row .txn-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
 .check-btn {
   display: grid;
   flex: none;
@@ -1338,6 +1336,10 @@ button.secondary.danger {
   border-radius: 50%;
   background: var(--accent-soft);
   color: var(--accent-on-soft);
+  transition: transform 0.12s ease;
+}
+.check-btn:active {
+  transform: scale(0.92);
 }
 .check-btn svg {
   width: 20px;

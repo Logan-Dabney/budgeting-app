@@ -473,9 +473,11 @@ test("the bank's copy of an imported charge keeps what you set on it", async () 
   // Another name: it may be another purchase, so it keeps counting.
   db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, import_source, hidden)
     VALUES ('coffee', 'linked', '2026-02-05', 'Coffee', 4.5, 'ofx', 1)`);
+  stores.transactions.setCheckedCategory('coffee', uncategorized);
   await syncAdded(db, [{ transaction_id: 'books', date: '2026-02-06', name: 'Bookshop', amount: 4.5 }]);
   assert.equal(stores.transactions.getTransactionById('coffee'), undefined);
   assert.equal(stores.transactions.getTransactionById('books')?.hidden, 0);
+  assert.equal(stores.transactions.getTransactionById('books')?.checked_category_id, null);
 });
 
 test('two imported purchases of the same amount: what someone owes you stays with the right one', async () => {

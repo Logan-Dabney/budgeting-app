@@ -117,7 +117,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
 
 - **Check the app's categories**: when the app picks a category by itself, Activity shows a "3 to check" card
   with this month's and last month's. Tap ✓ if it's right or tap the row to change it, or say all of them look
-  right; each has Undo. What you or your rules sorted isn't asked about, so rules make the list shorter. Month
+  right; each has Undo. One it couldn't place needs a category first. What you or your rules sorted isn't asked about, so rules make the list shorter. Month
   end says how many of its month are left.
 - **Change several at once**: in Activity, tap ⋯ > Select several, pick the transactions (search
   first to find one shop's in every month) and set their category, sinking fund or tax tag, or hide

@@ -6,10 +6,11 @@ import type { ActivityFilter, ActivityRow } from '../types/activity-report.ts';
 import { COUNTED_WHOLE, PAYS_BACK } from '../owed-sql.ts';
 import { BaseReport } from './base-report.ts';
 
-// To check: posted, and still in the category the app picked by itself, which you haven't said is right.
+// To check: posted, and still in the category the app picked by itself, which you haven't said is right,
+// or in none.
 // One you or your rules sorted isn't, nor is a split or owed one, whose parts you put somewhere yourself.
 const TO_CHECK = `t.category_source = 'plaid' AND t.pending = 0 AND t.hidden = 0
-  AND t.checked_category_id IS NOT t.category_id
+  AND (t.category_id IS NULL OR t.checked_category_id IS NOT t.category_id)
   AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)`;
 
 export class ActivityReport extends BaseReport implements IReadonlyActivityReport {
