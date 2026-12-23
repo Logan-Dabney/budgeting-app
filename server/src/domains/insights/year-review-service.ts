@@ -85,6 +85,8 @@ function getChanges(now: CountedMonth[], before: CountedMonth[], previousYear: n
   const earlier = sumCategories(before);
   const changes = [...sumCategories(now)].flatMap(([id, c]) => {
     const was = earlier.get(id)?.spent ?? 0;
+    // More refunded than spent: there is no "25% less" to say.
+    if (c.spent < 0 || was < 0) return [];
     const change = compareSpending(c.spent, was, YEAR_REVIEW_CHANGE);
     if (!change) return [];
     const text = describeSpendingChange({ ...change, name: c.name, now: c.spent, before: was }, `in ${previousYear}`);
@@ -282,7 +284,7 @@ export class YearReviewService implements IYearReviewService {
       categories,
       comparison,
       short_history:
-        history && months.length && (!comparison || history.first_full_month > months[0].month)
+        history && months.length && history.first_full_month > shiftMonth(months[0].month, comparison ? 0 : -12)
           ? { name: history.name, first_date: history.first_date }
           : null,
       biggest,
@@ -302,10 +304,14 @@ export class YearReviewService implements IYearReviewService {
   #pairWithYearBefore(months: CountedMonth[], firstFullMonth: string): { now: CountedMonth; before: CountedMonth }[] {
     const comparable = months.filter((m) => shiftMonth(m.month, -12) >= firstFullMonth);
     if (comparable.length < YEAR_REVIEW_MIN_MONTHS) return [];
-    return comparable.map((m) => ({
+    const pairs = comparable.map((m) => ({
       now: m,
       before: countMonth(this.#budgetService.getMonthSummary(shiftMonth(m.month, -12))),
     }));
+    // A month with nothing at all in it is a gap in the history, not a cheap month: start after the last one.
+    const gap = pairs.findLastIndex((p) => p.before.income === 0 && p.before.spent === 0);
+    const whole = pairs.slice(gap + 1);
+    return whole.length < YEAR_REVIEW_MIN_MONTHS ? [] : whole;
   }
 
   #getNetWorth(year: number, to: string): YearNetWorth | null {
@@ -331,11 +337,15 @@ export class YearReviewService implements IYearReviewService {
     const pct =
       totals.leftover_pct !== null && totals.leftover_pct_from === firstMonth ? ` (${totals.leftover_pct}%)` : '';
     const parts = [
-      `You brought in ${formatMoneyWholeAbs(totals.income)} and spent ${formatMoneyWholeAbs(totals.spent)}` +
+      `You brought in ${formatMoneyWholeAbs(totals.income)} and spent ${totals.spent < 0 ? '-' : ''}${formatMoneyWholeAbs(totals.spent)}` +
         (totals.leftover >= 0
           ? `, with ${formatMoneyWholeAbs(totals.leftover)}${pct} left over.`
           : `, ${formatMoneyWholeAbs(totals.leftover)} more than you earned.`),
     ];
+    if (totals.uncategorized_in >= 1)
+      parts.push(
+        `${formatMoneyWholeAbs(totals.uncategorized_in)} came in without a category, so it isn't counted as income.`,
+      );
     if (comparison) {
       const diff = comparison.spent - comparison.previous_spent;
       const size = `${formatMoneyWholeAbs(diff)} ${diff > 0 ? 'more' : 'less'}`;

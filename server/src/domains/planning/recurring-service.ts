@@ -193,6 +193,22 @@ export function occurrencesBetween(
   return out;
 }
 
+// A bill's own charges, at about its amount or what it cost before it went up. Its transaction_ids hold everything
+// bought there: a $999 phone from the same shop as a $10 subscription too. Several on one day count as one, as in
+// detection.
+function getBillCharges(bill: RecurringItem, txns: RecurringCandidate[]): RecurringCandidate[] {
+  const ids = new Set(bill.transaction_ids);
+  const byDate = Map.groupBy(
+    txns.filter((t) => ids.has(t.transaction_id)),
+    (t) => t.date,
+  );
+  return [...byDate.values()].flatMap((day) => {
+    const total = day.reduce((s, t) => s + t.amount, 0);
+    const isBill = [bill.amount, bill.price_change?.from].some((a) => a !== undefined && isNearAmount(total, a, false));
+    return isBill ? day : [];
+  });
+}
+
 // The pending charges (or deposits) that look like this bill (or paycheck): same merchant, about
 // the same amount. Several on one day count as one, as in detection.
 function getPendingMatches(item: RecurringItem, txns: RecurringCandidate[]): RecurringCandidate[] {
@@ -255,20 +271,18 @@ export class RecurringService implements IReadonlyRecurringService {
   // Detection judges a bill by its last charges and drops one that stopped, so what was a bill on a
   // past day is found from the charges up to then: with later ones, a price rise since is all it sees.
   getPastBills(days: string[], today: string): PastBills {
-    const transactionIds = new Set(this.getRecurring(today).bills.flatMap((b) => b.transaction_ids));
+    const transactionIds = new Set<string>();
     const priceChanges = new Map<string, PastBills['price_changes'][number]>();
-    const [first] = [...days].sort();
-    const txns = first ? this.#recurringReport.getTransactionsSince(addDays(first, -RECURRING_LOOKBACK_DAYS)) : [];
-    for (const day of days) {
+    const [first] = [...days, today].sort();
+    const txns = this.#recurringReport.getTransactionsSince(addDays(first, -RECURRING_LOOKBACK_DAYS));
+    for (const day of new Set([...days, today])) {
       const from = addDays(day, -RECURRING_LOOKBACK_DAYS);
-      const { bills } = detectRecurring(
-        txns.filter((t) => t.date >= from && t.date <= day),
-        day,
-      );
-      for (const b of bills) {
-        for (const id of b.transaction_ids) transactionIds.add(id);
-        const change = b.price_change;
-        if (change) priceChanges.set(`${b.key}:${change.on}`, { name: b.name, ...change });
+      const known = txns.filter((t) => t.date >= from && t.date <= day);
+      for (const bill of detectRecurring(known, day).bills) {
+        for (const t of [...getBillCharges(bill, known), ...getPendingMatches(bill, known)])
+          transactionIds.add(t.transaction_id);
+        const change = bill.price_change;
+        if (change && days.includes(day)) priceChanges.set(`${bill.key}:${change.on}`, { name: bill.name, ...change });
       }
     }
     return { transaction_ids: transactionIds, price_changes: [...priceChanges.values()] };

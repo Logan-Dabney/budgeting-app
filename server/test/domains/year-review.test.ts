@@ -138,7 +138,12 @@ test('money in without a category is neither income nor less spending, and too m
   s.add('2026-05-05', 'Mystery Deposit', -1000, ['OTHER']);
   r = s.review();
   assert.equal(r.totals.leftover_pct, null);
-  assert.match(r.headline, /with \$26,400 left over\./);
+  assert.match(
+    r.headline,
+    /with \$26,400 left over\. \$3,000 came in without a category, so it isn't counted as income\./,
+  );
+  // It isn't a place you spent money at, either.
+  assert.ok(!r.top_places.some((p) => p.name === 'Mystery Deposit'));
 });
 
 test('a bill that stopped during the year, or changed since, is still a bill', () => {
@@ -317,4 +322,101 @@ test('an older monthly report finds that month’s bills and price rises, whatev
   assert.ok(!report('2026-05').notable.some((n) => n.kind === 'price'));
   // Only two charges by the end of November: found from today's.
   assert.equal(report('2025-11').totals.bills, 1500 + 300 + 15.49);
+});
+
+test('early in a year with long history, no bank is blamed for there being nothing to compare', () => {
+  const s = setup();
+  s.live('2024-12', '2027-03');
+  let r = s.review(2027, '2027-03-31');
+  assert.equal(r.months.length, 2);
+  assert.equal(r.comparison, null);
+  assert.equal(r.short_history, null);
+  // Three finished months are enough.
+  r = s.review(2027, '2027-04-01');
+  assert.equal(r.comparison?.to_month, '2027-03');
+  assert.match(r.headline, /That's about what you spent in the same months of 2026\./);
+});
+
+test('months with nothing in them the year before are a gap, not a saving', () => {
+  const s = setup();
+  s.add('2024-12-09', 'Amazon Prime', 139);
+  s.live('2025-07', '2026-12', { groceries: 300 });
+  const r = s.review();
+  assert.equal(r.comparison?.from_month, '2026-07');
+  assert.equal(r.comparison?.previous_spent, 6 * 1800);
+});
+
+test('a change is listed from 20% and $100, at most three each way, biggest first', () => {
+  const s = setup();
+  s.live('2025-01', '2026-12', { groceries: 300 });
+  const change = (kind: readonly [string, string?], before: number, now: number) => {
+    s.add('2025-05-03', `Shop ${kind[1] ?? kind[0]}`, before, kind);
+    s.add('2026-05-03', `Shop ${kind[1] ?? kind[0]}`, now, kind);
+  };
+  change(['TRAVEL'], 1000, 1500);
+  change(['MEDICAL'], 200, 350);
+  change(['ENTERTAINMENT'], 100, 210);
+  change(['GENERAL_MERCHANDISE'], 100, 500);
+  change(['TRANSPORTATION'], 100, 190); // 90%, but only $90
+  change(['FOOD_AND_DRINK', 'FOOD_AND_DRINK_RESTAURANT'], 1000, 1150); // $150, but only 15%
+  const r = s.review();
+  assert.deepEqual(
+    r.comparison?.changes.map((c) => c.text.replace(/ than in 2025$/, '')),
+    [
+      '50% more on Travel ($1,500 vs $1,000)',
+      '400% more on Shopping ($500 vs $100)',
+      '75% more on Health ($350 vs $200)',
+    ],
+  );
+  assert.match(r.headline, /You spent \$1,400 more than in 2025\./);
+});
+
+test('a big purchase from a shop that later bills you monthly is still a purchase', () => {
+  const s = setup();
+  s.live('2026-01', '2026-12');
+  s.add('2026-03-14', 'Apple', 999);
+  for (let m = '2026-06'; m <= '2026-12'; m = shiftMonth(m, 1)) s.add(`${m}-20`, 'Apple', 9.99);
+  const r = s.review();
+  assert.equal(r.biggest[0].name, 'Apple');
+  assert.equal(r.biggest[0].amount, 999);
+  assert.equal(r.top_places.find((p) => p.name === 'Apple')?.amount, 999);
+  assert.equal(r.totals.bills, 12 * 1800 + 69.93);
+});
+
+test('one refund cancels one purchase before it, and a split purchase shows whole', () => {
+  const s = setup();
+  s.live('2026-01', '2026-12');
+  s.add('2026-02-01', 'Best Buy', -800); // for something bought last year
+  s.add('2026-04-03', 'Best Buy', 800);
+  s.add('2026-05-03', 'Lowes', 700);
+  s.add('2026-05-04', 'Lowes', 700);
+  s.add('2026-05-20', 'Lowes', -700);
+  const id = s.add('2026-06-06', 'Costco', 600);
+  s.sort();
+  const category = (name: string) => s.stores.categories.getCategoryByName(name)?.id;
+  s.services.splitService.saveSplits(id, [
+    { category_id: category('Groceries'), amount: 350 },
+    { category_id: category('Shopping'), amount: 250 },
+  ]);
+  const r = s.review();
+  assert.deepEqual(
+    r.biggest.map((b) => [b.name, b.amount]),
+    [
+      ['Best Buy', 800],
+      ['Lowes', 700],
+      ['Costco', 600],
+    ],
+  );
+});
+
+test('the headline says when you spent more than you earned, and since when net worth is known', () => {
+  const s = setup();
+  s.live('2026-01', '2026-12', { pay: 1000 });
+  s.snapshot('2026-12-02', 1500);
+  s.snapshot('2026-12-31', 1000);
+  s.snapshot('2027-01-02', 9000); // after the year
+  assert.equal(
+    s.review().headline,
+    'You brought in $12,000 and spent $21,600, $9,600 more than you earned. Net worth fell $500 since Dec 2.',
+  );
 });
