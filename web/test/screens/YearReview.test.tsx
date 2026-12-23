@@ -20,6 +20,7 @@ const review: Review = {
     spent: i === 7 ? 5200 : 3000,
     leftover: i === 7 ? -200 : 2000,
     from_funds: i === 7 ? 650 : 0,
+    uncategorized_in: 0,
   })),
   totals: {
     income: 60000,
@@ -124,7 +125,7 @@ test('says why there is no comparison, what is missing, and which months the per
     short_history: { name: 'Demo Bank', first_date: '2026-03-12' },
   });
   expect(note()).toBe(
-    'There’s no comparison with 2025. Demo Bank’s history starts on Mar 12, 2026, so anything before that isn’t ' +
+    'There’s no comparison with 2025. Demo Bank’s history starts on Mar 12, 2026, so what it had before that isn’t ' +
       'in these numbers. From then on, 36% was left over in the full months (April to December).',
   );
   // Not beside the year's own amounts, which it doesn't match.
@@ -134,9 +135,14 @@ test('says why there is no comparison, what is missing, and which months the per
 
 test('this year says it counts the months that are over', async () => {
   vi.setSystemTime(new Date('2026-12-23T12:00:00'));
-  await show({ is_current: true, months: review.months.slice(0, 11) });
+  await show({
+    is_current: true,
+    months: review.months.slice(0, 11),
+    comparison: { ...review.comparison!, to_month: '2026-11' },
+  });
   screen.getByText('Left over in 2026 so far');
   expect(note()).toBe('2026 counts the months that are over: January to November.');
+  expect(pills()[1]).toBe('Spending vs 2025, Jan to Nov−$1,800');
 });
 
 test('money in without a category is named, with the month to sort first', async () => {
@@ -186,7 +192,9 @@ test('pay without a category is not called overspending', async () => {
   await show({
     totals: { ...review.totals, income: 0, leftover: -38200, leftover_pct: null, uncategorized_in: 60000 },
     uncategorized: { category_id: 12, month: '2026-03' },
+    months: review.months.map((m) => ({ ...m, income: 0, leftover: -m.spent, uncategorized_in: 5500 })),
   });
+  expect(screen.queryByText(/overspent/)).toBeNull();
   expect(document.querySelector('.hero')?.textContent).toMatch(
     /^Spent in 2026\$38,200\$0 in, \$60,000 without a category/,
   );

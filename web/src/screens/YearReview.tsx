@@ -78,11 +78,17 @@ export default function YearReview({ params, navigate }: { params: URLSearchPara
   );
 }
 
+// With enough money left uncategorized to cover it, "overspent" would be wrong: only what was spent is known.
+const isPayMissing = (t: { leftover: number; uncategorized_in: number }) =>
+  t.leftover < 0 && t.uncategorized_in > -t.leftover;
+
+// The comparison is of all twelve months, so it can go by the year's name alone.
+const comparesWholeYear = (r: Review) => Boolean(r.comparison?.is_whole) && r.months.length === 12;
+
 function HeroCard({ r }: { r: Review }) {
   const { income, spent, leftover, leftover_pct: pct, leftover_pct_from: pctFrom, uncategorized_in } = r.totals;
   const { comparison: c, net_worth: nw } = r;
-  // With enough pay left uncategorized to cover it, "overspent" would be wrong: only what was spent is known.
-  const spentOnly = leftover < 0 && uncategorized_in > -leftover;
+  const spentOnly = isPayMissing(r.totals);
   // A percent of only some months would sit beside amounts it doesn't match: CoverageNote has that one.
   const showPct = pct !== null && pct > 0 && leftover > 0 && pctFrom === r.months[0].month;
   return (
@@ -114,7 +120,7 @@ function HeroCard({ r }: { r: Review }) {
         {c && (
           <span className="hero-pill">
             Spending vs {c.year}
-            {!c.is_whole && `, ${shortMonthName(c.from_month)} to ${shortMonthName(c.to_month)}`}
+            {!comparesWholeYear(r) && `, ${shortMonthName(c.from_month)} to ${shortMonthName(c.to_month)}`}
             <b>{signedMoney(c.spent - c.previous_spent, fmt0)}</b>
           </span>
         )}
@@ -135,7 +141,7 @@ function CoverageNote({ r }: { r: Review }) {
   if (c && !c.is_whole) lines.push(`The comparison with ${c.year} is for ${monthRange(c.from_month, c.to_month)}.`);
   if (!c && short) lines.push(`There’s no comparison with ${r.year - 1}.`);
   if (short) {
-    const missing = short.first_date > `${first}-01` ? ', so anything before that isn’t in these numbers' : '';
+    const missing = short.first_date > `${first}-01` ? ', so what it had before that isn’t in these numbers' : '';
     lines.push(`${short.name}’s history starts on ${longDate(short.first_date)}${missing}.`);
   }
   if (pct !== null && pct > 0 && pctFrom && pctFrom > first)
@@ -186,7 +192,12 @@ function MonthsCard({ r, navigate }: { r: Review; navigate: Navigate }) {
       <MonthAxis months={r.months.map((m) => m.month)} />
       <p className="muted small" aria-live="polite">
         {fmt0(shown.income)} in,{' '}
-        {shown.leftover >= 0 ? `${fmt0(shown.leftover)} left over` : `${fmt0(-shown.leftover)} overspent`}.
+        {isPayMissing(shown)
+          ? `${fmt0(shown.uncategorized_in)} without a category`
+          : shown.leftover >= 0
+            ? `${fmt0(shown.leftover)} left over`
+            : `${fmt0(-shown.leftover)} overspent`}
+        .
         {Math.round(shown.from_funds) > 0 &&
           ` ${fmt0(shown.from_funds)} of the spending came from sinking funds, which the month’s report leaves out.`}
       </p>
@@ -221,7 +232,7 @@ function ChangesCard({ r }: { r: Review }) {
 // The months a comparison covers, when that isn't all twelve.
 function ComparedMonths({ r }: { r: Review }) {
   const c = r.comparison;
-  if (!c || (c.is_whole && r.months.length === 12)) return null;
+  if (!c || comparesWholeYear(r)) return null;
   return <p className="muted small">{monthRange(c.from_month, c.to_month)} of both years.</p>;
 }
 

@@ -81,7 +81,14 @@ test('a year adds up its months and compares them with the year before', () => {
   s.add('2026-08-09', 'Hilton', 1100, ['TRAVEL']);
   const r = s.review();
   assert.equal(r.months.length, 12);
-  assert.deepEqual(r.months[7], { month: '2026-08', income: 4000, spent: 2900, leftover: 1100, from_funds: 0 });
+  assert.deepEqual(r.months[7], {
+    month: '2026-08',
+    income: 4000,
+    spent: 2900,
+    leftover: 1100,
+    from_funds: 0,
+    uncategorized_in: 0,
+  });
   assert.equal(r.totals.income, 48000);
   assert.equal(r.totals.spent, 12 * 1800 + 1100);
   assert.equal(r.totals.leftover, 48000 - 22700);
@@ -419,6 +426,35 @@ test("months after this year's history stops are not a saving", () => {
   assert.equal(r.comparison?.is_whole, false);
   assert.equal(r.comparison?.spent, r.comparison?.previous_spent);
   assert.deepEqual(r.comparison?.changes, []);
+});
+
+test('a one-off from a shop that already bills you is a purchase, not a new price', () => {
+  const s = setup();
+  s.live('2025-01', '2026-12');
+  for (let m = '2025-01'; m <= '2026-12'; m = shiftMonth(m, 1)) {
+    s.add(`${m}-06`, 'Apple', 10);
+    s.add(`${m}-07`, 'Verizon', 65, ['RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_TELEPHONE']);
+  }
+  s.add('2026-05-20', 'Apple', 999);
+  s.add('2026-03-25', 'Verizon', 899, ['RENT_AND_UTILITIES', 'RENT_AND_UTILITIES_TELEPHONE']);
+  const r = s.review();
+  assert.equal(r.totals.everyday, 999 + 899);
+  assert.deepEqual(
+    r.biggest.map((b) => b.amount),
+    [999, 899],
+  );
+  const may = s.services.monthlyReportService.getMonthlyReport('2026-05', '2027-01-02');
+  assert.equal(may.totals.everyday, 999);
+  assert.ok(!may.notable.some((n) => n.kind === 'price'));
+});
+
+test('a bill you cancelled is still a bill in its first months', () => {
+  const s = setup();
+  s.live('2025-10', '2026-08');
+  for (let m = '2026-01'; m <= '2026-05'; m = shiftMonth(m, 1)) s.add(`${m}-14`, 'Gym', 50);
+  s.sort();
+  for (const month of ['2026-01', '2026-02', '2026-05'])
+    assert.equal(s.services.monthlyReportService.getMonthlyReport(month, '2026-09-10').totals.everyday, 0);
 });
 
 test('one refund cancels one purchase before it, and a split purchase shows whole', () => {

@@ -9,6 +9,8 @@ export type YearMonth = {
   leftover: number;
   /** The part of spent that sinking funds paid. */
   from_funds: number;
+  /** What came in without a category: in neither income nor spent. */
+  uncategorized_in: number;
 };
 
 /** One spending category over the months shown. */
