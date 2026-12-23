@@ -14,6 +14,7 @@ import type { IReadonlyGoalStore } from '../../db/interfaces/goal-store.ts';
 import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
 import type { IReadonlyNetWorthService } from '../insights/interfaces/net-worth-service.ts';
 import type { IReadonlyRecurringService } from '../planning/interfaces/recurring-service.ts';
+import type { IReadonlyPaycheckPlanService } from '../planning/interfaces/paycheck-plan-service.ts';
 import type { IReadonlyForecastService } from '../planning/interfaces/forecast-service.ts';
 import type { IReadonlyTrendService } from '../insights/interfaces/trend-service.ts';
 import type { IReadonlyDebtService } from '../planning/interfaces/debt-service.ts';
@@ -118,6 +119,12 @@ const TOOLS = [
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
+    name: 'get_paycheck_plan',
+    description:
+      'What each paycheck has to cover before the next one: one period from today to the next payday (its bills included), then one for each of the next two paychecks. Use for "how much can I spend until payday" and "what does my next paycheck cover". In a period, cushion is what always stays in checking, set_aside is money already in sinking funds or rollover budgets, funds is this month\'s sinking-fund amounts, keep is held for a later period, and left is what is left to use. short is how much a period doesn\'t cover. An estimate only.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
     name: 'get_owed',
     description:
       'Money other people owe the user back for charges they paid: who, for what, how much is still owed and for how many days, and the latest ones that were paid back or that they stopped expecting.',
@@ -165,6 +172,7 @@ export class AskService implements IReadonlyAskService {
   #netWorthService: IReadonlyNetWorthService;
   #recurringService: IReadonlyRecurringService;
   #forecastService: IReadonlyForecastService;
+  #paycheckPlanService: IReadonlyPaycheckPlanService;
   #trendService: IReadonlyTrendService;
   #debtService: IReadonlyDebtService;
 
@@ -178,6 +186,7 @@ export class AskService implements IReadonlyAskService {
     netWorthService,
     recurringService,
     forecastService,
+    paycheckPlanService,
     trendService,
     debtService,
   }: {
@@ -191,6 +200,7 @@ export class AskService implements IReadonlyAskService {
     netWorthService: IReadonlyNetWorthService;
     recurringService: IReadonlyRecurringService;
     forecastService: IReadonlyForecastService;
+    paycheckPlanService: IReadonlyPaycheckPlanService;
     trendService: IReadonlyTrendService;
     debtService: IReadonlyDebtService;
   }) {
@@ -203,6 +213,7 @@ export class AskService implements IReadonlyAskService {
     this.#netWorthService = netWorthService;
     this.#recurringService = recurringService;
     this.#forecastService = forecastService;
+    this.#paycheckPlanService = paycheckPlanService;
     this.#trendService = trendService;
     this.#debtService = debtService;
   }
@@ -303,6 +314,8 @@ export class AskService implements IReadonlyAskService {
         const { points, ...rest } = this.#forecastService.getCashForecast(today);
         return rest;
       }
+      case 'get_paycheck_plan':
+        return this.#paycheckPlanService.getPaycheckPlan(today);
       case 'get_owed':
         return this.#getOwed(today);
       case 'get_debt_plan': {

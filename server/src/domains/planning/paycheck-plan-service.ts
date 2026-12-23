@@ -78,13 +78,12 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
     this.#fundService = fundService;
   }
 
-  getPaycheckPlan(today: string): PaycheckPlan {
-    const recurring = this.#recurringService.getRecurring(today);
+  getPaycheckPlan(today: string, options: { recurring?: Recurring } = {}): PaycheckPlan {
+    const recurring = options.recurring ?? this.#recurringService.getRecurring(today);
     const settings = this.#budgetSettingsService.getBudgetSettings();
     const cushion = Math.max(0, settings.lowBalanceAmount);
     const { accounts } = this.#forecastService.getCashAccounts();
-    const cashIds = new Set(accounts.map((a) => a.account_id));
-    const paychecks = getPaychecks(recurring.income.filter((i) => cashIds.has(i.account_id)));
+    const paychecks = this.#getCheckingPaychecks(recurring);
 
     // Shown: today's stretch and the next paychecks. Worked out: at least one more pay cycle, or the
     // last one shown would never keep anything for what comes after it.
@@ -145,6 +144,18 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
         usual_payment: round2(sum(recurring.card_payments.map((c) => c.amount))),
       },
     };
+  }
+
+  getPaychecksSince(since: string, recurring: Recurring): { name: string; date: string }[] {
+    return this.#getCheckingPaychecks(recurring)
+      .filter((p) => p.last_date >= since)
+      .map((p) => ({ name: p.name, date: p.last_date }));
+  }
+
+  // Pay that goes into savings isn't there to plan with.
+  #getCheckingPaychecks({ income }: Recurring): RecurringItem[] {
+    const cashIds = new Set(this.#forecastService.getCashAccounts().accounts.map((a) => a.account_id));
+    return getPaychecks(income.filter((i) => cashIds.has(i.account_id)));
   }
 
   // The calendar's bills and pay, less today's pay (it isn't in yet), as `cash`. In `flow` a bill a

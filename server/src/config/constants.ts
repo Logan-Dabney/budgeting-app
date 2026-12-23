@@ -115,6 +115,7 @@ export const SETTING_DEFAULTS = {
   lowBalanceAlertsEnabled: true, // checking may run low in the next two weeks
   subscriptionAlertsEnabled: true, // a new repeating charge was found
   refundAlertsEnabled: true, // money back from a merchant
+  paycheckAlertsEnabled: true, // a paycheck is in: what it covers and what's left to use
   digestEnabled: true, // weekly Sunday digest
   digestHour: 18, // hour of day (owner's time zone) the digest goes out
   reportEnabled: true, // monthly report on the 1st
@@ -162,6 +163,7 @@ export const ALERT_KINDS = [
   'lowbalance',
   'subscription',
   'refund',
+  'paycheck',
   'digest',
   'report',
   'backup',

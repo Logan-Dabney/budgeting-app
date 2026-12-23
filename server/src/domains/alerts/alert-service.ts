@@ -21,6 +21,7 @@ import type { IReadonlyBudgetSettingsService } from '../budget/interfaces/budget
 import type { BudgetSettings } from '../budget/types/budget-settings.ts';
 import type { IReadonlyRecurringService } from '../planning/interfaces/recurring-service.ts';
 import type { Recurring, RecurringItem } from '../planning/types/recurring.ts';
+import type { IReadonlyPaycheckPlanService } from '../planning/interfaces/paycheck-plan-service.ts';
 import type { IReadonlyCalendarService } from '../planning/interfaces/calendar-service.ts';
 import type { IReadonlyPaybackService } from '../transactions/interfaces/payback-service.ts';
 import type { IAlertService } from './interfaces/alert-service.ts';
@@ -57,6 +58,7 @@ export class AlertService implements IAlertService {
   #budgetSettingsService: IReadonlyBudgetSettingsService;
   #recurringService: IReadonlyRecurringService;
   #calendarService: IReadonlyCalendarService;
+  #paycheckPlanService: IReadonlyPaycheckPlanService;
   #readonlyHistoryLoadService: IReadonlyHistoryLoadService;
 
   constructor({
@@ -71,6 +73,7 @@ export class AlertService implements IAlertService {
     budgetSettingsService,
     recurringService,
     calendarService,
+    paycheckPlanService,
     readonlyHistoryLoadService,
   }: {
     alertStore: IAlertStore;
@@ -84,6 +87,7 @@ export class AlertService implements IAlertService {
     budgetSettingsService: IReadonlyBudgetSettingsService;
     recurringService: IReadonlyRecurringService;
     calendarService: IReadonlyCalendarService;
+    paycheckPlanService: IReadonlyPaycheckPlanService;
     readonlyHistoryLoadService: IReadonlyHistoryLoadService;
   }) {
     this.#alertStore = alertStore;
@@ -97,6 +101,7 @@ export class AlertService implements IAlertService {
     this.#budgetSettingsService = budgetSettingsService;
     this.#recurringService = recurringService;
     this.#calendarService = calendarService;
+    this.#paycheckPlanService = paycheckPlanService;
     this.#readonlyHistoryLoadService = readonlyHistoryLoadService;
   }
 
@@ -148,6 +153,7 @@ export class AlertService implements IAlertService {
     if (settings.subscriptionAlertsEnabled && !this.#readonlyHistoryLoadService.isHistoryLoading())
       candidates.push(...this.#getNewSubscriptionAlerts(today, bills));
     if (settings.refundAlertsEnabled) candidates.push(...this.#getRefundAlerts(today, settings));
+    if (settings.paycheckAlertsEnabled) candidates.push(...this.#getPaycheckAlerts(today, rec));
     // Checking is projected to run low in the next two weeks. One alert per dip
     // (keyed by the day it starts), so it isn't repeated every day until then.
     const low = settings.lowBalanceAlertsEnabled ? this.#getLowBalanceWarning(today, rec, settings) : null;
@@ -258,6 +264,44 @@ export class AlertService implements IAlertService {
         url: `#/activity?month=${t.date.slice(0, 7)}`,
       };
     });
+  }
+
+  // A paycheck that came in over the last 3 days: what it covers before the next one, and what's left to
+  // use. One alert per payday, also when two people are paid that day.
+  #getPaycheckAlerts(today: string, recurring: Recurring): AlertCandidate[] {
+    const paychecks = this.#paycheckPlanService.getPaychecksSince(addDays(today, -3), recurring);
+    if (!paychecks.length) return [];
+    const plan = this.#paycheckPlanService.getPaycheckPlan(today, { recurring });
+    const now = plan.periods[0];
+    if (!plan.has_paydays || !now) return [];
+    const until = shortDate(now.to);
+    const { shortage } = plan;
+    // A shortage of the paychecks after this one has its own warning on the screen.
+    const isShort = shortage !== null && shortage.amount >= 1 && shortage.date <= now.to;
+    const names = [...new Set(paychecks.map((p) => p.name))];
+    const parts = [
+      `${names.join(' and ')}.`,
+      now.bills.length
+        ? `Bills until ${until} come to ${formatMoneyWholeAbs(now.bills_total)}.`
+        : `No bills until ${until}.`,
+    ];
+    if (now.funds >= 1) parts.push(`${formatMoneyWholeAbs(now.funds)} is for sinking funds.`);
+    if (now.keep >= 1)
+      parts.push(
+        `Keep ${formatMoneyWholeAbs(now.keep)} for later${now.keep_for ? ` (${now.keep_for.name}, due ${shortDate(now.keep_for.date)})` : ''}.`,
+      );
+    const latest = paychecks.map((p) => p.date).sort()[paychecks.length - 1];
+    return [
+      {
+        key: `paycheck:${latest}`,
+        kind: 'paycheck',
+        title: isShort
+          ? `Paycheck in, but checking could be ${formatMoneyWholeAbs(shortage.amount)} short by ${shortDate(shortage.date)}`
+          : `Paycheck in: ${formatMoneyWholeAbs(now.left)} left to use until ${until}`,
+        body: parts.join(' '),
+        url: '#/insights?view=bills&by=paycheck',
+      },
+    ];
   }
 
   #getLowBalanceWarning(today: string, recurring: Recurring, settings: BudgetSettings): AlertCandidate | null {

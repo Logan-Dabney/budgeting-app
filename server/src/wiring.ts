@@ -556,6 +556,7 @@ export function buildServices(
     budgetSettingsService,
     recurringService,
     calendarService,
+    paycheckPlanService,
     readonlyHistoryLoadService: historyLoadService,
   });
 
@@ -686,6 +687,7 @@ export function buildServices(
     netWorthService,
     recurringService,
     forecastService,
+    paycheckPlanService,
     trendService,
     debtService,
   });

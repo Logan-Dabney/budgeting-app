@@ -59,6 +59,7 @@ interface AppSettings {
   lowBalanceAlertsEnabled: boolean;
   subscriptionAlertsEnabled: boolean;
   refundAlertsEnabled: boolean;
+  paycheckAlertsEnabled: boolean;
   digestHour: number;
   digestEnabled: boolean;
   reportEnabled: boolean | null;
@@ -72,7 +73,8 @@ type AlertSwitch =
   | 'priceAlertsEnabled'
   | 'lowBalanceAlertsEnabled'
   | 'subscriptionAlertsEnabled'
-  | 'refundAlertsEnabled';
+  | 'refundAlertsEnabled'
+  | 'paycheckAlertsEnabled';
 
 // An auto-rule, as GET /api/rules sends it.
 interface Rule {
@@ -460,6 +462,7 @@ function Notifications({
     lowBalanceAlertsEnabled: true,
     subscriptionAlertsEnabled: true,
     refundAlertsEnabled: true,
+    paycheckAlertsEnabled: true,
   });
   const [hour, setHour] = useState('18');
   const [digest, setDigest] = useState(true);
@@ -485,6 +488,7 @@ function Notifications({
       lowBalanceAlertsEnabled: settings.lowBalanceAlertsEnabled,
       subscriptionAlertsEnabled: settings.subscriptionAlertsEnabled,
       refundAlertsEnabled: settings.refundAlertsEnabled,
+      paycheckAlertsEnabled: settings.paycheckAlertsEnabled,
     });
     setHour(String(settings.digestHour));
     setDigest(settings.digestEnabled);
@@ -653,6 +657,14 @@ function Notifications({
               </div>
             </>
           )}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={kinds.paycheckAlertsEnabled}
+              onChange={switchKind('paycheckAlertsEnabled')}
+            />
+            Paycheck is in, with what’s left to use
+          </label>
           <label className="check">
             <input type="checkbox" checked={digest} onChange={(e) => setDigest(e.target.checked)} />
             Sunday summary of my week
