@@ -353,13 +353,19 @@ export default function Budget({
   );
 }
 
-// "At this pace you'll have about $640 left on Nov 30."
+// "At this pace you'll have about $640 left on Nov 30. Counts $2,600 of pay still to come and $370 of bills still due."
 function OnTrack({ projected }: { projected: MonthProjection }) {
   const over = projected.leftover < 0;
+  // Under 50 cents would read "$0".
+  const counted = [
+    Math.round(projected.income_expected) > 0 && `${fmt0(projected.income_expected)} of pay still to come`,
+    Math.round(projected.bills_due) > 0 && `${fmt0(projected.bills_due)} of bills still due`,
+  ].filter(Boolean);
   return (
     <p className="on-track">
       At this pace you'll {over ? 'be' : 'have'} about <b>{fmt0(Math.abs(projected.leftover))}</b>{' '}
       {over ? 'over' : 'left'} on <span className="nowrap">{shortDate(projected.date)}</span>.
+      {counted.length > 0 && <span className="on-track-note"> Counts {counted.join(' and ')}.</span>}
     </p>
   );
 }

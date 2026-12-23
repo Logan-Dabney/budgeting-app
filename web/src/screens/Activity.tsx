@@ -354,9 +354,13 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           ) : (
             <>
               No transactions{inCategory} for {monthLabel(month)}.
-              {!categoryId && txns.data.length === 0
-                ? ' They show up here once a linked bank syncs, or after you import a bank file under Settings › Accounts.'
-                : ''}
+              {!categoryId && txns.data.length === 0 && (
+                <>
+                  {' '}
+                  They show up here once a linked bank syncs, or after you import a bank file under{' '}
+                  <a href="#/settings/accounts">Settings › Accounts</a>.
+                </>
+              )}
             </>
           )}
         </Empty>
@@ -803,7 +807,7 @@ function Recategorize({
         {split && (
           <>
             <h3 className="sheet-sub">Split across {txn.splits?.length} categories</h3>
-            <SplitParts txn={txn} />
+            <SplitParts txn={txn} funds={funds} />
             <button type="button" className="secondary" onClick={() => setSplitting(true)}>
               Edit split
             </button>

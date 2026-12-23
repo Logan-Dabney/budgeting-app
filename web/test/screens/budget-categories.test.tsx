@@ -130,3 +130,18 @@ test('the ring says 0%, not a negative percent, when the month nets below 0', as
   expect(screen.getByRole('img', { name: '0% of budget spent' })).toBeTruthy();
   expect(document.querySelector('.ring-label b')?.textContent).toBe('0%');
 });
+
+// Issue #150, finding 9.
+test('the on-track line says which pay and bills it counts', async () => {
+  const projected = { date: '2026-12-31', leftover: 1270, income_expected: 2600, bills_due: 0.4 };
+  await showBudget({ ...summary, projected } as typeof summary);
+  expect(document.querySelector('.on-track')?.textContent).toBe(
+    "At this pace you'll have about $1,270 left on Dec 31. Counts $2,600 of pay still to come.",
+  );
+  cleanup();
+  await showBudget({ ...summary, projected: { ...projected, bills_due: 370 } } as typeof summary);
+  screen.getByText(/Counts \$2,600 of pay still to come and \$370 of bills still due\./);
+  cleanup();
+  await showBudget({ ...summary, projected: { ...projected, income_expected: 0 } } as typeof summary);
+  expect(screen.queryByText(/Counts/)).toBeNull();
+});

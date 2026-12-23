@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { api } from '../api/client.ts';
 import { fetchFile } from '../api/files.ts';
+import { AccountSettingsLink } from '../components/AccountSettingsLink.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Sheet } from '../components/Sheet.tsx';
@@ -633,7 +634,11 @@ function MortgageSheet({ data, onClose, onChanged }: { data: TaxYear; onClose: (
           </div>
         )}
       </dl>
-      {mi.mortgages.length === 0 && <p className="muted">Add your mortgage in Settings › Accounts to estimate this.</p>}
+      {mi.mortgages.length === 0 && (
+        <p className="muted">
+          Add your mortgage in <AccountSettingsLink back="taxes" /> to estimate this.
+        </p>
+      )}
       {mi.mortgages.some((m) => m.source === 'estimate') && (
         <p className="muted small">
           Worked out from each mortgage payment and your rate. Your lender's 1098 (box 1) is the real number; enter it

@@ -22,7 +22,7 @@ import {
 import { FaceIdGlyph } from '../components/FaceIdGlyph.tsx';
 import { OtherPhones } from '../components/OtherPhones.tsx';
 import type { PasskeyRow } from '../types/passkeys.ts';
-import { FundSelect } from '../components/FundSelect.tsx';
+import { FundSelect, fundEmoji } from '../components/FundSelect.tsx';
 import {
   dayAndTime,
   dayLabel,
@@ -181,7 +181,12 @@ export default function Settings({
       </section>
 
       <h2 className="group-h">Alerts</h2>
-      <Notifications settings={settings.data} onSave={saveSettings} show={params.get('view') === 'alerts'} />
+      <Notifications
+        settings={settings.data}
+        loading={settings.loading}
+        onSave={saveSettings}
+        show={params.get('view') === 'alerts'}
+      />
 
       <h2 className="group-h">Budgeting</h2>
       <Section
@@ -195,6 +200,7 @@ export default function Settings({
           </button>
         }
       >
+        {cats.loading && !cats.data && <p className="muted small">Loading…</p>}
         <ul className="list tight">
           {cats.data?.map((c) => (
             <li key={c.id}>
@@ -214,7 +220,15 @@ export default function Settings({
 
       <RulesCard rules={rules} categories={cats.data} />
 
-      {settings.data && <Preferences value={settings.data} onSave={saveSettings} />}
+      {(settings.data || !settings.error) && (
+        <Section id="settings.leftover" title="Leftover money" defaultOpen={false}>
+          {settings.data ? (
+            <Preferences value={settings.data} onSave={saveSettings} />
+          ) : (
+            <p className="muted small">Loading…</p>
+          )}
+        </Section>
+      )}
 
       {isOwner && (
         <>
@@ -361,48 +375,46 @@ function Preferences({ value, onSave }: { value: AppSettings; onSave: (body: Par
   const [debtRate, setDebtRate] = useState(String(value.debtMinRate));
   const [debtShare, setDebtShare] = useState(String(Math.round(value.debtShare * 100)));
   return (
-    <Section id="settings.leftover" title="Leftover money" defaultOpen={false}>
-      <form
-        className="form"
-        onChange={(e) => {
-          (e.target as HTMLElement).removeAttribute('aria-invalid');
-          result.reset();
-        }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          result.save(async () => {
-            checkNumbers([
-              [true, 'pref-months', 'Emergency fund size', months],
-              [true, 'pref-debt-rate', 'The APR for paying extra on debt', debtRate],
-              [true, 'pref-debt-share', 'The share toward that debt', debtShare],
-              [true, 'pref-invest', 'The share to invest', invest],
-            ]);
-            await onSave({
-              emergencyFundMonths: Number(months),
-              investShare: Number(invest) / 100,
-              debtMinRate: Number(debtRate),
-              debtShare: Number(debtShare) / 100,
-            });
+    <form
+      className="form"
+      onChange={(e) => {
+        (e.target as HTMLElement).removeAttribute('aria-invalid');
+        result.reset();
+      }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        result.save(async () => {
+          checkNumbers([
+            [true, 'pref-months', 'Emergency fund size', months],
+            [true, 'pref-debt-rate', 'The APR for paying extra on debt', debtRate],
+            [true, 'pref-debt-share', 'The share toward that debt', debtShare],
+            [true, 'pref-invest', 'The share to invest', invest],
+          ]);
+          await onSave({
+            emergencyFundMonths: Number(months),
+            investShare: Number(invest) / 100,
+            debtMinRate: Number(debtRate),
+            debtShare: Number(debtShare) / 100,
           });
-        }}
-      >
-        <label htmlFor="pref-months">Emergency fund size (months of spending)</label>
-        <input id="pref-months" inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} />
-        <label htmlFor="pref-debt-rate">Suggest paying extra on debt with an APR of at least (%)</label>
-        <input id="pref-debt-rate" inputMode="decimal" value={debtRate} onChange={(e) => setDebtRate(e.target.value)} />
-        <label htmlFor="pref-debt-share">Put at most this share of what's left toward that debt (%)</label>
-        <input
-          id="pref-debt-share"
-          inputMode="numeric"
-          value={debtShare}
-          onChange={(e) => setDebtShare(e.target.value)}
-        />
-        <label htmlFor="pref-invest">Of what's left at the end, invest this share (%)</label>
-        <input id="pref-invest" inputMode="numeric" value={invest} onChange={(e) => setInvest(e.target.value)} />
-        <p className="muted small">The rest goes to savings, or to a goal without a date if you have one.</p>
-        <SaveButton {...result} />
-      </form>
-    </Section>
+        });
+      }}
+    >
+      <label htmlFor="pref-months">Emergency fund size (months of spending)</label>
+      <input id="pref-months" inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} />
+      <label htmlFor="pref-debt-rate">Suggest paying extra on debt with an APR of at least (%)</label>
+      <input id="pref-debt-rate" inputMode="decimal" value={debtRate} onChange={(e) => setDebtRate(e.target.value)} />
+      <label htmlFor="pref-debt-share">Put at most this share of what's left toward that debt (%)</label>
+      <input
+        id="pref-debt-share"
+        inputMode="numeric"
+        value={debtShare}
+        onChange={(e) => setDebtShare(e.target.value)}
+      />
+      <label htmlFor="pref-invest">Of what's left at the end, invest this share (%)</label>
+      <input id="pref-invest" inputMode="numeric" value={invest} onChange={(e) => setInvest(e.target.value)} />
+      <p className="muted small">The rest goes to savings, or to a goal without a date if you have one.</p>
+      <SaveButton {...result} />
+    </form>
   );
 }
 
@@ -420,10 +432,12 @@ function checkNumbers(fields: [boolean, string, string, string][]) {
 
 function Notifications({
   settings,
+  loading,
   onSave,
   show,
 }: {
   settings: AppSettings | null;
+  loading: boolean;
   // Open the card and scroll to it.
   show: boolean;
   onSave: (body: Partial<AppSettings>) => Promise<void>;
@@ -542,6 +556,7 @@ function Notifications({
         </p>
       )}
       <ErrorNote error={error} />
+      {!settings && loading && <p className="muted small">Loading…</p>}
       {settings && (
         <form
           className="form"
@@ -1268,8 +1283,10 @@ function RulesCard({
                   </span>
                   <span className="muted small">
                     {r.category ? `→ ${r.category}` : 'Category left as is'}
-                    {r.fund_id && fundName(r.fund_id) ? ` · 🪣 ${fundName(r.fund_id)}` : ''} ·{' '}
-                    {plural(r.matches, 'transaction')}
+                    {r.fund_id && fundName(r.fund_id)
+                      ? ` · ${fundEmoji(funds.data, r.fund_id)} ${fundName(r.fund_id)}`
+                      : ''}{' '}
+                    · {plural(r.matches, 'transaction')}
                     {r.starts_on ? ` · from ${dayLabel(r.starts_on)}` : ''}
                     {untilNote(r)}
                   </span>
@@ -1281,6 +1298,7 @@ function RulesCard({
             </li>
           ))}
         </ul>
+        {!rules.data && !rules.error && <p className="muted small">Loading…</p>}
         {rules.data?.length === 0 && <p className="muted small">No rules yet.</p>}
       </Section>
 

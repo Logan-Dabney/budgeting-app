@@ -419,11 +419,11 @@ function IncomeCard({
       <div className="stats three">
         <div>
           <span className="label">This year</span>
-          <strong className="pos">{fmt0(income.dividends_ytd)}</strong>
+          <strong className="pos">{fmt(income.dividends_ytd)}</strong>
         </div>
         <div>
           <span className="label">Last 12 mo</span>
-          <strong className="pos">{fmt0(income.dividends_12m)}</strong>
+          <strong className="pos">{fmt(income.dividends_12m)}</strong>
         </div>
         <div>
           <span className="label">You added</span>

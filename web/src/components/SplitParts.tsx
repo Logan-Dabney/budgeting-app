@@ -1,5 +1,7 @@
 import { CategoryIcon } from './CategoryIcon.tsx';
+import { fundEmoji } from './FundSelect.tsx';
 import { fmt } from '../utils/format.ts';
+import type { FundPlan } from '../../../shared/types/funds.ts';
 
 // One part of a split transaction, as the server sends it.
 export interface SplitPart {
@@ -20,7 +22,7 @@ export function splitLabel(splits: { category: string | null }[]) {
 }
 
 // The parts of a split transaction, for the transaction sheet.
-export function SplitParts({ txn }: { txn: { amount: number; splits?: SplitPart[] } }) {
+export function SplitParts({ txn, funds }: { txn: { amount: number; splits?: SplitPart[] }; funds: FundPlan | null }) {
   const sign = txn.amount < 0 ? -1 : 1;
   return (
     <ul className="list tight split-parts">
@@ -30,7 +32,9 @@ export function SplitParts({ txn }: { txn: { amount: number; splits?: SplitPart[
           <div className="txn-main">
             <span className="txn-name">{s.category || 'Uncategorized'}</span>
             {(s.note || s.fund) && (
-              <span className="txn-meta muted">{[s.note, s.fund && `🪣 ${s.fund}`].filter(Boolean).join(' · ')}</span>
+              <span className="txn-meta muted">
+                {[s.note, s.fund && `${fundEmoji(funds, s.fund_id)} ${s.fund}`].filter(Boolean).join(' · ')}
+              </span>
             )}
           </div>
           <span className={sign < 0 ? 'amount pos' : 'amount'}>{sign < 0 ? `+${fmt(-s.amount)}` : fmt(s.amount)}</span>

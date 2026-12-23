@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
+import { AccountSettingsLink } from '../components/AccountSettingsLink.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LineChart } from '../components/LineChart.tsx';
 import { monthLabel, shiftMonth, thisMonth } from '../utils/dates.ts';
@@ -48,6 +49,8 @@ interface Payoff {
 interface MortgagePlan {
   account_id: string;
   name: string;
+  /** Where its numbers come from: 'manual' for one you added yourself. */
+  source: string;
   balance: number;
   interest_rate: number | null;
   monthly_payment: number | null;
@@ -193,9 +196,12 @@ function MortgagePayoff({
         <h2>📉 Pay off {m.name} early</h2>
         <p className="note warn">
           Add the {m.missing.map((x) => (x === 'rate' ? 'interest rate' : 'monthly payment')).join(' and ')} for your
-          mortgage (Settings › Accounts, tap the mortgage) to see when it's paid off and what extra payments would save.
+          mortgage to see when it's paid off and what extra payments would save.
         </p>
-        <button className="secondary" onClick={() => navigate('settings/accounts', { from: 'insights', back: 'debt' })}>
+        <button
+          className="secondary"
+          onClick={() => navigate('settings/accounts', { from: 'insights', back: 'debt', edit: m.account_id })}
+        >
           Go to account settings
         </button>
       </section>
@@ -241,14 +247,24 @@ function MortgagePayoff({
       </p>
       {now.never && (
         <p className="note error">
-          This payment doesn't cover the monthly interest, so the loan never shrinks. Check the rate and payment under
-          Settings › Accounts.
+          <span>
+            This payment doesn't cover the monthly interest, so the loan never shrinks. Check the rate and payment under{' '}
+            <AccountSettingsLink back="debt" edit={m.account_id} />.
+          </span>
         </p>
       )}
       {m.payment_from === 'payment_no_escrow' && (
         <p className="note warn">
-          Planning with your full {fmt(m.monthly_payment)} payment. If part of it is escrow (taxes and insurance), add
-          that under Settings › Accounts so only principal and interest count.
+          Planning with your full {fmt(m.monthly_payment)} payment.{' '}
+          {/* Only a mortgage you added yourself has a place to type the escrow. */}
+          {m.source === 'manual' ? (
+            <>
+              If part of it is escrow (taxes and insurance), add that under{' '}
+              <AccountSettingsLink back="debt" edit={m.account_id} /> so only principal and interest count.
+            </>
+          ) : (
+            'If part of it is escrow (taxes and insurance), paying it off takes longer than this says.'
+          )}
         </p>
       )}
 
@@ -257,7 +273,7 @@ function MortgagePayoff({
       )}
 
       <form className="form" onSubmit={save}>
-        <label htmlFor={`mp-monthly-${m.account_id}`}>Extra each month</label>
+        <label htmlFor={`mp-monthly-${m.account_id}`}>Extra each month on {m.name}</label>
         <div className="money-input">
           <span>$</span>
           <input
