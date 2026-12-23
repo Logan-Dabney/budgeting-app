@@ -78,13 +78,12 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
     this.#fundService = fundService;
   }
 
-  getPaycheckPlan(today: string): PaycheckPlan {
-    const recurring = this.#recurringService.getRecurring(today);
+  getPaycheckPlan(today: string, options: { recurring?: Recurring } = {}): PaycheckPlan {
+    const recurring = options.recurring ?? this.#recurringService.getRecurring(today);
     const settings = this.#budgetSettingsService.getBudgetSettings();
     const cushion = Math.max(0, settings.lowBalanceAmount);
     const { accounts } = this.#forecastService.getCashAccounts();
-    const cashIds = new Set(accounts.map((a) => a.account_id));
-    const paychecks = getPaychecks(recurring.income.filter((i) => cashIds.has(i.account_id)));
+    const paychecks = this.#getCheckingPaychecks(recurring);
 
     // Shown: today's stretch and the next paychecks. Worked out: at least one more pay cycle, or the
     // last one shown would never keep anything for what comes after it.
@@ -115,19 +114,29 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
     const rollover = this.#getUnspentRollover(today, recurring.bills);
     const reserve = inFunds + rollover;
 
+    const awaited = this.#getAwaited(paychecks, today);
     // From checking, a bill a fund pays goes out in full, whether or not checking really has the fund's money.
     const spent = isInSavings ? flow : cash;
+    const spentDays = getDailyBalances(spent, today, to);
+    const getShortage = (end: string) =>
+      accounts.length
+        ? this.#getShortage(
+            spentDays.filter((d) => d.date <= end),
+            spent.events,
+            cushion,
+            awaited,
+            today,
+          )
+        : null;
     const periods = this.#getPeriods({ today, ends, days, flow, cushion, reserve, needs });
-    const awaited = this.#getAwaited(paychecks, today);
     return {
       today,
       accounts: accounts.map((a) => a.name),
       has_paydays: hasPaydays,
       periods: accounts.length ? periods.slice(0, hasPaydays ? PAYCHECKS_SHOWN + 1 : 1) : [],
       daily_spend: round2(flow.daily_spend),
-      shortage: accounts.length
-        ? this.#getShortage(getDailyBalances(spent, today, to), spent.events, cushion, awaited, today)
-        : null,
+      shortage: getShortage(to),
+      shortage_before_payday: getShortage(ends[0]),
       awaited,
       set_aside: {
         funds: round2(inFunds),
@@ -145,6 +154,18 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
         usual_payment: round2(sum(recurring.card_payments.map((c) => c.amount))),
       },
     };
+  }
+
+  getPaychecksSince(since: string, recurring: Recurring): { name: string; date: string }[] {
+    return this.#getCheckingPaychecks(recurring)
+      .filter((p) => p.last_date >= since)
+      .map((p) => ({ name: p.name, date: p.last_date }));
+  }
+
+  // Pay that goes into savings isn't there to plan with.
+  #getCheckingPaychecks({ income }: Recurring): RecurringItem[] {
+    const cashIds = new Set(this.#forecastService.getCashAccounts().accounts.map((a) => a.account_id));
+    return getPaychecks(income.filter((i) => cashIds.has(i.account_id)));
   }
 
   // The calendar's bills and pay, less today's pay (it isn't in yet), as `cash`. In `flow` a bill a

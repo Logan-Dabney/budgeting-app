@@ -32,6 +32,12 @@ export type PaycheckPeriod = {
   left: number;
 };
 
+export type PaycheckShortage = {
+  amount: number;
+  date: string;
+  bill: { name: string; amount: number; date: string } | null;
+};
+
 // GET /api/paycheck-plan.
 export type PaycheckPlan = {
   today: string;
@@ -42,7 +48,9 @@ export type PaycheckPlan = {
   periods: PaycheckPeriod[];
   daily_spend: number;
   // Checking runs under the cushion: by how much, by when, and the biggest bill until then.
-  shortage: { amount: number; date: string; bill: { name: string; amount: number; date: string } | null } | null;
+  shortage: PaycheckShortage | null;
+  // The same, looking only as far as the next payday.
+  shortage_before_payday: PaycheckShortage | null;
   // Paychecks that were due and aren't in yet. They aren't counted until they are.
   awaited: { name: string; amount: number; date: string }[];
   // Money already set aside, and how much of it checking doesn't have after the bills.

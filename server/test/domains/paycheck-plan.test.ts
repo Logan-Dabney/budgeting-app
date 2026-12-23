@@ -365,3 +365,75 @@ test('fund needs: each month counts the one before as put in, and a due date tak
   fundService.addFundContribution(fixed, { amount: 60 }, TODAY);
   assert.deepEqual(needs(fixed)[0], ['2026-12', 40]);
 });
+
+test('a paycheck that came in gets one alert, with what is left to use', () => {
+  const { db, alertService, budgetSettingsService } = setup(
+    [...pay(), ...monthly('15', 'POWER CO', 200), ...monthly('28', 'LANDLORD', 2600)],
+    { today: '2026-12-02' },
+  );
+  const getAlerts = (today: string) => alertService.checkAlerts(today).filter((a) => a.kind === 'paycheck');
+  budgetSettingsService.saveBudgetSettings({ paycheckAlertsEnabled: false });
+  assert.deepEqual(getAlerts('2026-12-02'), []);
+  budgetSettingsService.saveBudgetSettings({ paycheckAlertsEnabled: true });
+  const [alert, ...others] = getAlerts('2026-12-02');
+  assert.deepEqual(others, []);
+  assert.deepEqual(
+    [alert.key, alert.title, alert.body, alert.url],
+    [
+      'paycheck:2026-12-01',
+      'Paycheck in: $2,100 left to use until Dec 15',
+      'ACME PAYROLL. Bills until Dec 15 come to $200. Keep $600 for later (LANDLORD, due Dec 28).',
+      '#/insights?view=bills&by=paycheck',
+    ],
+  );
+  // Said once, and not days later.
+  assert.deepEqual(getAlerts('2026-12-03'), []);
+  db.exec("DELETE FROM alerts WHERE kind = 'paycheck'");
+  assert.equal(getAlerts('2026-12-04').length, 1);
+  db.exec("DELETE FROM alerts WHERE kind = 'paycheck'");
+  assert.deepEqual(getAlerts('2026-12-05'), []);
+});
+
+test('the paycheck alert says when checking could be short before the next one', () => {
+  const { alertService } = setup([...pay(), ...monthly('12', 'LANDLORD', 900)], {
+    balance: 600,
+    today: '2026-12-02',
+  });
+  const alert = alertService.checkAlerts('2026-12-02').find((a) => a.kind === 'paycheck');
+  assert.equal(alert?.title, 'Paycheck in, but checking could be $400 short by Dec 12');
+});
+
+test('the paycheck alert sees a dip that starts before the next payday and gets deeper after it', () => {
+  const partner = MONTHS.map((m) => ({ date: `${m}-08`, name: 'BETA CLINIC', amount: -300, primary: 'INCOME' }));
+  const { alertService } = setup(
+    [...pay(), ...partner, ...monthly('06', 'GYM', 400), ...monthly('13', 'LANDLORD', 800)],
+    { balance: 150, today: '2026-12-02' },
+  );
+  const alert = alertService.checkAlerts('2026-12-02').find((a) => a.kind === 'paycheck');
+  assert.equal(alert?.title, 'Paycheck in, but checking could be $350 short by Dec 6');
+  assert.equal(alert?.body, 'ACME PAYROLL. The biggest bill by then is GYM ($400), due Dec 6.');
+});
+
+test("the paycheck alert names pay that isn't in yet, and only the payer of that day", () => {
+  const partner = MONTHS.slice(0, 5).map((m) => ({
+    date: `${m}-03`,
+    name: 'BETA CLINIC',
+    amount: -1500,
+    primary: 'INCOME',
+  }));
+  const { alertService } = setup([...pay(), ...partner], { today: '2026-12-04' });
+  const alert = alertService.checkAlerts('2026-12-04').find((a) => a.kind === 'paycheck');
+  assert.equal(alert?.body, "ACME PAYROLL. BETA CLINIC ($1,500) isn't in yet and isn't counted.");
+
+  const both = setup([...pay(), ...partner, { ...partner[0], date: '2026-12-03' }], { today: '2026-12-04' });
+  const second = both.alertService.checkAlerts('2026-12-04').find((a) => a.kind === 'paycheck');
+  assert.deepEqual([second?.key, second?.body], ['paycheck:2026-12-03', 'BETA CLINIC.']);
+});
+
+test("the paycheck alert waits while a new bank's history is loading", () => {
+  const { alertService, historyLoadService } = setup(pay(), { today: '2026-12-02' });
+  historyLoadService.startHistoryLoad('i');
+  assert.ok(!alertService.checkAlerts('2026-12-02').some((a) => a.kind === 'paycheck'));
+  historyLoadService.finishHistoryLoad('i');
+  assert.ok(alertService.checkAlerts('2026-12-02').some((a) => a.kind === 'paycheck'));
+});

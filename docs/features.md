@@ -111,7 +111,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
   notes, and ⋯ › Show hidden brings hidden ones back. They follow a pending charge
   when it posts, and so do a category and tax tag you picked.
 - **Alerts and notifications**: when a category passes 90% of its budget, a charge over $200 posts,
-  or a bill goes up, plus a summary every Sunday at 6 PM. They appear under the bell, and as phone
+  a bill goes up, or a paycheck is in (with what's left to use until the next one), plus a summary every Sunday at 6 PM. They appear under the bell, and as phone
   notifications once you turn them on in Settings. On iPhone this needs iOS 16.4+ and the app added
   to your Home Screen.
 
