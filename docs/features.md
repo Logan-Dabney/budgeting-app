@@ -52,6 +52,14 @@ Everything the app does, screen by screen. Want to see it first? Run the
     checking balance projected for each day ahead (up to 3 months out). Days where it would drop under
     your low-balance amount ($100 by default, in Settings) are tinted red, and you get a notification
     about two weeks ahead saying which bill causes it and how much to move into checking.
+  - *Bills* › *By paycheck*: what each paycheck covers before the next one, for now and the next two. From what's in
+    checking (or the paycheck) it takes the bills up to and including the next payday, everyday spending, the
+    low-balance amount from Settings, money you've already set aside, and this month's sinking-fund amounts. When a
+    later paycheck can't cover its bills, the earlier one keeps the difference. The rest is "Left to use". It says how
+    much checking would be short and by when, and it doesn't count a late paycheck until it's in. It asks once whether
+    your sinking-fund money is in checking or in savings. It only estimates: it moves no money, and month end still
+    decides about what's left. A rollover budget's money spent on a card counts as spent right away, not when you
+    pay the card.
   - *Savings goals*: progress, and how much a month each needs to hit its date. Month end feeds them.
   - *Net worth*: bank, brokerage and card balances over time (one point per day). When accounts were added in the
     period shown, it names them, since their balances aren't money you made.

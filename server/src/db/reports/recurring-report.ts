@@ -10,6 +10,8 @@ import { BaseReport } from './base-report.ts';
 export class RecurringReport extends BaseReport implements IReadonlyRecurringReport {
   #since = this.db.prepare<[date: string], RecurringCandidate>(`
       SELECT t.transaction_id, t.account_id, t.date, t.name, t.merchant_name, ${COUNTED_WHOLE} AS amount, t.pending,
+        CASE WHEN EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)
+          THEN NULL ELSE t.fund_id END AS fund_id,
         c.name AS category, c.kind AS category_kind, a.type AS account_type,
         t.plaid_category_detailed = '${CARD_PAYMENT_CODE}' AS is_card_payment,
         a.balance_available IS NOT NULL AS pending_in_balance

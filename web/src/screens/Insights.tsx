@@ -14,6 +14,7 @@ import Debt from './Debt.tsx';
 import Ask from './Ask.tsx';
 import Investments from './Investments.tsx';
 import BillCalendar from './BillCalendar.tsx';
+import Paychecks from './Paychecks.tsx';
 import Taxes from './Taxes.tsx';
 import Retirement from './Retirement.tsx';
 import { dayLabel, daysAgo, shortDate, shortDateWithYear } from '../utils/dates.ts';
@@ -120,19 +121,45 @@ export default function Insights({ params, navigate }: { params: URLSearchParams
       {view === 'overview' && (
         <>
           <WeekCard />
-          <ForecastCard />
+          <ForecastCard navigate={navigate} />
           <BillsCard navigate={navigate} />
           <GoalsCard />
           <NetWorthCard navigate={navigate} />
         </>
       )}
-      {view === 'bills' && <BillCalendar params={params} />}
+      {view === 'bills' && <Bills params={params} navigate={navigate} />}
       {view === 'trends' && <Trends navigate={navigate} />}
       {view === 'invest' && <Investments navigate={navigate} />}
       {view === 'retire' && <Retirement navigate={navigate} />}
       {view === 'debt' && <Debt navigate={navigate} />}
       {view === 'taxes' && <Taxes />}
       {view === 'ask' && <Ask />}
+    </>
+  );
+}
+
+// The month calendar, or what each paycheck covers (by=paycheck).
+function Bills({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
+  const byPaycheck = params?.get('by') === 'paycheck';
+  return (
+    <>
+      <div className="segmented wide by-paycheck" role="group" aria-label="Show bills">
+        <button
+          aria-pressed={!byPaycheck}
+          className={byPaycheck ? '' : 'on'}
+          onClick={() => navigate('insights', { view: 'bills' })}
+        >
+          Calendar
+        </button>
+        <button
+          aria-pressed={byPaycheck}
+          className={byPaycheck ? 'on' : ''}
+          onClick={() => navigate('insights', { view: 'bills', by: 'paycheck' })}
+        >
+          By paycheck
+        </button>
+      </div>
+      {byPaycheck ? <Paychecks /> : <BillCalendar params={params} />}
     </>
   );
 }
@@ -203,7 +230,7 @@ function WeekCard() {
   );
 }
 
-function ForecastCard() {
+function ForecastCard({ navigate }: { navigate: Navigate }) {
   const { data: f, error, reload } = useApi<CashForecast>(() => api('/forecast'), []);
   if (error) return <CardError title="Cash until payday" error={error} onRetry={reload} />;
   if (!f) return <LoadingRows label="Loading cash until payday" />;
@@ -270,6 +297,9 @@ function ForecastCard() {
           </ul>
         </details>
       )}
+      <button className="secondary cal-open" onClick={() => navigate('insights', { view: 'bills', by: 'paycheck' })}>
+        See what each paycheck covers
+      </button>
     </section>
   );
 }

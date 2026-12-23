@@ -9,6 +9,8 @@ export type RecurringCandidate = {
   merchant_name: string | null;
   amount: number;
   pending: number;
+  /** The sinking fund that paid for all of it; null for a split one, whose parts can differ. */
+  fund_id: number | null;
   category: string | null;
   category_kind: CategoryKind | null;
   account_type: string;

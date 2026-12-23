@@ -24,6 +24,8 @@ export type RecurringItem = {
   days_until: number;
   occurrences: number;
   account_id: string;
+  /** The sinking fund that paid for the last one. */
+  fund_id: number | null;
   price_change: { from: number; to: number; on: string } | null;
   transaction_ids: string[];
 };
@@ -39,10 +41,10 @@ export type Recurring = {
   card_payments: RecurringItem[];
 };
 
-/** What the Bills screen shows: the transaction ids and pay schedules are left out. */
+/** What the Bills screen shows: the transaction ids, pay schedules and funds are left out. */
 export type RecurringSummary = {
-  bills: Omit<RecurringItem, 'transaction_ids' | 'schedule'>[];
-  income: Omit<RecurringItem, 'transaction_ids' | 'schedule'>[];
+  bills: Omit<RecurringItem, 'transaction_ids' | 'schedule' | 'fund_id'>[];
+  income: Omit<RecurringItem, 'transaction_ids' | 'schedule' | 'fund_id'>[];
   monthly_total: number;
 };
 

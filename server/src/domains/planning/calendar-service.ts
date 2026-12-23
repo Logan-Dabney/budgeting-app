@@ -1,7 +1,8 @@
 // Bill calendar: every bill and paycheck in a month on its day, what's
 // already been paid, and the projected checking balance for the days ahead,
 // so a low point shows up before it happens.
-import { addDays, addMonths, daysBetween, lastDayOfMonth } from '../../utils/dates.ts';
+import { addDays, addMonths, lastDayOfMonth } from '../../utils/dates.ts';
+import { getDailyBalances } from './forecast-service.ts';
 import { getPaychecks, occurrencesBetween } from './recurring-service.ts';
 import { round2 } from '../../utils/money.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
@@ -79,32 +80,17 @@ export class CalendarService implements IReadonlyCalendarService {
    * Bills that are late (expected but not seen yet) are counted today.
    */
   getBalanceProjection(today: string, to: string, { recurring }: { recurring?: Recurring } = {}): BalanceProjection {
-    const {
-      accounts,
-      balance: startBalance,
-      daily_spend: dailySpend,
-      events,
-    } = this.#forecastService.getCashFlow(today, to, recurring ?? this.#recurringService.getRecurring(today));
-
-    // Within a day bills come out before the paycheck lands, so the day's low
-    // point is what's left after bills (the same rule the payday forecast uses).
-    const days: BalanceProjection['days'] = [];
-    let balance = startBalance;
-    for (let i = 0; i <= daysBetween(today, to); i++) {
-      const date = addDays(today, i);
-      if (i > 0) balance -= dailySpend;
-      const todays = events.filter((e) => e.date === date);
-      for (const e of todays) if (e.type !== 'income') balance += e.amount;
-      const low = balance;
-      for (const e of todays) if (e.type === 'income') balance += e.amount;
-      days.push({ date, low: round2(low), balance: round2(balance) });
-    }
+    const flow = this.#forecastService.getCashFlow(today, to, recurring ?? this.#recurringService.getRecurring(today));
     return {
-      accounts: accounts.map((a) => a.name),
-      start_balance: round2(startBalance),
-      daily_spend: round2(dailySpend),
-      events: events.map((e) => ({ ...e, amount: round2(e.amount) })),
-      days,
+      accounts: flow.accounts.map((a) => a.name),
+      start_balance: round2(flow.balance),
+      daily_spend: round2(flow.daily_spend),
+      events: flow.events.map(({ fund_id: _fund, ...e }) => ({ ...e, amount: round2(e.amount) })),
+      days: getDailyBalances(flow, today, to).map((d) => ({
+        date: d.date,
+        low: round2(d.low),
+        balance: round2(d.balance),
+      })),
     };
   }
 

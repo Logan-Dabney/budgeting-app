@@ -10,8 +10,31 @@ import type { IReadonlyForecastReport } from '../../db/interfaces/forecast-repor
 import type { IReadonlyRecurringService } from './interfaces/recurring-service.ts';
 import type { Recurring, RecurringItem } from './types/recurring.ts';
 import type { IReadonlyForecastService } from './interfaces/forecast-service.ts';
-import type { CashAccounts, CashFlow, CashForecast, ForecastEvent } from './types/forecast.ts';
+import type { CashAccounts, CashFlow, CashForecast, DailyBalance, ForecastEvent } from './types/forecast.ts';
 import type { MonthProjection } from '../../../../shared/types/budget.ts';
+
+/**
+ * The balance each day from `today` to `to`. Within a day bills come out before the paycheck lands,
+ * payday included, so `low` is what's left after bills.
+ */
+export function getDailyBalances(
+  { balance: start, daily_spend: dailySpend, events }: Pick<CashFlow, 'balance' | 'daily_spend' | 'events'>,
+  today: string,
+  to: string,
+): DailyBalance[] {
+  const days: DailyBalance[] = [];
+  let balance = start;
+  for (let i = 0; i <= daysBetween(today, to); i++) {
+    const date = addDays(today, i);
+    if (i > 0) balance -= dailySpend;
+    const todays = events.filter((e) => e.date === date);
+    for (const e of todays) if (e.type !== 'income') balance += e.amount;
+    const low = balance;
+    for (const e of todays) if (e.type === 'income') balance += e.amount;
+    days.push({ date, low, balance });
+  }
+  return days;
+}
 
 export class ForecastService implements IReadonlyForecastService {
   #readonlyAccountStore: IReadonlyAccountStore;
@@ -80,9 +103,14 @@ export class ForecastService implements IReadonlyForecastService {
     );
     const events: ForecastEvent[] = [];
     const addOut = (item: RecurringItem, type: 'bill' | 'card') => {
-      if (item.overdue) events.push({ date: today, name: item.name, amount: -item.amount, type, late: true });
-      for (const date of occurrencesBetween(item, today, to))
-        events.push({ date, name: item.name, amount: -item.amount, type });
+      const event = {
+        name: item.name,
+        amount: -item.amount,
+        type,
+        ...(item.fund_id === null ? {} : { fund_id: item.fund_id }),
+      };
+      if (item.overdue) events.push({ ...event, date: today, late: true });
+      for (const date of occurrencesBetween(item, today, to)) events.push({ ...event, date });
     };
     for (const bill of bills) if (!cardIds.has(bill.account_id)) addOut(bill, 'bill');
     for (const payment of cardPayments) addOut(payment, 'card');
@@ -107,27 +135,11 @@ export class ForecastService implements IReadonlyForecastService {
       if (date && (!payday || date < payday.date)) payday = { date, name: inc.name, amount: inc.amount };
     }
     const endDate = payday?.date ?? addDays(today, 14);
-    const {
-      accounts: cash,
-      balance: startBalance,
-      daily_spend: dailySpend,
-      events,
-    } = this.getCashFlow(today, endDate, found);
-
-    // Within a day bills come out before the paycheck lands, payday included, so the lowest point
-    // is what's left after bills (the same rule CalendarService.getBalanceProjection uses).
-    const points: CashForecast['points'] = [];
-    let balance = startBalance;
-    let low = { date: today, balance };
-    const days = daysBetween(today, endDate);
-    for (let i = 0; i <= days; i++) {
-      const date = addDays(today, i);
-      if (i > 0) balance -= dailySpend;
-      for (const e of events) if (e.date === date && e.type !== 'income') balance += e.amount;
-      if (balance < low.balance) low = { date, balance };
-      for (const e of events) if (e.date === date && e.type === 'income') balance += e.amount;
-      points.push({ date, balance: round2(balance) });
-    }
+    const flow = this.getCashFlow(today, endDate, found);
+    const { accounts: cash, balance: startBalance, daily_spend: dailySpend, events } = flow;
+    const days = getDailyBalances(flow, today, endDate);
+    let low = { date: today, balance: startBalance };
+    for (const d of days) if (d.low < low.balance) low = { date: d.date, balance: d.low };
 
     return {
       today,
@@ -137,10 +149,10 @@ export class ForecastService implements IReadonlyForecastService {
       end_date: endDate,
       daily_spend: round2(dailySpend),
       bills_total: round2(-events.filter((e) => e.type !== 'income').reduce((s, e) => s + e.amount, 0)),
-      events: events.map((e) => ({ ...e, amount: round2(e.amount) })),
-      points,
+      events: events.map(({ fund_id: _fund, ...e }) => ({ ...e, amount: round2(e.amount) })),
+      points: days.map((d) => ({ date: d.date, balance: round2(d.balance) })),
       low: { date: low.date, balance: round2(low.balance) },
-      end_balance: round2(balance),
+      end_balance: round2(days[days.length - 1].balance),
     };
   }
 

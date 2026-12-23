@@ -1,6 +1,7 @@
 // The funds report. Read-only: transaction lines paid from funds.
 import type { IReadonlyFundReport } from '../interfaces/fund-report.ts';
 import type { FundSpentRow, FundSpendingRow, FundCategorySpending } from '../types/fund-report.ts';
+import { CARD_PAYMENT_CODE } from '../../config/constants.ts';
 import { BaseReport } from './base-report.ts';
 
 export class FundReport extends BaseReport implements IReadonlyFundReport {
@@ -17,6 +18,13 @@ export class FundReport extends BaseReport implements IReadonlyFundReport {
       SELECT category_id, SUM(amount) AS amount FROM transaction_lines
       WHERE fund_id IS NOT NULL AND date BETWEEN :from AND :to GROUP BY category_id`);
 
+  #sinceCardPayment = this.db.prepare<{ accountId: string }, { amount: number }>(`
+      SELECT COALESCE(SUM(amount), 0) AS amount FROM transaction_lines
+      WHERE fund_id IS NOT NULL AND account_id = :accountId AND date > COALESCE((
+        SELECT MAX(t.date) FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+        WHERE t.account_id = :accountId AND t.amount < 0 AND t.hidden = 0
+          AND (c.kind = 'transfer' OR t.plaid_category_detailed = '${CARD_PAYMENT_CODE}')), '')`);
+
   getFundSpentTotals(monthStart: string): FundSpentRow[] {
     return this.#spent.all(monthStart);
   }
@@ -27,5 +35,9 @@ export class FundReport extends BaseReport implements IReadonlyFundReport {
 
   getFundSpendingByCategory(from: string, to: string): FundCategorySpending[] {
     return this.#byCategory.all({ from, to });
+  }
+
+  getFundSpendingSinceCardPayment(accountId: string): number {
+    return this.#sinceCardPayment.get({ accountId })?.amount ?? 0;
   }
 }
