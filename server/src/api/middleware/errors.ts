@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { HttpError, DEMO_GENERIC_MESSAGE, GENERIC_MESSAGE, errorStatus } from '../../utils/http-errors.ts';
+import { PasscodeError } from '../../domains/identity/passcode-error.ts';
 import { isObject } from '../../utils/values.ts';
 import type { ILogService } from '../../domains/logging/interfaces/log-service.ts';
 
@@ -15,6 +16,7 @@ function isBadRequest(err: unknown): err is { status: number } {
 // It reads only these parts of the request and the response (the tests hand in stand-ins).
 type ErrorRequest = Pick<Request, 'method' | 'path'>;
 type ErrorResponse = Pick<Response, 'headersSent' | 'destroy'> & {
+  set(header: string, value: string): unknown;
   status(code: number): { json(body: unknown): unknown };
 };
 
@@ -30,6 +32,10 @@ export function createErrorHandler(logService: ILogService, { demo = false }: { 
     if (res.headersSent) {
       logService.logError(what, err);
       return res.destroy();
+    }
+    if (err instanceof PasscodeError) {
+      if (err.retryAfter === undefined) return res.status(err.status).json({ error: err.message, passcode: true });
+      res.set('Retry-After', String(err.retryAfter));
     }
     // Our own errors: the message is written for the app.
     if (err instanceof HttpError) {

@@ -30,6 +30,7 @@ function respond(err: unknown) {
     destroy: () => assert.fail('nothing was sent yet'),
     statusCode: 0,
     body: undefined as unknown,
+    set: () => assert.fail('no header to set'),
     status(code: number) {
       this.statusCode = code;
       return this;

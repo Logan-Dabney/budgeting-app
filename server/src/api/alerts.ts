@@ -17,10 +17,12 @@ export default function alertsRoutes({
 }) {
   const router = express.Router();
 
-  router.get('/alerts', (req, res) => res.json(alertService.getAlertInbox(req.query.limit)));
+  router.get('/alerts', (req, res) =>
+    res.json(alertService.getAlertInbox(getSignedInPerson(res).role, req.query.limit)),
+  );
 
   router.post('/alerts/read', (req, res) => {
-    alertService.markAllAlertsRead();
+    alertService.markAllAlertsRead(getSignedInPerson(res).role);
     res.json({ ok: true });
   });
 
@@ -41,7 +43,9 @@ export default function alertsRoutes({
     res.json({ subscribed: false });
   });
 
-  router.post('/push/test', async (req, res) => res.json(await pushService.sendTestNotification()));
+  router.post('/push/test', async (req, res) =>
+    res.json(await pushService.sendTestNotification(getSignedInPerson(res).id)),
+  );
 
   return router;
 }

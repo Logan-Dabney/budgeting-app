@@ -16,8 +16,8 @@ export interface IPushService extends IReadonlyPushService {
   subscribePush(personId: number, subscription: PushSubscriptionInput | null | undefined): void;
   /** Forgets a phone's subscription, if it is `personId`'s; does nothing without an endpoint. */
   unsubscribePush(personId: number, endpoint: string | null | undefined): void;
-  /** Sends each alert to every subscribed phone, and forgets phones whose push service says they are gone. */
+  /** Sends each alert to every subscribed phone (only the owner's when it is about looking after the server), and forgets phones whose push service says they are gone. */
   sendAlerts(alerts: PushAlert[]): Promise<{ sent: number }>;
-  /** A notification to check that push works on this phone. */
-  sendTestNotification(): Promise<{ sent: number }>;
+  /** A notification to `personId`'s own phones, to check that push works. */
+  sendTestNotification(personId: number): Promise<{ sent: number }>;
 }

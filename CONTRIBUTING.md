@@ -49,10 +49,10 @@ server/src/api/     one express.Router per area. A route reads and checks the re
                  api/auth.ts: sign-in and Face ID routes, and the passcode asked for again before
                  sensitive settings are saved (api/config.ts)
 server/src/api/middleware/  what runs around the routes: auth.ts (the Authorization header,
-                 the session check, the passcode lockout), errors.ts (the error handler),
+                 the session check, the owner check), errors.ts (the error handler),
                  headers.ts (the security headers)
 server/src/domains/ the logic, one folder per area (accounts/, transactions/, budget/, funds/,
-                 planning/, insights/, home/, taxes/, export/, alerts/, ask/, auth/, backup/, config/, logging/, demo/);
+                 planning/, insights/, home/, taxes/, export/, alerts/, ask/, auth/, identity/, backup/, config/, logging/, demo/);
                  plain values in and out, no Express objects
 server/src/clients/ the outside services' libraries, wrapped, one folder each (plaid/, simplefin/, web-push/,
                  rentcast/, anthropic/): <name>-client.ts builds the client, and
@@ -230,6 +230,8 @@ never the `stores` bag or one context object shared by every route. `app.ts` bui
 argument itself from the stores and services:
 `categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, dateService })`.
 A route that only reads a table names the read-only store it reads (`readonlyCategoryStore`).
+A new route also goes on one of the two lists in `test/api/people.test.ts`: only the owner may use it (put
+`requireOwner` in front of it), or members may too.
 
 The services, by folder under `domains/`: `dates/` (`DateService`, see "What day it is"); `alerts/` (`PushService`,
 `AlertService`); `transactions/` (`RuleService`, `CategoryService`, `TransactionService`,
@@ -240,7 +242,7 @@ The services, by folder under `domains/`: `dates/` (`DateService`, see "What day
 `CalendarService`, `DebtService`, `MortgagePayoffService`, `RetirementService`); `insights/`
 (`NetWorthService`, `MonthlyReportService`, `TrendService`); `taxes/` (`TaxService`); `export/` (`ExportService`: the CSV and JSON export); `ask/`
 (`AskService`, off without `ANTHROPIC_API_KEY`); `backup/` (`BackupService`); `config/` (`ConfigService`: settings saved in the app, over `.env`); `auth/`
-(`PasskeyService`: sessions and Face ID); `logging/` (`LogService`); and `demo/` (`DemoService`). One `SyncService` serves
+(`PasskeyService`: sessions and Face ID); `identity/` (`IdentityService`: people and their passcodes, and the count of wrong ones); `logging/` (`LogService`); and `demo/` (`DemoService`). One `SyncService` serves
 the routes, linking and the auto-sync timer, so a sync already running for a connection is waited
 for, not repeated. Pure helpers (`detectRecurring`, `amortize`, `taxCsv`, `encryptBackup` and the
 like) stay plain exported functions next to their service.

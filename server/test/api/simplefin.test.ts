@@ -9,6 +9,7 @@ import { createApp } from '../../src/app.ts';
 import { loadConfig } from '../../src/config/config.ts';
 import { openDatabase } from '../../src/db/index.ts';
 import { buildTestWiring } from '../wiring.ts';
+import type { SimplefinAccount } from '../../src/clients/simplefin/types/simplefin-client.ts';
 import { fakeSimplefin } from '../fakes.ts';
 
 const PASSCODE = 'a-long-passcode';
@@ -16,7 +17,7 @@ const PASSCODE = 'a-long-passcode';
 // The parts of an account, a linked connection and an error these tests read.
 type Answer = { type?: string; balance_current?: number; provider?: string; error?: string };
 
-async function start(t: TestContext, env: Record<string, string> = {}) {
+async function start(t: TestContext, env: Record<string, string> = {}, account: Partial<SimplefinAccount> = {}) {
   const config = loadConfig({
     ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
     APP_PASSCODE: PASSCODE,
@@ -37,6 +38,7 @@ async function start(t: TestContext, env: Record<string, string> = {}) {
           balance: -20,
           available: null,
           transactions: [],
+          ...account,
         },
       ],
     }),
@@ -46,15 +48,15 @@ async function start(t: TestContext, env: Record<string, string> = {}) {
   await once(server, 'listening');
   t.after(() => server.close());
   const { port } = server.address() as AddressInfo;
-  const send = async (method: string, path: string, body?: unknown) => {
+  const send = async (method: string, path: string, body?: unknown, auth = `Bearer ${PASSCODE}`) => {
     const res = await fetch(`http://127.0.0.1:${port}/api${path}`, {
       method,
-      headers: { Authorization: `Bearer ${PASSCODE}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: auth, 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: res.status, body: (await res.json()) as Answer };
   };
-  return { send, simplefin, stores: wiring.stores };
+  return { send, simplefin, stores: wiring.stores, services: wiring.services };
 }
 
 test('a pasted token links the banks, and an account can be told what it is', async (t) => {
@@ -95,4 +97,37 @@ test('demo mode never links through SimpleFIN', async (t) => {
   const { send, simplefin, stores } = await start(t, { DEMO_MODE: 'true' });
   assert.equal((await send('POST', '/link/simplefin', { setup_token: 'token' })).status, 403);
   assert.deepEqual([simplefin.queries, stores.links.getLinkById('simplefin')], [[], undefined]);
+});
+
+test("a member can't remove an account's transactions by changing its kind", async (t) => {
+  const postedAt = Date.now() / 1000 - 5 * 24 * 60 * 60;
+  const { send, stores, services } = await start(
+    t,
+    {},
+    {
+      name: 'Everyday Checking',
+      transactions: [
+        { id: 't1', postedAt, madeAt: null, amount: -12, description: 'COFFEE', payee: null, pending: false },
+      ],
+    },
+  );
+  await send('POST', '/link/simplefin', { setup_token: 'token' });
+  const [{ account_id: id }] = stores.simplefinAccounts.getSimplefinAccounts();
+  const count = async () => ((await send('GET', '/transactions')).body as unknown as unknown[]).length;
+  assert.equal(await count(), 1);
+
+  const sam = stores.people.insertMember({ name: 'Sam', passcode_hash: 'not used here' });
+  const auth = `Session ${services.passkeyService.createPasscodeSession(sam.id).token}`;
+  for (const [remove, status] of [
+    [true, 403],
+    ['true', 409],
+    [1, 409],
+    [undefined, 409],
+  ]) {
+    const res = await send('PUT', `/accounts/${id}/kind`, { kind: 'loan', remove_transactions: remove }, auth);
+    assert.equal(res.status, status, String(remove));
+    assert.equal(await count(), 1);
+  }
+  assert.equal((await send('PUT', `/accounts/${id}/kind`, { kind: 'loan', remove_transactions: true })).status, 200);
+  assert.equal(await count(), 0);
 });

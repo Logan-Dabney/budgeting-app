@@ -5,11 +5,15 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/server';
 import type { PasskeySummary } from '../../../db/types/passkey.ts';
+import type { SignInStatus } from '../../../../../shared/types/server.ts';
 import type { NewSession, SignedInPerson } from '../types/passkey.ts';
 
 export interface IReadonlyPasskeyService {
-  /** Whether Face ID is set up (any key saved). */
-  getPasskeyStatus(): { enabled: boolean };
+  /**
+   * What the sign-in screen has to know: whether Face ID is set up (any key saved), and whether to
+   * ask for a name, because there is more than one person.
+   */
+  getPasskeyStatus(): SignInStatus;
   /** A person's Face ID keys, oldest first, without their public keys. */
   getPasskeys(personId: number): PasskeySummary[];
 }
@@ -20,6 +24,8 @@ export interface IPasskeyService extends IReadonlyPasskeyService {
   /** Whose live session `token` is, if it is one; also keeps it alive (or ends it when it has expired). */
   checkSession(token: string): SignedInPerson | undefined;
   endSession(token: string): void;
+  /** After `personId`'s passcode changed: ends all their sessions but `token`'s, however they signed in. */
+  endOtherSessions(personId: number, token: string): void;
   /** The passcode was just typed again in this session: for 10 minutes, sensitive settings can be saved. */
   openPasscodeWindow(token: string): void;
   isPasscodeWindowOpen(token: string): boolean;

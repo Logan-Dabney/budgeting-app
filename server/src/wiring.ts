@@ -111,6 +111,7 @@ import { ExportService } from './domains/export/export-service.ts';
 import { AskService } from './domains/ask/ask-service.ts';
 import { BackupService } from './domains/backup/backup-service.ts';
 import { ConfigService } from './domains/config/config-service.ts';
+import { IdentityService } from './domains/identity/identity-service.ts';
 import { PasskeyService } from './domains/auth/passkey-service.ts';
 import { LogService } from './domains/logging/log-service.ts';
 import { DemoService } from './domains/demo/demo-service.ts';
@@ -151,6 +152,8 @@ import type { IReadonlyAskService } from './domains/ask/interfaces/ask-service.t
 import type { IBackupService } from './domains/backup/interfaces/backup-service.ts';
 import type { IConfigService } from './domains/config/interfaces/config-service.ts';
 import type { ILogService } from './domains/logging/interfaces/log-service.ts';
+import type { IIdentityService } from './domains/identity/interfaces/identity-service.ts';
+import type { IdentityConfig } from './domains/identity/types/identity.ts';
 import type { IPasskeyService } from './domains/auth/interfaces/passkey-service.ts';
 import type { PasskeyConfig } from './domains/auth/types/passkey.ts';
 import type { IDemoService } from './domains/demo/interfaces/demo-service.ts';
@@ -339,12 +342,15 @@ export type Services = {
   askService: IReadonlyAskService;
   backupService: IBackupService;
   passkeyService: IPasskeyService;
+  /** One per server: it counts the wrong passcodes. */
+  identityService: IIdentityService;
   demoService: IDemoService;
 };
 
 /** The settings the services read: push keys, sign-in, sync, home value lookups. */
 export type ServiceConfig = VapidConfig &
-  PasskeyConfig & {
+  PasskeyConfig &
+  IdentityConfig & {
     vapidSubject: string;
     /** The owner's time zone, for every "today" (DateService). */
     timezone?: string;
@@ -370,6 +376,7 @@ export function buildServices(
   const config = getConfig();
   // Makes and saves the web push keys if the environment and the database have none.
   const pushService = new PushService({
+    readonlyPersonStore: stores.people,
     vapidKeyStore: stores.settings.vapid,
     pushSubscriptionStore: stores.pushSubscriptions,
     pushClient: clients.push,
@@ -662,6 +669,14 @@ export function buildServices(
     config: { encryptionKey: config.encryptionKey, appPasscode: config.appPasscode, appOrigin: config.appOrigin },
     dateService,
   });
+  const identityService = new IdentityService({
+    personStore: stores.people,
+    passkeyService,
+    transactionRunner,
+    logService,
+    config: { encryptionKey: config.encryptionKey, appPasscode: config.appPasscode, demo: config.demo },
+    dateService,
+  });
   const demoService = new DemoService({
     linkStore: stores.links,
     accountStore: stores.accounts,
@@ -684,6 +699,7 @@ export function buildServices(
 
   return {
     dateService,
+    identityService,
     pushService,
     alertService,
     budgetSettingsService,

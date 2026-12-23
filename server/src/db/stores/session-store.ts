@@ -18,6 +18,12 @@ export class SessionStore extends BaseStore implements ISessionStore {
   #deletePasscodeExcept = this.db.prepare<{ personId: number; mark: string }>(
     'DELETE FROM sessions WHERE person_id = :personId AND passcode_mark IS NOT NULL AND passcode_mark <> :mark',
   );
+  #deleteExcept = this.db.prepare<{ personId: number; tokenHash: string }>(
+    'DELETE FROM sessions WHERE person_id = :personId AND token_hash <> :tokenHash',
+  );
+  #setPasscodeMark = this.db.prepare<{ tokenHash: string; mark: string }>(
+    'UPDATE sessions SET passcode_mark = :mark WHERE token_hash = :tokenHash AND passcode_mark IS NOT NULL',
+  );
 
   getSessionByHash(tokenHash: string): SessionRow | undefined {
     return this.#byHash.get(tokenHash);
@@ -54,5 +60,13 @@ export class SessionStore extends BaseStore implements ISessionStore {
 
   deletePasscodeSessionsExcept(personId: number, mark: string): void {
     this.#deletePasscodeExcept.run({ personId, mark });
+  }
+
+  deleteSessionsExcept(personId: number, tokenHash: string): void {
+    this.#deleteExcept.run({ personId, tokenHash });
+  }
+
+  setSessionPasscodeMark(tokenHash: string, mark: string): void {
+    this.#setPasscodeMark.run({ tokenHash, mark });
   }
 }

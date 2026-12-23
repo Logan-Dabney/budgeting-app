@@ -1,14 +1,12 @@
 // What runs in front of the signed-in /api routes: reading the Authorization
-// header, the session check, and the passcode lockout as Express sees it. The
-// rules themselves (sessions, the lockout) are in domains/auth/, which take
-// plain values; this file only reads the request and writes the answer.
+// header, the session check, and the owner check. The rules themselves are in
+// domains/auth/ (sessions) and domains/identity/ (passcodes and the lockout), which
+// take plain values; this file only reads the request and writes the answer.
 import type { Request, Response, NextFunction } from 'express';
 import type { SignedInPerson } from '../../domains/auth/types/passkey.ts';
 import type { IPasskeyService } from '../../domains/auth/interfaces/passkey-service.ts';
 import { isSessionShaped } from '../../domains/auth/passkey-service.ts';
-import { createPasscodeLock } from '../../domains/auth/lockout.ts';
-import type { IReadonlyPersonStore } from '../../db/interfaces/person-store.ts';
-import { waitText } from '../../utils/dates.ts';
+import type { IIdentityService } from '../../domains/identity/interfaces/identity-service.ts';
 
 /**
  * What the caller sent in the Authorization header, as { scheme, value }.
@@ -29,27 +27,10 @@ export function getSignedInPerson(res: Response): SignedInPerson {
   return person;
 }
 
-export type PasscodeLockOptions = Parameters<typeof createPasscodeLock>[1];
-type Answer = Pick<Response, 'set' | 'status'>;
-
-/**
- * The passcode lockout (domains/auth/lockout.ts) as Express sees it: calls next() when
- * `candidate` is right; otherwise answers 401 (counted) or 429 (locked).
- */
-export function createPasscodeGuard(passcode: string, options: PasscodeLockOptions) {
-  const check = createPasscodeLock(passcode, options);
-  return function passcodeGuard(candidate: string, res: Answer, next: () => void) {
-    const result = check(candidate);
-    if (result.ok) return next();
-    if (result.retryAfter !== undefined) {
-      res.set('Retry-After', String(result.retryAfter));
-      return res.status(429).json({
-        error: `Too many wrong passcodes. Try again in ${waitText(result.retryAfter)}. Until then, even the right passcode won't work.`,
-      });
-    }
-    // `passcode: true` tells the app the typed passcode was wrong, not that the session ended.
-    return res.status(401).json({ error: 'Unauthorized', passcode: true });
-  };
+/** In front of what only the owner may do. Everything else, members may too (test/api/people.test.ts lists both). */
+export function requireOwner(_req: unknown, res: Response, next: NextFunction) {
+  if (getSignedInPerson(res).role === 'owner') return next();
+  res.status(403).json({ error: 'Only the person who runs this app can do that.' });
 }
 
 // Every other route needs a session token (`Session <token>`), or for
@@ -58,8 +39,7 @@ export function createPasscodeGuard(passcode: string, options: PasscodeLockOptio
 // then has its person (getSignedInPerson).
 export function createRequireSignIn(
   passkeyService: Pick<IPasskeyService, 'checkSession'>,
-  readonlyPersonStore: IReadonlyPersonStore,
-  passcodeGuard: ReturnType<typeof createPasscodeGuard>,
+  identityService: Pick<IIdentityService, 'checkOwnerPasscode'>,
 ) {
   return function requireSignIn(req: Request, res: Response, next: NextFunction) {
     const { scheme, value } = readCredentials(req);
@@ -70,13 +50,11 @@ export function createRequireSignIn(
       next();
     };
     // Marked, so a route that asks for the passcode again (api/auth.ts) knows this request had it.
-    const passcode = () =>
-      passcodeGuard(value, res, () => {
-        const { id, name, role } = readonlyPersonStore.getOwner();
-        res.locals.person = { id, name, role } satisfies SignedInPerson;
-        res.locals.passcodeChecked = true;
-        next();
-      });
+    const passcode = async () => {
+      res.locals.person = await identityService.checkOwnerPasscode(value);
+      res.locals.passcodeChecked = true;
+      next();
+    };
     if (scheme === 'session') return session();
     if (scheme === 'passcode') return passcode();
     // `Bearer`: app versions before 1.1, which sent the passcode on every

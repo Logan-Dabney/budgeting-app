@@ -1,4 +1,5 @@
 import express from 'express';
+import { requireOwner } from './middleware/auth.ts';
 import type { IReadonlyLogService } from '../domains/logging/interfaces/log-service.ts';
 import type { RecentProblems } from '../../../shared/types/problems.ts';
 
@@ -12,7 +13,7 @@ export default function problemsRoutes({
 }) {
   const router = express.Router();
 
-  router.get('/problems', (req, res) => {
+  router.get('/problems', requireOwner, (req, res) => {
     // Demo mode's passcode is public, so anyone could read them there.
     const answer: RecentProblems = { problems: config.demo ? [] : readonlyLogService.getRecentProblems() };
     res.json(answer);
