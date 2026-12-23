@@ -14,7 +14,7 @@ export class AlertStore extends BaseStore implements IAlertStore {
   #unreadCount = this.db.prepare<{ hiddenKinds: string }, { n: number }>(
     `SELECT COUNT(*) AS n FROM alerts WHERE read = 0 AND ${NOT_HIDDEN}`,
   );
-  #withKey = this.db.prepare<[key: string]>('SELECT 1 FROM alerts WHERE key = ?');
+  #withKey = this.db.prepare<[key: string], AlertRow>('SELECT * FROM alerts WHERE key = ?');
   #insert = this.db.prepare<NewAlert>(`INSERT OR IGNORE INTO alerts (key, kind, title, body, data, url)
         VALUES (:key, :kind, :title, :body, :data, :url)`);
   #markAllRead = this.db.prepare<{ hiddenKinds: string }>(
@@ -32,6 +32,10 @@ export class AlertStore extends BaseStore implements IAlertStore {
 
   hasAlertWithKey(key: string): boolean {
     return Boolean(this.#withKey.get(key));
+  }
+
+  getAlertWithKey(key: string): AlertRow | undefined {
+    return this.#withKey.get(key);
   }
 
   insertAlert(alert: NewAlert): StatementResultingChanges {

@@ -391,6 +391,7 @@ const MEMBER_ROUTES = [
   'GET /receipts/:id',
   'GET /recurring',
   'GET /reports/:month',
+  'GET /year-review/:year',
   'GET /retirement',
   'GET /rules',
   'GET /rules/preview',

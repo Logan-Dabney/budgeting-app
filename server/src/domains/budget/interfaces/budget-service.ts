@@ -1,6 +1,6 @@
 // The month's budget summary, and setting a category's budget for one month. BudgetService
 // (../budget-service.ts) fills these.
-import type { MonthSummary } from '../types/budget.ts';
+import type { MonthSummary, ShortestHistory } from '../types/budget.ts';
 import type { SuggestedBudgets } from '../../../../../shared/types/budget.ts';
 
 export interface IReadonlyBudgetService {
@@ -8,6 +8,8 @@ export interface IReadonlyBudgetService {
   getMonthSummary(month: string, options?: { today?: string }): MonthSummary;
   /** Each expense category's average spending over the `months` full months before today's, rounded up to $5. */
   getSuggestedBudgets(today: string, months: number): SuggestedBudgets;
+  /** The bank (or account you added yourself) whose history starts last; null with no transactions. */
+  getShortestHistory(): ShortestHistory | null;
 }
 
 export interface IBudgetService extends IReadonlyBudgetService {

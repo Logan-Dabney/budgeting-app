@@ -3,10 +3,11 @@
 import { addDays, addMonths, daysBetween, lastDayOfMonth, monthOf } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import { median } from '../../utils/numbers.ts';
+import { RECURRING_LOOKBACK_DAYS } from '../../config/constants.ts';
 import type { IReadonlyRecurringReport } from '../../db/interfaces/recurring-report.ts';
 import type { RecurringCandidate } from '../../db/types/recurring-report.ts';
 import type { IReadonlyRecurringService } from './interfaces/recurring-service.ts';
-import type { Recurring, RecurringItem, RecurringLeft, RecurringSummary } from './types/recurring.ts';
+import type { PastBills, Recurring, RecurringItem, RecurringLeft, RecurringSummary } from './types/recurring.ts';
 
 const CADENCES = [
   { id: 'weekly', label: 'Weekly', min: 6, max: 8, days: 7 },
@@ -240,7 +241,7 @@ export class RecurringService implements IReadonlyRecurringService {
   }
 
   getRecurring(today: string): Recurring {
-    const txns = this.#recurringReport.getTransactionsSince(addDays(today, -760));
+    const txns = this.#recurringReport.getTransactionsSince(addDays(today, -RECURRING_LOOKBACK_DAYS));
     const { bills, income } = detectRecurring(txns, today);
     const pending = txns.filter((t) => t.pending && t.date <= today);
     return {
@@ -249,6 +250,28 @@ export class RecurringService implements IReadonlyRecurringService {
         .sort((a, b) => a.next_date.localeCompare(b.next_date)),
       income,
     };
+  }
+
+  // Detection judges a bill by its last charges and drops one that stopped, so what was a bill on a
+  // past day is found from the charges up to then: with later ones, a price rise since is all it sees.
+  getPastBills(days: string[], today: string): PastBills {
+    const transactionIds = new Set(this.getRecurring(today).bills.flatMap((b) => b.transaction_ids));
+    const priceChanges = new Map<string, PastBills['price_changes'][number]>();
+    const [first] = [...days].sort();
+    const txns = first ? this.#recurringReport.getTransactionsSince(addDays(first, -RECURRING_LOOKBACK_DAYS)) : [];
+    for (const day of days) {
+      const from = addDays(day, -RECURRING_LOOKBACK_DAYS);
+      const { bills } = detectRecurring(
+        txns.filter((t) => t.date >= from && t.date <= day),
+        day,
+      );
+      for (const b of bills) {
+        for (const id of b.transaction_ids) transactionIds.add(id);
+        const change = b.price_change;
+        if (change) priceChanges.set(`${b.key}:${change.on}`, { name: b.name, ...change });
+      }
+    }
+    return { transaction_ids: transactionIds, price_changes: [...priceChanges.values()] };
   }
 
   // Bills and paychecks for the Bills screen, with the monthly cost of the bills.
@@ -268,7 +291,7 @@ export class RecurringService implements IReadonlyRecurringService {
   // merchant for about the same amount joins the item's transaction_ids (so it isn't also counted
   // as everyday spending), and one dated this month pays its next date here.
   getRecurringLeftThisMonth(today: string): RecurringLeft {
-    const txns = this.#recurringReport.getTransactionsSince(addDays(today, -760));
+    const txns = this.#recurringReport.getTransactionsSince(addDays(today, -RECURRING_LOOKBACK_DAYS));
     const { bills, income } = detectRecurring(txns, today);
     const month = monthOf(today);
     const first = `${month}-01`;

@@ -25,3 +25,18 @@ export type NetWorthHistory = {
   /** Accounts added after `since`, oldest first. One that was removed and linked again counts, so `change` may not include it. */
   accounts_added: { name: string; date: string }[];
 };
+
+/** Net worth at the start and end of a month or a year, from the daily snapshots, and how each part moved. */
+export type NetWorthChange = {
+  start: NetWorthSnapshotRow;
+  end: NetWorthSnapshotRow;
+  change: number;
+  cash_change: number;
+  investments_change: number;
+  other_change: number;
+  /** Positive when you owe less. */
+  debt_paid_down: number;
+};
+
+/** An account that came in while net worth was being recorded. date is null when it isn't known. */
+export type AddedAccount = { name: string; date: string | null };

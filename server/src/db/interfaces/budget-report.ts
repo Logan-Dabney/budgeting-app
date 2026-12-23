@@ -1,6 +1,6 @@
 // The budget summary (domains/budget/budget-service.ts getMonthSummary): every category's budget and
 // what moved through it in one month, and what rollover categories carried in before it.
-import type { CategoryMonthRow, RolloverTotalsRow } from '../types/budget-report.ts';
+import type { CategoryMonthRow, HistoryStart, RolloverTotalsRow } from '../types/budget-report.ts';
 
 export interface IReadonlyBudgetReport {
   /** Every category, in the order the app shows them. from and to are the month's first and last day. */
@@ -16,5 +16,5 @@ export interface IReadonlyBudgetReport {
    * Where the history of each linked bank and of each account you added yourself starts, in no set order: its
    * first transaction, or for a bank the day it was linked if that is earlier. None for one without transactions.
    */
-  getHistoryStarts(): string[];
+  getHistoryStarts(): HistoryStart[];
 }

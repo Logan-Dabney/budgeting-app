@@ -1,6 +1,6 @@
 // The budget report. Read-only: categories with their month budgets and transaction lines.
 import type { IReadonlyBudgetReport } from '../interfaces/budget-report.ts';
-import type { CategoryMonthRow, RolloverTotalsRow } from '../types/budget-report.ts';
+import type { CategoryMonthRow, HistoryStart, RolloverTotalsRow } from '../types/budget-report.ts';
 import { BaseReport } from './base-report.ts';
 
 export class BudgetReport extends BaseReport implements IReadonlyBudgetReport {
@@ -31,8 +31,10 @@ export class BudgetReport extends BaseReport implements IReadonlyBudgetReport {
   // Accounts you added yourself share one connection, and each has the history of the file imported into it.
   // Banks in a SimpleFIN login share one too, and each may have joined it later: its history reaches
   // back at least to the day its first account was seen.
-  #historyStarts = this.db.prepare<[], { first_date: string }>(`
-      SELECT CASE WHEN i.kind = 'manual' THEN MIN(t.date)
+  #historyStarts = this.db.prepare<[], HistoryStart>(`
+      SELECT CASE WHEN i.kind = 'manual' THEN a.name
+          ELSE COALESCE(a.institution_name, i.institution_name, a.name) END AS name,
+        CASE WHEN i.kind = 'manual' THEN MIN(t.date)
         ELSE MIN(MIN(t.date), COALESCE(MIN(s.added_on), date(i.created_at))) END AS first_date FROM transactions t
       JOIN accounts a ON a.account_id = t.account_id
       JOIN items i ON i.item_id = a.item_id
@@ -51,7 +53,7 @@ export class BudgetReport extends BaseReport implements IReadonlyBudgetReport {
     return this.#rolloverTotals.all({ month });
   }
 
-  getHistoryStarts(): string[] {
-    return this.#historyStarts.all().map((r) => r.first_date);
+  getHistoryStarts(): HistoryStart[] {
+    return this.#historyStarts.all();
   }
 }

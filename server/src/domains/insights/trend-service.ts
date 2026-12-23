@@ -9,8 +9,7 @@ import type { IReadonlyTrendService } from './interfaces/trend-service.ts';
 import type { SpendingTrends, TrendCallout } from './types/trend.ts';
 
 // Which changes are worth pointing out: big in percent and in dollars.
-function compare(
-  name: string,
+export function compareSpending(
   now: number,
   before: number,
   { minPct = 20, minDollars = 25 }: { minPct?: number; minDollars?: number } = {},
@@ -24,7 +23,7 @@ function compare(
 }
 
 // "20% more on Dining ($300 vs $250) than <when>", or "$460 on Shopping; nothing <when>".
-function phrase(
+export function describeSpendingChange(
   c: { name: string; now: number; before: number; direction: string; pct: number | null },
   when: string,
 ): string {
@@ -119,7 +118,7 @@ export class TrendService implements IReadonlyTrendService {
 
     const callouts: TrendCallout[] = [];
     for (const r of rows) {
-      const c = compare(r.name, r.last_month, r.prev_month);
+      const c = compareSpending(r.last_month, r.prev_month);
       if (c) {
         const x = { ...c, name: r.name, now: r.last_month, before: r.prev_month };
         callouts.push({
@@ -129,12 +128,12 @@ export class TrendService implements IReadonlyTrendService {
           direction: c.direction,
           pct: c.pct,
           diff: round2(c.diff),
-          text: `In ${monthName(lastMonth)} you spent ${phrase(x, `in ${monthName(prevMonth)}`)}.`,
+          text: `In ${monthName(lastMonth)} you spent ${describeSpendingChange(x, `in ${monthName(prevMonth)}`)}.`,
         });
       }
       // Early in the month there's too little to compare.
       if (day >= 7) {
-        const s = compare(r.name, r.so_far, r.last_so_far);
+        const s = compareSpending(r.so_far, r.last_so_far);
         if (s) {
           const x = { ...s, name: r.name, now: r.so_far, before: r.last_so_far };
           callouts.push({
@@ -144,7 +143,7 @@ export class TrendService implements IReadonlyTrendService {
             direction: s.direction,
             pct: s.pct,
             diff: round2(s.diff),
-            text: `So far this month: ${phrase(x, 'by this point last month')}.`,
+            text: `So far this month: ${describeSpendingChange(x, 'by this point last month')}.`,
           });
         }
       }

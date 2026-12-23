@@ -12,7 +12,7 @@ import type { ICategoryService } from '../transactions/interfaces/category-servi
 import type { IReadonlyForecastService } from '../planning/interfaces/forecast-service.ts';
 import type { BudgetAmount, SuggestedBudgets } from '../../../../shared/types/budget.ts';
 import type { IBudgetService } from './interfaces/budget-service.ts';
-import type { MonthSummary } from './types/budget.ts';
+import type { MonthSummary, ShortestHistory } from './types/budget.ts';
 
 export class BudgetService implements IBudgetService {
   #budgetReport: IReadonlyBudgetReport;
@@ -144,7 +144,7 @@ export class BudgetService implements IBudgetService {
   getSuggestedBudgets(today: string, months: number): SuggestedBudgets {
     if (this.#readonlyHistoryLoadService.isHistoryLoading()) return { months: 0, categories: [], loading: true };
     const current = this.getMonthSummary(monthOf(today));
-    const first = this.#getFirstFullMonth();
+    const first = this.getShortestHistory()?.first_full_month;
     const withHistory = Array.from({ length: months }, (_, i) => shiftMonth(monthOf(today), -(i + 1)))
       .filter((m) => first && m >= first)
       .map((m) => this.getMonthSummary(m));
@@ -167,13 +167,17 @@ export class BudgetService implements IBudgetService {
     return { months: withHistory.length, categories, loading: false };
   }
 
-  // The first month every bank's history covers, or null with no transactions. A card with 30 days
-  // of history beside a bank with two years would otherwise make the months before it look cheap.
-  #getFirstFullMonth(): string | null {
-    const months = this.#budgetReport
+  // A month counts as full only from the last bank's start on. A card with 30 days of history beside
+  // a bank with two years would otherwise make the months before it look cheap.
+  getShortestHistory(): ShortestHistory | null {
+    const last = this.#budgetReport
       .getHistoryStarts()
-      .map((d) => (Number(d.slice(8)) <= FULL_MONTH_FIRST_DAY ? monthOf(d) : shiftMonth(monthOf(d), 1)));
-    return months.sort().at(-1) ?? null;
+      .sort((a, b) => a.first_date.localeCompare(b.first_date))
+      .at(-1);
+    if (!last) return null;
+    const month = monthOf(last.first_date);
+    const startsFull = Number(last.first_date.slice(8)) <= FULL_MONTH_FIRST_DAY;
+    return { ...last, first_full_month: startsFull ? month : shiftMonth(month, 1) };
   }
 
   // Each category's budget for `month` and every month after it (monthly_budget, plus `month`'s own,

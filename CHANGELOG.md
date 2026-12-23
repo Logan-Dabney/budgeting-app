@@ -28,6 +28,7 @@ All notable changes to this project are listed here. The format follows
 - Settings > Alerts can turn off notifications on your other phones, and shows whether this phone still gets them (#120).
 - Settings > Recent problems lists the newest errors and warnings from that log, each once with how often it came up, with a button to copy them for a bug report (#102).
 - Behind the scenes, a part of a charge can be owed to you by someone, and money that comes in can be linked to it. Your budget, trends, reports, taxes and Ask then count only your share, and what pays you back isn't income. Month end counts the whole charge in its own month and the payment in the month it comes in. The screens for it come next. In the exported CSV, a part someone still owes you has the amount 0 and their name under a new "Owed by" column. A split on a transaction you imported now stays when the bank's own copy replaces it. Adds migration `0013_add_owed_back.sql`. Back up before updating: to go back to an older version after this has run, restore that backup.
+- Year in review, the server side: `GET /api/year-review/:year` adds up a year's finished months, compares them with the year before, and lists the biggest purchases, top places and net worth change. A notification goes out once, from January 2 to 8, under the monthly report's switch. Nothing to migrate.
 
 ### Changed
 - Settings moved from the tab bar to a gear at the top of every screen, leaving five tabs. The alerts bell is on every screen too, with a link to its settings (#149).
@@ -108,6 +109,7 @@ All notable changes to this project are listed here. The format follows
 - Trends: tap a month's bar in Total spending (or move along the bars with the arrow keys or VoiceOver) to read its month and amount above the chart. It opens on last month. The amounts were only in tooltips a phone can't show. At 12M on a phone the month names line up with their bars again, and every other month is named so the names don't run together (#151).
 - Activity: a split paid from a sinking fund shows that fund's emoji and name in the list ("🚗 Car upkeep"), as a plain fund transaction does, instead of "🪣 fund". A split from more than one fund shows each one's emoji ("🚗🏠 funds") (#152).
 - Invest: ticker bubbles are readable in light and dark. Every hero card keeps a gap to the card below it (#151).
+- An older monthly report finds that month's bills from the charges up to its end. It used to look at later charges too, so it could miss a price rise or list a bill as an everyday purchase. Its split between bills and everyday spending can change; its totals don't.
 
 ## [1.1.0] - 2026-12-08
 

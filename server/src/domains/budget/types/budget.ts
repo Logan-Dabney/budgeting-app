@@ -1,4 +1,5 @@
 // The shapes BudgetService takes and returns (../interfaces/budget-service.ts).
+import type { HistoryStart } from '../../../db/types/budget-report.ts';
 import type { CategoryKind } from '../../../../../shared/types/categories.ts';
 import type { MonthProjection } from '../../../../../shared/types/budget.ts';
 
@@ -23,6 +24,9 @@ export type CategorySummary = {
   /** Spending a sinking fund paid for (not counted in spent). Only when there was some. */
   from_funds?: number;
 };
+
+/** Where the shortest history starts, and the first month ('YYYY-MM') that is full for it and so for every bank. */
+export type ShortestHistory = HistoryStart & { first_full_month: string };
 
 /** Every category's budget and spending in one month, and the month's totals. */
 export type MonthSummary = {

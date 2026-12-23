@@ -8,6 +8,7 @@ import type { INetWorthService } from '../domains/insights/interfaces/net-worth-
 import type { IReadonlyRecurringService } from '../domains/planning/interfaces/recurring-service.ts';
 import type { IHomeValueService } from '../domains/home/interfaces/home-value-service.ts';
 import type { IMonthlyReportService } from '../domains/insights/interfaces/monthly-report-service.ts';
+import type { IYearReviewService } from '../domains/insights/interfaces/year-review-service.ts';
 import type { IBackupService } from '../domains/backup/interfaces/backup-service.ts';
 import type { IReadonlyConfigService } from '../domains/config/interfaces/config-service.ts';
 import type { IHistoryLoadService } from '../domains/accounts/interfaces/history-load-service.ts';
@@ -39,13 +40,14 @@ export async function afterSync({
 }
 
 // Runs every few minutes: daily net worth point, the Sunday digest, and the
-// monthly report on the 1st, and the nightly backup.
+// monthly report on the 1st, the year in review early in January, and the nightly backup.
 // Also checks home values; each home gets a new estimate about once a month.
 export async function scheduledTick({
   readonlyNetWorthSnapshotStore,
   netWorthService,
   homeValueService,
   monthlyReportService,
+  yearReviewService,
   backupService,
   alertService,
   pushService,
@@ -60,6 +62,7 @@ export async function scheduledTick({
   netWorthService: INetWorthService;
   homeValueService: IHomeValueService;
   monthlyReportService: IMonthlyReportService;
+  yearReviewService: IYearReviewService;
   backupService: IBackupService;
   alertService: IAlertService;
   pushService: Pick<IPushService, 'sendAlerts'>;
@@ -94,6 +97,9 @@ export async function scheduledTick({
   created.push(...alertService.addAlerts(configService.getConfigAlerts(parts.date)));
   const reportMonth = monthlyReportService.getDueReportMonth(parts);
   if (reportMonth) created.push(...monthlyReportService.createMonthlyReportAlert(reportMonth, parts.date));
+  // After the monthly report, so it sees that one went out today and waits.
+  const reviewYear = yearReviewService.getDueReviewYear(parts);
+  if (reviewYear) created.push(...yearReviewService.createYearReviewAlert(reviewYear, parts.date));
   const config = getConfig();
   if (config.backup) {
     const result = backupService.runBackupIfDue(config.backup);
