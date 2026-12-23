@@ -15,6 +15,7 @@ import accountsRoutes from './api/accounts.ts';
 import planningRoutes from './api/planning.ts';
 import askRoutes from './api/ask.ts';
 import transactionsRoutes from './api/transactions.ts';
+import owedRoutes from './api/owed.ts';
 import importsRoutes from './api/imports.ts';
 import categoriesRoutes from './api/categories.ts';
 import budgetsRoutes from './api/budgets.ts';
@@ -132,6 +133,7 @@ export function createApp({
     transactionService,
     importService,
     splitService,
+    paybackService,
     receiptService,
     categoryService,
     ruleService,
@@ -177,6 +179,7 @@ export function createApp({
       dateService,
     }),
   );
+  app.use('/api', owedRoutes({ paybackService, owedReport: stores.reports.owed, dateService }));
   app.use('/api', importsRoutes({ importService }));
   app.use(
     '/api',

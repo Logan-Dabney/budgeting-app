@@ -4,13 +4,14 @@ import { focusDebt } from '../planning/debt-service.ts';
 import { flatFunds } from '../funds/fund-service.ts';
 import { HttpError, badRequest } from '../../utils/http-errors.ts';
 import { monthBounds, shiftMonth, monthNumber, monthsBetween, monthOf, shortDateWithYear } from '../../utils/dates.ts';
-import { round2, formatMoneyWhole } from '../../utils/money.ts';
+import { round2, formatMoneyAbs, formatMoneyWhole } from '../../utils/money.ts';
 import type { IAllocationStore } from '../../db/interfaces/allocation-store.ts';
 import type { IFundContributionStore } from '../../db/interfaces/fund-contribution-store.ts';
 import type { IGoalStore } from '../../db/interfaces/goal-store.ts';
 import type { IReadonlyCategoryStore } from '../../db/interfaces/category-store.ts';
 import type { IMonthBudgetStore } from '../../db/interfaces/month-budget-store.ts';
 import type { IReadonlyFundStore } from '../../db/interfaces/fund-store.ts';
+import type { IReadonlyOwedReport } from '../../db/interfaces/owed-report.ts';
 import type { IReadonlyMortgageReport } from '../../db/interfaces/mortgage-report.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { IReadonlyBudgetService } from './interfaces/budget-service.ts';
@@ -22,6 +23,7 @@ import type { AllocationRow } from '../../db/types/allocation.ts';
 import type { MortgagePlan } from '../planning/types/mortgage-payoff.ts';
 import type { Debt } from '../planning/types/debt.ts';
 import type { MonthSummary } from './types/budget.ts';
+import type { MonthOwed } from '../../../../shared/types/owed.ts';
 import type { MonthEndDebt, MonthEndDebtSkip } from '../../../../shared/types/debt.ts';
 import type {
   PlannedMortgageExtra,
@@ -38,6 +40,7 @@ export class AllocationService implements IAllocationService {
   #monthBudgetStore: IMonthBudgetStore;
   #readonlyFundStore: IReadonlyFundStore;
   #mortgageReport: IReadonlyMortgageReport;
+  #owedReport: IReadonlyOwedReport;
   #budgetService: IReadonlyBudgetService;
   #budgetSettingsService: IReadonlyBudgetSettingsService;
   #fundService: IReadonlyFundService;
@@ -52,6 +55,7 @@ export class AllocationService implements IAllocationService {
     monthBudgetStore,
     readonlyFundStore,
     mortgageReport,
+    owedReport,
     budgetService,
     budgetSettingsService,
     fundService,
@@ -65,6 +69,7 @@ export class AllocationService implements IAllocationService {
     monthBudgetStore: IMonthBudgetStore;
     readonlyFundStore: IReadonlyFundStore;
     mortgageReport: IReadonlyMortgageReport;
+    owedReport: IReadonlyOwedReport;
     budgetService: IReadonlyBudgetService;
     budgetSettingsService: IReadonlyBudgetSettingsService;
     fundService: IReadonlyFundService;
@@ -78,6 +83,7 @@ export class AllocationService implements IAllocationService {
     this.#monthBudgetStore = monthBudgetStore;
     this.#readonlyFundStore = readonlyFundStore;
     this.#mortgageReport = mortgageReport;
+    this.#owedReport = owedReport;
     this.#budgetService = budgetService;
     this.#budgetSettingsService = budgetSettingsService;
     this.#fundService = fundService;
@@ -171,16 +177,28 @@ export class AllocationService implements IAllocationService {
    * The leftover leaves out what rollover categories keep for next month (summary.rolled_over):
    * their unspent money stays in them. Overspending in one is paid back from its next month, but
    * it isn't added back here: month end never suggests more than income minus spending.
+   * A charge someone owes you a part of counts in full in its own month, because that money is
+   * gone. What they pay counts in the month it comes in (or the charge's, if that is later), so
+   * a finished month never changes. When the part's budget rolled over, or a fund paid for it, their
+   * balance has the money back from the start, so what they pay isn't counted again. Nor is cash:
+   * no account shows it.
    */
   suggestAllocations(month: string, { today }: { today: string }): AllocationPlan {
     const summary = this.#budgetService.getMonthSummary(month);
     const settings = this.#budgetSettingsService.getBudgetSettings();
     const suggestions: AllocationSuggestion[] = [];
-    const leftover = round2(summary.leftover - Math.max(0, summary.rolled_over));
+    const { held_in_rollover: heldInRollover, ...rawOwed } = this.#owedReport.getMonthOwed(summary.from, summary.to);
+    const owed: MonthOwed = {
+      held_back: round2(rawOwed.held_back),
+      paid_back: round2(rawOwed.paid_back),
+      still_owed: round2(rawOwed.still_owed),
+    };
+    const kept = round2(summary.rolled_over - heldInRollover);
+    const leftover = round2(summary.leftover - owed.held_back + owed.paid_back - Math.max(0, kept));
     let remaining = Math.floor(leftover);
 
     if (remaining <= 0) {
-      return { summary, settings, leftover, suggestions, shortfall: this.#getShortfall(summary) };
+      return { summary, settings, leftover, owed, suggestions, shortfall: this.#getShortfall(summary, owed, kept) };
     }
 
     const take = (amount: number) => {
@@ -330,17 +348,22 @@ export class AllocationService implements IAllocationService {
     }
 
     const applied = this.#allocationStore.getAllocationsForMonthInAppliedOrder(month);
-    return { summary, settings, leftover, suggestions, applied };
+    return { summary, settings, leftover, owed, suggestions, applied };
   }
 
-  // Why a month has nothing to divide up (its leftover, less what rollover categories keep, is under $1),
-  // and, only when spending was more than income, what to trim next month: the amount it was more by.
-  #getShortfall(summary: MonthSummary): NonNullable<AllocationPlan['shortfall']> {
+  // Why a month has nothing to divide up (its leftover, less what rollover categories keep and others owe you,
+  // is under $1), and, only when spending was more than income, what to trim next month: the amount it was more by.
+  // `kept` is what rollover categories keep, with every charge counted in full.
+  #getShortfall(summary: MonthSummary, owed: MonthOwed, kept: number): NonNullable<AllocationPlan['shortfall']> {
     // Spending a sinking fund paid for isn't in `spent`, but it was still spending.
-    if (summary.income === 0 && summary.spent === 0 && summary.from_funds === 0) {
+    const spentNothing = summary.spent === 0 && summary.from_funds === 0 && owed.held_back === 0;
+    if (summary.income === 0 && spentNothing && owed.paid_back === 0) {
       return { amount: 0, message: 'No income or spending was recorded this month.' };
     }
-    if (summary.leftover < 0) {
+    const stillOwed = owed.still_owed > 0 ? `${formatMoneyAbs(owed.still_owed)} is still owed to you` : null;
+    // What your own spending left, before the part of your charges that others owe.
+    const own = round2(summary.leftover + owed.paid_back);
+    if (own < 0) {
       // Overruns of this month's own budget, not counting what rollover categories carried in.
       const over = summary.categories
         .filter((c) => c.kind === 'expense' && c.spent > c.budget)
@@ -349,23 +372,31 @@ export class AllocationService implements IAllocationService {
         .filter((c) => Math.round(c.over) >= 1)
         .sort((a, b) => b.over - a.over)
         .slice(0, 3);
-      return {
-        amount: round2(-summary.leftover),
-        message: over.length
-          ? `You spent more than you earned. The biggest overruns were ${over.map((c) => `${c.name} (${formatMoneyWhole(c.over)})`).join(', ')}.`
-          : 'You spent more than you earned this month.',
-      };
+      const message = over.length
+        ? `You spent more than you earned. The biggest overruns were ${over.map((c) => `${c.name} (${formatMoneyWhole(c.over)})`).join(', ')}.`
+        : 'You spent more than you earned this month.';
+      return { amount: round2(-own), message: stillOwed ? `${message} On top of that, ${stillOwed}.` : message };
     }
+    const left = round2(own - owed.held_back);
     // Money left over, all of it kept in rollover categories: no overspending either.
-    if (summary.leftover >= 1 && summary.rolled_over >= 1) {
-      const kept = `Rollover categories are keeping ${formatMoneyWhole(summary.rolled_over)} for next month`;
+    if (left >= 1 && kept >= 1) {
+      const keeping = `Rollover categories are keeping ${formatMoneyWhole(kept)} for next month`;
       return {
         amount: 0,
         message:
           // Compared in whole dollars, as they're shown.
-          Math.round(summary.rolled_over) > Math.round(summary.leftover)
-            ? `${kept}, more than the ${formatMoneyWhole(summary.leftover)} left over.`
-            : `${kept}, which is all that was left over.`,
+          Math.round(kept) > Math.round(left)
+            ? `${keeping}, more than the ${formatMoneyWhole(left)} left over.`
+            : `${keeping}, which is all that was left over.`,
+      };
+    }
+    // There would have been something without what you paid for others.
+    if (own >= 1 && owed.held_back > 0) {
+      return {
+        amount: 0,
+        message: stillOwed
+          ? `${stillOwed}, so there is nothing to divide up yet.`
+          : `You paid ${formatMoneyAbs(owed.held_back)} for other people this month, so nothing was left over.`,
       };
     }
     // Under a dollar left over, or none.

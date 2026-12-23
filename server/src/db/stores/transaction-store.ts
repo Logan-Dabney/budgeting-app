@@ -67,14 +67,16 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
       WHERE account_id = :accountId AND date BETWEEN :from AND :to`);
   // The imported row closest in date to a transaction a sync brings in: same account, same
   // amount to the cent, at most :days days apart.
-  #deleteImportedTwin = this.db.prepare<{ accountId: string; date: string; amount: number; days: number }>(`
-      DELETE FROM transactions WHERE transaction_id = (
-        SELECT transaction_id FROM transactions
-        WHERE account_id = :accountId AND import_source IS NOT NULL
-          AND ROUND(amount * 100) = ROUND(:amount * 100)
-          AND ABS(julianday(date) - julianday(:date)) <= :days
-        ORDER BY ABS(julianday(date) - julianday(:date)), transaction_id
-        LIMIT 1)`);
+  #importedTwin = this.db.prepare<
+    { accountId: string; date: string; amount: number; days: number },
+    { transaction_id: string }
+  >(`
+      SELECT transaction_id FROM transactions
+      WHERE account_id = :accountId AND import_source IS NOT NULL
+        AND ROUND(amount * 100) = ROUND(:amount * 100)
+        AND ABS(julianday(date) - julianday(:date)) <= :days
+      ORDER BY ABS(julianday(date) - julianday(:date)), transaction_id
+      LIMIT 1`);
   #insertImported = this.db.prepare<ImportedTransaction>(`
       INSERT OR IGNORE INTO transactions (transaction_id, account_id, date, name, amount, pending, import_source)
       VALUES (:transaction_id, :account_id, :date, :name, :amount, 0, :import_source)`);
@@ -203,11 +205,8 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
     });
   }
 
-  deleteImportedTwin(t: ImportedTwinQuery, days: number): boolean {
-    return (
-      Number(this.#deleteImportedTwin.run({ accountId: t.account_id, date: t.date, amount: t.amount, days }).changes) >
-      0
-    );
+  getImportedTwinId(t: ImportedTwinQuery, days: number): string | undefined {
+    return this.#importedTwin.get({ accountId: t.account_id, date: t.date, amount: t.amount, days })?.transaction_id;
   }
 
   getTransactionFund(transactionId: string): TransactionFund | undefined {

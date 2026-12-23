@@ -13,6 +13,7 @@ import type { BudgetSettings } from '../../src/domains/budget/types/budget-setti
 import type { GoalWithPace } from '../../src/domains/funds/types/goal.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
 import type { SuggestedBudgets } from '../../../shared/types/budget.ts';
+import type { OwedPart, Payback } from '../../../shared/types/owed.ts';
 import type { AllocationRow } from '../../src/db/types/allocation.ts';
 
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
@@ -195,4 +196,47 @@ test('API: budgets suggested from spending, then set for every month in one requ
   assert.equal(jan.body.categories.find((c) => c.id === groceries)?.budget, 200);
   // The 4th: too early in the month for the on-track line.
   assert.equal((await call<MonthSummary>('GET', '/api/summary')).body.projected, undefined);
+});
+
+test('API: money owed back, from marking a charge to unlinking what paid it', async (t) => {
+  const { db, call, categoryId } = await start(t);
+  db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount)
+    VALUES ('zelle', 'a', '2026-11-20', 'Zelle from Sam', -90)`);
+  const groceries = categoryId('Groceries');
+  const split = await call<{ splits: { id: number; owed_by: string | null }[] }>(
+    'PUT',
+    '/api/transactions/food/splits',
+    {
+      splits: [
+        { category_id: groceries, amount: 110 },
+        { category_id: groceries, amount: 90, owed_by: 'Sam' },
+      ],
+    },
+  );
+  assert.equal(split.status, 200);
+  const sam = split.body.splits.find((p) => p.owed_by === 'Sam')!.id;
+  const owed = async () => (await call<OwedPart[]>('GET', '/api/owed')).body.map((p) => [p.split_id, p.remaining]);
+  assert.deepEqual(await owed(), [[sam, 90]]);
+
+  const link = await call<OwedPart>('POST', `/api/owed/${sam}/paybacks`, { transaction_id: 'zelle' });
+  assert.deepEqual([link.status, link.body.remaining], [201, 0]);
+  assert.deepEqual(await owed(), []);
+  const links = await call<Payback[]>('GET', '/api/transactions/zelle/paybacks');
+  assert.deepEqual(
+    links.body.map((p) => [p.charge_id, p.amount]),
+    [['food', 90]],
+  );
+
+  const unlinked = await call<OwedPart>('DELETE', `/api/paybacks/${links.body[0].id}`);
+  assert.equal(unlinked.body.remaining, 90);
+  assert.equal((await call('DELETE', `/api/paybacks/${links.body[0].id}`)).status, 404);
+
+  const closed = await call<OwedPart>('PUT', `/api/owed/${sam}/closed`, { closed: true });
+  assert.equal(closed.body.closed_on, TODAY);
+  assert.deepEqual(await owed(), []);
+  assert.equal((await call('PUT', '/api/owed/none/closed', { closed: true })).status, 404);
+
+  const removed = (body: unknown) => call('PUT', '/api/transactions/food/splits', body);
+  assert.equal((await removed({ splits: [] })).status, 400);
+  assert.equal((await removed({ splits: [], removed_owed: [sam] })).status, 200);
 });

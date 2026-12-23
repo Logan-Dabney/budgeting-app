@@ -350,24 +350,15 @@ test('the routes take the file as text, past the JSON size limit', async (t: Tes
   assert.equal((await post('/imports?account_id=cash', big, 'Passcode wrong')).status, 401);
 });
 
-test('a sync that brings in history already imported replaces the imported copies', async () => {
-  const { db, rows, svc } = setUp();
+// Syncs the linked bank with Plaid sending these as new.
+async function syncAdded(db: ReturnType<typeof openDatabase>, added: Record<string, unknown>[]) {
   const encryptionKey = randomBytes(32);
   db.prepare("UPDATE items SET access_token_enc = ? WHERE item_id = 'bank'").run(encrypt('access', encryptionKey));
-  // Plaid's first sync brought only recent days.
-  db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount)
-    VALUES ('plaidpay', 'linked', '2026-01-15', 'PAYROLL', -2000)`);
-  assert.equal(svc.importTransactions('linked', OFX, null).added, 1); // the coffee on Jan 5
   const base = { account_id: 'linked', merchant_name: null, iso_currency_code: 'USD', pending: false };
   const plaid = {
-    // The rest of the history arrives: the same coffee, posted a day later, and an older charge.
     transactionsSync: async () => ({
       data: {
-        added: [
-          { ...base, transaction_id: 'plaidcoffee', date: '2026-01-06', name: 'Corner Coffee', amount: 4.5 },
-          { ...base, transaction_id: 'plaidold', date: '2025-12-20', name: 'Bookshop', amount: 4.5 },
-          { ...base, transaction_id: 'plaidpend', date: '2026-01-05', name: 'Pending', amount: 4.5, pending: true },
-        ],
+        added: added.map((t) => ({ ...base, ...t })),
         modified: [],
         removed: [],
         has_more: false,
@@ -387,6 +378,20 @@ test('a sync that brings in history already imported replaces the imported copie
     config: { encryptionKey },
   } as never).services;
   await syncService.syncConnection(db.prepare("SELECT * FROM items WHERE item_id = 'bank'").get() as LinkRow, 'auto');
+}
+
+test('a sync that brings in history already imported replaces the imported copies', async () => {
+  const { db, rows, svc } = setUp();
+  // Plaid's first sync brought only recent days.
+  db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount)
+    VALUES ('plaidpay', 'linked', '2026-01-15', 'PAYROLL', -2000)`);
+  assert.equal(svc.importTransactions('linked', OFX, null).added, 1); // the coffee on Jan 5
+  // The rest of the history arrives: the same coffee, posted a day later, and an older charge.
+  await syncAdded(db, [
+    { transaction_id: 'plaidcoffee', date: '2026-01-06', name: 'Corner Coffee', amount: 4.5 },
+    { transaction_id: 'plaidold', date: '2025-12-20', name: 'Bookshop', amount: 4.5 },
+    { transaction_id: 'plaidpend', date: '2026-01-05', name: 'Pending', amount: 4.5, pending: true },
+  ]);
   assert.deepEqual(
     rows('linked').map((r) => [r.date, r.name, r.import_source]),
     [
@@ -395,6 +400,30 @@ test('a sync that brings in history already imported replaces the imported copie
       ['2026-01-06', 'Corner Coffee', null],
       ['2026-01-15', 'PAYROLL', null],
     ],
+  );
+});
+
+test("the bank's copy of an imported charge and payment keeps what someone owes you and what they paid", async () => {
+  const { db, rows, services, stores } = setUp();
+  const dining = (db.prepare("SELECT id FROM categories WHERE name = 'Dining Out'").get() as { id: number }).id;
+  db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, import_source) VALUES
+    ('dinner', 'linked', '2026-01-05', 'Dinner', 120, 'ofx'), ('zelle', 'linked', '2026-01-08', 'Zelle', -90, 'ofx')`);
+  const [, sam] = services.splitService.saveSplits('dinner', [
+    { category_id: dining, amount: 30 },
+    { category_id: dining, amount: 90, owed_by: 'Sam' },
+  ]);
+  services.paybackService.addPayback(sam.id, { transaction_id: 'zelle' }, '2026-01-10');
+
+  await syncAdded(db, [
+    { transaction_id: 'bank-dinner', date: '2026-01-06', name: 'Dinner', amount: 120 },
+    { transaction_id: 'bank-zelle', date: '2026-01-08', name: 'Zelle', amount: -90 },
+  ]);
+  assert.equal(rows('linked').length, 2);
+  assert.deepEqual(
+    stores.reports.owed
+      .getPaybacksOfTransactionOldestFirst('bank-dinner')
+      .map((p) => [p.split_id, p.owed_by, p.transaction_id, p.amount]),
+    [[sam.id, 'Sam', 'bank-zelle', 90]],
   );
 });
 

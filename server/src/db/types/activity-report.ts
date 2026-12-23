@@ -24,4 +24,8 @@ export type ActivityRow = TransactionRow &
     /** Your own tax tag, null when none is set. */
     tax_tag: string | null;
     receipt_count: number;
+    /** How much of this money in pays back charges you were owed for; 0 for anything else. */
+    pays_back: number;
+    /** The amount less pays_back: what counts when it isn't split (a split one's parts have their own). */
+    counted: number;
   };

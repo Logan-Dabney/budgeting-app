@@ -118,4 +118,4 @@ export type ImportedTransaction = Pick<TransactionRow, 'transaction_id' | 'accou
 };
 
 /** A transaction a bank sync brings in, to find an imported copy of it by. */
-export type ImportedTwinQuery = Pick<TransactionRow, 'account_id' | 'date' | 'amount'>;
+export type ImportedTwinQuery = Pick<TransactionRow, 'transaction_id' | 'account_id' | 'date' | 'amount'>;

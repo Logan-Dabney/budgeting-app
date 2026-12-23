@@ -1297,6 +1297,54 @@
         "sqlite_autoindex_passkeys_1 unique=1 origin=pk"
       ]
     },
+    "paybacks": {
+      "sql": "CREATE TABLE paybacks (\n  id INTEGER PRIMARY KEY,\n  split_id INTEGER NOT NULL REFERENCES transaction_splits(id) ON DELETE CASCADE,\n  transaction_id TEXT REFERENCES transactions(transaction_id) ON DELETE CASCADE, -- the money that came in; NULL = cash\n  amount REAL NOT NULL CHECK (amount > 0),  -- one payment can cover several parts, each with its own row\n  paid_on TEXT,                             -- the day, for cash only: a transaction has its own date\n  UNIQUE (split_id, transaction_id),\n  CHECK ((transaction_id IS NULL) = (paid_on IS NOT NULL))\n)",
+      "columns": [
+        {
+          "name": "amount",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "paid_on",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "split_id",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "transaction_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "split_id -> transaction_splits(id) on delete CASCADE on update NO ACTION",
+        "transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": [
+        "idx_paybacks_transaction unique=0 origin=c",
+        "sqlite_autoindex_paybacks_1 unique=1 origin=u"
+      ]
+    },
     "people": {
       "sql": "CREATE TABLE people (\n  -- AUTOINCREMENT: a removed person's id is never given to the next one.\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL UNIQUE COLLATE NOCASE,\n  role TEXT NOT NULL CHECK (role IN ('owner', 'member')),\n  passcode_hash TEXT,             -- a member's passcode, hashed; NULL for the owner\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  CHECK ((role = 'owner') = (passcode_hash IS NULL))\n)",
       "columns": [
@@ -1977,7 +2025,7 @@
       ]
     },
     "transaction_splits": {
-      "sql": "CREATE TABLE \"transaction_splits\" (\n  id INTEGER PRIMARY KEY,\n  transaction_id TEXT NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,\n  amount REAL NOT NULL,\n  note TEXT,\n  tax_tag TEXT,                 -- like tax_tags.tag, for this part only; NULL = the transaction's tag\n  sort_order INTEGER NOT NULL DEFAULT 0\n, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL)",
+      "sql": "CREATE TABLE \"transaction_splits\" (\n  id INTEGER PRIMARY KEY,\n  transaction_id TEXT NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,\n  amount REAL NOT NULL,\n  note TEXT,\n  tax_tag TEXT,                 -- like tax_tags.tag, for this part only; NULL = the transaction's tag\n  sort_order INTEGER NOT NULL DEFAULT 0\n, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL, owed_by TEXT, owed_closed_on TEXT)",
       "columns": [
         {
           "name": "amount",
@@ -2009,6 +2057,20 @@
         },
         {
           "name": "note",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "owed_by",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "owed_closed_on",
           "type": "TEXT",
           "notnull": 0,
           "default": null,
@@ -2204,6 +2266,10 @@
       "sql": "CREATE INDEX idx_inv_txn_date ON investment_transactions(date)"
     },
     {
+      "name": "idx_paybacks_transaction",
+      "sql": "CREATE INDEX idx_paybacks_transaction ON paybacks(transaction_id)"
+    },
+    {
       "name": "idx_people_one_owner",
       "sql": "CREATE UNIQUE INDEX idx_people_one_owner ON people(role) WHERE role = 'owner'"
     },
@@ -2227,7 +2293,7 @@
   "views": [
     {
       "name": "transaction_lines",
-      "sql": "CREATE VIEW transaction_lines AS\n      SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.name, t.merchant_name, t.iso_currency_code, t.pending, t.plaid_category_primary, t.plaid_category_detailed, t.plaid_category_confidence, t.updated_at, t.amount, t.category_id, t.category_source, t.fund_id,\n        NULL AS split_id, NULL AS split_note, NULL AS split_tax_tag, t.amount AS total_amount\n      FROM transactions t\n      WHERE t.hidden = 0 AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)\n      UNION ALL\n      SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.name, t.merchant_name, t.iso_currency_code, t.pending, t.plaid_category_primary, t.plaid_category_detailed, t.plaid_category_confidence, t.updated_at, s.amount, s.category_id, 'split', s.fund_id,\n        s.id, s.note, s.tax_tag, t.amount\n      FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.transaction_id\n      WHERE t.hidden = 0"
+      "sql": "CREATE VIEW transaction_lines AS\n      SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.name, t.merchant_name, t.iso_currency_code, t.pending, t.plaid_category_primary, t.plaid_category_detailed, t.plaid_category_confidence, t.updated_at, (CASE WHEN EXISTS (SELECT 1 FROM paybacks p WHERE p.transaction_id = t.transaction_id) THEN MIN(0, ROUND(t.amount + (SELECT COALESCE(SUM(p.amount), 0) FROM paybacks p WHERE p.transaction_id = t.transaction_id), 2)) ELSE t.amount END) AS amount, t.category_id, t.category_source, t.fund_id,\n        NULL AS split_id, NULL AS split_note, NULL AS split_tax_tag, t.amount AS total_amount\n      FROM transactions t\n      WHERE t.hidden = 0 AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)\n        AND (NOT EXISTS (SELECT 1 FROM paybacks p WHERE p.transaction_id = t.transaction_id) OR (CASE WHEN EXISTS (SELECT 1 FROM paybacks p WHERE p.transaction_id = t.transaction_id) THEN MIN(0, ROUND(t.amount + (SELECT COALESCE(SUM(p.amount), 0) FROM paybacks p WHERE p.transaction_id = t.transaction_id), 2)) ELSE t.amount END) < 0)\n      UNION ALL\n      SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.name, t.merchant_name, t.iso_currency_code, t.pending, t.plaid_category_primary, t.plaid_category_detailed, t.plaid_category_confidence, t.updated_at, (CASE WHEN s.owed_by IS NULL THEN s.amount\n    WHEN s.owed_closed_on IS NULL THEN 0\n    ELSE ROUND(s.amount - (SELECT COALESCE(SUM(p.amount), 0) FROM paybacks p WHERE p.split_id = s.id), 2) END), s.category_id, 'split', s.fund_id,\n        s.id, s.note, s.tax_tag, t.amount\n      FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.transaction_id\n      WHERE t.hidden = 0 AND (s.owed_by IS NULL OR (CASE WHEN s.owed_by IS NULL THEN s.amount\n    WHEN s.owed_closed_on IS NULL THEN 0\n    ELSE ROUND(s.amount - (SELECT COALESCE(SUM(p.amount), 0) FROM paybacks p WHERE p.split_id = s.id), 2) END) > 0)"
     }
   ],
   "triggers": []

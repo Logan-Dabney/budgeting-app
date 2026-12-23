@@ -1,0 +1,57 @@
+// The paybacks table. Statements run inside whatever transaction the caller has open.
+import type { IPaybackStore } from '../interfaces/payback-store.ts';
+import type { NewPayback, PaybackRow } from '../types/payback.ts';
+import { BaseStore } from './base-store.ts';
+
+export class PaybackStore extends BaseStore implements IPaybackStore {
+  #byId = this.db.prepare<[id: number], PaybackRow>('SELECT * FROM paybacks WHERE id = ?');
+  #onSplit = this.db.prepare<[splitId: number], { total: number }>(
+    'SELECT COALESCE(SUM(amount), 0) AS total FROM paybacks WHERE split_id = ?',
+  );
+  #fromTransaction = this.db.prepare<[transactionId: string], { total: number }>(
+    'SELECT COALESCE(SUM(amount), 0) AS total FROM paybacks WHERE transaction_id = ?',
+  );
+  #pair = this.db.prepare<{ splitId: number; transactionId: string }>(
+    'SELECT 1 FROM paybacks WHERE split_id = :splitId AND transaction_id = :transactionId',
+  );
+  #insert = this.db.prepare<NewPayback>(`
+      INSERT INTO paybacks (split_id, transaction_id, amount, paid_on)
+      VALUES (:split_id, :transaction_id, :amount, :paid_on)`);
+  #delete = this.db.prepare<[id: number]>('DELETE FROM paybacks WHERE id = ?');
+  #move = this.db.prepare<{ fromId: string; toId: string }>(
+    'UPDATE OR IGNORE paybacks SET transaction_id = :toId WHERE transaction_id = :fromId',
+  );
+
+  getPaybackById(id: number): PaybackRow | undefined {
+    return this.#byId.get(id);
+  }
+
+  getPaidBackOnSplit(splitId: number): number {
+    return this.#onSplit.getOrThrow(splitId).total;
+  }
+
+  getAmountPayingBack(transactionId: string): number {
+    return this.#fromTransaction.getOrThrow(transactionId).total;
+  }
+
+  hasPayback(splitId: number, transactionId: string): boolean {
+    return Boolean(this.#pair.get({ splitId, transactionId }));
+  }
+
+  insertPayback(payback: NewPayback): void {
+    this.#insert.run({
+      split_id: payback.split_id,
+      transaction_id: payback.transaction_id,
+      amount: payback.amount,
+      paid_on: payback.paid_on,
+    });
+  }
+
+  deletePayback(id: number): void {
+    this.#delete.run(id);
+  }
+
+  movePaybacksToTransaction(fromId: string, toId: string): void {
+    this.#move.run({ fromId, toId });
+  }
+}

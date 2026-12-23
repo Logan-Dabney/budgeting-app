@@ -185,12 +185,16 @@ for (const [kind, make] of Object.entries(LEGACY)) {
       ['Owner'],
     );
     delete after.people;
+    // 0012 adds an empty paybacks table and two columns to transaction_splits: no part is owed.
+    assert.deepEqual(after.paybacks, []);
+    delete after.paybacks;
     const added: Record<string, Record<string, unknown>> = {
       transactions: { hidden: 0, import_source: null },
       items: { provider: 'plaid' },
       accounts: { import_column_map: null, institution_name: null },
       categories: { rollover_since: null },
       receipts: { deleted_at: null },
+      transaction_splits: { owed_by: null, owed_closed_on: null },
     };
     for (const [table, columns] of Object.entries(added)) {
       after[table] = after[table].map((row) => {
@@ -571,4 +575,29 @@ test('people: one owner, members need a passcode, and a removed person takes eve
   for (const table of ['passkeys', 'sessions', 'push_subscriptions'])
     assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n, 0, table);
   assert.notEqual(Number(add('Alex', 'member', 'h')), sam, 'an id is never used again');
+});
+
+test('paybacks: a payment is a transaction or cash with a day, once per part, and goes with either side', () => {
+  const db = openDatabase(':memory:');
+  db.exec(`INSERT INTO items (item_id, access_token_enc) VALUES ('i', 'x');
+    INSERT INTO accounts (account_id, item_id, name) VALUES ('a', 'i', 'Checking');
+    INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES
+      ('dinner', 'a', '2026-11-05', 'Dinner', 120), ('zelle', 'a', '2026-11-09', 'Zelle', -90);
+    INSERT INTO transaction_splits (id, transaction_id, amount, owed_by) VALUES (1, 'dinner', 120, 'Sam');`);
+  const add = (transactionId: string | null, amount: number, paidOn: string | null) =>
+    db
+      .prepare('INSERT INTO paybacks (split_id, transaction_id, amount, paid_on) VALUES (1, ?, ?, ?)')
+      .run(transactionId, amount, paidOn);
+  assert.throws(() => add(null, 5, null), /CHECK/);
+  assert.throws(() => add('zelle', 5, '2026-11-09'), /CHECK/);
+  assert.throws(() => add('zelle', 0, null), /CHECK/);
+  add('zelle', 90, null);
+  assert.throws(() => add('zelle', 5, null), /UNIQUE/);
+  add(null, 5, '2026-11-10');
+  add(null, 5, '2026-11-10'); // cash twice in a day is fine
+  const count = () => db.prepare('SELECT COUNT(*) AS n FROM paybacks').get()?.n;
+  db.exec("DELETE FROM transactions WHERE transaction_id = 'zelle'");
+  assert.equal(count(), 2);
+  db.exec("DELETE FROM transactions WHERE transaction_id = 'dinner'");
+  assert.equal(count(), 0);
 });

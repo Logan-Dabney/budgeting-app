@@ -3,7 +3,7 @@
 // month before, and where the leftover could go (from month end).
 import { wholeTransactions } from '../transactions/split-service.ts';
 import { shiftMonth, monthBounds, monthName } from '../../utils/dates.ts';
-import { round2, formatMoneyWholeAbs } from '../../utils/money.ts';
+import { round2, formatMoneyAbs, formatMoneyWholeAbs } from '../../utils/money.ts';
 import { INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
 import type { IReadonlyNetWorthSnapshotStore } from '../../db/interfaces/net-worth-snapshot-store.ts';
 import type { IReadonlyInvestmentActivityStore } from '../../db/interfaces/investment-activity-store.ts';
@@ -212,6 +212,7 @@ export class MonthlyReportService implements IMonthlyReportService {
       suggestions: plan.suggestions,
       applied: plan.applied ?? [],
       shortfall: plan.shortfall ?? null,
+      owed: plan.owed,
     };
 
     const spentDiff = round2(summary.spent - before.spent);
@@ -226,6 +227,8 @@ export class MonthlyReportService implements IMonthlyReportService {
       parts.push(
         `${formatMoneyWholeAbs(summary.uncategorized_in)} came in without a category, so it isn't counted as income.`,
       );
+    if (plan.owed.still_owed > 0)
+      parts.push(`${formatMoneyAbs(plan.owed.still_owed)} of what you paid is still owed to you.`);
     if (nw && Math.abs(nw.change) >= 1)
       parts.push(`Net worth ${nw.change >= 0 ? 'rose' : 'fell'} ${formatMoneyWholeAbs(nw.change)}.`);
 

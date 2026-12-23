@@ -2,6 +2,7 @@
 // given; every value is bound by name, never written into the SQL.
 import type { IReadonlyActivityReport } from '../interfaces/activity-report.ts';
 import type { ActivityFilter, ActivityRow } from '../types/activity-report.ts';
+import { COUNTED_WHOLE, PAYS_BACK } from '../owed-sql.ts';
 import { BaseReport } from './base-report.ts';
 
 export class ActivityReport extends BaseReport implements IReadonlyActivityReport {
@@ -35,7 +36,8 @@ export class ActivityReport extends BaseReport implements IReadonlyActivityRepor
     const sql = `
     SELECT t.*, a.name AS account_name, a.type AS account_type, c.name AS category, c.kind AS category_kind,
       x.tag AS tax_tag, n.note, n.display_name,
-      (SELECT COUNT(*) FROM receipts r WHERE r.transaction_id = t.transaction_id AND r.deleted_at IS NULL) AS receipt_count
+      (SELECT COUNT(*) FROM receipts r WHERE r.transaction_id = t.transaction_id AND r.deleted_at IS NULL) AS receipt_count,
+      ROUND(${PAYS_BACK}, 2) AS pays_back, ${COUNTED_WHOLE} AS counted
     FROM transactions t JOIN accounts a USING (account_id)
     LEFT JOIN categories c ON c.id = t.category_id
     LEFT JOIN tax_tags x ON x.transaction_id = t.transaction_id

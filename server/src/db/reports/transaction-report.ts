@@ -9,18 +9,22 @@ import type {
   PendingCharge,
   MovedTransaction,
 } from '../types/transaction-report.ts';
+import { COUNTED_PART, PAID_BACK } from '../owed-sql.ts';
 import { BaseReport } from './base-report.ts';
+
+const SPLIT_PART = `s.id, s.category_id, c.name AS category, c.kind AS category_kind, s.amount, s.note, s.tax_tag, s.fund_id,
+        s.owed_by, s.owed_closed_on, ROUND(${PAID_BACK}, 2) AS paid_back, ${COUNTED_PART} AS counted`;
 
 export class TransactionReport extends BaseReport implements IReadonlyTransactionReport {
   #withCategory = this.db.prepare<[transactionId: string], TransactionWithCategory>(`
       SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
       WHERE transaction_id = ?`);
   #splitParts = this.db.prepare<[transactionId: string], SplitPart>(`
-      SELECT s.id, s.category_id, c.name AS category, c.kind AS category_kind, s.amount, s.note, s.tax_tag, s.fund_id
+      SELECT ${SPLIT_PART}
       FROM transaction_splits s LEFT JOIN categories c ON c.id = s.category_id
       WHERE s.transaction_id = ? ORDER BY s.sort_order, s.id`);
   #splitPartsOfMany = this.db.prepare<[transactionIds: string], SplitPart & { transaction_id: string }>(`
-      SELECT s.transaction_id, s.id, s.category_id, c.name AS category, c.kind AS category_kind, s.amount, s.note, s.tax_tag, s.fund_id
+      SELECT s.transaction_id, ${SPLIT_PART}
       FROM transaction_splits s LEFT JOIN categories c ON c.id = s.category_id
       WHERE s.transaction_id IN (SELECT value FROM json_each(?)) ORDER BY s.sort_order, s.id`);
   #unbalanced = this.db.prepare<[], UnbalancedSplit>(`
