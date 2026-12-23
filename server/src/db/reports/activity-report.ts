@@ -1,15 +1,31 @@
 // The Activity report. Read-only. The SQL is built per call from the filters
 // given; every value is bound by name, never written into the SQL.
 import type { IReadonlyActivityReport } from '../interfaces/activity-report.ts';
+import type { MonthToCheck } from '../../../../shared/types/transactions.ts';
 import type { ActivityFilter, ActivityRow } from '../types/activity-report.ts';
 import { COUNTED_WHOLE, PAYS_BACK } from '../owed-sql.ts';
 import { BaseReport } from './base-report.ts';
 
+// To check: posted, and still in the category the app picked by itself, which you haven't said is right.
+// One you or your rules sorted isn't, nor is a split or owed one, whose parts you put somewhere yourself.
+const TO_CHECK = `t.category_source = 'plaid' AND t.pending = 0 AND t.hidden = 0
+  AND t.checked_category_id IS NOT t.category_id
+  AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)`;
+
 export class ActivityReport extends BaseReport implements IReadonlyActivityReport {
+  #toCheckByMonth = this.db.prepare<{ from: string; to: string }, MonthToCheck>(`
+      SELECT substr(t.date, 1, 7) AS month, COUNT(*) AS count FROM transactions t
+      WHERE t.date BETWEEN :from AND :to AND ${TO_CHECK} GROUP BY month ORDER BY month`);
+
+  countToCheckByMonth(from: string, to: string): MonthToCheck[] {
+    return this.#toCheckByMonth.all({ from, to });
+  }
+
   getActivityNewestFirst(filter: ActivityFilter, limit: number): ActivityRow[] {
-    const { from, to, accountId, categoryId, q, showHidden } = filter;
+    const { from, to, accountId, categoryId, q, showHidden, toCheck } = filter;
     const where: string[] = showHidden ? [] : ['t.hidden = 0'];
     const values: Record<string, string | number> = { limit };
+    if (toCheck) where.push(TO_CHECK);
     if (from) {
       where.push('t.date >= :from');
       values.from = from;

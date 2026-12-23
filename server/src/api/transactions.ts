@@ -25,6 +25,13 @@ export default function transactionsRoutes({
 
   router.get('/transactions', (req, res) => res.json(transactionService.getTransactions(req.query)));
 
+  // The categories the app picked that you haven't checked: how many (the list is GET /transactions with
+  // to_check), and saying which are right (see setCheckedCategories).
+  router.get('/transactions/to-check', (req, res) =>
+    res.json(transactionService.getMonthsToCheck(dateService.getCurrentMonth())),
+  );
+  router.put('/transactions/checked', (req, res) => res.json(transactionService.setCheckedCategories(req.body)));
+
   // The first month with a transaction: how far back the app's month arrows go.
   router.get('/first-month', (req, res) =>
     res.json({ month: transactionService.getFirstMonth(dateService.getCurrentMonth()) }),

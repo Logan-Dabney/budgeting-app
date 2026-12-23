@@ -14,6 +14,7 @@ vi.mock('../../src/api/receipts.ts', () => ({
 vi.mock('../../src/api/client.ts', () => ({
   api: vi.fn(async (path: string, options?: { method?: string }) => {
     calls.push({ path, method: options?.method });
+    if (path === '/transactions/to-check') return [];
     if (path.startsWith('/transactions?')) {
       return [
         {

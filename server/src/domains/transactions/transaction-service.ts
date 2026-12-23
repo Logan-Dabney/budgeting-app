@@ -12,8 +12,8 @@ import {
   MAX_TRANSACTION_NOTE_LENGTH,
 } from '../../config/constants.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
-import { monthOf } from '../../utils/dates.ts';
-import type { BulkChange, TransactionBefore } from '../../../../shared/types/transactions.ts';
+import { monthBounds, monthOf, shiftMonth } from '../../utils/dates.ts';
+import type { BulkChange, MonthToCheck, TransactionBefore } from '../../../../shared/types/transactions.ts';
 import type { IReadonlyActivityReport } from '../../db/interfaces/activity-report.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
@@ -97,6 +97,33 @@ export class TransactionService implements ITransactionService {
     return first && monthOf(first) < currentMonth ? monthOf(first) : currentMonth;
   }
 
+  getMonthsToCheck(currentMonth: string): MonthToCheck[] {
+    const months = [shiftMonth(currentMonth, -1), currentMonth];
+    const found = this.#activityReport.countToCheckByMonth(monthBounds(months[0]).from, monthBounds(months[1]).to);
+    return months.map((month) => found.find((m) => m.month === month) ?? { month, count: 0 });
+  }
+
+  setCheckedCategories(body: Record<string, unknown> | undefined): { saved: number } {
+    const list = body?.transactions;
+    checkBulkSize(list, 'transactions');
+    const checked = list.map((t) => {
+      if (!isObject(t)) throw badRequest('transactions must be a list of transactions');
+      const categoryId = t.category_id === null ? null : Number(t.category_id);
+      if (categoryId !== null && !this.#readonlyCategoryStore.hasCategory(categoryId))
+        throw badRequest('Unknown category');
+      return { id: String(t.transaction_id), categoryId };
+    });
+    let saved = 0;
+    this.#transactionRunner.runInTransaction(() => {
+      for (const { id, categoryId } of checked) {
+        if (!this.#transactionStore.hasTransaction(id)) continue;
+        this.#transactionStore.setCheckedCategory(id, categoryId);
+        saved++;
+      }
+    });
+    return { saved };
+  }
+
   // The transaction list the Activity screen shows: filtered by dates,
   // account, category (a split counts if one of its parts is in it) and text,
   // newest first, with tax tags, receipt counts, splits and funds filled in.
@@ -107,8 +134,9 @@ export class TransactionService implements ITransactionService {
     // A split transaction is in a category if one of its parts is.
     const categoryId = query.category_id ? Number(query.category_id) : null;
     const showHidden = query.show_hidden === 'true' || query.show_hidden === '1';
+    const toCheck = query.to_check === 'true' || query.to_check === '1';
     const rows: ActivityItem[] = this.#activityReport.getActivityNewestFirst(
-      { from, to, accountId, categoryId, q: query.q, showHidden },
+      { from, to, accountId, categoryId, q: query.q, showHidden, toCheck },
       limit,
     );
     const splits = this.#splitService.getSplitsOfTransactions(rows.map((t) => t.transaction_id));

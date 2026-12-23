@@ -1,7 +1,7 @@
 // Transactions: the Activity list, and changing one transaction's category, fund, note,
 // name or hidden by hand.
 // TransactionService (../transaction-service.ts) fills these.
-import type { BulkChange } from '../../../../../shared/types/transactions.ts';
+import type { BulkChange, MonthToCheck } from '../../../../../shared/types/transactions.ts';
 import type { ActivityQuery, ActivityItem, CategoryChange, FundChange, DetailsChange } from '../types/transaction.ts';
 
 export interface IReadonlyTransactionService {
@@ -9,6 +9,11 @@ export interface IReadonlyTransactionService {
   getTransactions(query?: ActivityQuery): ActivityItem[];
   /** The month ('YYYY-MM') of the oldest transaction: `currentMonth` with none, and never later than it. */
   getFirstMonth(currentMonth: string): string;
+  /**
+   * How many are to check: last month and `currentMonth`, in that order, 0 included. Older ones are
+   * never asked about.
+   */
+  getMonthsToCheck(currentMonth: string): MonthToCheck[];
 }
 
 export interface ITransactionService extends IReadonlyTransactionService {
@@ -30,4 +35,10 @@ export interface ITransactionService extends IReadonlyTransactionService {
   changeTransactions(body: Record<string, unknown> | undefined): BulkChange;
   /** Undo of changeTransactions: `transactions` is its `before`. Returns how many were put back. 400. */
   restoreTransactions(body: Record<string, unknown> | undefined): { restored: number };
+  /**
+   * `transactions` (at most MAX_BULK_TRANSACTIONS): each one's category_id as you saw it when you said
+   * it was right, or null to take that back. One the app has moved since stays to check. Changes no
+   * category and makes no rule. Returns how many are still here. 400.
+   */
+  setCheckedCategories(body: Record<string, unknown> | undefined): { saved: number };
 }

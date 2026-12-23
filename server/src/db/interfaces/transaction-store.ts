@@ -66,9 +66,11 @@ export interface ITransactionStore extends IReadonlyTransactionStore {
   setTransactionNote(transactionId: string, note: TransactionNote): void;
   /** The tax tag you set yourself; null goes back to the app's guess. */
   setTransactionTaxTag(transactionId: string, tag: string | null): void;
+  /** You looked at the category the app picked, and it is right; null: not checked. */
+  setCheckedCategory(transactionId: string, categoryId: number | null): void;
   /**
-   * A pending charge posted under a new id: its note, name, hidden, tax tag and the category you
-   * picked fill any the posted one lacks.
+   * A pending charge posted under a new id: its note, name, hidden, tax tag, and the category you
+   * picked or checked fill any the posted one lacks.
    */
   copyDetailsToPosted(pendingId: string, postedId: string): void;
   /** source 'user' is your own pick from Activity. */

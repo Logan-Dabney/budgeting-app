@@ -40,10 +40,14 @@ test('DEMO_MODE fills in everything Plaid and the passcode need', () => {
 
 test('seeds demo data, and clears it again', () => {
   const db = openDatabase(':memory:');
-  const demo = demoFor(db);
+  const { services } = buildTestWiring(db);
+  const demo = services.demoService;
   const n = demo.seedDemoData();
   assert.ok(n > 50, `expected many transactions, got ${n}`);
   assert.equal(demo.hasDemoData(), true);
+  // A few are left to check, not every one there is.
+  const [last, now] = services.transactionService.getMonthsToCheck(services.dateService.getCurrentMonth());
+  assert.ok(last.count + now.count > 0 && last.count + now.count < 15, `${last.count} + ${now.count} to check`);
   assert.ok(db.prepare("SELECT COUNT(*) AS c FROM accounts WHERE item_id LIKE 'demo-%'").get().c >= 5);
   demo.clearDemoData();
   assert.equal(demo.hasDemoData(), false);
@@ -264,13 +268,14 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
   // 0004: category rollover; 0005: the import columns; 0007: receipts' deleted_at;
   // 0008: the settings saved in the app; 0009 and 0010: SimpleFIN;
   // 0011: the people, whose empty tables it can rebuild as they are; 0012: when accounts were added;
-  // 0013: money owed back).
+  // 0013: money owed back; 0014: the categories you checked).
   db.prepare('DELETE FROM schema_migrations WHERE version >= 2').run();
   db.exec(`DROP VIEW transaction_lines;
     DROP TABLE paybacks;
     ALTER TABLE transaction_splits DROP COLUMN owed_by;
     ALTER TABLE transaction_splits DROP COLUMN owed_closed_on;
     DROP TABLE transaction_notes;
+    ALTER TABLE transactions DROP COLUMN checked_category_id;
     ALTER TABLE transactions DROP COLUMN hidden;
     ALTER TABLE categories DROP COLUMN rollover_since;
     ALTER TABLE transactions DROP COLUMN import_source;

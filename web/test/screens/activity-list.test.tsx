@@ -36,6 +36,7 @@ const txn = (id: string, name: string, extra: Record<string, unknown> = {}) => (
 vi.mock('../../src/api/client.ts', () => ({
   api: vi.fn(async (path: string, options?: { method?: string; body?: { hidden?: boolean } }) => {
     calls.push({ path, method: options?.method, body: options?.body });
+    if (path === '/transactions/to-check') return [];
     if (path.startsWith('/transactions?')) {
       if (path.includes('q=')) return [txn('t9', 'Target', { date: '2026-10-03' })];
       return [txn('t1', 'Amazon', { pending: 1 }), txn('t2', 'Kroger'), ...more];

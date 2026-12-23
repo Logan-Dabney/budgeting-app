@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import type { MonthToCheck } from '../../../shared/types/transactions.ts';
 import type { MonthOwed } from '../../../shared/types/owed.ts';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
+import { ToCheckNote } from '../components/ToCheckNote.tsx';
 import { UncategorizedNote } from '../components/UncategorizedNote.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
@@ -60,6 +62,8 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
     /^\d{4}-\d{2}$/.test(asked) && asked <= thisMonth() ? asked : shiftMonth(thisMonth(), -1),
   );
   const { data, error, reload } = useApi<AllocationPlan>(() => api(`/months/${month}/suggestions`), [month]);
+  // Only an extra line, so it says nothing when it can't load.
+  const toCheck = useApi<MonthToCheck[]>(() => api('/transactions/to-check'), []);
   const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useError();
@@ -145,6 +149,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
             categories={data.summary.categories}
             navigate={navigate}
           />
+          <ToCheckNote month={month} months={toCheck.data} navigate={navigate} />
           {!isCurrent && (
             <button className="secondary report-link" onClick={() => navigate('report', { month })}>
               See the full {monthLabel(month)} report

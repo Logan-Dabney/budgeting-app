@@ -46,7 +46,7 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
   #fundOf = this.db.prepare<[transactionId: string], TransactionFund>(
     'SELECT fund_id, fund_source FROM transactions WHERE transaction_id = ?',
   );
-  // Keep our own category, fund, their sources and hidden when Plaid updates a
+  // Keep our own category, fund, their sources, hidden and what you checked when Plaid updates a
   // transaction, so nothing the user picked is overwritten by a sync.
   #upsertSynced = this.db.prepare<SyncedTransaction>(`
       INSERT INTO transactions (transaction_id, account_id, date, authorized_date, name, merchant_name,
@@ -135,6 +135,13 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
       FROM (SELECT category_id FROM transactions
         WHERE transaction_id = :pendingId AND category_source = 'user' AND category_id IS NOT NULL) AS pending
       WHERE transaction_id = :postedId AND category_source IS NOT 'user'`);
+  #carryChecked = this.db.prepare<{ pendingId: string; postedId: string }>(`
+      UPDATE transactions SET checked_category_id = COALESCE(checked_category_id,
+        (SELECT checked_category_id FROM transactions WHERE transaction_id = :pendingId))
+      WHERE transaction_id = :postedId`);
+  #setChecked = this.db.prepare<{ transactionId: string; categoryId: number | null }>(
+    'UPDATE transactions SET checked_category_id = :categoryId WHERE transaction_id = :transactionId',
+  );
   #setCategory = this.db.prepare<{ transactionId: string; categoryId: number | null; source: CategorySource }>(
     'UPDATE transactions SET category_id = :categoryId, category_source = :source WHERE transaction_id = :transactionId',
   );
@@ -280,6 +287,11 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
     this.#carryNote.run({ pendingId, postedId });
     this.#carryTaxTag.run({ pendingId, postedId });
     this.#carryPickedCategory.run({ pendingId, postedId });
+    this.#carryChecked.run({ pendingId, postedId });
+  }
+
+  setCheckedCategory(transactionId: string, categoryId: number | null): void {
+    this.#setChecked.run({ transactionId, categoryId });
   }
 
   setTransactionCategory(transactionId: string, categoryId: number | null, source: CategorySource): void {

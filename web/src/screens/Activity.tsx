@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import type { Category } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
-import type { BulkChange, TransactionBefore } from '../../../shared/types/transactions.ts';
+import type { MonthToCheck, BulkChange, TransactionBefore } from '../../../shared/types/transactions.ts';
 import type { OwedPart } from '../../../shared/types/owed.ts';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
@@ -26,7 +26,7 @@ import {
   MAX_TRANSACTION_NOTE_LENGTH,
   MAX_TRANSACTION_NAME_LENGTH,
 } from '../constants.ts';
-import { restoreTransactions, undoList } from '../api/transactions.ts';
+import { restoreTransactions, saveChecked, undoList } from '../api/transactions.ts';
 import { BulkEditSheet } from '../components/BulkEditSheet.tsx';
 import { uploadReceipt, receiptObjectUrl } from '../api/receipts.ts';
 import { SplitEditor } from '../components/SplitEditor.tsx';
@@ -38,7 +38,7 @@ import { PaybackSection } from '../components/PaybackSection.tsx';
 import { restoreSplits } from '../api/splits.ts';
 import type { SplitPart } from '../types/splits.ts';
 import { FundSelect, fundEmoji } from '../components/FundSelect.tsx';
-import { dayLabel, thisMonth, monthLabel, monthBounds } from '../utils/dates.ts';
+import { dayLabel, thisMonth, monthLabel, monthBounds, shiftMonth } from '../utils/dates.ts';
 import { fmt, plural, toCents } from '../utils/format.ts';
 import { useSheetTop } from '../hooks/useSheetTop.ts';
 import { useApi } from '../hooks/useApi.ts';
@@ -97,6 +97,9 @@ const shownAmount = (t: Txn, categoryId: string) =>
   categoryId && t.category_amount != null && (isSplit(t.splits) || t.pays_back) ? t.category_amount : yourShare(t);
 // Money that came in reads +$600.00.
 const amountText = (amount: number) => (amount < 0 ? `+${fmt(-amount)}` : fmt(amount));
+
+// A category you said is right, on one transaction. In another category it is a new question.
+const tickKey = (t: Txn) => `${t.transaction_id} ${t.category_id}`;
 
 // "Changed 5 transactions. 1 split or owed one kept its category and fund."
 function bulkMessage({ changed, kept, missing }: BulkChange) {
@@ -163,8 +166,18 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   const showHidden = params.get('hidden') === '1';
   // Select: tapping a row picks it, to change several at once.
   const selecting = params.get('select') === '1';
+  // The list to check (#/activity?check=1): the categories the app picked, this month and last, or only
+  // the month Month end sent you here for.
+  const checking = params.get('check') === '1';
+  const checkMonth = checking ? params.get('month') : null;
   const [selected, setSelected] = useState<Txn | null>(null);
-  const [toast, setToast] = useState<{ id: number; message: string; action?: ToastAction; ms?: number } | null>(null);
+  const [toast, setToast] = useState<{
+    id: number;
+    message: string;
+    action?: ToastAction;
+    ms?: number;
+    marked?: Txn[];
+  } | null>(null);
   // A message above the tab bar. Its action closes it first.
   const say = (message: string, action?: ToastAction, ms?: number) =>
     setToast(
@@ -192,7 +205,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     else navigate('activity', next);
   };
 
-  const { from, to } = monthBounds(month);
+  const { from } = monthBounds(checking && !checkMonth ? shiftMonth(month, -1) : month);
+  const { to } = monthBounds(month);
   const needle = q.trim();
   // Searching every month asks the server, once typing pauses for a moment.
   const [serverNeedle, setServerNeedle] = useState(needle);
@@ -203,9 +217,11 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   }, [allMonths, needle]);
   const query = new URLSearchParams({
     ...(allMonths ? { q: serverNeedle } : { from, to }),
-    limit: String(MAX_TRANSACTIONS),
+    // What can be said to be right at once.
+    limit: String(checking ? MAX_BULK_TRANSACTIONS : MAX_TRANSACTIONS),
+    ...(checking ? { to_check: 'true' } : {}),
     ...(categoryId ? { category_id: categoryId } : {}),
-    ...(showHidden ? { show_hidden: 'true' } : {}),
+    ...(showHidden && !checking ? { show_hidden: 'true' } : {}),
   });
   const txns = useApi<Txn[]>(
     // All months with nothing typed: nothing to look for yet.
@@ -214,16 +230,23 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   );
   // Typed text the server hasn't searched yet, or is still searching.
   const searching = allMonths && Boolean(needle) && (serverNeedle !== needle || txns.loading);
+  const toCheck = useApi<MonthToCheck[]>(() => api('/transactions/to-check'), []);
+  const reload = () => {
+    txns.reload();
+    toCheck.reload();
+  };
   const cats = useApi<Category[]>(() => api('/categories'), []);
   const funds = useApi<FundPlan>(() => api('/funds'), []);
 
+  // The ones just said to be right, by transaction and category: gone from the list at once, while it saves.
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const filtered = useMemo(() => {
     const lower = needle.toLowerCase();
-    const list = txns.data ?? [];
+    const list = (txns.data ?? []).filter((t) => !checking || !ticked.has(tickKey(t)));
     const words = (t: Txn) =>
       [t.display_name, t.merchant_name, t.name, t.note, ...(t.splits ?? []).map((s) => s.owed_by)].join(' ');
     return lower ? list.filter((t) => words(t).toLowerCase().includes(lower)) : list;
-  }, [txns.data, needle]);
+  }, [txns.data, needle, checking, ticked]);
 
   // What's picked belongs to the list you picked it from: another search, filter or month starts over,
   // so nothing out of sight changes.
@@ -277,7 +300,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     } catch (err) {
       say(`Couldn't undo: ${toError(err).message}`);
     }
-    txns.reload();
+    reload();
   };
 
   const startSelecting = () => {
@@ -309,8 +332,71 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         BULK_TOAST_MS,
       );
     }
-    txns.reload();
+    reload();
     funds.reload();
+  };
+
+  // "The category is right", for one row or all of them. They leave the list at once and come back if it
+  // couldn't be saved. While the message is up, Undo takes back every one it counts.
+  const checkList = useRef<HTMLDivElement>(null);
+  const intro = useRef<HTMLParagraphElement>(null);
+  const setGone = (list: Txn[], gone: boolean) =>
+    setTicked((was) => {
+      const now = new Set(was);
+      for (const t of list) {
+        if (gone) now.add(tickKey(t));
+        else now.delete(tickKey(t));
+      }
+      return now;
+    });
+  const markRight = async (list: Txn[]) => {
+    setGone(list, true);
+    try {
+      await saveChecked(list.map((t) => ({ transaction_id: t.transaction_id, category_id: t.category_id })));
+    } catch (err) {
+      setGone(list, false);
+      say(`Couldn't save: ${toError(err).message}`, { label: 'Try again', onSelect: () => markRight(list) });
+      return;
+    }
+    setToast((was) => {
+      const marked = [...(was?.marked ?? []), ...list];
+      return {
+        id: (was?.id ?? Date.now()) + 1,
+        message: `Marked ${marked.length} as right.`,
+        ms: BULK_TOAST_MS,
+        marked,
+        action: { label: 'Undo', onSelect: () => undoRight(marked) },
+      };
+    });
+    reload();
+  };
+  const undoRight = async (list: Txn[]) => {
+    setToast(null);
+    try {
+      // As many at a time as the server takes.
+      for (let i = 0; i < list.length; i += MAX_BULK_TRANSACTIONS)
+        await saveChecked(
+          list
+            .slice(i, i + MAX_BULK_TRANSACTIONS)
+            .map((t) => ({ transaction_id: t.transaction_id, category_id: null })),
+        );
+      setGone(list, false);
+      say(`${list.length === 1 ? 'It’s' : 'They’re'} back on the list.`);
+    } catch (err) {
+      say(
+        `Couldn't undo: ${toError(err).message}`,
+        { label: 'Try again', onSelect: () => undoRight(list) },
+        BULK_TOAST_MS,
+      );
+    }
+    reload();
+  };
+  // The row you ticked is gone: the keyboard goes on from the next one's ✓, or from the top.
+  const tick = (t: Txn, button: HTMLElement) => {
+    const buttons = [...(checkList.current?.querySelectorAll<HTMLElement>('.check-btn') ?? [])];
+    const at = buttons.indexOf(button);
+    (buttons[at + 1] ?? buttons[at - 1] ?? intro.current)?.focus({ preventScroll: true });
+    markRight([t]);
   };
 
   // Undo "Remove the split": save the parts it had again.
@@ -321,7 +407,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     } catch (err) {
       say(`Couldn't undo: ${toError(err).message}`);
     }
-    txns.reload();
+    reload();
   };
 
   // Undo the sheet's Save: each rule change, last first (a rule the Save made goes away, one it
@@ -364,60 +450,94 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     // The sheet stays open after some saves: it shows the charge as it was again.
     setSelected((s) => (s?.transaction_id === t.transaction_id ? t : s));
     say(failed ? `Couldn't undo all of it: ${toError(failed).message}` : 'Put back as it was.');
-    txns.reload();
+    reload();
     if (res.fund) funds.reload();
   };
 
+  const menuItems = [
+    ...(selecting || !filtered.length ? [] : [{ label: 'Select several', onSelect: startSelecting }]),
+    ...(checking
+      ? []
+      : [
+          {
+            label: showHidden ? 'Stop showing hidden' : 'Show hidden',
+            onSelect: () => setParam({ hidden: showHidden ? '' : '1', q: needle }),
+          },
+        ]),
+  ];
+  // Everything to check, on this list or behind the card that leads to it.
+  const leftToCheck = (toCheck.data ?? [])
+    .filter((m) => !checkMonth || m.month === checkMonth)
+    .reduce((sum, m) => sum + m.count, 0);
+
   return (
     <>
-      <Header title="Activity">
-        <div ref={menuBox}>
-          <MoreMenu
-            label="More Activity options"
-            items={[
-              ...(selecting || !filtered.length ? [] : [{ label: 'Select several', onSelect: startSelecting }]),
-              {
-                label: showHidden ? 'Stop showing hidden' : 'Show hidden',
-                onSelect: () => setParam({ hidden: showHidden ? '' : '1', q: needle }),
-              },
-            ]}
-          />
-        </div>
+      <Header
+        title={checking ? 'To check' : 'Activity'}
+        back={
+          checking
+            ? checkMonth
+              ? { href: `#/month-end?month=${checkMonth}`, label: 'Month end' }
+              : { href: '#/activity', label: 'Activity' }
+            : undefined
+        }
+      >
+        <div ref={menuBox}>{menuItems.length > 0 && <MoreMenu label="More Activity options" items={menuItems} />}</div>
       </Header>
-      {allMonths ? (
-        <div className="all-months">
-          <span>All months</span>
-          <button className="link" onClick={() => setParam({ all: '', q: needle })}>
-            Back to {monthLabel(month)}
-          </button>
-        </div>
+      {checking ? (
+        <p className="muted to-check-intro" ref={intro} tabIndex={-1}>
+          {checkMonth && `${monthLabel(checkMonth)}. `}
+          {!selecting && filtered.length > 0 && 'Tap ✓ if the category is right, or tap the row to change it.'}
+        </p>
       ) : (
-        <MonthPicker month={month} onChange={(m) => setParam({ month: m, q: needle })} />
+        <>
+          {leftToCheck > 0 && !selecting && !allMonths && !needle && !categoryId && (
+            <button className="card to-check-card" onClick={() => navigate('activity', { check: '1' })}>
+              <span>
+                <strong>{leftToCheck.toLocaleString()} to check</strong>
+                <span className="muted">The app picked these categories</span>
+              </span>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+            </button>
+          )}
+          {allMonths ? (
+            <div className="all-months">
+              <span>All months</span>
+              <button className="link" onClick={() => setParam({ all: '', q: needle })}>
+                Back to {monthLabel(month)}
+              </button>
+            </div>
+          ) : (
+            <MonthPicker month={month} onChange={(m) => setParam({ month: m, q: needle })} />
+          )}
+          <div className="filters">
+            <input
+              type="search"
+              placeholder="Search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              aria-label="Search transactions"
+            />
+            <select
+              value={categoryId}
+              onChange={(e) => setParam({ category_id: e.target.value, q: needle })}
+              aria-label="Filter by category"
+            >
+              <option value="">All categories</option>
+              {cats.data?.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </>
       )}
-      <div className="filters">
-        <input
-          type="search"
-          placeholder="Search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          aria-label="Search transactions"
-        />
-        <select
-          value={categoryId}
-          onChange={(e) => setParam({ category_id: e.target.value, q: needle })}
-          aria-label="Filter by category"
-        >
-          <option value="">All categories</option>
-          {cats.data?.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </div>
       {selecting && (
         <div className="select-tools" ref={selectTools} tabIndex={-1} role="group" aria-label="Select transactions">
-          <span className="muted">Search first, then tap to pick.</span>
+          <span className="muted">{checking ? 'Tap to pick.' : 'Search first, then tap to pick.'}</span>
           <button
             className="link"
             disabled={!pickable}
@@ -434,7 +554,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         </div>
       )}
       <ErrorNote error={txns.error} onRetry={txns.reload} />
-      {(txns.data?.length ?? 0) >= MAX_TRANSACTIONS && (
+      {!checking && (txns.data?.length ?? 0) >= MAX_TRANSACTIONS && (
         <p className="note" role="status">
           Showing the newest {MAX_TRANSACTIONS.toLocaleString()} transactions
           {allMonths ? '' : ` for ${monthLabel(month)}`}.{categoryId ? '' : ' Pick a category to see older ones.'}
@@ -444,9 +564,11 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
       {(searching || (!txns.data && txns.loading)) && <LoadingRows label="Loading transactions" rows={6} />}
       {allMonths && !needle ? (
         <Empty>Type what to look for.</Empty>
-      ) : txns.data && !searching && filtered.length === 0 ? (
+      ) : txns.data && !searching && !(checking && txns.loading) && filtered.length === 0 ? (
         <Empty>
-          {needle ? (
+          {checking ? (
+            'All checked. When the app picks a category for something new, it shows up here.'
+          ) : needle ? (
             <>
               Nothing matches “{needle}”{inCategory} {allMonths ? 'in any month' : `in ${monthLabel(month)}`}.
               {!allMonths && (
@@ -472,93 +594,116 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           )}
         </Empty>
       ) : null}
-      {(allMonths && !needle ? [] : groups).map(([date, list]) => (
-        <section key={date} className="day">
-          <h3>{dayLabel(date, { withYear: allMonths })}</h3>
-          <ul className="card list tight">
-            {list.map((t) => {
-              const split = isSplit(t.splits);
-              const owed = owedLabel(t.splits);
-              // Parts in one category count there, whatever category the charge itself has.
-              const whole = owed && !split ? t.splits?.[0] : undefined;
-              const category = whole ? whole.category : t.category;
-              const picked = !whole || whole.category_id === t.category_id;
-              // Filtered to a category: show just the part that counts there.
-              const part = split && categoryId && t.category_amount != null;
-              const amount = shownAmount(t, categoryId);
-              // The funds a split's parts come out of. One reads like a plain fund row ("🚗 Car upkeep");
-              // more show each fund's emoji ("🚗🏠 funds").
-              const splitFunds = [
-                ...new Map((t.splits ?? []).flatMap((s) => (s.fund ? [[s.fund_id, s.fund] as const] : []))),
-              ];
-              const splitFund =
-                splitFunds.length === 1
-                  ? `${fundEmoji(funds.data, splitFunds[0][0])} ${splitFunds[0][1]}`
-                  : `${splitFunds.map(([id]) => fundEmoji(funds.data, id)).join('')} funds`;
-              return (
-                <li key={t.transaction_id}>
-                  <button
-                    className={t.hidden ? 'txn hidden-txn' : 'txn'}
-                    {...(selecting ? { role: 'checkbox', 'aria-checked': chosenIds.has(t.transaction_id) } : {})}
-                    onClick={() => {
-                      if (selecting) return togglePick(t);
-                      setToast(null);
-                      setSelected(t);
-                    }}
-                  >
-                    {selecting && <span className="pick-mark" aria-hidden="true" />}
-                    <CategoryIcon name={part ? categoryName : split ? 'Split' : category} small />
-                    <div className="txn-main">
-                      <span className="txn-name-row">
-                        <span className="txn-name">{shownName(t)}</span>
-                        {t.pending ? <span className="pill pending">Pending</span> : null}
-                      </span>
-                      {t.display_name && <span className="txn-raw muted">{bankName(t)}</span>}
-                      <span className="txn-meta muted">
-                        {t.hidden ? 'Hidden · ' : ''}
-                        {part ? (
-                          `Part of a ${fmt(Math.abs(t.amount))} split`
-                        ) : split ? (
-                          `Split · ${splitLabel(t.splits ?? [])}`
-                        ) : (
-                          <>
-                            {category || 'Uncategorized'}
-                            {picked && t.category_source === 'user'
-                              ? ' · set by you'
-                              : picked && t.category_source === 'rule'
-                                ? ' · your rule'
-                                : ''}
-                          </>
-                        )}
-                        {owed ? ` · ${owed}` : ''}
-                        {t.pays_back
-                          ? -t.amount > t.pays_back
-                            ? ` · ${fmt(t.pays_back)} pays you back`
-                            : ' · pays you back'
-                          : ''}
-                        {t.splits?.length
-                          ? splitFunds.length
-                            ? ` · ${splitFund}`
-                            : ''
-                          : t.fund
-                            ? ` · ${fundEmoji(funds.data, t.fund_id)} ${t.fund}`
+      <div ref={checkList}>
+        {(allMonths && !needle ? [] : groups).map(([date, list]) => (
+          <section key={date} className="day">
+            <h3>{dayLabel(date, { withYear: allMonths })}</h3>
+            <ul className="card list tight">
+              {list.map((t) => {
+                const split = isSplit(t.splits);
+                const owed = owedLabel(t.splits);
+                // Parts in one category count there, whatever category the charge itself has.
+                const whole = owed && !split ? t.splits?.[0] : undefined;
+                const category = whole ? whole.category : t.category;
+                const picked = !whole || whole.category_id === t.category_id;
+                // Filtered to a category: show just the part that counts there.
+                const part = split && categoryId && t.category_amount != null;
+                const amount = shownAmount(t, categoryId);
+                // The funds a split's parts come out of. One reads like a plain fund row ("🚗 Car upkeep");
+                // more show each fund's emoji ("🚗🏠 funds").
+                const splitFunds = [
+                  ...new Map((t.splits ?? []).flatMap((s) => (s.fund ? [[s.fund_id, s.fund] as const] : []))),
+                ];
+                const splitFund =
+                  splitFunds.length === 1
+                    ? `${fundEmoji(funds.data, splitFunds[0][0])} ${splitFunds[0][1]}`
+                    : `${splitFunds.map(([id]) => fundEmoji(funds.data, id)).join('')} funds`;
+                return (
+                  <li key={t.transaction_id} className={checking ? 'to-check-row' : undefined}>
+                    <button
+                      className={t.hidden ? 'txn hidden-txn' : 'txn'}
+                      {...(selecting ? { role: 'checkbox', 'aria-checked': chosenIds.has(t.transaction_id) } : {})}
+                      onClick={() => {
+                        if (selecting) return togglePick(t);
+                        setToast(null);
+                        setSelected(t);
+                      }}
+                    >
+                      {selecting && <span className="pick-mark" aria-hidden="true" />}
+                      <CategoryIcon name={part ? categoryName : split ? 'Split' : category} small />
+                      <div className="txn-main">
+                        <span className="txn-name-row">
+                          <span className="txn-name">{shownName(t)}</span>
+                          {t.pending ? <span className="pill pending">Pending</span> : null}
+                        </span>
+                        {t.display_name && <span className="txn-raw muted">{bankName(t)}</span>}
+                        <span className="txn-meta muted">
+                          {t.hidden ? 'Hidden · ' : ''}
+                          {part ? (
+                            `Part of a ${fmt(Math.abs(t.amount))} split`
+                          ) : split ? (
+                            `Split · ${splitLabel(t.splits ?? [])}`
+                          ) : (
+                            <>
+                              {category || 'Uncategorized'}
+                              {picked && t.category_source === 'user'
+                                ? ' · set by you'
+                                : picked && t.category_source === 'rule'
+                                  ? ' · your rule'
+                                  : ''}
+                            </>
+                          )}
+                          {owed ? ` · ${owed}` : ''}
+                          {t.pays_back
+                            ? -t.amount > t.pays_back
+                              ? ` · ${fmt(t.pays_back)} pays you back`
+                              : ' · pays you back'
                             : ''}
-                        {t.tax_tag || t.splits?.some((s) => s.tax_tag && s.tax_tag !== 'none')
-                          ? ` · ${TAX_MARK} tax`
-                          : ''}
-                        {t.receipt_count ? ` · 📎 ${t.receipt_count > 1 ? `${t.receipt_count} photos` : 'photo'}` : ''}
-                        {t.note ? ' · 📝 note' : ''}
-                      </span>
-                    </div>
-                    <span className={amount < 0 ? 'amount pos' : 'amount'}>{amountText(amount)}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-      {!allMonths && needle && filtered.length > 0 && (
+                          {t.splits?.length
+                            ? splitFunds.length
+                              ? ` · ${splitFund}`
+                              : ''
+                            : t.fund
+                              ? ` · ${fundEmoji(funds.data, t.fund_id)} ${t.fund}`
+                              : ''}
+                          {t.tax_tag || t.splits?.some((s) => s.tax_tag && s.tax_tag !== 'none')
+                            ? ` · ${TAX_MARK} tax`
+                            : ''}
+                          {t.receipt_count
+                            ? ` · 📎 ${t.receipt_count > 1 ? `${t.receipt_count} photos` : 'photo'}`
+                            : ''}
+                          {t.note ? ' · 📝 note' : ''}
+                        </span>
+                      </div>
+                      <span className={amount < 0 ? 'amount pos' : 'amount'}>{amountText(amount)}</span>
+                    </button>
+                    {checking && !selecting && (
+                      <button
+                        className="check-btn"
+                        aria-label={`${category || 'Uncategorized'} is right for ${shownName(t)}`}
+                        onClick={(e) => tick(t, e.currentTarget)}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M5 12.5l4.5 4.5L19 7.5" />
+                        </svg>
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
+      {checking && !selecting && filtered.length > 0 && (
+        <button className="primary check-all" onClick={() => markRight(filtered)}>
+          {filtered.length === 1 ? 'It looks right' : `All ${filtered.length} look right`}
+        </button>
+      )}
+      {checking && leftToCheck > MAX_BULK_TRANSACTIONS && (
+        <p className="muted small">The newest {MAX_BULK_TRANSACTIONS} are here. The rest follow as you check these.</p>
+      )}
+      {!checking && !allMonths && needle && filtered.length > 0 && (
         <p className="search-more">
           <button className="link" onClick={() => setParam({ all: '1', q: needle })}>
             Search all months for “{needle}”
@@ -605,7 +750,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               before.length ? { label: 'Undo', onSelect: () => undoBulk(before) } : undefined,
               BULK_TOAST_MS,
             );
-            txns.reload();
+            reload();
             funds.reload();
           }}
         />
@@ -645,7 +790,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             }
             if (res.tax) said.push('Tax tag saved.');
             say(said.join(' '), { label: 'Undo', onSelect: () => undoSave(txn, res) });
-            txns.reload();
+            reload();
           }}
           onOwedSaved={(res) => {
             const txn = selected;
@@ -658,7 +803,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             };
             setSelected(null);
             say(res.message, { label: 'Undo', onSelect: () => undoSave(txn, saved) });
-            txns.reload();
+            reload();
             if (res.fund) funds.reload();
           }}
           // The sheet stays open: only what changed is updated on it.
@@ -673,21 +818,21 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                   }
                 : s;
             setSelected((t) => (t?.transaction_id === part.transaction_id ? { ...t, splits: t.splits?.map(now) } : t));
-            txns.reload();
+            reload();
           }}
           onPaysBackChanged={(paysBack) => {
             const id = selected.transaction_id;
             setSelected((t) => (t?.transaction_id === id ? { ...t, pays_back: paysBack } : t));
-            txns.reload();
+            reload();
           }}
           onSplitSaved={(removed) => {
             const txn = selected;
             setSelected(null);
             if (removed) say('Split removed.', { label: 'Undo', onSelect: () => putSplitBack(txn) });
             else say('Split saved.');
-            txns.reload();
+            reload();
           }}
-          onChanged={txns.reload}
+          onChanged={reload}
           toastBar={toastBar}
           onReceiptDeleted={(id, putBack) =>
             say('Photo deleted.', {
@@ -700,7 +845,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                 } catch (err) {
                   say(`Couldn't undo: ${toError(err).message}`);
                 }
-                txns.reload();
+                reload();
               },
             })
           }
@@ -718,7 +863,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             } else {
               say('Saved.');
             }
-            txns.reload();
+            reload();
           }}
         />
       )}

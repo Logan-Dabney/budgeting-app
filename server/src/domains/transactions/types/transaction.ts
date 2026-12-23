@@ -14,6 +14,8 @@ export type ActivityQuery = {
   q?: string;
   /** 'true' (or '1'): hidden transactions too. */
   show_hidden?: string;
+  /** 'true' (or '1'): only the ones to check (getMonthsToCheck). */
+  to_check?: string;
 };
 
 /** A row of the list, with what getTransactions fills in. */

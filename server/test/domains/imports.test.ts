@@ -461,6 +461,15 @@ test("the bank's copy of an imported charge keeps what you set on it", async () 
   );
   assert.equal(stores.receipts.getReceiptsForTransaction('bank-hotel').length, 1);
 
+  // A category you checked stays checked, when the bank's copy lands in the same one.
+  const uncategorized = (db.prepare("SELECT id FROM categories WHERE name = 'Uncategorized'").get() as { id: number })
+    .id;
+  db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, import_source)
+    VALUES ('taxi', 'linked', '2026-01-20', 'Taxi', 31, 'ofx')`);
+  stores.transactions.setCheckedCategory('taxi', uncategorized);
+  await syncAdded(db, [{ transaction_id: 'bank-taxi', date: '2026-01-20', name: 'Taxi', amount: 31 }]);
+  assert.equal(stores.transactions.getTransactionById('bank-taxi')?.checked_category_id, uncategorized);
+
   // Another name: it may be another purchase, so it keeps counting.
   db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, import_source, hidden)
     VALUES ('coffee', 'linked', '2026-02-05', 'Coffee', 4.5, 'ofx', 1)`);

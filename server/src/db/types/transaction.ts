@@ -30,6 +30,8 @@ export type TransactionRow = {
   hidden: number;
   /** The file it was imported from; null for one a bank sync brought in. */
   import_source: ImportSource | null;
+  /** The category it had when you said it was right: checked while the two are the same. */
+  checked_category_id: number | null;
 };
 
 /**
@@ -38,7 +40,7 @@ export type TransactionRow = {
  */
 export type TransactionLineRow = Omit<
   TransactionRow,
-  'category_source' | 'fund_source' | 'hidden' | 'import_source'
+  'category_source' | 'fund_source' | 'hidden' | 'import_source' | 'checked_category_id'
 > & {
   category_source: CategorySource | 'split' | null;
   /** null unless it's a part of a split transaction. */

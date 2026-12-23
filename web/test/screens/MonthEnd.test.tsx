@@ -1,22 +1,30 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { api, ApiError } from '../../src/api/client.ts';
 import { thisMonth } from '../../src/utils/dates.ts';
 import MonthEnd from '../../src/screens/MonthEnd.tsx';
 
+// What each month still has to check.
+let toCheck: { month: string; count: number }[] = [];
+
 vi.mock('../../src/api/client.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/api/client.ts')>()),
-  api: vi.fn(async () => ({
-    summary: { income: 3000, spent: 2000, rolled_over: 0 },
-    leftover: 1000,
-    owed: { held_back: 0, paid_back: 0, still_owed: 0 },
-    kept_in_rollover: 0,
-    suggestions: [{ type: 'goal', target_id: 1, label: 'Trip', amount: 300, reason: 'On its way' }],
-  })),
+  api: vi.fn(async (path: string) =>
+    path === '/transactions/to-check'
+      ? toCheck
+      : {
+          summary: { income: 3000, spent: 2000, rolled_over: 0 },
+          leftover: 1000,
+          owed: { held_back: 0, paid_back: 0, still_owed: 0 },
+          kept_in_rollover: 0,
+          suggestions: [{ type: 'goal', target_id: 1, label: 'Trip', amount: 300, reason: 'On its way' }],
+        },
+  ),
 }));
 afterEach(() => {
   cleanup();
   vi.mocked(api).mockClear();
+  toCheck = [];
 });
 
 test('typing an amount on an unticked suggestion ticks it; clearing it does not', async () => {
@@ -34,7 +42,8 @@ test('typing an amount on an unticked suggestion ticks it; clearing it does not'
 
 // Issue #150, finding 7: a failed Undo used to show nothing.
 test('a failed Undo shows its error on the applied card', async () => {
-  vi.mocked(api).mockImplementation(async (_path, options) => {
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    if (path === '/transactions/to-check') return toCheck;
     if (options?.method === 'DELETE') throw new ApiError(500, 'Could not undo');
     return {
       summary: { income: 3000, spent: 2000, rolled_over: 0 },
@@ -52,14 +61,18 @@ test('a failed Undo shows its error on the applied card', async () => {
 });
 
 const planFor = (rolledOver: number, owed = { held_back: 0, paid_back: 0, still_owed: 0 }, shortfall?: object) => {
-  vi.mocked(api).mockImplementation(async () => ({
-    summary: { income: 3000, spent: 2000, rolled_over: rolledOver },
-    leftover: 1000 - Math.max(0, rolledOver) - owed.held_back + owed.paid_back,
-    owed,
-    kept_in_rollover: Math.max(0, rolledOver),
-    shortfall,
-    suggestions: [{ type: 'goal', target_id: 1, label: 'Trip', amount: 300, reason: 'On its way' }],
-  }));
+  vi.mocked(api).mockImplementation(async (path) =>
+    path === '/transactions/to-check'
+      ? toCheck
+      : {
+          summary: { income: 3000, spent: 2000, rolled_over: rolledOver },
+          leftover: 1000 - Math.max(0, rolledOver) - owed.held_back + owed.paid_back,
+          owed,
+          kept_in_rollover: Math.max(0, rolledOver),
+          shortfall,
+          suggestions: [{ type: 'goal', target_id: 1, label: 'Trip', amount: 300, reason: 'On its way' }],
+        },
+  );
 };
 
 test('the plan can be used only once the month is over', async () => {
@@ -105,4 +118,20 @@ test('a leftover that leaves out what others owe you says so', async () => {
   show();
   await screen.findByText('Still owed.');
   screen.getByText('This leaves out $1,000.00 you paid for other people.');
+});
+
+test("a month with categories you haven't checked says how many, and leads to them", async () => {
+  planFor(0);
+  toCheck = [
+    { month: '2026-10', count: 0 },
+    { month: '2026-11', count: 6 },
+  ];
+  const navigate = vi.fn();
+  render(<MonthEnd params={new URLSearchParams({ month: '2026-11' })} navigate={navigate} />);
+  await screen.findByText(/The app picked the category of 6 transactions you haven’t checked yet/);
+  fireEvent.click(screen.getByRole('button', { name: 'Check them' }));
+  expect(navigate).toHaveBeenCalledWith('activity', { check: '1', month: '2026-11' });
+  // Nothing about a month with none, or an older one the list never asks about.
+  fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+  await waitFor(() => expect(screen.queryByText(/haven’t checked yet/)).toBeNull());
 });
