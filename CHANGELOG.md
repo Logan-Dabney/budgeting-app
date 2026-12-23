@@ -46,7 +46,7 @@ All notable changes to this project are listed here. The format follows
 ### Fixed
 - Budget's "At this pace" line says how much pay still to come and bills still due it counts (#150).
 - Debt's two "Extra each month" fields say what each is for: one loan, or all your debts together (#151).
-- "Settings › Accounts" on Debt and Taxes is a link that opens the account it talks about (#149).
+- "Settings › Accounts" on Debt, Taxes and an empty Activity is a link, straight to the account where there is one. The escrow note on a linked mortgage no longer sends you to a field that is not there (#149).
 - Settings and Settings > Accounts say they are loading instead of leaving gaps, an auto-rule and a split part show their fund's own emoji, and dividends show cents everywhere on Invest (#149, #151, #152).
 - Text sizes and corners come from one short scale each, so screens match (#149).
 - The monthly report's ideas for your leftover, and the debt month end aims at, count from today in your time zone (`TIMEZONE`). They used the UTC day, which is already tomorrow in the evening in the Americas (#122).

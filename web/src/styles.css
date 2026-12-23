@@ -752,7 +752,8 @@ select {
   color: inherit;
   font-weight: 700;
 }
-.form p.muted a {
+p.muted a,
+.empty a {
   color: var(--accent);
   font-weight: 700;
 }
@@ -1168,6 +1169,7 @@ button.secondary.danger {
   color: var(--muted);
   font-size: var(--fs-tiny);
   font-weight: 700;
+  letter-spacing: -0.02em;
   white-space: nowrap;
   cursor: pointer;
   border-radius: var(--r-lg);
@@ -3320,7 +3322,6 @@ a.as-button {
   margin: 6px 0;
 }
 .steps a,
-.fold-body p.muted a,
 .sheet-link a {
   color: var(--accent);
   font-weight: 700;

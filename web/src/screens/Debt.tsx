@@ -69,7 +69,6 @@ interface Home {
 export function HomeEquity({
   data,
   reload,
-  navigate,
 }: {
   data: {
     homes: Home[];
@@ -77,7 +76,6 @@ export function HomeEquity({
     usage: { used: number; limit: number; left: number } | null;
   } | null;
   reload: () => Promise<void>;
-  navigate: Navigate;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useError();
@@ -177,14 +175,10 @@ export function HomeEquity({
       ) : (
         <p className="muted small">
           {data.auto_available
-            ? 'Add the address and turn on automatic updates (Settings › Accounts, tap the home) to keep this current.'
-            : 'You set this value. Update it from Settings › Accounts any time.'}
+            ? 'To keep this current, add the address and turn on automatic updates in '
+            : 'You set this value. Update it any time in '}
+          <AccountSettingsLink back="debt" edit={h.account_id} />.
         </p>
-      )}
-      {!h.auto_update && (
-        <button className="link" onClick={() => navigate('settings/accounts', { from: 'insights', back: 'debt' })}>
-          Go to account settings
-        </button>
       )}
     </section>
   ));
@@ -399,7 +393,7 @@ export default function Debt({ navigate }: { navigate: Navigate }) {
       {homes.error ? (
         <CardError title="Home equity" error={homes.error} onRetry={homes.reload} />
       ) : (
-        <HomeEquity data={homes.data} reload={homes.reload} navigate={navigate} />
+        <HomeEquity data={homes.data} reload={homes.reload} />
       )}
       {mortgages.error ? (
         <CardError title="Mortgage" error={mortgages.error} onRetry={mortgages.reload} />
