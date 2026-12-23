@@ -14,9 +14,10 @@ import Debt from './Debt.tsx';
 import Ask from './Ask.tsx';
 import Investments from './Investments.tsx';
 import BillCalendar from './BillCalendar.tsx';
+import Paychecks from './Paychecks.tsx';
 import Taxes from './Taxes.tsx';
 import Retirement from './Retirement.tsx';
-import { dayLabel, shortDate } from '../utils/dates.ts';
+import { dayLabel, daysAgo, shortDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
@@ -32,6 +33,7 @@ type Digest = {
   ahead_of_pace: { name: string; percent: number }[];
   price_increases: { name: string; from: number; to: number }[];
   bills_paid: { name: string; amount: number }[];
+  still_owed: { owed_by: string; name: string; amount: number; date: string }[];
 };
 
 // GET /api/forecast: the checking balance day by day until the next paycheck.
@@ -42,7 +44,7 @@ type CashForecast = {
   end_date: string;
   daily_spend: number;
   bills_total: number;
-  events: { date: string; name: string; amount: number }[];
+  events: { date: string; name: string; amount: number; type: 'bill' | 'card' | 'income' }[];
   points: { date: string; balance: number }[];
   low: { date: string; balance: number };
   end_balance: number;
@@ -120,19 +122,45 @@ export default function Insights({ params, navigate }: { params: URLSearchParams
       {view === 'overview' && (
         <>
           <WeekCard />
-          <ForecastCard />
+          <ForecastCard navigate={navigate} />
           <BillsCard navigate={navigate} />
           <GoalsCard />
           <NetWorthCard navigate={navigate} />
         </>
       )}
-      {view === 'bills' && <BillCalendar params={params} />}
+      {view === 'bills' && <Bills params={params} navigate={navigate} />}
       {view === 'trends' && <Trends navigate={navigate} />}
       {view === 'invest' && <Investments navigate={navigate} />}
       {view === 'retire' && <Retirement navigate={navigate} />}
       {view === 'debt' && <Debt navigate={navigate} />}
       {view === 'taxes' && <Taxes />}
       {view === 'ask' && <Ask />}
+    </>
+  );
+}
+
+// The month calendar, or what each paycheck covers (by=paycheck).
+function Bills({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
+  const byPaycheck = params?.get('by') === 'paycheck';
+  return (
+    <>
+      <div className="segmented wide by-paycheck" role="group" aria-label="Show bills">
+        <button
+          aria-pressed={!byPaycheck}
+          className={byPaycheck ? '' : 'on'}
+          onClick={() => navigate('insights', { view: 'bills' })}
+        >
+          Calendar
+        </button>
+        <button
+          aria-pressed={byPaycheck}
+          className={byPaycheck ? 'on' : ''}
+          onClick={() => navigate('insights', { view: 'bills', by: 'paycheck' })}
+        >
+          By paycheck
+        </button>
+      </div>
+      {byPaycheck ? <Paychecks /> : <BillCalendar params={params} />}
     </>
   );
 }
@@ -182,6 +210,19 @@ function WeekCard() {
           </ul>
         </div>
       )}
+      {d.still_owed.length > 0 && (
+        <div className="flags">
+          <h3>Still owed to you</h3>
+          <ul>
+            {d.still_owed.map((o, i) => (
+              <li key={i}>
+                <strong>{o.owed_by}</strong> {fmt(o.amount)} for {o.name}, {daysAgo(o.date)}
+              </li>
+            ))}
+          </ul>
+          <a href="#/budget?owed=all">See them on Budget</a>
+        </div>
+      )}
       {d.bills_paid.length > 0 && (
         <p className="muted small">Bills paid: {d.bills_paid.map((b) => `${b.name} ${fmt0(b.amount)}`).join(', ')}.</p>
       )}
@@ -190,7 +231,7 @@ function WeekCard() {
   );
 }
 
-function ForecastCard() {
+function ForecastCard({ navigate }: { navigate: Navigate }) {
   const { data: f, error, reload } = useApi<CashForecast>(() => api('/forecast'), []);
   if (error) return <CardError title="Cash until payday" error={error} onRetry={reload} />;
   if (!f) return <LoadingRows label="Loading cash until payday" />;
@@ -234,8 +275,9 @@ function ForecastCard() {
         </div>
       </div>
       <p className="muted small">
-        {fmt0(f.bills_total)} in bills {f.payday ? 'through payday' : 'by then'}, plus about {fmt0(f.daily_spend)} a day
-        of everyday spending.
+        {fmt0(f.bills_total)} in {f.events.some((e) => e.type === 'card') ? 'bills and card payments' : 'bills'}{' '}
+        {f.payday ? 'through payday' : 'by then'}
+        {f.daily_spend >= 1 && `, plus about ${fmt0(f.daily_spend)} a day of everyday spending`}.
         {tight && ` Your balance gets low${f.payday ? ' before payday' : ''}, so watch the extras.`}
       </p>
       {f.events.length > 0 && (
@@ -256,6 +298,9 @@ function ForecastCard() {
           </ul>
         </details>
       )}
+      <button className="secondary cal-open" onClick={() => navigate('insights', { view: 'bills', by: 'paycheck' })}>
+        See what each paycheck covers
+      </button>
     </section>
   );
 }

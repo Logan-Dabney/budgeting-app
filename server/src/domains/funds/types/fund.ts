@@ -9,6 +9,9 @@ export type FlatFund = Fund & { label: string };
 /** A fund's label and the emoji it shows with (a group shows its fund's). */
 export type FundLabel = { label: string; emoji: string };
 
+/** What to put in a fund in one month ('YYYY-MM'). */
+export type FundNeed = { fund_id: number; month: string; amount: number };
+
 /** A line of a fund's activity: money put in (by hand or at month end) or spending it paid for. */
 export type FundActivityItem = { kind: string; date: string; amount: number; fund_id: number } & Record<
   string,

@@ -5,8 +5,8 @@ import { BaseReport } from './base-report.ts';
 
 export class ForecastReport extends BaseReport implements IReadonlyForecastReport {
   #expenseLinesAfter = this.db.prepare<{ after: string; to: string }, ExpenseLineAmount>(`
-      SELECT t.transaction_id, t.amount FROM transaction_lines t JOIN categories c ON c.id = t.category_id
-      WHERE c.kind = 'expense' AND t.date > :after AND t.date <= :to
+      SELECT t.transaction_id, t.account_id, t.amount FROM transaction_lines t JOIN categories c ON c.id = t.category_id
+      WHERE c.kind = 'expense' AND t.date > :after AND t.date <= :to AND t.fund_id IS NULL
         AND NOT (c.name = 'Uncategorized' AND t.amount < 0)`);
 
   #pendingCharges = this.db.prepare<[accountId: string], { amount: number }>(`

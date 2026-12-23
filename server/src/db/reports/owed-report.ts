@@ -1,6 +1,7 @@
 // The owed report. Read-only: parts of charges someone owes you, with their charge and what was paid.
 import type { IReadonlyOwedReport } from '../interfaces/owed-report.ts';
 import type { MonthOwed, OwedPart, Payback } from '../../../../shared/types/owed.ts';
+import type { OwedPartWithMoneyIn } from '../types/owed-report.ts';
 import { COUNTED_PART, PAID_BACK, PAYS_BACK } from '../owed-sql.ts';
 import { BaseReport } from './base-report.ts';
 
@@ -15,10 +16,15 @@ const OWED_PARTS = `
 // An owed part's category rolled over in its charge's month: its balance has the money back already.
 const ROLLED_OVER = '(c.rollover_since IS NOT NULL AND c.rollover_since <= substr(t.date, 1, 7))';
 
+const OPEN_PARTS = `${OWED_PARTS}
+        AND s.owed_closed_on IS NULL AND t.hidden = 0 AND ROUND(s.amount - ${PAID_BACK}, 2) > 0`;
+
 export class OwedReport extends BaseReport implements IReadonlyOwedReport {
-  #open = this.db.prepare<[], OwedPart>(`${OWED_PARTS}
-        AND s.owed_closed_on IS NULL AND t.hidden = 0 AND ROUND(s.amount - ${PAID_BACK}, 2) > 0
+  #open = this.db.prepare<[], OwedPart>(`${OPEN_PARTS}
       ORDER BY t.date, s.transaction_id, s.sort_order, s.id`);
+  #settled = this.db.prepare<[limit: number], OwedPart>(`${OWED_PARTS}
+        AND t.hidden = 0 AND (s.owed_closed_on IS NOT NULL OR ROUND(s.amount - ${PAID_BACK}, 2) <= 0)
+      ORDER BY t.date DESC, s.transaction_id, s.sort_order, s.id LIMIT ?`);
   #one = this.db.prepare<[splitId: number], OwedPart>(`${OWED_PARTS} AND s.id = ?`);
   #paybacks = this.db.prepare<{ transactionId: string }, Payback>(`
       SELECT p.id, p.split_id, s.owed_by, t.transaction_id AS charge_id,
@@ -32,6 +38,30 @@ export class OwedReport extends BaseReport implements IReadonlyOwedReport {
       LEFT JOIN transaction_notes mn ON mn.transaction_id = m.transaction_id
       WHERE s.transaction_id = :transactionId OR p.transaction_id = :transactionId
       ORDER BY date, p.id`);
+
+  // MATERIALIZED: without it SQLite looks for the open parts again for every payment, which takes seconds on
+  // years of transactions.
+  #moneyIn = this.db.prepare<{ days: string }, OwedPartWithMoneyIn>(`
+      WITH owed AS MATERIALIZED (${OPEN_PARTS}),
+      money_in AS (
+        SELECT t.transaction_id, t.date, COALESCE(n.display_name, t.merchant_name, t.name) AS name,
+          COALESCE(n.display_name, '') || ' ' || COALESCE(t.merchant_name, '') || ' ' || t.name AS words,
+          a.name AS account_name, a.type AS account_type, c.kind AS category_kind,
+          -t.amount AS amount, ROUND(-t.amount - ${PAYS_BACK}, 2) AS unused
+        FROM transactions t JOIN accounts a USING (account_id)
+        LEFT JOIN categories c ON c.id = t.category_id
+        LEFT JOIN transaction_notes n ON n.transaction_id = t.transaction_id
+        WHERE t.amount < 0 AND t.pending = 0 AND t.hidden = 0
+          AND t.date >= (SELECT date(MIN(date), :days) FROM owed)
+          AND NOT EXISTS (SELECT 1 FROM transaction_splits x WHERE x.transaction_id = t.transaction_id)
+      )
+      SELECT o.split_id, o.owed_by, o.name AS charge_name, o.date AS charge_date, o.remaining,
+        m.transaction_id, m.name AS payment_name, m.date AS payment_date, m.amount AS payment_amount, m.account_name, m.account_type,
+        m.category_kind, m.words AS payment_words, m.unused
+      FROM owed o JOIN money_in m ON m.date >= date(o.date, :days)
+      WHERE m.unused > 0
+        AND NOT EXISTS (SELECT 1 FROM paybacks p WHERE p.split_id = o.split_id AND p.transaction_id = m.transaction_id)
+      ORDER BY o.date, o.split_id, m.date, m.transaction_id`);
 
   #overspent = this.db.prepare<[], { transaction_id: string; excess: number }>(`
       SELECT t.transaction_id, ROUND(${PAYS_BACK} + t.amount, 2) AS excess FROM transactions t
@@ -62,12 +92,20 @@ export class OwedReport extends BaseReport implements IReadonlyOwedReport {
     return this.#open.all();
   }
 
+  getSettledOwedPartsNewestFirst(limit: number): OwedPart[] {
+    return this.#settled.all(limit);
+  }
+
   getOwedPart(splitId: number): OwedPart | undefined {
     return this.#one.get(splitId);
   }
 
   getPaybacksOfTransactionOldestFirst(transactionId: string): Payback[] {
     return this.#paybacks.all({ transactionId });
+  }
+
+  getOpenPartsWithMoneyIn(daysBefore: number): OwedPartWithMoneyIn[] {
+    return this.#moneyIn.all({ days: `-${daysBefore} days` });
   }
 
   getOverspentPayments(): { transaction_id: string; excess: number }[] {

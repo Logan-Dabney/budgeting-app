@@ -98,6 +98,7 @@ import { YearReviewService } from './domains/insights/year-review-service.ts';
 import { RecurringService } from './domains/planning/recurring-service.ts';
 import { ForecastService } from './domains/planning/forecast-service.ts';
 import { CalendarService } from './domains/planning/calendar-service.ts';
+import { PaycheckPlanService } from './domains/planning/paycheck-plan-service.ts';
 import { DebtService } from './domains/planning/debt-service.ts';
 import { MortgagePayoffService } from './domains/planning/mortgage-payoff-service.ts';
 import { RetirementService } from './domains/planning/retirement-service.ts';
@@ -141,6 +142,7 @@ import type { IYearReviewService } from './domains/insights/interfaces/year-revi
 import type { IReadonlyRecurringService } from './domains/planning/interfaces/recurring-service.ts';
 import type { IReadonlyForecastService } from './domains/planning/interfaces/forecast-service.ts';
 import type { IReadonlyCalendarService } from './domains/planning/interfaces/calendar-service.ts';
+import type { IReadonlyPaycheckPlanService } from './domains/planning/interfaces/paycheck-plan-service.ts';
 import type { IReadonlyDebtService } from './domains/planning/interfaces/debt-service.ts';
 import type { IMortgagePayoffService } from './domains/planning/interfaces/mortgage-payoff-service.ts';
 import type { IRetirementService } from './domains/planning/interfaces/retirement-service.ts';
@@ -334,6 +336,7 @@ export type Services = {
   recurringService: IReadonlyRecurringService;
   forecastService: IReadonlyForecastService;
   calendarService: IReadonlyCalendarService;
+  paycheckPlanService: IReadonlyPaycheckPlanService;
   debtService: IReadonlyDebtService;
   mortgagePayoffService: IMortgagePayoffService;
   retirementService: IRetirementService;
@@ -494,6 +497,16 @@ export function buildServices(
     budgetSettingsService,
     fundService,
   });
+  const paycheckPlanService = new PaycheckPlanService({
+    readonlyAccountStore: stores.accounts,
+    fundReport: reports.funds,
+    forecastReport: reports.forecast,
+    recurringService,
+    forecastService,
+    budgetService,
+    budgetSettingsService,
+    fundService,
+  });
   const debtService = new DebtService({ debtReport: reports.debt, budgetSettingsService });
   const mortgageService = new MortgageService({
     accountStore: stores.accounts,
@@ -538,12 +551,15 @@ export function buildServices(
     alertStore: stores.alerts,
     alertReport: reports.alerts,
     transactionReport: reports.transactions,
+    owedReport: reports.owed,
     readonlyTransactionStore: stores.transactions,
+    paybackService,
     pushService,
     budgetService,
     budgetSettingsService,
     recurringService,
     calendarService,
+    paycheckPlanService,
     readonlyHistoryLoadService: historyLoadService,
   });
 
@@ -679,11 +695,13 @@ export function buildServices(
     getClaudeClient: clients.getClaude,
     askReport: reports.ask,
     accountReport: reports.accounts,
+    owedReport: reports.owed,
     readonlyGoalStore: stores.goals,
     budgetService,
     netWorthService,
     recurringService,
     forecastService,
+    paycheckPlanService,
     trendService,
     debtService,
   });
@@ -754,6 +772,7 @@ export function buildServices(
     recurringService,
     forecastService,
     calendarService,
+    paycheckPlanService,
     debtService,
     mortgagePayoffService,
     retirementService,

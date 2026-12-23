@@ -28,6 +28,8 @@ export type AllocationPlan = {
   leftover: number;
   /** What charges others owe you for did to the leftover. */
   owed: MonthOwed;
+  /** What rollover categories keep of the leftover. Less than `summary.rolled_over` by what others owe you in them. */
+  kept_in_rollover: number;
   suggestions: AllocationSuggestion[];
   /** What was already applied for the month (only when there was a leftover). */
   applied?: AllocationRow[];

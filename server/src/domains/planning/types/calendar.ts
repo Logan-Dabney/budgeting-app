@@ -1,20 +1,13 @@
 // The shapes CalendarService takes and returns (../interfaces/calendar-service.ts).
 
-/** A bill or paycheck on its expected day; `late` marks a bill expected but not seen yet. */
-export type ProjectionEvent = {
-  date: string;
-  name: string;
-  amount: number;
-  type: 'bill' | 'income';
-  late?: boolean;
-};
+import type { ForecastEvent } from './forecast.ts';
 
 /** The projected checking balance each day: its low point (after bills) and the day's end. */
 export type BalanceProjection = {
   accounts: string[];
   start_balance: number;
   daily_spend: number;
-  events: ProjectionEvent[];
+  events: ForecastEvent[];
   days: { date: string; low: number; balance: number }[];
 };
 
@@ -27,12 +20,12 @@ export type LowBalance = {
   payday: { name: string; date: string; amount: number } | null;
 };
 
-/** A bill, paycheck or sinking fund due date on a calendar day. */
+/** A bill, card payment, paycheck or sinking fund due date on a calendar day. */
 export type CalendarItem = {
   key: string;
   name: string;
   category: string | null;
-  type: 'bill' | 'income' | 'fund';
+  type: 'bill' | 'card' | 'income' | 'fund';
   amount: number;
   status: 'paid' | 'pending' | 'late' | 'upcoming' | 'past';
   /** Bills and paychecks. */

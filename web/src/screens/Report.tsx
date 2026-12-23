@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { MonthOwed } from '../../../shared/types/owed.ts';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
@@ -6,6 +7,7 @@ import { UncategorizedNote } from '../components/UncategorizedNote.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
+import { OwedMonthNote } from '../components/OwedMonthNote.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
@@ -251,6 +253,7 @@ interface ReportParts {
     suggestions: { type: string; target_id: number | null; label: string; amount: number; reason: string }[];
     applied: { id: number; label: string; amount: number }[];
     shortfall: { message: string } | null;
+    owed: MonthOwed;
   };
 }
 
@@ -349,14 +352,15 @@ function NetWorthCard({ r, navigate }: { r: ReportParts; navigate: Navigate }) {
 }
 
 function LeftoverCard({ r, month, navigate }: { r: ReportParts; month: string; navigate: Navigate }) {
-  const { amount, suggestions, applied, shortfall } = r.leftover;
-  // Less than what was left over when rollover categories keep some of it.
+  const { amount, suggestions, applied, shortfall, owed } = r.leftover;
+  // Less than what was left over when rollover categories keep some of it, or others still owe it.
   const what = amount < r.totals.leftover ? 'left to plan' : 'leftover';
   const open = () => navigate('month-end', { month });
   return (
     <section className="card">
       <h2>{shortfall ? 'No leftover' : `Your ${fmt0(Math.floor(amount))} ${what}`}</h2>
       {shortfall && <p>{shortfall.message}</p>}
+      <OwedMonthNote owed={owed} explained={Boolean(shortfall)} />
       {applied.length > 0 ? (
         <>
           <p className="muted small">You already decided where it goes:</p>

@@ -30,7 +30,8 @@ export class ActivityReport extends BaseReport implements IReadonlyActivityRepor
     }
     if (q) {
       where.push(`(t.name LIKE :words OR COALESCE(t.merchant_name, '') LIKE :words
-        OR COALESCE(n.display_name, '') LIKE :words OR COALESCE(n.note, '') LIKE :words)`);
+        OR COALESCE(n.display_name, '') LIKE :words OR COALESCE(n.note, '') LIKE :words
+        OR EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id AND s.owed_by LIKE :words))`);
       values.words = `%${q}%`;
     }
     const sql = `

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { MonthOwed } from '../../../shared/types/owed.ts';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
@@ -6,6 +7,7 @@ import { UncategorizedNote } from '../components/UncategorizedNote.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
+import { OwedMonthNote } from '../components/OwedMonthNote.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { thisMonth, shiftMonth, monthLabel, shortDate } from '../utils/dates.ts';
 import { fmt0, keepAmountChars } from '../utils/format.ts';
@@ -23,7 +25,6 @@ const TYPE_LABEL: Record<string, string> = {
 
 // GET /api/months/:month/suggestions: where the month's leftover could go, or what it was short by.
 type AllocationPlan = {
-  // rolled_over: what rollover categories keep for next month (left out of `leftover`).
   summary: {
     income: number;
     spent: number;
@@ -32,6 +33,9 @@ type AllocationPlan = {
     categories: { id: number; name: string }[];
   };
   leftover: number;
+  owed: MonthOwed;
+  /** What rollover categories keep for next month, with each charge counted in full. Left out of `leftover`. */
+  kept_in_rollover: number;
   suggestions: { type: string; target_id: number | string | null; label: string; amount: number; reason: string }[];
   // What was already applied for the month (only when there was a leftover).
   applied?: { id: number; label: string; amount: number }[];
@@ -68,8 +72,10 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
   const total = included.reduce((a, r) => a + Number(r.amount), 0);
   const leftover = Math.floor(data?.leftover ?? 0);
   const applied = data?.applied ?? [];
-  // Rollover categories keep some of what was left over, so this is the rest.
-  const held = Boolean(data && data.summary.rolled_over > 0 && data.leftover >= 0);
+  // Rollover categories keep some of what was left over, or others still have it, so this is the rest.
+  const held = Boolean(
+    data && data.leftover >= 0 && (data.kept_in_rollover > 0 || data.owed.held_back > data.owed.paid_back),
+  );
   const isCurrent = month >= thisMonth();
 
   const update = (i: number, changes: Partial<Row>) =>
@@ -126,10 +132,11 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
             <strong className={leftover < 0 ? 'neg' : 'pos'}>{fmt0(data.leftover)}</strong>
             <span className="muted">
               {fmt0(data.summary.income)} in, {fmt0(data.summary.spent)} spent
-              {data.summary.rolled_over > 0 && `, ${fmt0(data.summary.rolled_over)} kept in rollover categories`}
+              {data.kept_in_rollover > 0 && `, ${fmt0(data.kept_in_rollover)} kept in rollover categories`}
               {data.summary.rolled_over < 0 &&
                 `, ${fmt0(-data.summary.rolled_over)} rollover overspending comes out of next month`}
             </span>
+            <OwedMonthNote owed={data.owed} explained={Boolean(data.shortfall)} />
             {isCurrent && <p className="note">This month isn't over yet, so these numbers will change.</p>}
           </section>
           <UncategorizedNote

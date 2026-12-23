@@ -34,6 +34,31 @@ export type Payback = {
   date: string;
 };
 
+// Money that came in and may be what someone owes you, best guess first (GET /api/owed/matches). Nothing is
+// linked until you say so.
+export type PaybackMatch = {
+  split_id: number;
+  owed_by: string;
+  charge_name: string;
+  charge_date: string;
+  /** What is still owed on that part. */
+  remaining: number;
+  transaction_id: string;
+  payment_name: string;
+  payment_date: string;
+  /** The whole payment, as a positive number. */
+  payment_amount: number;
+  account_name: string;
+  /** How much of the payment doesn't pay anything back yet. */
+  unused: number;
+  /** What linking them pays back: the smaller of remaining and unused. */
+  amount: number;
+  /** remaining and unused are the same. */
+  same_amount: boolean;
+  /** The payment's description has their name in it. */
+  same_name: boolean;
+};
+
 // What month end does about money owed back (GET /api/months/:month/suggestions).
 export type MonthOwed = {
   /** Parts of this month's charges that others owe or paid: this month's money went out for them. */

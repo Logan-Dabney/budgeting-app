@@ -4,26 +4,31 @@
 // Claude itself is called through the IClaudeClient (clients/anthropic/claude-client.ts).
 import { ClaudeError } from '../../clients/anthropic/claude-client.ts';
 import type { IClaudeClient } from '../../clients/anthropic/interfaces/claude-client.ts';
-import { dateShapedOrNull, monthBounds } from '../../utils/dates.ts';
+import { dateShapedOrNull, daysBetween, monthBounds } from '../../utils/dates.ts';
 import { errorMessage } from '../../utils/http-errors.ts';
-import { round2 } from '../../utils/money.ts';
+import { round2, sumMoney } from '../../utils/money.ts';
 import type { IReadonlyAskReport } from '../../db/interfaces/ask-report.ts';
 import type { IReadonlyAccountReport } from '../../db/interfaces/account-report.ts';
+import type { IReadonlyOwedReport } from '../../db/interfaces/owed-report.ts';
 import type { IReadonlyGoalStore } from '../../db/interfaces/goal-store.ts';
 import type { IReadonlyBudgetService } from '../budget/interfaces/budget-service.ts';
 import type { IReadonlyNetWorthService } from '../insights/interfaces/net-worth-service.ts';
 import type { IReadonlyRecurringService } from '../planning/interfaces/recurring-service.ts';
+import type { IReadonlyPaycheckPlanService } from '../planning/interfaces/paycheck-plan-service.ts';
 import type { IReadonlyForecastService } from '../planning/interfaces/forecast-service.ts';
 import type { IReadonlyTrendService } from '../insights/interfaces/trend-service.ts';
 import type { IReadonlyDebtService } from '../planning/interfaces/debt-service.ts';
 import type { IReadonlyAskService } from './interfaces/ask-service.ts';
 import type { AskAnswer, AskTurn } from './types/ask.ts';
 import type { AskSearchFilter } from '../../db/types/ask-report.ts';
+import type { OwedPart } from '../../../../shared/types/owed.ts';
 import type { RecurringItem } from '../planning/types/recurring.ts';
 import { finiteOrNull, isObject, trimmedOrNull } from '../../utils/values.ts';
 
 const MAX_TOOL_ROUNDS = 8;
 const MAX_ROWS = 200;
+// Settled charges sent along with the ones still open, for "did Sam pay me back?"
+const MAX_SETTLED_OWED = 50;
 
 const SYSTEM = `You answer questions about one person's money, inside their personal budgeting app.
 Use the tools to look up their real data before answering. Never guess numbers; if the data can't answer the question, say what's missing.
@@ -31,6 +36,7 @@ Use the tools to look up their real data before answering. Never guess numbers; 
 How the data works:
 - Transaction amounts are positive for money going out and negative for money coming in.
 - Categories have a kind: "expense" counts as spending, "income" as income, and "transfer" (moving money between their own accounts, card payments) is ignored for spending.
+- When someone owes them back part of a charge, spending and search_transactions have only their own share: the part still owed is left out, and so is the money that paid them back. Use get_owed for who owes what, and for a charge that seems to be missing. It doesn't list the payments; the app shows those in Activity.
 - Months are written YYYY-MM and dates YYYY-MM-DD. Today's date is given with each question.
 - Accounts include linked banks, cards and brokerages, plus ones they enter by hand (cash, car, home, crypto, loans).
 
@@ -109,7 +115,19 @@ const TOOLS = [
   {
     name: 'get_cash_forecast',
     description:
-      'Projected checking balance from today until the next payday, with the bills due through that day (late ones count as today).',
+      'Projected checking balance from today until the next payday, with the bills due through that day (late ones count as today). When every card has a regular monthly payment, those payments are counted and daily_spend leaves out what is spent on cards.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'get_paycheck_plan',
+    description:
+      'What each paycheck has to cover before the next one: one period from today to the next payday (its bills included), then one for each of the next two paychecks. Use for "how much can I spend until payday" and "what does my next paycheck cover". In a period, cushion is what always stays in checking, set_aside is money already in sinking funds or rollover budgets, funds is this month\'s sinking-fund amounts, keep is held for a later period, and left is what is left to use. short is how much a period doesn\'t cover. An estimate only.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'get_owed',
+    description:
+      'Money other people owe the user back for charges they paid: who, for what, how much is still owed and for how many days, and the latest ones that were paid back or that they stopped expecting.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -148,11 +166,13 @@ export class AskService implements IReadonlyAskService {
   #getClaudeClient: () => IClaudeClient | null;
   #askReport: IReadonlyAskReport;
   #accountReport: IReadonlyAccountReport;
+  #owedReport: IReadonlyOwedReport;
   #readonlyGoalStore: IReadonlyGoalStore;
   #budgetService: IReadonlyBudgetService;
   #netWorthService: IReadonlyNetWorthService;
   #recurringService: IReadonlyRecurringService;
   #forecastService: IReadonlyForecastService;
+  #paycheckPlanService: IReadonlyPaycheckPlanService;
   #trendService: IReadonlyTrendService;
   #debtService: IReadonlyDebtService;
 
@@ -160,11 +180,13 @@ export class AskService implements IReadonlyAskService {
     getClaudeClient,
     askReport,
     accountReport,
+    owedReport,
     readonlyGoalStore,
     budgetService,
     netWorthService,
     recurringService,
     forecastService,
+    paycheckPlanService,
     trendService,
     debtService,
   }: {
@@ -172,22 +194,26 @@ export class AskService implements IReadonlyAskService {
     getClaudeClient: () => IClaudeClient | null;
     askReport: IReadonlyAskReport;
     accountReport: IReadonlyAccountReport;
+    owedReport: IReadonlyOwedReport;
     readonlyGoalStore: IReadonlyGoalStore;
     budgetService: IReadonlyBudgetService;
     netWorthService: IReadonlyNetWorthService;
     recurringService: IReadonlyRecurringService;
     forecastService: IReadonlyForecastService;
+    paycheckPlanService: IReadonlyPaycheckPlanService;
     trendService: IReadonlyTrendService;
     debtService: IReadonlyDebtService;
   }) {
     this.#getClaudeClient = getClaudeClient;
     this.#askReport = askReport;
     this.#accountReport = accountReport;
+    this.#owedReport = owedReport;
     this.#readonlyGoalStore = readonlyGoalStore;
     this.#budgetService = budgetService;
     this.#netWorthService = netWorthService;
     this.#recurringService = recurringService;
     this.#forecastService = forecastService;
+    this.#paycheckPlanService = paycheckPlanService;
     this.#trendService = trendService;
     this.#debtService = debtService;
   }
@@ -281,13 +307,17 @@ export class AskService implements IReadonlyAskService {
         return this.#trendService.getSpendingTrends(today);
       case 'get_bills': {
         const { bills, income } = this.#recurringService.getRecurring(today);
-        const strip = ({ transaction_ids: _ids, ...rest }: RecurringItem) => rest;
+        const strip = ({ transaction_ids: _ids, schedule: _schedule, fund_id: _fund, ...rest }: RecurringItem) => rest;
         return { bills: bills.map(strip), income: income.map(strip) };
       }
       case 'get_cash_forecast': {
         const { points, ...rest } = this.#forecastService.getCashForecast(today);
         return rest;
       }
+      case 'get_paycheck_plan':
+        return this.#paycheckPlanService.getPaycheckPlan(today);
+      case 'get_owed':
+        return this.#getOwed(today);
       case 'get_debt_plan': {
         const plan = this.#debtService.getDebtPlan(today, { extra: input.extra_per_month });
         // The month-by-month schedule is long and not needed to answer questions.
@@ -321,6 +351,25 @@ export class AskService implements IReadonlyAskService {
     const rows = this.#askReport.getSpendingBreakdown(String(input.group_by), from, to, trimmedOrNull(input.category));
     if (!rows) return { error: 'group_by must be category, merchant or month' };
     return { from, to, total: round2(rows.reduce((s, r) => s + r.spent, 0)), groups: rows };
+  }
+
+  #getOwed(today: string) {
+    const strip = ({ owed_by, name, date, amount, paid_back, remaining, closed_on }: OwedPart) => ({
+      owed_by,
+      charge: name,
+      charge_date: date,
+      amount,
+      paid_back,
+      still_owed: closed_on ? 0 : remaining,
+      stopped_expecting_on: closed_on,
+    });
+    const open = this.#owedReport.getOpenOwedPartsOldestFirst();
+    const settled = this.#owedReport.getSettledOwedPartsNewestFirst(MAX_SETTLED_OWED);
+    return {
+      total_still_owed: sumMoney(open, (p) => p.remaining),
+      still_owed: open.map((p) => ({ ...strip(p), days_since_charge: daysBetween(p.date, today) })),
+      settled: settled.map(strip),
+    };
   }
 
   #getOverview(today: string) {

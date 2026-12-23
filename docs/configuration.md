@@ -81,6 +81,8 @@ With an Anthropic key set, each question goes to Anthropic's API with up to 6 ea
 | Trends | Monthly spending per category, recent months |
 | Bills | Detected bills, subscriptions and paychecks with amounts, dates and internal account IDs |
 | Cash forecast | Expected balance and bills until the next paycheck |
+| Paycheck plan | For now and the next two paychecks: checking balance, paychecks and bills with names, amounts and dates, everyday spending, money set aside, what is left to use; the checking accounts' names, and what you owe on cards |
+| Money you're owed | For each charge someone owes you part of (all the open ones, and the latest 50 settled): the name you typed for them, the charge's name and date, their part, what they paid back, what is still owed, and the day you stopped expecting it |
 | Debt plan | Debts with balances, rates, minimums, payoff dates and internal account IDs |
 
 Account numbers and masks (the internal IDs above are random strings, not account numbers), Plaid access tokens, your passcode, receipt photos and the home address saved for value estimates are never sent (account names are, so keep those free of anything private). Nothing is sent unless you ask a question. Anthropic's API terms apply to what is sent, see [anthropic.com/legal](https://www.anthropic.com/legal).
