@@ -17,6 +17,10 @@ export class FundReport extends BaseReport implements IReadonlyFundReport {
       SELECT category_id, SUM(amount) AS amount FROM transaction_lines
       WHERE fund_id IS NOT NULL AND date BETWEEN :from AND :to GROUP BY category_id`);
 
+  #onCard = this.db.prepare<{ accountId: string; after: string }, { amount: number }>(`
+      SELECT COALESCE(SUM(amount), 0) AS amount FROM transaction_lines
+      WHERE fund_id IS NOT NULL AND account_id = :accountId AND date > :after`);
+
   getFundSpentTotals(monthStart: string): FundSpentRow[] {
     return this.#spent.all(monthStart);
   }
@@ -27,5 +31,9 @@ export class FundReport extends BaseReport implements IReadonlyFundReport {
 
   getFundSpendingByCategory(from: string, to: string): FundCategorySpending[] {
     return this.#byCategory.all({ from, to });
+  }
+
+  getFundSpendingOnCardAfter(accountId: string, after: string): number {
+    return this.#onCard.get({ accountId, after })?.amount ?? 0;
   }
 }

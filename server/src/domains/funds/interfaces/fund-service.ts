@@ -3,7 +3,7 @@
 // fills these.
 import type { TransactionFund } from '../../../db/types/transaction.ts';
 import type { FundPlan } from '../../../../../shared/types/funds.ts';
-import type { FlatFund, FundLabel, FundActivityItem } from '../types/fund.ts';
+import type { FlatFund, FundLabel, FundActivityItem, FundNeed } from '../types/fund.ts';
 
 export interface IReadonlyFundService {
   /** The label of every fund and group, by id. */
@@ -12,6 +12,11 @@ export interface IReadonlyFundService {
   checkFundId(id: unknown): number | null;
   /** The plan for the month `today` ('YYYY-MM-DD') is in. */
   getFundPlan(today: string): FundPlan;
+  /**
+   * What each fund still needs this month, and in the ones after it: `months` months in all, each month's
+   * money assumed put in and each due date's target spent. Months that need nothing are left out.
+   */
+  getFundNeeds(today: string, months: number): FundNeed[];
   /** What went in and out of a fund and its groups, newest first. 404 for an unknown fund. */
   getFundActivity(id: unknown, limit?: number): FundActivityItem[];
   /** Every due date between two days (repeating funds can land more than once), for the bill calendar. */

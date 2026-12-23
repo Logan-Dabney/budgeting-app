@@ -221,6 +221,7 @@ function buildItem({
     days_until: daysBetween(today, next),
     occurrences: byDate.length,
     account_id: last.account_id,
+    fund_id: last.fund_id,
     price_change: priceChange,
     transaction_ids: list.map((t) => t.transaction_id),
   };
@@ -408,7 +409,7 @@ export class RecurringService implements IReadonlyRecurringService {
   // Bills and paychecks for the Bills screen, with the monthly cost of the bills.
   getRecurringSummary(today: string): RecurringSummary {
     const { bills, income } = this.getRecurring(today);
-    const strip = ({ transaction_ids, schedule, ...rest }: RecurringItem) => rest;
+    const strip = ({ transaction_ids, schedule, fund_id, ...rest }: RecurringItem) => rest;
     return {
       bills: bills.map(strip),
       income: income.map(strip),

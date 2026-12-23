@@ -8,7 +8,7 @@
 // A fund can hold groups (Car > Registration, Maintenance). Each group has its
 // own target, due date and balance; the fund shows them added up. Groups are
 // one level deep.
-import { addMonths, isDate, monthOf, monthsBetween } from '../../utils/dates.ts';
+import { addMonths, isDate, monthOf, monthsBetween, shiftMonth } from '../../utils/dates.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { round2 } from '../../utils/money.ts';
 import { hasOwnKey, toNumberOrNull } from '../../utils/values.ts';
@@ -23,7 +23,7 @@ import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.
 import type { IRuleService } from '../transactions/interfaces/rule-service.ts';
 import type { IFundService } from './interfaces/fund-service.ts';
 import type { Fund, FundPlan } from '../../../../shared/types/funds.ts';
-import type { FlatFund, FundLabel, FundActivityItem } from './types/fund.ts';
+import type { FlatFund, FundLabel, FundActivityItem, FundNeed } from './types/fund.ts';
 
 export const REPEAT_CHOICES = [0, 1, 3, 6, 12, 24];
 
@@ -37,6 +37,24 @@ export function nextDueDate(fund: Pick<FundRow, 'due_date' | 'repeat_months'>, a
     if (d >= asOf) return d;
   }
   return fund.due_date;
+}
+
+/**
+ * What to set aside in `month` for a fund that holds `balance` when the month starts: the fixed amount
+ * you chose until the target is reached, or what's missing spread over the months before the due one.
+ */
+function getMonthlyAmount(
+  fund: Pick<FundRow, 'monthly_amount' | 'target_amount'>,
+  { month, balance, nextDue, pastDue }: { month: string; balance: number; nextDue: string | null; pastDue: boolean },
+): { monthly: number; monthsLeft: number | null } {
+  const target = fund.target_amount ?? 0;
+  if (fund.monthly_amount != null)
+    return { monthly: target > 0 && balance >= target ? 0 : fund.monthly_amount, monthsLeft: null };
+  if (!(target > 0 && nextDue)) return { monthly: 0, monthsLeft: null };
+  if (pastDue) return { monthly: Math.max(0, Math.ceil(target - balance)), monthsLeft: null };
+  // Save in the months before the due month (at least one).
+  const monthsLeft = Math.max(1, monthsBetween(month, monthOf(nextDue)));
+  return { monthly: Math.max(0, Math.ceil((target - balance) / monthsLeft)), monthsLeft };
 }
 
 /** Every fund and group as one flat list, each with its full label, for pickers and month end. */
@@ -268,19 +286,7 @@ export class FundService implements IFundService {
       const pastDue = Boolean(nextDue && nextDue < today); // one-time and the date has gone by
       const target = f.target_amount ?? 0;
       const need = Math.max(0, round2(target - balance));
-      let monthsLeft: number | null = null;
-      let monthly = 0;
-      if (f.monthly_amount != null) {
-        monthly = f.monthly_amount;
-        // Stop once a target is reached.
-        if (target > 0 && startOfMonth >= target) monthly = 0;
-      } else if (target > 0 && nextDue && !pastDue) {
-        // Save in the months before the due month (at least one).
-        monthsLeft = Math.max(1, monthsBetween(month, monthOf(nextDue)));
-        monthly = Math.max(0, Math.ceil((target - startOfMonth) / monthsLeft));
-      } else if (target > 0 && pastDue) {
-        monthly = Math.max(0, Math.ceil(target - startOfMonth));
-      }
+      const { monthly, monthsLeft } = getMonthlyAmount(f, { month, balance: startOfMonth, nextDue, pastDue });
       const stillThisMonth = Math.max(0, round2(monthly - contributedThisMonth));
       return {
         id: f.id,
@@ -340,6 +346,32 @@ export class FundService implements IFundService {
         spent_this_month: round2(all.reduce((s, f) => s + f.spent_this_month, 0)),
       },
     };
+  }
+
+  getFundNeeds(today: string, months: number): FundNeed[] {
+    const thisMonth = monthOf(today);
+    const needs: FundNeed[] = [];
+    for (const f of flatFunds(this.getFundPlan(today))) {
+      let balance = f.balance;
+      let from = today;
+      for (let k = 0; k < months; k++) {
+        const month = shiftMonth(thisMonth, k);
+        let amount = f.still_this_month;
+        if (k > 0) {
+          const start = `${month}-01`;
+          // A due date since the last look took its target out. A one-time fund is done after it.
+          const due = nextDueDate(f, from);
+          const isPast = due !== null && due < start;
+          if (isPast && !f.repeat_months) break;
+          if (isPast) balance = Math.max(0, balance - (f.target_amount ?? 0));
+          amount = getMonthlyAmount(f, { month, balance, nextDue: nextDueDate(f, start), pastDue: false }).monthly;
+          from = start;
+        }
+        if (amount > 0) needs.push({ fund_id: f.id, month, amount });
+        balance += amount;
+      }
+    }
+    return needs;
   }
 
   /** What went in and out of a fund (and its groups), newest first. */

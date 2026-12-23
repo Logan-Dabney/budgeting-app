@@ -11,10 +11,15 @@ export type ForecastEvent = {
   amount: number;
   type: 'bill' | 'card' | 'income';
   late?: boolean;
+  /** The sinking fund that usually pays it. */
+  fund_id?: number;
 };
 
 /** What goes in and out of the cash accounts from a day on: dated events, and everyday spending per day. */
 export type CashFlow = CashAccounts & { daily_spend: number; events: ForecastEvent[] };
+
+/** One day's checking balance: after its bills (`low`), then after any pay (`balance`). */
+export type DailyBalance = { date: string; low: number; balance: number };
 
 /** The checking balance day by day until the next paycheck. */
 export type CashForecast = {

@@ -361,6 +361,7 @@ const MEMBER_ROUTES = [
   'GET /alerts',
   'GET /ask',
   'GET /bill-calendar',
+  'GET /paycheck-plan',
   'GET /budgets/suggested',
   'GET /categories',
   'GET /debt-plan',
