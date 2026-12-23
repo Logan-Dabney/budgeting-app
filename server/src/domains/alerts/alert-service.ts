@@ -153,7 +153,9 @@ export class AlertService implements IAlertService {
     if (settings.subscriptionAlertsEnabled && !this.#readonlyHistoryLoadService.isHistoryLoading())
       candidates.push(...this.#getNewSubscriptionAlerts(today, bills));
     if (settings.refundAlertsEnabled) candidates.push(...this.#getRefundAlerts(today, settings));
-    if (settings.paycheckAlertsEnabled) candidates.push(...this.#getPaycheckAlerts(today, rec));
+    // With only those days in, pay is found before the monthly bills are.
+    if (settings.paycheckAlertsEnabled && !this.#readonlyHistoryLoadService.isHistoryLoading())
+      candidates.push(...this.#getPaycheckAlerts(today, rec));
     // Checking is projected to run low in the next two weeks. One alert per dip
     // (keyed by the day it starts), so it isn't repeated every day until then.
     const low = settings.lowBalanceAlertsEnabled ? this.#getLowBalanceWarning(today, rec, settings) : null;
@@ -275,22 +277,24 @@ export class AlertService implements IAlertService {
     const now = plan.periods[0];
     if (!plan.has_paydays || !now) return [];
     const until = shortDate(now.to);
-    const { shortage } = plan;
-    // A shortage of the paychecks after this one has its own warning on the screen.
-    const isShort = shortage !== null && shortage.amount >= 1 && shortage.date <= now.to;
-    const names = [...new Set(paychecks.map((p) => p.name))];
-    const parts = [
-      `${names.join(' and ')}.`,
-      now.bills.length
-        ? `Bills until ${until} come to ${formatMoneyWholeAbs(now.bills_total)}.`
-        : `No bills until ${until}.`,
-    ];
+    const shortage = plan.shortage_before_payday;
+    const isShort = shortage !== null && shortage.amount >= 1;
+    const latest = paychecks.map((p) => p.date).sort()[paychecks.length - 1];
+    // The ones before it had their own alert.
+    const names = [...new Set(paychecks.filter((p) => p.date === latest).map((p) => p.name))];
+    const parts = [`${names.join(' and ')}.`];
+    if (isShort && shortage.bill)
+      parts.push(
+        `The biggest bill by then is ${shortage.bill.name} (${formatMoneyWholeAbs(shortage.bill.amount)}), due ${shortDate(shortage.bill.date)}.`,
+      );
+    else if (now.bills.length) parts.push(`Bills until ${until} come to ${formatMoneyWholeAbs(now.bills_total)}.`);
     if (now.funds >= 1) parts.push(`${formatMoneyWholeAbs(now.funds)} is for sinking funds.`);
     if (now.keep >= 1)
       parts.push(
         `Keep ${formatMoneyWholeAbs(now.keep)} for later${now.keep_for ? ` (${now.keep_for.name}, due ${shortDate(now.keep_for.date)})` : ''}.`,
       );
-    const latest = paychecks.map((p) => p.date).sort()[paychecks.length - 1];
+    for (const p of plan.awaited)
+      parts.push(`${p.name} (${formatMoneyWholeAbs(p.amount)}) isn't in yet and isn't counted.`);
     return [
       {
         key: `paycheck:${latest}`,

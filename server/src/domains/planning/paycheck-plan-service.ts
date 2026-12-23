@@ -114,19 +114,29 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
     const rollover = this.#getUnspentRollover(today, recurring.bills);
     const reserve = inFunds + rollover;
 
+    const awaited = this.#getAwaited(paychecks, today);
     // From checking, a bill a fund pays goes out in full, whether or not checking really has the fund's money.
     const spent = isInSavings ? flow : cash;
+    const spentDays = getDailyBalances(spent, today, to);
+    const getShortage = (end: string) =>
+      accounts.length
+        ? this.#getShortage(
+            spentDays.filter((d) => d.date <= end),
+            spent.events,
+            cushion,
+            awaited,
+            today,
+          )
+        : null;
     const periods = this.#getPeriods({ today, ends, days, flow, cushion, reserve, needs });
-    const awaited = this.#getAwaited(paychecks, today);
     return {
       today,
       accounts: accounts.map((a) => a.name),
       has_paydays: hasPaydays,
       periods: accounts.length ? periods.slice(0, hasPaydays ? PAYCHECKS_SHOWN + 1 : 1) : [],
       daily_spend: round2(flow.daily_spend),
-      shortage: accounts.length
-        ? this.#getShortage(getDailyBalances(spent, today, to), spent.events, cushion, awaited, today)
-        : null,
+      shortage: getShortage(to),
+      shortage_before_payday: getShortage(ends[0]),
       awaited,
       set_aside: {
         funds: round2(inFunds),

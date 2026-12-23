@@ -45,6 +45,7 @@ const plan = (values: Partial<PaycheckPlan> = {}): PaycheckPlan => ({
   periods: [period({ balance: 1000.4, everyday: 299.7, cushion: 100, left: 600.7 })],
   daily_spend: 18.73,
   shortage: null,
+  shortage_before_payday: null,
   awaited: [],
   set_aside: { funds: 0, rollover: 0, missing: 0 },
   fund_money: { place: 'savings', balance: 0 },
