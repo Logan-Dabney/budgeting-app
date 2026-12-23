@@ -1,6 +1,6 @@
-// The transactions table, and transaction_notes (your note and your name for a transaction):
-// one row per transaction with no id of its own, written only together with its transaction,
-// so it shares this store. Statements run inside whatever transaction the caller has open.
+// The transactions table, transaction_notes (your note and your name for a transaction) and
+// tax_tags (the tax tag you set on it): each has one row per transaction with no id of its own,
+// and can't exist without its transaction, so they share this store. Statements run inside whatever transaction the caller has open.
 import type { ITransactionStore } from '../interfaces/transaction-store.ts';
 import type {
   TransactionRow,
@@ -96,12 +96,21 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
       ON CONFLICT(transaction_id) DO UPDATE SET note = excluded.note, display_name = excluded.display_name,
         updated_at = datetime('now')`);
   #deleteNote = this.db.prepare<[transactionId: string]>('DELETE FROM transaction_notes WHERE transaction_id = ?');
+  #upsertTaxTag = this.db.prepare<{ transactionId: string; tag: string }>(`
+      INSERT INTO tax_tags (transaction_id, tag) VALUES (:transactionId, :tag)
+      ON CONFLICT(transaction_id) DO UPDATE SET tag = excluded.tag, updated_at = datetime('now')`);
+  #deleteTaxTag = this.db.prepare<[transactionId: string]>('DELETE FROM tax_tags WHERE transaction_id = ?');
   // A pending charge posted under a new id. What is already set on the posted one wins;
   // the pending one's fill the gaps.
   #carryHidden = this.db.prepare<{ pendingId: string; postedId: string }>(`
       UPDATE transactions
       SET hidden = MAX(hidden, COALESCE((SELECT hidden FROM transactions WHERE transaction_id = :pendingId), 0))
       WHERE transaction_id = :postedId`);
+  // A tag already set on the posted one wins.
+  #carryTaxTag = this.db.prepare<{ pendingId: string; postedId: string }>(`
+      INSERT INTO tax_tags (transaction_id, tag)
+        SELECT :postedId, tag FROM tax_tags WHERE transaction_id = :pendingId
+      ON CONFLICT(transaction_id) DO NOTHING`);
   #carryNote = this.db.prepare<{ pendingId: string; postedId: string }>(`
       INSERT INTO transaction_notes (transaction_id, note, display_name)
         SELECT :postedId, note, display_name FROM transaction_notes WHERE transaction_id = :pendingId
@@ -242,9 +251,15 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
     }
   }
 
+  setTransactionTaxTag(transactionId: string, tag: string | null): void {
+    if (tag === null) this.#deleteTaxTag.run(transactionId);
+    else this.#upsertTaxTag.run({ transactionId, tag });
+  }
+
   copyDetailsToPosted(pendingId: string, postedId: string): void {
     this.#carryHidden.run({ pendingId, postedId });
     this.#carryNote.run({ pendingId, postedId });
+    this.#carryTaxTag.run({ pendingId, postedId });
     this.#carryPickedCategory.run({ pendingId, postedId });
   }
 

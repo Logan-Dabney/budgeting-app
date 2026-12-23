@@ -17,6 +17,7 @@ import type { PersonRow } from '../../db/types/person.ts';
 import type { IPasskeyService } from '../auth/interfaces/passkey-service.ts';
 import type { LockoutKey, PasscodeLock } from '../auth/lockout.ts';
 import type { NewSession, SignedInPerson } from '../auth/types/passkey.ts';
+import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
 import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { IIdentityService } from './interfaces/identity-service.ts';
 import type { IdentityConfig, NewMember, PasscodeSignIn } from './types/identity.ts';
@@ -64,21 +65,24 @@ export class IdentityService implements IIdentityService {
     transactionRunner,
     logService,
     config,
-    now = () => Date.now(),
+    dateService,
   }: {
     personStore: IPersonStore;
     passkeyService: IPasskeyService;
     transactionRunner: ITransactionRunner;
     logService: ILogService;
     config: IdentityConfig;
-    now?: () => number;
+    dateService: IReadonlyDateService;
   }) {
     this.#personStore = personStore;
     this.#passkeyService = passkeyService;
     this.#transactionRunner = transactionRunner;
     this.#logService = logService;
     this.#config = config;
-    this.#lock = createPasscodeLock({ now, log: (message) => logService.logWarning(message) });
+    this.#lock = createPasscodeLock({
+      now: () => dateService.getNow().getTime(),
+      log: (message) => logService.logWarning(message),
+    });
   }
 
   // ---- Checking passcodes ------------------------------------------------------------

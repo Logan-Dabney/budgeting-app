@@ -76,7 +76,7 @@ test('suggestions: chronic overspend, emergency fund, dated goal, then invest an
   buildTestWiring(db).services.ruleService.categorizeAllTransactions();
   db.prepare("INSERT INTO goals (name, target_amount, target_date) VALUES ('Vacation', 1200, '2027-05-01')").run();
 
-  const r = buildTestWiring(db).services.allocationService.suggestAllocations('2026-11');
+  const r = buildTestWiring(db).services.allocationService.suggestAllocations('2026-11', { today: '2026-12-01' });
   assert.equal(r.leftover, 2000);
   const byType = Object.fromEntries(r.suggestions.map((s) => [s.label, s]));
 
@@ -118,7 +118,7 @@ test('a month with more spending than income gets a shortfall, not suggestions',
   add('2026-11-01', 'Paycheck', -1000, 'INCOME');
   add('2026-11-02', 'Laptop', 1500, 'GENERAL_MERCHANDISE');
   buildTestWiring(db).services.ruleService.categorizeAllTransactions();
-  const r = buildTestWiring(db).services.allocationService.suggestAllocations('2026-11');
+  const r = buildTestWiring(db).services.allocationService.suggestAllocations('2026-11', { today: '2026-12-01' });
   assert.equal(r.suggestions.length, 0);
   assert.equal(r.shortfall.amount, 500);
   assert.equal(r.shortfall.message, 'You spent more than you earned. The biggest overruns were Shopping ($1,500).');
@@ -134,7 +134,8 @@ test('a month with nothing left over, or no transactions, is not called overspen
   add('2026-12-01', 'Paycheck', -1000, 'INCOME');
   add('2026-12-02', 'Laptop', 1000.4, 'GENERAL_MERCHANDISE');
   buildTestWiring(db).services.ruleService.categorizeAllTransactions();
-  const plan = (month) => buildTestWiring(db).services.allocationService.suggestAllocations(month);
+  const plan = (month) =>
+    buildTestWiring(db).services.allocationService.suggestAllocations(month, { today: `${shiftMonth(month, 1)}-01` });
 
   const nothingLeft = { amount: 0, message: 'You spent about what you earned, so nothing was left over.' };
   assert.deepEqual(plan('2026-10').shortfall, nothingLeft);
@@ -163,7 +164,7 @@ test('month end reasons write money and dates the way the app shows them', () =>
 
   const reasons = Object.fromEntries(
     buildTestWiring(db)
-      .services.allocationService.suggestAllocations('2026-11')
+      .services.allocationService.suggestAllocations('2026-11', { today: '2026-12-01' })
       .suggestions.map((s) => [s.label, s.reason]),
   );
   assert.equal(reasons['Dining Out budget'], 'Over budget in 3 of the last 3 months, by about $1,250 on average.');

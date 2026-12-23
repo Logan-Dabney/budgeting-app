@@ -16,7 +16,6 @@ function setup() {
     transactions: stores.transactions,
     splits: stores.transactionSplits,
     receipts: stores.receipts,
-    taxTags: stores.taxTags,
     reports: stores.reports.transactions,
     row,
     categoryId,
@@ -254,15 +253,15 @@ test('a receipt round-trip: insert, list, read, move, remove', () => {
 });
 
 test('tax tags: set, change and clear', () => {
-  const { db, transactions, taxTags } = setup();
+  const { db, transactions } = setup();
   transactions.upsertSyncedTransaction(plaid());
   const tag = () => db.prepare("SELECT tag FROM tax_tags WHERE transaction_id = 't1'").get()?.tag;
 
-  taxTags.upsertTaxTag('t1', 'medical');
+  transactions.setTransactionTaxTag('t1', 'medical');
   assert.equal(tag(), 'medical');
-  taxTags.upsertTaxTag('t1', 'none');
+  transactions.setTransactionTaxTag('t1', 'none');
   assert.equal(tag(), 'none');
-  taxTags.deleteTaxTag('t1');
+  transactions.setTransactionTaxTag('t1', null);
   assert.equal(tag(), undefined);
 });
 

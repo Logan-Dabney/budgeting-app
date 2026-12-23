@@ -280,10 +280,10 @@ test('a save reaches the clients and services that are already running', async (
 test('the time zone and backup settings in the running app follow a save', async (t) => {
   const { stores, service } = setUp({ ...ENV, BACKUP_PASSPHRASE: '' });
   const getConfig = () => service.getConfig();
-  const services = buildServices(stores, buildClients(getConfig), getConfig, fakeLog());
   // Morning in Chicago, already the next day in Kiritimati (UTC+14).
   const now = () => new Date('2026-12-21T12:00:00Z');
-  const app = createApp({ stores, services, configService: service, logService: fakeLog(), getConfig, now });
+  const services = buildServices(stores, buildClients(getConfig), getConfig, fakeLog(), now);
+  const app = createApp({ stores, services, configService: service, logService: fakeLog(), getConfig });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => server.close());
@@ -356,14 +356,14 @@ test('linking and syncing use the Plaid client, redirect address and time zone i
   const services = buildServices(stores, { ...buildClients(getConfig), getPlaid: () => plaid }, getConfig, fakeLog());
   // These two zones are 25 hours apart, so never on the same day.
   service.saveConfigValues({ TIMEZONE: 'Pacific/Pago_Pago' });
-  const before = localToday('Pacific/Pago_Pago');
+  const before = localToday('Pacific/Pago_Pago', new Date());
   await services.linkService.linkConnection({ publicToken: 'p', kind: 'investments' });
   assert.deepEqual(used.splice(0), [`old sync ${before}`]);
 
   plaid = makePlaid('new');
   service.saveConfigValues({ TIMEZONE: 'Pacific/Kiritimati', PLAID_REDIRECT_URI: 'https://budget.example.com/' });
   await services.linkService.createLinkToken('bank');
-  const after = localToday('Pacific/Kiritimati');
+  const after = localToday('Pacific/Kiritimati', new Date());
   await services.syncService.syncAllConnections('auto');
   assert.deepEqual(used, ['new link https://budget.example.com/', `new sync ${after}`]);
 });
@@ -378,7 +378,13 @@ test('the scheduled job raises the alert about settings once', async () => {
   const { stores, build } = setUp();
   const configService = build({ ...ENV, PLAID_SECRET: '', RENTCAST_API_KEY: '', BACKUP_DIR: '' });
   const getConfig = () => configService.getConfig();
-  const services = buildServices(stores, buildClients(getConfig), getConfig, fakeLog());
+  const services = buildServices(
+    stores,
+    buildClients(getConfig),
+    getConfig,
+    fakeLog(),
+    () => new Date('2026-12-22T18:00:00Z'),
+  );
   stores.links.upsertLink({
     item_id: 'bank',
     access_token_enc: 'x',
@@ -390,7 +396,6 @@ test('the scheduled job raises the alert about settings once', async () => {
     const created = await scheduledTick({
       ...tickDeps({ stores, services, configService, logService: fakeLog() }),
       getConfig,
-      now: () => new Date('2026-12-22T18:00:00Z'),
     });
     return created.filter((a) => a.kind === 'setup').map((a) => a.key);
   };

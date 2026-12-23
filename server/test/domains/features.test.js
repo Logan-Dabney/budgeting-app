@@ -34,7 +34,7 @@ function seed(db) {
 async function start({ claude = null } = {}) {
   const db = openDatabase(':memory:');
   const plaid = fakePlaid({ link: { removeItem: async () => {} } });
-  const app = createApp({ ...buildTestWiring(db, { plaid, claude, config, now }), getConfig: () => config, now });
+  const app = createApp({ ...buildTestWiring(db, { plaid, claude, config, now }), getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -214,7 +214,7 @@ test('debt plan uses saved terms, estimates missing minimums, and feeds month en
   add('2026-11-01', 'Payroll', -5000, 'INCOME');
   add('2026-11-03', 'Grocer', 1000, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES');
   buildTestWiring(db).services.ruleService.categorizeAllTransactions();
-  const s = buildTestWiring(db).services.allocationService.suggestAllocations('2026-11');
+  const s = buildTestWiring(db).services.allocationService.suggestAllocations('2026-11', { today: '2026-12-01' });
   const debt = s.suggestions.find((x) => x.type === 'debt');
   assert.ok(debt, 'suggests paying down the card');
   assert.equal(debt.target_id, 'cc');
@@ -229,7 +229,7 @@ test('debt plan uses saved terms, estimates missing minimums, and feeds month en
   buildTestWiring(db).services.budgetSettingsService.saveBudgetSettings({ debtMinRate: 30 });
   assert.equal(
     buildTestWiring(db)
-      .services.allocationService.suggestAllocations('2026-11')
+      .services.allocationService.suggestAllocations('2026-11', { today: '2026-12-01' })
       .suggestions.find((x) => x.type === 'debt'),
     undefined,
   );

@@ -40,7 +40,7 @@ if (config.demo) {
   // Demo mode: fill an empty database with made-up data on first start. Nothing has called an
   // outside service yet, and demo mode's Plaid client never does.
   const empty = !stores.links.hasAnyLink();
-  if (empty) logService.logInfo(`Demo mode: added ${services.demoService.seedDemoData(config)} made-up transactions.`);
+  if (empty) logService.logInfo(`Demo mode: added ${services.demoService.seedDemoData()} made-up transactions.`);
   logService.logInfo(
     `Demo mode is on. Linking real accounts is off.${config.demoPasscodeHint ? ` Passcode: ${config.demoPasscodeHint}` : ''}`,
   );
@@ -65,7 +65,7 @@ const runAfterSync = () =>
     recurringService: services.recurringService,
     alertService: services.alertService,
     pushService: services.pushService,
-    config: getConfig(),
+    dateService: services.dateService,
   });
 
 // The same sync service the routes use, so a sync already running for a connection is waited
@@ -83,7 +83,7 @@ const autoSync = createAutoSync({
 setInterval(() => autoSync().catch((err) => logService.logError('Auto-sync failed', err)), 60 * 1000).unref();
 
 // A newly linked bank's older transactions arrive a little after its first ones.
-services.historyLoadService.resumeHistoryLoads(new Date());
+services.historyLoadService.resumeHistoryLoads();
 const historySync = createHistorySync({
   historyLoadService: services.historyLoadService,
   syncService: services.syncService,
@@ -107,6 +107,7 @@ const tick = () =>
     budgetSettingsService: services.budgetSettingsService,
     receiptService: services.receiptService,
     configService,
+    dateService: services.dateService,
     logService,
     getConfig,
   }).catch((err) => logService.logError('Scheduled job failed', err));

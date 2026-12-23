@@ -5,6 +5,7 @@ import type { ITransactionService } from '../domains/transactions/interfaces/tra
 import type { ISplitService } from '../domains/transactions/interfaces/split-service.ts';
 import type { IReceiptService } from '../domains/transactions/interfaces/receipt-service.ts';
 import type { IReadonlyReceiptStore } from '../db/interfaces/receipt-store.ts';
+import type { IReadonlyDateService } from '../domains/dates/interfaces/date-service.ts';
 
 // Transactions: the list, changing a category, fund, note, name or hidden, splits and receipt photos.
 export default function transactionsRoutes({
@@ -12,13 +13,13 @@ export default function transactionsRoutes({
   splitService,
   receiptService,
   readonlyReceiptStore,
-  today,
+  dateService,
 }: {
   transactionService: ITransactionService;
   splitService: ISplitService;
   receiptService: IReceiptService;
   readonlyReceiptStore: IReadonlyReceiptStore;
-  today: () => string;
+  dateService: IReadonlyDateService;
 }) {
   const router = express.Router();
 
@@ -27,7 +28,7 @@ export default function transactionsRoutes({
   // Change one transaction's category, or the fund that paid for it (see
   // domains/transactions/transaction-service.ts).
   router.patch('/transactions/:id', async (req, res) => {
-    res.json(transactionService.changeTransactionCategory(req.params.id, req.body, today()));
+    res.json(transactionService.changeTransactionCategory(req.params.id, req.body, dateService.getToday()));
   });
 
   // Split one transaction across categories. splits: [{ category_id, amount,
@@ -43,7 +44,7 @@ export default function transactionsRoutes({
   });
 
   router.put('/transactions/:id/fund', async (req, res) => {
-    res.json(transactionService.changeTransactionFund(req.params.id, req.body, today()));
+    res.json(transactionService.changeTransactionFund(req.params.id, req.body, dateService.getToday()));
   });
 
   router.put('/transactions/:id/splits/:splitId/tax', async (req, res) => {

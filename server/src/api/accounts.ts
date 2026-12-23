@@ -12,6 +12,7 @@ import type { IHomeValueService } from '../domains/home/interfaces/home-value-se
 import type { IReadonlyDebtService } from '../domains/planning/interfaces/debt-service.ts';
 import type { IMortgagePayoffService } from '../domains/planning/interfaces/mortgage-payoff-service.ts';
 import type { IReadonlyAccountReport } from '../db/interfaces/account-report.ts';
+import type { IReadonlyDateService } from '../domains/dates/interfaces/date-service.ts';
 
 // Linking and syncing with Plaid and SimpleFIN, accounts you enter yourself, homes, debts, mortgages and investments.
 export default function accountsRoutes({
@@ -26,7 +27,7 @@ export default function accountsRoutes({
   investmentService,
   accountReport,
   config,
-  today,
+  dateService,
   runAfterSync,
 }: {
   syncService: ISyncService;
@@ -40,7 +41,7 @@ export default function accountsRoutes({
   investmentService: IReadonlyInvestmentService;
   accountReport: IReadonlyAccountReport;
   config: { demo?: boolean };
-  today: () => string;
+  dateService: IReadonlyDateService;
   runAfterSync: () => Promise<unknown>;
 }) {
   const router = express.Router();
@@ -114,7 +115,7 @@ export default function accountsRoutes({
 
   // One account SimpleFIN no longer sends, with its transactions.
   router.delete('/simplefin/accounts/:id', requireOwner, (req, res) => {
-    simplefinAccountService.removeMissingAccount(req.params.id, today());
+    simplefinAccountService.removeMissingAccount(req.params.id, dateService.getToday());
     res.json({ deleted: req.params.id });
   });
 
@@ -148,18 +149,22 @@ export default function accountsRoutes({
   });
 
   router.post('/manual-accounts', async (req, res) => {
-    res.status(201).json(await manualAccountService.addManualAccount(req.body || {}, today()));
+    res.status(201).json(await manualAccountService.addManualAccount(req.body || {}, dateService.getToday()));
   });
 
   router.put('/manual-accounts/:id', async (req, res) => {
-    const account = await manualAccountService.changeManualAccount(req.params.id, req.body || {}, today());
+    const account = await manualAccountService.changeManualAccount(
+      req.params.id,
+      req.body || {},
+      dateService.getToday(),
+    );
     if (!account) return res.status(404).json({ error: 'Not found' });
     res.json(account);
   });
 
   // ---- Home value and equity ----------------------------------------------------
 
-  const homesNow = () => homeValueService.getHomeSummary(today());
+  const homesNow = () => homeValueService.getHomeSummary(dateService.getToday());
 
   router.get('/homes', (req, res) => res.json(homesNow()));
 
@@ -170,7 +175,7 @@ export default function accountsRoutes({
         .status(400)
         .json({ error: 'Add a RentCast API key in Settings > Keys and services to update home values automatically.' });
     }
-    const result = await homeValueService.refreshHome(req.params.id, today());
+    const result = await homeValueService.refreshHome(req.params.id, dateService.getToday());
     if (!result) return res.status(404).json({ error: 'No home with an address and automatic updates on' });
     if (result.limited) return res.status(429).json({ error: result.error });
     if (result.error)
@@ -179,7 +184,7 @@ export default function accountsRoutes({
   });
 
   router.delete('/manual-accounts/:id', requireOwner, async (req, res) => {
-    if (!manualAccountService.removeManualAccount(req.params.id, today()))
+    if (!manualAccountService.removeManualAccount(req.params.id, dateService.getToday()))
       return res.status(404).json({ error: 'Not found' });
     res.json({ deleted: req.params.id });
   });
@@ -188,7 +193,10 @@ export default function accountsRoutes({
 
   router.get('/debt-plan', async (req, res) => {
     res.json(
-      debtService.getDebtPlan(today(), { extra: req.query.extra as string, strategy: req.query.strategy as string }),
+      debtService.getDebtPlan(dateService.getToday(), {
+        extra: req.query.extra as string,
+        strategy: req.query.strategy as string,
+      }),
     );
   });
 
@@ -201,7 +209,7 @@ export default function accountsRoutes({
 
   // ---- Mortgages ---------------------------------------------------------------
 
-  router.get('/mortgages', (req, res) => res.json(mortgageService.getMortgageSummary(today())));
+  router.get('/mortgages', (req, res) => res.json(mortgageService.getMortgageSummary(dateService.getToday())));
 
   // Payoff date and interest, with your saved extra payments. Pass account_id
   // plus extra_monthly / extra_annual / annual_month / one_time to try other
@@ -211,7 +219,7 @@ export default function accountsRoutes({
     const keys = ['extra_monthly', 'extra_annual', 'annual_month', 'one_time'];
     const overrides = Object.fromEntries(keys.filter((k) => rest[k] !== undefined).map((k) => [k, rest[k]]));
     res.json(
-      mortgagePayoffService.getMortgagePayoff(today(), {
+      mortgagePayoffService.getMortgagePayoff(dateService.getToday(), {
         accountId: accountId as string,
         overrides: accountId && Object.keys(overrides).length ? overrides : null,
       }),
@@ -228,11 +236,11 @@ export default function accountsRoutes({
     res.json(accountReport.getHoldingsWithAccountNameLargestFirst());
   });
 
-  router.get('/investments', (req, res) => res.json(investmentService.getInvestmentSummary(today())));
+  router.get('/investments', (req, res) => res.json(investmentService.getInvestmentSummary(dateService.getToday())));
 
   router.get('/investments/history', (req, res) => {
     const days = Math.min(Number(req.query.days) || 180, 3650);
-    res.json(investmentService.getInvestmentHistory(addDays(today(), -days)));
+    res.json(investmentService.getInvestmentHistory(addDays(dateService.getToday(), -days)));
   });
 
   return router;

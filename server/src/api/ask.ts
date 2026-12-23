@@ -3,26 +3,25 @@ import { ASK_IS_OFF, friendlyAskError } from '../domains/ask/ask-service.ts';
 import { createAskLimiter } from '../domains/ask/limits.ts';
 import type { ILogService } from '../domains/logging/interfaces/log-service.ts';
 import type { IReadonlyAskService } from '../domains/ask/interfaces/ask-service.ts';
+import type { IReadonlyDateService } from '../domains/dates/interfaces/date-service.ts';
 
 // "Ask your budget": questions answered by Claude (see domains/ask/ask-service.ts), with a cap on how many.
 export default function askRoutes({
   askService,
   logService,
   getConfig,
-  now,
-  today,
+  dateService,
 }: {
   askService: IReadonlyAskService;
   logService: ILogService;
   getConfig: () => { askLimits?: { perHour?: number; perDay?: number } };
-  now: () => Date;
-  today: () => string;
+  dateService: IReadonlyDateService;
 }) {
   const router = express.Router();
 
   const askLimiter = createAskLimiter(
     () => getConfig().askLimits,
-    () => now().getTime(),
+    () => dateService.getNow().getTime(),
   );
   router.get('/ask', (req, res) => res.json({ enabled: askService.hasClaudeClient() }));
 
@@ -38,7 +37,7 @@ export default function askRoutes({
     }
     const history = Array.isArray(req.body?.history) ? req.body.history : [];
     try {
-      res.json(await askService.askQuestion(today(), question, history));
+      res.json(await askService.askQuestion(dateService.getToday(), question, history));
     } catch (err) {
       const friendly = friendlyAskError(err);
       // Log the kind of failure only, never request contents (they hold your financial data).

@@ -6,7 +6,6 @@ import {
   dateShapedOrNull,
   isSqliteTime,
   monthName,
-  serverLocalToday,
   shortDateWithYear,
   utcToday,
   waitText,
@@ -35,17 +34,9 @@ test('approxMonthsUntil: days over the average month, rounded, at least 1, null 
   assert.equal(approxMonthsUntil('2026-01-01', ''), null);
 });
 
-test('serverLocalToday: the date on the server clock, in its own time zone', () => {
-  const now = new Date(2026, 11, 8, 23, 30); // 11:30 pm on Dec 8, server time
-  assert.equal(serverLocalToday(now), '2026-12-08');
-  assert.equal(serverLocalToday(new Date(2027, 0, 1, 0, 0)), '2027-01-01');
-  assert.match(serverLocalToday(), /^\d{4}-\d{2}-\d{2}$/);
-});
-
 test('utcToday: the date in UTC', () => {
   assert.equal(utcToday(new Date('2026-12-09T05:30:00Z')), '2026-12-09');
   assert.equal(utcToday(new Date('2026-12-08T23:30:00-07:00')), '2026-12-09'); // already tomorrow in UTC
-  assert.match(utcToday(), /^\d{4}-\d{2}-\d{2}$/);
 });
 
 test('dateShapedOrNull: a YYYY-MM-DD shaped string as it is, anything else null', () => {
