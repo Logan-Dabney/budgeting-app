@@ -296,7 +296,7 @@ export class AskService implements IReadonlyAskService {
         return this.#trendService.getSpendingTrends(today);
       case 'get_bills': {
         const { bills, income } = this.#recurringService.getRecurring(today);
-        const strip = ({ transaction_ids: _ids, ...rest }: RecurringItem) => rest;
+        const strip = ({ transaction_ids: _ids, schedule: _schedule, ...rest }: RecurringItem) => rest;
         return { bills: bills.map(strip), income: income.map(strip) };
       }
       case 'get_cash_forecast': {

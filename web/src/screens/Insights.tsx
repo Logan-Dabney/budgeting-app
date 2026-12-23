@@ -42,7 +42,7 @@ type CashForecast = {
   end_date: string;
   daily_spend: number;
   bills_total: number;
-  events: { date: string; name: string; amount: number }[];
+  events: { date: string; name: string; amount: number; type: 'bill' | 'card' | 'income' }[];
   points: { date: string; balance: number }[];
   low: { date: string; balance: number };
   end_balance: number;
@@ -247,8 +247,8 @@ function ForecastCard() {
         </div>
       </div>
       <p className="muted small">
-        {fmt0(f.bills_total)} in bills {f.payday ? 'through payday' : 'by then'}, plus about {fmt0(f.daily_spend)} a day
-        of everyday spending.
+        {fmt0(f.bills_total)} in {f.events.some((e) => e.type === 'card') ? 'bills and card payments' : 'bills'}{' '}
+        {f.payday ? 'through payday' : 'by then'}, plus about {fmt0(f.daily_spend)} a day of everyday spending.
         {tight && ` Your balance gets low${f.payday ? ' before payday' : ''}, so watch the extras.`}
       </p>
       {f.events.length > 0 && (

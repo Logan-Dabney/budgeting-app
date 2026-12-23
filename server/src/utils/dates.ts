@@ -74,6 +74,8 @@ export function dayOfBankTime(seconds: number, timeZone: string): string {
 }
 export const daysBetween = (a: string, b: string): number => Math.round((toUTC(b) - toUTC(a)) / 86400000);
 
+export const isWeekend = (date: string): boolean => [0, 6].includes(new Date(toUTC(date)).getUTCDay());
+
 // Same day of month, `n` months later, clamped to the month's last day.
 export function addMonths(date: string, n: number, dayOfMonth?: number): string {
   const [y, m, d] = date.split('-').map(Number);

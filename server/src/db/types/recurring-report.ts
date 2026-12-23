@@ -11,4 +11,9 @@ export type RecurringCandidate = {
   pending: number;
   category: string | null;
   category_kind: CategoryKind | null;
+  account_type: string;
+  /** 1 for a payment to a credit card; null when the bank gave no category. */
+  is_card_payment: number | null;
+  /** 1 when the account has an available balance, which already has pending money in and out in it. */
+  pending_in_balance: number;
 };

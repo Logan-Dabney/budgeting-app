@@ -128,6 +128,9 @@ export const SETTING_DEFAULTS = {
 
 export const SETTING_CHOICES = { debtStrategy: ['avalanche', 'snowball'] };
 
+// Plaid's code for paying a credit card, which SimpleFIN's transactions are given too.
+export const CARD_PAYMENT_CODE = 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT';
+
 // The other keys in the settings table, one per owner (db/stores/*-store.ts built
 // on the setting store). The budget settings use the keys of SETTING_DEFAULTS, and
 // the tax settings use tax_filing_status and tax_entered_<year>. A new key goes here
