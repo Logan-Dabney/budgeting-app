@@ -29,3 +29,11 @@ export const netBalance = (list: { type: string | null; balance_current: number 
     if (a.balance_current == null) return sum;
     return sum + (isDebt(a) ? -a.balance_current : a.balance_current);
   }, 0);
+
+// Whole cents, so sums of amounts come out exact; and back to the text of a money field ('12.50').
+export const toCents = (amount: string | number): number => Math.round(Number(amount || 0) * 100);
+export const centsToText = (cents: number): string => (cents / 100).toFixed(2);
+
+// 'Sam', 'Sam and Lee', 'Sam, Lee and Kim'.
+export const listNames = (names: string[]): string =>
+  names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;

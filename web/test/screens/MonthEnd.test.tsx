@@ -9,6 +9,8 @@ vi.mock('../../src/api/client.ts', async (importOriginal) => ({
   api: vi.fn(async () => ({
     summary: { income: 3000, spent: 2000, rolled_over: 0 },
     leftover: 1000,
+    owed: { held_back: 0, paid_back: 0, still_owed: 0 },
+    kept_in_rollover: 0,
     suggestions: [{ type: 'goal', target_id: 1, label: 'Trip', amount: 300, reason: 'On its way' }],
   })),
 }));
@@ -37,6 +39,8 @@ test('a failed Undo shows its error on the applied card', async () => {
     return {
       summary: { income: 3000, spent: 2000, rolled_over: 0 },
       leftover: 1000,
+      owed: { held_back: 0, paid_back: 0, still_owed: 0 },
+      kept_in_rollover: 0,
       suggestions: [],
       applied: [{ id: 1, label: 'Trip', amount: 300 }],
     };
@@ -47,10 +51,13 @@ test('a failed Undo shows its error on the applied card', async () => {
   expect(vi.mocked(api)).toHaveBeenLastCalledWith(expect.stringMatching(/\/apply$/), { method: 'DELETE' });
 });
 
-const planFor = (rolledOver: number) => {
+const planFor = (rolledOver: number, owed = { held_back: 0, paid_back: 0, still_owed: 0 }, shortfall?: object) => {
   vi.mocked(api).mockImplementation(async () => ({
     summary: { income: 3000, spent: 2000, rolled_over: rolledOver },
-    leftover: 1000 - Math.max(0, rolledOver),
+    leftover: 1000 - Math.max(0, rolledOver) - owed.held_back + owed.paid_back,
+    owed,
+    kept_in_rollover: Math.max(0, rolledOver),
+    shortfall,
     suggestions: [{ type: 'goal', target_id: 1, label: 'Trip', amount: 300, reason: 'On its way' }],
   }));
 };
@@ -79,4 +86,23 @@ test('what rollover categories leave is "left to plan"', async () => {
   planFor(-50);
   render(<MonthEnd params={new URLSearchParams({ month: '2026-11' })} navigate={() => {}} />);
   await screen.findByText('Left over in November 2026');
+});
+
+test('a leftover that leaves out what others owe you says so', async () => {
+  const show = () => render(<MonthEnd params={new URLSearchParams({ month: '2026-11' })} navigate={() => {}} />);
+  planFor(0, { held_back: 90, paid_back: 0, still_owed: 90 });
+  show();
+  await screen.findByText('Left to plan in November 2026');
+  screen.getByText('This leaves out $90.00 you paid for other people. $90.00 is still owed to you.');
+  cleanup();
+  planFor(0, { held_back: 0, paid_back: 90, still_owed: 0 });
+  show();
+  await screen.findByText('Left over in November 2026');
+  screen.getByText('This includes $90.00 people paid you back.');
+  cleanup();
+  // The month's own message already says what is still owed.
+  planFor(0, { held_back: 1000, paid_back: 0, still_owed: 1000 }, { amount: 0, message: 'Still owed.' });
+  show();
+  await screen.findByText('Still owed.');
+  screen.getByText('This leaves out $1,000.00 you paid for other people.');
 });

@@ -3,6 +3,7 @@
 // parts it had, so Activity can offer Undo.
 import { test, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import type { SplitPart } from '../../src/types/splits.ts';
 import { SplitEditor } from '../../src/components/SplitEditor.tsx';
 
 const calls: { path: string; body?: unknown }[] = [];
@@ -21,6 +22,21 @@ const categories = [
   { id: 1, name: 'Groceries', kind: 'expense' },
   { id: 2, name: 'Shopping', kind: 'expense' },
 ] as never;
+const part = (fields: Partial<SplitPart>): SplitPart => ({
+  id: 1,
+  category_id: 1,
+  category: 'Groceries',
+  amount: 0,
+  note: null,
+  tax_tag: null,
+  fund_id: null,
+  fund: null,
+  owed_by: null,
+  owed_closed_on: null,
+  paid_back: 0,
+  counted: 0,
+  ...fields,
+});
 const base = { transaction_id: 't1', amount: 50, category_id: 1, fund_id: null };
 
 test('a new split names what is missing, and only shows the tick when it can be saved', () => {
@@ -62,17 +78,8 @@ test("a category another part has can't be picked again", () => {
 
 test('Remove the split hands back the parts it had', async () => {
   const splits = [
-    { id: 1, category_id: 1, category: 'Groceries', amount: 30, note: null, tax_tag: null, fund_id: null, fund: null },
-    {
-      id: 2,
-      category_id: 2,
-      category: 'Shopping',
-      amount: 20,
-      note: 'socks',
-      tax_tag: null,
-      fund_id: null,
-      fund: null,
-    },
+    part({ amount: 30 }),
+    part({ id: 2, category_id: 2, category: 'Shopping', amount: 20, note: 'socks' }),
   ];
   const onRemoved = vi.fn();
   const onSaved = vi.fn();
@@ -110,4 +117,38 @@ test('an older split with one category on two parts says which part to change', 
   expect(screen.getByRole('status').textContent).toBe('Part 2 has the same category as part 1: pick another');
   fireEvent.change(screen.getByLabelText('Category for part 2'), { target: { value: '2' } });
   expect(screen.getByRole('status').textContent).toBe('All assigned ✓');
+});
+
+test('editing a split keeps the part someone owes you: its id goes along, and it can share your category', async () => {
+  const splits = [part({ amount: 30 }), part({ id: 2, amount: 20, owed_by: 'Sam', paid_back: 5 })];
+  const onSaved = vi.fn();
+  render(
+    <SplitEditor
+      txn={{ ...base, splits }}
+      categories={categories}
+      funds={null}
+      onCancel={() => {}}
+      onSaved={onSaved}
+      onRemoved={() => {}}
+    />,
+  );
+  expect(screen.getByText('Sam owes you this part')).toBeTruthy();
+  expect(screen.queryByText('Remove the split')).toBeNull();
+  // Yours can go, Sam's has a payment.
+  expect(screen.getByLabelText('Remove part 1')).toBeTruthy();
+  expect(screen.queryByLabelText('Remove part 2')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Amount for part 1'), { target: { value: '46' } });
+  fireEvent.change(screen.getByLabelText('Amount for part 2'), { target: { value: '4' } });
+  expect(screen.getByRole('status').textContent).toBe('Sam already paid back $5.00 of part 2');
+  fireEvent.change(screen.getByLabelText('Amount for part 1'), { target: { value: '25' } });
+  fireEvent.change(screen.getByLabelText('Amount for part 2'), { target: { value: '25' } });
+  fireEvent.click(screen.getByText('Save split'));
+  await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  const same = { category_id: 1, note: null, tax_tag: null, fund_id: null };
+  expect(calls[0].body).toEqual({
+    splits: [
+      { id: 1, amount: 25, ...same },
+      { id: 2, amount: 25, ...same },
+    ],
+  });
 });

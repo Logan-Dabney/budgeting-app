@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import type { Category } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
+import type { OwedPart } from '../../../shared/types/owed.ts';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
@@ -24,11 +25,17 @@ import {
 } from '../constants.ts';
 import { uploadReceipt, receiptObjectUrl } from '../api/receipts.ts';
 import { SplitEditor } from '../components/SplitEditor.tsx';
-import { SplitParts, splitLabel } from '../components/SplitParts.tsx';
-import type { SplitPart } from '../components/SplitParts.tsx';
+import { SplitParts, isSplit, owedLabel, splitLabel } from '../components/SplitParts.tsx';
+import { OwedEditor } from '../components/OwedEditor.tsx';
+import type { OwedSaved } from '../components/OwedEditor.tsx';
+import { OwedPartDetail } from '../components/OwedPartDetail.tsx';
+import { PaybackSection } from '../components/PaybackSection.tsx';
+import { restoreSplits } from '../api/splits.ts';
+import type { SplitPart } from '../types/splits.ts';
 import { FundSelect, fundEmoji } from '../components/FundSelect.tsx';
 import { dayLabel, thisMonth, monthLabel, monthBounds } from '../utils/dates.ts';
-import { fmt, plural } from '../utils/format.ts';
+import { fmt, plural, toCents } from '../utils/format.ts';
+import { useSheetTop } from '../hooks/useSheetTop.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { toError } from '../utils/errors.ts';
@@ -55,6 +62,8 @@ interface Txn {
   tax_tag_source: string | null;
   receipt_count: number;
   splits?: SplitPart[];
+  /** How much of money that came in pays you back for charges. */
+  pays_back?: number;
   // Your own details: a note, the name you chose over the bank's, and hidden (1: not counted).
   note: string | null;
   display_name: string | null;
@@ -109,6 +118,8 @@ interface SheetSaved {
   fund?: FundSaved;
   tax?: boolean;
   rules: RuleChange[];
+  /** Who owes you for it was saved too: the parts it has since. */
+  splits?: SplitPart[];
 }
 
 // The value of "Let the app decide" in the category, fund and tax pickers, and its one wording.
@@ -181,7 +192,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   const filtered = useMemo(() => {
     const lower = needle.toLowerCase();
     const list = txns.data ?? [];
-    const words = (t: Txn) => `${t.display_name || ''} ${t.merchant_name || ''} ${t.name} ${t.note || ''}`;
+    const words = (t: Txn) =>
+      [t.display_name, t.merchant_name, t.name, t.note, ...(t.splits ?? []).map((s) => s.owed_by)].join(' ');
     return lower ? list.filter((t) => words(t).toLowerCase().includes(lower)) : list;
   }, [txns.data, needle]);
 
@@ -216,25 +228,10 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     txns.reload();
   };
 
-  // Save a transaction's split parts again.
-  const sendSplits = (t: Txn, parts: SplitPart[]) =>
-    api(`/transactions/${encodeURIComponent(t.transaction_id)}/splits`, {
-      method: 'PUT',
-      body: {
-        splits: parts.map((p) => ({
-          category_id: p.category_id,
-          amount: p.amount,
-          note: p.note,
-          tax_tag: p.tax_tag,
-          fund_id: p.fund_id,
-        })),
-      },
-    });
-
   // Undo "Remove the split": save the parts it had again.
-  const putSplitBack = async (t: Txn, parts: SplitPart[]) => {
+  const putSplitBack = async (t: Txn) => {
     try {
-      await sendSplits(t, parts);
+      await restoreSplits(t.transaction_id, t.splits ?? []);
       say('Split put back.');
     } catch (err) {
       say(`Couldn't undo: ${toError(err).message}`);
@@ -268,15 +265,19 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         api(`${path}/fund`, { method: 'PUT', body: { fund_id: t.fund_source === 'user' ? t.fund_id : AUTO } }),
       );
     }
+    const had = t.splits ?? [];
+    const parts = () => step(() => restoreSplits(t.transaction_id, had, res.splits ?? had));
+    // A charge that had no parts loses them first, since one someone owes you a part of can't go back to
+    // Transfers. One that had parts gets them after its category, which would replace them.
+    if (res.splits && !had.length) await parts();
     if (res.category) {
-      await step(async () => {
-        await api(path, {
-          method: 'PATCH',
-          body: { category_id: t.category_source === 'user' ? t.category_id : null },
-        });
-        if (t.splits?.length) await sendSplits(t, t.splits);
-      });
+      await step(() =>
+        api(path, { method: 'PATCH', body: { category_id: t.category_source === 'user' ? t.category_id : null } }),
+      );
     }
+    if (had.length && (res.category || res.splits)) await parts();
+    // The sheet stays open after some saves: it shows the charge as it was again.
+    setSelected((s) => (s?.transaction_id === t.transaction_id ? t : s));
     say(failed ? `Couldn't undo all of it: ${toError(failed).message}` : 'Put back as it was.');
     txns.reload();
     if (res.fund) funds.reload();
@@ -370,10 +371,17 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           <h3>{dayLabel(date, { withYear: allMonths })}</h3>
           <ul className="card list tight">
             {list.map((t) => {
-              const split = (t.splits?.length ?? 0) > 0;
+              const split = isSplit(t.splits);
+              const owed = owedLabel(t.splits);
+              // Parts in one category count there, whatever category the charge itself has.
+              const whole = owed && !split ? t.splits?.[0] : undefined;
+              const category = whole ? whole.category : t.category;
+              const picked = !whole || whole.category_id === t.category_id;
               // Filtered to a category: show just the part that counts there.
               const part = split && categoryId && t.category_amount != null;
-              const amount = part ? (t.category_amount ?? t.amount) : t.amount;
+              // Your share only, when someone owes you some of it.
+              const yours = owed ? (t.splits ?? []).reduce((sum, s) => sum + toCents(s.counted), 0) / 100 : t.amount;
+              const amount = part || (categoryId && t.pays_back) ? (t.category_amount ?? yours) : yours;
               // The funds a split's parts come out of. One reads like a plain fund row ("🚗 Car upkeep");
               // more show each fund's emoji ("🚗🏠 funds").
               const splitFunds = [
@@ -392,7 +400,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                       setSelected(t);
                     }}
                   >
-                    <CategoryIcon name={part ? categoryName : split ? 'Split' : t.category} small />
+                    <CategoryIcon name={part ? categoryName : split ? 'Split' : category} small />
                     <div className="txn-main">
                       <span className="txn-name-row">
                         <span className="txn-name">{shownName(t)}</span>
@@ -407,14 +415,20 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                           `Split · ${splitLabel(t.splits ?? [])}`
                         ) : (
                           <>
-                            {t.category || 'Uncategorized'}
-                            {t.category_source === 'user'
+                            {category || 'Uncategorized'}
+                            {picked && t.category_source === 'user'
                               ? ' · set by you'
-                              : t.category_source === 'rule'
+                              : picked && t.category_source === 'rule'
                                 ? ' · your rule'
                                 : ''}
                           </>
                         )}
+                        {owed ? ` · ${owed}` : ''}
+                        {t.pays_back
+                          ? -t.amount > t.pays_back
+                            ? ` · ${fmt(t.pays_back)} pays you back`
+                            : ' · pays you back'
+                          : ''}
                         {t.splits?.length
                           ? splitFunds.length
                             ? ` · ${splitFund}`
@@ -483,10 +497,43 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             say(said.join(' '), { label: 'Undo', onSelect: () => undoSave(txn, res) });
             txns.reload();
           }}
+          onOwedSaved={(res) => {
+            const txn = selected;
+            const saved = {
+              splits: res.now,
+              rules: [],
+              fund: res.fund ? {} : undefined,
+              tax: res.tax,
+              category: res.category_id ? { category_id: res.category_id } : undefined,
+            };
+            setSelected(null);
+            say(res.message, { label: 'Undo', onSelect: () => undoSave(txn, saved) });
+            txns.reload();
+            if (res.fund) funds.reload();
+          }}
+          // The sheet stays open: only what changed is updated on it.
+          onOwedChanged={(part) => {
+            const now = (s: SplitPart) =>
+              s.id === part.split_id
+                ? {
+                    ...s,
+                    paid_back: part.paid_back,
+                    owed_closed_on: part.closed_on,
+                    counted: part.closed_on ? part.remaining : 0,
+                  }
+                : s;
+            setSelected((t) => (t?.transaction_id === part.transaction_id ? { ...t, splits: t.splits?.map(now) } : t));
+            txns.reload();
+          }}
+          onPaysBackChanged={(paysBack) => {
+            const id = selected.transaction_id;
+            setSelected((t) => (t?.transaction_id === id ? { ...t, pays_back: paysBack } : t));
+            txns.reload();
+          }}
           onSplitSaved={(removed) => {
             const txn = selected;
             setSelected(null);
-            if (removed) say('Split removed.', { label: 'Undo', onSelect: () => putSplitBack(txn, removed) });
+            if (removed) say('Split removed.', { label: 'Undo', onSelect: () => putSplitBack(txn) });
             else say('Split saved.');
             txns.reload();
           }}
@@ -540,6 +587,9 @@ function Recategorize({
   toastBar,
   onReceiptDeleted,
   onSplitSaved,
+  onOwedSaved,
+  onOwedChanged,
+  onPaysBackChanged,
   onDetailsSaved,
 }: {
   txn: Txn;
@@ -553,10 +603,20 @@ function Recategorize({
   onReceiptDeleted: (id: number, putBack: () => void) => void;
   /** A split saved, or removed (with the parts it had). */
   onSplitSaved: (removed?: SplitPart[]) => void;
+  onOwedSaved: (res: OwedSaved) => void;
+  /** A payment linked or unlinked, or a part you stopped (or started) expecting. */
+  onOwedChanged: (part: OwedPart) => void;
+  /** Money that came in was linked or unlinked: how much of it pays you back now. */
+  onPaysBackChanged: (paysBack: number) => void;
   /** Rename or Hide saved; keepOpen when the sheet has picks you haven't saved yet. */
   onDetailsSaved: (res: DetailsSaved, keepOpen: boolean) => void;
 }) {
-  const split = (txn.splits?.length ?? 0) > 0;
+  const split = isSplit(txn.splits);
+  const owedParts = (txn.splits ?? []).filter((s) => s.owed_by);
+  const isOwed = owedParts.length > 0;
+  // Naming who owes you, or looking at what one of them owes.
+  const [owing, setOwing] = useState(false);
+  const [owedPart, setOwedPart] = useState<OwedPart | null>(null);
   const [splitting, setSplitting] = useState(false);
   const [editing, setEditing] = useState(false);
   // Rules match the bank's name, not the one you gave it.
@@ -565,7 +625,7 @@ function Recategorize({
 
   // Category. A split starts with no pick ("put it all in one category" is a choice you make);
   // AUTO hands it back to the app.
-  const startCategory = split ? '' : String(txn.category_id ?? '');
+  const startCategory = split ? '' : String((isOwed ? txn.splits?.[0].category_id : txn.category_id) ?? '');
   const [categoryId, setCategoryId] = useState(startCategory);
   // A rule is the usual wish for one charge, not for one you split.
   const [remember, setRemember] = useState(!split);
@@ -724,7 +784,7 @@ function Recategorize({
         { label: 'Rename or add note', onSelect: () => setEditing(true) },
         ...(split
           ? [{ label: 'Edit split', onSelect: () => setSplitting(true) }]
-          : txn.amount !== 0
+          : txn.amount !== 0 && !txn.pays_back
             ? [{ label: 'Split across categories', onSelect: () => setSplitting(true) }]
             : []),
         // Hiding can be undone, so it isn't red.
@@ -742,13 +802,18 @@ function Recategorize({
 
   // Rename and Split open over the main view, which stays in the page (hidden) so what you
   // picked there, and a photo waiting on Undo, are still there when you come back.
-  const main = !editing && !splitting;
+  const main = !editing && !splitting && !owing && !owedPart;
+  const box = useRef<HTMLDivElement>(null);
+  useSheetTop(box, editing ? 'details' : splitting ? 'split' : owing ? 'owing' : owedPart ? 'owed' : 'main');
+  const sheetTitle = splitting
+    ? `${split ? 'Edit split' : 'Split'} · ${title}`
+    : owing
+      ? `Who owes you · ${title}`
+      : owedPart
+        ? `Owed by ${owedPart.owed_by}`
+        : title;
   return (
-    <Sheet
-      title={splitting ? `${split ? 'Edit split' : 'Split'} · ${title}` : title}
-      onClose={close}
-      actions={main ? menu : undefined}
-    >
+    <Sheet title={sheetTitle} onClose={close} actions={main ? menu : undefined}>
       {editing && <DetailsEditor txn={txn} onSaved={detailsSaved} onCancel={() => setEditing(false)} />}
       {splitting && (
         <SplitEditor
@@ -760,7 +825,19 @@ function Recategorize({
           onRemoved={onSplitSaved}
         />
       )}
-      <div className="sheet-main" hidden={!main}>
+      {owing && <OwedEditor txn={txn} categories={categories} onCancel={() => setOwing(false)} onSaved={onOwedSaved} />}
+      {owedPart && (
+        <OwedPartDetail
+          part={owedPart}
+          onChanged={onOwedChanged}
+          footer={
+            <button type="button" className="link" onClick={() => setOwedPart(null)}>
+              Back to the charge
+            </button>
+          }
+        />
+      )}
+      <div className="sheet-main" ref={box} hidden={!main}>
         {txn.hidden ? (
           <div className="note warn hidden-note" role="status">
             <span>Hidden: it doesn't count anywhere.</span>
@@ -777,6 +854,12 @@ function Recategorize({
               {txn.pending ? <span className="pill pending">Pending</span> : null}
             </dd>
           </div>
+          {isOwed && (
+            <div>
+              <dt>Your share</dt>
+              <dd>{fmt((txn.splits ?? []).reduce((sum, s) => sum + toCents(s.counted), 0) / 100)}</dd>
+            </div>
+          )}
           <div>
             <dt>Date</dt>
             <dd>{dayLabel(txn.date)}</dd>
@@ -806,12 +889,40 @@ function Recategorize({
         </dl>
         {split && (
           <>
-            <h3 className="sheet-sub">Split across {txn.splits?.length} categories</h3>
+            <h3 className="sheet-sub">Split across {new Set(txn.splits?.map((s) => s.category_id)).size} categories</h3>
             <SplitParts txn={txn} funds={funds} />
             <button type="button" className="secondary" onClick={() => setSplitting(true)}>
               Edit split
             </button>
           </>
+        )}
+        {isOwed && (
+          <>
+            <h3 className="sheet-sub">Owed to you</h3>
+            <ul className="list tight">
+              {owedParts.map((s) => (
+                <li key={s.id}>
+                  <button type="button" className="txn" onClick={() => setOwedPart(owedPartOf(txn, s))}>
+                    <div className="txn-main">
+                      <span className="txn-name">{s.owed_by}</span>
+                      <span className="txn-meta muted">{owedStatus(s)}</span>
+                    </div>
+                    <span className="amount">{fmt(s.amount)}</span>
+                    <span className="row-go" aria-hidden="true">
+                      ›
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className="secondary" disabled={changed || saving} onClick={() => setOwing(true)}>
+              Change who owes you
+            </button>
+            {changed && <p className="muted small">Save your changes first.</p>}
+          </>
+        )}
+        {txn.amount < 0 && !txn.hidden && !txn.splits?.length && (
+          <PaybackSection txn={txn} onChanged={onPaysBackChanged} />
         )}
         <form
           className="form txn-form"
@@ -832,13 +943,15 @@ function Recategorize({
                 {c.name}
               </option>
             ))}
-            {!split && txn.category_source === 'user' && <option value={AUTO}>{LET_THE_APP_DECIDE}</option>}
+            {!split && !isOwed && txn.category_source === 'user' && <option value={AUTO}>{LET_THE_APP_DECIDE}</option>}
           </select>
-          {txn.category_source === 'rule' && !categoryChanged && (
-            <p className="muted small">
-              {sortedBy ? `Your auto-rule for “${sortedBy.pattern}” put this here.` : 'An auto-rule put this here.'}
-            </p>
-          )}
+          {txn.category_source === 'rule' &&
+            !categoryChanged &&
+            (!isOwed || startCategory === String(txn.category_id)) && (
+              <p className="muted small">
+                {sortedBy ? `Your auto-rule for “${sortedBy.pattern}” put this here.` : 'An auto-rule put this here.'}
+              </p>
+            )}
           {showRule && (
             <>
               <label className="check">
@@ -871,8 +984,12 @@ function Recategorize({
             {hasFunds && funds && (
               <div className="form">
                 <label htmlFor="txn-fund">Paid from a sinking fund</label>
-                {split ? (
-                  <p className="muted small">This one is split, so each part picks its own fund in Edit split.</p>
+                {split || isOwed ? (
+                  <p className="muted small">
+                    {split
+                      ? 'This one is split, so each part picks its own fund in Edit split.'
+                      : "Your part and what you're owed each pick a fund, in ⋯ › Split across categories."}
+                  </p>
                 ) : (
                   <>
                     <FundSelect
@@ -924,11 +1041,46 @@ function Recategorize({
             {saving ? 'Saving…' : split && categoryChanged ? 'Use one category' : 'Save'}
           </button>
         </form>
+        {!isOwed && txn.amount > 0 && !txn.hidden && (
+          <>
+            <button
+              type="button"
+              className="secondary owed-mark"
+              disabled={changed || saving}
+              onClick={() => setOwing(true)}
+            >
+              Someone owes me for this
+            </button>
+            {changed && <p className="muted small">Save your changes first.</p>}
+          </>
+        )}
         <Receipts txn={txn} onChanged={onChanged} onDeleted={onReceiptDeleted} />
       </div>
       {toastBar}
     </Sheet>
   );
+}
+
+// One person's part of a charge, as the owed routes send it.
+const owedPartOf = (t: Txn, s: SplitPart): OwedPart => ({
+  split_id: s.id,
+  transaction_id: t.transaction_id,
+  date: t.date,
+  name: shownName(t),
+  owed_by: s.owed_by ?? '',
+  amount: s.amount,
+  paid_back: s.paid_back,
+  remaining: (toCents(s.amount) - toCents(s.paid_back)) / 100,
+  closed_on: s.owed_closed_on,
+});
+
+// Where one person's part stands, under their name.
+function owedStatus(s: SplitPart) {
+  const remaining = (toCents(s.amount) - toCents(s.paid_back)) / 100;
+  if (remaining <= 0) return 'Paid back ✓';
+  const paid = s.paid_back > 0 ? `${fmt(s.paid_back)} paid back, ` : '';
+  if (s.owed_closed_on) return `${paid}${fmt(remaining)} not expected any more`;
+  return paid ? `${paid}${fmt(remaining)} still owed` : 'Nothing paid back yet';
 }
 
 // "Car › Maintenance · Property tax" beside the folded More section.

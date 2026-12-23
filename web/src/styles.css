@@ -2761,6 +2761,55 @@ a.as-button {
   margin: 4px 0 0;
 }
 
+.split-owed {
+  margin: 0;
+  font-size: var(--fs-sub);
+  font-weight: 700;
+}
+/* Who owes you: a name with its amount, then Half and All of it. */
+.split-row .owed-name {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  background: var(--surface);
+}
+.split-part > select {
+  background-color: var(--surface);
+}
+.owed-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.owed-quick .chip {
+  min-height: 44px;
+  background: var(--surface);
+  white-space: nowrap;
+}
+.owed-quick .money-input.small {
+  flex: 1 0 112px;
+  background: var(--surface);
+}
+/* Room between the sheet's sections: the split, what you're owed, and the category. */
+.secondary + .sheet-sub,
+.payback-section {
+  margin-top: 16px;
+}
+.sheet-main > .list + .secondary {
+  margin: 8px 0;
+}
+.row-go {
+  color: var(--accent);
+  font-weight: 800;
+}
+.owed-mark {
+  margin-top: 12px;
+}
+.payback-section {
+  margin-bottom: 12px;
+}
+
 /* Retirement projection (Insights > Retire) */
 .retire-progress {
   position: relative;
