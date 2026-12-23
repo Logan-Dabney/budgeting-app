@@ -4,12 +4,14 @@ import type { ReactElement } from 'react';
 import { api } from '../../src/api/client.ts';
 import { LoadingRows } from '../../src/components/LoadingRows.tsx';
 import Accounts from '../../src/screens/Accounts.tsx';
+import AccountSetup from '../../src/screens/AccountSetup.tsx';
 import Budget from '../../src/screens/Budget.tsx';
 import Debt from '../../src/screens/Debt.tsx';
 import Insights from '../../src/screens/Insights.tsx';
 import Investments from '../../src/screens/Investments.tsx';
 import MonthEnd from '../../src/screens/MonthEnd.tsx';
 import Report from '../../src/screens/Report.tsx';
+import Settings from '../../src/screens/Settings.tsx';
 
 // Each test answers api() itself; by default the server never answers.
 vi.mock('../../src/api/client.ts', async (importOriginal) => ({
@@ -39,6 +41,7 @@ const screens: [string, () => ReactElement, string][] = [
   ['Month end', () => <MonthEnd params={params()} navigate={navigate} />, 'Loading month end'],
   ['Report', () => <Report params={params()} navigate={navigate} />, 'Loading the report'],
   ['Accounts', () => <Accounts navigate={navigate} />, 'Loading accounts'],
+  ['Settings > Accounts', () => <AccountSetup params={params()} navigate={navigate} />, 'Loading accounts'],
   ['Insights > Overview', () => <Insights params={params()} navigate={navigate} />, 'Loading net worth'],
   ['Insights > Bills', () => <Insights params={params('bills')} navigate={navigate} />, 'Loading bills'],
   ['Insights > Trends', () => <Insights params={params('trends')} navigate={navigate} />, 'Loading trends'],
@@ -154,4 +157,10 @@ test("Debt's home equity and mortgage cards say they failed, with a retry, inste
   expect(calls).toEqual({ '/homes': 2, '/mortgages': 1 });
   fireEvent.click(within(await card('Mortgage')).getByRole('button', { name: 'Try again' }));
   expect(calls).toEqual({ '/homes': 2, '/mortgages': 2 });
+});
+
+test('Settings keeps its Leftover money card, saying it is loading, until the server answers', () => {
+  render(<Settings onSignOut={() => {}} info={null} />);
+  fireEvent.click(screen.getByRole('button', { name: /Leftover money/ }));
+  expect(screen.getByText('Loading…')).toBeTruthy();
 });

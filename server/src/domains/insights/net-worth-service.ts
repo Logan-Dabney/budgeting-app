@@ -1,25 +1,31 @@
 // Net worth = bank and brokerage balances, plus things you own like your home,
 // minus credit cards and loans.
+import { fromSqliteUtcTime } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import { INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
 import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
 import type { INetWorthSnapshotStore } from '../../db/interfaces/net-worth-snapshot-store.ts';
+import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
 import type { INetWorthService } from './interfaces/net-worth-service.ts';
 import type { NetWorth, NetWorthHistory, RecordedNetWorth } from './types/net-worth.ts';
 
 export class NetWorthService implements INetWorthService {
   #readonlyAccountStore: IReadonlyAccountStore;
   #netWorthSnapshotStore: INetWorthSnapshotStore;
+  #dateService: IReadonlyDateService;
 
   constructor({
     readonlyAccountStore,
     netWorthSnapshotStore,
+    dateService,
   }: {
     readonlyAccountStore: IReadonlyAccountStore;
     netWorthSnapshotStore: INetWorthSnapshotStore;
+    dateService: IReadonlyDateService;
   }) {
     this.#readonlyAccountStore = readonlyAccountStore;
     this.#netWorthSnapshotStore = netWorthSnapshotStore;
+    this.#dateService = dateService;
   }
 
   getCurrentNetWorth(): NetWorth {
@@ -74,6 +80,18 @@ export class NetWorthService implements INetWorthService {
       points,
       change: first ? round2(current.net_worth - first.net_worth) : 0,
       since: first?.date ?? null,
+      accounts_added: first ? this.#getAccountsAddedAfter(first.date) : [],
     };
+  }
+
+  // One added on `date` itself is in that day's snapshot, which is recorded again as accounts come in.
+  #getAccountsAddedAfter(date: string): NetWorthHistory['accounts_added'] {
+    return this.#readonlyAccountStore
+      .getAllAccounts()
+      .flatMap((a) =>
+        a.added_at ? [{ name: a.name, date: this.#dateService.getLocalParts(fromSqliteUtcTime(a.added_at)).date }] : [],
+      )
+      .filter((a) => a.date > date)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
   }
 }

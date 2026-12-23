@@ -211,6 +211,7 @@ test("another month's budgets never finish setup", async () => {
   await card();
   fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
   await screen.findByText('Budgeted');
+  screen.getByText(/^As of today, whichever month/);
   expect(screen.queryByText('Set up your budget')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
   await card();

@@ -465,6 +465,7 @@ export function buildServices(
   const netWorthService = new NetWorthService({
     readonlyAccountStore: stores.accounts,
     netWorthSnapshotStore: stores.netWorthSnapshots,
+    dateService,
   });
   const recurringService = new RecurringService({ recurringReport: reports.recurring });
   const forecastService = new ForecastService({

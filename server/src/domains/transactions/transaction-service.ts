@@ -8,6 +8,7 @@ import { round2 } from '../../utils/money.ts';
 import { hasOwnKey } from '../../utils/values.ts';
 import { MAX_TRANSACTION_NAME_LENGTH, MAX_TRANSACTION_NOTE_LENGTH } from '../../config/constants.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
+import { monthOf } from '../../utils/dates.ts';
 import type { IReadonlyActivityReport } from '../../db/interfaces/activity-report.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
@@ -77,6 +78,11 @@ export class TransactionService implements ITransactionService {
     this.#splitService = splitService;
     this.#fundService = fundService;
     this.#transactionRunner = transactionRunner;
+  }
+
+  getFirstMonth(currentMonth: string): string {
+    const first = this.#transactionStore.getFirstTransactionDate();
+    return first && monthOf(first) < currentMonth ? monthOf(first) : currentMonth;
   }
 
   // The transaction list the Activity screen shows: filtered by dates,

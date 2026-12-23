@@ -221,7 +221,7 @@ export class MonthlyReportService implements IMonthlyReportService {
     ];
     parts[0] +=
       summary.leftover >= 0
-        ? `, keeping ${formatMoneyWholeAbs(summary.leftover)}${savedPct != null ? ` (${savedPct}%)` : ''}.`
+        ? `, with ${formatMoneyWholeAbs(summary.leftover)}${savedPct != null ? ` (${savedPct}%)` : ''} left over.`
         : `, ${formatMoneyWholeAbs(summary.leftover)} more than you earned.`;
     if (summary.uncategorized_in >= 1)
       parts.push(
@@ -278,8 +278,11 @@ export class MonthlyReportService implements IMonthlyReportService {
     const extras: string[] = [];
     if (report.over_budget)
       extras.push(`${report.over_budget} ${report.over_budget === 1 ? 'category' : 'categories'} over budget`);
-    if (report.leftover.suggestions.length && !report.leftover.applied.length)
-      extras.push(`ideas for your ${formatMoneyWholeAbs(report.leftover.amount)} leftover inside`);
+    if (report.leftover.suggestions.length && !report.leftover.applied.length) {
+      // Less than what was left over when rollover categories keep some of it.
+      const what = report.leftover.amount < report.totals.leftover ? 'left to plan' : 'leftover';
+      extras.push(`ideas for your ${formatMoneyWholeAbs(report.leftover.amount)} ${what} inside`);
+    }
     const alert: Omit<NewAlert, 'data'> & { url: string } = {
       key: `report:${month}`,
       kind: 'report',

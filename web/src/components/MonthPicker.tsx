@@ -1,5 +1,7 @@
+import { useFirstMonth } from '../hooks/useFirstMonth.ts';
 import { shiftMonth, monthLabel } from '../utils/dates.ts';
 
+// Goes back to the first month with a transaction, and on to `max` when given.
 export function MonthPicker({
   month,
   onChange,
@@ -9,10 +11,17 @@ export function MonthPicker({
   onChange: (month: string) => void;
   max?: string;
 }) {
+  const min = useFirstMonth();
+  const previous = shiftMonth(month, -1);
   const next = shiftMonth(month, 1);
   return (
     <div className="month-picker">
-      <button className="icon-btn" onClick={() => onChange(shiftMonth(month, -1))} aria-label="Previous month">
+      <button
+        className="icon-btn"
+        onClick={() => onChange(previous)}
+        disabled={Boolean(min && previous < min)}
+        aria-label="Previous month"
+      >
         <Chevron dir="left" />
       </button>
       <span>{monthLabel(month)}</span>

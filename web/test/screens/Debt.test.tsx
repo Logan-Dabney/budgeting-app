@@ -180,3 +180,20 @@ test('the hero explains a sooner mortgage only when other debts free up payments
   await screen.findByText('Pay extra here');
   expect(screen.getByText(/mortgage finishes sooner here/)).toBeTruthy();
 });
+
+// Issue #151, finding 17: two fields were both called "Extra each month".
+test('the plan says its extra covers every debt, and is separate from a mortgage’s own', async () => {
+  const before = debts;
+  const { default: Screen } = await import('../../src/screens/Debt.tsx');
+  try {
+    render(<Screen navigate={() => {}} />);
+    await screen.findByLabelText('Extra each month across all your debts');
+    expect(screen.queryByText(/separate from any extra/)).toBeNull();
+    cleanup();
+    debts = [...before, { ...car, account_id: 'home', name: 'Home Loan', subtype: 'mortgage' }];
+    render(<Screen navigate={() => {}} />);
+    await screen.findByText(/separate from any extra in your mortgage’s own plan above/);
+  } finally {
+    debts = before;
+  }
+});

@@ -79,6 +79,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
     'terms_source',
     'import_column_map',
     'institution_name',
+    'added_at',
   ],
   transactions: [
     'transaction_id',

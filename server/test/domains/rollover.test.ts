@@ -151,6 +151,30 @@ test("raising a budget looks at each month's own budget, not the carry", () => {
   assert.equal(raise?.amount, 50);
 });
 
+test('raising a budget is suggested only after three months over in a row', () => {
+  const { id, add, services } = setUp();
+  const raise = () =>
+    services.allocationService
+      .suggestAllocations('2026-11', { today: '2026-12-02' })
+      .suggestions.find((s) => s.type === 'raise_budget');
+  add('2026-11-01', -3000, id('Income'));
+  add('2026-09-10', 450);
+  add('2026-10-10', 400); // on budget
+  add('2026-11-10', 450);
+  assert.equal(raise(), undefined, 'two of three');
+  add('2026-10-11', 50);
+  assert.equal(raise()?.reason, 'Over budget three months in a row, by about $50 on average.');
+});
+
+test('the monthly notification calls it left to plan when rollover categories keep some', () => {
+  const { id, add, turnOn, services } = setUp();
+  turnOn('2026-10');
+  add('2026-10-01', -3000, id('Income'));
+  add('2026-10-10', 300); // keeps 100
+  const [alert] = services.monthlyReportService.createMonthlyReportAlert('2026-10', '2026-11-01');
+  assert.match(alert!.body!, /with \$2,700 \(90%\) left over\. .*deas for your \$2,600 left to plan inside\./);
+});
+
 test('the budget alert counts against what is available', () => {
   const { add, turnOn, services } = setUp();
   turnOn('2026-10');

@@ -27,7 +27,7 @@ All notable changes to this project are listed here. The format follows
 - A sign-in for each person: Settings > People gives someone else their own name, passcode and Face ID, to the same accounts and budget (#120, #131). With two or more people, the passcode screen asks for a name too. Your passcode stays `APP_PASSCODE`, and only you can reach keys, backups, recent problems and people, link SimpleFIN, or delete a bank or account with its history. Wrong passcodes are counted for each person. If anyone has used your passcode, change it: adding the first person shows how, with the other devices that open the app as you with Face ID and whether other phones get your notifications. Accounts nobody linked are now under "Added by hand".
 - Settings > Alerts can turn off notifications on your other phones, and shows whether this phone still gets them (#120).
 - Settings > Recent problems lists the newest errors and warnings from that log, each once with how often it came up, with a button to copy them for a bug report (#102).
-- Behind the scenes, a part of a charge can be owed to you by someone, and money that comes in can be linked to it. Your budget, trends, reports, taxes and Ask then count only your share, and what pays you back isn't income. Month end counts the whole charge in its own month and the payment in the month it comes in. The screens for it come next. In the exported CSV, a part someone still owes you has the amount 0 and their name under a new "Owed by" column. A split on a transaction you imported now stays when the bank's own copy replaces it. Adds migration `0012_add_owed_back.sql`. Back up before updating: to go back to an older version after this has run, restore that backup.
+- Behind the scenes, a part of a charge can be owed to you by someone, and money that comes in can be linked to it. Your budget, trends, reports, taxes and Ask then count only your share, and what pays you back isn't income. Month end counts the whole charge in its own month and the payment in the month it comes in. The screens for it come next. In the exported CSV, a part someone still owes you has the amount 0 and their name under a new "Owed by" column. A split on a transaction you imported now stays when the bank's own copy replaces it. Adds migration `0013_add_owed_back.sql`. Back up before updating: to go back to an older version after this has run, restore that backup.
 
 ### Changed
 - Settings moved from the tab bar to a gear at the top of every screen, leaving five tabs. The alerts bell is on every screen too, with a link to its settings (#149).
@@ -35,6 +35,11 @@ All notable changes to this project are listed here. The format follows
 - Settings is grouped (Accounts, Security, Alerts, Budgeting, Your data), "Lock the app" sits with Face ID, stopped backups show in red, and a Settings card's whole header opens it (#149).
 
 ### Changed
+- The month arrows stop at your first month with transactions, and Budget's sinking funds card says "As of today" when you look at another month (#150).
+- Month end says which month each sinking fund's amount is for and puts it in that month, also when you plan an older one, suggests raising a budget only after three months over in a row (it was two of three), and lets you use its plan only once the month has ended (#150).
+- The monthly report says "Left over", as Budget and Month end do, instead of "Kept". Where rollover categories hold some of it back, Month end and the report say "left to plan" (#150).
+- Net worth on Insights names the accounts added in the period shown, since their balances aren't money you made (#151). Adds migration `0012_add_account_added_at.sql`. Back up before updating. A bank's accounts from before this update get the day it was linked; ones you entered by hand have no date, so they aren't named.
+- Tap a category's bar on Trends to see that month's transactions (#151).
 - Deleting a receipt photo can be undone: an Undo bar shows for a few seconds, even after the sheet closes, and the server keeps the photo out of sight for 10 minutes before removing it for good. Delete moved to the top of the photo, away from Done (#152). Adds migration `0007_add_receipt_deleted_at.sql`.
 - Activity messages ("Rule made…", "Hidden…") show in a bar above the tab bar wherever you scrolled to, and hiding a transaction there has Undo (#152).
 - Activity search says "Nothing matches “x” in December" instead of looking like an empty month, keeps its text when you change month or category, and can search all months (#152).
@@ -45,6 +50,11 @@ All notable changes to this project are listed here. The format follows
 - Secondary text is a little darker in light mode, so it passes WCAG AA on the lilac fields, and the dropdown chevron is lighter in dark mode (#152).
 
 ### Fixed
+- Budget's "At this pace" line says how much pay still to come and bills still due it counts (#150).
+- Debt's two "Extra each month" fields say what each is for: one loan, or all your debts together (#151).
+- "Settings › Accounts" on Debt, Taxes and an empty Activity is a link, straight to the account where there is one. The escrow note on a linked mortgage no longer sends you to a field that is not there (#149).
+- Settings and Settings > Accounts say they are loading instead of leaving gaps, an auto-rule and a split part show their fund's own emoji, and dividends show cents everywhere on Invest (#149, #151, #152).
+- Text sizes and corners come from one short scale each, so screens match (#149).
 - The monthly report's ideas for your leftover, and the debt month end aims at, count from today in your time zone (`TIMEZONE`). They used the UTC day, which is already tomorrow in the evening in the Americas (#122).
 - A month that doesn't exist (`2026-13`) in a request is refused instead of answered, or saved as a budget (#122).
 - Insights shows all eight views in two rows. Debt, Taxes and Ask used to be off the edge of the screen with nothing to say so (#183).

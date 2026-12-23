@@ -13,7 +13,7 @@ import {
   SIMPLEFIN_WINDOW_DAYS,
 } from '../../config/constants.ts';
 import { SimplefinError } from '../../clients/simplefin/simplefin-client.ts';
-import { addDays, dayOfBankTime, sqliteUtcTime, utcToday, waitText } from '../../utils/dates.ts';
+import { addDays, dayOfBankTime, fromSqliteUtcTime, sqliteUtcTime, utcToday, waitText } from '../../utils/dates.ts';
 import { isDebt } from './manual-account-service.ts';
 import { guessMerchant } from './simplefin-categories.ts';
 import {
@@ -200,8 +200,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
       return 'SimpleFIN was asked as often as it allows today. It will be asked again tomorrow.';
     }
     if (trigger === 'link' || !link.last_tried_at) return null;
-    const secondsAgo =
-      (this.#dateService.getNow().getTime() - Date.parse(`${link.last_tried_at.replace(' ', 'T')}Z`)) / 1000;
+    const secondsAgo = (this.#dateService.getNow().getTime() - fromSqliteUtcTime(link.last_tried_at).getTime()) / 1000;
     const wait = MIN_HOURS[trigger] * 3600 - secondsAgo;
     // A time ahead of the clock (it was set back) doesn't hold syncs up.
     return secondsAgo >= 0 && wait > 0

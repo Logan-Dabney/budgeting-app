@@ -2,7 +2,7 @@
   "userVersion": 1,
   "tables": {
     "accounts": {
-      "sql": "CREATE TABLE accounts (\n  account_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  official_name TEXT,\n  mask TEXT,\n  type TEXT,\n  subtype TEXT,\n  balance_current REAL,\n  balance_available REAL,\n  balance_limit REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, interest_rate REAL, min_payment REAL, note TEXT, next_payment_due TEXT, terms_source TEXT, import_column_map TEXT, institution_name TEXT)",
+      "sql": "CREATE TABLE accounts (\n  account_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  official_name TEXT,\n  mask TEXT,\n  type TEXT,\n  subtype TEXT,\n  balance_current REAL,\n  balance_available REAL,\n  balance_limit REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, interest_rate REAL, min_payment REAL, note TEXT, next_payment_due TEXT, terms_source TEXT, import_column_map TEXT, institution_name TEXT, added_at TEXT)",
       "columns": [
         {
           "name": "account_id",
@@ -10,6 +10,13 @@
           "notnull": 0,
           "default": null,
           "pk": 1
+        },
+        {
+          "name": "added_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
         },
         {
           "name": "balance_available",
@@ -1298,7 +1305,7 @@
       ]
     },
     "paybacks": {
-      "sql": "CREATE TABLE paybacks (\n  id INTEGER PRIMARY KEY,\n  split_id INTEGER NOT NULL REFERENCES transaction_splits(id) ON DELETE CASCADE,\n  transaction_id TEXT REFERENCES transactions(transaction_id) ON DELETE CASCADE, -- the money that came in; NULL = cash\n  amount REAL NOT NULL CHECK (amount > 0),  -- one payment can cover several parts, each with its own row\n  paid_on TEXT,                             -- the day, for cash only: a transaction has its own date\n  UNIQUE (split_id, transaction_id),\n  CHECK ((transaction_id IS NULL) = (paid_on IS NOT NULL))\n)",
+      "sql": "CREATE TABLE paybacks (\n  id INTEGER PRIMARY KEY,\n  split_id INTEGER NOT NULL REFERENCES transaction_splits(id) ON DELETE CASCADE,\n  transaction_id TEXT REFERENCES transactions(transaction_id) ON DELETE CASCADE, -- the money that came in; NULL = cash\n  amount REAL NOT NULL CHECK (typeof(amount) = 'real' AND amount > 0), -- one payment can cover several parts, each with its own row\n  paid_on TEXT CHECK (paid_on GLOB '????-??-??'), -- the day, for cash only: a transaction has its own date\n  UNIQUE (split_id, transaction_id),\n  CHECK ((transaction_id IS NULL) = (paid_on IS NOT NULL))\n)",
       "columns": [
         {
           "name": "amount",
