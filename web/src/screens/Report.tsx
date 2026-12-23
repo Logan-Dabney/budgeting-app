@@ -216,7 +216,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
           {month.endsWith('-12') && (
             <button
               className="secondary report-link"
-              onClick={() => navigate('year', { year: Number(month.slice(0, 4)) })}
+              onClick={() => navigate('year', { year: Number(month.slice(0, 4)), from: 'report' })}
             >
               See your {month.slice(0, 4)} in review
             </button>

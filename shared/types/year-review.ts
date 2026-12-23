@@ -2,7 +2,14 @@
 // Types only, no values: import them with `import type`, so neither app needs this folder when it runs.
 
 /** One finished month of the year. Spending counts what sinking funds paid, which the month's own report leaves out. */
-export type YearMonth = { month: string; income: number; spent: number; leftover: number };
+export type YearMonth = {
+  month: string;
+  income: number;
+  spent: number;
+  leftover: number;
+  /** The part of spent that sinking funds paid. */
+  from_funds: number;
+};
 
 /** One spending category over the months shown. */
 export type YearCategory = {
@@ -75,8 +82,8 @@ export type YearReview = {
   categories: YearCategory[];
   comparison: YearComparison | null;
   /**
-   * The bank (or account you added) whose history starts last, when that is after the first month shown or is why
-   * there's no comparison.
+   * The bank (or account you added) whose history starts last, when that keeps some of the months shown out of the
+   * comparison, or out of the year altogether.
    */
   short_history: { name: string; first_date: string } | null;
   /** Not counting bills or what was refunded in full. */

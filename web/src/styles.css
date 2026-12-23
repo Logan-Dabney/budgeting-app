@@ -307,9 +307,15 @@ p {
   font-variant-numeric: tabular-nums;
   margin-top: 2px;
   letter-spacing: -0.02em;
+  /* A break is allowed after a minus sign: keep it with its amount. */
+  white-space: nowrap;
 }
-.stats.three {
+.stats.three,
+.stats.two {
   margin-top: 12px;
+}
+.stats.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 /* The one loud thing: a gradient bubble for each screen's headline number. */
@@ -2429,9 +2435,13 @@ a.as-button {
   width: 100%;
   margin: 0 0 14px;
 }
-/* Year in review: which months the headline covers. */
+/* Year in review: which months the headline covers, and what isn't in it. */
 .year-note {
   margin: 0 4px 14px;
+}
+.hero + .uncategorized-note,
+.year-note + .uncategorized-note {
+  margin: 0 0 14px;
 }
 /* ---- Tax helper ---- */
 .tax-years {

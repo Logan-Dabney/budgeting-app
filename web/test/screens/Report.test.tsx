@@ -51,7 +51,7 @@ test("December's report leads to the year in review, and no other month's does",
   const navigate = vi.fn();
   render(<Report params={new URLSearchParams({ month: '2026-12' })} navigate={navigate} />);
   fireEvent.click(await screen.findByRole('button', { name: 'See your 2026 in review' }));
-  expect(navigate).toHaveBeenCalledWith('year', { year: 2026 });
+  expect(navigate).toHaveBeenCalledWith('year', { year: 2026, from: 'report' });
   cleanup();
   render(<Report params={new URLSearchParams({ month: '2026-11' })} navigate={navigate} />);
   await screen.findByText('Dining Out was up $80');

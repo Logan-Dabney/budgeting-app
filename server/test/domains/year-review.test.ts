@@ -81,7 +81,7 @@ test('a year adds up its months and compares them with the year before', () => {
   s.add('2026-08-09', 'Hilton', 1100, ['TRAVEL']);
   const r = s.review();
   assert.equal(r.months.length, 12);
-  assert.deepEqual(r.months[7], { month: '2026-08', income: 4000, spent: 2900, leftover: 1100 });
+  assert.deepEqual(r.months[7], { month: '2026-08', income: 4000, spent: 2900, leftover: 1100, from_funds: 0 });
   assert.equal(r.totals.income, 48000);
   assert.equal(r.totals.spent, 12 * 1800 + 1100);
   assert.equal(r.totals.leftover, 48000 - 22700);
@@ -95,7 +95,7 @@ test('a year adds up its months and compares them with the year before', () => {
   assert.equal(r.comparison?.previous_spent, 12 * 1900);
   assert.deepEqual(
     r.comparison?.changes.map((c) => c.text),
-    ['$1,100 on Travel; nothing in 2025', '25% less on Groceries ($3,600 vs $4,800) than in 2025'],
+    ['$1,100 on Travel; nothing in 2025', '25% less on Groceries ($3,600 vs $4,800)'],
   );
   const groceries = r.categories.find((c) => c.name === 'Groceries');
   assert.equal(groceries?.monthly_average, 300);
@@ -119,6 +119,7 @@ test('what a sinking fund paid is spending, unlike in the monthly reports', () =
   s.db.prepare("UPDATE transactions SET fund_id = 1, fund_source = 'user' WHERE transaction_id = ?").run(id);
   const r = s.review();
   assert.equal(r.totals.from_funds, 650);
+  assert.equal(r.months[3].from_funds, 650);
   assert.equal(r.totals.spent, 12 * 1800 + 650);
   assert.equal(r.categories.find((c) => c.name === 'Transportation')?.spent, 650);
   const report = s.services.monthlyReportService.getMonthlyReport('2026-04', '2027-01-02');
@@ -191,7 +192,7 @@ test('only months every bank covers are compared, and the bank in the way is nam
   assert.equal(r.comparison?.is_whole, false);
   assert.equal(r.comparison?.spent, 9 * 1800);
   assert.ok(r.categories.every((c) => c.previous_spent === null));
-  assert.equal(r.short_history, null);
+  assert.deepEqual(r.short_history, { name: 'Ent', first_date: '2025-04-01' });
 
   // A card whose history starts in September 2026.
   s.db.exec(`INSERT INTO items (item_id, access_token_enc, institution_name, created_at)
@@ -364,7 +365,7 @@ test('a change is listed from 20% and $100, at most three each way, biggest firs
   change(['FOOD_AND_DRINK', 'FOOD_AND_DRINK_RESTAURANT'], 1000, 1150); // $150, but only 15%
   const r = s.review();
   assert.deepEqual(
-    r.comparison?.changes.map((c) => c.text.replace(/ than in 2025$/, '')),
+    r.comparison?.changes.map((c) => c.text),
     [
       '50% more on Travel ($1,500 vs $1,000)',
       '400% more on Shopping ($500 vs $100)',
@@ -384,6 +385,40 @@ test('a big purchase from a shop that later bills you monthly is still a purchas
   assert.equal(r.biggest[0].amount, 999);
   assert.equal(r.top_places.find((p) => p.name === 'Apple')?.amount, 999);
   assert.equal(r.totals.bills, 12 * 1800 + 69.93);
+});
+
+test("a bill's charges stay bills when its price drops, and a power bill's whatever the season", () => {
+  const s = setup();
+  s.live('2025-01', '2026-12');
+  for (let m = '2026-01'; m <= '2026-12'; m = shiftMonth(m, 1)) s.add(`${m}-12`, 'Comcast', m < '2026-03' ? 180 : 110);
+  const power = [170, 150, 120, 80, 60, 55, 75, 90, 90, 85, 95, 110];
+  const months = Array.from({ length: 24 }, (_, i) => shiftMonth('2025-01', i));
+  months.forEach((m, i) => s.add(`${m}-06`, 'Xcel Energy', power[i % 12] + (i % 5), ['RENT_AND_UTILITIES']));
+  const r = s.review();
+  assert.equal(r.totals.everyday, 0);
+  assert.deepEqual(r.biggest, []);
+  // The monthly reports too, read long after.
+  const january = s.services.monthlyReportService.getMonthlyReport('2026-01', '2027-01-02');
+  assert.equal(january.totals.everyday, 0);
+});
+
+test('a power bill that came down is still a bill in the months before', () => {
+  const s = setup();
+  [150, 140, 95, 85].forEach((amount, i) => s.add(`2026-0${i + 1}-06`, 'Xcel Energy', amount, ['RENT_AND_UTILITIES']));
+  s.sort();
+  const report = (month: string) => s.services.monthlyReportService.getMonthlyReport(month, '2026-04-20');
+  assert.equal(report('2026-01').totals.bills, 150);
+  assert.equal(report('2026-02').totals.bills, 140);
+});
+
+test("months after this year's history stops are not a saving", () => {
+  const s = setup();
+  s.live('2025-01', '2026-09');
+  const r = s.review();
+  assert.equal(r.comparison?.to_month, '2026-09');
+  assert.equal(r.comparison?.is_whole, false);
+  assert.equal(r.comparison?.spent, r.comparison?.previous_spent);
+  assert.deepEqual(r.comparison?.changes, []);
 });
 
 test('one refund cancels one purchase before it, and a split purchase shows whole', () => {
