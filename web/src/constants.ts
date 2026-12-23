@@ -24,6 +24,8 @@ export const INSIGHT_VIEWS = [
 
 // The most transactions the server sends for one request (its limit too).
 export const MAX_TRANSACTIONS = 2000;
+// The most you can select and change at once in Activity (the server's MAX_BULK_TRANSACTIONS).
+export const MAX_BULK_TRANSACTIONS = 200;
 
 // The longest note and name you can put on a transaction (the server's limits too,
 // server/src/config/constants.ts).

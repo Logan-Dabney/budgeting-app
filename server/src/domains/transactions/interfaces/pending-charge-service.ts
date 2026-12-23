@@ -12,8 +12,8 @@ export interface IPendingChargeService {
    */
   movePicksToPosted(added: { transaction_id: string; pending_transaction_id?: string | null }[]): void;
   /**
-   * For each posted transaction a bank sync added that a file import had already added: its split and
-   * what it paid back move to the bank's copy, and the imported row is deleted. Call it with the
+   * For each posted transaction a bank sync added that a file import had already added: everything
+   * you set on it and what it paid back move to the bank's copy, and the imported row is deleted. Call it with the
    * bank's copies saved.
    */
   replaceImportedTwins(added: ImportedTwinQuery[]): void;

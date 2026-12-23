@@ -1,0 +1,36 @@
+// Changing several transactions at once (PATCH /api/transactions) and undoing it.
+
+/** What a bulk change sets; a field left out stays as it is on each transaction. */
+export type BulkFields = {
+  category_id?: number;
+  /** null: no fund. */
+  fund_id?: number | null;
+  /** A tax tag, or 'none' for not tax-related. */
+  tax_tag?: string;
+  hidden?: boolean;
+};
+
+/**
+ * How one transaction was before a bulk change, only what the change set. category_id null = you
+ * hadn't picked one, fund_id 'auto' = you hadn't picked one, tax_tag null = you hadn't set one.
+ * Undo sends it back.
+ */
+export type TransactionBefore = {
+  transaction_id: string;
+  category_id?: number | null;
+  fund_id?: number | null | 'auto';
+  tax_tag?: string | null;
+  hidden?: boolean;
+};
+
+/** What a bulk change did. */
+export type BulkChange = {
+  /** How many it changed. */
+  changed: number;
+  /** How many kept their category and fund, being split or owed to you. */
+  kept: number;
+  /** How many are gone (a sync replaced them since you picked them). */
+  missing: number;
+  /** For Undo: each one it changed, as it was. */
+  before: TransactionBefore[];
+};

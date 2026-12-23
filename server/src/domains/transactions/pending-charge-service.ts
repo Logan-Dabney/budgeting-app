@@ -1,6 +1,7 @@
 // A pending charge posts under a new id. Everything you set on it moves to the posted one: receipts,
 // your note, name and hidden, category, tax tag, split and fund. Plaid says which charge replaced
-// which; for SimpleFIN, domains/accounts/simplefin-sync-service.ts works it out.
+// which; for SimpleFIN, domains/accounts/simplefin-sync-service.ts works it out. The same moves from a
+// transaction imported from a file to the bank's own copy of it.
 import { IMPORT_MATCH_DAYS } from '../../config/constants.ts';
 import type { IPaybackStore } from '../../db/interfaces/payback-store.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
@@ -71,6 +72,10 @@ export class PendingChargeService implements IPendingChargeService {
   #replaceTwin(t: ImportedTwinQuery, options: { days: number; sameName: boolean }): boolean {
     const importedId = this.#transactionStore.getImportedTwinId(t, options);
     if (!importedId) return false;
+    const pair = [{ transaction_id: t.transaction_id, pending_transaction_id: importedId }];
+    this.#receiptService.carryReceiptsToPosted(pair);
+    this.#transactionStore.copyDetailsToPosted(importedId, t.transaction_id);
+    this.#fundService.carryFundsToPosted(pair);
     this.#splitService.moveSplitsToReplacement(importedId, t.transaction_id);
     this.#paybackStore.movePaybacksToTransaction(importedId, t.transaction_id);
     this.#transactionStore.deleteTransaction(importedId);

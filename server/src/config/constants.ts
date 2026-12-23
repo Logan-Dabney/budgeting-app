@@ -222,6 +222,9 @@ export const MAX_RENTCAST_MONTHLY_LIMIT = 50;
 // boxes stop at the same lengths (web/src/constants.ts).
 export const MAX_TRANSACTION_NOTE_LENGTH = 500;
 export const MAX_TRANSACTION_NAME_LENGTH = 80;
+// The most transactions one bulk change takes (TransactionService), so its Undo, which sends back how
+// each one was, stays well under the request size limit. The app stops at the same number.
+export const MAX_BULK_TRANSACTIONS = 200;
 
 // The longest name for who owes you a part of a charge (SplitService).
 export const MAX_OWED_BY_LENGTH = 60;

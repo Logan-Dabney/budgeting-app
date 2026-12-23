@@ -36,6 +36,10 @@ export default function transactionsRoutes({
     res.json(transactionService.changeTransactionCategory(req.params.id, req.body, dateService.getToday()));
   });
 
+  // Change several at once, and undo that (see changeTransactions).
+  router.patch('/transactions', (req, res) => res.json(transactionService.changeTransactions(req.body)));
+  router.post('/transactions/restore', (req, res) => res.json(transactionService.restoreTransactions(req.body)));
+
   // Split one transaction across categories. splits: [{ category_id, amount,
   // note?, tax_tag?, fund_id?, id?, owed_by? }] adding up to the transaction's amount; [] un-splits
   // it. removed_owed: the ids of parts someone owed you that are meant to go (see saveSplits).

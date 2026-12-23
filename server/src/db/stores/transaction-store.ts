@@ -108,6 +108,9 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
   #upsertTaxTag = this.db.prepare<{ transactionId: string; tag: string }>(`
       INSERT INTO tax_tags (transaction_id, tag) VALUES (:transactionId, :tag)
       ON CONFLICT(transaction_id) DO UPDATE SET tag = excluded.tag, updated_at = datetime('now')`);
+  #taxTagOf = this.db.prepare<[transactionId: string], { tag: string }>(
+    'SELECT tag FROM tax_tags WHERE transaction_id = ?',
+  );
   #deleteTaxTag = this.db.prepare<[transactionId: string]>('DELETE FROM tax_tags WHERE transaction_id = ?');
   // A pending charge posted under a new id. What is already set on the posted one wins;
   // the pending one's fill the gaps.
@@ -249,6 +252,10 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
 
   getTransactionNote(transactionId: string): TransactionNote | undefined {
     return this.#noteOf.get(transactionId);
+  }
+
+  getTransactionTaxTag(transactionId: string): string | null {
+    return this.#taxTagOf.get(transactionId)?.tag ?? null;
   }
 
   setTransactionHidden(transactionId: string, hidden: boolean): void {
