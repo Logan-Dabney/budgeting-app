@@ -359,7 +359,7 @@ test('pay without a category is not negative spending in the weekly digest or th
   assert.equal(d.spent, 100);
   assert.match(d.headline, /^You spent \$100 this week.*\$400 left in this month's budget/);
 
-  const report = monthlyReportService.getMonthlyReport('2026-12');
+  const report = monthlyReportService.getMonthlyReport('2026-12', '2027-01-01');
   assert.equal(report.totals.uncategorized_in, 2262);
   assert.match(report.headline, /spent -\$2,162.*\$2,262 came in without a category/);
 
@@ -379,16 +379,20 @@ test('Sunday digest is sent once, only on Sunday evening', async () => {
       return { sent: alerts.length };
     },
   };
-  const wiring = buildTestWiring(ctx.db);
   const config = { timezone: 'America/Denver' };
-  const tick = (now) => scheduledTick({ ...tickDeps(wiring), pushService: push, getConfig: () => config, now });
+  let now;
+  const wiring = buildTestWiring(ctx.db, { config, now: () => now });
+  const tick = (iso) => {
+    now = new Date(iso);
+    return scheduledTick({ ...tickDeps(wiring), pushService: push, getConfig: () => config });
+  };
   // Saturday evening, then Sunday morning: nothing.
-  await tick(() => new Date('2026-12-13T02:00:00Z'));
-  await tick(() => new Date('2026-12-13T16:00:00Z'));
+  await tick('2026-12-13T02:00:00Z');
+  await tick('2026-12-13T16:00:00Z');
   assert.equal(sent.length, 0);
   // Sunday 6:30 PM Denver.
-  await tick(() => new Date('2026-12-14T01:30:00Z'));
-  await tick(() => new Date('2026-12-14T02:30:00Z'));
+  await tick('2026-12-14T01:30:00Z');
+  await tick('2026-12-14T02:30:00Z');
   assert.equal(sent.length, 1);
   assert.equal(sent[0].kind, 'digest');
   assert.equal(sent[0].data.week.from, '2026-12-07');

@@ -26,7 +26,7 @@ async function start(t: TestContext) {
     VALUES ('pay', 'a', '2026-11-01', 'Paycheck', -3000, 'INCOME'),
            ('food', 'a', '2026-11-05', 'Grocer', 200, 'FOOD_AND_DRINK')`);
   const now = () => new Date(`${TODAY}T12:00:00Z`);
-  const app = createApp({ ...buildTestWiring(db, { config, now }), getConfig: () => config, now });
+  const app = createApp({ ...buildTestWiring(db, { config, now }), getConfig: () => config });
   const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

@@ -1,7 +1,7 @@
 // Six months of made-up accounts and transactions, so the app can be tried
 // before any real account is linked. Used by `npm run demo` and by DEMO_MODE.
 import { ruleFields } from '../transactions/rule-service.ts';
-import { localToday, addDays, daysBetween } from '../../utils/dates.ts';
+import { addDays, daysBetween } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
 import type { LinkKind } from '../../db/types/link.ts';
 import type { SyncedAccount, ManualAccountFields } from '../../db/types/account.ts';
@@ -22,6 +22,7 @@ import type { IRuleService } from '../transactions/interfaces/rule-service.ts';
 import type { IFundService } from '../funds/interfaces/fund-service.ts';
 import type { INetWorthService } from '../insights/interfaces/net-worth-service.ts';
 import type { IDemoService } from './interfaces/demo-service.ts';
+import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
 
 // Everything demo mode adds has an id starting with "demo-". Its connections have
 // no access token, so they are never synced and never sent to Plaid. Demo ids,
@@ -46,6 +47,7 @@ export class DemoService implements IDemoService {
   #ruleService: IRuleService;
   #fundService: IFundService;
   #netWorthService: INetWorthService;
+  #dateService: IReadonlyDateService;
   #transactionRunner: ITransactionRunner;
 
   constructor({
@@ -64,6 +66,7 @@ export class DemoService implements IDemoService {
     ruleService,
     fundService,
     netWorthService,
+    dateService,
     transactionRunner,
   }: {
     linkStore: ILinkStore;
@@ -81,6 +84,7 @@ export class DemoService implements IDemoService {
     ruleService: IRuleService;
     fundService: IFundService;
     netWorthService: INetWorthService;
+    dateService: IReadonlyDateService;
     transactionRunner: ITransactionRunner;
   }) {
     this.#linkStore = linkStore;
@@ -98,6 +102,7 @@ export class DemoService implements IDemoService {
     this.#ruleService = ruleService;
     this.#fundService = fundService;
     this.#netWorthService = netWorthService;
+    this.#dateService = dateService;
     this.#transactionRunner = transactionRunner;
   }
 
@@ -114,10 +119,10 @@ export class DemoService implements IDemoService {
   }
 
   // Returns how many transactions were added.
-  seedDemoData({ timezone = 'America/Denver' }: { timezone?: string } = {}): number {
+  seedDemoData(): number {
     const ruleService = this.#ruleService;
     const fundService = this.#fundService;
-    const today = localToday(timezone);
+    const today = this.#dateService.getToday();
     const [ty, tm] = today.split('-').map(Number);
     const ym = (offset: number) => {
       const d = new Date(Date.UTC(ty, tm - 1 + offset, 1));
@@ -575,7 +580,9 @@ export class DemoService implements IDemoService {
         );
         add(addDays(today, -95), 'JIFFY LUBE #2211', 'Jiffy Lube', 84.5, 'TRANSPORTATION', 'TRANSPORTATION_AUTOMOTIVE');
         if (transport)
-          ruleService.saveRule(ruleFields({ pattern: 'Jiffy Lube', category_id: transport.id, fund_id: maint }));
+          ruleService.saveRule(
+            ruleFields({ pattern: 'Jiffy Lube', category_id: transport.id, fund_id: maint }, {}, today),
+          );
         add(
           addDays(today, -2),
           'LEGO STORE',
@@ -589,7 +596,7 @@ export class DemoService implements IDemoService {
       }
       // An auto-rule, and two Target runs moved to Groceries by hand (so a rule gets suggested).
       const ent = category('Entertainment');
-      if (ent) ruleService.saveRule('Amazon Prime', ent.id);
+      if (ent) ruleService.saveRule(ruleFields({ pattern: 'Amazon Prime', category_id: ent.id }, {}, today));
       ruleService.categorizeAllTransactions();
       const groceries = category('Groceries');
       if (groceries) {

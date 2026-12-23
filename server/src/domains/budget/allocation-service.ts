@@ -3,15 +3,7 @@
 import { focusDebt } from '../planning/debt-service.ts';
 import { flatFunds } from '../funds/fund-service.ts';
 import { HttpError, badRequest } from '../../utils/http-errors.ts';
-import {
-  monthBounds,
-  shiftMonth,
-  monthNumber,
-  monthsBetween,
-  monthOf,
-  shortDateWithYear,
-  utcToday,
-} from '../../utils/dates.ts';
+import { monthBounds, shiftMonth, monthNumber, monthsBetween, monthOf, shortDateWithYear } from '../../utils/dates.ts';
 import { round2, formatMoneyWhole } from '../../utils/money.ts';
 import type { IAllocationStore } from '../../db/interfaces/allocation-store.ts';
 import type { IFundContributionStore } from '../../db/interfaces/fund-contribution-store.ts';
@@ -105,7 +97,10 @@ export class AllocationService implements IAllocationService {
 
   // The debt month end aims leftover at for `month`, from the saved strategy, and the debts it leaves out:
   // mortgages whose payoff plan already gets its extra, and debts under debtMinRate.
-  #getMonthEndDebtChoice(month: string): {
+  #getMonthEndDebtChoice(
+    month: string,
+    today: string,
+  ): {
     focus: (Debt & { rate: number }) | null;
     leftOut: MonthEndDebt['left_out'];
   } {
@@ -113,7 +108,7 @@ export class AllocationService implements IAllocationService {
     const planned = this.getPlannedMortgageExtras(month);
     const debts: Debt[] = [];
     const leftOut: MonthEndDebt['left_out'] = [];
-    for (const d of this.#debtService.getDebts()) {
+    for (const d of this.#debtService.getDebts(today)) {
       const reason: MonthEndDebtSkip | null = planned.some((p) => p.account_id === d.account_id)
         ? 'own_payoff_plan'
         : (d.interest_rate ?? 0) < settings.debtMinRate
@@ -127,7 +122,7 @@ export class AllocationService implements IAllocationService {
 
   getMonthEndDebt(today: string): MonthEndDebt {
     // The Month end screen opens on last month, so that is the month being decided.
-    const { focus, leftOut } = this.#getMonthEndDebtChoice(shiftMonth(monthOf(today), -1));
+    const { focus, leftOut } = this.#getMonthEndDebtChoice(shiftMonth(monthOf(today), -1), today);
     return { debt: focus && { account_id: focus.account_id, name: focus.name }, left_out: leftOut };
   }
 
@@ -177,7 +172,7 @@ export class AllocationService implements IAllocationService {
    * their unspent money stays in them. Overspending in one is paid back from its next month, but
    * it isn't added back here: month end never suggests more than income minus spending.
    */
-  suggestAllocations(month: string, { today }: { today?: string } = {}): AllocationPlan {
+  suggestAllocations(month: string, { today }: { today: string }): AllocationPlan {
     const summary = this.#budgetService.getMonthSummary(month);
     const settings = this.#budgetSettingsService.getBudgetSettings();
     const suggestions: AllocationSuggestion[] = [];
@@ -258,7 +253,7 @@ export class AllocationService implements IAllocationService {
     }
 
     // 3b. Debt with a meaningful interest rate (mortgages with a plan already got theirs).
-    const { focus } = this.#getMonthEndDebtChoice(month);
+    const { focus } = this.#getMonthEndDebtChoice(month, today);
     if (focus && remaining > 0) {
       const amount = take(Math.min(Math.ceil(focus.balance), remaining * settings.debtShare));
       if (amount > 0) {
@@ -379,7 +374,7 @@ export class AllocationService implements IAllocationService {
 
   // Each fund's set-aside for the month after `month` (the leftover of a
   // finished month goes toward what's coming next), less anything already put in.
-  #getFundSuggestions(month: string, today = utcToday()): AllocationSuggestion[] {
+  #getFundSuggestions(month: string, today: string): AllocationSuggestion[] {
     const planMonth = shiftMonth(month, 1);
     const asOf = `${planMonth}-01` > today ? `${planMonth}-01` : today;
     const plan = flatFunds(this.#fundService.getFundPlan(asOf));

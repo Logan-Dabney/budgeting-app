@@ -1,4 +1,4 @@
-// The transactions table and its transaction_notes. Each caller writes only its own columns: a Plaid sync
+// The transactions table, its transaction_notes and its tax_tags. Each caller writes only its own columns: a Plaid sync
 // never touches the category or fund you picked, the category sorter never
 // touches funds, and so on. Callers: domains/accounts/sync-service.ts,
 // domains/transactions/*, domains/funds/fund-service.ts, domains/taxes/tax-service.ts,
@@ -61,7 +61,12 @@ export interface ITransactionStore extends IReadonlyTransactionStore {
   setTransactionHidden(transactionId: string, hidden: boolean): void;
   /** Both at once; both null removes the note row. */
   setTransactionNote(transactionId: string, note: TransactionNote): void;
-  /** A pending charge posted under a new id: its note, name, hidden and the category you picked fill any the posted one lacks. */
+  /** The tax tag you set yourself; null goes back to the app's guess. */
+  setTransactionTaxTag(transactionId: string, tag: string | null): void;
+  /**
+   * A pending charge posted under a new id: its note, name, hidden, tax tag and the category you
+   * picked fill any the posted one lacks.
+   */
   copyDetailsToPosted(pendingId: string, postedId: string): void;
   /** source 'user' is your own pick from Activity. */
   setTransactionCategory(transactionId: string, categoryId: number | null, source: CategorySource): void;

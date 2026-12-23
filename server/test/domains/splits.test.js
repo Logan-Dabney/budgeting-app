@@ -53,7 +53,7 @@ test("a split counts toward each part's category, not the whole charge's", () =>
   // Trends and the monthly report see the same parts.
   const trends = buildTestWiring(db).services.trendService.getSpendingTrends('2026-12-01');
   assert.ok(trends);
-  const report = buildTestWiring(db).services.monthlyReportService.getMonthlyReport('2026-11');
+  const report = buildTestWiring(db).services.monthlyReportService.getMonthlyReport('2026-11', '2026-12-01');
   assert.equal(report.categories.find((c) => c.name === 'Groceries').spent, 70);
   // ...but a purchase is still one purchase.
   assert.deepEqual(

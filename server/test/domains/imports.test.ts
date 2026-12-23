@@ -11,6 +11,7 @@ import type { LinkRow } from '../../src/db/types/link.ts';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
 import { buildTestWiring } from '../wiring.ts';
+import { ruleFields } from '../../src/domains/transactions/rule-service.ts';
 import { parseOfx, readCsvTable, guessColumnMap, readCsvRows } from '../../src/domains/transactions/import-files.ts';
 import { markImportRows } from '../../src/domains/transactions/import-service.ts';
 import type { ImportPreview, ImportResult } from '../../../shared/types/imports.ts';
@@ -201,7 +202,7 @@ test('a duplicate is matched one for one by day and amount, the same name first'
 test('an OFX file imports into an account you added, sorted by your rules, and again adds nothing', (t: TestContext) => {
   const { db, rows, svc, services } = setUp();
   const groceries = (db.prepare("SELECT id FROM categories WHERE name = 'Groceries'").get() as { id: number }).id;
-  services.ruleService.saveRule('fresh market', groceries);
+  services.ruleService.saveRule(ruleFields({ pattern: 'fresh market', category_id: groceries }, {}, '2026-12-01'));
 
   const preview = svc.previewImport('cash', OFX, null);
   assert.equal(preview.format, 'ofx');

@@ -36,7 +36,7 @@ test('changing a category with "Always put it here" keeps the rule\'s fund (#153
   add('oil2', '2026-11-20', 'Jiffy Lube', 60, 'TRANSPORTATION');
   const maint = services.fundService.createFund({ name: 'Car maintenance', monthly_amount: 50 });
   services.ruleService.saveRule(
-    ruleFields({ pattern: 'Jiffy Lube', category_id: cat('Transportation'), fund_id: maint }),
+    ruleFields({ pattern: 'Jiffy Lube', category_id: cat('Transportation'), fund_id: maint }, {}, TODAY),
   );
   services.ruleService.categorizeAllTransactions();
   assert.equal(row('oil1').fund_id, maint);
@@ -323,7 +323,7 @@ test('Undo of "Always put X here" puts the old rule back in its place, so other 
       '2026-11-15',
     ),
   );
-  services.ruleService.saveRule(ruleFields({ pattern: 'Shell Oil', category_id: cat('Bills & Services') }));
+  services.ruleService.saveRule(ruleFields({ pattern: 'Shell Oil', category_id: cat('Bills & Services') }, {}, TODAY));
   services.ruleService.categorizeAllTransactions();
   const before = rulesNow(db);
   const rowsBefore = ['t1', 't2', 'oil'].map(row);

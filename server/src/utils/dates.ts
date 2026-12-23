@@ -1,12 +1,13 @@
-// Date helpers. Dates are 'YYYY-MM-DD' strings; "today" is taken in the
-// owner's time zone so a late-evening sync doesn't land on tomorrow.
+// Date helpers. Dates are 'YYYY-MM-DD' strings. None of these reads the clock: what day or time
+// it is comes from the date service (domains/dates/date-service.ts), in the owner's time zone, so
+// a late-evening sync doesn't land on tomorrow.
 import { badRequest } from './http-errors.ts';
 import type { ImportDateOrder } from '../../../shared/types/imports.ts';
 
-export function localParts(
-  timeZone: string,
-  now = new Date(),
-): { date: string; hour: number; minute: number; weekday: string } {
+/** A moment as a clock on the wall shows it. weekday is 'Sun', 'Mon', ... */
+export type LocalParts = { date: string; hour: number; minute: number; weekday: string };
+
+export function localParts(timeZone: string, now: Date): LocalParts {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-US', {
       timeZone,
@@ -25,11 +26,11 @@ export function localParts(
     date: `${parts.year}-${parts.month}-${parts.day}`,
     hour: Number(parts.hour),
     minute: Number(parts.minute),
-    weekday: parts.weekday, // 'Sun', 'Mon', ...
+    weekday: parts.weekday,
   };
 }
 
-export const localToday = (timeZone: string, now?: Date): string => localParts(timeZone, now).date;
+export const localToday = (timeZone: string, now: Date): string => localParts(timeZone, now).date;
 
 /** Whether `name` is a time zone this server knows by name (America/Denver), not an offset (+05:00). */
 export function isTimeZone(name: string): boolean {
@@ -42,13 +43,8 @@ export function isTimeZone(name: string): boolean {
   }
 }
 
-// Today in the server's own time zone (not TIMEZONE): what the clock of the machine says.
-export function serverLocalToday(now = new Date()): string {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-}
-
 // Today in UTC, which can already be tomorrow in the evening in the Americas.
-export const utcToday = (now = new Date()): string => now.toISOString().slice(0, 10);
+export const utcToday = (now: Date): string => now.toISOString().slice(0, 10);
 
 // A time as SQLite's datetime('now') writes it, "2026-12-11 01:30:00" in UTC, so the two sort
 // and compare as text.
@@ -139,10 +135,6 @@ export function shiftMonth(month: string, delta: number): string {
 
 // The month's number, 1 to 12.
 export const monthNumber = (month: string): number => Number(month.slice(5, 7));
-
-export function currentMonth(now = new Date()): string {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
 
 export function daysInMonth(month: string): number {
   const [y, m] = month.split('-').map(Number);

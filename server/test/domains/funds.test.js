@@ -150,7 +150,7 @@ test('auto-rules pick the fund; one you set by hand stays; "auto" hands it back'
   const { db, cat, add } = setup();
   const car = buildTestWiring(db).services.fundService.createFund({ name: 'Car maintenance', monthly_amount: 50 });
   buildTestWiring(db).services.ruleService.saveRule(
-    ruleFields({ pattern: 'jiffy lube', category_id: cat('Transportation'), fund_id: car }),
+    ruleFields({ pattern: 'jiffy lube', category_id: cat('Transportation'), fund_id: car }, {}, TODAY),
   );
   buildTestWiring(db).services.ruleService.categorizeAllTransactions();
   const row = (id) => db.prepare('SELECT fund_id, fund_source FROM transactions WHERE transaction_id = ?').get(id);
@@ -297,7 +297,7 @@ test('a fund picked for a pending charge carries over when it posts', async () =
 test('API: funds, contributions, assigning a transaction and remembering it', async (t) => {
   const { db, cat } = setup();
   const now = () => new Date(`${TODAY}T12:00:00Z`);
-  const app = createApp({ ...buildTestWiring(db, { config, now }), getConfig: () => config, now });
+  const app = createApp({ ...buildTestWiring(db, { config, now }), getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

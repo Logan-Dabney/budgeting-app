@@ -134,7 +134,7 @@ new one, and don't keep a local copy of one that exists:
 
 | Domain                       | Server                            | Web app                                                                               |
 | ---------------------------- | --------------------------------- | ------------------------------------------------------------------------------------- |
-| Dates, months, time zones    | `server/src/utils/dates.ts`       | `web/src/utils/dates.ts`                                                              |
+| Dates, months, time zones    | `server/src/utils/dates.ts` (see "What day it is") | `web/src/utils/dates.ts`                                                              |
 | Money (rounding, formatting) | `server/src/utils/money.ts`       | `web/src/utils/format.ts`                                                             |
 | Counts with their word       |                                   | `web/src/utils/format.ts` (`plural`)                                                  |
 | Numbers (percent, median)    | `server/src/utils/numbers.ts`     |                                                                                       |
@@ -208,12 +208,13 @@ The stores, reports, clients and services are built once, when the server starts
   so on.
 - `buildConfigService(stores, env)` builds the settings in effect: the ones saved in the app over
   `.env`. They can change while the server runs, so what is built once is handed `getConfig` (or a
-  getter for the one value or client it needs, like `getTimezone` or `getPlaidClient`) and asks each
+  getter for the one value or client it needs, like `getPlaidClient`) and asks each
   time, rather than keeping a copy.
 - `buildClients(getConfig)` builds the outside services' clients (`Clients`): web push, and
   getters for Plaid (offline without its keys), Claude and RentCast (`null` without theirs).
 - `buildServices(stores, clients, getConfig, logService)` builds every service (`Services`), each handed the
-  stores, clients and other services it uses.
+  stores, clients and other services it uses. Its last argument is the clock the date service reads;
+  only the tests set it.
 
 `index.ts` calls all of them with the real database and settings, then hands the stores and
 services to `createApp` and the jobs. The tests build the same way through `server/test/wiring.ts`:
@@ -227,10 +228,10 @@ uses, through its constructor, and never the database or a bag of everything. ES
 A route function gets the same treatment: exactly the parts it uses, each named and typed, and
 never the `stores` bag or one context object shared by every route. `app.ts` builds each route's
 argument itself from the stores and services:
-`categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, today })`.
+`categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, dateService })`.
 A route that only reads a table names the read-only store it reads (`readonlyCategoryStore`).
 
-The services, by folder under `domains/`: `alerts/` (`PushService`,
+The services, by folder under `domains/`: `dates/` (`DateService`, see "What day it is"); `alerts/` (`PushService`,
 `AlertService`); `transactions/` (`RuleService`, `CategoryService`, `TransactionService`,
 `SplitService`, `ReceiptService`, `PendingChargeService` for what you set on a charge before it posted, `ImportService` for bank files); `funds/` (`FundService`, `GoalService`); `budget/`
 (`BudgetService`, `AllocationService` for month end, `BudgetSettingsService`); `accounts/`
@@ -268,7 +269,8 @@ A contract that code implements and depends on (a store, report, service or clie
 
 - Store and service names are singular and name the table or subject: `TransactionStore`,
   `CategoryStore`, `SettingStore`, `AccountService`. A table that is always written together with
-  another (a transaction's splits) may share its store; say so in the store's first comment.
+  another may share its store, and so may one with a single row per transaction and no id of its
+  own (your notes, your tax tags); say so in the store's first comment.
 - A store or service that only reads, or only writes, has one interface, not a pair.
 - Read-only interfaces start with `IReadonly`. There is no `IWrite...`: the write interface is
   the full one.
@@ -308,8 +310,25 @@ parameters, and in the keys of `buildServices`' result.
 service that only reads transactions takes `readonlyTransactionStore` even though
 `stores.transactions` can write. `buildStores(db)` and `buildClients(getConfig)` keep their short
 keys (`stores.alerts`, `clients.push`); each place that hands one on names it by kind
-(`alertStore: stores.alerts`). Settings and plain values (`vapidConfig`, `today`) keep their
+(`alertStore: stores.alerts`). Settings and plain values (`vapidConfig`) keep their
 own names.
+
+### What day it is
+
+`DateService` (`domains/dates/`) is the one place the server asks what day or time it is, so every
+"today" is in the owner's time zone (`TIMEZONE`, or what was saved over it in Settings).
+
+- Anything that needs now, today, this month or the time zone is handed `dateService`: routes, jobs
+  and services. A month in a request is read with `dateService.parseMonthParam`.
+- A service method that works something out as of a day takes that day (`today: string`), always
+  required, never with a default. The route or job asks `dateService` and passes it on, so one
+  request or job works with one day even across midnight.
+- `utils/dates.ts` holds plain helpers on dates they are given (`addDays`, `monthBounds`). None of
+  them reads the clock.
+- `utcToday(now)` is only for days an outside service counts in UTC (SimpleFIN).
+- A timer that only measures how long ago something was (the passcode lockout) may use `Date.now`,
+  and the log stamps its own lines.
+- Tests set the clock once: `buildTestWiring(db, { now: () => new Date('2026-12-04T12:00:00Z') })`.
 
 ### Methods
 
@@ -446,7 +465,7 @@ feature (see "Stores, services and names"). This is how it works:
 | `database.ts` | `Database`: what stores and reports get, one over the connection, built by `buildStores`; its `prepare` returns a typed `Statement` |
 | `statement.ts` | `Statement<V, R>`: a prepared statement typed once with its values and row |
 | `transaction-runner.ts` | `TransactionRunner`: `runInTransaction(fn)` over `transaction()`, built once by `buildStores` (`wiring.ts`) |
-| `stores/`, `interfaces/`, `types/` | One store class per table, its interfaces and its row types: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`), sign-in sessions (`SessionStore`), who may use the app (`PersonStore`), categories (`CategoryStore`), auto-rules (`RuleStore`), month budgets (`MonthBudgetStore`), sinking funds (`FundStore`), fund contributions (`FundContributionStore`), month-end allocations (`AllocationStore`), goals (`GoalStore`), transactions with your notes on them (`TransactionStore`), split parts (`TransactionSplitStore`), receipt photos (`ReceiptStore`), your tax tags (`TaxTagStore`), bank connections (`LinkStore`), SimpleFIN's request count (`SimplefinLinkStore`) and accounts (`SimplefinAccountStore`) and its pending charges already posted (`SimplefinPendingPairStore`) and accounts waiting for an answer (`SimplefinHeldAccountStore`) and transactions that can come again under new ids (`SimplefinMovedTransactionStore`), accounts (`AccountStore`), holdings (`HoldingStore`), investment activity (`InvestmentActivityStore`), mortgage details (`MortgageDetailsStore`), payoff plans (`MortgagePlanStore`), home values (`HomeValueStore`), RentCast requests (`RentcastUsageStore`) and service settings saved in the app (`AppConfigStore`) |
+| `stores/`, `interfaces/`, `types/` | One store class per table, its interfaces and its row types: settings (`SettingStore`, with `BudgetSettingsStore`, `TaxSettingsStore`, `VapidKeyStore`, `BackupStatusStore` and `RetirementPlanStore` built on it, each limited to its own keys); alerts (`AlertStore`), push subscriptions (`PushSubscriptionStore`), daily net worth (`NetWorthSnapshotStore`), Face ID keys (`PasskeyStore`), sign-in sessions (`SessionStore`), who may use the app (`PersonStore`), categories (`CategoryStore`), auto-rules (`RuleStore`), month budgets (`MonthBudgetStore`), sinking funds (`FundStore`), fund contributions (`FundContributionStore`), month-end allocations (`AllocationStore`), goals (`GoalStore`), transactions with your notes and tax tags on them (`TransactionStore`), split parts (`TransactionSplitStore`), receipt photos (`ReceiptStore`), bank connections (`LinkStore`), SimpleFIN's request count (`SimplefinLinkStore`) and accounts (`SimplefinAccountStore`) and its pending charges already posted (`SimplefinPendingPairStore`) and accounts waiting for an answer (`SimplefinHeldAccountStore`) and transactions that can come again under new ids (`SimplefinMovedTransactionStore`), accounts (`AccountStore`), holdings (`HoldingStore`), investment activity (`InvestmentActivityStore`), mortgage details (`MortgageDetailsStore`), payoff plans (`MortgagePlanStore`), home values (`HomeValueStore`), RentCast requests (`RentcastUsageStore`) and service settings saved in the app (`AppConfigStore`) |
 | `reports/` | One read-only report class per feature that reads across tables (`TaxReport implements IReadonlyTaxReport`), with its interface in `interfaces/` and the shapes it returns in `types/<feature>-report.ts` |
 
 SQL for a table lives in its store, which prepares its statements once. Every write (insert,

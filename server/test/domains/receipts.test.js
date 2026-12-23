@@ -96,13 +96,16 @@ test('attach, list, view and delete a receipt photo', async (t) => {
 test('a deleted photo is removed for good once Undo has passed', () => {
   const db = openDatabase(':memory:');
   seed(db);
-  const { receiptService } = buildTestWiring(db).services;
+  let now = new Date('2026-12-11T10:00:00Z');
+  const { receiptService } = buildTestWiring(db, { now: () => now }).services;
   const id = receiptService.addReceipt('t1', JPEG).id;
-  receiptService.deleteReceipt(id, new Date('2026-12-11T10:00:00Z'));
+  receiptService.deleteReceipt(id);
   const count = () => db.prepare('SELECT COUNT(*) AS n FROM receipts').get().n;
-  assert.equal(receiptService.purgeDeletedReceipts(new Date('2026-12-11T10:09:59Z')), 0);
+  now = new Date('2026-12-11T10:09:59Z');
+  assert.equal(receiptService.purgeDeletedReceipts(), 0);
   assert.equal(count(), 1);
-  assert.equal(receiptService.purgeDeletedReceipts(new Date('2026-12-11T10:10:00Z')), 1);
+  now = new Date('2026-12-11T10:10:00Z');
+  assert.equal(receiptService.purgeDeletedReceipts(), 1);
   assert.equal(count(), 0);
   assert.equal(receiptService.restoreReceipt(id), false);
 });
@@ -110,10 +113,12 @@ test('a deleted photo is removed for good once Undo has passed', () => {
 test('Undo is refused once its window has passed, even before the scheduler purges', () => {
   const db = openDatabase(':memory:');
   seed(db);
-  const { receiptService } = buildTestWiring(db).services;
+  let now = new Date('2026-12-11T10:00:00Z');
+  const { receiptService } = buildTestWiring(db, { now: () => now }).services;
   const id = receiptService.addReceipt('t1', JPEG).id;
-  receiptService.deleteReceipt(id, new Date('2026-12-11T10:00:00Z'));
-  assert.equal(receiptService.restoreReceipt(id, new Date('2026-12-11T10:10:00Z')), false);
+  receiptService.deleteReceipt(id);
+  now = new Date('2026-12-11T10:10:00Z');
+  assert.equal(receiptService.restoreReceipt(id), false);
 });
 
 test('a photo waiting on Undo does not count toward the limit of photos', () => {

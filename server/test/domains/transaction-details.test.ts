@@ -291,9 +291,8 @@ test('the category and tax tag you picked follow a pending charge to its posted 
     pending: 0,
   });
   stores.transactions.setTransactionCategory('old', entertainment, 'user');
-  stores.taxTags.upsertTaxTag('old', 'medical');
+  stores.transactions.setTransactionTaxTag('old', 'medical');
   stores.transactions.copyDetailsToPosted('old', 'p1');
-  stores.taxTags.copyTaxTagToPosted('old', 'p1');
   assert.deepEqual(category('p1'), [groceries, 'user']);
   assert.equal(
     (db.prepare("SELECT tag FROM tax_tags WHERE transaction_id = 'p1'").get() as { tag: string }).tag,
