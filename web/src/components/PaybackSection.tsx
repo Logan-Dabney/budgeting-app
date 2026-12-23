@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { OwedPart, Payback } from '../../../shared/types/owed.ts';
+import type { OwedPart, Payback, PaybackMatch } from '../../../shared/types/owed.ts';
 import { api } from '../api/client.ts';
 import { addPayback, deletePayback } from '../api/owed.ts';
 import { ErrorNote } from './ErrorNote.tsx';
@@ -28,7 +28,9 @@ export function PaybackSection({
     [txn.transaction_id],
   );
   const owed = useApi<OwedPart[]>(() => api('/owed'), []);
-  const asked = usePaybackMatches();
+  const asked = usePaybackMatches(txn.transaction_id);
+  // Your answer here, until the sheet closes: it asks once a visit, so a second tap can't answer the next question.
+  const [answered, setAnswered] = useState<{ no: PaybackMatch | null } | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [picked, setPicked] = useState<OwedPart | null>(null);
   const [busy, setBusy] = useState(false);
@@ -40,13 +42,17 @@ export function PaybackSection({
   const unused = -toCents(txn.amount) - linkedCents;
   // A payment is linked to a charge once: a changed amount means unlinking it first.
   const open = (owed.data ?? []).filter((o) => !links.some((p) => p.split_id === o.split_id));
-  const match = asked.matches.find((m) => m.transaction_id === txn.transaction_id);
+  const match = answered ? undefined : asked.matches.find((m) => m.transaction_id === txn.transaction_id);
+  const loadError = linked.error ?? owed.error ?? asked.error;
   const loadErrors = (
-    <>
-      <ErrorNote error={linked.error} onRetry={linked.reload} />
-      <ErrorNote error={owed.error} onRetry={owed.reload} />
-      <ErrorNote error={asked.error} onRetry={asked.reload} />
-    </>
+    <ErrorNote
+      error={loadError}
+      onRetry={() => {
+        if (linked.error) linked.reload();
+        if (owed.error) owed.reload();
+        if (asked.error) asked.reload();
+      }}
+    />
   );
   if (!linked.data || (!links.length && !open.length))
     return (
@@ -118,10 +124,29 @@ export function PaybackSection({
             await around(match.charge_date, match.payment_date, () =>
               addPayback(match.split_id, { transaction_id: match.transaction_id, amount: match.amount }),
             );
+            setAnswered({ no: null });
             await refresh(linkedCents + toCents(match.amount));
           }}
-          onNo={() => asked.dismiss(match)}
+          onNo={() => {
+            asked.dismiss(match);
+            setAnswered({ no: match });
+          }}
         />
+      )}
+      {answered?.no && !picked && !choosing && (
+        <p className="muted small" role="status">
+          OK, this phone won't ask whether it is from {answered.no.owed_by} again.{' '}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              if (answered.no) asked.askAgain(answered.no);
+              setAnswered(null);
+            }}
+          >
+            Undo
+          </button>
+        </p>
       )}
       {picked ? (
         <PaybackAmount

@@ -44,6 +44,7 @@ const samPays: PaybackMatch = {
   transaction_id: 'zelle',
   payment_name: 'Zelle from Sam',
   payment_date: localToday(),
+  payment_amount: 90,
   account_name: 'Checking',
   unused: 90,
   amount: 90,
@@ -208,21 +209,56 @@ test("it asks about money that may be Sam's; one tap links it, and Undo takes it
   expect(writes().at(-1)).toEqual(['DELETE', '/paybacks/8', undefined]);
 });
 
-test('No asks about the next one, is remembered, and can be undone', async () => {
+test('No is remembered and can be undone; the next question waits until the message is gone', async () => {
   matches = [
     samPays,
-    { ...samPays, transaction_id: 'part', payment_name: 'Zelle Sam', unused: 200, same_amount: false },
+    { ...samPays, transaction_id: 'part', payment_name: 'Zelle Sam', payment_amount: 300, unused: 200, same_amount: false }, // prettier-ignore
   ];
   const card = render(<OwedCard navigate={() => {}} onChanged={() => {}} />);
   await screen.findByText("Is this Sam's $90.00?");
   fireEvent.click(screen.getByRole('button', { name: 'No' }));
-  screen.getByText('Is this from Sam?');
-  screen.getByText(/\$90\.00 of the payment goes to it\./);
+  // A second tap in the same place answers nothing.
+  expect(screen.queryByRole('group')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
   screen.getByText("Is this Sam's $90.00?");
   fireEvent.click(screen.getByRole('button', { name: 'No' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close message' }));
+  const question = screen.getByRole('group', { name: 'Is this $200.00 from Sam?' }).textContent;
+  expect(question).toMatch(/Zelle Sam, \$300\.00 on .*\$200\.00 of it isn't linked yet\./);
+  expect(question).toMatch(/\$90\.00 of the payment goes to it\./);
   card.unmount();
   render(<OwedCard navigate={() => {}} onChanged={() => {}} />);
-  await screen.findByText('Is this from Sam?');
+  await screen.findByText('Is this $200.00 from Sam?');
   expect(writes()).toEqual([]);
+});
+
+test('No holds without browser storage', async () => {
+  const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new Error('no storage');
+  });
+  matches = [
+    samPays,
+    { ...samPays, transaction_id: 'part', remaining: 90, unused: 40, amount: 40, same_amount: false },
+  ];
+  render(<OwedCard navigate={() => {}} onChanged={() => {}} />);
+  await screen.findByText("Is this Sam's $90.00?");
+  fireEvent.click(screen.getByRole('button', { name: 'No' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close message' }));
+  screen.getByText(/\$50\.00 would still be owed\./);
+  fireEvent.click(screen.getByRole('button', { name: 'No' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close message' }));
+  expect(screen.queryByRole('group')).toBeNull();
+  get.mockRestore();
+});
+
+test('a notification opens the folded card and asks about its payment first; coming back looks again', async () => {
+  localStorage.setItem('budget.open.budget.owed', '0');
+  Element.prototype.scrollIntoView = vi.fn();
+  matches = [samPays];
+  render(<OwedCard navigate={() => {}} askAbout="venmo" onChanged={() => {}} />);
+  await screen.findByText("Is this Sam's $90.00?");
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  matches = [samPays, { ...samPays, transaction_id: 'venmo', payment_name: 'Venmo', same_name: false }];
+  fireEvent(document, new Event('visibilitychange'));
+  await screen.findByText(/^Venmo, /);
 });

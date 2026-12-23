@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { OwedPart, PaybackMatch } from '../../../shared/types/owed.ts';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
@@ -18,18 +18,32 @@ import { usePaybackMatches } from '../hooks/usePaybackMatches.ts';
 import { usePlannedMonth } from '../hooks/usePlannedMonth.ts';
 
 // The card on Budget for money you're owed back, oldest charge first, and money that came in and may
-// be theirs. There only while something is open.
-export function OwedCard({ navigate, onChanged }: { navigate: Navigate; onChanged: () => void }) {
+// be theirs. There only while something is open. `askAbout` (#/budget?owed=) opens it and scrolls to it, and
+// asks about that payment first when there is a question about it.
+export function OwedCard({
+  navigate,
+  askAbout = null,
+  onChanged,
+}: {
+  navigate: Navigate;
+  askAbout?: string | null;
+  onChanged: () => void;
+}) {
   const owed = useApi<OwedPart[]>(() => api('/owed'), []);
   const [open, setOpen] = useState<OwedPart | null>(null);
-  const asked = usePaybackMatches();
+  const asked = usePaybackMatches(askAbout);
+  const card = useRef<HTMLDivElement>(null);
   const { planned, around } = usePlannedMonth();
-  const [toast, setToast] = useState<{ message: string; action: ToastAction } | null>(null);
+  const [toast, setToast] = useState<{ id: number; message: string; action: ToastAction } | null>(null);
+  const say = (message: string, action: ToastAction) => setToast((t) => ({ id: (t?.id ?? 0) + 1, message, action }));
+  // The button you tapped is gone: the keyboard goes on from the card's title.
+  const focusCard = () => card.current?.querySelector<HTMLElement>('.fold-toggle')?.focus({ preventScroll: true });
   const parts = owed.data ?? [];
-  if (owed.error) return <ErrorNote error={owed.error} onRetry={owed.reload} />;
   const total = parts.reduce((sum, p) => sum + toCents(p.remaining), 0) / 100;
-  // One question at a time, about a part that is still on the card.
-  const match = asked.matches.find((m) => parts.some((p) => p.split_id === m.split_id));
+  // One question at a time, about a part that is still on the card. The next waits until the message about
+  // the last is gone, so a second tap on Yes can't answer it.
+  const next = asked.matches.find((m) => parts.some((p) => p.split_id === m.split_id));
+  const match = toast ? undefined : next;
   const reload = () => {
     owed.reload();
     asked.reload();
@@ -39,41 +53,43 @@ export function OwedCard({ navigate, onChanged }: { navigate: Navigate; onChange
     await around(m.charge_date, m.payment_date, () =>
       addPayback(m.split_id, { transaction_id: m.transaction_id, amount: m.amount }),
     );
-    setToast({
-      message: `Linked ${fmt(m.amount)} from ${m.owed_by}.`,
-      action: { label: 'Undo', onSelect: () => undo(m) },
-    });
+    say(`Linked ${fmt(m.amount)} from ${m.owed_by}.`, { label: 'Undo', onSelect: () => undo(m) });
+    focusCard();
     reload();
   };
   const undo = async (m: PaybackMatch) => {
     try {
       await around(m.charge_date, m.payment_date, () => undoPayback(m.split_id, m.transaction_id));
       setToast(null);
+      focusCard();
     } catch {
-      setToast({
-        message: "That couldn't be undone.",
-        action: { label: 'Try again', onSelect: () => undo(m) },
-      });
+      say("That couldn't be undone.", { label: 'Try again', onSelect: () => undo(m) });
     }
     reload();
   };
   const sayNo = (m: PaybackMatch) => {
     asked.dismiss(m);
-    setToast({
-      message: "OK, it won't ask about that one again.",
-      action: {
-        label: 'Undo',
-        onSelect: () => {
-          asked.askAgain(m);
-          setToast(null);
-        },
+    say("OK, this phone won't ask about that one again.", {
+      label: 'Undo',
+      onSelect: () => {
+        asked.askAgain(m);
+        setToast(null);
+        focusCard();
       },
     });
+    focusCard();
   };
   return (
-    <>
+    <div ref={card}>
+      <ErrorNote error={owed.error} onRetry={owed.reload} />
       {parts.length > 0 && asked.loaded && (
-        <Section id="budget.owed" title="Owed to you" summary={fmt(total)} forceOpen={match !== undefined}>
+        <Section
+          id="budget.owed"
+          title="Owed to you"
+          summary={fmt(total)}
+          forceOpen={next !== undefined || asked.error !== null}
+          show={askAbout !== null}
+        >
           <ErrorNote error={asked.error} onRetry={asked.reload} />
           {match && (
             <PaybackQuestion
@@ -103,7 +119,7 @@ export function OwedCard({ navigate, onChanged }: { navigate: Navigate; onChange
         </Section>
       )}
       <PlannedMonthNote month={planned} />
-      {toast && <Toast message={toast.message} action={toast.action} onClose={() => setToast(null)} />}
+      {toast && <Toast key={toast.id} message={toast.message} action={toast.action} onClose={() => setToast(null)} />}
       {open && (
         <Sheet title={`Owed by ${open.owed_by}`} onClose={() => setOpen(null)}>
           <OwedPartDetail
@@ -121,6 +137,6 @@ export function OwedCard({ navigate, onChanged }: { navigate: Navigate; onChange
           />
         </Sheet>
       )}
-    </>
+    </div>
   );
 }

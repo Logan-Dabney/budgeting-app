@@ -249,7 +249,7 @@ export class AlertService implements IAlertService {
             ? `Is this ${match.owed_by}'s ${formatMoneyAbs(match.remaining)}?`
             : `Is this ${formatMoneyAbs(match.unused)} from ${match.owed_by}?`,
           body: `${from}. They owe you for ${match.charge_name}. Link it on Budget.`,
-          url: '#/budget',
+          url: `#/budget?owed=${encodeURIComponent(match.transaction_id)}`,
         };
       return {
         ...alert,

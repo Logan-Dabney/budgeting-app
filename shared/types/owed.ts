@@ -46,6 +46,8 @@ export type PaybackMatch = {
   transaction_id: string;
   payment_name: string;
   payment_date: string;
+  /** The whole payment, as a positive number. */
+  payment_amount: number;
   account_name: string;
   /** How much of the payment doesn't pay anything back yet. */
   unused: number;

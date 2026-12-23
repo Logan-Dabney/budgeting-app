@@ -11,6 +11,8 @@ export type OwedPartWithMoneyIn = {
   transaction_id: string;
   payment_name: string;
   payment_date: string;
+  /** The whole payment, as a positive number. */
+  payment_amount: number;
   account_name: string;
   account_type: string | null;
   category_kind: CategoryKind | null;

@@ -57,6 +57,8 @@ test('a name matches as whole words, in any order and case', () => {
   assert.ok(hasAllWords('ZELLE FROM SAM LEE', 'Sam'));
   assert.ok(hasAllWords('Lee, Sam', 'sam lee'));
   assert.ok(hasAllWords('Venmo José', 'José'));
+  assert.ok(hasAllWords('ZELLE FROM JOSE GARCIA', 'José'));
+  assert.ok(hasAllWords('Jose\u0301', 'JOS\u00c9'));
   assert.ok(!hasAllWords("SAM'S CLUB", 'Sam'));
   assert.ok(!hasAllWords('Samsung', 'Sam'));
   assert.ok(!hasAllWords('Zelle from Sam', 'Sam Lee'));
@@ -86,6 +88,7 @@ test('money of the same amount or with their name is asked about, best guess fir
     transaction_id: 'both',
     payment_name: 'Zelle from Sam',
     payment_date: '2026-12-03',
+    payment_amount: 90,
     account_name: 'Checking',
     unused: 90,
     amount: 90,
@@ -132,6 +135,18 @@ test('what is linked, settled, given up on or hidden is not asked about; what is
   assert.deepEqual(matches(), []);
 });
 
+test('years of transactions do not slow the question down', () => {
+  const { db, matches } = setUp();
+  db.exec(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 11999)
+    INSERT INTO transactions (transaction_id, account_id, date, name, amount, category_id, category_source, pending)
+    SELECT 'n' || i, 'a', date('2026-11-21', '+' || (i / 400) || ' days'), 'Shop', CASE WHEN i % 10 THEN 12 ELSE -7 END,
+      (SELECT id FROM categories WHERE name = 'Transfers'), 'user', 0 FROM n`);
+  const start = performance.now();
+  assert.deepEqual(matches(), []);
+  // Tens of milliseconds; seconds if every payment looks through every transaction.
+  assert.ok(performance.now() - start < 500, `${performance.now() - start} ms`);
+});
+
 test('money that may be what you are owed raises the question, not a refund alert; linked money raises nothing', () => {
   const s = setUp();
   const back = (id: string, amount: number, name: string) =>
@@ -140,8 +155,8 @@ test('money that may be what you are owed raises the question, not a refund aler
   back('same', -90, 'Venmo');
   back('name', -50, 'Zelle from Sam');
   assert.deepEqual(s.refunds().sort(), [
-    'Is this $50.00 from Sam? | Zelle from Sam. They owe you for dinner. Link it on Budget. | #/budget',
-    "Is this Sam's $90.00? | Venmo. They owe you for dinner. Link it on Budget. | #/budget",
+    'Is this $50.00 from Sam? | Zelle from Sam. They owe you for dinner. Link it on Budget. | #/budget?owed=name',
+    "Is this Sam's $90.00? | Venmo. They owe you for dinner. Link it on Budget. | #/budget?owed=same",
     'Refund: $30.00 back | Best Buy · Dining Out | #/activity?month=2026-12',
   ]);
 

@@ -192,7 +192,7 @@ function WeekCard() {
               </li>
             ))}
           </ul>
-          <a href="#/budget">See them on Budget</a>
+          <a href="#/budget?owed=all">See them on Budget</a>
         </div>
       )}
       {d.bills_paid.length > 0 && (

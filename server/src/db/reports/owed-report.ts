@@ -39,13 +39,15 @@ export class OwedReport extends BaseReport implements IReadonlyOwedReport {
       WHERE s.transaction_id = :transactionId OR p.transaction_id = :transactionId
       ORDER BY date, p.id`);
 
+  // MATERIALIZED: without it SQLite looks for the open parts again for every payment, which takes seconds on
+  // years of transactions.
   #moneyIn = this.db.prepare<{ days: string }, OwedPartWithMoneyIn>(`
-      WITH owed AS (${OPEN_PARTS}),
+      WITH owed AS MATERIALIZED (${OPEN_PARTS}),
       money_in AS (
         SELECT t.transaction_id, t.date, COALESCE(n.display_name, t.merchant_name, t.name) AS name,
           COALESCE(n.display_name, '') || ' ' || COALESCE(t.merchant_name, '') || ' ' || t.name AS words,
           a.name AS account_name, a.type AS account_type, c.kind AS category_kind,
-          ROUND(-t.amount - ${PAYS_BACK}, 2) AS unused
+          -t.amount AS amount, ROUND(-t.amount - ${PAYS_BACK}, 2) AS unused
         FROM transactions t JOIN accounts a USING (account_id)
         LEFT JOIN categories c ON c.id = t.category_id
         LEFT JOIN transaction_notes n ON n.transaction_id = t.transaction_id
@@ -54,7 +56,7 @@ export class OwedReport extends BaseReport implements IReadonlyOwedReport {
           AND NOT EXISTS (SELECT 1 FROM transaction_splits x WHERE x.transaction_id = t.transaction_id)
       )
       SELECT o.split_id, o.owed_by, o.name AS charge_name, o.date AS charge_date, o.remaining,
-        m.transaction_id, m.name AS payment_name, m.date AS payment_date, m.account_name, m.account_type,
+        m.transaction_id, m.name AS payment_name, m.date AS payment_date, m.amount AS payment_amount, m.account_name, m.account_type,
         m.category_kind, m.words AS payment_words, m.unused
       FROM owed o JOIN money_in m ON m.date >= date(o.date, :days)
       WHERE m.unused > 0

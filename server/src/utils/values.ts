@@ -39,12 +39,15 @@ export const hasOwnKey = (value: unknown, key: string): boolean =>
 
 const wordsOf = (text: string): string[] =>
   text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/['’]/g, '')
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 
-/** Whether every word of `words` is a whole word of `text`, in any order and case: Sam is in "From Sam", not in "Sam's Club". */
+/** Whether every word of `words` is a whole word of `text`, in any order and case, with or
+ * without accents: Sam is in "From Sam", not in "Sam's Club". */
 export function hasAllWords(text: string, words: string): boolean {
   const found = new Set(wordsOf(text));
   const wanted = wordsOf(words);
