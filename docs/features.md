@@ -10,7 +10,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
   link banks and cards (transactions and balances) and brokerages like Robinhood (holdings
   and balances). New transactions sync every 6 hours, or tap Sync on the Accounts tab.
   Anything you can't link (cash, a car or home, crypto, a personal loan) you can add yourself
-  under "Added by you" in Settings > Accounts and update the balance when it changes. These
+  under "Added by hand" in Settings > Accounts and update the balance when it changes. These
   count toward net worth, and loans or cards you add go into the debt planner. Tap any card
   or loan to enter its interest rate and minimum payment.
 - **SimpleFIN** (Settings > Accounts > Link with SimpleFIN): banks Plaid can't reach, all linked with
@@ -116,6 +116,12 @@ Everything the app does, screen by screen. Want to see it first? Run the
   net worth moved, linking to a full report for the month.
 - **Face ID**: unlock with Face ID (a passkey) instead of staying signed in on the phone. See
   Settings > Face ID.
+- **People** (Settings > People): give someone else a sign-in of their own, with their own name, passcode and
+  Face ID, to the same accounts and budget. You stay the owner: only you can reach keys, backups, recent
+  problems and people, link SimpleFIN, or delete a bank or account with its history. Everyone else can do the
+  rest, including linking a bank through Plaid, Ask and Export. Alerts are shared, so reading them marks them
+  read for everyone, changes don't say who made them, and when two people edit the same thing the last save
+  wins. Off in demo mode.
 - **Backups**: nightly encrypted copies of the database to a folder of your choice. See
   [backups.md](backups.md).
 - **Recent problems** (Settings > Recent problems): the newest errors and warnings from the server, such as a

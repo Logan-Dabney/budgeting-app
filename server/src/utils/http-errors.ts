@@ -18,6 +18,9 @@ export const badRequest = (message: string): HttpError => new HttpError(400, mes
 export const notFound = (message = 'Not found'): HttpError => new HttpError(404, message);
 
 export const GENERIC_MESSAGE = 'Something went wrong. Settings > Recent problems has details.';
+/** Members don't see recent problems. */
+export const MEMBER_GENERIC_MESSAGE =
+  'Something went wrong. The person who runs this app can look it up in Settings > Recent problems.';
 /** Demo mode shows no recent problems. */
 export const DEMO_GENERIC_MESSAGE = 'Something went wrong. The server log has details.';
 

@@ -196,7 +196,10 @@ export function createApp({
       dateService,
     }),
   );
-  app.use('/api', alertsRoutes({ alertService, pushService, dateService }));
+  app.use(
+    '/api',
+    alertsRoutes({ alertService, pushService, readonlyPushSubscriptionStore: stores.pushSubscriptions, dateService }),
+  );
   app.use('/api', taxesRoutes({ taxService, dateService }));
   app.use('/api', exportRoutes({ exportService, dateService }));
   app.use('/api', settingsRoutes({ backupService, budgetSettingsService, getConfig }));

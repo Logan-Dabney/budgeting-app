@@ -106,9 +106,11 @@ describe('Settings rule sheet', () => {
   });
 });
 
+const OWNER = { name: 'Alex', role: 'owner' as const };
+
 describe('Recent problems', () => {
   const show = (info: { version?: string; demo?: boolean } = { version: '1.2.3' }) =>
-    render(<Settings onSignOut={() => {}} info={info} params={new URLSearchParams()} />);
+    render(<Settings onSignOut={() => {}} info={{ person: OWNER, ...info }} params={new URLSearchParams()} />);
   const problem = (message: string, extra: Partial<RecentProblem> = {}): RecentProblem => {
     const at = '2026-12-01T18:00:00.000Z';
     return { level: 'warning', message, count: 1, firstAt: at, lastAt: at, ...extra };

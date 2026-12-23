@@ -312,8 +312,22 @@ test('alerts about looking after the server go only to the owner', async (t) => 
   await call('POST', '/alerts/read', owner);
   assert.equal((await inbox(owner))[0], 0);
 
+  const { body: phones } = await call('GET', '/push/phones', sam.auth);
+  assert.deepEqual(
+    phones.map((p: object) => ({ ...p, created_at: '' })),
+    [{ endpoint: phone('sam').endpoint, created_at: '' }],
+    'only their own, without the keys',
+  );
   assert.deepEqual((await call('POST', '/push/test', sam.auth)).body, { sent: 1 });
   assert.deepEqual(sentTo(), ['sam: Notifications are on']);
+});
+
+test('when something breaks, a member is not sent to a screen they do not have', async (t) => {
+  const { call, owner, addSam, db } = await start(t);
+  const { auth } = await addSam();
+  db.exec('DROP TABLE alerts');
+  assert.match((await call('GET', '/alerts', auth)).body.error, /person who runs this app can look it up/);
+  assert.match((await call('GET', '/alerts', owner)).body.error, /^Something went wrong\. Settings > Recent problems/);
 });
 
 // ---- Every route, as a member -----------------------------------------------------------
@@ -370,6 +384,7 @@ const MEMBER_ROUTES = [
   'GET /net-worth',
   'GET /passkeys',
   'GET /push/key',
+  'GET /push/phones',
   'GET /receipts/:id',
   'GET /recurring',
   'GET /reports/:month',

@@ -69,7 +69,7 @@ passphrase with scrypt, before they leave the container.
 
 Use the same passphrase the backup was made with (the script asks for it when the one in `.env`
 doesn't open the backup) and, for linked banks to keep
-working, the same `ENCRYPTION_KEY`.
+working and people you added to sign in, the same `ENCRYPTION_KEY`.
 
 1. Decrypt it into a `restore` folder:
    ```powershell
@@ -81,7 +81,11 @@ working, the same `ENCRYPTION_KEY`.
    docker compose run --rm --no-deps -v "${PWD}\restore:/restore" budget sh -c "rm -f /data/budget.db-wal /data/budget.db-shm && cp /restore/budget.db /data/"
    docker compose start
    ```
-3. Delete the `restore` folder: that copy isn't encrypted.
+3. If you have added people, check Settings > People: someone you removed since the backup is back, with
+   the passcode they had.
+4. Delete the `restore` folder: that copy isn't encrypted.
+5. If the backup is from before you added anyone in Settings > People and your phone's sign-in shows a
+   name, clear it and use your passcode alone.
 
 On macOS or Linux use `"$PWD/restore:/restore"`.
 

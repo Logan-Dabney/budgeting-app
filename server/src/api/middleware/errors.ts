@@ -1,5 +1,11 @@
 import type { NextFunction, Request, Response } from 'express';
-import { HttpError, DEMO_GENERIC_MESSAGE, GENERIC_MESSAGE, errorStatus } from '../../utils/http-errors.ts';
+import {
+  HttpError,
+  DEMO_GENERIC_MESSAGE,
+  GENERIC_MESSAGE,
+  MEMBER_GENERIC_MESSAGE,
+  errorStatus,
+} from '../../utils/http-errors.ts';
 import { PasscodeError } from '../../domains/identity/passcode-error.ts';
 import { isObject } from '../../utils/values.ts';
 import type { ILogService } from '../../domains/logging/interfaces/log-service.ts';
@@ -16,6 +22,8 @@ function isBadRequest(err: unknown): err is { status: number } {
 // It reads only these parts of the request and the response (the tests hand in stand-ins).
 type ErrorRequest = Pick<Request, 'method' | 'path'>;
 type ErrorResponse = Pick<Response, 'headersSent' | 'destroy'> & {
+  /** The signed-in person, once requireSignIn has run. */
+  locals?: { person?: { role: string } };
   set(header: string, value: string): unknown;
   status(code: number): { json(body: unknown): unknown };
 };
@@ -53,6 +61,7 @@ export function createErrorHandler(logService: ILogService, { demo = false }: { 
     // A malformed address, such as /api/passkeys/%zz.
     if (err instanceof URIError) return res.status(400).json({ error: 'Bad request' });
     logService.logError(what, err);
-    res.status(500).json({ error: demo ? DEMO_GENERIC_MESSAGE : GENERIC_MESSAGE });
+    const isMember = res.locals?.person?.role === 'member';
+    res.status(500).json({ error: demo ? DEMO_GENERIC_MESSAGE : isMember ? MEMBER_GENERIC_MESSAGE : GENERIC_MESSAGE });
   };
 }

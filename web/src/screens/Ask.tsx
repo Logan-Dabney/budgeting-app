@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
+import { PersonContext, useIsOwner } from '../hooks/usePerson.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 
@@ -13,24 +14,32 @@ const EXAMPLES = [
   'What did I spend at Amazon this year?',
 ];
 
-const KEY = 'budget.ask';
+// Each person's own: they may share a phone, and it stays when the app locks.
+const keyOf = (name: string) => `budget.ask.${name}`;
 // One message in the conversation.
 interface Message {
   role: 'user' | 'assistant';
   content: string;
 }
 
-const load = (): Message[] => {
+const load = (name: string): Message[] => {
   try {
-    return JSON.parse(sessionStorage.getItem(KEY) || '[]');
+    return JSON.parse(sessionStorage.getItem(keyOf(name)) || '[]');
   } catch {
     return [];
   }
 };
 
 export default function Ask() {
+  const person = useContext(PersonContext);
+  if (!person) return <LoadingRows label="Loading Ask" rows={2} />;
+  return <Conversation key={person.name} name={person.name} />;
+}
+
+function Conversation({ name }: { name: string }) {
+  const isOwner = useIsOwner();
   const status = useApi(() => api('/ask'), []);
-  const [messages, setMessages] = useState(load);
+  const [messages, setMessages] = useState(() => load(name));
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useError();
@@ -38,12 +47,12 @@ export default function Ask() {
 
   useEffect(() => {
     try {
-      sessionStorage.setItem(KEY, JSON.stringify(messages.slice(-20)));
+      sessionStorage.setItem(keyOf(name), JSON.stringify(messages.slice(-20)));
     } catch {
       /* ignore */
     }
     end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages, busy]);
+  }, [messages, busy, name]);
 
   const send = async (text: string) => {
     const q = text.trim();
@@ -73,8 +82,14 @@ export default function Ask() {
         <h2>Ask your budget</h2>
         <p>Ask questions like “how much did I spend on dining last month?” and get answers from your own data.</p>
         <p className="muted small">
-          This uses Claude, so the server needs an Anthropic API key. Get one at console.anthropic.com and enter it in{' '}
-          <a href="#/settings/services">Settings › Keys and services</a>.
+          {isOwner ? (
+            <>
+              This uses Claude, so the server needs an Anthropic API key. Get one at console.anthropic.com and enter it
+              in <a href="#/settings/services">Settings › Keys and services</a>.
+            </>
+          ) : (
+            'This uses Claude, and needs a key only the person who runs this app can add.'
+          )}
         </p>
       </section>
     );

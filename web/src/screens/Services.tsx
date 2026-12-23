@@ -1,6 +1,6 @@
 // Settings > Keys and services: the server's keys and settings, saved in the app instead of its
 // .env file. One card and one Save for each group, since a group's settings work together.
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ConfigSaveRefusal, ConfigSetting, ConfigSettings } from '../../../shared/types/config.ts';
 import { api, ApiError } from '../api/client.ts';
@@ -12,6 +12,7 @@ import { Section } from '../components/Section.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { REPO_URL } from '../constants.ts';
 import { backLink } from './AccountSetup.tsx';
+import { PersonContext } from '../hooks/usePerson.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useSave } from '../hooks/useSave.ts';
 import { hourText, setServerTimeZone } from '../utils/dates.ts';
@@ -188,6 +189,17 @@ type Prompt = { error?: Error; answer: (value: string | null) => void } & (
 
 // params: card=<group> opens that card; from=budget makes the back link go to Budget (its setup steps).
 export default function Services({ params = new URLSearchParams() }: { params?: URLSearchParams }) {
+  const person = useContext(PersonContext);
+  if (person?.role === 'owner') return <OwnerServices params={params} />;
+  return (
+    <>
+      <Header title="Keys and services" back={backLink(params)} />
+      {person && <p className="note">Only the person who runs this app can see or change these.</p>}
+    </>
+  );
+}
+
+function OwnerServices({ params }: { params: URLSearchParams }) {
   const config = useApi<ConfigSettings>(() => api('/config'), []);
   const backup = useApi<BackupState>(() => api('/backup'), []);
   const [prompt, setPrompt] = useState<Prompt | null>(null);

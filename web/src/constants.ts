@@ -30,6 +30,11 @@ export const MAX_TRANSACTIONS = 2000;
 export const MAX_TRANSACTION_NOTE_LENGTH = 500;
 export const MAX_TRANSACTION_NAME_LENGTH = 80;
 
+// The shortest passcode a member can have, and the owner's name until they give their own (both
+// from server/src/config/constants.ts).
+export const MIN_PASSCODE_LENGTH = 12;
+export const DEFAULT_OWNER_NAME = 'Owner';
+
 // The largest bank file the app sends to import (the server's MAX_IMPORT_BYTES).
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 

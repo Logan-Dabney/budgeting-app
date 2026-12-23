@@ -12,8 +12,11 @@ import MonthEnd from './screens/MonthEnd.tsx';
 import Accounts from './screens/Accounts.tsx';
 import Settings from './screens/Settings.tsx';
 import AccountSetup from './screens/AccountSetup.tsx';
+import People from './screens/People.tsx';
 import Services from './screens/Services.tsx';
+import { ErrorNote } from './components/ErrorNote.tsx';
 import { ScreenBoundary } from './components/ScreenBoundary.tsx';
+import { PersonContext } from './hooks/usePerson.ts';
 import Report from './screens/Report.tsx';
 import { setServerTimeZone } from './utils/dates.ts';
 
@@ -32,6 +35,7 @@ const PAGES: Record<string, string> = {
   settings: '',
   'settings/accounts': '',
   'settings/services': '',
+  'settings/people': '',
 };
 
 // Opens a tab or page, with its query parameters.
@@ -62,15 +66,39 @@ export default function App() {
       .then((h) => setInfo((i) => ({ ...i, ...h })))
       .catch(() => {});
   }, []);
+  // Who is signed in comes with /info. Until it has loaded, what only the owner may use stays
+  // hidden, so a failed load is asked again (infoTry) and Settings says so.
+  const [infoFailed, setInfoFailed] = useState(false);
+  const [infoTry, setInfoTry] = useState(0);
   useEffect(() => {
     if (!authed) return;
+    let current = true; // false once locked: a late answer is about whoever was signed in before
     api('/info')
       .then((x) => {
+        if (!current) return;
         if (x.timezone) setServerTimeZone(x.timezone);
         setInfo((i) => ({ ...i, ...x }));
+        setInfoFailed(false);
       })
-      .catch(() => {});
-  }, [authed]);
+      .catch(() => {
+        if (current) setInfoFailed(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [authed, infoTry]);
+  useEffect(() => {
+    if (!infoFailed) return;
+    const retry = () => {
+      if (document.visibilityState === 'visible') setInfoTry((n) => n + 1);
+    };
+    window.addEventListener('online', retry);
+    document.addEventListener('visibilitychange', retry);
+    return () => {
+      window.removeEventListener('online', retry);
+      document.removeEventListener('visibilitychange', retry);
+    };
+  }, [infoFailed]);
   const authedRef = useRef(authed);
   authedRef.current = authed;
 
@@ -87,6 +115,9 @@ export default function App() {
     setAutoFaceId(auto);
     setLockCount((n) => n + 1);
     setAuthed(false);
+    // Someone else may sign in next.
+    setInfo((i) => (i ? { ...i, person: undefined } : i));
+    setInfoFailed(false);
   };
 
   useEffect(() => {
@@ -190,7 +221,11 @@ export default function App() {
     settings: <Settings onSignOut={signOut} info={info} params={route.params} />,
     'settings/accounts': <AccountSetup navigate={navigate} params={route.params} />,
     'settings/services': <Services params={route.params} />,
+    'settings/people': <People />,
   };
+
+  // Where not knowing who is signed in leaves something out.
+  const needsPerson = route.tab.startsWith('settings') || route.params.get('view') === 'ask';
 
   const activeTab = PAGES[route.tab] ?? route.tab;
 
@@ -202,7 +237,15 @@ export default function App() {
         </div>
       )}
       <main className="screen" key={screenKey}>
-        <ScreenBoundary>{screens[route.tab]}</ScreenBoundary>
+        <PersonContext value={info?.person ?? null}>
+          {infoFailed && !info?.person && needsPerson && (
+            <ErrorNote
+              error={new Error("Couldn't load who is signed in, so some of this is missing.")}
+              onRetry={() => setInfoTry((n) => n + 1)}
+            />
+          )}
+          <ScreenBoundary>{screens[route.tab]}</ScreenBoundary>
+        </PersonContext>
       </main>
       <nav className="tabbar" aria-label="Sections">
         {TABS.map((t) => (

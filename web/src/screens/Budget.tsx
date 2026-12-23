@@ -16,6 +16,7 @@ import { SpendingBudgetsSheet } from '../components/SpendingBudgetsSheet.tsx';
 import { monthLabel, monthName, shiftMonth, shortDate, thisMonth } from '../utils/dates.ts';
 import { fmt, fmt0, isAmountText, keepAmountChars, plural, signedMoney } from '../utils/format.ts';
 import { HISTORY_CHECK_MS } from '../constants.ts';
+import { useIsOwner } from '../hooks/usePerson.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import type { Item, ManualAccounts } from '../types/accounts.ts';
@@ -84,8 +85,10 @@ export default function Budget({
       ? setupProgress(linked.data, own.data.accounts, data.budgeted > 0)
       : null;
   const notHidden = settings.data?.setupCardHidden === false;
-  const settingUp = setup !== null && (askedForSetup || (notHidden && !setup.done));
-  const finished = notHidden && setup?.done === true;
+  // Setting up is the owner's: it starts with keys only they can enter.
+  const isOwner = useIsOwner();
+  const settingUp = isOwner && setup !== null && (askedForSetup || (notHidden && !setup.done));
+  const finished = isOwner && notHidden && setup?.done === true;
   useEffect(() => {
     // Done once, it never comes back by itself. If this fails, it's tried again next time.
     if (finished) saveSetupHidden(true).catch(() => {});
@@ -93,7 +96,7 @@ export default function Budget({
   const [setupError, setSetupError] = useError();
   // Brought back from Settings with steps left: it stays until they're done or it's hidden again.
   const broughtBack = useRef(false);
-  const bringBack = askedForSetup && settings.data?.setupCardHidden === true && setup?.done === false;
+  const bringBack = isOwner && askedForSetup && settings.data?.setupCardHidden === true && setup?.done === false;
   useEffect(() => {
     if (!bringBack || broughtBack.current) return;
     broughtBack.current = true;
@@ -101,7 +104,7 @@ export default function Budget({
   }, [bringBack, setSetupError]);
   const config = useApi<ConfigSettings | null>(async () => (settingUp ? api('/config') : null), [settingUp]);
   // Asked for, the steps say why they can't show; otherwise Budget just works without them.
-  const setupLoadError = (askedForSetup && (linked.error || own.error || settings.error)) || config.error;
+  const setupLoadError = (isOwner && askedForSetup && (linked.error || own.error || settings.error)) || config.error;
   const reloadSetup = () => Promise.all([linked.reload(), own.reload(), settings.reload(), config.reload()]);
   const hide = async () => {
     setSetupError(null);

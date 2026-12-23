@@ -20,6 +20,7 @@ import { isDebt, plural } from '../utils/format.ts';
 import { accountsByBank, staleLabel } from '../utils/accounts.ts';
 import type { SimplefinSetup } from '../../../shared/types/simplefin.ts';
 import type { Account, Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
+import { useIsOwner } from '../hooks/usePerson.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { INSIGHT_VIEWS, SIMPLEFIN_URL } from '../constants.ts';
@@ -94,6 +95,7 @@ export function backLink(params: URLSearchParams): { href: string; label: string
 // editing account details and importing a bank file. The Accounts tab only shows balances.
 // params: edit=<account id> opens that account's sheet; from (and back) set the back link (backLink).
 export default function AccountSetup({ navigate, params }: { navigate: Navigate; params: URLSearchParams }) {
+  const isOwner = useIsOwner();
   const items = useApi<Item[]>(() => api('/items'), []);
   const accounts = useApi<LinkedAccount[]>(() => api('/accounts'), []);
   const manual = useApi<ManualAccounts>(() => api('/manual-accounts'), []);
@@ -267,7 +269,9 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
             {item.last_error && (
               <p className="note error">
                 {item.last_error.startsWith('ITEM_LOGIN_REQUIRED')
-                  ? 'This bank needs you to sign in again. Unlinking it and linking it again fixes that, but unlinking deletes its transactions from the app first.'
+                  ? isOwner
+                    ? 'This bank needs you to sign in again. Unlinking it and linking it again fixes that, but unlinking deletes its transactions from the app first.'
+                    : 'This bank needs signing in to again. The person who runs this app can do that by unlinking it and linking it again.'
                   : item.last_error}
               </p>
             )}
@@ -276,9 +280,11 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
                 <a className="link" href={SIMPLEFIN_URL} target="_blank" rel="noreferrer">
                   Open SimpleFIN’s site
                 </a>
-                <button className="link" onClick={() => setLinkingSimplefin(true)}>
-                  Paste a new setup token
-                </button>
+                {isOwner && (
+                  <button className="link" onClick={() => setLinkingSimplefin(true)}>
+                    Paste a new setup token
+                  </button>
+                )}
               </div>
             )}
             {accountsByBank(item, accts).map((bank) => (
@@ -344,9 +350,11 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
               <p className="muted small">
                 {item.last_synced_at ? `Last synced ${dayAndTime(item.last_synced_at)}` : 'Not synced yet'}
               </p>
-              <button className="link danger" onClick={() => unlink(item)}>
-                Unlink
-              </button>
+              {isOwner && (
+                <button className="link danger" onClick={() => unlink(item)}>
+                  Unlink
+                </button>
+              )}
             </div>
           </Section>
         );
@@ -354,7 +362,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
 
       <Section
         id="setup.manual"
-        title="Added by you"
+        title="Added by hand"
         action={
           <button className="link add-btn" onClick={() => setEditManual({})}>
             Add
@@ -406,7 +414,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
         <button className="secondary" onClick={() => startLink('liabilities')} disabled={busy}>
           Link a mortgage or loan lender
         </button>
-        {items.data && !hasSimplefin && (
+        {isOwner && items.data && !hasSimplefin && (
           <button className="secondary" onClick={() => setLinkingSimplefin(true)} disabled={busy}>
             Bank not listed? Link with SimpleFIN
           </button>
@@ -419,7 +427,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
       </section>
       {!importable.length && (manual.data || accounts.data) && (
         <p className="muted small">
-          To import transactions from a bank file (CSV, OFX or QFX), first add the account under "Added by you" as a
+          To import transactions from a bank file (CSV, OFX or QFX), first add the account under "Added by hand" as a
           bank account or a credit card.
         </p>
       )}
@@ -522,6 +530,7 @@ function ManualSheet({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const isOwner = useIsOwner();
   const [name, setName] = useState(account.name || '');
   const [kind, setKind] = useState(account.manual_kind || 'cash');
   const [balance, setBalance] = useState(account.balance_current != null ? String(account.balance_current) : '');
@@ -688,11 +697,14 @@ function ManualSheet({
               </label>
             ) : (
               <p className="muted small">
-                Want the value to update itself? Add a free RentCast key in Settings › Keys and services. Until then,
-                type the value in.
+                {isOwner
+                  ? 'Want the value to update itself? Add a free RentCast key in Settings › Keys and services. Until then, type the value in.'
+                  : 'Type the value in, and update it when it changes.'}
               </p>
             )}
-            {account.value_error && auto && <p className="note error">Last estimate failed: {account.value_error}</p>}
+            {account.value_error && auto && (
+              <ErrorNote error={new Error(`Last estimate failed: ${account.value_error}`)} />
+            )}
           </>
         )}
         <label htmlFor="m-bal">{debt ? 'How much you owe' : autoValue ? 'Estimated value' : "What it's worth"}</label>
@@ -788,7 +800,7 @@ function ManualSheet({
         <button className="primary" disabled={saving}>
           Save
         </button>
-        {account.account_id && (
+        {isOwner && account.account_id && (
           <button type="button" className="secondary danger" onClick={remove}>
             Remove
           </button>
