@@ -139,7 +139,7 @@ new one, and don't keep a local copy of one that exists:
 | Counts with their word       |                                   | `web/src/utils/format.ts` (`plural`)                                                  |
 | Numbers (percent, median)    | `server/src/utils/numbers.ts`     |                                                                                       |
 | Fixed values and lists       | `server/src/config/constants.ts`  | `web/src/constants.ts`                                                                |
-| Values of unknown type       | `server/src/utils/values.ts`      |                                                                                       |
+| Values of unknown type, words in text | `server/src/utils/values.ts` |                                                                                       |
 | CSV files                    | `server/src/utils/csv.ts`         |                                                                                       |
 | Errors                       | `server/src/utils/http-errors.ts` | `web/src/utils/errors.ts`                                                             |
 | Talking to the server        |                                   | `web/src/api/client.ts` (token and `api()` only); one file per area in `web/src/api/` |

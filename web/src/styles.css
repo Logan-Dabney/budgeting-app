@@ -1668,6 +1668,32 @@ button.secondary.danger {
 .flags .list {
   padding: 0;
 }
+.flags a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-on-soft);
+  font-weight: 800;
+}
+.payback-question p {
+  margin: 0 0 4px;
+}
+.payback-answers {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.payback-answers button {
+  flex: 1;
+  margin: 0;
+  white-space: nowrap;
+}
+.payback-answers .primary {
+  flex: 2;
+}
+.payback-answers .secondary {
+  background: var(--surface);
+}
 
 .chart {
   margin: 4px 0 0;

@@ -1,16 +1,17 @@
 // Alerts (category near its limit, large charges, price increases, low balance ahead, new
 // subscriptions, refunds), each of which can be turned off in the budget settings, the
 // weekly digest, and the alerts inbox. New alerts go to the phones through the push service.
-import { addDays, weekStart, daysInMonth, shortDate } from '../../utils/dates.ts';
+import { addDays, weekStart, daysBetween, daysInMonth, shortDate } from '../../utils/dates.ts';
 import { merchantKey } from '../planning/recurring-service.ts';
 import { wholeTransactions } from '../transactions/split-service.ts';
 import { findLowBalance } from '../planning/calendar-service.ts';
-import { round2, formatMoneyAbs, formatMoneyWholeAbs } from '../../utils/money.ts';
-import { OWNER_ALERT_KINDS } from '../../config/constants.ts';
+import { round2, formatMoneyAbs, formatMoneyWholeAbs, sumMoney } from '../../utils/money.ts';
+import { OWED_REMINDER_DAYS, OWNER_ALERT_KINDS } from '../../config/constants.ts';
 import type { PersonRole } from '../../../../shared/types/people.ts';
 import type { IAlertStore } from '../../db/interfaces/alert-store.ts';
 import type { ExpenseLineWithCategory } from '../../db/types/transaction-report.ts';
 import type { IReadonlyAlertReport } from '../../db/interfaces/alert-report.ts';
+import type { IReadonlyOwedReport } from '../../db/interfaces/owed-report.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IPushService } from './interfaces/push-service.ts';
@@ -21,6 +22,7 @@ import type { BudgetSettings } from '../budget/types/budget-settings.ts';
 import type { IReadonlyRecurringService } from '../planning/interfaces/recurring-service.ts';
 import type { Recurring, RecurringItem } from '../planning/types/recurring.ts';
 import type { IReadonlyCalendarService } from '../planning/interfaces/calendar-service.ts';
+import type { IReadonlyPaybackService } from '../transactions/interfaces/payback-service.ts';
 import type { IAlertService } from './interfaces/alert-service.ts';
 import type { AlertCandidate, RaisedAlert, InboxAlert, WeeklyDigest } from './types/alert.ts';
 
@@ -34,11 +36,22 @@ const NEW_SUBSCRIPTION_DAYS = 100;
 
 const getHiddenKinds = (role: PersonRole) => (role === 'owner' ? [] : OWNER_ALERT_KINDS);
 
+/** The end of the weekly notification: who still owes you. '' when nobody has for long. */
+function getOwedSentence(owed: WeeklyDigest['still_owed']): string {
+  if (!owed.length) return '';
+  const total = formatMoneyAbs(sumMoney(owed, (o) => o.amount));
+  const people = new Set(owed.map((o) => o.owed_by));
+  if (people.size > 1) return ` ${people.size} people still owe you ${total}.`;
+  return ` ${owed[0].owed_by} still owes you ${total}${owed.length === 1 ? ` for ${owed[0].name}` : ''}.`;
+}
+
 export class AlertService implements IAlertService {
   #alertStore: IAlertStore;
   #alertReport: IReadonlyAlertReport;
   #transactionReport: IReadonlyTransactionReport;
+  #owedReport: IReadonlyOwedReport;
   #readonlyTransactionStore: IReadonlyTransactionStore;
+  #paybackService: IReadonlyPaybackService;
   #pushService: IPushService;
   #budgetService: IReadonlyBudgetService;
   #budgetSettingsService: IReadonlyBudgetSettingsService;
@@ -50,7 +63,9 @@ export class AlertService implements IAlertService {
     alertStore,
     alertReport,
     transactionReport,
+    owedReport,
     readonlyTransactionStore,
+    paybackService,
     pushService,
     budgetService,
     budgetSettingsService,
@@ -61,7 +76,9 @@ export class AlertService implements IAlertService {
     alertStore: IAlertStore;
     alertReport: IReadonlyAlertReport;
     transactionReport: IReadonlyTransactionReport;
+    owedReport: IReadonlyOwedReport;
     readonlyTransactionStore: IReadonlyTransactionStore;
+    paybackService: IReadonlyPaybackService;
     pushService: IPushService;
     budgetService: IReadonlyBudgetService;
     budgetSettingsService: IReadonlyBudgetSettingsService;
@@ -72,7 +89,9 @@ export class AlertService implements IAlertService {
     this.#alertStore = alertStore;
     this.#alertReport = alertReport;
     this.#transactionReport = transactionReport;
+    this.#owedReport = owedReport;
     this.#readonlyTransactionStore = readonlyTransactionStore;
+    this.#paybackService = paybackService;
     this.#pushService = pushService;
     this.#budgetService = budgetService;
     this.#budgetSettingsService = budgetSettingsService;
@@ -213,15 +232,32 @@ export class AlertService implements IAlertService {
       }));
   }
 
-  // Money back from a merchant in the last 3 days, so a return can be checked off.
+  // Money back from a merchant in the last 3 days, so a return can be checked off. Money that may be what
+  // someone owes you asks that instead, where Budget links it.
   #getRefundAlerts(today: string, settings: BudgetSettings): AlertCandidate[] {
-    return this.#alertReport.getRefundsSince(settings.refundAlertAmount, addDays(today, -3)).map((t) => ({
-      key: `refund:${t.transaction_id}`,
-      kind: 'refund' as const,
-      title: `Refund: ${formatMoneyAbs(t.amount)} back`,
-      body: `${t.merchant_name || t.name}${t.category ? ` · ${t.category}` : ''}`,
-      url: `#/activity?month=${t.date.slice(0, 7)}`,
-    }));
+    const refunds = this.#alertReport.getRefundsSince(settings.refundAlertAmount, addDays(today, -3));
+    if (!refunds.length) return [];
+    const matches = this.#paybackService.getPaybackMatches();
+    return refunds.map((t) => {
+      const match = matches.find((m) => m.transaction_id === t.transaction_id);
+      const alert = { key: `refund:${t.transaction_id}`, kind: 'refund' as const };
+      const from = t.merchant_name || t.name;
+      if (match)
+        return {
+          ...alert,
+          title: match.same_amount
+            ? `Is this ${match.owed_by}'s ${formatMoneyAbs(match.remaining)}?`
+            : `Is this ${formatMoneyAbs(match.unused)} from ${match.owed_by}?`,
+          body: `${from}. They owe you for ${match.charge_name}. Link it on Budget.`,
+          url: `#/budget?owed=${encodeURIComponent(match.transaction_id)}`,
+        };
+      return {
+        ...alert,
+        title: `Refund: ${formatMoneyAbs(t.amount)} back`,
+        body: `${from}${t.category ? ` · ${t.category}` : ''}`,
+        url: `#/activity?month=${t.date.slice(0, 7)}`,
+      };
+    });
   }
 
   #getLowBalanceWarning(today: string, recurring: Recurring, settings: BudgetSettings): AlertCandidate | null {
@@ -352,6 +388,11 @@ export class AlertService implements IAlertService {
       b.price_change && b.price_change.on >= addDays(from, -7) ? [{ name: b.name, ...b.price_change }] : [],
     );
 
+    const stillOwed = this.#owedReport
+      .getOpenOwedPartsOldestFirst()
+      .filter((p) => daysBetween(p.date, today) > OWED_REMINDER_DAYS)
+      .map((p) => ({ owed_by: p.owed_by, name: p.name, amount: p.remaining, date: p.date }));
+
     // Rollover categories' carried-in money is theirs to spend this month too.
     // Money in without a category isn't room in the budget here either.
     const monthSpent = summary.spent + summary.uncategorized_in;
@@ -387,6 +428,7 @@ export class AlertService implements IAlertService {
       unusual,
       upcoming_bills: upcoming,
       price_increases: priceIncreases,
+      still_owed: stillOwed,
       headline: `You spent ${formatMoneyWholeAbs(spent)} this week (not counting bills)${compare}.${budgetLeft}`,
     };
   }
@@ -405,7 +447,7 @@ export class AlertService implements IAlertService {
         key: `digest:${digest.week.from}`,
         kind: 'digest',
         title: 'Your week in money',
-        body: digest.headline + (extras.length ? ` ${extras.join(', ')}.` : ''),
+        body: digest.headline + (extras.length ? ` ${extras.join(', ')}.` : '') + getOwedSentence(digest.still_owed),
         data: digest,
         url: '#/insights',
       },

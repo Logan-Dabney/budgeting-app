@@ -54,6 +54,8 @@ const txn = (extra: Record<string, unknown> = {}) => ({
 });
 const saved = [part(1, 30), sam()];
 
+let matches: unknown[] = [];
+
 vi.mock('../../src/api/client.ts', () => ({
   api: vi.fn(async (path: string, options?: { method?: string; body?: { splits?: object[] } }) => {
     calls.push({ path, method: options?.method, body: options?.body });
@@ -71,6 +73,7 @@ vi.mock('../../src/api/client.ts', () => ({
       if (owedFails) throw new Error('No connection');
       return owed;
     }
+    if (path === '/owed/matches') return matches;
     if (path.endsWith('/suggestions')) return { applied };
     if (path.endsWith('/closed')) return answer;
     if (path.endsWith('/splits')) return { splits: options?.body?.splits?.length ? saved : [] };
@@ -87,6 +90,7 @@ afterEach(() => {
   owed = [];
   links = [];
   owedFails = false;
+  matches = [];
   applied = [];
   answer = undefined;
   localStorage.clear();
@@ -249,4 +253,35 @@ test("what you're owed not loading says so on a payment's sheet", async () => {
   rows = [txn({ transaction_id: 'zelle', name: 'Zelle', merchant_name: null, amount: -100 })];
   await open('Zelle');
   expect((await screen.findByRole('alert')).textContent).toContain('No connection');
+});
+
+test("a payment's own sheet asks whose it is, only about that payment", async () => {
+  rows = [txn({ transaction_id: 'zelle', name: 'Zelle', merchant_name: null, amount: -100 })];
+  owed = [
+    { split_id: 2, transaction_id: 't1', date: '2026-11-20', name: 'Bistro', owed_by: 'Sam', amount: 90, paid_back: 0, remaining: 90, closed_on: null }, // prettier-ignore
+  ];
+  const match = { split_id: 2, owed_by: 'Sam', charge_name: 'Bistro', charge_date: '2026-11-20', remaining: 90, transaction_id: 'zelle', payment_name: 'Zelle', payment_date: '2026-12-01', payment_amount: 100, account_name: 'Checking', unused: 100, amount: 90, same_amount: false, same_name: true }; // prettier-ignore
+  // The best guess for Sam's part is another payment; this one's own sheet still asks about this one.
+  matches = [
+    { ...match, transaction_id: 'other', same_amount: true },
+    match,
+    { ...match, split_id: 3, transaction_id: 'other', owed_by: 'Lee' },
+    { ...match, split_id: 4, owed_by: 'Kim' },
+  ];
+  await open('Zelle');
+  await screen.findByText('Is this $100.00 from Sam?');
+  expect(screen.queryByText('Is this $100.00 from Lee?')).toBeNull();
+  screen.getByRole('button', { name: 'It pays back something else' });
+  fireEvent.click(screen.getByRole('button', { name: 'No' }));
+  screen.getByText(/won't ask whether it is from Sam again/);
+  expect(screen.queryByText('Is this $100.00 from Kim?')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  matches = [];
+  links = [
+    { id: 7, split_id: 2, owed_by: 'Sam', charge_id: 't1', charge_name: 'Bistro', charge_date: '2026-11-20', transaction_id: 'zelle', payment_name: 'Zelle', amount: 90, date: '2026-12-01' }, // prettier-ignore
+  ];
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, link it' }));
+  await screen.findByText('The other $10.00 counts under the category below.');
+  expect(writes()).toEqual([['POST', '/owed/2/paybacks', { transaction_id: 'zelle', amount: 90 }]]);
+  await waitFor(() => expect(screen.queryByText('Is this $100.00 from Sam?')).toBeNull());
 });
