@@ -342,11 +342,19 @@ export function occurrencesBetween(
 const ONE_OFF_TIMES = 3;
 
 // Right after a $999 phone from the shop that bills $10 a month, detection takes it for a new price.
-// Until it is charged again it isn't one: the bill still costs what it did.
-function withoutOneOff(bill: RecurringItem): RecurringItem {
+// The next charge there tells which it was; until there is one, a jump this big is taken for a purchase.
+function withoutOneOff(bill: RecurringItem, txns: RecurringCandidate[]): RecurringItem {
   const change = bill.price_change;
-  if (!change || change.on !== bill.last_date || change.to <= change.from * ONE_OFF_TIMES) return bill;
-  return { ...bill, amount: change.from, price_change: null };
+  if (!change || change.on !== bill.last_date) return bill;
+  const later = txns.filter(
+    (t) => !t.pending && t.amount > 0 && t.date > bill.last_date && `out:${merchantKey(t)}` === bill.key,
+  );
+  const next = sumByDay(later.sort((x, y) => x.date.localeCompare(y.date)))[0]?.amount;
+  const isOneOff =
+    next === undefined
+      ? change.to > change.from * ONE_OFF_TIMES
+      : Math.abs(next - change.from) < Math.abs(next - change.to);
+  return isOneOff ? { ...bill, amount: change.from, price_change: null } : bill;
 }
 
 // A bill's own charges: at about its amount or what it cost before it went up, or an amount charged twice in a row,
@@ -362,7 +370,7 @@ function getBillCharges(bill: RecurringItem, txns: RecurringCandidate[]): Recurr
   }));
   const typical = median(days.map((d) => d.total));
   const isBill = (total: number, i: number): boolean => {
-    if (VARIABLE_CATEGORIES.has(bill.category)) return total <= typical * ONE_OFF_TIMES;
+    if (VARIABLE_CATEGORIES.has(bill.category) && total <= typical * ONE_OFF_TIMES) return true;
     if (days[i - 1]?.total === total || days[i + 1]?.total === total) return true;
     return [bill.amount, bill.price_change?.from].some((a) => a !== undefined && isNearAmount(total, a, false));
   };
@@ -452,7 +460,7 @@ export class RecurringService implements IReadonlyRecurringService {
       const from = addDays(day, -RECURRING_LOOKBACK_DAYS);
       const known = txns.filter((t) => t.date >= from && t.date <= day);
       for (const found of detectRecurring(known, day).bills) {
-        const bill = withoutOneOff(found);
+        const bill = withoutOneOff(found, txns);
         for (const t of [...getBillCharges(bill, known), ...getPendingMatches(bill, known)])
           transactionIds.add(t.transaction_id);
         const change = bill.price_change;
