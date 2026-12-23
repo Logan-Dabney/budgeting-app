@@ -179,6 +179,12 @@ for (const [kind, make] of Object.entries(LEGACY)) {
     delete after.simplefin_moved_transactions;
     delete after.simplefin_links;
     delete after.simplefin_accounts;
+    // 0011 adds the owner to a new people table; the tables it rebuilds are empty here.
+    assert.deepEqual(
+      after.people.map((row) => (row as { name: string }).name),
+      ['Owner'],
+    );
+    delete after.people;
     const added: Record<string, Record<string, unknown>> = {
       transactions: { hidden: 0, import_source: null },
       items: { provider: 'plaid' },
@@ -496,4 +502,73 @@ test('comments, spacing, quotes and column order do not count as differences in 
   const db = openDatabase(path);
   assert.equal(applied(db).length, APP.length, 'accepted: 0001 recorded, the later files run');
   db.close();
+});
+
+test("0011: sign-ins, Face ID keys and phones there before are the owner's, and nobody is signed out", (t) => {
+  const dir = tempDir(t);
+  for (const m of readMigrations().filter((m) => m.version < 11)) {
+    const file = `${String(m.version).padStart(4, '0')}_${m.name}.sql`;
+    copyFileSync(join(MIGRATIONS_DIR, file), join(dir, file));
+  }
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  runMigrations(db, dir);
+  db.exec(`INSERT INTO passkeys (id, public_key, counter, transports, name, created_at, last_used_at)
+      VALUES ('pk', 'pub', 7, '["internal"]', 'iPhone', '2026-12-01 10:00:00', '2026-12-02 10:00:00');
+    INSERT INTO sessions (token_hash, passkey_id, created_at, last_used_at, lasting, passcode_mark)
+      VALUES ('face', 'pk', 1, 2, 0, NULL), ('code', NULL, 3, 4, 1, 'mark');
+    INSERT INTO push_subscriptions (endpoint, subscription, created_at) VALUES ('https://p/a', '{}', '2026-12-01 10:00:00');`);
+  const rows = () => {
+    const { passkeys, sessions, push_subscriptions } = allRows(db);
+    return { passkeys, sessions, push_subscriptions };
+  };
+  const before = rows();
+
+  runMigrations(db);
+  const owned = (list: unknown[]) => list.map((row) => ({ ...(row as object), person_id: 1 }));
+  assert.deepEqual(rows(), {
+    passkeys: owned(before.passkeys),
+    sessions: owned(before.sessions),
+    push_subscriptions: owned(before.push_subscriptions),
+  });
+  assert.deepEqual(
+    { ...db.prepare('SELECT id, name, role, passcode_hash FROM people').get() },
+    {
+      id: 1,
+      name: 'Owner',
+      role: 'owner',
+      passcode_hash: null,
+    },
+  );
+  // A key's sessions still go with it.
+  db.exec("DELETE FROM passkeys WHERE id = 'pk'");
+  assert.deepEqual(
+    db
+      .prepare('SELECT token_hash FROM sessions')
+      .all()
+      .map((r) => r.token_hash),
+    ['code'],
+  );
+});
+
+test('people: one owner, members need a passcode, and a removed person takes everything of theirs along', () => {
+  const db = openDatabase(':memory:');
+  const add = (name: string, role: string, hash: string | null) =>
+    db.prepare('INSERT INTO people (name, role, passcode_hash) VALUES (?, ?, ?)').run(name, role, hash).lastInsertRowid;
+  assert.throws(() => add('Second', 'owner', null), /UNIQUE/);
+  assert.throws(() => add('Sam', 'member', null), /CHECK/);
+  const sam = Number(add('Sam', 'member', 'h'));
+  assert.throws(() => add('SAM', 'member', 'h'), /UNIQUE/);
+  // Whose it is has to be said.
+  assert.throws(
+    () => db.exec("INSERT INTO sessions (token_hash, created_at, last_used_at) VALUES ('t', 1, 1)"),
+    /NOT NULL constraint failed: sessions.person_id/,
+  );
+  db.exec(`INSERT INTO passkeys (id, person_id, public_key, name) VALUES ('pk', ${sam}, 'pub', 'iPhone');
+    INSERT INTO sessions (token_hash, person_id, passkey_id, created_at, last_used_at) VALUES ('t', ${sam}, 'pk', 1, 1);
+    INSERT INTO push_subscriptions (endpoint, person_id, subscription) VALUES ('https://p/a', ${sam}, '{}');
+    DELETE FROM people WHERE id = ${sam};`);
+  for (const table of ['passkeys', 'sessions', 'push_subscriptions'])
+    assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n, 0, table);
+  assert.notEqual(Number(add('Alex', 'member', 'h')), sam, 'an id is never used again');
 });

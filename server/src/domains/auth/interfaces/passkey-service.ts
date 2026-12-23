@@ -5,20 +5,20 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/server';
 import type { PasskeySummary } from '../../../db/types/passkey.ts';
-import type { NewSession } from '../types/passkey.ts';
+import type { NewSession, SignedInPerson } from '../types/passkey.ts';
 
 export interface IReadonlyPasskeyService {
   /** Whether Face ID is set up (any key saved). */
   getPasskeyStatus(): { enabled: boolean };
-  /** The saved Face ID keys, oldest first, without their public keys. */
-  getPasskeys(): PasskeySummary[];
+  /** A person's Face ID keys, oldest first, without their public keys. */
+  getPasskeys(personId: number): PasskeySummary[];
 }
 
 export interface IPasskeyService extends IReadonlyPasskeyService {
-  /** Face ID sessions pass the key's id; passcode ones `passcode: true`, and `lasting` when the device keeps it. */
-  createSession(passkeyId: string | null, options?: { passcode?: boolean; lasting?: boolean }): NewSession;
-  /** True when `token` is a live session token; also keeps it alive (or ends it when it has expired). */
-  checkSession(token: string): boolean;
+  /** After the right passcode was typed; `lasting` when the device keeps it. */
+  createPasscodeSession(personId: number, options?: { lasting?: boolean }): NewSession;
+  /** Whose live session `token` is, if it is one; also keeps it alive (or ends it when it has expired). */
+  checkSession(token: string): SignedInPerson | undefined;
   endSession(token: string): void;
   /** The passcode was just typed again in this session: for 10 minutes, sensitive settings can be saved. */
   openPasscodeWindow(token: string): void;
@@ -27,14 +27,18 @@ export interface IPasskeyService extends IReadonlyPasskeyService {
   getLoginOptions(requestOrigin: string | undefined): Promise<PublicKeyCredentialRequestOptionsJSON>;
   /** Checks Face ID's signed `response`; a new session when it checks out. */
   verifyLogin(requestOrigin: string | undefined, response: unknown): Promise<NewSession>;
-  /** Options for adding a Face ID key on this device (for a caller already signed in). */
-  getRegistrationOptions(requestOrigin: string | undefined): Promise<PublicKeyCredentialCreationOptionsJSON>;
-  /** Checks the new key's signed `response` and saves it under `name`. */
+  /** Options for adding a Face ID key for `personId` on this device (for a caller already signed in). */
+  getRegistrationOptions(
+    personId: number,
+    requestOrigin: string | undefined,
+  ): Promise<PublicKeyCredentialCreationOptionsJSON>;
+  /** Checks the new key's signed `response` and saves it under `name`. The options must have been made for `personId` too. */
   verifyRegistration(
+    personId: number,
     requestOrigin: string | undefined,
     response: unknown,
     name: unknown,
   ): Promise<{ id: string; name: string }>;
-  /** False when there was no such key. Sessions opened with it end too. */
-  deletePasskey(id: string): boolean;
+  /** False when `personId` has no such key. Sessions opened with it end too. */
+  deletePasskey(personId: number, id: string): boolean;
 }

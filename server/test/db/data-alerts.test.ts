@@ -81,10 +81,22 @@ test('alerts: added once per key, listed newest first, unread until marked read'
 });
 
 test('push subscriptions: saved, replaced by endpoint, removed', () => {
-  const { pushSubscriptions } = setup();
-  pushSubscriptions.upsertPushSubscription('https://push.example/a', '{"v":1}');
-  pushSubscriptions.upsertPushSubscription('https://push.example/b', '{"v":2}');
-  pushSubscriptions.upsertPushSubscription('https://push.example/a', '{"v":3}');
+  const { db, pushSubscriptions } = setup();
+  pushSubscriptions.upsertPushSubscription({
+    endpoint: 'https://push.example/a',
+    person_id: 1,
+    subscription: '{"v":1}',
+  });
+  pushSubscriptions.upsertPushSubscription({
+    endpoint: 'https://push.example/b',
+    person_id: 1,
+    subscription: '{"v":2}',
+  });
+  pushSubscriptions.upsertPushSubscription({
+    endpoint: 'https://push.example/a',
+    person_id: 1,
+    subscription: '{"v":3}',
+  });
   assert.deepEqual(
     pushSubscriptions
       .getPushSubscriptions()
@@ -95,6 +107,18 @@ test('push subscriptions: saved, replaced by endpoint, removed', () => {
       ['https://push.example/b', '{"v":2}'],
     ],
   );
+  // A phone belongs to whoever turned notifications on last, and only they can turn it off.
+  db.exec("INSERT INTO people (id, name, role, passcode_hash) VALUES (2, 'Sam', 'member', 'h')");
+  pushSubscriptions.upsertPushSubscription({ endpoint: 'https://push.example/a', person_id: 2, subscription: '{}' });
+  pushSubscriptions.deletePushSubscriptionOf(1, 'https://push.example/a');
+  pushSubscriptions.deletePushSubscriptionOf(1, 'https://push.example/b');
+  assert.deepEqual(
+    pushSubscriptions.getPushSubscriptions().map((s) => [s.endpoint, s.person_id]),
+    [['https://push.example/a', 2]],
+  );
+  pushSubscriptions.deletePushSubscriptionOf(2, 'https://push.example/a');
+  pushSubscriptions.upsertPushSubscription({ endpoint: 'https://push.example/a', person_id: 1, subscription: '{}' });
+  pushSubscriptions.upsertPushSubscription({ endpoint: 'https://push.example/b', person_id: 1, subscription: '{}' });
   pushSubscriptions.deletePushSubscription('https://push.example/a');
   pushSubscriptions.deletePushSubscription('https://push.example/missing');
   assert.deepEqual(

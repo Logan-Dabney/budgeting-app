@@ -78,7 +78,7 @@ export class PushService implements IPushService {
     return this.#keys.publicKey;
   }
 
-  subscribePush(sub: PushSubscriptionInput | null | undefined): void {
+  subscribePush(personId: number, sub: PushSubscriptionInput | null | undefined): void {
     if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
       throw badRequest('A push subscription is required');
     }
@@ -90,11 +90,15 @@ export class PushService implements IPushService {
       expirationTime: sub.expirationTime ?? null,
       keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
     };
-    this.#pushSubscriptionStore.upsertPushSubscription(clean.endpoint, JSON.stringify(clean));
+    this.#pushSubscriptionStore.upsertPushSubscription({
+      endpoint: clean.endpoint,
+      person_id: personId,
+      subscription: JSON.stringify(clean),
+    });
   }
 
-  unsubscribePush(endpoint: string | null | undefined): void {
-    if (endpoint) this.#pushSubscriptionStore.deletePushSubscription(endpoint);
+  unsubscribePush(personId: number, endpoint: string | null | undefined): void {
+    if (endpoint) this.#pushSubscriptionStore.deletePushSubscriptionOf(personId, endpoint);
   }
 
   async sendAlerts(alerts: PushAlert[]): Promise<{ sent: number }> {

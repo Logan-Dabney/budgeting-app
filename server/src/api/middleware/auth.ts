@@ -3,9 +3,11 @@
 // rules themselves (sessions, the lockout) are in domains/auth/, which take
 // plain values; this file only reads the request and writes the answer.
 import type { Request, Response, NextFunction } from 'express';
+import type { SignedInPerson } from '../../domains/auth/types/passkey.ts';
 import type { IPasskeyService } from '../../domains/auth/interfaces/passkey-service.ts';
 import { isSessionShaped } from '../../domains/auth/passkey-service.ts';
 import { createPasscodeLock } from '../../domains/auth/lockout.ts';
+import type { IReadonlyPersonStore } from '../../db/interfaces/person-store.ts';
 import { waitText } from '../../utils/dates.ts';
 
 /**
@@ -18,6 +20,13 @@ export function readCredentials(req: { get(name: string): string | undefined }):
   const space = header.indexOf(' ');
   if (space < 1) return { scheme: '', value: '' };
   return { scheme: header.slice(0, space).toLowerCase(), value: header.slice(space + 1) };
+}
+
+/** Who the request is from. Only for routes after requireSignIn, which puts it there. */
+export function getSignedInPerson(res: Response): SignedInPerson {
+  const person: SignedInPerson | undefined = res.locals.person;
+  if (!person) throw new Error('This route is not behind requireSignIn');
+  return person;
 }
 
 export type PasscodeLockOptions = Parameters<typeof createPasscodeLock>[1];
@@ -44,19 +53,27 @@ export function createPasscodeGuard(passcode: string, options: PasscodeLockOptio
 }
 
 // Every other route needs a session token (`Session <token>`), or for
-// scripts the passcode itself (`Passcode <passcode>`). The label says which
-// it is, so an ended session never counts as a wrong passcode.
+// scripts the owner's passcode itself (`Passcode <passcode>`). The label says which
+// it is, so an ended session never counts as a wrong passcode. Either way the request
+// then has its person (getSignedInPerson).
 export function createRequireSignIn(
   passkeyService: Pick<IPasskeyService, 'checkSession'>,
+  readonlyPersonStore: IReadonlyPersonStore,
   passcodeGuard: ReturnType<typeof createPasscodeGuard>,
 ) {
   return function requireSignIn(req: Request, res: Response, next: NextFunction) {
     const { scheme, value } = readCredentials(req);
-    const session = () =>
-      passkeyService.checkSession(value) ? next() : res.status(401).json({ error: 'Unauthorized' });
+    const session = () => {
+      const person = passkeyService.checkSession(value);
+      if (!person) return res.status(401).json({ error: 'Unauthorized' });
+      res.locals.person = person;
+      next();
+    };
     // Marked, so a route that asks for the passcode again (api/auth.ts) knows this request had it.
     const passcode = () =>
       passcodeGuard(value, res, () => {
+        const { id, name, role } = readonlyPersonStore.getOwner();
+        res.locals.person = { id, name, role } satisfies SignedInPerson;
         res.locals.passcodeChecked = true;
         next();
       });

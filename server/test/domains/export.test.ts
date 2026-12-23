@@ -20,6 +20,7 @@ const SECRET_COLUMNS = [
   'public_key', // passkeys
   'token_hash', // sessions
   'passcode_mark', // sessions
+  'passcode_hash', // people
   'endpoint', // push_subscriptions
   'subscription', // push_subscriptions
   'data', // receipts: the photo
@@ -29,6 +30,7 @@ const SECRET_COLUMNS = [
 // table can't be left out (or let in) without someone deciding.
 const NEVER_EXPORTED = [
   'settings', // only the chosen keys, under "settings" (never the push keys)
+  'people', // who may sign in, and their passcode hashes
   'passkeys', // Face ID keys
   'app_config', // keys and service settings saved in the app
   'sessions', // sign-ins
@@ -196,9 +198,10 @@ function setUp(options: { now?: () => Date } = {}) {
   const db = openDatabase(':memory:');
   db.exec(`INSERT INTO items (item_id, access_token_enc, cursor, institution_name) VALUES ('i', '${TOKEN}', '${SECRET}', 'Big Bank');
     INSERT INTO accounts (account_id, item_id, name, type) VALUES ('a', 'i', 'Checking', 'depository');
-    INSERT INTO passkeys (id, public_key, name) VALUES ('pk', '${SECRET}', 'iPhone');
-    INSERT INTO sessions (token_hash, passkey_id, created_at, last_used_at, passcode_mark) VALUES ('${SECRET}', 'pk', 1, 1, '${SECRET}');
-    INSERT INTO push_subscriptions (endpoint, subscription) VALUES ('https://push.example/${SECRET}', '{"k":"${SECRET}"}');
+    INSERT INTO people (name, role, passcode_hash) VALUES ('Sam', 'member', '${SECRET}');
+    INSERT INTO passkeys (id, person_id, public_key, name) VALUES ('pk', 1, '${SECRET}', 'iPhone');
+    INSERT INTO sessions (token_hash, person_id, passkey_id, created_at, last_used_at, passcode_mark) VALUES ('${SECRET}', 1, 'pk', 1, 1, '${SECRET}');
+    INSERT INTO push_subscriptions (endpoint, person_id, subscription) VALUES ('https://push.example/${SECRET}', 1, '{"k":"${SECRET}"}');
     INSERT INTO funds (id, name) VALUES (1, 'Vacation');
     INSERT INTO settings (key, value) VALUES ('vapid', '{"privateKey":"${SECRET}"}'), ('largeChargeAmount', '250'),
       ('tax_filing_status', '"single"'), ('retirementPlan', '{"age":60}');

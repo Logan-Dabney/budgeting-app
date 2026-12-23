@@ -8,7 +8,8 @@
 // order app.ts gives: sign-in routes, then the check, then the signed-in routes.
 import type { Express, Request, RequestHandler } from 'express';
 import type { IPasskeyService } from '../domains/auth/interfaces/passkey-service.ts';
-import { readCredentials, createPasscodeGuard, createRequireSignIn } from './middleware/auth.ts';
+import type { IReadonlyPersonStore } from '../db/interfaces/person-store.ts';
+import { readCredentials, createPasscodeGuard, createRequireSignIn, getSignedInPerson } from './middleware/auth.ts';
 import type { PasscodeLockOptions } from './middleware/auth.ts';
 import type { ILogService } from '../domains/logging/interfaces/log-service.ts';
 import type { ConfigSaveRefusal } from '../../../shared/types/config.ts';
@@ -16,12 +17,19 @@ import type { ConfigSaveRefusal } from '../../../shared/types/config.ts';
 interface AuthContext {
   /** Sessions and Face ID, built once (wiring.ts). */
   passkeyService: IPasskeyService;
+  readonlyPersonStore: IReadonlyPersonStore;
   config: { appPasscode: string };
   logService: ILogService;
   guardOptions?: Partial<PasscodeLockOptions>;
 }
 
-export function authRoutes({ passkeyService, config, logService, guardOptions = {} }: AuthContext) {
+export function authRoutes({
+  passkeyService,
+  readonlyPersonStore,
+  config,
+  logService,
+  guardOptions = {},
+}: AuthContext) {
   const passcodeGuard = createPasscodeGuard(config.appPasscode, {
     log: (message) => logService.logWarning(message),
     ...guardOptions,
@@ -48,12 +56,16 @@ export function authRoutes({ passkeyService, config, logService, guardOptions = 
       // Not a guess (a passcode is never empty), so it doesn't count toward the lockout.
       if (!passcode) return res.status(400).json({ error: 'passcode is required' });
       passcodeGuard(passcode, res, () =>
-        res.json(passkeyService.createSession(null, { passcode: true, lasting: req.body?.remember === true })),
+        res.json(
+          passkeyService.createPasscodeSession(readonlyPersonStore.getOwner().id, {
+            lasting: req.body?.remember === true,
+          }),
+        ),
       );
     });
   }
 
-  const requireSignIn = createRequireSignIn(passkeyService, passcodeGuard);
+  const requireSignIn = createRequireSignIn(passkeyService, readonlyPersonStore, passcodeGuard);
 
   // In front of saving keys and other sensitive settings, after requireSignIn: the passcode has to
   // be typed again, in the body's `passcode`. That covers this session for 10 minutes, so an
@@ -83,19 +95,27 @@ export function authRoutes({ passkeyService, config, logService, guardOptions = 
     });
 
     app.post('/api/passkey/register/options', async (req, res) => {
-      res.json(await passkeyService.getRegistrationOptions(origin(req)));
+      res.json(await passkeyService.getRegistrationOptions(getSignedInPerson(res).id, origin(req)));
     });
 
     app.post('/api/passkey/register/verify', async (req, res) => {
-      res.json(await passkeyService.verifyRegistration(origin(req), req.body?.response, req.body?.name));
+      res.json(
+        await passkeyService.verifyRegistration(
+          getSignedInPerson(res).id,
+          origin(req),
+          req.body?.response,
+          req.body?.name,
+        ),
+      );
     });
 
     app.get('/api/passkeys', (req, res) => {
-      res.json(passkeyService.getPasskeys());
+      res.json(passkeyService.getPasskeys(getSignedInPerson(res).id));
     });
 
     app.delete('/api/passkeys/:id', (req, res) => {
-      if (!passkeyService.deletePasskey(req.params.id)) return res.status(404).json({ error: 'Not found' });
+      if (!passkeyService.deletePasskey(getSignedInPerson(res).id, req.params.id))
+        return res.status(404).json({ error: 'Not found' });
       res.json({ removed: req.params.id });
     });
 

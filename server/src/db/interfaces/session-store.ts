@@ -15,6 +15,6 @@ export interface ISessionStore extends IReadonlySessionStore {
   deleteSession(tokenHash: string): void;
   /** Ends sessions past their limits (see SessionCutoffs). */
   deleteExpiredSessions(cutoffs: SessionCutoffs): void;
-  /** Ends passcode sessions signed in with any other passcode than `mark`. Face ID sessions stay. */
-  deletePasscodeSessionsExcept(mark: string): void;
+  /** Ends a person's passcode sessions signed in with any other passcode than `mark`. Face ID sessions stay. */
+  deletePasscodeSessionsExcept(personId: number, mark: string): void;
 }

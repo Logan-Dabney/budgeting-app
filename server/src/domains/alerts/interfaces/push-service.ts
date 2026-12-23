@@ -12,10 +12,10 @@ export interface IReadonlyPushService {
 }
 
 export interface IPushService extends IReadonlyPushService {
-  /** Saves a phone's subscription, keeping only the fields web push needs. 400 for a missing or unknown one. */
-  subscribePush(subscription: PushSubscriptionInput | null | undefined): void;
-  /** Forgets a phone's subscription; does nothing without an endpoint. */
-  unsubscribePush(endpoint: string | null | undefined): void;
+  /** Saves `personId`'s phone's subscription, keeping only the fields web push needs. 400 for a missing or unknown one. */
+  subscribePush(personId: number, subscription: PushSubscriptionInput | null | undefined): void;
+  /** Forgets a phone's subscription, if it is `personId`'s; does nothing without an endpoint. */
+  unsubscribePush(personId: number, endpoint: string | null | undefined): void;
   /** Sends each alert to every subscribed phone, and forgets phones whose push service says they are gone. */
   sendAlerts(alerts: PushAlert[]): Promise<{ sent: number }>;
   /** A notification to check that push works on this phone. */

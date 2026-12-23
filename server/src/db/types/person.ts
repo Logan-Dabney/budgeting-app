@@ -1,0 +1,12 @@
+// Rows of the people table: who may use the app.
+import type { PersonRole } from '../../config/constants.ts';
+
+/** A people row. */
+export type PersonRow = {
+  id: number;
+  name: string;
+  role: PersonRole;
+  /** A member's passcode, hashed; null for the owner, who signs in with APP_PASSCODE. */
+  passcode_hash: string | null;
+  created_at: string;
+};
