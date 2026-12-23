@@ -29,7 +29,6 @@ import { GoalStore } from './db/stores/goal-store.ts';
 import { TransactionStore } from './db/stores/transaction-store.ts';
 import { TransactionSplitStore } from './db/stores/transaction-split-store.ts';
 import { ReceiptStore } from './db/stores/receipt-store.ts';
-import { TaxTagStore } from './db/stores/tax-tag-store.ts';
 import { LinkStore } from './db/stores/link-store.ts';
 import { AccountStore } from './db/stores/account-store.ts';
 import { HoldingStore } from './db/stores/holding-store.ts';
@@ -199,7 +198,6 @@ export function buildStores(db: DatabaseSync) {
     transactions: new TransactionStore(database),
     transactionSplits: new TransactionSplitStore(database),
     receipts: new ReceiptStore(database),
-    taxTags: new TaxTagStore(database),
     links: new LinkStore(database),
     accounts: new AccountStore(database),
     holdings: new HoldingStore(database),
@@ -543,7 +541,6 @@ export function buildServices(
   // Demo mode never calls Plaid: its client is the offline one (buildClients).
   const pendingChargeService = new PendingChargeService({
     transactionStore: stores.transactions,
-    taxTagStore: stores.taxTags,
     receiptService,
     splitService,
     fundService,
@@ -609,13 +606,12 @@ export function buildServices(
   });
 
   const taxService = new TaxService({
-    taxTagStore: stores.taxTags,
+    transactionStore: stores.transactions,
     taxSettingsStore: stores.settings.tax,
     taxReport: reports.taxes,
     mortgageReport: reports.mortgage,
     readonlyAccountStore: stores.accounts,
     readonlyHoldingStore: stores.holdings,
-    readonlyTransactionStore: stores.transactions,
     mortgageService,
   });
   const exportService = new ExportService({ exportReport: reports.exports });
