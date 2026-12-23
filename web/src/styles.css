@@ -1679,6 +1679,10 @@ button.secondary.danger {
 .payback-answers button {
   flex: 1;
   margin: 0;
+  white-space: nowrap;
+}
+.payback-answers .primary {
+  flex: 2;
 }
 
 .chart {
