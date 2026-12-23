@@ -26,7 +26,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MIN_BACKUP_PASSPHRASE_LENGTH } from '../../config/constants.ts';
-import { localParts, daysBetween } from '../../utils/dates.ts';
+import { daysBetween } from '../../utils/dates.ts';
 import { errorMessage } from '../../utils/http-errors.ts';
 import type { IBackupStatusStore } from '../../db/interfaces/backup-status-store.ts';
 import type { ILogService } from '../logging/interfaces/log-service.ts';
@@ -40,6 +40,7 @@ import type {
   BackupFile,
   SavedBackupStatus,
 } from './types/backup.ts';
+import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
 
 const MAGIC = Buffer.from('BUDGETBK');
 const VERSION = 1;
@@ -148,20 +149,24 @@ export class BackupService implements IBackupService {
   #backupStatusStore: IBackupStatusStore;
   #snapshot: (path: string) => void;
   #logService: ILogService;
+  #dateService: IReadonlyDateService;
 
   constructor({
     backupStatusStore,
     snapshot,
     logService,
+    dateService,
   }: {
     backupStatusStore: IBackupStatusStore;
     /** Copies the whole database to a new file at `path` (snapshot() in db/connection.ts). */
     snapshot: (path: string) => void;
     logService: ILogService;
+    dateService: IReadonlyDateService;
   }) {
     this.#backupStatusStore = backupStatusStore;
     this.#snapshot = snapshot;
     this.#logService = logService;
+    this.#dateService = dateService;
   }
 
   getSavedBackupStatus(): SavedBackupStatus {
@@ -174,10 +179,13 @@ export class BackupService implements IBackupService {
   }
 
   // Make one backup now. Returns { file, size, deleted }.
-  runBackup(
-    cfg: BackupSettings,
-    { now = new Date(), timezone = 'America/Denver' }: { now?: Date; timezone?: string } = {},
-  ): BackupResult {
+  runBackup(cfg: BackupSettings): BackupResult {
+    return this.#writeBackup(cfg, this.#dateService.getNow());
+  }
+
+  // `now` is read once for each backup, so its name, its record and whether it was due agree
+  // even when midnight passes halfway.
+  #writeBackup(cfg: BackupSettings, now: Date): BackupResult {
     const problem = setupProblem(cfg);
     if (problem) throw new Error(problem);
     // No problem means both are set.
@@ -188,7 +196,7 @@ export class BackupService implements IBackupService {
     } catch {
       throw new Error(`Can't write to the backup folder (${dir}). Check that it exists and is shared with Docker.`);
     }
-    const { date, hour, minute } = localParts(timezone, now);
+    const { date, hour, minute } = this.#dateService.getLocalParts(now);
     let name = `budget-${date}-${String(hour).padStart(2, '0')}${String(minute).padStart(2, '0')}.db.gz.enc`;
     // Two backups in the same minute: bump the minute so neither is lost.
     for (let m = minute + 1; listBackups(dir).some((f) => f.name === name) && m < 60; m++) {
@@ -231,14 +239,15 @@ export class BackupService implements IBackupService {
   }
 
   // Runs a backup and records how it went, for the app's status and alerts.
-  runBackupAndRecord(
-    cfg: BackupSettings,
-    { now = new Date(), timezone }: { now?: Date; timezone?: string } = {},
-  ): BackupOutcome {
+  runBackupAndRecord(cfg: BackupSettings): BackupOutcome {
+    return this.#writeAndRecord(cfg, this.#dateService.getNow());
+  }
+
+  #writeAndRecord(cfg: BackupSettings, now: Date): BackupOutcome {
     const prev = this.getSavedBackupStatus();
     const at = now.toISOString();
     try {
-      const result = this.runBackup(cfg, { now, timezone });
+      const result = this.#writeBackup(cfg, now);
       this.#writeStatus({
         ...prev,
         lastAttempt: at,
@@ -257,27 +266,27 @@ export class BackupService implements IBackupService {
 
   // Called from the scheduled tick: one backup a night, at or after BACKUP_HOUR,
   // with a retry each hour if it failed.
-  runBackupIfDue(
-    cfg: BackupSettings,
-    { now = new Date(), timezone = 'America/Denver' }: { now?: Date; timezone?: string } = {},
-  ): BackupOutcome | null {
+  runBackupIfDue(cfg: BackupSettings): BackupOutcome | null {
     if (setupProblem(cfg)) return null;
-    const { date, hour } = localParts(timezone, now);
+    const now = this.#dateService.getNow();
+    const { date, hour } = this.#dateService.getLocalParts(now);
     // No hour set never waits, as comparing with undefined didn't.
     if (cfg.hour !== undefined && hour < cfg.hour) return null;
     const status = this.getSavedBackupStatus();
-    if (status.lastSuccess && localParts(timezone, new Date(status.lastSuccess)).date === date) return null;
+    if (status.lastSuccess && this.#dateService.getLocalParts(new Date(status.lastSuccess)).date === date) return null;
     if (status.lastAttempt && now.getTime() - new Date(status.lastAttempt).getTime() < RETRY_MINUTES * 60 * 1000)
       return null;
-    return this.runBackupAndRecord(cfg, { now, timezone });
+    return this.#writeAndRecord(cfg, now);
   }
 
   // What Settings shows.
-  getBackupStatus(cfg: BackupSettings | undefined, { now = new Date() }: { now?: Date } = {}): BackupStatus {
+  getBackupStatus(cfg: BackupSettings | undefined): BackupStatus {
     const status = this.getSavedBackupStatus();
     const problem = setupProblem(cfg);
     const files = cfg?.dir && !problem ? listBackups(cfg.dir) : [];
-    const hoursSince = status.lastSuccess ? (now.getTime() - new Date(status.lastSuccess).getTime()) / 3600000 : null;
+    const hoursSince = status.lastSuccess
+      ? (this.#dateService.getNow().getTime() - new Date(status.lastSuccess).getTime()) / 3600000
+      : null;
     return {
       enabled: !problem,
       problem,
@@ -297,14 +306,11 @@ export class BackupService implements IBackupService {
 
   // An alert when backups are set up but haven't worked for a while. One per
   // stretch without a backup (keyed by the last good one).
-  getBackupAlerts(
-    cfg: BackupSettings | undefined,
-    { now = new Date(), timezone = 'America/Denver' }: { now?: Date; timezone?: string } = {},
-  ): BackupAlert[] {
-    const s = this.getBackupStatus(cfg, { now });
+  getBackupAlerts(cfg: BackupSettings | undefined): BackupAlert[] {
+    const s = this.getBackupStatus(cfg);
     if (!s.stale) return [];
-    const since = s.lastSuccess ? localParts(timezone, new Date(s.lastSuccess)).date : null;
-    const days = since ? daysBetween(since, localParts(timezone, now).date) : null;
+    const since = s.lastSuccess ? this.#dateService.getLocalParts(new Date(s.lastSuccess)).date : null;
+    const days = since ? daysBetween(since, this.#dateService.getLocalParts().date) : null;
     return [
       {
         key: `backup-stale-${since ?? 'never'}`,

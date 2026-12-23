@@ -14,7 +14,7 @@ const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaid
 async function start() {
   const db = openDatabase(':memory:');
   const now = () => new Date(`${TODAY}T12:00:00Z`);
-  const app = createApp({ ...buildTestWiring(db, { config, now }), getConfig: () => config, now });
+  const app = createApp({ ...buildTestWiring(db, { config, now }), getConfig: () => config });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -169,7 +169,9 @@ test('the Debt tab shows the payoff date, saves a plan, previews other numbers, 
       VALUES ('pay', 'chk', '2026-11-15', 'Paycheck', -4000, 'INCOME')`,
     ).run();
     buildTestWiring(db).services.ruleService.categorizeAllTransactions();
-    const { suggestions } = buildTestWiring(db).services.allocationService.suggestAllocations('2026-11');
+    const { suggestions } = buildTestWiring(db).services.allocationService.suggestAllocations('2026-11', {
+      today: '2026-12-01',
+    });
     const extra = suggestions.find((s) => s.type === 'debt' && s.target_id === mtg.account_id);
     assert.equal(extra.amount, 250);
     assert.match(extra.reason, /payoff plan/);

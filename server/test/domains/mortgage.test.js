@@ -110,7 +110,6 @@ async function start(plaid = fakePlaid(), today = TODAY) {
   const app = createApp({
     ...buildTestWiring(db, { plaid: plaidClient(plaid), config, now }),
     getConfig: () => config,
-    now,
   });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));

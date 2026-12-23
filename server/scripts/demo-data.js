@@ -22,5 +22,5 @@ if (process.argv.includes('--clear')) {
   process.exit(0);
 }
 
-const n = demoService.seedDemoData(config);
+const n = demoService.seedDemoData();
 console.log(`Demo data added: ${n} transactions. Start the server with npm start.`);

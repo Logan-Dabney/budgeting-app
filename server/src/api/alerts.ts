@@ -2,16 +2,17 @@ import express from 'express';
 import { badRequest } from '../utils/http-errors.ts';
 import type { IAlertService } from '../domains/alerts/interfaces/alert-service.ts';
 import type { IPushService } from '../domains/alerts/interfaces/push-service.ts';
+import type { IReadonlyDateService } from '../domains/dates/interfaces/date-service.ts';
 
 // Alerts and web push.
 export default function alertsRoutes({
   alertService,
   pushService,
-  today,
+  dateService,
 }: {
   alertService: IAlertService;
   pushService: IPushService;
-  today: () => string;
+  dateService: IReadonlyDateService;
 }) {
   const router = express.Router();
 
@@ -23,7 +24,7 @@ export default function alertsRoutes({
   });
 
   // Re-check alerts now (they also run after every sync).
-  router.post('/alerts/check', async (req, res) => res.json(await alertService.checkAlertsNow(today())));
+  router.post('/alerts/check', async (req, res) => res.json(await alertService.checkAlertsNow(dateService.getToday())));
 
   router.get('/push/key', (req, res) => res.json({ publicKey: pushService.getVapidPublicKey() }));
 

@@ -8,6 +8,7 @@ import type { CsvCell } from '../../utils/csv.ts';
 import type { IReadonlyExportReport } from '../../db/interfaces/export-report.ts';
 import type { IReadonlyExportService } from './interfaces/export-service.ts';
 import type { DateRange, FullExport } from './types/export.ts';
+import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
 
 const CSV_HEADER: CsvCell[] = [
   'Date',
@@ -32,9 +33,17 @@ const yes = (flag: number): string => (flag ? 'yes' : '');
 
 export class ExportService implements IReadonlyExportService {
   #exportReport: IReadonlyExportReport;
+  #dateService: IReadonlyDateService;
 
-  constructor({ exportReport }: { exportReport: IReadonlyExportReport }) {
+  constructor({
+    exportReport,
+    dateService,
+  }: {
+    exportReport: IReadonlyExportReport;
+    dateService: IReadonlyDateService;
+  }) {
     this.#exportReport = exportReport;
+    this.#dateService = dateService;
   }
 
   getTransactionsCsv({ from, to }: DateRange): string {
@@ -62,7 +71,7 @@ export class ExportService implements IReadonlyExportService {
     ]);
   }
 
-  getFullExport(now: Date): FullExport {
+  getFullExport(): FullExport {
     // Settings are JSON this server wrote.
     const settings = Object.fromEntries(
       this.#exportReport.getExportedSettings().map(({ key, value }) => [key, JSON.parse(value) as unknown]),
@@ -71,7 +80,7 @@ export class ExportService implements IReadonlyExportService {
       format: EXPORT_FORMAT,
       version: EXPORT_FORMAT_VERSION,
       app_version: VERSION,
-      exported_at: now.toISOString(),
+      exported_at: this.#dateService.getNow().toISOString(),
       settings,
       tables: this.#exportReport.getExportedTables(),
     };

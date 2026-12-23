@@ -4,7 +4,7 @@ import type { MonthlyReport, ReportAlert } from '../types/monthly-report.ts';
 
 export interface IReadonlyMonthlyReportService {
   /** The month ('YYYY-MM'). */
-  getMonthlyReport(month: string): MonthlyReport;
+  getMonthlyReport(month: string, today: string): MonthlyReport;
   /**
    * The month whose report is due as of `parts` (the local date and hour), or null: on the first
    * days of a month after the report hour, once.
@@ -14,5 +14,5 @@ export interface IReadonlyMonthlyReportService {
 
 export interface IMonthlyReportService extends IReadonlyMonthlyReportService {
   /** Raises the month's report alert; none when the month has no data or it was raised before. */
-  createMonthlyReportAlert(month: string): ReportAlert[];
+  createMonthlyReportAlert(month: string, today: string): ReportAlert[];
 }

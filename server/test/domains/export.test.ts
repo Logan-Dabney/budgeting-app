@@ -192,7 +192,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
   ],
 };
 
-function setUp() {
+function setUp(options: { now?: () => Date } = {}) {
   const db = openDatabase(':memory:');
   db.exec(`INSERT INTO items (item_id, access_token_enc, cursor, institution_name) VALUES ('i', '${TOKEN}', '${SECRET}', 'Big Bank');
     INSERT INTO accounts (account_id, item_id, name, type) VALUES ('a', 'i', 'Checking', 'depository');
@@ -218,7 +218,7 @@ function setUp() {
     INSERT INTO tax_tags (transaction_id, tag) VALUES ('target', 'medical');
     INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES ('target', 'image/jpeg', 3, X'${Buffer.from(SECRET).toString('hex')}');
     INSERT INTO receipts (transaction_id, mime, bytes, data, deleted_at) VALUES ('target', 'image/png', 4, X'00', '2026-12-01 10:00:00');`);
-  return { db, ...buildTestWiring(db) };
+  return { db, ...buildTestWiring(db, options) };
 }
 
 // A CSV with no quoted line breaks, split into cells (enough for these rows).
@@ -295,9 +295,9 @@ test('transactions CSV: no dates means everything, and formulas are defused', ()
 });
 
 test('full export: every table but the secret ones, and no secret column or value anywhere', () => {
-  const { db, services } = setUp();
   const now = new Date('2026-12-09T12:00:00Z');
-  const data = services.exportService.getFullExport(now);
+  const { db, services } = setUp({ now: () => now });
+  const data = services.exportService.getFullExport();
   assert.equal(data.format, EXPORT_FORMAT);
   assert.equal(data.version, EXPORT_FORMAT_VERSION);
   assert.equal(data.exported_at, now.toISOString());
@@ -375,7 +375,7 @@ const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaid
 async function start(t: TestContext) {
   const { db } = setUp();
   const now = () => new Date('2026-12-09T12:00:00Z');
-  const app = createApp({ ...buildTestWiring(db, { config, now }), getConfig: () => config, now });
+  const app = createApp({ ...buildTestWiring(db, { config, now }), getConfig: () => config });
   const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });

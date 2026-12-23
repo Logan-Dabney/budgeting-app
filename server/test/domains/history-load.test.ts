@@ -210,7 +210,7 @@ test('after a restart, banks linked in the last day are checked again', async ()
   s.db.exec("UPDATE items SET created_at = datetime('now', '-2 days') WHERE item_id = 'bank1'");
   const restarted = buildTestWiring(s.db).services.historyLoadService;
   assert.equal(restarted.isHistoryLoading(), false);
-  restarted.resumeHistoryLoads(new Date());
+  restarted.resumeHistoryLoads();
   assert.deepEqual(
     restarted.takeLinksToSync().map((l) => l.item_id),
     ['bank2'],

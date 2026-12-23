@@ -134,7 +134,7 @@ new one, and don't keep a local copy of one that exists:
 
 | Domain                       | Server                            | Web app                                                                               |
 | ---------------------------- | --------------------------------- | ------------------------------------------------------------------------------------- |
-| Dates, months, time zones    | `server/src/utils/dates.ts`       | `web/src/utils/dates.ts`                                                              |
+| Dates, months, time zones    | `server/src/utils/dates.ts` (see "What day it is") | `web/src/utils/dates.ts`                                                              |
 | Money (rounding, formatting) | `server/src/utils/money.ts`       | `web/src/utils/format.ts`                                                             |
 | Counts with their word       |                                   | `web/src/utils/format.ts` (`plural`)                                                  |
 | Numbers (percent, median)    | `server/src/utils/numbers.ts`     |                                                                                       |
@@ -208,12 +208,13 @@ The stores, reports, clients and services are built once, when the server starts
   so on.
 - `buildConfigService(stores, env)` builds the settings in effect: the ones saved in the app over
   `.env`. They can change while the server runs, so what is built once is handed `getConfig` (or a
-  getter for the one value or client it needs, like `getTimezone` or `getPlaidClient`) and asks each
+  getter for the one value or client it needs, like `getPlaidClient`) and asks each
   time, rather than keeping a copy.
 - `buildClients(getConfig)` builds the outside services' clients (`Clients`): web push, and
   getters for Plaid (offline without its keys), Claude and RentCast (`null` without theirs).
 - `buildServices(stores, clients, getConfig, logService)` builds every service (`Services`), each handed the
-  stores, clients and other services it uses.
+  stores, clients and other services it uses. Its last argument is the clock the date service reads;
+  only the tests set it.
 
 `index.ts` calls all of them with the real database and settings, then hands the stores and
 services to `createApp` and the jobs. The tests build the same way through `server/test/wiring.ts`:
@@ -227,10 +228,10 @@ uses, through its constructor, and never the database or a bag of everything. ES
 A route function gets the same treatment: exactly the parts it uses, each named and typed, and
 never the `stores` bag or one context object shared by every route. `app.ts` builds each route's
 argument itself from the stores and services:
-`categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, today })`.
+`categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, dateService })`.
 A route that only reads a table names the read-only store it reads (`readonlyCategoryStore`).
 
-The services, by folder under `domains/`: `alerts/` (`PushService`,
+The services, by folder under `domains/`: `dates/` (`DateService`, see "What day it is"); `alerts/` (`PushService`,
 `AlertService`); `transactions/` (`RuleService`, `CategoryService`, `TransactionService`,
 `SplitService`, `ReceiptService`, `PendingChargeService` for what you set on a charge before it posted, `ImportService` for bank files); `funds/` (`FundService`, `GoalService`); `budget/`
 (`BudgetService`, `AllocationService` for month end, `BudgetSettingsService`); `accounts/`
@@ -309,8 +310,25 @@ parameters, and in the keys of `buildServices`' result.
 service that only reads transactions takes `readonlyTransactionStore` even though
 `stores.transactions` can write. `buildStores(db)` and `buildClients(getConfig)` keep their short
 keys (`stores.alerts`, `clients.push`); each place that hands one on names it by kind
-(`alertStore: stores.alerts`). Settings and plain values (`vapidConfig`, `today`) keep their
+(`alertStore: stores.alerts`). Settings and plain values (`vapidConfig`) keep their
 own names.
+
+### What day it is
+
+`DateService` (`domains/dates/`) is the one place the server asks what day or time it is, so every
+"today" is in the owner's time zone (`TIMEZONE`, or what was saved over it in Settings).
+
+- Anything that needs now, today, this month or the time zone is handed `dateService`: routes, jobs
+  and services. A month in a request is read with `dateService.parseMonthParam`.
+- A service method that works something out as of a day takes that day (`today: string`), always
+  required, never with a default. The route or job asks `dateService` and passes it on, so one
+  request or job works with one day even across midnight.
+- `utils/dates.ts` holds plain helpers on dates they are given (`addDays`, `monthBounds`). None of
+  them reads the clock.
+- `utcToday(now)` is only for days an outside service counts in UTC (SimpleFIN).
+- A timer that only measures how long ago something was (the passcode lockout) may use `Date.now`,
+  and the log stamps its own lines.
+- Tests set the clock once: `buildTestWiring(db, { now: () => new Date('2026-12-04T12:00:00Z') })`.
 
 ### Methods
 

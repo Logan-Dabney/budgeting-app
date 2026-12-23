@@ -124,7 +124,7 @@ export class MonthlyReportService implements IMonthlyReportService {
     };
   }
 
-  getMonthlyReport(month: string): MonthlyReport {
+  getMonthlyReport(month: string, today: string): MonthlyReport {
     const { from, to } = monthBounds(month);
     const prev = shiftMonth(month, -1);
     const budget = this.#budgetService;
@@ -206,7 +206,7 @@ export class MonthlyReportService implements IMonthlyReportService {
     const homes = this.#homeValueService.getHomeSummary();
     const home = homes.homes.length ? { value: homes.total_value, equity: homes.total_equity, as_of: 'today' } : null;
 
-    const plan = this.#allocationService.suggestAllocations(month);
+    const plan = this.#allocationService.suggestAllocations(month, { today });
     const leftover = {
       amount: plan.leftover,
       suggestions: plan.suggestions,
@@ -269,8 +269,8 @@ export class MonthlyReportService implements IMonthlyReportService {
   }
 
   // The alert (and push) for a finished month. Tapping it opens the report.
-  createMonthlyReportAlert(month: string): ReportAlert[] {
-    const report = this.getMonthlyReport(month);
+  createMonthlyReportAlert(month: string, today: string): ReportAlert[] {
+    const report = this.getMonthlyReport(month, today);
     if (!report.has_data) return [];
     const extras: string[] = [];
     if (report.over_budget)

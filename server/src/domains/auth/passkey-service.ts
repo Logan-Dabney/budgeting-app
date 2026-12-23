@@ -30,6 +30,7 @@ import type { IPasskeyService } from './interfaces/passkey-service.ts';
 import type { PasskeySummary } from '../../db/types/passkey.ts';
 import type { PasskeyConfig, NewSession } from './types/passkey.ts';
 import { isObject } from '../../utils/values.ts';
+import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
 
 /** Which step a challenge was made for. */
 type ChallengeKind = 'register' | 'login';
@@ -89,8 +90,8 @@ export class PasskeyService implements IPasskeyService {
   #passkeyStore: IPasskeyStore;
   #sessionStore: ISessionStore;
   #logService: ILogService;
+  #dateService: IReadonlyDateService;
   #config: PasskeyConfig;
-  #now: () => number;
   // challenge -> { kind: 'register' | 'login', expires }
   #challenges = new Map<string, { kind: ChallengeKind; expires: number }>();
 
@@ -101,26 +102,26 @@ export class PasskeyService implements IPasskeyService {
     passkeyStore,
     sessionStore,
     logService,
+    dateService,
     config,
-    now = () => Date.now(),
   }: {
     passkeyStore: IPasskeyStore;
     sessionStore: ISessionStore;
     logService: ILogService;
+    dateService: IReadonlyDateService;
     config: PasskeyConfig;
-    now?: () => number;
   }) {
     this.#passkeyStore = passkeyStore;
     this.#sessionStore = sessionStore;
     this.#logService = logService;
+    this.#dateService = dateService;
     this.#config = config;
-    this.#now = now;
     this.#endOldPasscodeSessions();
   }
 
   #remember(challenge: string, kind: ChallengeKind): void {
     const challenges = this.#challenges;
-    const t = this.#now();
+    const t = this.#dateService.getNow().getTime();
     for (const [c, v] of challenges) if (v.expires < t) challenges.delete(c);
     // Keep the map small: an unauthenticated caller can ask for login challenges.
     // The map isn't empty here, so it has a first key.
@@ -134,7 +135,7 @@ export class PasskeyService implements IPasskeyService {
     (challenge: string): boolean => {
       const entry = this.#challenges.get(challenge);
       this.#challenges.delete(challenge);
-      return Boolean(entry && entry.kind === kind && entry.expires >= this.#now());
+      return Boolean(entry && entry.kind === kind && entry.expires >= this.#dateService.getNow().getTime());
     };
 
   // Sessions signed in with an earlier passcode end for good, so going back to
@@ -157,7 +158,7 @@ export class PasskeyService implements IPasskeyService {
   ): NewSession {
     const sessions = this.#sessionStore;
     const token = SESSION_PREFIX + randomBytes(32).toString('base64url');
-    const t = this.#now();
+    const t = this.#dateService.getNow().getTime();
     sessions.insertSession({
       token_hash: hashToken(token),
       passkey_id: passkeyId,
@@ -185,7 +186,7 @@ export class PasskeyService implements IPasskeyService {
     const hash = hashToken(token);
     const row = sessions.getSessionByHash(hash);
     if (!row) return false;
-    const t = this.#now();
+    const t = this.#dateService.getNow().getTime();
     const [idle, max] = row.lasting ? [LASTING_IDLE_MS, LASTING_MAX_MS] : [SESSION_IDLE_MS, SESSION_MAX_MS];
     const expired = t - row.last_used_at > idle || t - row.created_at > max;
     const passcodeChanged = row.passcode_mark != null && row.passcode_mark !== passcodeMark(this.#config);
@@ -205,7 +206,7 @@ export class PasskeyService implements IPasskeyService {
 
   openPasscodeWindow(token: string): void {
     const windows = this.#passcodeWindows;
-    windows.set(hashToken(token), this.#now());
+    windows.set(hashToken(token), this.#dateService.getNow().getTime());
     for (const [hash, opened] of windows) if (!this.#isRecent(opened)) windows.delete(hash);
   }
 
@@ -219,7 +220,7 @@ export class PasskeyService implements IPasskeyService {
 
   // A clock that reads earlier than when it opened closes it.
   #isRecent(opened: number): boolean {
-    const age = this.#now() - opened;
+    const age = this.#dateService.getNow().getTime() - opened;
     return age >= 0 && age < PASSCODE_WINDOW_MS;
   }
 

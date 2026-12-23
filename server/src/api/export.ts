@@ -4,16 +4,15 @@ import { isDate } from '../utils/dates.ts';
 import { badRequest } from '../utils/http-errors.ts';
 import type { IReadonlyExportService } from '../domains/export/interfaces/export-service.ts';
 import type { DateRange } from '../domains/export/types/export.ts';
+import type { IReadonlyDateService } from '../domains/dates/interfaces/date-service.ts';
 
 // Taking your data out: transactions as CSV, everything as JSON.
 export default function exportRoutes({
   exportService,
-  now,
-  today,
+  dateService,
 }: {
   exportService: IReadonlyExportService;
-  now: () => Date;
-  today: () => string;
+  dateService: IReadonlyDateService;
 }) {
   const router = express.Router();
 
@@ -32,14 +31,14 @@ export default function exportRoutes({
 
   router.get('/export/transactions.csv', async (req, res) => {
     const range = dateRange(req);
-    const name = `transactions-${range.from ?? 'start'}-to-${range.to ?? today()}.csv`;
+    const name = `transactions-${range.from ?? 'start'}-to-${range.to ?? dateService.getToday()}.csv`;
     res.set('Content-Type', 'text/csv; charset=utf-8');
     res.set('Content-Disposition', `attachment; filename="${name}"`);
     res.send(exportService.getTransactionsCsv(range));
   });
   router.get('/export/all.json', async (req, res) => {
-    res.set('Content-Disposition', `attachment; filename="budget-export-${today()}.json"`);
-    res.json(exportService.getFullExport(now()));
+    res.set('Content-Disposition', `attachment; filename="budget-export-${dateService.getToday()}.json"`);
+    res.json(exportService.getFullExport());
   });
 
   return router;
