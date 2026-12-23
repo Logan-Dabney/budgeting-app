@@ -12,8 +12,8 @@ CREATE TABLE paybacks (
   id INTEGER PRIMARY KEY,
   split_id INTEGER NOT NULL REFERENCES transaction_splits(id) ON DELETE CASCADE,
   transaction_id TEXT REFERENCES transactions(transaction_id) ON DELETE CASCADE, -- the money that came in; NULL = cash
-  amount REAL NOT NULL CHECK (amount > 0),  -- one payment can cover several parts, each with its own row
-  paid_on TEXT,                             -- the day, for cash only: a transaction has its own date
+  amount REAL NOT NULL CHECK (typeof(amount) = 'real' AND amount > 0), -- one payment can cover several parts, each with its own row
+  paid_on TEXT CHECK (paid_on GLOB '????-??-??'), -- the day, for cash only: a transaction has its own date
   UNIQUE (split_id, transaction_id),
   CHECK ((transaction_id IS NULL) = (paid_on IS NOT NULL))
 );

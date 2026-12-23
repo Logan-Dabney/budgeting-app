@@ -8,6 +8,8 @@ export interface IReadonlyOwedReport {
   getOwedPart(splitId: number): OwedPart | undefined;
   /** Paybacks on the transaction's own parts, and the ones it pays. */
   getPaybacksOfTransactionOldestFirst(transactionId: string): Payback[];
+  /** Payments that pay back more than they are worth now, after a sync changed them, and by how much. */
+  getOverspentPayments(): { transaction_id: string; excess: number }[];
   /**
    * What owed money does to the month with these first and last days (see MonthOwed), and how much of
    * held_back is in categories that rolled over then.

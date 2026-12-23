@@ -11,6 +11,10 @@ export class PaybackStore extends BaseStore implements IPaybackStore {
   #fromTransaction = this.db.prepare<[transactionId: string], { total: number }>(
     'SELECT COALESCE(SUM(amount), 0) AS total FROM paybacks WHERE transaction_id = ?',
   );
+  #newestFrom = this.db.prepare<[transactionId: string], PaybackRow>(
+    'SELECT * FROM paybacks WHERE transaction_id = ? ORDER BY id DESC',
+  );
+  #setAmount = this.db.prepare<{ id: number; amount: number }>('UPDATE paybacks SET amount = :amount WHERE id = :id');
   #pair = this.db.prepare<{ splitId: number; transactionId: string }>(
     'SELECT 1 FROM paybacks WHERE split_id = :splitId AND transaction_id = :transactionId',
   );
@@ -34,6 +38,10 @@ export class PaybackStore extends BaseStore implements IPaybackStore {
     return this.#fromTransaction.getOrThrow(transactionId).total;
   }
 
+  getPaybacksFromTransactionNewestFirst(transactionId: string): PaybackRow[] {
+    return this.#newestFrom.all(transactionId);
+  }
+
   hasPayback(splitId: number, transactionId: string): boolean {
     return Boolean(this.#pair.get({ splitId, transactionId }));
   }
@@ -45,6 +53,10 @@ export class PaybackStore extends BaseStore implements IPaybackStore {
       amount: payback.amount,
       paid_on: payback.paid_on,
     });
+  }
+
+  setPaybackAmount(id: number, amount: number): void {
+    this.#setAmount.run({ id, amount });
   }
 
   deletePayback(id: number): void {

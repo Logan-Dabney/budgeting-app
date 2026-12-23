@@ -9,6 +9,8 @@ export interface IPaybackService {
    * part. 404 or 400.
    */
   addPayback(splitId: unknown, body: Record<string, unknown> | undefined, today: string): OwedPart;
+  /** After a sync: a payment that got smaller pays back less, so the rest is owed again. The newest links give way first. */
+  fitPaybacksToPayments(): void;
   /** Unlinks a payment: the part is owed again. Returns the part. 404. */
   deletePayback(id: unknown): OwedPart;
   /** true: stop expecting what is left, so it counts as your spending. false: expect it again. 404 or 400. */

@@ -45,9 +45,9 @@ export interface IReadonlyTransactionStore {
   countSyncedTransactions(accountId: string): number;
   /**
    * The row a file import already added for a transaction a bank sync brings in: the one closest in
-   * date with the same account and amount, at most `days` apart.
+   * date with the same account and amount, at most `days` apart; with `sameName`, only one named the same.
    */
-  getImportedTwinId(transaction: ImportedTwinQuery, days: number): string | undefined;
+  getImportedTwinId(transaction: ImportedTwinQuery, options: { days: number; sameName: boolean }): string | undefined;
 }
 
 export interface ITransactionStore extends IReadonlyTransactionStore {

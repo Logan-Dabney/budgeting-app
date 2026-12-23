@@ -348,6 +348,16 @@ test('what is owed and paid survives a pending charge posting', () => {
   ]);
 });
 
+test('the posted charge keeps a payment recorded on the pending one, even when both have an owed part', () => {
+  const { add, owe, pay, services, partsOf } = setUp();
+  add('pending', '2026-11-20', 100, 'Dining Out', 1);
+  add('posted', '2026-11-21', 100, 'Dining Out');
+  pay(owe('pending', 100, 60), { cash: true, amount: 25 });
+  owe('posted', 100, 60);
+  services.splitService.carryOverSplits([{ transaction_id: 'posted', pending_transaction_id: 'pending' }]);
+  assert.deepEqual(partsOf('posted')[1], ['Sam', 60, 25, 0]);
+});
+
 test('money that pays you back every month is not a paycheck', () => {
   const { add, owe, pay, services } = setUp();
   const months = ['2026-08', '2026-09', '2026-10', '2026-11', '2026-12'];
@@ -359,6 +369,17 @@ test('money that pays you back every month is not a paycheck', () => {
   assert.equal(income(), 1);
   for (const m of months) pay(owe(`internet-${m}`, 80, 40), { transaction_id: `sam-${m}` });
   assert.equal(income(), 0);
+});
+
+test('a paycheck that also pays you back is still a paycheck, for the rest of it', () => {
+  const { add, owe, pay, services } = setUp();
+  for (const m of ['2026-09', '2026-10', '2026-11', '2026-12']) add(`pay-${m}`, `${m}-05`, -3000, 'Income');
+  add('pay-2027-01', '2027-01-05', -3090, 'Income'); // work repaid a dinner with it
+  add('dinner', '2026-12-20', 120, 'Dining Out');
+  pay(owe('dinner', 120, 90), { transaction_id: 'pay-2027-01' });
+  const [paycheck] = services.recurringService.getRecurring('2027-01-15').income;
+  assert.deepEqual([paycheck.last_date, paycheck.amount], ['2027-01-05', 3000]);
+  assert.equal(services.recurringService.getRecurringLeftThisMonth('2027-01-15').income_expected, 0);
 });
 
 test('Activity and the CSV show the amount that counts', () => {
@@ -462,6 +483,24 @@ for (const paidFrom of ['the budget', 'a rollover budget', 'a sinking fund'] as 
     }
   });
 }
+
+test('a payment that gets smaller pays back less, the newest link first', () => {
+  const s = dinner();
+  s.add('lunch', '2026-11-22', 40, 'Dining Out');
+  const lunch = s.owe('lunch', 40, 40);
+  s.pay(s.sam, { transaction_id: 'zelle', amount: 50 });
+  s.pay(lunch, { transaction_id: 'zelle', amount: 40 });
+  const shrinkTo = (amount: number) => {
+    s.db.prepare("UPDATE transactions SET amount = ? WHERE transaction_id = 'zelle'").run(-amount);
+    s.services.paybackService.fitPaybacksToPayments();
+    const part = (id: number) => s.stores.reports.owed.getOwedPart(id)!.paid_back;
+    return [part(s.sam), part(lunch), s.plan('2026-12').leftover];
+  };
+  assert.deepEqual(shrinkTo(90), [50, 40, 3090]);
+  assert.deepEqual(shrinkTo(60), [50, 10, 3060]);
+  assert.deepEqual(shrinkTo(10), [10, 0, 3010]);
+  assert.deepEqual(shrinkTo(-5), [0, 0, 3000 - 5]);
+});
 
 test('month end: hidden charges count on neither side', () => {
   const { db, plan, sam, pay } = dinner();

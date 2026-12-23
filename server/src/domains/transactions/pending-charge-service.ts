@@ -7,6 +7,7 @@ import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts
 import type { ImportedTwinQuery } from '../../db/types/transaction.ts';
 import type { IFundService } from '../funds/interfaces/fund-service.ts';
 import type { IPendingChargeService } from './interfaces/pending-charge-service.ts';
+import type { IPaybackService } from './interfaces/payback-service.ts';
 import type { IReceiptService } from './interfaces/receipt-service.ts';
 import type { ISplitService } from './interfaces/split-service.ts';
 
@@ -15,6 +16,7 @@ export class PendingChargeService implements IPendingChargeService {
   #paybackStore: IPaybackStore;
   #receiptService: IReceiptService;
   #splitService: ISplitService;
+  #paybackService: IPaybackService;
   #fundService: IFundService;
 
   constructor({
@@ -22,18 +24,21 @@ export class PendingChargeService implements IPendingChargeService {
     paybackStore,
     receiptService,
     splitService,
+    paybackService,
     fundService,
   }: {
     transactionStore: ITransactionStore;
     paybackStore: IPaybackStore;
     receiptService: IReceiptService;
     splitService: ISplitService;
+    paybackService: IPaybackService;
     fundService: IFundService;
   }) {
     this.#transactionStore = transactionStore;
     this.#paybackStore = paybackStore;
     this.#receiptService = receiptService;
     this.#splitService = splitService;
+    this.#paybackService = paybackService;
     this.#fundService = fundService;
   }
 
@@ -44,17 +49,24 @@ export class PendingChargeService implements IPendingChargeService {
       this.#transactionStore.copyDetailsToPosted(t.pending_transaction_id, t.transaction_id);
     }
     this.#splitService.carryOverSplits(added);
+    this.#paybackService.fitPaybacksToPayments();
     this.#fundService.carryFundsToPosted(added);
   }
 
   replaceImportedTwins(added: ImportedTwinQuery[]): void {
-    // One at a time, so two purchases of the same amount take the place of two imported ones.
-    for (const t of added) {
-      const importedId = this.#transactionStore.getImportedTwinId(t, IMPORT_MATCH_DAYS);
-      if (!importedId) continue;
-      this.#splitService.carryOverSplits([{ transaction_id: t.transaction_id, pending_transaction_id: importedId }]);
-      this.#paybackStore.movePaybacksToTransaction(importedId, t.transaction_id);
-      this.#transactionStore.deleteTransaction(importedId);
-    }
+    // One at a time, so two purchases of the same amount take the place of two imported ones. The ones
+    // with the same name first: what someone owes you moves along, and must not land on another purchase.
+    const withoutTwin = added.filter((t) => !this.#replaceTwin(t, { sameName: true }));
+    for (const t of withoutTwin) this.#replaceTwin(t, { sameName: false });
+  }
+
+  // False when no imported row matches.
+  #replaceTwin(t: ImportedTwinQuery, { sameName }: { sameName: boolean }): boolean {
+    const importedId = this.#transactionStore.getImportedTwinId(t, { days: IMPORT_MATCH_DAYS, sameName });
+    if (!importedId) return false;
+    this.#splitService.moveSplitsToReplacement(importedId, t.transaction_id);
+    this.#paybackStore.movePaybacksToTransaction(importedId, t.transaction_id);
+    this.#transactionStore.deleteTransaction(importedId);
+    return true;
   }
 }

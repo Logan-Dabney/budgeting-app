@@ -66,15 +66,16 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
       SELECT transaction_id, date, amount, name, import_source FROM transactions
       WHERE account_id = :accountId AND date BETWEEN :from AND :to`);
   // The imported row closest in date to a transaction a sync brings in: same account, same
-  // amount to the cent, at most :days days apart.
+  // amount to the cent, at most :days days apart, and the same name when one is given.
   #importedTwin = this.db.prepare<
-    { accountId: string; date: string; amount: number; days: number },
+    { accountId: string; date: string; amount: number; days: number; name: string | null },
     { transaction_id: string }
   >(`
       SELECT transaction_id FROM transactions
       WHERE account_id = :accountId AND import_source IS NOT NULL
         AND ROUND(amount * 100) = ROUND(:amount * 100)
         AND ABS(julianday(date) - julianday(:date)) <= :days
+        AND (:name IS NULL OR LOWER(TRIM(name)) = LOWER(TRIM(:name)))
       ORDER BY ABS(julianday(date) - julianday(:date)), transaction_id
       LIMIT 1`);
   #insertImported = this.db.prepare<ImportedTransaction>(`
@@ -205,8 +206,14 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
     });
   }
 
-  getImportedTwinId(t: ImportedTwinQuery, days: number): string | undefined {
-    return this.#importedTwin.get({ accountId: t.account_id, date: t.date, amount: t.amount, days })?.transaction_id;
+  getImportedTwinId(t: ImportedTwinQuery, { days, sameName }: { days: number; sameName: boolean }): string | undefined {
+    return this.#importedTwin.get({
+      accountId: t.account_id,
+      date: t.date,
+      amount: t.amount,
+      days,
+      name: sameName ? t.name : null,
+    })?.transaction_id;
   }
 
   getTransactionFund(transactionId: string): TransactionFund | undefined {

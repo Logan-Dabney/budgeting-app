@@ -575,6 +575,7 @@ export function buildServices(
     paybackStore: stores.paybacks,
     receiptService,
     splitService,
+    paybackService,
     fundService,
   });
   const simplefinSyncService = new SimplefinSyncService({

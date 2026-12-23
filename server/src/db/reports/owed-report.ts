@@ -1,7 +1,7 @@
 // The owed report. Read-only: parts of charges someone owes you, with their charge and what was paid.
 import type { IReadonlyOwedReport } from '../interfaces/owed-report.ts';
 import type { MonthOwed, OwedPart, Payback } from '../../../../shared/types/owed.ts';
-import { COUNTED_PART, PAID_BACK } from '../owed-sql.ts';
+import { COUNTED_PART, PAID_BACK, PAYS_BACK } from '../owed-sql.ts';
 import { BaseReport } from './base-report.ts';
 
 const OWED_PARTS = `
@@ -32,6 +32,10 @@ export class OwedReport extends BaseReport implements IReadonlyOwedReport {
       LEFT JOIN transaction_notes mn ON mn.transaction_id = m.transaction_id
       WHERE s.transaction_id = :transactionId OR p.transaction_id = :transactionId
       ORDER BY date, p.id`);
+
+  #overspent = this.db.prepare<[], { transaction_id: string; excess: number }>(`
+      SELECT t.transaction_id, ROUND(${PAYS_BACK} + t.amount, 2) AS excess FROM transactions t
+      WHERE t.transaction_id IN (SELECT transaction_id FROM paybacks) AND ROUND(${PAYS_BACK} + t.amount, 2) > 0`);
 
   // A part a fund paid for isn't in the month's spending, so there is nothing to hold back.
   #held = this.db.prepare<{ from: string; to: string }, { held: number; in_rollover: number; still_owed: number }>(`
@@ -64,6 +68,10 @@ export class OwedReport extends BaseReport implements IReadonlyOwedReport {
 
   getPaybacksOfTransactionOldestFirst(transactionId: string): Payback[] {
     return this.#paybacks.all({ transactionId });
+  }
+
+  getOverspentPayments(): { transaction_id: string; excess: number }[] {
+    return this.#overspent.all();
   }
 
   getMonthOwed(from: string, to: string): MonthOwed & { held_in_rollover: number } {

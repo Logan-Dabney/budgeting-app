@@ -218,13 +218,21 @@ export class SplitService implements ISplitService {
     for (const t of added) {
       const pendingId = t.pending_transaction_id;
       if (!pendingId || pendingId === t.transaction_id) continue;
-      const splits = this.#transactionSplitStore;
-      const isOwed = (id: string) => splits.getSplitsInOrder(id).some((s) => s.owed_by !== null);
-      // The posted one's own split wins, unless that would lose what someone owes you.
-      if (isOwed(pendingId) && !isOwed(t.transaction_id)) splits.deleteSplitsOfTransaction(t.transaction_id);
-      splits.moveSplitsToPosted(pendingId, t.transaction_id);
+      this.moveSplitsToReplacement(pendingId, t.transaction_id);
     }
     return this.rebalanceSplits();
+  }
+
+  moveSplitsToReplacement(oldId: string, newId: string): void {
+    const splits = this.#transactionSplitStore;
+    // 0: nobody owes you a part. 1: someone does. 2: and paid some of it.
+    const worth = (id: string) => {
+      const owed = splits.getSplitsInOrder(id).filter((s) => s.owed_by !== null);
+      if (!owed.length) return 0;
+      return owed.some((s) => this.#readonlyPaybackStore.getPaidBackOnSplit(s.id) > 0) ? 2 : 1;
+    };
+    if (worth(oldId) > worth(newId)) splits.deleteSplitsOfTransaction(newId);
+    splits.moveSplitsToPosted(oldId, newId);
   }
 
   /** Fit the parts of any split whose total no longer matches its transaction. Returns how many changed. */

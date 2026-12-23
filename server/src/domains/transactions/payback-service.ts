@@ -66,6 +66,19 @@ export class PaybackService implements IPaybackService {
     return this.#getOwedPart(part.split_id);
   }
 
+  fitPaybacksToPayments(): void {
+    for (const { transaction_id: transactionId, excess } of this.#owedReport.getOverspentPayments()) {
+      let over = toCents(excess);
+      for (const p of this.#paybackStore.getPaybacksFromTransactionNewestFirst(transactionId)) {
+        const left = Math.max(0, toCents(p.amount) - over);
+        over -= toCents(p.amount) - left;
+        if (left > 0) this.#paybackStore.setPaybackAmount(p.id, fromCents(left));
+        else this.#paybackStore.deletePayback(p.id);
+        if (over === 0) break;
+      }
+    }
+  }
+
   deletePayback(id: unknown): OwedPart {
     const payback = this.#paybackStore.getPaybackById(Number(id));
     if (!payback) throw notFound();
