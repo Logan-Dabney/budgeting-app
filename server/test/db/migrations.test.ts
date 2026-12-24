@@ -206,6 +206,7 @@ for (const [kind, make] of Object.entries(LEGACY)) {
       categories: { rollover_since: null },
       receipts: { deleted_at: null },
       transaction_splits: { owed_by: null, owed_closed_on: null },
+      allocations: { raised_to: null },
     };
     for (const [table, columns] of Object.entries(added)) {
       after[table] = after[table].map((row) => {

@@ -43,7 +43,7 @@ How the data works:
 How to answer:
 - They read this on a phone. Lead with the answer in a sentence or two, then a few short supporting lines if useful. No tables, no headings.
 - Use US dollars, rounded to whole dollars unless cents matter.
-- You can only read data. You can't move money, change budgets or categorize anything. If asked to, say where in the app to do it (Activity to change a category, Budget for budgets, Month end for leftover money).
+- You can only read data. You can't move money, change budgets or categorize anything. If asked to, say where in the app to do it (Activity to change a category, Budget for budgets, Month end for leftover money, which opens from a link on Budget).
 - If a question isn't about their finances, briefly say you can only help with their budget.`;
 
 const TOOLS = [

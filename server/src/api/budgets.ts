@@ -75,7 +75,7 @@ export default function budgetsRoutes({
   });
 
   router.delete('/months/:month/apply', async (req, res) => {
-    allocationService.undoAllocations(dateService.parseMonthParam(req.params.month));
+    allocationService.undoAllocations(dateService.parseMonthParam(req.params.month), { today: dateService.getToday() });
     res.json({ undone: true });
   });
 

@@ -12,10 +12,15 @@ All notable changes to this project are listed here. The format follows
 - When a bank's sign-in expires, you get an alert and Budget says which bank stopped updating and since when. "Sign in again" on the bank's card in Settings > Accounts signs in to the same link, so its transactions, categories and receipts stay and the next sync catches up. Before, only Accounts and Settings mentioned it, and the only fix was to unlink the bank, which deletes its transactions. For banks linked through Plaid; SimpleFIN ones are still fixed on its site. Nothing to migrate.
 
 ### Changed
-- Bills has its own tab, with the calendar and what each paycheck covers. It takes Month end's place: from the 1st, Budget shows what last month has left to plan until you use that plan, and a link at the bottom of Budget always leads to Month end. Links in alerts you already have still work.
+- Bills has its own tab, with the calendar and what each paycheck covers. It takes Month end's place: from the 1st, Budget shows what last month has left to plan until you use that plan, and a link at the bottom of Budget leads to Month end. Links in alerts you already have still work.
 - Settings > Alerts saves each choice as soon as you make it, and a number when you leave its box, the screen or the app, with "Saved" beside it or why it did not save. Before, leaving without scrolling down to Save lost the changes without a word.
 
+### Changed
+- Month end's "raise budget" now lasts: it raises the category's budget from the next month on (from this month, when you plan an older one late), where before it raised one month only and the budget then dropped back. The suggestion says what the new budget will be, and leaves out what you've already raised it by. A month you gave a budget of its own keeps it. Undo takes the raise back off, unless you've changed that budget since. Raises you made before this update stay as they were. Adds migration `0015_add_allocation_raised_to.sql`. Back up before updating: to go back to an older version after this has run, restore that backup.
+
 ### Fixed
+- Going back to Budget or Month end keeps the month you were looking at, instead of starting again at the usual one.
+- Changes you make to a Month end plan stay when you leave the screen, to look at the payoff plan for example. They are kept on this phone, for each month, and come back if you undo a plan you used. "Undo my changes" goes back to the suggested amounts.
 - When a bank sync replaces a transaction you imported from a file, the category, sinking fund, tax tag, note, name and receipts you gave it move to the bank's copy instead of being lost. Hidden, and a category you checked, move too when both have the same name; a copy matched only by amount and date keeps counting, in case it is another purchase.
 
 ## [1.2.0] - 2026-12-23

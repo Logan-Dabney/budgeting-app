@@ -94,7 +94,7 @@ test("Overview's savings goals card says it failed, with a retry", async () => {
   render(<Insights params={params()} navigate={navigate} />);
   fireEvent.click(within(await card('Savings goals')).getByRole('button', { name: 'Try again' }));
   expect(goalsCalls).toBe(2);
-  expect(await screen.findByText(/Month end suggests/)).toBeTruthy();
+  expect(await screen.findByText(/suggests how much of your leftover/)).toBeTruthy();
 });
 
 test("Debt's retry after the settings failed to load asks for the settings again", async () => {

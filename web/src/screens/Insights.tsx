@@ -389,7 +389,9 @@ function GoalsCard() {
           </li>
         ))}
       </ul>
-      <p className="muted small">Month end suggests how much of your leftover to put toward each goal.</p>
+      <p className="muted small">
+        <a href="#/month-end">Month end</a> suggests how much of your leftover to put toward each goal.
+      </p>
       {editing && (
         <GoalSheet
           goal={editing}

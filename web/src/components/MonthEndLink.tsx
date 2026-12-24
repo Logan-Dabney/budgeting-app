@@ -1,10 +1,13 @@
 import { monthLabel, monthName } from '../utils/dates.ts';
 import { fmt0 } from '../utils/format.ts';
 
-/** On Budget: the way to a month's Month end. `toPlan` is what the month has left over, while nothing is planned for it. */
-export function MonthEndLink({ month, toPlan = null }: { month: string; toPlan?: number | null }) {
+/**
+ * On Budget: the way to a month's Month end. `toPlan` is what the month has left over, while nothing is
+ * planned for it. `from` is the month Budget shows when it isn't this one, for the way back.
+ */
+export function MonthEndLink({ month, toPlan = null, from }: { month: string; toPlan?: number | null; from?: string }) {
   return (
-    <a className="card settings-row" href={`#/month-end?month=${month}`}>
+    <a className="card settings-row" href={`#/month-end?month=${month}${from ? `&from=${from}` : ''}`}>
       <span>
         <strong>
           {toPlan === null

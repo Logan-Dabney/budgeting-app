@@ -35,21 +35,21 @@ Everything the app does, screen by screen. Want to see it first? Run the
   unspent money" in a category's sheet and what it doesn't spend carries into next month's budget,
   while going over comes out of it ("+$42 from October"). It starts the month you turn it on.
 - **Month end**: works out income minus spending (leaving out what rollover categories keep) and suggests, in order:
-  1. raising next month's budget for categories you overspent three months in a row,
+  1. raising the budget, from the next month on, for categories you overspent three months in a row,
   2. building your emergency fund (3 months of spending by default),
   3. the extra mortgage payments your mortgage payoff plan calls for that month, then paying extra on your debt with an interest rate of 5% or more, aimed at the debt your payoff plan targets first,
   4. staying on pace for goals with a date,
   5. splitting the rest between investing and savings.
-     You can edit or untick any line, then tap "Use this plan" once the month is over. Goals get credited and
-     raised budgets apply next month. **It never moves money.** You do that in your bank or Robinhood.
-     From the 1st, Budget shows what last month has left to plan until you use the plan; after that, the link at
-     the bottom of Budget leads to Month end.
+  You can edit or untick any line, then tap "Use this plan" once the month is over. Your changes
+  stay on this phone, so you can leave and come back. Goals get credited and raised budgets apply from the next month on. **It never moves money.** You do that in your bank or Robinhood.
+  From the 1st, Budget shows what last month has left to plan until you use the plan. Otherwise the link at the
+  bottom of Budget leads to Month end.
 - **Bills**:
-  - _Calendar_: every bill, card payment and paycheck on a month calendar, paid ones greyed out, with your
+  - *Calendar*: every bill, card payment and paycheck on a month calendar, paid ones greyed out, with your
     checking balance projected for each day ahead (up to 3 months out). Days where it would drop under
     your low-balance amount ($100 by default, in Settings) are tinted red, and you get a notification
     about two weeks ahead saying which bill causes it and how much to move into checking.
-  - _By paycheck_: what each paycheck covers before the next one, for now and the next two. From what's in
+  - *By paycheck*: what each paycheck covers before the next one, for now and the next two. From what's in
     checking (or the paycheck) it takes the bills up to and including the next payday, everyday spending, the
     low-balance amount from Settings, money you've already set aside, and this month's sinking-fund amounts. When a
     later paycheck can't cover its bills, the earlier one keeps the difference. The rest is "Left to use". It says how
@@ -58,27 +58,27 @@ Everything the app does, screen by screen. Want to see it first? Run the
     decides about what's left. A rollover budget's money spent on a card counts as spent right away, not when you
     pay the card.
 - **Insights**:
-  - _This week_: what you spent (bills listed separately), compared with a typical week, plus anything unusual.
-  - _Cash until payday_: your checking balance projected to the next paycheck, from upcoming bills, your usual
+  - *This week*: what you spent (bills listed separately), compared with a typical week, plus anything unusual.
+  - *Cash until payday*: your checking balance projected to the next paycheck, from upcoming bills, your usual
     card payments and your usual daily spending. Until every card has a regular monthly payment, what you spend on
     cards counts as you spend it.
-  - _Bills and subscriptions_: found automatically from charges that repeat on a schedule, with the next date and a flag when a price goes up.
-  - _Savings goals_: progress, and how much a month each needs to hit its date. Month end feeds them.
-  - _Net worth_: bank, brokerage and card balances over time (one point per day). When accounts were added in the
+  - *Bills and subscriptions*: found automatically from charges that repeat on a schedule, with the next date and a flag when a price goes up.
+  - *Savings goals*: progress, and how much a month each needs to hit its date. Month end feeds them.
+  - *Net worth*: bank, brokerage and card balances over time (one point per day). When accounts were added in the
     period shown, it names them, since their balances aren't money you made.
-  - _Trends_: spending by category month over month, with callouts like "92% more on Dining Out
+  - *Trends*: spending by category month over month, with callouts like "92% more on Dining Out
     than in October", and this month so far vs the same point last month. Tap a category's
     bar to see that month's transactions.
-  - _Debt_: a payoff plan for your cards and loans. Avalanche (highest interest first, least
+  - *Debt*: a payoff plan for your cards and loans. Avalanche (highest interest first, least
     interest overall) or snowball (smallest balance first). Set an extra amount per month and see
     your debt-free date, total interest, the payoff order, and how it compares with paying only minimums.
     Your home shows here too: its value, what you owe on it, and your equity.
-  - _Mortgage payoff planner_ (Debt tab, under your mortgage): your payoff date and interest left on
+  - *Mortgage payoff planner* (Debt tab, under your mortgage): your payoff date and interest left on
     schedule, and what extra payments change: an amount every month, one a year (pick the month), and
     one-time lump sums. Numbers update as you type; "Save my plan" makes month end suggest each extra
     payment when it comes due. Escrow is left out, so only principal and interest count. It also shows
     what half your usual month-end leftover would do if it went to the mortgage too.
-  - _Home value_: add your home under Settings > Accounts (Add > Home or property) with its address. With a free
+  - *Home value*: add your home under Settings > Accounts (Add > Home or property) with its address. With a free
     [RentCast](https://app.rentcast.io/app/api) API key in Settings > Keys and services, the server gets a new value
     estimate about once a month (1 of the free plan's 50 requests) and counts it in net worth. Zillow and
     Redfin have no public API, so RentCast is the source. Without a key, or with automatic updates off,
@@ -88,7 +88,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
     lookups are used up, the home keeps its last value until the 1st; account syncing isn't affected.
     If the estimate looks off, add the home's bedrooms, bathrooms and square feet: they're sent with each
     lookup in place of RentCast's public records, and the Debt tab shows what RentCast based its estimate on.
-  - _Taxes_: a year-round tracker for tax time (not tax advice). It spots donations, medical and
+  - *Taxes*: a year-round tracker for tax time (not tax advice). It spots donations, medical and
     dental bills, HSA contributions, property tax and state, local and federal tax payments in your
     transactions (pharmacy runs and vet bills are left out). Change or add a tag from any transaction
     in Activity. Mortgage interest comes from your lender through Plaid, or is estimated from each
@@ -97,7 +97,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
     estimate of gains on what you sold (oldest shares first, long vs short term). It compares
     itemizing with the standard deduction for your filing status (2025 and 2026 IRS amounts), and
     "Export CSV" makes a file for your tax preparer.
-  - _Ask_: questions in plain English ("how much did I spend at Amazon this year?"). Claude looks up
+  - *Ask*: questions in plain English ("how much did I spend at Amazon this year?"). Claude looks up
     the answer in your data with read-only tools. Needs an Anthropic API key
     (from console.anthropic.com) in Settings > Keys and services; without it the tab says how to turn it on. Your question and the
     data Claude looks up are sent to Anthropic's API to answer it, and each question costs a little API usage.
@@ -173,5 +173,5 @@ Everything the app does, screen by screen. Want to see it first? Run the
 
 - It never moves money. Plaid is only asked for read-only products (transactions, investments,
   liabilities), and every suggestion is something you do yourself in your bank or brokerage.
-- It never sends your data anywhere except Plaid, plus Anthropic if you turn on _Ask_ and RentCast
+- It never sends your data anywhere except Plaid, plus Anthropic if you turn on *Ask* and RentCast
   (the home's address only) if you turn on home value estimates.

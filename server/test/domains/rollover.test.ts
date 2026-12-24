@@ -295,3 +295,147 @@ test('a rollover category with no budget this month still alerts on what it carr
   const alerts = services.alertService.checkAlerts('2026-11-06').filter((a) => a.kind === 'budget');
   assert.equal(alerts[0]?.title, 'Groceries is at 95% of its budget');
 });
+
+// Month end's "raise budget": a raise lasts from the next month on, and Undo takes it all back.
+function setUpOver() {
+  const s = setUp();
+  for (const m of ['08', '09', '10', '11']) {
+    s.add(`2026-${m}-01`, -3000, s.id('Income'));
+    s.add(`2026-${m}-10`, 450); // 50 over the 400 budget
+  }
+  const { allocationService } = s.services;
+  const today = '2026-12-02';
+  const find = (month = '2026-11') =>
+    allocationService.suggestAllocations(month, { today }).suggestions.find((x) => x.type === 'raise_budget');
+  const apply = (amount = 50, month = '2026-11') =>
+    allocationService.applyAllocations(
+      month,
+      [{ type: 'raise_budget', target_id: s.groceries, label: 'Groceries budget', amount }],
+      { today },
+    );
+  const setFromDecember = (amount: number) =>
+    s.services.budgetService.setEveryMonthBudgets('2026-12', [{ category_id: s.groceries, amount }], { today });
+  const budgets = () => ['2026-10', '2026-11', '2026-12', '2027-01'].map((m) => s.row(m).budget);
+  return {
+    ...s,
+    setFromDecember,
+    find,
+    apply,
+    budgets,
+    undo: (month = '2026-11', on = today) => allocationService.undoAllocations(month, { today: on }),
+  };
+}
+
+test('a raised budget lasts, earlier months keep theirs, and Undo puts it back', () => {
+  const { find, apply, budgets, undo } = setUpOver();
+  assert.equal(find()?.budget_now, 400);
+  assert.equal(apply()[0].raised_to, 450);
+  assert.deepEqual(budgets(), [400, 400, 450, 450]);
+  undo();
+  assert.deepEqual(budgets(), [400, 400, 400, 400]);
+});
+
+test('a month with a budget of its own keeps it through a raise and its Undo', () => {
+  const { groceries, services, find, apply, budgets, undo } = setUpOver();
+  services.budgetService.setMonthBudget('2026-12', groceries, 700); // a big December only
+  assert.equal(find()?.budget_now, 400);
+  apply();
+  assert.deepEqual(budgets(), [400, 400, 700, 450]);
+  undo();
+  assert.deepEqual(budgets(), [400, 400, 700, 400]);
+});
+
+test('a budget raised since is raised only by what is still missing, or not at all', () => {
+  const { find, setFromDecember, apply, budgets } = setUpOver();
+  setFromDecember(420);
+  assert.deepEqual([find()?.budget_now, find()?.amount], [420, 30]);
+  assert.deepEqual([find('2026-10')?.budget_now, find('2026-10')?.amount], [420, 30]);
+  // October planned late: it starts this month, so November keeps the budget it had.
+  apply(30, '2026-10');
+  assert.deepEqual(budgets(), [400, 400, 450, 450]);
+  assert.equal(find(), undefined, 'November needs no more');
+  setFromDecember(500);
+  assert.equal(find(), undefined);
+});
+
+test('a raise is suggested when only the next month was cut', () => {
+  const { groceries, services, find } = setUpOver();
+  services.budgetService.setMonthBudget('2026-12', groceries, 300);
+  assert.equal(find()?.amount, 50);
+});
+
+test('Undo leaves a budget you changed since the raise alone', () => {
+  const { setFromDecember, apply, budgets, undo } = setUpOver();
+  apply();
+  setFromDecember(420);
+  undo();
+  assert.deepEqual(budgets(), [400, 400, 420, 420]);
+});
+
+test('Undo after a later change takes the raise off the months before it', () => {
+  const { groceries, services, apply, budgets, undo } = setUpOver();
+  apply();
+  services.budgetService.setEveryMonthBudgets('2027-01', [{ category_id: groceries, amount: 500 }], {
+    today: '2027-01-05',
+  });
+  undo('2026-11', '2027-01-05');
+  assert.deepEqual(budgets(), [400, 400, 400, 500]);
+});
+
+test('raises on top of each other come off in either order', () => {
+  for (const order of [
+    ['2026-11', '2026-12'],
+    ['2026-12', '2026-11'],
+  ]) {
+    const { groceries, services, apply, budgets, undo } = setUpOver();
+    apply();
+    services.allocationService.applyAllocations(
+      '2026-12',
+      [{ type: 'raise_budget', target_id: groceries, amount: 20 }],
+      { today: '2027-01-05' },
+    );
+    assert.deepEqual(budgets(), [400, 400, 450, 470]);
+    undo(order[0], '2027-01-05');
+    assert.deepEqual(budgets(), order[0] === '2026-11' ? [400, 400, 400, 420] : [400, 400, 450, 450]);
+    undo(order[1], '2027-01-05');
+    assert.deepEqual(budgets(), [400, 400, 400, 400]);
+  }
+});
+
+test('Undo of a raise from before it lasted lowers only the month it raised', () => {
+  const { db, groceries, services, budgets, undo } = setUpOver();
+  db.prepare("INSERT INTO allocations (month, type, target_id, label, amount) VALUES ('2026-11', ?, ?, 'x', 50)").run(
+    'raise_budget',
+    groceries,
+  );
+  services.budgetService.setMonthBudget('2026-12', groceries, 450);
+  undo();
+  assert.deepEqual(budgets(), [400, 400, 400, 400]);
+});
+
+test('a raise leaves what a rollover category carried in alone', () => {
+  const { turnOn, row, apply } = setUpOver();
+  turnOn('2026-10');
+  const before = row('2026-12').carried;
+  apply();
+  assert.equal(row('2026-12').carried, before);
+});
+
+test('Undo works after the raised category was deleted, and a failed plan raises nothing', () => {
+  const { groceries, services, apply, budgets, undo, row } = setUpOver();
+  assert.throws(() =>
+    services.allocationService.applyAllocations(
+      '2026-11',
+      [
+        { type: 'raise_budget', target_id: groceries, amount: 50 },
+        { type: 'raise_budget', target_id: 9999, amount: 50 },
+      ],
+      { today: '2026-12-02' },
+    ),
+  );
+  assert.deepEqual(budgets(), [400, 400, 400, 400]);
+  apply();
+  services.categoryService.deleteCategory(groceries);
+  undo();
+  assert.equal(row('2026-12'), undefined);
+});

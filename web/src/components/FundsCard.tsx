@@ -156,8 +156,8 @@ export function FundsCard({ asOfToday = false }: { asOfToday?: boolean }) {
               ))}
             </ul>
             <p className="muted small">
-              Month end puts each fund's set-aside first. Pick a fund on any transaction (or in an auto-rule) to pay
-              from it.
+              <a href="#/month-end">Month end</a> puts each fund's set-aside first. Pick a fund on any transaction (or
+              in an auto-rule) to pay from it.
             </p>
           </>
         )}

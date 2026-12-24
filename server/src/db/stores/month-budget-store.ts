@@ -17,7 +17,7 @@ export class MonthBudgetStore extends BaseStore implements IMonthBudgetStore {
         ON CONFLICT(month, category_id) DO NOTHING`,
   );
   #lower = this.db.prepare<{ month: string; categoryId: number; amount: number }>(
-    'UPDATE month_budgets SET amount = amount - :amount WHERE month = :month AND category_id = :categoryId',
+    'UPDATE month_budgets SET amount = MAX(0, amount - :amount) WHERE month = :month AND category_id = :categoryId',
   );
 
   getMonthBudgetAmount(month: string, categoryId: number): number | undefined {

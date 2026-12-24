@@ -24,6 +24,7 @@ import type { IReadonlyMortgageReport } from '../../db/interfaces/mortgage-repor
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { IReadonlyBudgetService } from './interfaces/budget-service.ts';
 import type { IReadonlyBudgetSettingsService } from './interfaces/budget-settings-service.ts';
+import type { ICategoryService } from '../transactions/interfaces/category-service.ts';
 import type { IReadonlyFundService } from '../funds/interfaces/fund-service.ts';
 import type { IReadonlyDebtService } from '../planning/interfaces/debt-service.ts';
 import type { IAllocationService } from './interfaces/allocation-service.ts';
@@ -40,8 +41,8 @@ import type {
   AllocationInput,
 } from './types/allocation.ts';
 
-// The month a fund's share of `month`'s leftover is for: the one after it, or today's once that has passed.
-function fundMonth(month: string, today: string): string {
+// The month a fund's share of `month`'s leftover is for, and a raised budget starts: the one after it, or today's once that has passed.
+function startMonth(month: string, today: string): string {
   const next = shiftMonth(month, 1);
   return next > monthOf(today) ? next : monthOf(today);
 }
@@ -56,6 +57,7 @@ export class AllocationService implements IAllocationService {
   #mortgageReport: IReadonlyMortgageReport;
   #owedReport: IReadonlyOwedReport;
   #budgetService: IReadonlyBudgetService;
+  #categoryService: ICategoryService;
   #budgetSettingsService: IReadonlyBudgetSettingsService;
   #fundService: IReadonlyFundService;
   #debtService: IReadonlyDebtService;
@@ -71,6 +73,7 @@ export class AllocationService implements IAllocationService {
     mortgageReport,
     owedReport,
     budgetService,
+    categoryService,
     budgetSettingsService,
     fundService,
     debtService,
@@ -85,6 +88,7 @@ export class AllocationService implements IAllocationService {
     mortgageReport: IReadonlyMortgageReport;
     owedReport: IReadonlyOwedReport;
     budgetService: IReadonlyBudgetService;
+    categoryService: ICategoryService;
     budgetSettingsService: IReadonlyBudgetSettingsService;
     fundService: IReadonlyFundService;
     debtService: IReadonlyDebtService;
@@ -99,6 +103,7 @@ export class AllocationService implements IAllocationService {
     this.#mortgageReport = mortgageReport;
     this.#owedReport = owedReport;
     this.#budgetService = budgetService;
+    this.#categoryService = categoryService;
     this.#budgetSettingsService = budgetSettingsService;
     this.#fundService = fundService;
     this.#debtService = debtService;
@@ -180,7 +185,7 @@ export class AllocationService implements IAllocationService {
   /**
    * Suggest where a month's leftover money should go. Order of priority:
    *  0. Top up sinking funds: next month's set-aside for each fund and group.
-   *  1. Raise next month's budget for categories over budget three months in a row.
+   *  1. Raise the budget, from next month on, for categories over budget three months in a row.
    *  2. Build the emergency fund (up to emergencyFundShare of the leftover).
    *  3. Make the extra mortgage payments your payoff plan calls for, then pay
    *     extra on debt at debtMinRate APR or more (up to debtShare of what's left),
@@ -244,7 +249,9 @@ export class AllocationService implements IAllocationService {
         .flatMap((c) => (c && c.spent > c.budget ? [round2(c.spent - c.budget)] : []));
       if (overages.length === history.length) {
         const avg = Math.ceil(overages.reduce((a, b) => a + b, 0) / overages.length);
-        const amount = take(avg);
+        // Up to what this month needed: less when the budget was raised since, by hand or by a later plan.
+        const usual = this.#getUsualBudget(cat.id);
+        const amount = take(Math.min(avg, cat.budget + avg - usual));
         if (amount > 0) {
           suggestions.push({
             type: 'raise_budget',
@@ -252,6 +259,7 @@ export class AllocationService implements IAllocationService {
             label: `${cat.name} budget`,
             amount,
             reason: `Over budget three months in a row, by about ${formatMoneyWhole(avg)} on average.`,
+            budget_now: usual,
           });
         }
       }
@@ -430,7 +438,7 @@ export class AllocationService implements IAllocationService {
   // finished month goes toward what's coming next), less anything already put in. For a month from
   // before last, what this month needs. The reason says which month it is.
   #getFundSuggestions(month: string, today: string): AllocationSuggestion[] {
-    const planMonth = fundMonth(month, today);
+    const planMonth = startMonth(month, today);
     const asOf = `${planMonth}-01` > today ? `${planMonth}-01` : today;
     const plan = flatFunds(this.#fundService.getFundPlan(asOf));
     const forMonth = `For ${monthName(planMonth)}:`;
@@ -451,7 +459,52 @@ export class AllocationService implements IAllocationService {
       }));
   }
 
-  // Record what you decided. Goals get credited and raised budgets land on next month.
+  #getUsualBudget(categoryId: number): number {
+    const category = this.#readonlyCategoryStore.getCategoryById(categoryId);
+    if (!category) throw new Error(`No category ${String(categoryId)}`);
+    return round2(category.monthly_budget);
+  }
+
+  // Raises a category's usual budget from `start` on and returns the new one. `start` has a budget of its
+  // own after the usual one was last set, the same amount; one you gave that month alone stays.
+  #raiseBudget(start: string, categoryId: number, amount: number): number {
+    const usual = this.#getUsualBudget(categoryId);
+    const raisedTo = round2(usual + amount);
+    this.#categoryService.updateCategory(categoryId, { monthly_budget: raisedTo }, { budgetFrom: start });
+    if (this.#monthBudgetStore.getMonthBudgetAmount(start, categoryId) === usual)
+      this.#monthBudgetStore.upsertMonthBudget(start, categoryId, raisedTo);
+    return raisedTo;
+  }
+
+  // Takes a raise back, from the usual budget and the months up to today's that got it written down. A
+  // budget you changed since stays as you set it. Raises applied on top of this one stay, that much lower.
+  #undoRaise(raise: AllocationRow & { raised_to: number }, today: string): void {
+    const categoryId = raise.target_id as number;
+    if (!this.#readonlyCategoryStore.getCategoryById(categoryId)) return; // deleted since
+    const onTop: number[] = [];
+    let latest = raise.raised_to;
+    for (const later of this.#allocationStore.getRaisesAfter(raise.id, categoryId)) {
+      if (round2(later.raised_to - later.amount) !== latest) break;
+      latest = later.raised_to;
+      onTop.push(latest);
+      this.#allocationStore.updateRaisedTo(later.id, round2(latest - raise.amount));
+    }
+    const raised = [raise.raised_to, ...onTop];
+    const next = shiftMonth(raise.month, 1);
+    if (this.#getUsualBudget(categoryId) === latest)
+      this.#categoryService.updateCategory(
+        categoryId,
+        { monthly_budget: round2(latest - raise.amount) },
+        { budgetFrom: next },
+      );
+    for (let m = next; m <= monthOf(today); m = shiftMonth(m, 1)) {
+      const budget = this.#monthBudgetStore.getMonthBudgetAmount(m, categoryId);
+      if (budget !== undefined && raised.includes(budget))
+        this.#monthBudgetStore.upsertMonthBudget(m, categoryId, round2(budget - raise.amount));
+    }
+  }
+
+  // Record what you decided. Goals get credited and raised budgets start next month.
   applyAllocations(month: string, allocations: AllocationInput[], { today }: { today: string }): AllocationRow[] {
     monthBounds(month);
     // What's left over can still change until the month has ended.
@@ -459,7 +512,6 @@ export class AllocationService implements IAllocationService {
     const fundContributions = this.#fundContributionStore;
     const allocationStore = this.#allocationStore;
     const goals = this.#goalStore;
-    const monthBudgets = this.#monthBudgetStore;
     const valid = ['goal', 'raise_budget', 'debt', 'invest', 'savings', 'fund'];
     for (const a of allocations) {
       if (!valid.includes(a.type)) throw badRequest(`Unknown allocation type ${a.type}`);
@@ -471,7 +523,6 @@ export class AllocationService implements IAllocationService {
     if (allocationStore.countAllocationsForMonth(month) > 0) {
       throw new HttpError(409, `Leftover for ${month} was already applied`);
     }
-    const next = shiftMonth(month, 1);
     this.#transactionRunner.runInTransaction(() => {
       for (const a of allocations) {
         const amount = Number(a.amount);
@@ -484,25 +535,19 @@ export class AllocationService implements IAllocationService {
           target_id: a.target_id ?? null,
           label: a.label || a.type,
           amount,
+          raised_to: a.type === 'raise_budget' ? this.#raiseBudget(startMonth(month, today), targetId, amount) : null,
         });
         if (a.type === 'fund') {
           // Lands on the 1st of the month its suggestion was for: it's that month's set-aside.
           fundContributions.insertFundContribution({
             fund_id: Number(a.target_id),
-            date: `${fundMonth(month, today)}-01`,
+            date: `${startMonth(month, today)}-01`,
             amount,
             note: `From ${month} leftover`,
             allocation_id: allocationId,
           });
         } else if (a.type === 'goal') {
           goals.creditGoal(targetId, amount);
-        } else if (a.type === 'raise_budget') {
-          const cat = this.#readonlyCategoryStore.getCategoryById(targetId);
-          const existing = monthBudgets.getMonthBudgetAmount(next, targetId);
-          const base = existing !== undefined ? existing : cat?.monthly_budget;
-          // An unknown category with no budget for the month fails, as reading its budget did.
-          if (base === undefined) throw new Error(`No category ${String(a.target_id)}`);
-          monthBudgets.upsertMonthBudget(next, targetId, base + amount);
         }
       }
     });
@@ -510,19 +555,21 @@ export class AllocationService implements IAllocationService {
   }
 
   // Undo a month's applied leftover (e.g. you changed your mind).
-  undoAllocations(month: string): void {
+  undoAllocations(month: string, { today }: { today: string }): void {
     const next = shiftMonth(month, 1);
     const fundContributions = this.#fundContributionStore;
     const allocations = this.#allocationStore;
     const goals = this.#goalStore;
     const monthBudgets = this.#monthBudgetStore;
     this.#transactionRunner.runInTransaction(() => {
-      for (const a of allocations.getAllocationsForMonthInAppliedOrder(month)) {
+      // Newest first, so two raises of one category come off in turn.
+      for (const a of allocations.getAllocationsForMonthInAppliedOrder(month).reverse()) {
         // A goal allocation saved without an id matched no goal, then and now.
         if (a.type === 'goal' && a.target_id != null) {
           goals.debitGoal(a.target_id, a.amount);
         } else if (a.type === 'raise_budget') {
-          monthBudgets.lowerMonthBudget(next, a.target_id as number, a.amount);
+          if (a.raised_to !== null) this.#undoRaise({ ...a, raised_to: a.raised_to }, today);
+          else monthBudgets.lowerMonthBudget(next, a.target_id as number, a.amount);
         }
       }
       fundContributions.deleteMonthEndFundContributions(month);
