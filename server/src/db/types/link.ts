@@ -21,6 +21,8 @@ export type LinkRow = {
   last_error: string | null;
   created_at: string;
   provider: LinkProvider;
+  /** Who linked it; null for the manual one and the sample data. */
+  linked_by: number | null;
 };
 
 /** A connection as the Accounts screen lists it: never the token or the cursor. */
@@ -30,7 +32,10 @@ export type LinkSummary = Pick<
 >;
 
 /** What linking a connection saves. access_token_enc is already encrypted ('' for none). */
-export type NewLink = Pick<LinkRow, 'item_id' | 'access_token_enc' | 'institution_id' | 'institution_name' | 'kind'> & {
+export type NewLink = Pick<
+  LinkRow,
+  'item_id' | 'access_token_enc' | 'institution_id' | 'institution_name' | 'kind' | 'linked_by'
+> & {
   /** Plaid when left out. */
   provider?: LinkProvider;
 };

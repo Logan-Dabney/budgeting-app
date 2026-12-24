@@ -20,4 +20,6 @@ export type PushAlert = {
   title: string;
   body: string;
   url?: string | null;
+  /** Who it is for; everyone when left out. */
+  person_id?: number | null;
 };

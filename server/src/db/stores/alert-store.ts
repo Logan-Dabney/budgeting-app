@@ -1,33 +1,39 @@
 // The alerts table. Statements run inside whatever transaction the caller has open.
 import type { StatementResultingChanges } from 'node:sqlite';
 import type { IAlertStore } from '../interfaces/alert-store.ts';
-import type { AlertKind, AlertRow, NewAlert } from '../types/alert.ts';
+import type { AlertReader, AlertRow, NewAlert } from '../types/alert.ts';
 import { BaseStore } from './base-store.ts';
 
-// `:hiddenKinds` is a JSON list.
-const NOT_HIDDEN = 'kind NOT IN (SELECT value FROM json_each(:hiddenKinds))';
+// What one person sees: the alerts for everyone and their own. `:hiddenKinds` is a JSON list.
+const VISIBLE = `(person_id IS NULL OR person_id = :personId)
+  AND kind NOT IN (SELECT value FROM json_each(:hiddenKinds))`;
+type VisibleValues = { personId: number; hiddenKinds: string };
+const visibleValues = ({ personId, hiddenKinds }: AlertReader): VisibleValues => ({
+  personId,
+  hiddenKinds: JSON.stringify(hiddenKinds),
+});
 
 export class AlertStore extends BaseStore implements IAlertStore {
-  #newestFirst = this.db.prepare<{ limit: number; hiddenKinds: string }, AlertRow>(
-    `SELECT * FROM alerts WHERE ${NOT_HIDDEN} ORDER BY id DESC LIMIT :limit`,
+  #newestFirst = this.db.prepare<VisibleValues & { limit: number }, AlertRow>(
+    `SELECT * FROM alerts WHERE ${VISIBLE} ORDER BY id DESC LIMIT :limit`,
   );
-  #unreadCount = this.db.prepare<{ hiddenKinds: string }, { n: number }>(
-    `SELECT COUNT(*) AS n FROM alerts WHERE read = 0 AND ${NOT_HIDDEN}`,
+  #unreadCount = this.db.prepare<VisibleValues, { n: number }>(
+    `SELECT COUNT(*) AS n FROM alerts WHERE read = 0 AND ${VISIBLE}`,
   );
   #withKey = this.db.prepare<[key: string], AlertRow>('SELECT * FROM alerts WHERE key = ?');
-  #insert = this.db.prepare<NewAlert>(`INSERT OR IGNORE INTO alerts (key, kind, title, body, data, url)
-        VALUES (:key, :kind, :title, :body, :data, :url)`);
-  #markAllRead = this.db.prepare<{ hiddenKinds: string }>(
-    `UPDATE alerts SET read = 1 WHERE read = 0 AND ${NOT_HIDDEN}`,
-  );
+  #insert = this.db.prepare<
+    Required<NewAlert>
+  >(`INSERT OR IGNORE INTO alerts (key, kind, title, body, data, url, person_id)
+        VALUES (:key, :kind, :title, :body, :data, :url, :person_id)`);
+  #markAllRead = this.db.prepare<VisibleValues>(`UPDATE alerts SET read = 1 WHERE read = 0 AND ${VISIBLE}`);
   #deleteAll = this.db.prepare('DELETE FROM alerts');
 
-  getAlertsNewestFirst(limit: number, hiddenKinds: readonly AlertKind[] = []): AlertRow[] {
-    return this.#newestFirst.all({ limit, hiddenKinds: JSON.stringify(hiddenKinds) });
+  getAlertsNewestFirst(reader: AlertReader, limit: number): AlertRow[] {
+    return this.#newestFirst.all({ limit, ...visibleValues(reader) });
   }
 
-  getUnreadAlertCount(hiddenKinds: readonly AlertKind[] = []): number {
-    return this.#unreadCount.getOrThrow({ hiddenKinds: JSON.stringify(hiddenKinds) }).n;
+  getUnreadAlertCount(reader: AlertReader): number {
+    return this.#unreadCount.getOrThrow(visibleValues(reader)).n;
   }
 
   hasAlertWithKey(key: string): boolean {
@@ -46,11 +52,12 @@ export class AlertStore extends BaseStore implements IAlertStore {
       body: alert.body,
       data: alert.data,
       url: alert.url,
+      person_id: alert.person_id ?? null,
     });
   }
 
-  markAllAlertsRead(hiddenKinds: readonly AlertKind[] = []): void {
-    this.#markAllRead.run({ hiddenKinds: JSON.stringify(hiddenKinds) });
+  markAllAlertsRead(reader: AlertReader): void {
+    this.#markAllRead.run(visibleValues(reader));
   }
 
   deleteAllAlerts(): void {

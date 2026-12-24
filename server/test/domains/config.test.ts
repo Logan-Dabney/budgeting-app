@@ -244,6 +244,7 @@ test('missing Plaid keys raise an alert only when a bank is linked', () => {
     institution_id: null,
     institution_name: 'Bank',
     kind: 'bank',
+    linked_by: null,
   });
   assert.deepEqual(
     noKeys.getConfigAlerts('2026-12-21').map((a) => a.key),
@@ -357,7 +358,7 @@ test('linking and syncing use the Plaid client, redirect address and time zone i
   // These two zones are 25 hours apart, so never on the same day.
   service.saveConfigValues({ TIMEZONE: 'Pacific/Pago_Pago' });
   const before = localToday('Pacific/Pago_Pago', new Date());
-  await services.linkService.linkConnection({ publicToken: 'p', kind: 'investments' });
+  await services.linkService.linkConnection({ publicToken: 'p', kind: 'investments', linkedBy: 1 });
   assert.deepEqual(used.splice(0), [`old sync ${before}`]);
 
   plaid = makePlaid('new');
@@ -391,6 +392,7 @@ test('the scheduled job raises the alert about settings once', async () => {
     institution_id: null,
     institution_name: 'Bank',
     kind: 'bank',
+    linked_by: null,
   });
   const tick = async () => {
     const created = await scheduledTick({

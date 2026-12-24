@@ -242,6 +242,11 @@ export class PasskeyService implements IPasskeyService {
     this.#sessionStore.setSessionPasscodeMark(hashToken(token), passcodeMark(this.#config, person));
   }
 
+  endAllSignIns(personId: number): void {
+    this.#passkeyStore.deletePasskeysOf(personId);
+    this.#sessionStore.deleteSessionsOf(personId);
+  }
+
   openPasscodeWindow(token: string): void {
     const windows = this.#passcodeWindows;
     windows.set(hashToken(token), this.#dateService.getNow().getTime());
@@ -365,6 +370,8 @@ export class PasskeyService implements IPasskeyService {
     name: unknown,
   ): Promise<{ id: string; name: string }> {
     return this.#faceIdCheck(async () => {
+      // Read first: a passcode set while the key is checked ended this sign-in, so the key isn't saved.
+      const passcodeHash = this.#readonlyPersonStore.getPersonById(personId)?.passcode_hash;
       const { origin, rpID } = relyingParty(requestOrigin, this.#config.appOrigin);
       const { verified, registrationInfo } = await verifyRegistrationResponse({
         // As the app sent it: the library checks its shape (one it can't read is a 400, from #faceIdCheck).
@@ -375,6 +382,8 @@ export class PasskeyService implements IPasskeyService {
         requireUserVerification: true,
       });
       if (!verified) throw new HttpError(400, "Face ID couldn't be set up");
+      if (this.#readonlyPersonStore.getPersonById(personId)?.passcode_hash !== passcodeHash)
+        throw new HttpError(401, 'Unauthorized');
       const { credential } = registrationInfo;
       const keyName = String(name || 'This device').slice(0, 60);
       this.#passkeyStore.insertPasskey({

@@ -42,7 +42,7 @@ const screens: [string, () => ReactElement, string][] = [
   ['Month end', () => <MonthEnd params={params()} navigate={navigate} />, 'Loading month end'],
   ['Report', () => <Report params={params()} navigate={navigate} />, 'Loading the report'],
   ['Year in review', () => <YearReview params={params()} navigate={navigate} />, 'Loading the year'],
-  ['Accounts', () => <Accounts navigate={navigate} />, 'Loading accounts'],
+  ['Accounts', () => <Accounts params={params()} navigate={navigate} />, 'Loading accounts'],
   ['Settings > Accounts', () => <AccountSetup params={params()} navigate={navigate} />, 'Loading accounts'],
   ['Insights > Overview', () => <Insights params={params()} navigate={navigate} />, 'Loading net worth'],
   ['Insights > Bills', () => <Insights params={params('bills')} navigate={navigate} />, 'Loading bills'],

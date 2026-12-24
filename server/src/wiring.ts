@@ -116,6 +116,7 @@ import { ExportService } from './domains/export/export-service.ts';
 import { AskService } from './domains/ask/ask-service.ts';
 import { BackupService } from './domains/backup/backup-service.ts';
 import { ConfigService } from './domains/config/config-service.ts';
+import { HouseholdService } from './domains/household/household-service.ts';
 import { IdentityService } from './domains/identity/identity-service.ts';
 import { PasskeyService } from './domains/auth/passkey-service.ts';
 import { LogService } from './domains/logging/log-service.ts';
@@ -160,6 +161,7 @@ import type { IReadonlyAskService } from './domains/ask/interfaces/ask-service.t
 import type { IBackupService } from './domains/backup/interfaces/backup-service.ts';
 import type { IConfigService } from './domains/config/interfaces/config-service.ts';
 import type { ILogService } from './domains/logging/interfaces/log-service.ts';
+import type { IHouseholdService } from './domains/household/interfaces/household-service.ts';
 import type { IIdentityService } from './domains/identity/interfaces/identity-service.ts';
 import type { IdentityConfig } from './domains/identity/types/identity.ts';
 import type { IPasskeyService } from './domains/auth/interfaces/passkey-service.ts';
@@ -357,6 +359,7 @@ export type Services = {
   passkeyService: IPasskeyService;
   /** One per server: it counts the wrong passcodes. */
   identityService: IIdentityService;
+  householdService: IHouseholdService;
   demoService: IDemoService;
 };
 
@@ -649,6 +652,7 @@ export function buildServices(
     getSimplefinClient: clients.getSimplefin,
     linkStore: stores.links,
     simplefinLinkStore: stores.simplefinLinks,
+    readonlyPersonStore: stores.people,
     transactionRunner,
     syncService,
     historyLoadService,
@@ -722,12 +726,17 @@ export function buildServices(
   });
   const identityService = new IdentityService({
     personStore: stores.people,
+    linkStore: stores.links,
+    accountStore: stores.accounts,
+    alertService,
+    pushService,
     passkeyService,
     transactionRunner,
     logService,
     config: { encryptionKey: config.encryptionKey, appPasscode: config.appPasscode, demo: config.demo },
     dateService,
   });
+  const householdService = new HouseholdService({ accountStore: stores.accounts, readonlyPersonStore: stores.people });
   const demoService = new DemoService({
     linkStore: stores.links,
     accountStore: stores.accounts,
@@ -751,6 +760,7 @@ export function buildServices(
   return {
     dateService,
     identityService,
+    householdService,
     pushService,
     alertService,
     budgetSettingsService,

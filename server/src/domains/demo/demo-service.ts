@@ -178,6 +178,7 @@ export class DemoService implements IDemoService {
           institution_id: null,
           institution_name: institutionName,
           kind,
+          linked_by: null,
         });
         links.markLinkSynced(itemId);
       };
@@ -255,6 +256,7 @@ export class DemoService implements IDemoService {
           interest_rate: interestRate,
           min_payment: minPayment,
           note: null,
+          added_by: null,
         });
       manual('demo-car', '2019 Civic', 'other', 'vehicle', 16500, null, null, null);
       manual('demo-car-loan', 'Car loan', 'loan', 'auto loan', 11200, null, 6.9, 385);

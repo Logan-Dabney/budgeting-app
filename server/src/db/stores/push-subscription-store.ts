@@ -15,6 +15,9 @@ export class PushSubscriptionStore extends BaseStore implements IPushSubscriptio
   #deleteOf = this.db.prepare<{ personId: number; endpoint: string }>(
     'DELETE FROM push_subscriptions WHERE endpoint = :endpoint AND person_id = :personId',
   );
+  #deleteOfPerson = this.db.prepare<[personId: number], PushSubscriptionRow>(
+    'DELETE FROM push_subscriptions WHERE person_id = ? RETURNING *',
+  );
 
   getPushSubscriptions(): PushSubscriptionRow[] {
     return this.#all.all();
@@ -38,5 +41,9 @@ export class PushSubscriptionStore extends BaseStore implements IPushSubscriptio
 
   deletePushSubscriptionOf(personId: number, endpoint: string): void {
     this.#deleteOf.run({ personId, endpoint });
+  }
+
+  deletePushSubscriptionsOf(personId: number): PushSubscriptionRow[] {
+    return this.#deleteOfPerson.all(personId);
   }
 }

@@ -11,9 +11,9 @@ export interface ILinkService {
   linkConnection(link: LinkRequest): Promise<LinkedConnection>;
   /**
    * Links every bank in a SimpleFIN login with the setup token it gives, and syncs right away. A
-   * new token replaces the one before it and keeps the accounts.
+   * new token replaces the one before it and keeps the accounts, and who linked it first (`linkedBy` is who links it now).
    */
-  linkSimplefin(setupToken: string): Promise<LinkedConnection>;
+  linkSimplefin(setupToken: string, linkedBy: number): Promise<LinkedConnection>;
   /**
    * Removes a linked connection and tells Plaid when it can; null when there is no such
    * connection. If Plaid can't be told it throws and removes nothing, unless `hereOnly` is set.

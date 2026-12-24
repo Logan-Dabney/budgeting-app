@@ -20,12 +20,10 @@ export default function alertsRoutes({
 }) {
   const router = express.Router();
 
-  router.get('/alerts', (req, res) =>
-    res.json(alertService.getAlertInbox(getSignedInPerson(res).role, req.query.limit)),
-  );
+  router.get('/alerts', (req, res) => res.json(alertService.getAlertInbox(getSignedInPerson(res), req.query.limit)));
 
   router.post('/alerts/read', (req, res) => {
-    alertService.markAllAlertsRead(getSignedInPerson(res).role);
+    alertService.markAllAlertsRead(getSignedInPerson(res));
     res.json({ ok: true });
   });
 

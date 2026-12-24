@@ -11,6 +11,13 @@ export type IdentityConfig = {
 /** A sign-in with a passcode. No name means the owner: scripts and older app versions send none. */
 export type PasscodeSignIn = { name?: unknown; passcode: string; lasting?: boolean };
 
+/** A new passcode for a member, as the owner's form sends it: not checked yet. */
+export type NewMemberPasscode = {
+  newPasscode: unknown;
+  /** The owner's passcode, typed again. */
+  ownerPasscode: unknown;
+};
+
 /** Someone to add, as the owner's form sends it: not checked yet. */
 export type NewMember = {
   name: unknown;

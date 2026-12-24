@@ -19,6 +19,7 @@ export class PasskeyStore extends BaseStore implements IPasskeyStore {
   #delete = this.db.prepare<{ id: string; personId: number }>(
     'DELETE FROM passkeys WHERE id = :id AND person_id = :personId',
   );
+  #deleteOfPerson = this.db.prepare<[personId: number]>('DELETE FROM passkeys WHERE person_id = ?');
 
   getPasskeysOldestFirst(): PasskeyRow[] {
     return this.#all.all();
@@ -53,5 +54,9 @@ export class PasskeyStore extends BaseStore implements IPasskeyStore {
 
   deletePasskey(id: string, personId: number): number {
     return Number(this.#delete.run({ id, personId }).changes);
+  }
+
+  deletePasskeysOf(personId: number): void {
+    this.#deleteOfPerson.run(personId);
   }
 }

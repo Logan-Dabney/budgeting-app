@@ -18,7 +18,9 @@ export type ServerInfo = {
   timezone: string;
   today: string;
   /** Who is signed in. */
-  person: Pick<Person, 'name' | 'role'>;
+  person: Pick<Person, 'id' | 'name' | 'role'>;
+  /** Everyone who uses the app, the owner first. */
+  people: Pick<Person, 'id' | 'name'>[];
 };
 
 // GET /api/passkey/status, before signing in, so it never says who uses the app.

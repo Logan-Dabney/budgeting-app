@@ -22,7 +22,7 @@ export interface IReadonlyLinkStore {
 }
 
 export interface ILinkStore extends IReadonlyLinkStore {
-  /** A new connection; linking the same one again replaces its token and clears its error. */
+  /** A new connection; linking the same one again replaces its token and clears its error, and leaves who linked it. */
   upsertLink(link: NewLink): void;
   /** Makes the connection manual accounts live under, if it isn't there. */
   insertManualLinkIfMissing(itemId: string): void;
@@ -31,6 +31,8 @@ export interface ILinkStore extends IReadonlyLinkStore {
   /** Synced now, with no error. */
   markLinkSynced(itemId: string): void;
   setLinkError(itemId: string, message: string): void;
+  /** The ones `from` linked count as linked by `to`, for when `from` is removed. */
+  reassignLinks(from: number, to: number): void;
   /** Its accounts and everything under them go with it (foreign keys). */
   deleteLink(itemId: string): void;
   /**

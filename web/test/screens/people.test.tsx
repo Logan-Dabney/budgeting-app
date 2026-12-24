@@ -18,8 +18,8 @@ vi.mock('../../src/api/client.ts', async (importOriginal) => ({
 }));
 
 type Options = { method?: string; body?: Record<string, unknown> };
-const SAM = { name: 'Sam', role: 'member' as const };
-const ALEX = { name: 'Alex', role: 'owner' as const };
+const SAM = { id: 2, name: 'Sam', role: 'member' as const };
+const ALEX = { id: 1, name: 'Alex', role: 'owner' as const };
 
 // What the server answers, by 'METHOD /path'; everything else is an empty list.
 let answers: Record<string, (body?: Record<string, unknown>) => unknown> = {};
@@ -235,6 +235,38 @@ describe('Settings > People', () => {
     expect((screen.getByLabelText('Their name') as HTMLInputElement).value).toBe('Kim');
   });
 
+  test('a new passcode for someone needs yours, and is shown once', async () => {
+    let right = false;
+    answers = {
+      'GET /people': () => [row(1, 'Alex', 'owner'), row(2, 'Sam', 'member')],
+      'POST /people/2/passcode': () => {
+        if (!right) throw new ApiError(401, 'Unauthorized', { passcode: true });
+        return { changed: true };
+      },
+    };
+    render(<People />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Set passcode for Sam' }));
+    type('New passcode', 'too-short');
+    type(/^Your own passcode/, 'my-passcode');
+    press('Set passcode');
+    expect((await screen.findByRole('alert')).textContent).toMatch(/at least 12 characters/);
+    expect(sent('POST /people/2/passcode')).toEqual([]);
+    type('New passcode', 'long-enough-passcode');
+    press('Set passcode');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("Your passcode didn't work."));
+    right = true;
+    press('Set passcode');
+    const sheet = await screen.findByRole('dialog', { name: 'Sam has a new passcode' });
+    expect(within(sheet).getByText('long-enough-passcode')).toBeTruthy();
+    expect(document.activeElement).toBe(sheet);
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('status').textContent).toBe('Sam has a new passcode.');
+    expect(sent('POST /people/2/passcode')[1][1]).toEqual({
+      new_passcode: 'long-enough-passcode',
+      passcode: 'my-passcode',
+    });
+  });
+
   test('removing someone asks first', async () => {
     let people = [row(1, 'Alex', 'owner'), row(2, 'Sam', 'member')];
     answers = {
@@ -245,12 +277,14 @@ describe('Settings > People', () => {
       },
     };
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
-    render(<People />);
+    const onChanged = vi.fn();
+    render(<People onChanged={onChanged} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Remove Sam' }));
     expect(sent('DELETE /people/2')).toEqual([]);
     press('Remove Sam');
     await screen.findByText('Sam is removed.');
     expect(confirm.mock.calls[0][0]).toMatch(/signed out everywhere/);
+    expect(onChanged).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Sam')).toBeNull();
   });
 });

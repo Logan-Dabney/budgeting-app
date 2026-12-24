@@ -7,6 +7,7 @@ import type { IPlaidLink } from '../../clients/plaid/interfaces/plaid-client.ts'
 import type { ISimplefinClient } from '../../clients/simplefin/interfaces/simplefin-client.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { ISimplefinLinkStore } from '../../db/interfaces/simplefin-link-store.ts';
+import type { IReadonlyPersonStore } from '../../db/interfaces/person-store.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { LinkKind } from '../../db/types/link.ts';
 import type { ILogService } from '../logging/interfaces/log-service.ts';
@@ -38,6 +39,7 @@ export class LinkService implements ILinkService {
   #getSimplefinClient: () => ISimplefinClient;
   #linkStore: ILinkStore;
   #simplefinLinkStore: ISimplefinLinkStore;
+  #readonlyPersonStore: IReadonlyPersonStore;
   #transactionRunner: ITransactionRunner;
   #syncService: ISyncService;
   #historyLoadService: IHistoryLoadService;
@@ -50,6 +52,7 @@ export class LinkService implements ILinkService {
     getSimplefinClient,
     linkStore,
     simplefinLinkStore,
+    readonlyPersonStore,
     transactionRunner,
     syncService,
     historyLoadService,
@@ -62,6 +65,7 @@ export class LinkService implements ILinkService {
     getSimplefinClient: () => ISimplefinClient;
     linkStore: ILinkStore;
     simplefinLinkStore: ISimplefinLinkStore;
+    readonlyPersonStore: IReadonlyPersonStore;
     transactionRunner: ITransactionRunner;
     syncService: ISyncService;
     historyLoadService: IHistoryLoadService;
@@ -74,6 +78,7 @@ export class LinkService implements ILinkService {
     this.#getSimplefinClient = getSimplefinClient;
     this.#linkStore = linkStore;
     this.#simplefinLinkStore = simplefinLinkStore;
+    this.#readonlyPersonStore = readonlyPersonStore;
     this.#transactionRunner = transactionRunner;
     this.#syncService = syncService;
     this.#historyLoadService = historyLoadService;
@@ -107,7 +112,7 @@ export class LinkService implements ILinkService {
   // Step 2 of linking: Plaid Link hands back a public token, which is swapped
   // for a long-lived access token, stored encrypted, and synced right away. A bank keeps syncing
   // until its older transactions are in (history-load-service.ts), also when this first sync fails.
-  async linkConnection({ publicToken, institution, kind }: LinkRequest): Promise<LinkedConnection> {
+  async linkConnection({ publicToken, institution, kind, linkedBy }: LinkRequest): Promise<LinkedConnection> {
     const links = this.#linkStore;
     const linked = await this.#getPlaidClient().exchangePublicToken(publicToken);
     links.upsertLink({
@@ -116,6 +121,7 @@ export class LinkService implements ILinkService {
       institution_id: institution?.institution_id ?? null,
       institution_name: institution?.name ?? null,
       kind: linkKind(kind),
+      linked_by: this.#whoLinked(linkedBy),
     });
     const item = links.getLinkById(linked.item_id)!; // the row just upserted
     if (item.kind === 'bank') this.#historyLoadService.startHistoryLoad(item.item_id);
@@ -126,7 +132,7 @@ export class LinkService implements ILinkService {
   // SimpleFIN: the pasted setup token is swapped for access to every bank in that login, stored
   // encrypted. There is one such connection: a new token takes the old one's place, and the
   // accounts and their history stay.
-  async linkSimplefin(setupToken: string): Promise<LinkedConnection> {
+  async linkSimplefin(setupToken: string, linkedBy: number): Promise<LinkedConnection> {
     const accessUrl = await this.#getSimplefinClient().claimAccessUrl(setupToken);
     try {
       this.#transactionRunner.runInTransaction(() => {
@@ -137,6 +143,7 @@ export class LinkService implements ILinkService {
           institution_name: 'SimpleFIN',
           kind: 'bank',
           provider: 'simplefin',
+          linked_by: this.#whoLinked(linkedBy),
         });
         this.#simplefinLinkStore.resetSimplefinLink(SIMPLEFIN_LINK_ID);
       });
@@ -150,6 +157,11 @@ export class LinkService implements ILinkService {
     const item = this.#linkStore.getLinkById(SIMPLEFIN_LINK_ID)!; // the row just saved
     const sync = await this.#syncService.syncConnection(item, 'link');
     return { item_id: item.item_id, sync };
+  }
+
+  // Someone removed while the bank answered: the connection is the owner's, as their others now are.
+  #whoLinked(personId: number): number {
+    return (this.#readonlyPersonStore.getPersonById(personId) ?? this.#readonlyPersonStore.getOwner()).id;
   }
 
   // Removes a linked connection and tells Plaid, when it can. Returns null when

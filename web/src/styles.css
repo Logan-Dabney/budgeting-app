@@ -776,6 +776,7 @@ p.muted a,
 .save-result:empty {
   display: none;
 }
+.form .field-label,
 .form label:not(.check):not(.sugg-toggle) {
   font-size: var(--fs-sub);
   color: var(--muted);
@@ -1476,6 +1477,51 @@ button.secondary.danger {
   border-radius: var(--r-lg);
 }
 
+/* The filter on Accounts and Activity sits on the page itself, so it looks like the Insights views. */
+.segmented.whose-filter {
+  margin: 4px 0 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.segmented.whose-filter button.on {
+  background: var(--accent-fill);
+  color: var(--accent-text);
+  box-shadow: none;
+}
+/* Whose accounts: each name takes the room it needs, and those that don't fit go on a second row. */
+.segmented.whose {
+  flex-wrap: wrap;
+  border-radius: var(--r-lg);
+}
+.segmented.whose button {
+  flex: 1 1 auto;
+  max-width: 100%;
+  padding-inline: 10px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 16px;
+}
+.facts .whose-tag {
+  background: var(--surface);
+}
+.pill.whose-tag {
+  display: inline-block;
+  max-width: 10em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  padding: 1px 8px;
+  font-size: var(--fs-tiny);
+  color: var(--muted);
+}
+
 /* ---- Alerts ---- */
 .badge {
   position: absolute;
@@ -1541,7 +1587,8 @@ button.secondary.danger {
 .alert-icon.price,
 .alert-icon.lowbalance,
 .alert-icon.backup,
-.alert-icon.setup {
+.alert-icon.setup,
+.alert-icon.passcode {
   background: var(--neg-soft);
   color: var(--neg);
 }

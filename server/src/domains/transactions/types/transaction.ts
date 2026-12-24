@@ -9,6 +9,8 @@ export type ActivityQuery = {
   from?: string;
   to?: string;
   account_id?: string;
+  /** Whose accounts: 'ours', or a person's id. */
+  person?: string;
   limit?: number | string;
   category_id?: number | string;
   q?: string;

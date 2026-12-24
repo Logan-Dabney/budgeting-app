@@ -108,19 +108,29 @@ export class PushService implements IPushService {
     if (endpoint) this.#pushSubscriptionStore.deletePushSubscriptionOf(personId, endpoint);
   }
 
+  unsubscribeAllPhones(personId: number): PushSubscriptionRow[] {
+    return this.#pushSubscriptionStore.deletePushSubscriptionsOf(personId);
+  }
+
   sendAlerts(alerts: PushAlert[]): Promise<{ sent: number }> {
     const ownerId = this.#readonlyPersonStore.getOwner().id;
     const isForOwner = (alert: PushAlert) => OWNER_ALERT_KINDS.some((kind) => kind === alert.kind);
-    return this.#send(alerts, (sub, alert) => sub.person_id === ownerId || !isForOwner(alert));
+    return this.#send(this.#pushSubscriptionStore.getPushSubscriptions(), alerts, (sub, alert) =>
+      alert.person_id != null ? sub.person_id === alert.person_id : sub.person_id === ownerId || !isForOwner(alert),
+    );
   }
 
-  /** Sends each alert to the phones `isFor` says it is for. */
+  sendAlertsTo(phones: PushSubscriptionRow[], alerts: PushAlert[]): Promise<{ sent: number }> {
+    return this.#send(phones, alerts, () => true);
+  }
+
+  /** Sends each alert to those of `subs` that `isFor` says it is for. */
   async #send(
+    subs: PushSubscriptionRow[],
     alerts: PushAlert[],
     isFor: (sub: PushSubscriptionRow, alert: PushAlert) => boolean,
   ): Promise<{ sent: number }> {
     if (!alerts.length || !this.#pushClient) return { sent: 0 };
-    const subs = this.#pushSubscriptionStore.getPushSubscriptions();
     let sent = 0;
     for (const sub of subs) {
       for (const a of alerts.filter((alert) => isFor(sub, alert))) {
@@ -155,6 +165,7 @@ export class PushService implements IPushService {
 
   sendTestNotification(personId: number): Promise<{ sent: number }> {
     return this.#send(
+      this.#pushSubscriptionStore.getPushSubscriptions(),
       [{ kind: 'test', title: 'Notifications are on', body: "You'll hear from Budget here.", url: '#/insights' }],
       (sub) => sub.person_id === personId,
     );

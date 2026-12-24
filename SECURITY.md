@@ -62,7 +62,8 @@ Only the latest release gets security fixes.
   you shared it before, change `APP_PASSCODE`, restart, remove their device in Settings > Face ID, and turn off notifications on
   your other phones in Settings > Alerts.
 - **If you lose your phone**, change `APP_PASSCODE`, restart, remove the phone in Settings > Face ID, and turn off
-  notifications on your other phones in Settings > Alerts. For a phone of someone you added, remove them in Settings > People.
+  notifications on your other phones in Settings > Alerts. For a phone of
+  someone you added, set a new passcode for them in Settings > People.
 - **Never commit `.env`.** The repo's `.gitignore` excludes it.
 - **Demo mode is for trying the app.** Its passcode is public, so don't put real data
   behind it.

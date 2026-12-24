@@ -101,6 +101,7 @@ test('the scheduled job re-checks a home only after 30 days, and retries a failu
   wiring.services.manualAccountService.createManualAccount(
     { name: 'House', kind: 'property', balance: 450000, address: ADDRESS, auto_update: true },
     TODAY,
+    1,
   );
   const tick = (date) => {
     now = new Date(`${date}T12:00:00Z`);
@@ -155,6 +156,7 @@ test('without an API key, or with automatic updates off, the value you type stay
     withKey.manualAccountService.createManualAccount(
       { name: 'Cabin', kind: 'property', balance: 200000, auto_update: false },
       TODAY,
+      1,
     );
     await withKey.homeValueService.refreshHomeValues(TODAY);
     assert.equal(rc.calls.length, 1, 'only the home with automatic updates on is checked');
@@ -269,10 +271,12 @@ test('never more than the monthly cap of RentCast requests, failures included, e
   manualAccounts.createManualAccount(
     { name: 'House', kind: 'property', balance: 450000, address: ADDRESS, auto_update: true },
     TODAY,
+    1,
   );
   manualAccounts.createManualAccount(
     { name: 'Cabin', kind: 'property', balance: 200000, address: '9 Lake Rd, Frisco, CO 80443', auto_update: true },
     TODAY,
+    1,
   );
   const tick = (date) => {
     now = new Date(`${date}T12:00:00Z`);

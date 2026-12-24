@@ -107,7 +107,7 @@ describe('Settings rule sheet', () => {
   });
 });
 
-const OWNER = { name: 'Alex', role: 'owner' as const };
+const OWNER = { id: 1, name: 'Alex', role: 'owner' as const };
 
 describe('Recent problems', () => {
   const show = (info: { version?: string; demo?: boolean } = { version: '1.2.3' }) =>

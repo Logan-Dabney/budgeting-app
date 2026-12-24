@@ -105,7 +105,9 @@ export function createApp({
       // The app uses these for "this month", so it agrees with the server.
       timezone: dateService.getTimeZone(),
       today: dateService.getToday(),
-      person: { name: getSignedInPerson(res).name, role: getSignedInPerson(res).role },
+      person: getSignedInPerson(res),
+      // Everyone's names, for whose account is whose.
+      people: stores.people.getPeopleOwnerFirst().map(({ id, name }) => ({ id, name })),
     }),
   );
 
@@ -163,6 +165,7 @@ export function createApp({
       mortgageService,
       mortgagePayoffService,
       investmentService,
+      householdService: services.householdService,
       accountReport: stores.reports.accounts,
       config: { demo },
       dateService,

@@ -11,6 +11,8 @@ export type AlertCandidate = {
   data?: unknown;
   /** Where tapping it goes in the app. */
   url?: string | null;
+  /** Who it is for; everyone when left out. */
+  person_id?: number | null;
 };
 
 /** An alert just raised, with its new id. */

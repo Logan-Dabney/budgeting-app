@@ -194,7 +194,7 @@ export class ManualAccountService implements IManualAccountService {
     });
   }
 
-  createManualAccount(body: Record<string, unknown>, today: string): ManualAccount | null {
+  createManualAccount(body: Record<string, unknown>, today: string, addedBy: number): ManualAccount | null {
     const v = validate(body, null);
     const { name, kind: kindKey, balance } = v;
     // validate() requires all three for a new account.
@@ -211,6 +211,7 @@ export class ManualAccountService implements IManualAccountService {
       interest_rate: kind.debt ? (v.interest_rate ?? null) : null,
       min_payment: kind.debt ? (v.min_payment ?? null) : null,
       note: v.note ?? null,
+      added_by: addedBy,
     });
     this.#afterMortgageSave(id, kindKey, v, today, true);
     this.#afterHomeSave(id, kindKey, v);
@@ -292,8 +293,8 @@ export class ManualAccountService implements IManualAccountService {
     return this.getManualAccounts().find((a) => a.account_id === account.account_id) ?? account;
   }
 
-  async addManualAccount(body: Record<string, unknown>, today: string): Promise<ManualAccount | null> {
-    const account = await this.#refreshIfHome(this.createManualAccount(body, today), today);
+  async addManualAccount(body: Record<string, unknown>, today: string, addedBy: number): Promise<ManualAccount | null> {
+    const account = await this.#refreshIfHome(this.createManualAccount(body, today, addedBy), today);
     this.#netWorthService.recordNetWorth(today);
     return account;
   }

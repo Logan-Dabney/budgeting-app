@@ -121,7 +121,8 @@ test('health says little without a login; the version is behind the passcode', a
       plaidEnv: 'sandbox',
       demo: false,
       timezone: 'America/Denver',
-      person: { name: 'Owner', role: 'owner' },
+      person: { id: 1, name: 'Owner', role: 'owner' },
+      people: [{ id: 1, name: 'Owner' }],
       today: undefined,
     },
   );
@@ -268,10 +269,14 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
   // 0004: category rollover; 0005: the import columns; 0007: receipts' deleted_at;
   // 0008: the settings saved in the app; 0009 and 0010: SimpleFIN;
   // 0011: the people, whose empty tables it can rebuild as they are; 0012: when accounts were added;
-  // 0013: money owed back; 0014: the categories you checked).
+  // 0013: money owed back; 0014: the categories you checked; 0015: whose accounts and alerts are).
   db.prepare('DELETE FROM schema_migrations WHERE version >= 2').run();
   db.exec(`DROP VIEW transaction_lines;
     DROP TABLE paybacks;
+    ALTER TABLE accounts DROP COLUMN person_id;
+    ALTER TABLE accounts DROP COLUMN added_by;
+    ALTER TABLE items DROP COLUMN linked_by;
+    ALTER TABLE alerts DROP COLUMN person_id;
     ALTER TABLE transaction_splits DROP COLUMN owed_by;
     ALTER TABLE transaction_splits DROP COLUMN owed_closed_on;
     DROP TABLE transaction_notes;

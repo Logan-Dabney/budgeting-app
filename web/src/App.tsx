@@ -16,10 +16,13 @@ import People from './screens/People.tsx';
 import Services from './screens/Services.tsx';
 import { ErrorNote } from './components/ErrorNote.tsx';
 import { ScreenBoundary } from './components/ScreenBoundary.tsx';
-import { PersonContext } from './hooks/usePerson.ts';
+import { PeopleContext, PersonContext } from './hooks/usePerson.ts';
 import Report from './screens/Report.tsx';
 import YearReview from './screens/YearReview.tsx';
 import { setServerTimeZone } from './utils/dates.ts';
+
+// One list, so it isn't a new one each time while the server hasn't said who uses the app.
+const NOBODY: ServerInfo['people'] = [];
 
 const TABS = [
   { id: 'budget', label: 'Budget', icon: 'M4 19V9m6 10V5m6 14v-7m4 7H2' },
@@ -118,7 +121,7 @@ export default function App() {
     setLockCount((n) => n + 1);
     setAuthed(false);
     // Someone else may sign in next.
-    setInfo((i) => (i ? { ...i, person: undefined } : i));
+    setInfo((i) => (i ? { ...i, person: undefined, people: undefined } : i));
     setInfoFailed(false);
   };
 
@@ -222,11 +225,11 @@ export default function App() {
     'month-end': <MonthEnd params={route.params} navigate={navigate} />,
     report: <Report params={route.params} navigate={navigate} />,
     year: <YearReview params={route.params} navigate={navigate} />,
-    accounts: <Accounts navigate={navigate} />,
+    accounts: <Accounts params={route.params} navigate={navigate} />,
     settings: <Settings onSignOut={signOut} info={info} params={route.params} />,
     'settings/accounts': <AccountSetup navigate={navigate} params={route.params} />,
     'settings/services': <Services params={route.params} />,
-    'settings/people': <People />,
+    'settings/people': <People onChanged={() => setInfoTry((n) => n + 1)} />,
   };
 
   // Where not knowing who is signed in leaves something out.
@@ -243,13 +246,15 @@ export default function App() {
       )}
       <main className="screen" key={screenKey}>
         <PersonContext value={info?.person ?? null}>
-          {infoFailed && !info?.person && needsPerson && (
-            <ErrorNote
-              error={new Error("Couldn't load who is signed in, so some of this is missing.")}
-              onRetry={() => setInfoTry((n) => n + 1)}
-            />
-          )}
-          <ScreenBoundary>{screens[route.tab]}</ScreenBoundary>
+          <PeopleContext value={info?.people ?? NOBODY}>
+            {infoFailed && !info?.person && needsPerson && (
+              <ErrorNote
+                error={new Error("Couldn't load who is signed in, so some of this is missing.")}
+                onRetry={() => setInfoTry((n) => n + 1)}
+              />
+            )}
+            <ScreenBoundary>{screens[route.tab]}</ScreenBoundary>
+          </PeopleContext>
         </PersonContext>
       </main>
       <nav className="tabbar" aria-label="Sections">

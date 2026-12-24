@@ -281,7 +281,12 @@ test('each failed sync is logged once, whoever asked for it; an unknown cause co
   };
   const link = { exchangePublicToken: async () => ({ item_id: 'i', access_token: 'access-sandbox-1' }) };
   const { services, logService } = buildTestWiring(db, { plaid: fakePlaid({ link, sync: { transactions: fail } }) });
-  await services.linkService.linkConnection({ publicToken: 'p', institution: { name: 'First Bank' }, kind: 'bank' });
+  await services.linkService.linkConnection({
+    publicToken: 'p',
+    institution: { name: 'First Bank' },
+    kind: 'bank',
+    linkedBy: 1,
+  });
   const expected = {
     level: 'warning',
     message: 'Syncing First Bank failed: the bank needs you to sign in again (ITEM_LOGIN_REQUIRED)',
@@ -318,6 +323,7 @@ test('an investment activity failure nobody foresaw keeps its error', async () =
   });
   const { services, logService } = buildTestWiring(openDatabase(':memory:'), { plaid });
   await services.linkService.linkConnection({
+    linkedBy: 1,
     publicToken: 'p',
     institution: { name: 'Broker' },
     kind: 'investments',

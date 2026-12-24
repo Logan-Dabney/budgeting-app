@@ -85,12 +85,16 @@ async function start(t: TestContext, extraConfig: { demo?: boolean } = {}) {
 test('adding someone: they sign in with their name and passcode, and see the same money', async (t) => {
   const { call, owner, signIn, addSam, login, db, logService } = await start(t);
   assert.equal((await call('GET', '/passkey/status')).body.askName, false);
-  assert.deepEqual((await call('GET', '/info', owner)).body.person, { name: 'Owner', role: 'owner' });
+  assert.deepEqual((await call('GET', '/info', owner)).body.person, { id: 1, name: 'Owner', role: 'owner' });
 
   const sam = await addSam();
   assert.equal((await call('GET', '/passkey/status')).body.askName, true);
-  assert.deepEqual((await call('GET', '/info', sam.auth)).body.person, { name: 'Sam', role: 'member' });
-  assert.deepEqual((await call('GET', '/info', owner)).body.person, { name: 'Alex', role: 'owner' });
+  assert.deepEqual((await call('GET', '/info', sam.auth)).body.person, { id: sam.id, name: 'Sam', role: 'member' });
+  assert.deepEqual((await call('GET', '/info', owner)).body.person, { id: 1, name: 'Alex', role: 'owner' });
+  assert.deepEqual((await call('GET', '/info', sam.auth)).body.people, [
+    { id: 1, name: 'Alex' },
+    { id: sam.id, name: 'Sam' },
+  ]);
   assert.equal((await call('GET', '/accounts', sam.auth)).status, 200);
 
   const { body: people } = await call('GET', '/people', owner);
@@ -281,6 +285,151 @@ test('removing someone ends everything of theirs at once, even while the owner i
   await assert.rejects(signIn('Sam', SAM_PASSCODE));
 });
 
+test('a new passcode for someone: signed out everywhere, no Face ID keys, and only they are told', async (t) => {
+  const { call, owner, addSam, signIn, login, db, push } = await start(t);
+  const { id, auth } = await addSam();
+  const kept = await signIn('Alex', OWNER_PASSCODE);
+  db.prepare(
+    `INSERT INTO passkeys (id, person_id, public_key, counter, name) VALUES ('sams', ?, 'pk', 0, 'iPhone'), ('owners', 1, 'pk', 0, 'iPhone')`,
+  ).run(id);
+  const phone = (name: string) => ({
+    endpoint: `https://web.push.apple.com/${name}`,
+    keys: { p256dh: 'k', auth: 'a' },
+  });
+  await call('POST', '/push/subscribe', owner, { subscription: phone('owner') });
+  await call('POST', '/push/subscribe', auth, { subscription: phone('sam') });
+
+  const next = 'sams-new-passcode';
+  const set = (more: object = {}, who = `${id}`, as = owner) =>
+    call('POST', `/people/${who}/passcode`, as, { new_passcode: next, passcode: OWNER_PASSCODE, ...more });
+  assert.equal((await set({}, `${id}`, auth)).status, 403, 'a member sets nobody’s');
+  assert.equal((await set({ passcode: 'wrong-passcode' })).status, 401);
+  assert.equal((await set({ passcode: undefined })).status, 400);
+  assert.equal((await set({ new_passcode: 'short' })).status, 400);
+  assert.equal((await set({ new_passcode: OWNER_PASSCODE })).status, 400);
+  assert.equal((await set({}, '1')).status, 400, 'the owner’s is APP_PASSCODE');
+  assert.equal((await set({}, '99')).status, 404);
+  assert.equal((await call('GET', '/accounts', auth)).status, 200, 'nothing changed yet');
+  assert.equal(push.sent.length, 0);
+
+  // Locked out by wrong guesses: the new passcode works at once.
+  for (let i = 0; i < 5; i++) await login('Sam', `guess-${i}`);
+  assert.equal((await login('Sam', SAM_PASSCODE)).status, 429);
+  assert.equal((await set()).status, 200);
+  assert.equal((await call('GET', '/accounts', auth)).status, 401);
+  assert.equal((await login('Sam', SAM_PASSCODE)).status, 401);
+  const back = await signIn('Sam', next);
+  assert.equal((await call('GET', '/accounts', kept)).status, 200, 'the owner stays signed in');
+  assert.deepEqual(
+    db
+      .prepare('SELECT id FROM passkeys')
+      .all()
+      .map((k) => k.id),
+    ['owners'],
+  );
+
+  assert.deepEqual(
+    push.sent.map(([sub, payload]) => [sub.endpoint.split('/').at(-1), JSON.parse(payload).title]),
+    [['sam', 'Your passcode was changed']],
+  );
+  assert.deepEqual((await call('GET', '/push/phones', back)).body, [], 'a lost phone hears nothing more');
+  assert.equal((await call('GET', '/push/phones', owner)).body.length, 1);
+  const inbox = async (as: string) => (await call('GET', '/alerts', as)).body;
+  const told = await inbox(back);
+  assert.equal(told.unread, 1);
+  assert.match(told.alerts[0].body, /^Alex set a new one for you/);
+  assert.deepEqual([(await inbox(owner)).unread, (await inbox(owner)).alerts], [0, []]);
+  await call('POST', '/alerts/read', owner);
+  assert.equal((await inbox(back)).unread, 1, 'the owner can’t mark it as read');
+});
+
+test('a new passcode for someone: a push service that never answers holds nothing up', async (t) => {
+  const { call, owner, addSam, signIn, push, services } = await start(t);
+  const { id, auth } = await addSam();
+  const subscribe = (as: string, name: string) =>
+    call('POST', '/push/subscribe', as, {
+      subscription: { endpoint: `https://web.push.apple.com/${name}`, keys: { p256dh: 'k', auth: 'a' } },
+    });
+  await subscribe(auth, 'lost');
+  const { send } = push;
+  push.send = (...args) => {
+    void send(...args);
+    return new Promise(() => {});
+  };
+  const next = 'sams-new-passcode';
+  const set = await call('POST', `/people/${id}/passcode`, owner, { new_passcode: next, passcode: OWNER_PASSCODE });
+  assert.equal(set.status, 200);
+  assert.equal(push.sent.length, 1, 'the lost phone is told');
+  push.send = send;
+  await subscribe(await signIn('Sam', next), 'new');
+  await services.pushService.sendAlerts([{ kind: 'large', title: 'Large charge', body: '$900' }]);
+  assert.deepEqual(
+    push.sent.slice(1).map(([sub]) => sub.endpoint),
+    ['https://web.push.apple.com/new'],
+  );
+});
+
+test("whose an account is: anyone sets it, it counts the same, and it is everyone's once they are gone", async (t) => {
+  const { call, owner, addSam, db, stores } = await start(t);
+  const { id, auth } = await addSam();
+  const { body: car } = await call('POST', '/manual-accounts', auth, { name: 'Car', kind: 'vehicle', balance: 9000 });
+  assert.deepEqual([car.person_id, car.added_by], [null, id]);
+  stores.links.upsertLink({
+    item_id: 'bank',
+    access_token_enc: 'x',
+    institution_id: null,
+    institution_name: 'Bank',
+    kind: 'bank',
+    linked_by: id,
+  });
+  const account = { official_name: null, mask: null, type: 'depository', subtype: 'checking', balance_current: 100 };
+  const rest = { balance_available: 100, balance_limit: null, iso_currency_code: 'USD' };
+  for (const name of ['mine', 'joint'])
+    stores.accounts.upsertSyncedAccount('bank', { account_id: name, name, ...account, ...rest });
+  db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES
+    ('t1', 'mine', '2026-12-01', 'Coffee', 5), ('t2', 'joint', '2026-12-01', 'Rent', 900)`);
+
+  const before = (await call('GET', '/net-worth', owner)).body;
+  const setWhose = (account_id: string, person_id: unknown, as = owner) =>
+    call('PUT', `/accounts/${account_id}/person`, as, { person_id });
+  assert.equal((await setWhose('mine', id)).body.person_id, id);
+  assert.equal((await setWhose(car.account_id, 1, auth)).body.person_id, 1);
+  for (const bad of [99, `${id}`, undefined, true]) assert.equal((await setWhose('joint', bad)).status, 400);
+  assert.equal((await setWhose('none', id)).status, 404);
+  assert.deepEqual((await call('GET', '/net-worth', auth)).body, before);
+
+  // A sync and an edit leave it, and who added it.
+  stores.accounts.upsertSyncedAccount('bank', { account_id: 'mine', name: 'Renamed', ...account, ...rest });
+  await call('PUT', `/manual-accounts/${car.account_id}`, owner, { balance: 8000 });
+  const listed = async () =>
+    Object.fromEntries(
+      (await call('GET', '/accounts', owner)).body.map((a: { name: string; person_id: number; added_by: number }) => [
+        a.name,
+        [a.person_id, a.added_by],
+      ]),
+    );
+  assert.deepEqual(await listed(), { Renamed: [id, id], joint: [null, id], Car: [1, id] });
+
+  const seen = async (whose: string) => {
+    const { status, body } = await call('GET', `/transactions?from=2026-12-01&to=2026-12-31&person=${whose}`, auth);
+    return status === 200
+      ? body.map((x: { transaction_id: string; account_person_id: number }) => [x.transaction_id, x.account_person_id])
+      : status;
+  };
+  assert.deepEqual(await seen(''), [
+    ['t1', id],
+    ['t2', null],
+  ]);
+  assert.deepEqual(await seen('ours'), [['t2', null]]);
+  assert.deepEqual(await seen(`${id}`), [['t1', id]]);
+  assert.deepEqual(await seen('1'), []);
+  assert.equal(await seen('sam'), 400);
+
+  assert.equal((await call('DELETE', `/people/${id}`, owner)).status, 200);
+  assert.deepEqual(await listed(), { Renamed: [null, 1], joint: [null, 1], Car: [1, 1] });
+  assert.equal(stores.links.getLinkById('bank')?.linked_by, 1);
+});
+
 test('alerts about looking after the server go only to the owner', async (t) => {
   const { call, owner, addSam, services, push } = await start(t);
   const sam = await addSam();
@@ -345,6 +494,7 @@ const OWNER_ROUTES = [
   'POST /backup',
   'POST /link/simplefin',
   'POST /people',
+  'POST /people/:id/passcode',
   'PUT /config',
 ];
 const MEMBER_ROUTES = [
@@ -443,6 +593,7 @@ const MEMBER_ROUTES = [
   'POST /transactions/restore',
   'PUT /accounts/:id/debt',
   'PUT /accounts/:id/kind',
+  'PUT /accounts/:id/person',
   'PUT /budgets/:month',
   'PUT /budgets/:month/:categoryId',
   'PUT /categories/:id',

@@ -39,7 +39,11 @@ test('push client: signs each notification with the given keys, kept for a day',
     [
       sub('https://fcm.googleapis.com/a'),
       '{"title":"Hi"}',
-      { TTL: 60 * 60 * 24, vapidDetails: { subject: 'mailto:me@example.com', publicKey: 'pub', privateKey: 'priv' } },
+      {
+        TTL: 60 * 60 * 24,
+        timeout: 10_000,
+        vapidDetails: { subject: 'mailto:me@example.com', publicKey: 'pub', privateKey: 'priv' },
+      },
     ],
   ]);
 });

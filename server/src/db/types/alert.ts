@@ -17,7 +17,15 @@ export type AlertRow = {
   url: string | null;
   read: number;
   created_at: string;
+  /** Who it is for; null = everyone. */
+  person_id: number | null;
 };
 
+/** Whose inbox: someone sees the alerts for everyone and their own, without the kinds hidden from them. */
+export type AlertReader = { personId: number; hiddenKinds: readonly AlertKind[] };
+
 /** A new alert: the columns the caller fills in (id, read and created_at are the table's). */
-export type NewAlert = Pick<AlertRow, 'key' | 'kind' | 'title' | 'body' | 'data' | 'url'>;
+export type NewAlert = Pick<AlertRow, 'key' | 'kind' | 'title' | 'body' | 'data' | 'url'> & {
+  /** Who it is for; everyone when left out. */
+  person_id?: number | null;
+};

@@ -2,7 +2,7 @@
   "userVersion": 1,
   "tables": {
     "accounts": {
-      "sql": "CREATE TABLE accounts (\n  account_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  official_name TEXT,\n  mask TEXT,\n  type TEXT,\n  subtype TEXT,\n  balance_current REAL,\n  balance_available REAL,\n  balance_limit REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, interest_rate REAL, min_payment REAL, note TEXT, next_payment_due TEXT, terms_source TEXT, import_column_map TEXT, institution_name TEXT, added_at TEXT)",
+      "sql": "CREATE TABLE accounts (\n  account_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  official_name TEXT,\n  mask TEXT,\n  type TEXT,\n  subtype TEXT,\n  balance_current REAL,\n  balance_available REAL,\n  balance_limit REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, interest_rate REAL, min_payment REAL, note TEXT, next_payment_due TEXT, terms_source TEXT, import_column_map TEXT, institution_name TEXT, added_at TEXT, person_id INTEGER REFERENCES people(id) ON DELETE SET NULL, added_by INTEGER REFERENCES people(id) ON DELETE RESTRICT)",
       "columns": [
         {
           "name": "account_id",
@@ -14,6 +14,13 @@
         {
           "name": "added_at",
           "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "added_by",
+          "type": "INTEGER",
           "notnull": 0,
           "default": null,
           "pk": 0
@@ -117,6 +124,13 @@
           "pk": 0
         },
         {
+          "name": "person_id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
           "name": "subtype",
           "type": "TEXT",
           "notnull": 0,
@@ -146,14 +160,16 @@
         }
       ],
       "foreignKeys": [
-        "item_id -> items(item_id) on delete CASCADE on update NO ACTION"
+        "added_by -> people(id) on delete RESTRICT on update NO ACTION",
+        "item_id -> items(item_id) on delete CASCADE on update NO ACTION",
+        "person_id -> people(id) on delete SET NULL on update NO ACTION"
       ],
       "indexes": [
         "sqlite_autoindex_accounts_1 unique=1 origin=pk"
       ]
     },
     "alerts": {
-      "sql": "CREATE TABLE alerts (\n  id INTEGER PRIMARY KEY,\n  key TEXT NOT NULL UNIQUE,\n  kind TEXT NOT NULL,             -- 'budget' | 'large' | 'price' | 'digest'\n  title TEXT NOT NULL,\n  body TEXT NOT NULL,\n  data TEXT,                      -- JSON, e.g. the full weekly digest\n  url TEXT,                       -- where tapping it goes in the app\n  read INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "sql": "CREATE TABLE alerts (\n  id INTEGER PRIMARY KEY,\n  key TEXT NOT NULL UNIQUE,\n  kind TEXT NOT NULL,             -- 'budget' | 'large' | 'price' | 'digest'\n  title TEXT NOT NULL,\n  body TEXT NOT NULL,\n  data TEXT,                      -- JSON, e.g. the full weekly digest\n  url TEXT,                       -- where tapping it goes in the app\n  read INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n, person_id INTEGER REFERENCES people(id) ON DELETE CASCADE)",
       "columns": [
         {
           "name": "body",
@@ -198,6 +214,13 @@
           "pk": 0
         },
         {
+          "name": "person_id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
           "name": "read",
           "type": "INTEGER",
           "notnull": 1,
@@ -219,7 +242,9 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [],
+      "foreignKeys": [
+        "person_id -> people(id) on delete CASCADE on update NO ACTION"
+      ],
       "indexes": [
         "sqlite_autoindex_alerts_1 unique=1 origin=u"
       ]
@@ -879,7 +904,7 @@
       ]
     },
     "items": {
-      "sql": "CREATE TABLE items (\n  item_id TEXT PRIMARY KEY,\n  access_token_enc TEXT NOT NULL,\n  institution_id TEXT,\n  institution_name TEXT,\n  kind TEXT NOT NULL DEFAULT 'bank',          -- 'bank', 'investments', 'liabilities' or 'manual' (balances you enter)\n  cursor TEXT,                                -- transactions/sync cursor\n  last_synced_at TEXT,\n  last_error TEXT,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n, provider TEXT NOT NULL DEFAULT 'plaid' CHECK (provider IN ('plaid', 'simplefin')))",
+      "sql": "CREATE TABLE items (\n  item_id TEXT PRIMARY KEY,\n  access_token_enc TEXT NOT NULL,\n  institution_id TEXT,\n  institution_name TEXT,\n  kind TEXT NOT NULL DEFAULT 'bank',          -- 'bank', 'investments', 'liabilities' or 'manual' (balances you enter)\n  cursor TEXT,                                -- transactions/sync cursor\n  last_synced_at TEXT,\n  last_error TEXT,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n, provider TEXT NOT NULL DEFAULT 'plaid' CHECK (provider IN ('plaid', 'simplefin')), linked_by INTEGER REFERENCES people(id) ON DELETE RESTRICT)",
       "columns": [
         {
           "name": "access_token_enc",
@@ -945,6 +970,13 @@
           "pk": 0
         },
         {
+          "name": "linked_by",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
           "name": "provider",
           "type": "TEXT",
           "notnull": 1,
@@ -952,7 +984,9 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [],
+      "foreignKeys": [
+        "linked_by -> people(id) on delete RESTRICT on update NO ACTION"
+      ],
       "indexes": [
         "sqlite_autoindex_items_1 unique=1 origin=pk"
       ]
