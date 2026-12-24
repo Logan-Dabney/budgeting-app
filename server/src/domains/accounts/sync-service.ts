@@ -121,7 +121,8 @@ export const needsSignIn = (link: Pick<LinkRow, 'provider' | 'last_error'>): boo
   link.provider === 'plaid' && Boolean(link.last_error?.startsWith(SIGN_IN_EXPIRED));
 
 // Plaid's codes for trouble that passes: its own, the bank's, or too many requests.
-const PASSING_TROUBLE = /^(INSTITUTION_|INTERNAL_SERVER_ERROR|PLANNED_MAINTENANCE|RATE_LIMIT|TRANSACTIONS_SYNC_LIMIT)/;
+const PASSING_TROUBLE =
+  /^(INSTITUTION_(DOWN|NOT_RESPONDING|NOT_AVAILABLE)|INTERNAL_SERVER_ERROR|PLANNED_MAINTENANCE)$|_LIMIT$/;
 
 /** Whether a failed sync says nothing about the connection itself: it never got a clear answer from Plaid. */
 function isPassingTrouble(err: unknown): boolean {
@@ -211,6 +212,8 @@ export class SyncService implements ISyncService {
     const running = this.#inFlight;
     const existing = running.get(item.item_id);
     if (existing) return trigger === 'link' ? existing.then(() => this.syncConnection(item, trigger)) : existing;
+    // Just linked or signed in to: what an earlier sync said is no longer what's wrong.
+    if (trigger === 'link') this.#linkStore.clearLinkError(item.item_id);
     const promise = this.#syncConnectionNow(item, trigger).finally(() => running.delete(item.item_id));
     running.set(item.item_id, promise);
     return promise;

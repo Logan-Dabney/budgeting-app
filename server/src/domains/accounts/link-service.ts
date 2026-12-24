@@ -139,8 +139,6 @@ export class LinkService implements ILinkService {
 
   async syncRepairedConnection(itemId: string): Promise<LinkedConnection> {
     const item = this.#getPlaidLink(itemId);
-    // Signed in, so that is no longer what's wrong, whatever the sync says next.
-    this.#linkStore.clearLinkError(itemId);
     // 'link': a sync already running may have asked Plaid before the sign-in, so it syncs again after it.
     return { item_id: item.item_id, sync: await this.#syncService.syncConnection(item, 'link') };
   }

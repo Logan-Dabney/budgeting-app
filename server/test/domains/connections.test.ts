@@ -55,9 +55,9 @@ function startWithExpiredBank() {
     },
     sync: {
       transactions: async (_token, { cursor }) => {
-        const { expired } = state;
+        const { expired, trouble } = state;
         await state.hold;
-        if (state.trouble) throw state.trouble;
+        if (trouble) throw trouble;
         if (expired) throw new PlaidError('ITEM_LOGIN_REQUIRED', 'ITEM_LOGIN_REQUIRED: sign in again');
         state.cursors.push(cursor);
         const n = state.cursors.length;
@@ -119,6 +119,22 @@ test('an expired sign-in raises one alert each time it happens, that leads to th
   state.trouble = new PlaidError('ITEM_NOT_FOUND', 'gone');
   await sync();
   assert.deepEqual(needsSignIn(services), [false], 'signing in would not fix this');
+});
+
+test('a sync that started before the sign-in does not ask for it again, also when the bank is down after it', async () => {
+  const { state, services, stores, sync } = startWithExpiredBank();
+  state.expired = true;
+  let release = () => {};
+  state.hold = new Promise((resolve) => (release = resolve));
+  const running = services.syncService.syncAllConnections('auto'); // asked Plaid before the sign-in
+  state.trouble = new PlaidError('INSTITUTION_DOWN', 'try later');
+  const repaired = services.linkService.syncRepairedConnection('bank1');
+  release();
+  await running;
+  assert.deepEqual(await repaired, { item_id: 'bank1', sync: { error: 'try later' } });
+  assert.deepEqual(needsSignIn(services), [false]);
+  assert.equal(stores.links.getLinkById('bank1')!.last_error, 'try later');
+  assert.deepEqual(await sync(), []);
 });
 
 test('signing in again while a sync is running syncs once more after it', async () => {
