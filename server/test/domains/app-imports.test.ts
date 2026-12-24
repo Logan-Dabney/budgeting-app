@@ -108,18 +108,21 @@ test('amounts with their currency written on them', () => {
   // A letter among the digits is a misprint, not a currency.
   for (const s of ['$1O.00', '1E5', '12.x4', '12.5O', '#VALUE!', '$']) assert.equal(parseCurrencyAmount(s), null);
   assert.equal(parseCurrencyAmount('1.234,50 kr'), 1234.5);
+  assert.equal(parseCurrencyAmount('84,23kr'), 84.23);
+  assert.equal(parseCurrencyAmount('1.234,50Kč'), 1234.5);
+  assert.equal(parseCurrencyAmount('12.50O'), null);
   assert.equal(parseCurrencyAmount('CHF 12.50'), 12.5);
   assert.equal(parseCurrencyAmount('($5.00)'), -5);
 });
 
-test('a file from no app this knows is null, and the YNAB budget file says which one to pick', () => {
+test('a file from no app this knows is null, and the YNAB Plan file says which one to pick', () => {
   assert.equal(read('Date,Description,Amount\n01/05/2026,Coffee,-4.50\n'), null);
   assert.throws(
     () =>
       read(
         '"Month","Category Group/Category","Category Group","Category","Budgeted","Activity","Available"\n"Jun 2024","A: B","A","B",$1.00,$0.00,$1.00\n',
       ),
-    /named Register/,
+    /Plan file.*Register in its name/,
   );
 });
 
@@ -458,8 +461,12 @@ test('what an import refuses, saving nothing', () => {
       () => '"Checking","","06/13/2024","M","","","","",$5.00,$0.00,"Cleared"',
     ),
   );
-  assert.throws(() => svc.previewAppImport(many, null), /Leave it out/);
-  assert.equal(svc.previewAppImport(many, { accounts: [{ name: 'Checking', accountId: null }] })!.counts.new, 0);
+  assert.throws(
+    () => svc.previewAppImport(many, { accounts: [{ name: 'Checking', accountId: 'chk' }] }),
+    /Leave it out/,
+  );
+  // Too big for one account, so it starts left out, and the rest of the file can still go in.
+  assert.equal(svc.previewAppImport(many, null)!.accounts[0].accountId, null);
   assert.equal(stores.categories.countCategories(), before);
   assert.deepEqual(rows('chk'), []);
 });

@@ -20,7 +20,7 @@ const APP_COLUMNS: Record<ImportApp, string[]> = {
   mint: ['date', 'description', 'amount', 'transaction type', 'category', 'account name'],
   actual: ['account', 'date', 'payee', 'notes', 'category_group', 'category', 'amount', 'split_amount'],
 };
-// YNAB's zip holds this one too: budgets by month, with no transactions.
+// YNAB's zip holds this one too, its Plan file: budgets by month, with no transactions.
 const YNAB_PLAN_COLUMNS = ['month', 'category group', 'category', 'activity', 'available'];
 
 const MAX_CATEGORY_NAME_LENGTH = 100;
@@ -47,9 +47,10 @@ const cleanNote = (text: string): string | null => cleanCell(text).slice(0, MAX_
  */
 export function parseCurrencyAmount(text: string): number | null {
   // Only at the ends, so a letter among the digits (1O.00) isn't taken for a currency. After the
-  // number, letters need a space before them.
+  // number, letters need a space before them, or to follow two decimals ('84,23kr').
   let bare = text
     .trim()
+    .replace(/([.,]\d{2})(\p{L}{2,}\.?)([-)]?)$/u, '$1 $2$3')
     .replace(/^([-+(]?)\s*(\p{L}+\.?|\p{Sc}|\s)+/u, '$1')
     .replace(/(\s+\p{L}+\.?|\p{Sc}|\s)+([-)]?)$/u, '$2');
   if (/^\D*\d{1,3}\.\d{3}\D*$/.test(bare)) return null;
@@ -62,7 +63,9 @@ export function parseCurrencyAmount(text: string): number | null {
 function detectApp(headers: string[]): ImportApp | null {
   const has = (columns: string[]) => columns.every((c) => headers.includes(c));
   if (has(YNAB_PLAN_COLUMNS)) {
-    throw badRequest("That is YNAB's budget file. Choose the other file in the download, the one named Register");
+    throw badRequest(
+      "That is YNAB's Plan file. Choose the other file in the download, the one with Register in its name",
+    );
   }
   return (Object.keys(APP_COLUMNS) as ImportApp[]).find((app) => has(APP_COLUMNS[app])) ?? null;
 }
