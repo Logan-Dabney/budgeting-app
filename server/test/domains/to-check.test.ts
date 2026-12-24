@@ -220,3 +220,17 @@ test('one the app could not place is asked about, however many you left there', 
   check('x1', category('Uncategorized'));
   assert.deepEqual(listed(), ['x2']);
 });
+
+test('a shop whose charges you split over several categories is still asked about', () => {
+  const { db, services, category, add, listed, check } = setUp();
+  for (const id of ['t1', 't2']) add(id);
+  db.exec("UPDATE transactions SET merchant_name = 'Target'");
+  services.ruleService.categorizeAllTransactions();
+  check('t1', category('Shopping'));
+  assert.deepEqual(listed(), []);
+  services.splitService.saveSplits('t1', [
+    { category_id: category('Groceries'), amount: 5 },
+    { category_id: category('Health'), amount: 15 },
+  ]);
+  assert.deepEqual(listed(), ['t2']);
+});

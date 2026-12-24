@@ -816,4 +816,6 @@ test('activity: the transaction list with its filters', () => {
   assert.deepEqual(ids({ q: '$84.12' }), ['n']);
   assert.deepEqual(ids({ q: '84.5', categoryId: fun }), ['o'], 'with a filter too');
   assert.deepEqual(ids({ q: '8' }), []);
+  txn('p', '2026-07-01', 1, food, '50% off_sale \\ x');
+  for (const q of ['%', '_', '50%', '\\']) assert.deepEqual(ids({ q }), ['p'], 'only the character itself');
 });

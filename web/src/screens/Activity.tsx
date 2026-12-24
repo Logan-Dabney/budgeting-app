@@ -71,6 +71,8 @@ interface Txn {
   splits?: SplitPart[];
   /** How much of money that came in pays you back for charges. */
   pays_back?: number;
+  /** What of it counts when it isn't split: money that pays you back only for what is beyond that. */
+  counted?: number;
   // Your own details: a note, the name you chose over the bank's, and hidden (1: not counted).
   note: string | null;
   display_name: string | null;
@@ -100,9 +102,12 @@ const shownAmount = (t: Txn, categoryId: string) =>
 // Money that came in reads +$600.00.
 const amountText = (amount: number) => (amount < 0 ? `+${fmt(-amount)}` : fmt(amount));
 
-// What the rows add up to, as they show it.
+// What a row adds to a total: what it shows, but money that pays you back only for what is beyond that,
+// since the charge it pays back already shows just your share.
+const totalAmount = (t: Txn, categoryId: string) =>
+  t.pays_back && !categoryId ? (t.counted ?? t.amount) : shownAmount(t, categoryId);
 const totalText = (list: Txn[], categoryId: string) =>
-  amountText(list.reduce((sum, t) => sum + toCents(shownAmount(t, categoryId)), 0) / 100);
+  amountText(list.reduce((sum, t) => sum + toCents(totalAmount(t, categoryId)), 0) / 100);
 
 // Whether a search finds it: by a name, your note, who owes you, its category or an amount. Searching every
 // month asks the server, which matches the same things (server/src/db/reports/activity-report.ts).
@@ -176,6 +181,8 @@ interface SheetSaved {
   rules: RuleChange[];
   /** Who owes you for it was saved too: the parts it has since. */
   splits?: SplitPart[];
+  /** The new rule leaves the shop's past ones where they are. */
+  leftPast?: boolean;
 }
 
 // The value of "Let the app decide" in the category, fund and tax pickers, and its one wording.
@@ -251,9 +258,15 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     ...(categoryId ? { category_id: categoryId } : {}),
     ...(showHidden && !checking ? { show_hidden: 'true' } : {}),
   });
+  // Which question each answer is to, since the last one stays on screen while the next loads.
+  const loadedFor = useRef(new WeakMap<Txn[], string>());
   const txns = useApi<Txn[]>(
     // All months with nothing typed: nothing to look for yet.
-    async () => (allMonths && !serverNeedle ? [] : api(`/transactions?${query}`)),
+    async () => {
+      const rows: Txn[] = allMonths && !serverNeedle ? [] : await api(`/transactions?${query}`);
+      loadedFor.current.set(rows, String(query));
+      return rows;
+    },
     [month, categoryId, showHidden, allMonths, allMonths && serverNeedle],
   );
   // Typed text the server hasn't searched yet, or is still searching.
@@ -377,12 +390,31 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
       return now;
     });
   const undoLast = (label: string) => (marked.current.length ? { label, onSelect: undoRight } : undefined);
+  // One ✓ can settle its shop, which takes the shop's others in that category off the list too: how many.
+  const settledWith = async (list: Txn[]) => {
+    const [t] = list;
+    const shop = (x: Txn) => `${bankName(x).toLowerCase()} ${x.category_id}`;
+    const others = filtered.filter((x) => x.transaction_id !== t.transaction_id && shop(x) === shop(t));
+    if (list.length > 1 || !others.length) return 0;
+    try {
+      const left = new Set((await api(`/transactions?${query}`)).map((x: Txn) => x.transaction_id));
+      return others.filter((x) => !left.has(x.transaction_id)).length;
+    } catch {
+      // It was saved all the same; the list says what is left.
+      return 0;
+    }
+  };
   const markRight = async (list: Txn[]) => {
     setGone(list, true);
     try {
       await saveChecked(list.map((t) => ({ transaction_id: t.transaction_id, category_id: t.category_id })));
       marked.current.push(list);
-      say(`Marked ${list.length} as right.`, undoLast('Undo'), BULK_TOAST_MS);
+      const also = await settledWith(list);
+      say(
+        `Marked ${list.length} as right${also ? `, and ${also} more from ${bankName(list[0])}` : ''}.`,
+        undoLast('Undo'),
+        BULK_TOAST_MS,
+      );
     } catch (err) {
       setGone(list, false);
       say(`Couldn't save: ${toError(err).message}`, { label: 'Try again', onSelect: () => markRight(list) });
@@ -500,7 +532,16 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   const settling = !checking && !toCheck.ready;
   // What a search or a category adds up to. Not when the list came full: there are more than it shows.
   const counted = filtered.filter((t) => !t.hidden);
-  const cameIn = counted.filter((t) => shownAmount(t, categoryId) < 0);
+  const cameIn = counted.filter((t) => totalAmount(t, categoryId) < 0);
+  const wentOut = counted.filter((t) => totalAmount(t, categoryId) > 0);
+  const totalParts = [
+    plural(counted.length, 'transaction'),
+    ...(cameIn.length && wentOut.length
+      ? [`${totalText(wentOut, categoryId)} out`, `${totalText(cameIn, categoryId)} in`]
+      : []),
+    ...(!categoryId && counted.some((t) => t.pays_back) ? ['money that pays you back not counted'] : []),
+    ...(counted.length < filtered.length ? [`${filtered.length - counted.length} hidden not counted`] : []),
+  ];
   const showTotal =
     Boolean(needle || categoryId) &&
     !checking &&
@@ -509,6 +550,9 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     !searching &&
     !(allMonths && !needle) &&
     counted.length > 0 &&
+    // Until the new month or category arrives, the rows are still the last one's.
+    txns.data !== null &&
+    loadedFor.current.get(txns.data) === String(query) &&
     (txns.data?.length ?? 0) < MAX_TRANSACTIONS;
   // Back goes to the month you came from.
   const cameFrom = params.get('back');
@@ -663,11 +707,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
       ) : null}
       {showTotal && (
         <p className="list-total" role="status">
-          <span className="muted">
-            {plural(counted.length, 'transaction')}
-            {cameIn.length > 0 && cameIn.length < counted.length && `, ${totalText(cameIn, categoryId)} of it money in`}
-            {counted.length < filtered.length && `, ${filtered.length - counted.length} hidden not counted`}
-          </span>
+          <span className="muted">{totalParts.join(', ')}</span>
           <strong>{totalText(counted, categoryId)}</strong>
         </p>
       )}
@@ -855,7 +895,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             if (saved?.rule) {
               const n = saved.rule.recategorized;
               said.push(
-                `Rule made: “${saved.rule.pattern}” goes to ${cat}.${n ? ` ${plural(n, 'other transaction')} moved.` : ''}`,
+                `Rule made: “${saved.rule.pattern}” goes to ${cat}.${n ? ` ${plural(n, 'other transaction')} moved.` : ''}${res.leftPast ? ' Past ones stay where they are.' : ''}`,
               );
             } else if (saved) {
               said.push(cat ? `Moved to ${cat}.` : 'Saved.');
@@ -1057,6 +1097,7 @@ function Recategorize({
     fund: sent.current.fund?.res,
     tax: Boolean(sent.current.tax),
     rules: [...ruleChanges.current],
+    leftPast: Boolean(sent.current.category?.res.rule) && !applyPast && Boolean(others),
   });
   // Closing after part of a Save went through still reports it and refreshes the list.
   const close = () => (sentAnything() ? onSaved(result()) : onClose());

@@ -26,7 +26,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
 - **Categories**: each transaction gets a budget category from Plaid's own
   categories. Your rules win over Plaid ("anything from King Soopers is Groceries"),
   and a category you pick by hand always wins. Picking one with
-  "Always put it here" creates the rule for you. It sorts new ones; past ones stay where they are unless
+  "Always put it here" creates the rule for you. It sorts ones dated from today on; past ones stay where they are unless
   you tick "Move the past ones too".
 - **Auto-rules** (Settings): see every rule and how many transactions it sorts, edit or delete
   it, or add one by hand with a live preview of what it would catch. Rules apply to new

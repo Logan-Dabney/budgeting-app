@@ -194,7 +194,7 @@ test('a search or a category shows its total; the plain month does not', async (
   search('amazon');
   expect(total()).toBe('1 transaction$25.00');
   search('kroger');
-  expect(total()).toBe('2 transactions, +$5.50 of it money in, 1 hidden not counted$19.50');
+  expect(total()).toBe('2 transactions, $25.00 out, +$5.50 in, 1 hidden not counted$19.50');
   search('nothing like it');
   expect(total()).toBeUndefined();
   cleanup();
@@ -208,4 +208,33 @@ test('searching every month shows what the server found, with its total', async 
   // Found by something the app doesn't check again.
   expect(await screen.findByText('Target')).toBeTruthy();
   await waitFor(() => expect(total()).toBe('1 transaction$25.00'));
+});
+
+test("a charge someone owes you for adds your share, and the money that paid it back isn't taken off again", async () => {
+  const part = { id: 1, category_id: 2, category: 'Shopping', note: null, tax_tag: null };
+  more = [
+    txn('t3', 'Dinner', {
+      amount: 100,
+      splits: [
+        { ...part, amount: 40, counted: 40, owed_by: null },
+        { ...part, id: 2, amount: 60, counted: 0, owed_by: 'Sam', paid_back: 60 },
+      ],
+    }),
+    txn('t4', 'Zelle from Sam', { amount: -60, pays_back: 60, counted: 0 }),
+  ];
+  show('month=2026-12');
+  await screen.findByText('Dinner');
+  search('sam');
+  expect(total()).toBe('2 transactions, money that pays you back not counted$40.00');
+});
+
+test("a total waits for its own category's rows", async () => {
+  const at = (categoryId: string) => (
+    <Activity params={new URLSearchParams(`month=2026-12&category_id=${categoryId}`)} navigate={vi.fn()} />
+  );
+  const { rerender } = render(at('2'));
+  await waitFor(() => expect(total()).toMatch(/^2 transactions/));
+  rerender(at('3'));
+  expect(total()).toBeUndefined();
+  await waitFor(() => expect(total()).toMatch(/^2 transactions/));
 });

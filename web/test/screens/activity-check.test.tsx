@@ -46,7 +46,9 @@ const checked = new Set<string>();
 vi.mock('../../src/api/client.ts', () => ({
   api: vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ path, method: options?.method, body: options?.body });
-    const left = all.filter((t) => !checked.has(t.transaction_id));
+    // As on the server, a ✓ on one of a shop's settles the shop.
+    const settled = new Set(all.filter((t) => checked.has(t.transaction_id)).map((t) => t.name));
+    const left = all.filter((t) => !settled.has(t.name));
     if (path === '/transactions/to-check')
       return [
         { month: LAST, count: lastMonth },
@@ -282,4 +284,14 @@ test('Select works on the list, without the ✓ buttons', async () => {
   expect(screen.queryByText(/look right/)).toBeNull();
   fireEvent.click(screen.getByText('Cancel'));
   await screen.findByRole('button', { name: 'Mark Groceries as right for Kroger, $25.00' });
+});
+
+test("a ✓ that settles its shop says how many of the shop's others went with it, and Undo brings them back", async () => {
+  all = [...three, txn('t4', 'Amazon'), txn('t5', 'Amazon')];
+  render(<Screen query="check=1" />);
+  fireEvent.click((await screen.findAllByRole('button', { name: /for Amazon/ }))[0]);
+  await screen.findByText('Marked 1 as right, and 2 more from Amazon.');
+  await waitFor(() => expect(screen.queryByText('Amazon')).toBeNull());
+  fireEvent.click(screen.getByText('Undo'));
+  await waitFor(() => expect(screen.getAllByText('Amazon')).toHaveLength(3));
 });

@@ -8,11 +8,17 @@ import { CARD_PAYMENT_CODE } from '../../config/constants.ts';
 import { parseAmountSearch } from '../../utils/money.ts';
 import { BaseReport } from './base-report.ts';
 
-// A shop you've settled: every one of its transactions you sorted by hand or said is right is in the same
-// category. One that goes to several (Amazon) is never settled.
-const SETTLED_SHOPS = `SELECT LOWER(COALESCE(d.merchant_name, d.name)) AS shop, MIN(d.category_id) FROM transactions d
-  WHERE d.category_id IS NOT NULL AND (d.category_source = 'user' OR d.checked_category_id = d.category_id)
-  GROUP BY shop HAVING shop <> '' AND COUNT(DISTINCT d.category_id) = 1`;
+// Matches the words searched for, anywhere in the text.
+const WORDS = "LIKE :words ESCAPE '\\'";
+
+// A shop you've settled: every one of its transactions you sorted by hand, split or said is right is in the
+// same category, for a split each of its parts. One that goes to several (Amazon) is never settled. What
+// was there when the list to check was added counts as said to be right (migration 0014).
+const SETTLED_SHOPS = `SELECT LOWER(COALESCE(d.merchant_name, d.name)) AS shop, MIN(COALESCE(p.category_id, d.category_id))
+  FROM transactions d LEFT JOIN transaction_splits p ON p.transaction_id = d.transaction_id
+  WHERE COALESCE(p.category_id, d.category_id) IS NOT NULL
+    AND (p.id IS NOT NULL OR d.category_source = 'user' OR d.checked_category_id = d.category_id)
+  GROUP BY shop HAVING shop <> '' AND COUNT(DISTINCT COALESCE(p.category_id, d.category_id)) = 1`;
 
 // A card payment sorted into Transfers, seen from the bank account or from the card.
 const CARD_PAYMENT = `EXISTS (SELECT 1 FROM categories k JOIN accounts ka ON ka.account_id = t.account_id
@@ -70,14 +76,15 @@ export class ActivityReport extends BaseReport implements IReadonlyActivityRepor
       const inCents = (column: string) =>
         amount ? `OR CAST(ROUND(ABS(${column}) * 100) AS INTEGER) BETWEEN :amountFrom AND :amountTo` : '';
       // Of one with parts, only their categories count, as in the filter above.
-      where.push(`(t.name LIKE :words OR COALESCE(t.merchant_name, '') LIKE :words
-        OR COALESCE(n.display_name, '') LIKE :words OR COALESCE(n.note, '') LIKE :words ${inCents('t.amount')}
-        OR (COALESCE(c.name, 'Uncategorized') LIKE :words
+      where.push(`(t.name ${WORDS} OR COALESCE(t.merchant_name, '') ${WORDS}
+        OR COALESCE(n.display_name, '') ${WORDS} OR COALESCE(n.note, '') ${WORDS} ${inCents('t.amount')}
+        OR (COALESCE(c.name, 'Uncategorized') ${WORDS}
           AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id))
         OR EXISTS (SELECT 1 FROM transaction_splits s LEFT JOIN categories sc ON sc.id = s.category_id
           WHERE s.transaction_id = t.transaction_id
-            AND (s.owed_by LIKE :words OR sc.name LIKE :words ${inCents('s.amount')})))`);
-      values.words = `%${q}%`;
+            AND (s.owed_by ${WORDS} OR sc.name ${WORDS} ${inCents('s.amount')})))`);
+      // A % or _ in the search is just that character.
+      values.words = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
       if (amount) {
         values.amountFrom = amount.from;
         values.amountTo = amount.to;

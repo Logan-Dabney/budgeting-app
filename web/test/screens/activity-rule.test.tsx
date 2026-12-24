@@ -138,6 +138,7 @@ test('past charges stay where they are unless you tick the box', async () => {
   // Done saves the same way.
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   await waitFor(() => expect(saved()).toEqual({ category_id: 1, remember: true, apply_past: false }));
+  await screen.findByText('Rule made: “Amazon” goes to Groceries. Past ones stay where they are.');
 });
 
 test('ticking the box moves them', async () => {
