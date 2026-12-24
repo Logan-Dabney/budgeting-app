@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  parseAmountSearch,
   parseMoney,
   formatMoneyAbs,
   formatMoneyWhole,
@@ -90,4 +91,12 @@ test('parseMoney keeps the sign and reads the ways banks write amounts', () => {
   assert.equal(parseMoney(''), null);
   assert.equal(parseMoney('abc'), null);
   assert.equal(parseMoney('1.2.3'), null);
+});
+
+test('parseAmountSearch reads whole dollars, tens of cents and cents', () => {
+  assert.deepEqual(parseAmountSearch('84'), { from: 8400, to: 8499 });
+  assert.deepEqual(parseAmountSearch('$84.1'), { from: 8410, to: 8419 });
+  assert.deepEqual(parseAmountSearch(' 1,234.50 '), { from: 123450, to: 123450 });
+  assert.deepEqual(parseAmountSearch('+600.'), { from: 60000, to: 60099 });
+  for (const text of ['', 'amazon', '7-eleven', '1.234', '12,34', '$']) assert.equal(parseAmountSearch(text), null);
 });

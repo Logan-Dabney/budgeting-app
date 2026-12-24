@@ -40,3 +40,16 @@ export const centsToText = (cents: number): string => (cents / 100).toFixed(2);
 // 'Sam', 'Sam and Lee', 'Sam, Lee and Kim'.
 export const listNames = (names: string[]): string =>
   names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+/**
+ * The amounts a search like '84', '$84.1' or '1,234.50' looks for, in cents: '84' is anything from
+ * $84.00 to $84.99, '84.1' from $84.10 to $84.19. Null when the text isn't an amount. The server
+ * reads it the same way (server/src/utils/money.ts).
+ */
+export function parseAmountSearch(text: string): { from: number; to: number } | null {
+  const typed = /^[-−+]?\$?(\d{1,9}|\d{1,3}(?:,\d{3}){1,2})(?:\.(\d{0,2}))?$/.exec(text.trim());
+  if (!typed) return null;
+  const [, dollars, cents = ''] = typed;
+  const from = Number(dollars.replaceAll(',', '')) * 100 + Number(cents.padEnd(2, '0'));
+  return { from, to: from + 10 ** (2 - cents.length) - 1 };
+}

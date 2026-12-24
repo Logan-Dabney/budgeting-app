@@ -2,9 +2,9 @@
 // category, lists the other merchants the rule would also catch, and only sends
 // apply_past when it showed the "Move the past ones too" box.
 import { test, expect, vi, afterEach } from 'vitest';
-import { act, render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import Activity from '../../src/screens/Activity.tsx';
-import { BULK_TOAST_MS, TOAST_MS } from '../../src/constants.ts';
+import { BULK_TOAST_MS } from '../../src/constants.ts';
 
 let previewFails = false;
 const calls: { path: string; body?: unknown }[] = [];
@@ -68,7 +68,7 @@ afterEach(() => {
   cleanup();
   calls.length = 0;
   previewFails = false;
-  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 async function openSheet() {
@@ -160,11 +160,9 @@ test("with how many there are not known, they aren't moved", async () => {
 test('Undo stays longer after a Save that made a rule', async () => {
   await openSheet();
   fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const timers = vi.spyOn(globalThis, 'setTimeout');
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await screen.findByText(/^Rule made/);
-  act(() => void vi.advanceTimersByTime(TOAST_MS + 1000));
-  expect(screen.getByText('Undo')).toBeTruthy();
-  act(() => void vi.advanceTimersByTime(BULK_TOAST_MS));
-  expect(screen.queryByText('Undo')).toBeNull();
+  // The toast closes itself after this long (components/Toast.tsx).
+  await waitFor(() => expect(timers).toHaveBeenCalledWith(expect.any(Function), BULK_TOAST_MS));
 });

@@ -805,4 +805,15 @@ test('activity: the transaction list with its filters', () => {
   );
   txn('m', '2026-09-01', 9, food, 'POS 4411', { merchant_name: 'Corner Bakery' });
   assert.deepEqual(ids({ q: 'bakery' }), ['m'], 'the words can match the merchant alone');
+  assert.deepEqual(ids({ q: 't food' }), ['a', 'm'], "a category's name, but not a split's own");
+  assert.deepEqual(ids({ q: 't fun' }), ['c', 'b'], "a split's parts' categories");
+  assert.deepEqual(ids({ q: 'uncateg' }), ['d'], 'none at all shows as Uncategorized');
+  txn('n', '2026-08-01', -84.12, food, 'Refund');
+  txn('o', '2026-08-02', 100, food, 'Shared');
+  split('o', fun, 84.5, 'gift');
+  split('o', food, 15.5, 'lunch');
+  assert.deepEqual(ids({ q: '84' }), ['o', 'n'], 'whole dollars, whichever way the money went, or one part');
+  assert.deepEqual(ids({ q: '$84.12' }), ['n']);
+  assert.deepEqual(ids({ q: '84.5', categoryId: fun }), ['o'], 'with a filter too');
+  assert.deepEqual(ids({ q: '8' }), []);
 });

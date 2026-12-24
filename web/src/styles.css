@@ -3435,6 +3435,19 @@ a.as-button {
 }
 .empty button.link,
 .all-months button.link,
+/* What the rows a search or category found add up to, above them. */
+.list-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 6px 0;
+  font-size: var(--fs-sub);
+}
+.list-total strong {
+  font-size: var(--fs-body);
+  white-space: nowrap;
+}
 .search-more button.link {
   font-size: inherit;
   min-height: 44px;

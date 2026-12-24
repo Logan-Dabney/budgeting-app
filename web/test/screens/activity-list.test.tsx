@@ -137,7 +137,7 @@ test('hiding shows a toast, and Undo shows it again', async () => {
 
 test('all months with nothing typed asks you to type, without loading everything', async () => {
   show('month=2026-12&all=1');
-  expect(await screen.findByText('Type what to look for.')).toBeTruthy();
+  expect(await screen.findByText('Type what to look for: a name, a category or an amount.')).toBeTruthy();
   expect(calls.some((c) => c.path.startsWith('/transactions?'))).toBe(false);
 });
 
@@ -159,4 +159,53 @@ test('switching to every month shows loading rows, not a false "nothing matches"
   expect(screen.getByRole('status').textContent).toBe('Loading transactions');
   expect(await screen.findByText('Target')).toBeTruthy();
   expect(screen.queryByText(/Nothing matches/)).toBeNull();
+});
+
+const search = (text: string) =>
+  fireEvent.change(screen.getByLabelText('Search transactions'), { target: { value: text } });
+const total = () => document.querySelector('.list-total')?.textContent;
+
+test('search finds an amount, a category and a split part', async () => {
+  const part = { id: 1, category_id: 3, category: 'Groceries', amount: 12.5, note: null, tax_tag: null, counted: 12.5 };
+  more = [
+    txn('t3', 'Costco', {
+      amount: 84.12,
+      splits: [part, { ...part, id: 2, category_id: 4, category: 'Gifts', amount: 71.62, counted: 71.62 }],
+    }),
+  ];
+  show('month=2026-12');
+  await screen.findByText('Costco');
+  for (const text of ['84', '$84.1', '12.50', 'grocer']) {
+    search(text);
+    expect(screen.getByText('Costco')).toBeTruthy();
+    expect(screen.queryByText('Kroger')).toBeNull();
+  }
+  search('shopping');
+  // Its own category isn't used once it's split.
+  expect(screen.queryByText('Costco')).toBeNull();
+  expect(screen.getByText('Kroger')).toBeTruthy();
+});
+
+test('a search or a category shows its total; the plain month does not', async () => {
+  more = [txn('t3', 'Kroger', { amount: -5.5 }), txn('t4', 'Kroger', { amount: 100, hidden: 1 })];
+  show('month=2026-12');
+  await screen.findByText('Amazon');
+  expect(total()).toBeUndefined();
+  search('amazon');
+  expect(total()).toBe('1 transaction$25.00');
+  search('kroger');
+  expect(total()).toBe('2 transactions, +$5.50 of it money in, 1 hidden not counted$19.50');
+  search('nothing like it');
+  expect(total()).toBeUndefined();
+  cleanup();
+  show('month=2026-12&category_id=2');
+  await screen.findByText('Amazon');
+  expect(total()).toMatch(/^3 transactions/);
+});
+
+test('searching every month shows what the server found, with its total', async () => {
+  show('month=2026-12&all=1&q=84');
+  // Found by something the app doesn't check again.
+  expect(await screen.findByText('Target')).toBeTruthy();
+  await waitFor(() => expect(total()).toBe('1 transaction$25.00'));
 });

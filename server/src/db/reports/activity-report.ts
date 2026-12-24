@@ -4,13 +4,33 @@ import type { IReadonlyActivityReport } from '../interfaces/activity-report.ts';
 import type { MonthToCheck } from '../../../../shared/types/transactions.ts';
 import type { ActivityFilter, ActivityRow } from '../types/activity-report.ts';
 import { COUNTED_WHOLE, PAYS_BACK } from '../owed-sql.ts';
+import { CARD_PAYMENT_CODE } from '../../config/constants.ts';
+import { parseAmountSearch } from '../../utils/money.ts';
 import { BaseReport } from './base-report.ts';
+
+// A shop you've settled: every one of its transactions you sorted by hand or said is right is in the same
+// category. One that goes to several (Amazon) is never settled.
+const SETTLED_SHOPS = `SELECT LOWER(COALESCE(d.merchant_name, d.name)) AS shop, MIN(d.category_id) FROM transactions d
+  WHERE d.category_id IS NOT NULL AND (d.category_source = 'user' OR d.checked_category_id = d.category_id)
+  GROUP BY shop HAVING shop <> '' AND COUNT(DISTINCT d.category_id) = 1`;
+
+// A card payment sorted into Transfers, seen from the bank account or from the card.
+const CARD_PAYMENT = `EXISTS (SELECT 1 FROM categories k JOIN accounts ka ON ka.account_id = t.account_id
+  WHERE k.id = t.category_id AND k.kind = 'transfer'
+    AND (COALESCE(t.plaid_category_detailed, '') = '${CARD_PAYMENT_CODE}'
+      OR (COALESCE(ka.type, '') = 'credit' AND t.amount < 0)))`;
+
+// The app couldn't place it, so there is nothing to take as settled.
+const UNPLACED = `(t.category_id IS NULL OR t.category_id IN (SELECT id FROM categories WHERE name = 'Uncategorized'))`;
 
 // To check: posted, and still in the category the app picked by itself, which you haven't said is right,
 // or in none.
-// One you or your rules sorted isn't, nor is a split or owed one, whose parts you put somewhere yourself.
+// One you or your rules sorted isn't, nor is a split or owed one, whose parts you put somewhere yourself,
+// a card payment, or one from a shop you've settled in that category.
 const TO_CHECK = `t.category_source = 'plaid' AND t.pending = 0 AND t.hidden = 0
   AND (t.category_id IS NULL OR t.checked_category_id IS NOT t.category_id)
+  AND (${UNPLACED} OR NOT (${CARD_PAYMENT}
+    OR (LOWER(COALESCE(t.merchant_name, t.name)), t.category_id) IN (${SETTLED_SHOPS})))
   AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)`;
 
 export class ActivityReport extends BaseReport implements IReadonlyActivityReport {
@@ -46,10 +66,22 @@ export class ActivityReport extends BaseReport implements IReadonlyActivityRepor
       values.categoryId = categoryId;
     }
     if (q) {
+      const amount = parseAmountSearch(q);
+      const inCents = (column: string) =>
+        amount ? `OR CAST(ROUND(ABS(${column}) * 100) AS INTEGER) BETWEEN :amountFrom AND :amountTo` : '';
+      // Of one with parts, only their categories count, as in the filter above.
       where.push(`(t.name LIKE :words OR COALESCE(t.merchant_name, '') LIKE :words
-        OR COALESCE(n.display_name, '') LIKE :words OR COALESCE(n.note, '') LIKE :words
-        OR EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id AND s.owed_by LIKE :words))`);
+        OR COALESCE(n.display_name, '') LIKE :words OR COALESCE(n.note, '') LIKE :words ${inCents('t.amount')}
+        OR (COALESCE(c.name, 'Uncategorized') LIKE :words
+          AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id))
+        OR EXISTS (SELECT 1 FROM transaction_splits s LEFT JOIN categories sc ON sc.id = s.category_id
+          WHERE s.transaction_id = t.transaction_id
+            AND (s.owed_by LIKE :words OR sc.name LIKE :words ${inCents('s.amount')})))`);
       values.words = `%${q}%`;
+      if (amount) {
+        values.amountFrom = amount.from;
+        values.amountTo = amount.to;
+      }
     }
     const sql = `
     SELECT t.*, a.name AS account_name, a.type AS account_type, c.name AS category, c.kind AS category_kind,

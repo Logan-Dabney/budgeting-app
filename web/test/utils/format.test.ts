@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { fmt, fmt0, isAmountText, keepAmountChars, plural } from '../../src/utils/format.ts';
+import { fmt, fmt0, isAmountText, keepAmountChars, parseAmountSearch, plural } from '../../src/utils/format.ts';
 
 test('isAmountText: a typed amount that is one number, 0 or more', () => {
   for (const ok of ['212', '212.50', '0', '.5']) expect(isAmountText(ok)).toBe(true);
@@ -34,4 +34,13 @@ test('plural: the word for one, or for more', () => {
   expect(plural(2, 'category', 'categories')).toBe('2 categories');
   expect(plural(0, 'sale')).toBe('0 sales');
   expect(plural(1, 'sale')).toBe('1 sale');
+});
+
+// The server's search reads amounts the same way (server/test/utils/money.test.ts).
+test('parseAmountSearch: whole dollars, tens of cents and cents', () => {
+  expect(parseAmountSearch('84')).toEqual({ from: 8400, to: 8499 });
+  expect(parseAmountSearch('$84.1')).toEqual({ from: 8410, to: 8419 });
+  expect(parseAmountSearch(' 1,234.50 ')).toEqual({ from: 123450, to: 123450 });
+  expect(parseAmountSearch('+600.')).toEqual({ from: 60000, to: 60099 });
+  for (const text of ['', 'amazon', '7-eleven', '1.234', '12,34', '$']) expect(parseAmountSearch(text)).toBeNull();
 });

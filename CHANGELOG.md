@@ -9,8 +9,11 @@ All notable changes to this project are listed here. The format follows
 ### Added
 - Select several transactions in Activity (⋯ > Select several) and change them together: category, sinking fund, tax tag, or hide. It works with search, the category filter and all months, for up to 200 at a time. One Save changes all of them or none, and Undo puts each one back as it was. Split charges, and ones someone owes you for, keep their category and fund. Nothing to migrate.
 - A list to check: when the app picks a category by itself, a "3 to check" card on Activity leads to those transactions, this month's and last month's. Tap ✓ if the category is right, tap the row to change it, or "All 3 look right" at the bottom; each has Undo. One the app couldn't place asks for a category instead of a ✓. Ones you or your rules sorted, split charges and pending ones aren't on it, and one the app moves to another category later comes back. ✓ changes nothing else and makes no rule. Everyone who signs in shares one list. Month end says how many of its month are left. Adds migration `0014_add_checked_category.sql`, which counts everything already there as checked. Back up before updating: to go back to an older version after this has run, restore that backup.
+- Activity shows a total above the list when you search or pick a category. It adds up what the rows show, so your share of a charge someone owes you for, and leaves out hidden ones.
+- Activity's search also finds amounts ("84" finds $84.00 to $84.99, "84.12" just that) and categories, this month or in all of them.
 
 ### Changed
+- The list to check leaves out card payments, and shops you've settled: when every one of a shop's transactions you sorted or said was right is in the same category, new ones there aren't asked about. A shop you use for several categories, like Amazon, still is. No migration.
 - Changing one transaction's category leaves the shop's past ones where they are. "Move the 49 past ones too" is still there, but no longer ticked for you. "Always put" stays ticked, for new ones. Undo stays for 15 seconds after a change that makes a rule, instead of 6.
 
 ### Fixed

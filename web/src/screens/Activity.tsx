@@ -40,7 +40,7 @@ import { restoreSplits } from '../api/splits.ts';
 import type { SplitPart } from '../types/splits.ts';
 import { FundSelect, fundEmoji } from '../components/FundSelect.tsx';
 import { dayLabel, thisMonth, monthLabel, monthBounds, shiftMonth } from '../utils/dates.ts';
-import { fmt, plural, toCents } from '../utils/format.ts';
+import { fmt, parseAmountSearch, plural, toCents } from '../utils/format.ts';
 import { useSheetTop } from '../hooks/useSheetTop.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useMonthsToCheck } from '../hooks/useMonthsToCheck.ts';
@@ -99,6 +99,30 @@ const shownAmount = (t: Txn, categoryId: string) =>
   categoryId && t.category_amount != null && (isSplit(t.splits) || t.pays_back) ? t.category_amount : yourShare(t);
 // Money that came in reads +$600.00.
 const amountText = (amount: number) => (amount < 0 ? `+${fmt(-amount)}` : fmt(amount));
+
+// What the rows add up to, as they show it.
+const totalText = (list: Txn[], categoryId: string) =>
+  amountText(list.reduce((sum, t) => sum + toCents(shownAmount(t, categoryId)), 0) / 100);
+
+// Whether a search finds it: by a name, your note, who owes you, its category or an amount. Searching every
+// month asks the server, which matches the same things (server/src/db/reports/activity-report.ts).
+function matchesSearch(t: Txn, needle: string) {
+  const parts = t.splits ?? [];
+  const words = [
+    t.display_name,
+    t.merchant_name,
+    t.name,
+    t.note,
+    ...(parts.length ? parts.flatMap((s) => [s.owed_by, s.category]) : [t.category || 'Uncategorized']),
+  ];
+  if (words.some((w) => w?.toLowerCase().includes(needle.toLowerCase()))) return true;
+  const amount = parseAmountSearch(needle);
+  if (!amount) return false;
+  return [t.amount, ...parts.map((s) => s.amount)].some((a) => {
+    const cents = Math.abs(toCents(a));
+    return cents >= amount.from && cents <= amount.to;
+  });
+}
 
 // The app couldn't place it: it needs a category, so there is none to say is right.
 const needsCategory = (t: Txn) => !t.category || t.category === 'Uncategorized';
@@ -245,12 +269,10 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   // The ones just said to be right, by transaction and category: gone from the list at once, while it saves.
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const filtered = useMemo(() => {
-    const lower = needle.toLowerCase();
     const list = (txns.data ?? []).filter((t) => !checking || !ticked.has(tickKey(t)));
-    const words = (t: Txn) =>
-      [t.display_name, t.merchant_name, t.name, t.note, ...(t.splits ?? []).map((s) => s.owed_by)].join(' ');
-    return lower ? list.filter((t) => words(t).toLowerCase().includes(lower)) : list;
-  }, [txns.data, needle, checking, ticked]);
+    // The server's answer to a search of every month is what it found.
+    return needle && !allMonths ? list.filter((t) => matchesSearch(t, needle)) : list;
+  }, [txns.data, needle, allMonths, checking, ticked]);
 
   // What's picked belongs to the list you picked it from: another search, filter or month starts over,
   // so nothing out of sight changes.
@@ -476,6 +498,18 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   const allChecked = checking && txns.data && !txns.error && !moreToCheck && filtered.length === 0;
   // Until it's known whether the card is there, nothing below it shows, so nothing moves under a tap.
   const settling = !checking && !toCheck.ready;
+  // What a search or a category adds up to. Not when the list came full: there are more than it shows.
+  const counted = filtered.filter((t) => !t.hidden);
+  const cameIn = counted.filter((t) => shownAmount(t, categoryId) < 0);
+  const showTotal =
+    Boolean(needle || categoryId) &&
+    !checking &&
+    !selecting &&
+    !settling &&
+    !searching &&
+    !(allMonths && !needle) &&
+    counted.length > 0 &&
+    (txns.data?.length ?? 0) < MAX_TRANSACTIONS;
   // Back goes to the month you came from.
   const cameFrom = params.get('back');
 
@@ -505,7 +539,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                     ? ''
                     : txns.data && filtered.length > 0 && !right.length
                       ? 'Tap a row to give it a category.'
-                      : 'Tap ✓ if the category is right, or tap the row to change it.'
+                      : 'Tap ✓ if the category is right, or tap the row to change it. After a ✓, that shop isn’t asked about again while it stays in one category.'
                 }`}
           </p>
           {allChecked && checkMonth && elsewhere > 0 && (
@@ -598,7 +632,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         // The next ones are on their way.
         (moreToCheck && !filtered.length && !txns.error)) && <LoadingRows label="Loading transactions" rows={6} />}
       {settling ? null : allMonths && !needle ? (
-        <Empty>Type what to look for.</Empty>
+        <Empty>Type what to look for: a name, a category or an amount.</Empty>
       ) : txns.data && !searching && !checking && filtered.length === 0 ? (
         <Empty>
           {needle ? (
@@ -627,6 +661,16 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           )}
         </Empty>
       ) : null}
+      {showTotal && (
+        <p className="list-total" role="status">
+          <span className="muted">
+            {plural(counted.length, 'transaction')}
+            {cameIn.length > 0 && cameIn.length < counted.length && `, ${totalText(cameIn, categoryId)} of it money in`}
+            {counted.length < filtered.length && `, ${filtered.length - counted.length} hidden not counted`}
+          </span>
+          <strong>{totalText(counted, categoryId)}</strong>
+        </p>
+      )}
       <div ref={checkList}>
         {(settling || (allMonths && !needle) ? [] : groups).map(([date, list]) => (
           <section key={date} className="day">
@@ -758,11 +802,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         <div className="select-bar" role="group" aria-label="Selected transactions">
           <span role="status">
             <strong>{chosen.length} selected</strong>
-            {chosen.length > 0 && (
-              <span className="muted">
-                {amountText(chosen.reduce((sum, t) => sum + toCents(shownAmount(t, categoryId)), 0) / 100)}
-              </span>
-            )}
+            {chosen.length > 0 && <span className="muted">{totalText(chosen, categoryId)}</span>}
           </span>
           <button className="link" onClick={stopSelecting}>
             Cancel
