@@ -5,6 +5,7 @@ import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { BankSignInNotes } from '../components/BankSignInNotes.tsx';
 import { UncategorizedNote } from '../components/UncategorizedNote.tsx';
+import { MonthEndLink } from '../components/MonthEndLink.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
@@ -60,6 +61,9 @@ type BudgetSummary = {
   projected?: MonthProjection;
 };
 
+// The part of GET /api/months/:month/suggestions (Month end) that says whether there is still a plan to make.
+type LastMonthPlan = { leftover: number; suggestions: unknown[]; applied?: unknown[] };
+
 // Puts the setup steps away until Settings > Setup steps brings them back.
 const saveSetupHidden = (hidden: boolean) => api('/settings', { method: 'PUT', body: { setupCardHidden: hidden } });
 
@@ -80,6 +84,10 @@ export default function Budget({
   const noAccounts = linked.data?.length === 0 && own.data?.accounts.length === 0;
   const accountsKnown = Boolean(linked.data && own.data);
   const settings = useApi<{ setupCardHidden: boolean }>(() => api('/settings'), []);
+  // Last month's leftover, until its plan has been used: Month end has no tab, so Budget offers it. If
+  // this fails to load, the link at the bottom still leads there.
+  const lastMonth = shiftMonth(thisMonth(), -1);
+  const lastPlan = useApi<LastMonthPlan>(() => api(`/months/${lastMonth}/suggestions`), [lastMonth]);
   const askedForSetup = params.has('setup');
   // Setup is about this month's budgets, so it stays away while you look at another month, and
   // until this month's have replaced another's (useApi keeps the old answer while it loads).
@@ -120,6 +128,8 @@ export default function Budget({
       setSetupError(err);
     }
   };
+  const toPlan = lastPlan.data?.suggestions?.length && !lastPlan.data.applied?.length ? lastPlan.data.leftover : 0;
+  const offerPlan = toPlan >= 1 && month === thisMonth() && !settingUp;
   const categoriesCard = useRef<HTMLElement>(null);
   const unbudgetedSummary = useRef<HTMLElement>(null);
   const [showUnbudgeted, setShowUnbudgeted] = useState(false);
@@ -218,6 +228,7 @@ export default function Budget({
               </div>
             )}
           </section>
+          {offerPlan && <MonthEndLink month={lastMonth} toPlan={toPlan} />}
           <UncategorizedNote
             amount={data.uncategorized_in}
             month={month}
@@ -334,6 +345,7 @@ export default function Budget({
           </section>
           <OwedCard key={params.get('owed')} navigate={navigate} askAbout={params.get('owed')} onChanged={reload} />
           <FundsCard asOfToday={month !== thisMonth()} />
+          {!offerPlan && !settingUp && <MonthEndLink month={month < thisMonth() ? month : lastMonth} />}
         </>
       )}
       {editing && (

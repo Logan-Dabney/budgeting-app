@@ -383,7 +383,7 @@ test('a paycheck that came in gets one alert, with what is left to use', () => {
       'paycheck:2026-12-01',
       'Paycheck in: $2,100 left to use until Dec 15',
       'ACME PAYROLL. Bills until Dec 15 come to $200. Keep $600 for later (LANDLORD, due Dec 28).',
-      '#/insights?view=bills&by=paycheck',
+      '#/bills?by=paycheck',
     ],
   );
   // Said once, and not days later.

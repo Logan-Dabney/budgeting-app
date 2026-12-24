@@ -123,7 +123,7 @@ export default function BillCalendar({ params }: { params: URLSearchParams }) {
       {cal.accounts.length === 0 && month >= cal.today.slice(0, 7) && (
         <p className="note">
           No checking account yet, so there’s no balance to look ahead with.{' '}
-          <a href="#/settings/accounts?from=insights&back=bills">Add accounts</a>
+          <a href="#/settings/accounts?from=bills">Add accounts</a>
         </p>
       )}
       {cal.low && <LowWarning low={cal.low} threshold={cal.threshold} onPick={pick} />}

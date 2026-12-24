@@ -124,7 +124,7 @@ test('low balance alert is raised once per dip and respects the setting', () => 
   assert.equal(first.length, 1);
   assert.match(first[0].title, /^Checking could go \$\d+ negative around Dec 15$/);
   assert.match(first[0].body, /Ford Credit \(\$400\.00\) is due Dec 12\. Next paycheck Dec 15\./);
-  assert.equal(first[0].url, '#/insights?view=bills&month=2026-12');
+  assert.equal(first[0].url, '#/bills?month=2026-12');
   assert.equal(
     alerts.checkAlerts(addDays(TODAY, 1)).filter((a) => a.kind === 'lowbalance').length,
     0,

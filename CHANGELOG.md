@@ -12,6 +12,7 @@ All notable changes to this project are listed here. The format follows
 - When a bank's sign-in expires, you get an alert and Budget says which bank stopped updating and since when. "Sign in again" on the bank's card in Settings > Accounts signs in to the same link, so its transactions, categories and receipts stay and the next sync catches up. Before, only Accounts and Settings mentioned it, and the only fix was to unlink the bank, which deletes its transactions. For banks linked through Plaid; SimpleFIN ones are still fixed on its site. Nothing to migrate.
 
 ### Changed
+- Bills has its own tab, with the calendar and what each paycheck covers. It takes Month end's place: from the 1st, Budget shows what last month has left to plan until you use that plan, and a link at the bottom of Budget always leads to Month end. Links in alerts you already have still work.
 - Settings > Alerts saves each choice as soon as you make it, and a number when you leave its box, the screen or the app, with "Saved" beside it or why it did not save. Before, leaving without scrolling down to Save lost the changes without a word.
 
 ### Fixed

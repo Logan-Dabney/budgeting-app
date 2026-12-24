@@ -258,7 +258,7 @@ export class AlertService implements IAlertService {
         kind: 'subscription' as const,
         title: `New subscription: ${b.name}`,
         body: `${formatMoneyAbs(b.amount)} ${b.cadence_label.toLowerCase()}, next on ${shortDate(b.next_date)}.`,
-        url: '#/insights?view=bills',
+        url: '#/bills',
       }));
   }
 
@@ -325,7 +325,7 @@ export class AlertService implements IAlertService {
           ? `Paycheck in, but checking could be ${formatMoneyWholeAbs(shortage.amount)} short by ${shortDate(shortage.date)}`
           : `Paycheck in: ${formatMoneyWholeAbs(now.left)} left to use until ${until}`,
         body: parts.join(' '),
-        url: '#/insights?view=bills&by=paycheck',
+        url: '#/bills?by=paycheck',
       },
     ];
   }
@@ -352,7 +352,7 @@ export class AlertService implements IAlertService {
           : `Checking could drop to ${formatMoneyWholeAbs(low.balance)} around ${when}`,
       body: parts.join(' '),
       data: low,
-      url: `#/insights?view=bills&month=${low.date.slice(0, 7)}`,
+      url: `#/bills?month=${low.date.slice(0, 7)}`,
     };
   }
 

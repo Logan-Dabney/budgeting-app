@@ -120,7 +120,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
 
   return (
     <>
-      <Header title="Month end" />
+      <Header title="Month end" back={{ href: '#/budget', label: 'Budget' }} />
       <MonthPicker month={month} onChange={setMonth} max={thisMonth()} />
       <ErrorNote error={error} onRetry={reload} />
       {!data && !error && <LoadingRows label="Loading month end" />}

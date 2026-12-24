@@ -84,12 +84,13 @@ function endLink() {
   if (window.location.search) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
 }
 
-// Where the back link goes: from=accounts or budget back to that tab, from=insights back to the
+// Where the back link goes: from=accounts, budget or bills back to that tab, from=insights back to the
 // Insights view named by back= (one of INSIGHT_VIEWS), and otherwise to Settings.
 export function backLink(params: URLSearchParams): { href: string; label: string } {
   const from = params.get('from');
   if (from === 'accounts') return { href: '#/accounts', label: 'Accounts' };
   if (from === 'budget') return { href: '#/budget', label: 'Budget' };
+  if (from === 'bills') return { href: '#/bills', label: 'Bills' };
   if (from === 'insights') {
     const view = INSIGHT_VIEWS.find((v) => v.id === params.get('back') && v.id !== 'overview');
     return { href: view ? `#/insights?view=${view.id}` : '#/insights', label: 'Insights' };

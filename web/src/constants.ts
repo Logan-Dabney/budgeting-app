@@ -13,7 +13,6 @@ export const TAX_TAG_OPTIONS = [
 // The views of the Insights tab, in the order of its switcher (#/insights?view=<id>).
 export const INSIGHT_VIEWS = [
   { id: 'overview', label: 'Overview' },
-  { id: 'bills', label: 'Bills' },
   { id: 'trends', label: 'Trends' },
   { id: 'invest', label: 'Invest' },
   { id: 'retire', label: 'Retire' },

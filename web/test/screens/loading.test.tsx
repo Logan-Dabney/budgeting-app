@@ -5,6 +5,7 @@ import { api } from '../../src/api/client.ts';
 import { LoadingRows } from '../../src/components/LoadingRows.tsx';
 import Accounts from '../../src/screens/Accounts.tsx';
 import AccountSetup from '../../src/screens/AccountSetup.tsx';
+import Bills from '../../src/screens/Bills.tsx';
 import Budget from '../../src/screens/Budget.tsx';
 import Debt from '../../src/screens/Debt.tsx';
 import Insights from '../../src/screens/Insights.tsx';
@@ -45,7 +46,7 @@ const screens: [string, () => ReactElement, string][] = [
   ['Accounts', () => <Accounts navigate={navigate} />, 'Loading accounts'],
   ['Settings > Accounts', () => <AccountSetup params={params()} navigate={navigate} />, 'Loading accounts'],
   ['Insights > Overview', () => <Insights params={params()} navigate={navigate} />, 'Loading net worth'],
-  ['Insights > Bills', () => <Insights params={params('bills')} navigate={navigate} />, 'Loading bills'],
+  ['Bills', () => <Bills params={params()} navigate={navigate} />, 'Loading bills'],
   ['Insights > Trends', () => <Insights params={params('trends')} navigate={navigate} />, 'Loading trends'],
   ['Insights > Invest', () => <Insights params={params('invest')} navigate={navigate} />, 'Loading investments'],
   ['Insights > Retire', () => <Insights params={params('retire')} navigate={navigate} />, 'Loading retirement'],

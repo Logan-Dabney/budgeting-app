@@ -63,3 +63,30 @@ test('a late answer about the person before is ignored', async () => {
   expect(people()).toBeNull();
   expect(screen.getByRole('button', { name: 'Your passcode' })).toBeTruthy();
 });
+
+/** Every screen's own data stays on its way: these are about which screen shows. */
+const keepLoading = () =>
+  vi
+    .mocked(api)
+    .mockImplementation(async (path) => (path === '/info' ? info() : path === '/items' ? [] : new Promise(() => {})));
+
+test('a link from when Bills was a view of Insights opens the Bills tab', async () => {
+  info = () => ALEX;
+  keepLoading();
+  window.location.hash = '#/insights?view=bills&by=paycheck';
+  render(<App />);
+  await screen.findByRole('heading', { name: 'Bills', level: 1 });
+  expect(screen.getByRole('button', { name: 'Bills' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('button', { name: 'By paycheck' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('Month end is reached from Budget: that tab stays lit, and Back leads there', async () => {
+  info = () => ALEX;
+  keepLoading();
+  window.location.hash = '#/month-end';
+  render(<App />);
+  await screen.findByRole('heading', { name: 'Month end', level: 1 });
+  expect(screen.getByRole('button', { name: 'Budget' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('link', { name: 'Budget' }).getAttribute('href')).toBe('#/budget');
+  expect(screen.queryByRole('button', { name: 'Month end' })).toBeNull();
+});

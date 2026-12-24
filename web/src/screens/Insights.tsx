@@ -13,8 +13,6 @@ import Trends from './Trends.tsx';
 import Debt from './Debt.tsx';
 import Ask from './Ask.tsx';
 import Investments from './Investments.tsx';
-import BillCalendar from './BillCalendar.tsx';
-import Paychecks from './Paychecks.tsx';
 import Taxes from './Taxes.tsx';
 import Retirement from './Retirement.tsx';
 import { dayLabel, daysAgo, shortDate } from '../utils/dates.ts';
@@ -128,39 +126,12 @@ export default function Insights({ params, navigate }: { params: URLSearchParams
           <NetWorthCard navigate={navigate} />
         </>
       )}
-      {view === 'bills' && <Bills params={params} navigate={navigate} />}
       {view === 'trends' && <Trends navigate={navigate} />}
       {view === 'invest' && <Investments navigate={navigate} />}
       {view === 'retire' && <Retirement navigate={navigate} />}
       {view === 'debt' && <Debt navigate={navigate} />}
       {view === 'taxes' && <Taxes />}
       {view === 'ask' && <Ask />}
-    </>
-  );
-}
-
-// The month calendar, or what each paycheck covers (by=paycheck).
-function Bills({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
-  const byPaycheck = params?.get('by') === 'paycheck';
-  return (
-    <>
-      <div className="segmented wide by-paycheck" role="group" aria-label="Show bills">
-        <button
-          aria-pressed={!byPaycheck}
-          className={byPaycheck ? '' : 'on'}
-          onClick={() => navigate('insights', { view: 'bills' })}
-        >
-          Calendar
-        </button>
-        <button
-          aria-pressed={byPaycheck}
-          className={byPaycheck ? 'on' : ''}
-          onClick={() => navigate('insights', { view: 'bills', by: 'paycheck' })}
-        >
-          By paycheck
-        </button>
-      </div>
-      {byPaycheck ? <Paychecks /> : <BillCalendar params={params} />}
     </>
   );
 }
@@ -298,7 +269,7 @@ function ForecastCard({ navigate }: { navigate: Navigate }) {
           </ul>
         </details>
       )}
-      <button className="secondary cal-open" onClick={() => navigate('insights', { view: 'bills', by: 'paycheck' })}>
+      <button className="secondary cal-open" onClick={() => navigate('bills', { by: 'paycheck' })}>
         See what each paycheck covers
       </button>
     </section>
@@ -357,7 +328,7 @@ function BillsCard({ navigate }: { navigate: Navigate }) {
         </p>
       )}
       {data.bills.length > 0 && (
-        <button className="secondary cal-open" onClick={() => navigate('insights', { view: 'bills' })}>
+        <button className="secondary cal-open" onClick={() => navigate('bills')}>
           See them on a calendar
         </button>
       )}
