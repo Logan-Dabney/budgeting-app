@@ -36,7 +36,7 @@ export const roundUpToStep = (n: number, step: number): number => Math.ceil(roun
 
 /**
  * A written amount as a number, keeping its sign: '$1,234.50', '-12.00', '(12.00)' and
- * '12.00-' (both negative), '12,50' and '1.234,50' (comma for cents). Null for a blank or anything else.
+ * '12.00-' (both negative), '12,50' (comma for cents). Null for a blank or anything else.
  */
 export function parseMoney(text: string): number | null {
   let s = text.trim().replace(/[$€£\s]/g, '');
@@ -48,7 +48,6 @@ export function parseMoney(text: string): number | null {
   else if (s.startsWith('+')) s = s.slice(1);
   // A comma for cents (12,50) and no point: a European bank's file.
   if (/^\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.');
-  else if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
   else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
   if (!/^\d+(\.\d+)?$|^\.\d+$/.test(s)) return null;
   const n = round2(Number(s));

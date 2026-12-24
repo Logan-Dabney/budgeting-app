@@ -27,6 +27,7 @@ import type {
   ImportDateOrder,
 } from '../../../../shared/types/imports.ts';
 import type { CategoryRow } from '../../db/types/category.ts';
+import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IReadonlyCategoryStore } from '../../db/interfaces/category-store.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
@@ -102,6 +103,7 @@ const keysOf = (row: ExportRow): { key: string | null; amount: number }[] =>
 
 export class AppImportService implements IAppImportService {
   #readonlyImportService: IReadonlyImportService;
+  #readonlyAccountStore: IReadonlyAccountStore;
   #readonlyCategoryStore: IReadonlyCategoryStore;
   #transactionStore: ITransactionStore;
   #categoryService: ICategoryService;
@@ -111,6 +113,7 @@ export class AppImportService implements IAppImportService {
 
   constructor({
     readonlyImportService,
+    readonlyAccountStore,
     readonlyCategoryStore,
     transactionStore,
     categoryService,
@@ -119,6 +122,7 @@ export class AppImportService implements IAppImportService {
     transactionRunner,
   }: {
     readonlyImportService: IReadonlyImportService;
+    readonlyAccountStore: IReadonlyAccountStore;
     readonlyCategoryStore: IReadonlyCategoryStore;
     transactionStore: ITransactionStore;
     categoryService: ICategoryService;
@@ -127,6 +131,7 @@ export class AppImportService implements IAppImportService {
     transactionRunner: ITransactionRunner;
   }) {
     this.#readonlyImportService = readonlyImportService;
+    this.#readonlyAccountStore = readonlyAccountStore;
     this.#readonlyCategoryStore = readonlyCategoryStore;
     this.#transactionStore = transactionStore;
     this.#categoryService = categoryService;
@@ -141,9 +146,12 @@ export class AppImportService implements IAppImportService {
     if (Buffer.byteLength(text) > MAX_APP_IMPORT_BYTES) throw new HttpError(413, 'That file is too large');
     const choices = checkChoices(rawChoices);
     const into = this.#readonlyImportService.getImportableAccountsByName();
+    // Every kind: money moved to a brokerage or a loan is a transfer too.
+    const myAccounts = new Set(this.#readonlyAccountStore.getAllAccounts().map((a) => wordKey(a.name)));
+    myAccounts.delete('');
     const file = readAppExport(text, {
       dateOrder: choices.dateOrder,
-      isAccountName: (name) => into.some((a) => wordKey(name) !== '' && wordKey(a.name) === wordKey(name)),
+      isAccountName: (name) => myAccounts.has(wordKey(name)),
     });
     if (!file) return null;
     if (!file.rows.length) throw badRequest('No transactions found in that file');
@@ -336,7 +344,12 @@ export class AppImportService implements IAppImportService {
       const target = targetOf(p.categoryKey);
       return { category_id: target === 'hidden' ? null : (target ?? byRule), amount: p.amount, note: p.note };
     });
-    // With "Uncategorized" renamed there may be nowhere to put a part: the purchase stays whole.
-    if (parts.every((p) => p.category_id !== null)) this.#splitService.saveSplits(id, parts);
+    // It can be renamed, which leaves such a part nowhere to go.
+    if (parts.some((p) => p.category_id === null)) {
+      throw badRequest(
+        `${row.name} on ${row.date} is split, and a part has no category. Choose one for each of the file's categories, or add a category named ${UNCATEGORIZED}`,
+      );
+    }
+    this.#splitService.saveSplits(id, parts);
   }
 }

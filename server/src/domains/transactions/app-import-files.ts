@@ -42,12 +42,20 @@ const cleanCell = (text: string): string =>
 const cleanNote = (text: string): string | null => cleanCell(text).slice(0, MAX_TRANSACTION_NOTE_LENGTH).trim() || null;
 
 /**
- * An amount with its currency written on it, on either side: '$84.23', 'kr 30,00', 'C$210.45'. Null
+ * An amount with its currency written on it, on either side: '$84.23', 'C$210.45', '1.234,50 kr'. Null
  * for one that could mean two amounts: 30.000 is thirty thousand in some currencies and 30 in others.
  */
 export function parseCurrencyAmount(text: string): number | null {
-  const bare = text.replace(/\p{L}+\.?|\p{Sc}/gu, '').trim();
-  return /^-?\d{1,3}\.\d{3}$/.test(bare) ? null : parseMoney(bare);
+  // Only at the ends, so a letter among the digits (1O.00) isn't taken for a currency. After the
+  // number, letters need a space before them.
+  let bare = text
+    .trim()
+    .replace(/^([-+(]?)\s*(\p{L}+\.?|\p{Sc}|\s)+/u, '$1')
+    .replace(/(\s+\p{L}+\.?|\p{Sc}|\s)+([-)]?)$/u, '$2');
+  if (/^\D*\d{1,3}\.\d{3}\D*$/.test(bare)) return null;
+  // Points for thousands and a comma for cents.
+  if (/^\D*\d{1,3}(\.\d{3})+,\d{1,2}\D*$/.test(bare)) bare = bare.replaceAll('.', '');
+  return parseMoney(bare);
 }
 
 /** Which app wrote a file with these columns; null for none this knows. */
@@ -247,20 +255,31 @@ function readActualRows(rows: AppRow[], keys: CategoryKeys, isAccountName: (name
       out.push(single(row, notReal));
     }
   }
-  for (const { of, row } of totals) {
+  // Every split first takes the parts with its own payee. Only then does one still open look at the
+  // rest (a part can have another payee), and never at parts named like another split of the day.
+  const join = (split: { of: number; row: RawRow }, mayTake: (part: RawRow) => boolean): boolean => {
+    const { of, row } = split;
+    if (of < 1 || of > MAX_SPLIT_PARTS || row.amount === null) return false;
     const place = placeOf(row, of);
     const left = parts.get(place) ?? [];
-    const samePayee = left.filter((p) => p.row.name === row.name);
-    const tooMany = of < 1 || of > MAX_SPLIT_PARTS || row.amount === null;
-    const found = tooMany
-      ? null
-      : (findSplitParts(toCents(row.amount!), of, samePayee) ?? findSplitParts(toCents(row.amount!), of, left));
-    out.push(found ? joinSplit(row, found) : unreadableSplit(row));
-    if (found)
-      parts.set(
-        place,
-        left.filter((p) => !found.includes(p.row)),
-      );
+    const found = findSplitParts(
+      toCents(row.amount),
+      of,
+      left.filter((p) => mayTake(p.row)),
+    );
+    if (!found) return false;
+    const rest = left.filter((p) => !found.includes(p.row));
+    parts.set(place, rest);
+    out.push(joinSplit(row, found));
+    return true;
+  };
+  const open = totals.filter((split) => !join(split, (part) => part.name === split.row.name));
+  for (const split of open) {
+    const others = totals.filter(
+      (t) => t !== split && t.row.account === split.row.account && t.row.date === split.row.date,
+    );
+    if (!join(split, (part) => part.name === split.row.name || !others.some((t) => t.row.name === part.name)))
+      out.push(unreadableSplit(split.row));
   }
   // A part whose total isn't in the file, or couldn't be told apart: never saved on its own.
   for (const { row } of [...parts.values()].flat()) out.push(unreadableSplit(row));
@@ -272,7 +291,7 @@ function readActualRows(rows: AppRow[], keys: CategoryKeys, isAccountName: (name
 /**
  * Reads another app's export, or null when the file isn't one. dateOrder: how its dates are written,
  * guessed when null (Actual always writes the year first). isAccountName: whether you have an account
- * of that name, to tell a transfer in an export of a single account. 400 for a file with too many rows.
+ * of that name, any kind, to tell a transfer when the file has only one side of it. 400 for a file with too many rows.
  */
 export function readAppExport(
   text: string,

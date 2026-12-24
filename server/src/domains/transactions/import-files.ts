@@ -148,16 +148,19 @@ export function guessColumnMap(table: CsvTable): ImportColumnMap {
   };
 }
 
+// How files write "nothing in this column": left empty, a dash, a bare currency sign or N/A.
+const NO_AMOUNT = /^[\s\p{Pd}\p{Sc}]*(n\/?a)?\s*$/iu;
+
 /**
  * Money out less money in, from a row with a column for each. Null when both are blank, or when one
- * holds a number that can't be read: taking that as 0 would save a wrong amount.
+ * holds something that can't be read: taking that as 0 would save a wrong amount.
  */
 export function netOfTwoColumns(
   outCell: string,
   inCell: string,
   parse: (text: string) => number | null,
 ): number | null {
-  const filled = [outCell, inCell].map((c) => /\d/.test(c));
+  const filled = [outCell, inCell].map((c) => !NO_AMOUNT.test(c));
   if (!filled[0] && !filled[1]) return null;
   const [out, inn] = [outCell, inCell].map((c, i) => (filled[i] ? parse(c) : 0));
   return out === null || inn === null ? null : round2(Math.abs(out) - Math.abs(inn));

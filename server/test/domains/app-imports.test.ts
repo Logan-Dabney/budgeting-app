@@ -103,7 +103,13 @@ test('amounts with their currency written on them', () => {
   assert.equal(parseCurrencyAmount('C$210.45'), 210.45);
   assert.equal(parseCurrencyAmount('-$5.00'), -5);
   // Thirty thousand rupiah, or thirty dinars: never guessed.
-  assert.equal(parseCurrencyAmount('Rp30.000'), null);
+  for (const s of ['Rp30.000', '(30.000)', '30.000-', '+30.000', '- 30.000'])
+    assert.equal(parseCurrencyAmount(s), null);
+  // A letter among the digits is a misprint, not a currency.
+  for (const s of ['$1O.00', '1E5', '12.x4', '12.5O', '#VALUE!', '$']) assert.equal(parseCurrencyAmount(s), null);
+  assert.equal(parseCurrencyAmount('1.234,50 kr'), 1234.5);
+  assert.equal(parseCurrencyAmount('CHF 12.50'), 12.5);
+  assert.equal(parseCurrencyAmount('($5.00)'), -5);
 });
 
 test('a file from no app this knows is null, and the YNAB budget file says which one to pick', () => {
@@ -295,8 +301,63 @@ test('Actual: splits are put together, transfers told by account name, starting 
   assert.equal(chk[3].category, 'Transfers');
   // An export of one account: the other one's name is known from yours.
   const one = setUp();
-  one.svc.importAppTransactions(actual(['Checking,2024-06-21,Visa,,,,-200,0,Cleared']), null);
-  assert.equal(one.rows('chk')[0].category, 'Transfers');
+  one.svc.importAppTransactions(
+    actual(['Checking,2024-06-21,Visa,,,,-200,0,Cleared', 'Checking,2024-06-20,Home Loan,,,,-900,0,Cleared']),
+    null,
+  );
+  assert.deepEqual(
+    one.rows('chk').map((t) => t.category),
+    ['Transfers', 'Transfers'],
+  );
+});
+
+test("Actual: a split never takes the parts of another shop's split", () => {
+  const { svc, rows, parts, idOf } = setUp();
+  const file = actual([
+    // One part of Target's is missing; Costco's adds up to the same.
+    'Checking,2024-06-23,Target,(SPLIT INTO 2) ,,,0,-30,Cleared',
+    'Checking,2024-06-23,Costco,(SPLIT INTO 2) ,,,0,-30,Cleared',
+    'Checking,2024-06-23,Target,(SPLIT 1 OF 2) ,Usual,Groceries,-10,0,Cleared',
+    'Checking,2024-06-23,Costco,(SPLIT 1 OF 2) ,Usual,Shopping,-15,0,Cleared',
+    'Checking,2024-06-23,Costco,(SPLIT 2 OF 2) ,Usual,Health,-15,0,Cleared',
+    // Part of this one went to another account, so its payee differs.
+    'Checking,2024-06-20,Target,(SPLIT INTO 2) ,,,0,-30,Cleared',
+    'Checking,2024-06-20,Costco,(SPLIT INTO 2) ,,,0,-30,Cleared',
+    'Checking,2024-06-20,Target,(SPLIT 1 OF 2) ,Usual,Groceries,-10,0,Cleared',
+    'Checking,2024-06-20,Costco,(SPLIT 1 OF 2) ,Usual,Groceries,-10,0,Cleared',
+    'Checking,2024-06-20,Visa,(SPLIT 2 OF 2) ,,,-20,0,Cleared',
+    'Checking,2024-06-20,Costco,(SPLIT 2 OF 2) ,Usual,Health,-20,0,Cleared',
+  ]);
+  const done = svc.importAppTransactions(file, null);
+  assert.deepEqual([done.added, done.counts.unreadable], [3, 2]);
+  const chk = rows('chk');
+  assert.deepEqual(chk.map((t) => [t.date, t.name]).sort(), [
+    ['2024-06-20', 'Costco'],
+    ['2024-06-20', 'Target'],
+    ['2024-06-23', 'Costco'],
+  ]);
+  const target = chk.find((t) => t.name === 'Target')!;
+  assert.deepEqual(
+    parts(target.id).map((p) => p.slice(0, 2)),
+    [
+      [idOf('Groceries'), 10],
+      [idOf('Transfers'), 20],
+    ],
+  );
+});
+
+test('with Uncategorized renamed, a split part with nowhere to go stops the import and says so', () => {
+  const { svc, db, rows, parts, idOf } = setUp();
+  db.exec("UPDATE categories SET name = 'Misc' WHERE name = 'Uncategorized'");
+  assert.throws(
+    () => svc.importAppTransactions(YNAB, null),
+    /Target on 2024-06-29 is split, and a part has no category/,
+  );
+  assert.deepEqual(rows('chk'), []);
+  svc.importAppTransactions(YNAB, {
+    categories: [{ key: 'Fun: Gifts', target: { to: 'category', categoryId: idOf('Misc') } }],
+  });
+  assert.equal(parts(rows('chk').find((t) => t.name === 'Target')!.id).length, 2);
 });
 
 test('Actual: parts that could belong to either of two splits, or to none, are never saved', () => {

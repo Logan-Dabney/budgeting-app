@@ -469,6 +469,7 @@ export function buildServices(
   });
   const appImportService = new AppImportService({
     readonlyImportService: importService,
+    readonlyAccountStore: stores.accounts,
     readonlyCategoryStore: stores.categories,
     transactionStore: stores.transactions,
     categoryService,
