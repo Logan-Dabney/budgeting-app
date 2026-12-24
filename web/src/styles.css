@@ -1488,8 +1488,15 @@ button.secondary.danger {
   color: var(--accent-text);
   box-shadow: none;
 }
-/* Whose accounts: a long name is cut short, so the row stays one line on a phone. */
+/* Whose accounts: each name takes the room it needs, and those that don't fit go on a second row. */
+.segmented.whose {
+  flex-wrap: wrap;
+  border-radius: var(--r-lg);
+}
 .segmented.whose button {
+  flex: 1 1 auto;
+  max-width: 100%;
+  padding-inline: 10px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

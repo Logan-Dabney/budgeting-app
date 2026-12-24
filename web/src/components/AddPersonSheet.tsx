@@ -57,7 +57,7 @@ export function AddPersonSheet({
 
   if (added)
     return (
-      <Sheet title={`${added.name} is added`} onClose={onClose}>
+      <Sheet key="added" title={`${added.name} is added`} onClose={onClose}>
         <p className="small">
           Name: <strong>{added.name}</strong>
           <br />

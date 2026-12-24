@@ -343,6 +343,32 @@ test('a new passcode for someone: signed out everywhere, no Face ID keys, and on
   assert.equal((await inbox(back)).unread, 1, 'the owner can’t mark it as read');
 });
 
+test('a new passcode for someone: a push service that never answers holds nothing up', async (t) => {
+  const { call, owner, addSam, signIn, push, services } = await start(t);
+  const { id, auth } = await addSam();
+  const subscribe = (as: string, name: string) =>
+    call('POST', '/push/subscribe', as, {
+      subscription: { endpoint: `https://web.push.apple.com/${name}`, keys: { p256dh: 'k', auth: 'a' } },
+    });
+  await subscribe(auth, 'lost');
+  const { send } = push;
+  push.send = (...args) => {
+    void send(...args);
+    return new Promise(() => {});
+  };
+  const next = 'sams-new-passcode';
+  const set = await call('POST', `/people/${id}/passcode`, owner, { new_passcode: next, passcode: OWNER_PASSCODE });
+  assert.equal(set.status, 200);
+  assert.equal(push.sent.length, 1, 'the lost phone is told');
+  push.send = send;
+  await subscribe(await signIn('Sam', next), 'new');
+  await services.pushService.sendAlerts([{ kind: 'large', title: 'Large charge', body: '$900' }]);
+  assert.deepEqual(
+    push.sent.slice(1).map(([sub]) => sub.endpoint),
+    ['https://web.push.apple.com/new'],
+  );
+});
+
 test("whose an account is: anyone sets it, it counts the same, and it is everyone's once they are gone", async (t) => {
   const { call, owner, addSam, db, stores } = await start(t);
   const { id, auth } = await addSam();

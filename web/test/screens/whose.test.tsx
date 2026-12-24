@@ -109,7 +109,7 @@ function show(
 }
 const choose = (label: string) =>
   fireEvent.click(within(screen.getByRole('group', { name: 'Whose accounts' })).getByRole('button', { name: label }));
-const whoseIn = (sheet: HTMLElement) => within(within(sheet).getByRole('group', { name: 'Whose is it?' }));
+const whoseIn = (sheet: HTMLElement) => within(within(sheet).getByRole('radiogroup', { name: 'Whose is it?' }));
 
 test('Accounts can be narrowed to ours, mine or someone else’s, with their total', async () => {
   show(Accounts);
@@ -148,13 +148,35 @@ test('with one person there is no filter, no label and nothing to say, also on a
 test('a checking account opens a sheet to say whose it is', async () => {
   show(AccountSetup, 'edit=Joint');
   const sheet = await screen.findByRole('dialog', { name: 'Joint' });
-  expect(whoseIn(sheet).getByRole('button', { name: 'Ours' }).getAttribute('aria-pressed')).toBe('true');
-  fireEvent.click(whoseIn(sheet).getByRole('button', { name: 'Sam’s' }));
+  expect(whoseIn(sheet).getByRole('radio', { name: 'Ours' }).getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(whoseIn(sheet).getByRole('radio', { name: 'Sam’s' }));
   fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(calls.filter((c) => c.method !== 'GET')).toEqual([
     { method: 'PUT', path: '/accounts/Joint/person', body: { person_id: 2 } },
   ]);
+});
+
+test('Done saves whose it is, and a tap outside asks before dropping it', async () => {
+  show(AccountSetup, 'edit=Joint');
+  const sheet = await screen.findByRole('dialog', { name: 'Joint' });
+  fireEvent.click(whoseIn(sheet).getByRole('radio', { name: 'Mine' }));
+  fireEvent.keyDown(window, { key: 'Escape' });
+  fireEvent.click(await within(sheet).findByRole('button', { name: 'Keep editing' }));
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(calls.filter((c) => c.method !== 'GET')).toEqual([
+    { method: 'PUT', path: '/accounts/Joint/person', body: { person_id: 1 } },
+  ]);
+});
+
+test('the way back from an account keeps the filter', async () => {
+  show(Accounts, 'whose=2');
+  const row = await screen.findByRole('link', { name: /Visa/ });
+  expect(row.getAttribute('href')).toBe('#/settings/accounts?from=accounts&whose=2&edit=Visa');
+  cleanup();
+  show(AccountSetup, 'from=accounts&whose=2&edit=Visa');
+  expect((await screen.findByRole('link', { name: /Accounts/ })).getAttribute('href')).toBe('#/accounts?whose=2');
 });
 
 test('a card saves whose it is with its rate, and only when that changed', async () => {
@@ -165,7 +187,7 @@ test('a card saves whose it is with its rate, and only when that changed', async
   expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual(['/accounts/Visa/debt']);
   fireEvent.click(screen.getByRole('button', { name: /Visa/ }));
   sheet = await screen.findByRole('dialog', { name: 'Visa' });
-  fireEvent.click(whoseIn(sheet).getByRole('button', { name: 'Ours' }));
+  fireEvent.click(whoseIn(sheet).getByRole('radio', { name: 'Ours' }));
   fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(calls.at(-5)).toEqual({ method: 'PUT', path: '/accounts/Visa/person', body: { person_id: null } });
@@ -176,7 +198,7 @@ test('a new account whose label fails to save is not added twice', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
   const sheet = await screen.findByRole('dialog', { name: 'Add an account' });
   fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Bike' } });
-  fireEvent.click(whoseIn(sheet).getByRole('button', { name: 'Mine' }));
+  fireEvent.click(whoseIn(sheet).getByRole('radio', { name: 'Mine' }));
   failOn = '/person';
   fireEvent.submit(sheet.querySelector('form')!);
   await within(sheet).findByText('offline');
@@ -189,6 +211,21 @@ test('a new account whose label fails to save is not added twice', async () => {
     'PUT /manual-accounts/new',
     'PUT /accounts/new/person',
   ]);
+});
+
+test('closing the sheet of a new account whose label failed to save still lists it', async () => {
+  show(AccountSetup);
+  fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+  const sheet = await screen.findByRole('dialog', { name: 'Add an account' });
+  fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Bike' } });
+  fireEvent.click(whoseIn(sheet).getByRole('radio', { name: 'Mine' }));
+  failOn = '/person';
+  fireEvent.submit(sheet.querySelector('form')!);
+  await within(sheet).findByText('offline');
+  const before = calls.length;
+  fireEvent.keyDown(window, { key: 'Escape' });
+  fireEvent.click(await within(sheet).findByRole('button', { name: 'Discard' }));
+  await waitFor(() => expect(calls.slice(before).map((c) => c.path)).toContain('/manual-accounts'));
 });
 
 test('Activity asks the server for one person’s, says so when there is nothing, and leaves the list to check alone', async () => {

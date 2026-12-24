@@ -99,6 +99,7 @@ describe('api() errors', () => {
     await expect(mod.api('/passkey/register/options', { method: 'POST', body: { passcode: 'x' } })).rejects.toThrow();
     await expect(mod.api('/login', { method: 'POST', body: { passcode: 'x' } })).rejects.toThrow();
     await expect(mod.api('/config', { method: 'PUT', body: { passcode: 'x' } })).rejects.toThrow();
+    await expect(mod.api('/people/2/passcode', { method: 'POST', body: { passcode: 'x' } })).rejects.toThrow();
     expect(locked).not.toHaveBeenCalled();
     window.removeEventListener('budget:locked', locked);
   });

@@ -245,7 +245,7 @@ describe('Settings > People', () => {
       },
     };
     render(<People />);
-    fireEvent.click(await screen.findByRole('button', { name: 'New passcode for Sam' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Set passcode for Sam' }));
     type('New passcode', 'too-short');
     type(/^Your own passcode/, 'my-passcode');
     press('Set passcode');
@@ -258,6 +258,9 @@ describe('Settings > People', () => {
     press('Set passcode');
     const sheet = await screen.findByRole('dialog', { name: 'Sam has a new passcode' });
     expect(within(sheet).getByText('long-enough-passcode')).toBeTruthy();
+    expect(document.activeElement).toBe(sheet);
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('status').textContent).toBe('Sam has a new passcode.');
     expect(sent('POST /people/2/passcode')[1][1]).toEqual({
       new_passcode: 'long-enough-passcode',
       passcode: 'my-passcode',

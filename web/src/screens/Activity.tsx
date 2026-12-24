@@ -535,7 +535,9 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                 👀
               </span>
               <span className="to-check-text">
-                <strong>{leftToCheck.toLocaleString()} to check</strong>
+                <strong>
+                  {leftToCheck.toLocaleString()} to check{whose && ', all accounts'}
+                </strong>
                 <span className="muted small">The app picked these categories</span>
               </span>
               <svg className="row-chevron" viewBox="0 0 24 24" aria-hidden="true">

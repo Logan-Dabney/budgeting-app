@@ -87,9 +87,9 @@ function OwnerPeople({ onChanged }: { onChanged?: () => void }) {
                           setError(null);
                           setSettingFor(p);
                         }}
-                        aria-label={`New passcode for ${p.name}`}
+                        aria-label={`Set passcode for ${p.name}`}
                       >
-                        New passcode
+                        Set passcode
                       </button>
                       <button className="link danger" onClick={() => remove(p)} aria-label={`Remove ${p.name}`}>
                         Remove
@@ -126,7 +126,13 @@ function OwnerPeople({ onChanged }: { onChanged?: () => void }) {
           Add someone
         </button>
       )}
-      {settingFor && <SetPasscodeSheet person={settingFor} onClose={() => setSettingFor(null)} />}
+      {settingFor && (
+        <SetPasscodeSheet
+          person={settingFor}
+          onSet={() => setMessage(`${settingFor.name} has a new passcode.`)}
+          onClose={() => setSettingFor(null)}
+        />
+      )}
       {adding && owner && (
         <AddPersonSheet
           askOwnerName={owner.name === DEFAULT_OWNER_NAME}

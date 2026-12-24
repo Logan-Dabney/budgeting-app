@@ -27,6 +27,9 @@ const SETUP = 'settings/accounts';
 export default function Accounts({ navigate, params }: { navigate: Navigate; params: URLSearchParams }) {
   const { whose, whoseWord } = useWhoseFilter(params);
   const severalPeople = useWhose().length > 0;
+  // The filter goes along, so the way back shows the same accounts.
+  const setupHref = `#/${SETUP}?from=accounts${whose ? `&whose=${whose}` : ''}`;
+  const editHref = (accountId: string) => `${setupHref}&edit=${encodeURIComponent(accountId)}`;
   const items = useApi<Item[]>(() => api('/items'), []);
   const accounts = useApi<LinkedAccount[]>(() => api('/accounts'), []);
   const manual = useApi<ManualAccounts>(() => api('/manual-accounts'), []);
@@ -87,7 +90,7 @@ export default function Accounts({ navigate, params }: { navigate: Navigate; par
       {Boolean(simplefin.data?.held_accounts?.length) && (
         <p className="note warn">
           SimpleFIN sent an account that may be one you already have.{' '}
-          <a className="link" href={`#/${SETUP}?from=accounts`}>
+          <a className="link" href={setupHref}>
             Say which it is
           </a>
         </p>
@@ -108,10 +111,13 @@ export default function Accounts({ navigate, params }: { navigate: Navigate; par
       )}
 
       {loaded && !none && (
-        <a className="card settings-row" href={`#/${SETUP}?from=accounts`}>
+        <a className="card settings-row" href={setupHref}>
           <span>
             <strong>Link, unlink or edit accounts</strong>
-            <span className="muted small">Update a balance or an APR, or import a bank file, in Settings</span>
+            <span className="muted small">
+              {severalPeople ? 'Say whose each one is, update' : 'Update'} a balance or an APR, or import a bank file,
+              in Settings
+            </span>
           </span>
           <svg className="row-chevron" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M9 6l6 6-6 6" />
@@ -132,7 +138,7 @@ export default function Accounts({ navigate, params }: { navigate: Navigate; par
 
       {loaded && whose && accounts.data && !shown.length && !shownManual.length && (
         <Empty>
-          No accounts here yet. Say whose each one is in <a href={`#/${SETUP}?from=accounts`}>Settings › Accounts</a>.
+          No accounts here yet. Say whose each one is in <a href={setupHref}>Settings › Accounts</a>.
         </Empty>
       )}
 
@@ -142,7 +148,7 @@ export default function Accounts({ navigate, params }: { navigate: Navigate; par
         .map((item) => (
           <p key={item.item_id} className="note error">
             {item.last_error}{' '}
-            <a className="link" href={`#/${SETUP}?from=accounts`}>
+            <a className="link" href={setupHref}>
               Fix it in Settings
             </a>
           </p>
@@ -166,7 +172,7 @@ export default function Accounts({ navigate, params }: { navigate: Navigate; par
                   {item.last_error.startsWith('ITEM_LOGIN_REQUIRED')
                     ? 'This bank needs you to sign in again.'
                     : item.last_error}{' '}
-                  <a className="link" href={`#/${SETUP}?from=accounts`}>
+                  <a className="link" href={setupHref}>
                     Fix it in Settings
                   </a>
                 </p>
@@ -174,7 +180,7 @@ export default function Accounts({ navigate, params }: { navigate: Navigate; par
               <ul className="list tight">
                 {accts.map((a) => (
                   <li key={a.account_id}>
-                    <AccountRow id={hasSheet(a, severalPeople) ? a.account_id : null}>
+                    <AccountRow href={hasSheet(a, severalPeople) ? editHref(a.account_id) : null}>
                       <div>
                         <span className="acct-name">
                           {a.name} <WhoseTag personId={a.person_id} />
@@ -224,7 +230,7 @@ export default function Accounts({ navigate, params }: { navigate: Navigate; par
           <ul className="list tight">
             {shownManual.map((a) => (
               <li key={a.account_id}>
-                <AccountRow id={a.account_id}>
+                <AccountRow href={editHref(a.account_id)}>
                   <div>
                     <span className="acct-name">
                       {a.name} <WhoseTag personId={a.person_id} />
@@ -246,10 +252,10 @@ export default function Accounts({ navigate, params }: { navigate: Navigate; par
 }
 
 // An account you can edit (a card or loan, or one you added) opens its sheet in Settings › Accounts.
-function AccountRow({ id, children }: { id: string | null; children: ReactNode }) {
-  if (!id) return <div className="acct">{children}</div>;
+function AccountRow({ href, children }: { href: string | null; children: ReactNode }) {
+  if (!href) return <div className="acct">{children}</div>;
   return (
-    <a className="acct as-button" href={`#/${SETUP}?from=accounts&edit=${encodeURIComponent(id)}`}>
+    <a className="acct as-button" href={href}>
       {children}
     </a>
   );

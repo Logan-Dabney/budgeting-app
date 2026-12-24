@@ -124,6 +124,7 @@ async function start({ extraConfig = {} } = {}) {
   };
   return {
     db,
+    stores: wiring.stores,
     passkeyService: wiring.services.passkeyService,
     server,
     call,
@@ -386,4 +387,39 @@ test("two people: a phone's notifications are the person's who is signed in", as
 
 test('a route that is not behind the sign-in check has no person, and says so', () => {
   assert.throws(() => getSignedInPerson({ locals: {} }), /not behind requireSignIn/);
+});
+
+test('Face ID: a key still being checked when a new passcode is set is not saved', async (t) => {
+  const { server, call, stores, passkeyService, db } = await start();
+  t.after(() => server.close());
+  const sam = await call('POST', '/api/people', {
+    name: 'Sam',
+    starting_passcode: 'sams-own-passcode',
+    owner_name: 'Alex',
+    passcode: 'test-pass',
+  });
+  assert.equal(sam.status, 201, JSON.stringify(sam.body));
+  const { id } = sam.body;
+  const { token } = passkeyService.createPasscodeSession(id);
+  const phone = fakeAuthenticator();
+  const options = await call('POST', '/api/passkey/register/options', { passcode: 'sams-own-passcode' }, { token });
+  assert.equal(options.status, 200, JSON.stringify(options.body));
+
+  // Whoever has the lost phone answers just before the new passcode is saved.
+  const save = stores.people.setMemberPasscodeHash.bind(stores.people);
+  let answer;
+  stores.people.setMemberPasscodeHash = (...args) => {
+    answer = passkeyService.verifyRegistration(id, ORIGIN, phone.register(options.body), 'Lost').then(
+      () => 'saved',
+      (err) => err.status,
+    );
+    save(...args);
+  };
+  const set = await call('POST', `/api/people/${id}/passcode`, {
+    new_passcode: 'sams-new-passcode',
+    passcode: 'test-pass',
+  });
+  assert.equal(set.status, 200, JSON.stringify(set.body));
+  assert.equal(await answer, 401);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM passkeys').get().n, 0);
 });

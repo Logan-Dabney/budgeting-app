@@ -15,13 +15,14 @@ export function WhosePicker({
       <span className="field-label" id="whose-label">
         Whose is it?
       </span>
-      <div className="segmented wide whose" role="group" aria-labelledby="whose-label">
+      <div className="segmented wide whose" role="radiogroup" aria-labelledby="whose-label">
         {options.map((o) => (
           <button
             key={o.label}
             type="button"
+            role="radio"
             className={o.personId === personId ? 'on' : ''}
-            aria-pressed={o.personId === personId}
+            aria-checked={o.personId === personId}
             onClick={() => onChange(o.personId)}
           >
             {o.label}

@@ -219,28 +219,30 @@ export class IdentityService implements IIdentityService {
     const passcode = requireNewPasscode(newPasscode);
     await this.#checkOwnersConfirmation(ownerPasscode, passcode);
     // Saved before the next passcode is checked, so nobody gets in with the old one after this.
-    const raised = await this.#oneAtATime(async () => {
+    const { phones, raised } = await this.#oneAtATime(async () => {
       const passcodeHash = await hashPasscode(passcode, this.#config.encryptionKey);
       if (!this.#personStore.getPersonById(personId)) throw notFound(); // removed while that ran
       return this.#transactionRunner.runInTransaction(() => {
         this.#personStore.setMemberPasscodeHash(personId, passcodeHash);
         this.#passkeyService.endAllSignIns(personId);
-        return this.#alertService.addAlerts([
+        // Their phones go now, not after the last push: a lost one mustn't go on showing what comes in.
+        const phones = this.#pushService.unsubscribeAllPhones(personId);
+        const raised = this.#alertService.addAlerts([
           {
             key: `passcode:${personId}:${this.#dateService.getNow().getTime()}`,
             kind: 'passcode',
             title: 'Your passcode was changed',
-            body: `${this.#personStore.getOwner().name} set a new one for you. You’re signed out everywhere, and Face ID and notifications are off until you turn them on again.`,
+            body: `${this.#personStore.getOwner().name} set a new one for you. You were signed out everywhere. Turn Face ID and notifications on again in Settings.`,
             person_id: personId,
           },
         ]);
+        return { phones, raised };
       });
     });
     this.#lock.clearMisses(personId);
     this.#logService.logInfo("The owner set a member's passcode");
-    // The last thing their phones hear: a lost one mustn't go on showing what comes in.
-    await this.#pushService.sendAlerts(raised);
-    this.#pushService.unsubscribeAllPhones(personId);
+    // The last thing their phones hear. Not waited for: the passcode is set, however slow the push service is.
+    void this.#pushService.sendAlertsTo(phones, raised);
   }
 
   removeMember(personId: number): void {

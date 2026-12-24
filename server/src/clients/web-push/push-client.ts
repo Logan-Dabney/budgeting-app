@@ -9,6 +9,8 @@ import type { PushLibrary, VapidKeys } from './types/push-client.ts';
 
 // How long a push service keeps a notification for a phone that is off.
 const TTL_SECONDS = 60 * 60 * 24;
+// How long to wait for a push service: phones are told one after the other.
+const TIMEOUT_MS = 10_000;
 
 /** A new VAPID key pair, for a server that has none yet. */
 export function generateVapidKeys(): { publicKey: string; privateKey: string } {
@@ -25,6 +27,7 @@ export function createPushClient(library: PushLibrary = webpush): IPushClient {
     async send(subscription, payload, { subject, publicKey, privateKey }) {
       await library.sendNotification(subscription, payload, {
         TTL: TTL_SECONDS,
+        timeout: TIMEOUT_MS,
         vapidDetails: { subject, publicKey, privateKey },
       });
     },

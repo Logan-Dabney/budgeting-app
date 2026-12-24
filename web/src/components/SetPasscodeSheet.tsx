@@ -7,8 +7,16 @@ import { useError } from '../hooks/useError.ts';
 import { ErrorNote } from './ErrorNote.tsx';
 import { Sheet } from './Sheet.tsx';
 
-// People > New passcode: for someone who forgot theirs or lost their phone, checked with the owner's own.
-export function SetPasscodeSheet({ person, onClose }: { person: Person; onClose: () => void }) {
+// People > Set passcode: for someone who forgot theirs or lost their phone, checked with the owner's own.
+export function SetPasscodeSheet({
+  person,
+  onSet,
+  onClose,
+}: {
+  person: Person;
+  onSet: () => void;
+  onClose: () => void;
+}) {
   const [next, setNext] = useState('');
   const [passcode, setPasscode] = useState('');
   const [saving, setSaving] = useState(false);
@@ -24,6 +32,7 @@ export function SetPasscodeSheet({ person, onClose }: { person: Person; onClose:
     try {
       await api(`/people/${person.id}/passcode`, { method: 'POST', body: { new_passcode: next, passcode } });
       setDone(true);
+      onSet();
     } catch (err) {
       setError(err instanceof ApiError && err.status === 401 ? new Error("Your passcode didn't work.") : err);
     } finally {
@@ -33,7 +42,8 @@ export function SetPasscodeSheet({ person, onClose }: { person: Person; onClose:
 
   if (done)
     return (
-      <Sheet title={`${person.name} has a new passcode`} onClose={onClose}>
+      // Its own key: a new sheet takes the focus, so VoiceOver says it worked.
+      <Sheet key="done" title={`${person.name} has a new passcode`} onClose={onClose}>
         <p className="small">
           New passcode: <strong>{next}</strong>
         </p>

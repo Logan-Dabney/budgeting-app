@@ -20,7 +20,7 @@ to an hour. Wait, or restart it with `docker compose restart budget`.
 Other people's passcodes, and phones already signed in, keep working.
 
 With more than one person, the sign-in screen asks for a name as well. It has to be the one shown in
-Settings > People. If someone you added forgot their passcode, tap **New passcode** next to their
+Settings > People. If someone you added forgot their passcode, tap **Set passcode** next to their
 name and give them the one you set.
 
 ## A bank shows an error or stops syncing

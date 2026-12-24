@@ -84,11 +84,14 @@ function endLink() {
   if (window.location.search) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
 }
 
-// Where the back link goes: from=accounts or budget back to that tab, from=insights back to the
+// Where the back link goes: from=accounts or budget back to that tab (whose= is the filter Accounts had), from=insights back to the
 // Insights view named by back= (one of INSIGHT_VIEWS), and otherwise to Settings.
 export function backLink(params: URLSearchParams): { href: string; label: string } {
   const from = params.get('from');
-  if (from === 'accounts') return { href: '#/accounts', label: 'Accounts' };
+  if (from === 'accounts') {
+    const whose = params.get('whose');
+    return { href: `#/accounts${whose ? `?whose=${encodeURIComponent(whose)}` : ''}`, label: 'Accounts' };
+  }
   if (from === 'budget') return { href: '#/budget', label: 'Budget' };
   if (from === 'insights') {
     const view = INSIGHT_VIEWS.find((v) => v.id === params.get('back') && v.id !== 'overview');
@@ -99,7 +102,7 @@ export function backLink(params: URLSearchParams): { href: string; label: string
 
 // Settings > Accounts: linking and unlinking banks, adding accounts by hand,
 // editing account details and importing a bank file. The Accounts tab only shows balances.
-// params: edit=<account id> opens that account's sheet; from (and back) set the back link (backLink).
+// params: edit=<account id> opens that account's sheet; from (and back or whose) set the back link (backLink).
 export default function AccountSetup({ navigate, params }: { navigate: Navigate; params: URLSearchParams }) {
   const isOwner = useIsOwner();
   // With several people, every account opens a sheet: whose it is can be said there.
@@ -648,7 +651,11 @@ function ManualSheet({
   };
 
   return (
-    <Sheet title={account.account_id ? (account.name ?? '') : 'Add an account'} onClose={onClose}>
+    <Sheet
+      title={account.account_id ? (account.name ?? '') : 'Add an account'}
+      // An account that was added, though not whose it is, belongs in the list.
+      onClose={savedId === account.account_id ? onClose : onSaved}
+    >
       <form className="form" onSubmit={save}>
         <label htmlFor="m-kind">What is it?</label>
         <select id="m-kind" value={kind} onChange={(e) => setKind(e.target.value)}>

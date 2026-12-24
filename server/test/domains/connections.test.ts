@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
 import { encrypt } from '../../src/utils/crypto.ts';
+import { fakePlaid } from '../fakes.ts';
 import { buildTestWiring } from '../wiring.ts';
 
 test('Sandbox banks are marked, whatever environment the app is on now; the token is never in the answer', () => {
@@ -31,4 +32,20 @@ test('Sandbox banks are marked, whatever environment the app is on now; the toke
     demo: false,
   });
   assert.ok(!JSON.stringify(links).includes('access'));
+});
+
+test('a bank linked by someone who is removed meanwhile is still saved, as linked by the owner', async () => {
+  const db = openDatabase(':memory:');
+  const plaid = fakePlaid({
+    link: {
+      exchangePublicToken: async () => {
+        services.identityService.removeMember(sam.id);
+        return { item_id: 'bank', access_token: 'access-sandbox-1' };
+      },
+    },
+  });
+  const { services, stores } = buildTestWiring(db, { config: { encryptionKey: Buffer.alloc(32, 7) }, plaid });
+  const sam = stores.people.insertMember({ name: 'Sam', passcode_hash: 'x' });
+  await services.linkService.linkConnection({ publicToken: 'p', kind: 'bank', linkedBy: sam.id });
+  assert.equal(stores.links.getLinkById('bank')?.linked_by, stores.people.getOwner().id);
 });

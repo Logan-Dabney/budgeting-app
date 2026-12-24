@@ -77,9 +77,7 @@ export function DebtTermsSheet({
             </div>
           )}
         </dl>
-        <p className="muted small">
-          These come straight from your lender and update every sync, so there's nothing to enter.
-        </p>
+        <p className="muted small">These come straight from your lender and update every sync.</p>
       </AccountSheet>
     );
   }

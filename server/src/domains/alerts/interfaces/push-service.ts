@@ -2,6 +2,7 @@
 // alerts to them. PushService (../push-service.ts) fills these; the shapes they take are in
 // ../types/push.ts.
 import type { VapidKeys } from '../../../clients/web-push/types/push-client.ts';
+import type { PushSubscriptionRow } from '../../../db/types/push-subscription.ts';
 import type { PushAlert, PushSubscriptionInput } from '../types/push.ts';
 
 export interface IReadonlyPushService {
@@ -16,10 +17,12 @@ export interface IPushService extends IReadonlyPushService {
   subscribePush(personId: number, subscription: PushSubscriptionInput | null | undefined): void;
   /** Forgets a phone's subscription, if it is `personId`'s; does nothing without an endpoint. */
   unsubscribePush(personId: number, endpoint: string | null | undefined): void;
-  /** Forgets all of `personId`'s phones: one may be lost. Each turns notifications on again itself. */
-  unsubscribeAllPhones(personId: number): void;
+  /** Forgets all of `personId`'s phones (one may be lost) and returns them, for one last `sendAlertsTo`. Each turns notifications on again itself. */
+  unsubscribeAllPhones(personId: number): PushSubscriptionRow[];
   /** Sends each alert to every subscribed phone (only one person's when it is for them, or the owner's when it is about looking after the server), and forgets phones whose push service says they are gone. */
   sendAlerts(alerts: PushAlert[]): Promise<{ sent: number }>;
+  /** Sends alerts to phones that `unsubscribeAllPhones` just forgot. */
+  sendAlertsTo(phones: PushSubscriptionRow[], alerts: PushAlert[]): Promise<{ sent: number }>;
   /** A notification to `personId`'s own phones, to check that push works. */
   sendTestNotification(personId: number): Promise<{ sent: number }>;
 }

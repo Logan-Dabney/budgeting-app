@@ -652,6 +652,7 @@ export function buildServices(
     getSimplefinClient: clients.getSimplefin,
     linkStore: stores.links,
     simplefinLinkStore: stores.simplefinLinks,
+    readonlyPersonStore: stores.people,
     transactionRunner,
     syncService,
     historyLoadService,
