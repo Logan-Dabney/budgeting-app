@@ -2,7 +2,7 @@
 // minus credit cards and loans.
 import { fromSqliteUtcTime } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import { ACCOUNT_ADDED_DATES_FROM, INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
+import { ACCOUNT_ADDED_DATES_FROM, INVESTMENT_ACCOUNT_TYPES, PRIVATE_FROM_START } from '../../config/constants.ts';
 import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
 import type { INetWorthSnapshotStore } from '../../db/interfaces/net-worth-snapshot-store.ts';
 import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
@@ -30,7 +30,7 @@ export class NetWorthService implements INetWorthService {
   }
 
   getCurrentNetWorth(): NetWorth {
-    const accounts = this.#readonlyAccountStore.getAllAccounts();
+    const accounts = this.#readonlyAccountStore.getSharedAccounts();
     let cash = 0,
       investments = 0,
       other = 0,
@@ -59,7 +59,12 @@ export class NetWorthService implements INetWorthService {
   }
 
   recordNetWorth(date: string): RecordedNetWorth | null {
-    if (this.#readonlyAccountStore.countAccounts() === 0) return null;
+    // Nothing to record before the first account. After the last one went private, there is: it left net worth.
+    if (
+      this.#readonlyAccountStore.countSharedAccounts() === 0 &&
+      !this.#readonlyAccountStore.getAccountsMadePrivate(PRIVATE_FROM_START, date).length
+    )
+      return null;
     const { home_value: _h, home_equity: _e, ...nw } = this.getCurrentNetWorth();
     this.#netWorthSnapshotStore.upsertNetWorthSnapshot({
       date,
@@ -82,6 +87,9 @@ export class NetWorthService implements INetWorthService {
       change: first ? round2(current.net_worth - first.net_worth) : 0,
       since: first?.date ?? null,
       accounts_added: first ? this.#getAccountsAddedAfter(first.date) : [],
+      went_private: first
+        ? this.#readonlyAccountStore.getAccountsMadePrivate(first.date, this.#dateService.getToday())
+        : [],
     };
   }
 
@@ -113,13 +121,16 @@ export class NetWorthService implements INetWorthService {
       other_change: delta('other_assets'),
       // Positive when you owe less.
       debt_paid_down: round2(start.liabilities - end.liabilities),
+      went_private: this.#readonlyAccountStore.getAccountsMadePrivate(start.date, end.date),
     };
   }
 
   getAccountsAddedBetween(after: string, to: string): AddedAccount[] {
     const unknown =
       after < ACCOUNT_ADDED_DATES_FROM
-        ? this.#readonlyAccountStore.getAllAccounts().flatMap((a) => (a.added_at ? [] : [{ name: a.name, date: null }]))
+        ? this.#readonlyAccountStore
+            .getSharedAccounts()
+            .flatMap((a) => (a.added_at ? [] : [{ name: a.name, date: null }]))
         : [];
     return [...this.#getAccountsAddedAfter(after).filter((a) => a.date <= to), ...unknown];
   }
@@ -127,7 +138,7 @@ export class NetWorthService implements INetWorthService {
   // One added on `date` itself is in that day's snapshot, which is recorded again as accounts come in.
   #getAccountsAddedAfter(date: string): NetWorthHistory['accounts_added'] {
     return this.#readonlyAccountStore
-      .getAllAccounts()
+      .getSharedAccounts()
       .flatMap((a) =>
         a.added_at ? [{ name: a.name, date: this.#dateService.getLocalParts(fromSqliteUtcTime(a.added_at)).date }] : [],
       )

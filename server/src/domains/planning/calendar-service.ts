@@ -118,7 +118,7 @@ export class CalendarService implements IReadonlyCalendarService {
     for (const inc of rec.income) for (const id of inc.transaction_ids) known.set(id, { item: inc, type: 'income' });
     for (const c of rec.card_payments) for (const id of c.transaction_ids) known.set(id, { item: c, type: 'card' });
     if (from <= today) {
-      const rows = this.#readonlyTransactionStore.getTransactionsBetween(from, to < today ? to : today);
+      const rows = this.#readonlyTransactionStore.getSharedTransactionsBetween(from, to < today ? to : today);
       for (const t of rows) {
         const k = known.get(t.transaction_id);
         if (!k) continue;

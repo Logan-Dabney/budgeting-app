@@ -1,17 +1,22 @@
 import express from 'express';
+import { guardIds } from './middleware/access.ts';
 import { taxCsv } from '../domains/taxes/tax-service.ts';
 import type { ITaxService } from '../domains/taxes/interfaces/tax-service.ts';
 import type { IReadonlyDateService } from '../domains/dates/interfaces/date-service.ts';
+import type { IReadonlyAccessService } from '../domains/household/interfaces/access-service.ts';
 
 // The tax helper.
 export default function taxesRoutes({
+  accessService,
   taxService,
   dateService,
 }: {
+  accessService: IReadonlyAccessService;
   taxService: ITaxService;
   dateService: IReadonlyDateService;
 }) {
   const router = express.Router();
+  guardIds(router, accessService);
 
   router.get('/taxes', async (req, res) =>
     res.json(taxService.getTaxSummary(dateService.parseYearParam(req.query.year), dateService.getToday())),
@@ -28,8 +33,8 @@ export default function taxesRoutes({
     res.send(taxCsv(taxService.getTaxSummary(year, dateService.getToday())));
   });
   // tag: a tax tag id, 'none' (not tax-related), or null (let the app decide).
-  router.put('/transactions/:id/tax', async (req, res) => {
-    taxService.tagTransaction(req.params.id, req.body?.tag ?? null);
+  router.put('/transactions/:transactionId/tax', async (req, res) => {
+    taxService.tagTransaction(req.params.transactionId, req.body?.tag ?? null);
     res.json({ ok: true });
   });
 

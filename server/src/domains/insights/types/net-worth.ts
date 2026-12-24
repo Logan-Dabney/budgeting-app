@@ -1,4 +1,5 @@
 // The shapes NetWorthService takes and returns (../interfaces/net-worth-service.ts).
+import type { AccountMadePrivate } from '../../../db/types/account.ts';
 import type { NetWorthSnapshotRow } from '../../../db/types/net-worth-snapshot.ts';
 
 /** Net worth from the account balances right now. */
@@ -24,6 +25,8 @@ export type NetWorthHistory = {
   since: string | null;
   /** Accounts added after `since`, oldest first. One that was removed and linked again counts, so `change` may not include it. */
   accounts_added: { name: string; date: string }[];
+  /** Accounts only one person sees since a day after `since`, whose balances left net worth then. */
+  went_private: AccountMadePrivate[];
 };
 
 /** Net worth at the start and end of a month or a year, from the daily snapshots, and how each part moved. */
@@ -36,6 +39,8 @@ export type NetWorthChange = {
   other_change: number;
   /** Positive when you owe less. */
   debt_paid_down: number;
+  /** Accounts that became private in between: their balances left net worth. */
+  went_private: AccountMadePrivate[];
 };
 
 /** An account that came in while net worth was being recorded. date is null when it isn't known. */

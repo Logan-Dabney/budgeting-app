@@ -6,12 +6,12 @@ import type { SettingRow } from '../types/setting.ts';
 
 export interface IReadonlyExportReport {
   /**
-   * Every transaction between two days (inclusive; null = no limit), hidden ones too, oldest
+   * Every transaction this person sees between two days (inclusive; null = no limit), hidden ones too, oldest
    * first. A split transaction is one line per part.
    */
-  getTransactionLinesOldestFirst(from: string | null, to: string | null): ExportTransactionLine[];
-  /** Each exported table's rows, by table name. */
-  getExportedTables(): Record<string, ExportRow[]>;
+  getTransactionLinesOldestFirst(from: string | null, to: string | null, viewerId: number): ExportTransactionLine[];
+  /** The rows of each exported table that this person sees, by table name. */
+  getExportedTables(viewerId: number): Record<string, ExportRow[]>;
   /** Only the settings you chose: the budget settings, the tax settings and the retirement plan. */
   getExportedSettings(): SettingRow[];
 }

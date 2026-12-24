@@ -87,7 +87,7 @@ test('two syncs of the same connection share one Plaid run', async () => {
 test('the Sync button and the auto-sync timer share one Plaid run', async (t) => {
   const db = openDatabase(':memory:');
   const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
-  db.prepare("INSERT INTO items (item_id, access_token_enc, kind) VALUES ('i1', ?, 'bank')").run(
+  db.prepare("INSERT INTO items (item_id, access_token_enc, kind, linked_by) VALUES ('i1', ?, 'bank', 1)").run(
     encrypt('tok', config.encryptionKey),
   );
   let calls = 0;

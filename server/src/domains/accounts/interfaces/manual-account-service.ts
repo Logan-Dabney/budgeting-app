@@ -5,13 +5,19 @@ import type { AccountRow } from '../../../db/types/account.ts';
 import type { ManualAccount, ManualAccountsOverview } from '../types/manual-account.ts';
 
 export interface IReadonlyManualAccountService {
-  getManualAccounts(): ManualAccount[];
-  getManualAccountsOverview(): ManualAccountsOverview;
+  /** The ones this person sees. */
+  getManualAccounts(viewerId: number): ManualAccount[];
+  getManualAccountsOverview(viewerId: number): ManualAccountsOverview;
 }
 
 export interface IManualAccountService extends IReadonlyManualAccountService {
-  /** Adds an account from the form's fields (400 for one that doesn't check out). */
-  createManualAccount(body: Record<string, unknown>, today: string, addedBy: number): ManualAccount | null;
+  /** Adds an account from the form's fields (400 for one that doesn't check out). `onlyMe`: only who adds it sees it. */
+  createManualAccount(
+    body: Record<string, unknown>,
+    today: string,
+    addedBy: number,
+    onlyMe?: boolean,
+  ): ManualAccount | null;
   /** Null when there is no such account. */
   updateManualAccount(id: string, body: Record<string, unknown>, today: string): ManualAccount | null;
   /** False when there is no such account (a linked one is never removed here). */
@@ -22,7 +28,12 @@ export interface IManualAccountService extends IReadonlyManualAccountService {
    * What the Accounts screen does: also records today's net worth again, and gets a home's
    * first estimate as soon as it's saved (only when one is due).
    */
-  addManualAccount(body: Record<string, unknown>, today: string, addedBy: number): Promise<ManualAccount | null>;
+  addManualAccount(
+    body: Record<string, unknown>,
+    today: string,
+    addedBy: number,
+    onlyMe?: boolean,
+  ): Promise<ManualAccount | null>;
   changeManualAccount(id: string, body: Record<string, unknown>, today: string): Promise<ManualAccount | null>;
   removeManualAccount(id: string, today: string): boolean;
 }

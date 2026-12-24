@@ -16,6 +16,7 @@ import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { IPersonStore } from '../../db/interfaces/person-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { PersonRow } from '../../db/types/person.ts';
+import type { ILinkService } from '../accounts/interfaces/link-service.ts';
 import type { IAlertService } from '../alerts/interfaces/alert-service.ts';
 import type { IPushService } from '../alerts/interfaces/push-service.ts';
 import type { IPasskeyService } from '../auth/interfaces/passkey-service.ts';
@@ -57,6 +58,7 @@ function requireTypedPasscode(value: unknown): string {
 export class IdentityService implements IIdentityService {
   #personStore: IPersonStore;
   #linkStore: ILinkStore;
+  #linkService: ILinkService;
   #accountStore: IAccountStore;
   #alertService: IAlertService;
   #pushService: IPushService;
@@ -71,6 +73,7 @@ export class IdentityService implements IIdentityService {
   constructor({
     personStore,
     linkStore,
+    linkService,
     accountStore,
     alertService,
     pushService,
@@ -82,6 +85,7 @@ export class IdentityService implements IIdentityService {
   }: {
     personStore: IPersonStore;
     linkStore: ILinkStore;
+    linkService: ILinkService;
     accountStore: IAccountStore;
     alertService: IAlertService;
     pushService: IPushService;
@@ -93,6 +97,7 @@ export class IdentityService implements IIdentityService {
   }) {
     this.#personStore = personStore;
     this.#linkStore = linkStore;
+    this.#linkService = linkService;
     this.#accountStore = accountStore;
     this.#alertService = alertService;
     this.#pushService = pushService;
@@ -249,14 +254,18 @@ export class IdentityService implements IIdentityService {
     const person = this.#personStore.getPersonById(personId);
     if (!person) throw notFound();
     if (person.role === 'owner') throw badRequest("The owner can't be removed.");
-    this.#transactionRunner.runInTransaction(() => {
+    const ended = this.#transactionRunner.runInTransaction(() => {
       const { id: ownerId } = this.#personStore.getOwner();
+      const links = this.#linkService.deletePrivateAccountsOf(personId);
       this.#linkStore.reassignLinks(personId, ownerId);
       this.#accountStore.reassignAddedAccounts(personId, ownerId);
       // Their sessions, Face ID keys and phones go with the row, and their accounts become everyone's (foreign keys).
       this.#personStore.deleteMember(personId);
+      return links;
     });
     this.#logService.logInfo('Someone was removed from the app');
+    // Not waited for: they are gone here, however slow Plaid is.
+    void this.#linkService.endConnections(ended);
   }
 
   async changePasscode(

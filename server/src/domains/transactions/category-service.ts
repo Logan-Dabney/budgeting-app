@@ -119,7 +119,7 @@ export class CategoryService implements ICategoryService {
     const rolloverSince = kind === 'expense' ? (next.rollover_since as string | null) : null;
     this.#transactionRunner.runInTransaction(() => {
       if (cat.kind === 'expense' && monthlyBudget !== cat.monthly_budget) {
-        const first = this.#transactionStore.getFirstTransactionDate();
+        const first = this.#transactionStore.getFirstSharedTransactionDate();
         const starts = [first && monthOf(first), cat.rollover_since, rolloverSince].filter((m): m is string => !!m);
         const start = starts.sort()[0];
         for (let m = start; m && m < budgetFrom; m = shiftMonth(m, 1))

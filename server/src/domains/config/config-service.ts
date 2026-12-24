@@ -181,7 +181,13 @@ export class ConfigService implements IConfigService {
 
   getBanksAtRisk(changes: unknown): string[] {
     if (!this.#changesPlaidAccount(this.#checkChanges(changes))) return [];
-    return this.#readonlyLinkStore.getSyncableLinks('plaid').map((link) => link.institution_name || 'A linked bank');
+    const links = this.#readonlyLinkStore.getSyncableLinks('plaid');
+    const seen = links.filter((link) => !this.#readonlyLinkStore.isPrivateLink(link.item_id));
+    return [
+      ...seen.map((link) => link.institution_name || 'A linked bank'),
+      // Once, so it doesn't tell how many there are.
+      ...(seen.length < links.length ? ['Banks someone keeps private'] : []),
+    ];
   }
 
   saveConfigValues(changes: unknown): void {

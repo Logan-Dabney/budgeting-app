@@ -82,7 +82,7 @@ test('categorize sets, releases and counts without touching hand picks it is not
     ['t1'],
   );
   assert.deepEqual(
-    transactions.getTransactionsWithHandPickedCategory().map((t) => t.transaction_id),
+    transactions.getSharedTransactionsWithHandPickedCategory().map((t) => t.transaction_id),
     ['t2'],
   );
 

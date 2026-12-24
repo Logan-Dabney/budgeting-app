@@ -4,10 +4,13 @@
 // planner include them without special cases.
 import { randomUUID } from 'node:crypto';
 import { PROPERTY_TYPES } from '../home/home-value-service.ts';
+import { PRIVATE_FROM_START } from '../../config/constants.ts';
 import { HttpError } from '../../utils/http-errors.ts';
 import { toNumberOrNull } from '../../utils/values.ts';
 import type { AccountRow, ManualAccountFields } from '../../db/types/account.ts';
 import type { ISharedCostService } from '../household/interfaces/shared-cost-service.ts';
+import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
+import type { IFormerAccountService } from './interfaces/former-account-service.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IReadonlyAccountReport } from '../../db/interfaces/account-report.ts';
@@ -126,6 +129,8 @@ export class ManualAccountService implements IManualAccountService {
   #homeValueService: IHomeValueService;
   #netWorthService: INetWorthService;
   #sharedCostService: ISharedCostService;
+  #formerAccountService: IFormerAccountService;
+  #transactionRunner: ITransactionRunner;
 
   constructor({
     linkStore,
@@ -137,6 +142,8 @@ export class ManualAccountService implements IManualAccountService {
     homeValueService,
     netWorthService,
     sharedCostService,
+    formerAccountService,
+    transactionRunner,
   }: {
     linkStore: ILinkStore;
     accountStore: IAccountStore;
@@ -147,6 +154,8 @@ export class ManualAccountService implements IManualAccountService {
     homeValueService: IHomeValueService;
     netWorthService: INetWorthService;
     sharedCostService: ISharedCostService;
+    formerAccountService: IFormerAccountService;
+    transactionRunner: ITransactionRunner;
   }) {
     this.#linkStore = linkStore;
     this.#accountStore = accountStore;
@@ -157,14 +166,16 @@ export class ManualAccountService implements IManualAccountService {
     this.#homeValueService = homeValueService;
     this.#netWorthService = netWorthService;
     this.#sharedCostService = sharedCostService;
+    this.#formerAccountService = formerAccountService;
+    this.#transactionRunner = transactionRunner;
   }
 
   #ensureManualItem() {
     this.#linkStore.insertManualLinkIfMissing(MANUAL_ITEM_ID);
   }
 
-  getManualAccounts(): ManualAccount[] {
-    return this.#accountReport.getManualAccountsByName().map((a) => ({ ...a, manual_kind: kindOf(a) }));
+  getManualAccounts(viewerId: number): ManualAccount[] {
+    return this.#accountReport.getManualAccountsByName(viewerId).map((a) => ({ ...a, manual_kind: kindOf(a) }));
   }
 
   // A mortgage you add keeps itself current: the balance you enter today is the
@@ -199,8 +210,14 @@ export class ManualAccountService implements IManualAccountService {
     });
   }
 
-  createManualAccount(body: Record<string, unknown>, today: string, addedBy: number): ManualAccount | null {
+  createManualAccount(
+    body: Record<string, unknown>,
+    today: string,
+    addedBy: number,
+    onlyMe = false,
+  ): ManualAccount | null {
     const v = validate(body, null);
+    this.#checkMortgageOfHome(v, onlyMe);
     const { name, kind: kindKey, balance } = v;
     // validate() requires all three for a new account.
     if (name === undefined || kindKey === undefined || balance === undefined) throw new Error('Incomplete account');
@@ -217,10 +234,19 @@ export class ManualAccountService implements IManualAccountService {
       min_payment: kind.debt ? (v.min_payment ?? null) : null,
       note: v.note ?? null,
       added_by: addedBy,
+      person_id: onlyMe ? addedBy : null,
+      private_from: onlyMe ? PRIVATE_FROM_START : null,
     });
     this.#afterMortgageSave(id, kindKey, v, today, true);
     this.#afterHomeSave(id, kindKey, v);
     return this.#getManualAccount(id);
+  }
+
+  // A home's equity counts its mortgage, so both are everyone's or both are private.
+  #checkMortgageOfHome({ mortgageAccountId: id }: ManualFields, isPrivate: boolean): void {
+    const mortgage = id ? this.#accountStore.getAccountById(id) : undefined;
+    if (mortgage && (mortgage.private_from !== null) !== isPrivate)
+      throw new HttpError(400, 'Only one of the home and its mortgage is private, so they can’t go together');
   }
 
   #getManualAccount(id: string): ManualAccount | null {
@@ -232,6 +258,7 @@ export class ManualAccountService implements IManualAccountService {
     const existing = this.#getManualAccount(id);
     if (!existing) return null;
     const v = validate(body, existing);
+    this.#checkMortgageOfHome(v, existing.private_from !== null);
     const kindKey = v.kind ?? existing.manual_kind;
     const kind: Pick<ManualAccountFields, 'type' | 'subtype'> & { debt?: boolean } = isManualKind(kindKey)
       ? MANUAL_KINDS[kindKey]
@@ -254,10 +281,15 @@ export class ManualAccountService implements IManualAccountService {
   }
 
   deleteManualAccount(id: string): boolean {
-    const deleted = this.#accountStore.deleteManualAccount(id) > 0;
-    // Money that paid someone back may have gone with it.
-    this.#sharedCostService.fitSharesToCharges();
-    return deleted;
+    const account = this.#getManualAccount(id);
+    if (!account) return false;
+    this.#transactionRunner.runInTransaction(() => {
+      this.#formerAccountService.keepSharedHistory(account);
+      this.#accountStore.deleteManualAccount(id);
+      // Money that paid someone back may have gone with it.
+      this.#sharedCostService.fitSharesToCharges();
+    });
+    return true;
   }
 
   // Interest rate and minimum payment for any card or loan, linked or manual.
@@ -282,14 +314,14 @@ export class ManualAccountService implements IManualAccountService {
   // it's saved (only when one is due, so re-saving doesn't use up requests).
 
   /** The kinds you can add, your accounts, and what a home can be. */
-  getManualAccountsOverview(): ManualAccountsOverview {
+  getManualAccountsOverview(viewerId: number): ManualAccountsOverview {
     return {
       kinds: Object.entries(MANUAL_KINDS).map(([id, k]: [string, { label: string; debt?: boolean }]) => ({
         id,
         label: k.label,
         debt: Boolean(k.debt),
       })),
-      accounts: this.getManualAccounts(),
+      accounts: this.getManualAccounts(viewerId),
       property_types: PROPERTY_TYPES,
       home_value_auto: this.#homeValueService.hasHomeValueLookups(),
     };
@@ -298,11 +330,16 @@ export class ManualAccountService implements IManualAccountService {
   async #refreshIfHome(account: ManualAccount | null, today: string): Promise<ManualAccount | null> {
     if (account?.manual_kind !== 'property' || !account.auto_update) return account;
     await this.#homeValueService.refreshHomeValues(today);
-    return this.getManualAccounts().find((a) => a.account_id === account.account_id) ?? account;
+    return this.#getManualAccount(account.account_id) ?? account;
   }
 
-  async addManualAccount(body: Record<string, unknown>, today: string, addedBy: number): Promise<ManualAccount | null> {
-    const account = await this.#refreshIfHome(this.createManualAccount(body, today, addedBy), today);
+  async addManualAccount(
+    body: Record<string, unknown>,
+    today: string,
+    addedBy: number,
+    onlyMe = false,
+  ): Promise<ManualAccount | null> {
+    const account = await this.#refreshIfHome(this.createManualAccount(body, today, addedBy, onlyMe), today);
     this.#netWorthService.recordNetWorth(today);
     return account;
   }

@@ -4,7 +4,8 @@ import type { HoldingRow, SyncedHolding } from '../types/holding.ts';
 import { BaseStore } from './base-store.ts';
 
 export class HoldingStore extends BaseStore implements IHoldingStore {
-  #all = this.db.prepare<[], HoldingRow>('SELECT * FROM holdings');
+  #all = this.db.prepare<[], HoldingRow>(`
+      SELECT h.* FROM holdings h JOIN shared_accounts USING (account_id)`);
   #deleteOfAccount = this.db.prepare<[accountId: string]>('DELETE FROM holdings WHERE account_id = ?');
   #insert = this.db.prepare<SyncedHolding>(`
       INSERT INTO holdings (account_id, security_id, ticker, name, security_type, quantity,
@@ -12,7 +13,7 @@ export class HoldingStore extends BaseStore implements IHoldingStore {
       VALUES (:account_id, :security_id, :ticker, :name, :security_type, :quantity,
         :institution_price, :institution_value, :cost_basis, :iso_currency_code)`);
 
-  getAllHoldings(): HoldingRow[] {
+  getSharedHoldings(): HoldingRow[] {
     return this.#all.all();
   }
 

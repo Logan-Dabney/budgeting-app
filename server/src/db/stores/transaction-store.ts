@@ -1,6 +1,7 @@
 // The transactions table, transaction_notes (your note and your name for a transaction) and
 // tax_tags (the tax tag you set on it): each has one row per transaction with no id of its own,
 // and can't exist without its transaction, so they share this store. Statements run inside whatever transaction the caller has open.
+import { IMPORT_MATCH_DAYS } from '../../config/constants.ts';
 import type { ITransactionStore } from '../interfaces/transaction-store.ts';
 import type {
   TransactionRow,
@@ -17,6 +18,7 @@ import type {
   ImportedTransaction,
   ImportedTwinQuery,
 } from '../types/transaction.ts';
+import { IS_SHARED_TRANSACTION, SEES_TRANSACTION } from '../privacy-sql.ts';
 import { BaseStore } from './base-store.ts';
 
 export class TransactionStore extends BaseStore implements ITransactionStore {
@@ -24,25 +26,30 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
   #byId = this.db.prepare<[transactionId: string], TransactionRow>(
     'SELECT * FROM transactions WHERE transaction_id = ?',
   );
-  #firstDate = this.db.prepare<[], { d: string | null }>('SELECT MIN(date) AS d FROM transactions');
+  #firstDate = this.db.prepare<[], { d: string | null }>(`
+      SELECT (SELECT date FROM shared_transactions ORDER BY date LIMIT 1) AS d`);
+  #isShared = this.db.prepare<[transactionId: string]>('SELECT 1 FROM shared_transactions WHERE transaction_id = ?');
+  #firstDateSeenBy = this.db.prepare<{ viewerId: number }, { d: string | null }>(`
+      SELECT (SELECT t.date FROM transactions t JOIN accounts a USING (account_id) WHERE ${SEES_TRANSACTION}
+        ORDER BY t.date LIMIT 1) AS d`);
   #between = this.db.prepare<{ from: string; to: string }, TransactionDay>(
-    'SELECT transaction_id, date, amount, pending FROM transactions WHERE date BETWEEN :from AND :to AND hidden = 0',
+    'SELECT transaction_id, date, amount, pending FROM shared_transactions WHERE date BETWEEN :from AND :to AND hidden = 0',
   );
-  #all = this.db.prepare<[], TransactionRow>('SELECT * FROM transactions');
+  #all = this.db.prepare<[], TransactionRow>('SELECT * FROM shared_transactions');
   #notCategorizedByHand = this.db.prepare<[], CategorizeCandidate>(`
       SELECT transaction_id, date, amount, name, merchant_name, plaid_category_primary, plaid_category_detailed,
-        category_id, category_source
+        category_id, category_source, ${IS_SHARED_TRANSACTION} AS shared
       FROM transactions t
       WHERE (category_source IS NULL OR category_source != 'user')
         AND (category_source IS NULL OR category_id IS NULL OR NOT EXISTS (SELECT 1 FROM transaction_splits s
           WHERE s.transaction_id = t.transaction_id AND s.owed_by IS NOT NULL))`);
   #categorizedByHand = this.db.prepare<[], HandPicked>(`
-      SELECT transaction_id, date, amount, name, merchant_name FROM transactions t
+      SELECT transaction_id, date, amount, name, merchant_name FROM shared_transactions t
       WHERE category_source = 'user' AND NOT EXISTS (SELECT 1 FROM transaction_splits s
         WHERE s.transaction_id = t.transaction_id AND s.owed_by IS NOT NULL)`);
   #withoutHandPickedFund = this.db.prepare<[], FundCandidate>(`
-      SELECT transaction_id, date, amount, name, merchant_name, fund_id, fund_source
-      FROM transactions WHERE fund_source IS NULL OR fund_source = 'rule'`);
+      SELECT transaction_id, date, amount, name, merchant_name, fund_id, fund_source, ${IS_SHARED_TRANSACTION} AS shared
+      FROM transactions t WHERE fund_source IS NULL OR fund_source = 'rule'`);
   #fundOf = this.db.prepare<[transactionId: string], TransactionFund>(
     'SELECT fund_id, fund_source FROM transactions WHERE transaction_id = ?',
   );
@@ -139,6 +146,36 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
       UPDATE transactions SET checked_category_id = COALESCE(checked_category_id,
         (SELECT checked_category_id FROM transactions WHERE transaction_id = :pendingId))
       WHERE transaction_id = :postedId`);
+  #carryStaysShared = this.db.prepare<{ pendingId: string; postedId: string }>(`
+      UPDATE transactions SET stays_shared =
+        MAX(stays_shared, COALESCE((SELECT stays_shared FROM transactions WHERE transaction_id = :pendingId), 0))
+      WHERE transaction_id = :postedId`);
+  // A payment linked to what it pays back was seen with it, also one of today: apart, it would count twice.
+  #setStaysShared = this.db.prepare<{ accountId: string; before: string | null }>(`
+      UPDATE transactions SET stays_shared = CASE WHEN :before IS NULL THEN 0 ELSE
+        date < :before
+        OR EXISTS (SELECT 1 FROM paybacks p WHERE p.transaction_id = transactions.transaction_id)
+        OR EXISTS (SELECT 1 FROM transaction_splits s JOIN paybacks p ON p.split_id = s.id
+          WHERE s.transaction_id = transactions.transaction_id AND p.transaction_id IS NOT NULL) END
+      WHERE account_id = :accountId`);
+  #keepShared = this.db.prepare<[accountId: string]>(`
+      UPDATE transactions SET stays_shared = 1
+      WHERE account_id = ? AND transaction_id IN (SELECT transaction_id FROM shared_costs)`);
+  #keepSharedWith = this.db.prepare<{ personId: number }>(`
+      UPDATE transactions SET stays_shared = 1
+      WHERE transaction_id IN (SELECT transaction_id FROM shared_costs WHERE paid_by = :personId OR owed_by = :personId)
+        AND account_id IN (SELECT account_id FROM accounts WHERE private_from IS NOT NULL)`);
+  #heldFromTwins = this.db.prepare<[accountId: string], ImportedTwinQuery>(`
+      SELECT transaction_id, account_id, date, amount, name FROM transactions t
+      WHERE account_id = ? AND import_source IS NULL AND pending = 0 AND stays_shared = 0
+        AND EXISTS (SELECT 1 FROM shared_transactions v WHERE v.account_id = t.account_id
+          AND v.import_source IS NOT NULL AND ROUND(v.amount * 100) = ROUND(t.amount * 100)
+          AND ABS(julianday(v.date) - julianday(t.date)) <= ${IMPORT_MATCH_DAYS})`);
+  #anySharedOf = this.db.prepare<[accountId: string]>('SELECT 1 FROM shared_transactions WHERE account_id = ? LIMIT 1');
+  // Its bank won't say any more whether a pending one posted.
+  #moveShared = this.db.prepare<{ fromId: string; toId: string }>(
+    'UPDATE transactions SET account_id = :toId, pending = 0 WHERE account_id = :fromId AND stays_shared = 1',
+  );
   #setChecked = this.db.prepare<{ transactionId: string; categoryId: number | null }>(
     'UPDATE transactions SET checked_category_id = :categoryId WHERE transaction_id = :transactionId',
   );
@@ -171,15 +208,23 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
     return this.#byId.get(transactionId);
   }
 
-  getFirstTransactionDate(): string | null {
+  isSharedTransaction(transactionId: string): boolean {
+    return Boolean(this.#isShared.get(transactionId));
+  }
+
+  getFirstSharedTransactionDate(): string | null {
     return this.#firstDate.getOrThrow().d;
   }
 
-  getTransactionsBetween(from: string, to: string): TransactionDay[] {
+  getFirstTransactionDateSeenBy(viewerId: number): string | null {
+    return this.#firstDateSeenBy.getOrThrow({ viewerId }).d;
+  }
+
+  getSharedTransactionsBetween(from: string, to: string): TransactionDay[] {
     return this.#between.all({ from, to });
   }
 
-  getAllTransactions(): TransactionRow[] {
+  getSharedTransactions(): TransactionRow[] {
     return this.#all.all();
   }
 
@@ -187,7 +232,7 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
     return this.#notCategorizedByHand.all();
   }
 
-  getTransactionsWithHandPickedCategory(): HandPicked[] {
+  getSharedTransactionsWithHandPickedCategory(): HandPicked[] {
     return this.#categorizedByHand.all();
   }
 
@@ -288,6 +333,31 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
     this.#carryTaxTag.run({ pendingId, postedId });
     this.#carryPickedCategory.run({ pendingId, postedId });
     this.#carryChecked.run({ pendingId, postedId });
+    this.#carryStaysShared.run({ pendingId, postedId });
+  }
+
+  setStaysShared(accountId: string, before: string | null): void {
+    this.#setStaysShared.run({ accountId, before });
+  }
+
+  keepSharedChargesOf(accountId: string): void {
+    this.#keepShared.run(accountId);
+  }
+
+  getTransactionsHeldFromTwins(accountId: string): ImportedTwinQuery[] {
+    return this.#heldFromTwins.all(accountId);
+  }
+
+  keepTransactionsSharedWith(personId: number): void {
+    this.#keepSharedWith.run({ personId });
+  }
+
+  hasSharedTransactionsOf(accountId: string): boolean {
+    return Boolean(this.#anySharedOf.get(accountId));
+  }
+
+  moveSharedTransactions(fromId: string, toId: string): void {
+    this.#moveShared.run({ fromId, toId });
   }
 
   setCheckedCategory(transactionId: string, categoryId: number | null): void {

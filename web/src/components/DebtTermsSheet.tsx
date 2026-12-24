@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from '../api/client.ts';
-import { saveAccountPerson } from '../api/accounts.ts';
+import { saveAccountPeople } from '../api/accounts.ts';
+import { AccountPeopleFields, getAccountPeople } from './AccountPeopleFields.tsx';
 import { AccountSheet } from './AccountSheet.tsx';
 import { Sheet } from './Sheet.tsx';
-import { WhosePicker } from './WhosePicker.tsx';
 import { ErrorNote } from './ErrorNote.tsx';
 import { longDate } from '../utils/dates.ts';
 import { fmt } from '../utils/format.ts';
@@ -28,13 +28,15 @@ export function DebtTermsSheet({
     terms_source?: string | null;
     /** Whose it is; left out where that isn't changed. */
     person_id?: number | null;
+    added_by?: number | null;
+    private_from?: string | null;
   };
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [rate, setRate] = useState(debt.interest_rate ?? '');
   const [min, setMin] = useState(debt.min_payment ?? '');
-  const [personId, setPersonId] = useState(debt.person_id ?? null);
+  const [people, setPeople] = useState(getAccountPeople(debt));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const save = async (e: FormEvent) => {
@@ -45,7 +47,7 @@ export function DebtTermsSheet({
         method: 'PUT',
         body: { interest_rate: rate, min_payment: min },
       });
-      if (personId !== (debt.person_id ?? null)) await saveAccountPerson(debt.account_id, personId);
+      await saveAccountPeople(debt.account_id, getAccountPeople(debt), people);
       onSaved();
     } catch (err) {
       setError(err);
@@ -109,7 +111,7 @@ export function DebtTermsSheet({
             placeholder="Leave empty to estimate"
           />
         </div>
-        {debt.person_id !== undefined && <WhosePicker personId={personId} onChange={setPersonId} />}
+        {debt.person_id !== undefined && <AccountPeopleFields account={debt} value={people} onChange={setPeople} />}
         <ErrorNote error={error} />
         <button className="primary" disabled={saving}>
           Save

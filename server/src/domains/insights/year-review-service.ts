@@ -209,7 +209,7 @@ export class YearReviewService implements IYearReviewService {
 
   // The year's months that are over, from the first with a transaction on.
   #getFinishedMonths(year: number, today: string): string[] {
-    const firstDate = this.#readonlyTransactionStore.getFirstTransactionDate();
+    const firstDate = this.#readonlyTransactionStore.getFirstSharedTransactionDate();
     if (!firstDate) return [];
     return Array.from({ length: 12 }, (_, i) => shiftMonth(`${year}-01`, i)).filter(
       (m) => m >= monthOf(firstDate) && m < monthOf(today),
@@ -369,8 +369,13 @@ export class YearReviewService implements IYearReviewService {
         parts.push(`You spent ${size} than in ${comparison.year}.`);
       else parts.push(`From ${months}, you spent ${size} than in ${comparison.year}.`);
     }
-    // With accounts added, the change isn't all growth: the screen says which.
-    if (netWorth && !netWorth.accounts_added.length && Math.abs(netWorth.change) >= 1) {
+    // With accounts added or made private, the change isn't all growth: the screen says which.
+    if (
+      netWorth &&
+      !netWorth.accounts_added.length &&
+      !netWorth.went_private.length &&
+      Math.abs(netWorth.change) >= 1
+    ) {
       const since = netWorth.start.date >= `${year}-01-01` ? ` since ${shortDate(netWorth.start.date)}` : '';
       parts.push(`Net worth ${netWorth.change > 0 ? 'rose' : 'fell'} ${formatMoneyWholeAbs(netWorth.change)}${since}.`);
     }

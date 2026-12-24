@@ -198,18 +198,14 @@ export class MortgageService implements IMortgageService {
   // ---- Spotting mortgage payments in your transactions -------------------------
 
   /** Mortgage payments leaving your own accounts (not the loan account itself), oldest first. */
-  getMortgagePayments({ since = '0000-00-00' } = {}): PaymentCandidate[] {
+  getMortgagePayments({ since = '0000-00-00', viewerId = null }: { since?: string; viewerId?: number | null } = {}) {
     return this.#mortgageReport
-      .getPaymentCandidatesAfterOldestFirst(since)
+      .getPaymentCandidatesAfterOldestFirst(since, viewerId)
       .filter(
         (t) =>
           t.plaid_category_detailed === 'LOAN_PAYMENTS_MORTGAGE_PAYMENT' ||
           MORTGAGE_WORDS.test(`${t.merchant_name ?? ''} ${t.name}`),
       );
-  }
-
-  #getMortgageRows() {
-    return this.#mortgageReport.getMortgagesWithDetailsByName();
   }
 
   // ---- Added by you: keep the balance moving with each payment -----------------
@@ -240,16 +236,25 @@ export class MortgageService implements IMortgageService {
   /**
    * Re-estimate every mortgage you added yourself from its starting balance and
    * the payments since. Deterministic, so running it after every sync never
-   * counts a payment twice.
+   * counts a payment twice. The shared ones go by what everyone sees, so a private
+   * account never moves them.
    */
   updateManualMortgages(): { account_id: string; balance: number }[] {
-    const mortgages = this.#getMortgageRows().filter(
-      (m): m is MortgageRow & { anchor_date: string } => m.item_kind === 'manual' && Boolean(m.anchor_date),
+    return [null, ...this.#mortgageReport.getOwnersOfPrivateMortgages()].flatMap((viewerId) =>
+      this.#updateManualMortgagesSeenBy(viewerId),
+    );
+  }
+
+  /** null: the shared ones. A person's id: only their private ones, by all that they see. */
+  #updateManualMortgagesSeenBy(viewerId: number | null): { account_id: string; balance: number }[] {
+    const all = this.#mortgageReport.getMortgagesWithDetailsByName(viewerId).filter((m) => m.item_kind === 'manual');
+    const mortgages = all.filter(
+      (m): m is MortgageRow & { anchor_date: string } =>
+        Boolean(m.anchor_date) && (viewerId === null || m.private_from !== null),
     );
     if (mortgages.length === 0) return [];
-    const all = this.#getMortgageRows().filter((m) => m.item_kind === 'manual');
     const earliest = mortgages.reduce((d, m) => (m.anchor_date < d ? m.anchor_date : d), '9999-12-31');
-    const byAccount = assignPayments(all, this.getMortgagePayments({ since: earliest }));
+    const byAccount = assignPayments(all, this.getMortgagePayments({ since: earliest, viewerId }));
     const accounts = this.#accountStore;
     const changed = [];
     for (const m of mortgages) {
@@ -266,7 +271,7 @@ export class MortgageService implements IMortgageService {
   // ---- What the app shows ------------------------------------------------------
 
   getMortgageSummary(today: string): MortgageSummary {
-    const rows = this.#getMortgageRows();
+    const rows = this.#mortgageReport.getMortgagesWithDetailsByName(null);
     const payments = this.getMortgagePayments();
     const byAccount = assignPayments(rows, payments);
     const mortgages = rows.map((m) => {

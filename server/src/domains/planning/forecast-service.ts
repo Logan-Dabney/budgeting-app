@@ -62,7 +62,7 @@ export class ForecastService implements IReadonlyForecastService {
   // The checking accounts the forecast follows (or everyday cash accounts when
   // none is labelled checking) and their combined spendable balance.
   getCashAccounts(): CashAccounts {
-    const depository = this.#readonlyAccountStore.getAccountsOfType('depository');
+    const depository = this.#readonlyAccountStore.getSharedAccountsOfType('depository');
     let cash = depository.filter((a) => a.subtype === 'checking');
     if (cash.length === 0) cash = depository.filter((a) => a.subtype !== 'savings' && a.subtype !== 'cd');
     // The current balance doesn't have pending charges taken off yet; the available one does.
@@ -86,7 +86,7 @@ export class ForecastService implements IReadonlyForecastService {
     const everyday = recent
       .filter((t) => !billTxnIds.has(t.transaction_id) && !skipAccounts.has(t.account_id))
       .reduce((s, t) => s + t.amount, 0);
-    const oldest = this.#readonlyTransactionStore.getFirstTransactionDate();
+    const oldest = this.#readonlyTransactionStore.getFirstSharedTransactionDate();
     const spanDays = Math.min(90, Math.max(1, oldest ? daysBetween(oldest, today) : 90));
     return Math.max(0, everyday / spanDays);
   }
@@ -99,7 +99,9 @@ export class ForecastService implements IReadonlyForecastService {
     const cash = this.getCashAccounts();
     const cashIds = new Set(cash.accounts.map((a) => a.account_id));
     const cardIds = new Set(
-      cardPayments.length > 0 ? this.#readonlyAccountStore.getAccountsOfType('credit').map((a) => a.account_id) : [],
+      cardPayments.length > 0
+        ? this.#readonlyAccountStore.getSharedAccountsOfType('credit').map((a) => a.account_id)
+        : [],
     );
     const events: ForecastEvent[] = [];
     const addOut = (item: RecurringItem, type: 'bill' | 'card') => {

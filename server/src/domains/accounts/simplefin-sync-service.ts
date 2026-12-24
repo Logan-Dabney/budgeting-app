@@ -36,6 +36,7 @@ import type { AccountRow } from '../../db/types/account.ts';
 import type { SimplefinAccountRow } from '../../db/types/simplefin.ts';
 import type { ExistingTransaction, SyncedTransaction } from '../../db/types/transaction.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
+import type { IReadonlySkippedAccountStore } from '../../db/interfaces/skipped-account-store.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { ISimplefinAccountStore } from '../../db/interfaces/simplefin-account-store.ts';
 import type { ISimplefinLinkStore } from '../../db/interfaces/simplefin-link-store.ts';
@@ -83,6 +84,7 @@ class LinkReplaced extends Error {}
 export class SimplefinSyncService implements ISimplefinSyncService {
   #getSimplefinClient: () => ISimplefinClient;
   #linkStore: ILinkStore;
+  #readonlySkippedAccountStore: IReadonlySkippedAccountStore;
   #simplefinLinkStore: ISimplefinLinkStore;
   #simplefinAccountStore: ISimplefinAccountStore;
   #simplefinPendingPairStore: ISimplefinPendingPairStore;
@@ -101,6 +103,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   constructor({
     getSimplefinClient,
     linkStore,
+    readonlySkippedAccountStore,
     simplefinLinkStore,
     simplefinAccountStore,
     simplefinPendingPairStore,
@@ -118,6 +121,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   }: {
     getSimplefinClient: () => ISimplefinClient;
     linkStore: ILinkStore;
+    readonlySkippedAccountStore: IReadonlySkippedAccountStore;
     simplefinLinkStore: ISimplefinLinkStore;
     simplefinAccountStore: ISimplefinAccountStore;
     simplefinPendingPairStore: ISimplefinPendingPairStore;
@@ -135,6 +139,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   }) {
     this.#getSimplefinClient = getSimplefinClient;
     this.#linkStore = linkStore;
+    this.#readonlySkippedAccountStore = readonlySkippedAccountStore;
     this.#simplefinLinkStore = simplefinLinkStore;
     this.#simplefinAccountStore = simplefinAccountStore;
     this.#simplefinPendingPairStore = simplefinPendingPairStore;
@@ -156,6 +161,8 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     if (skipped) return { skipped };
     const token = this.#linkStore.getLinkById(itemId)?.access_token_enc;
     if (!token) return { removed: true };
+    // The owner reads the log. Who linked it sees what is wrong with it in Accounts.
+    const isPrivate = this.#linkStore.isPrivateLink(itemId);
     const sync: RunningSync = { itemId, accessUrl, token };
     this.#simplefinLinkStore.setSimplefinLastTried(itemId, sqliteUtcTime(this.#dateService.getNow()));
     try {
@@ -169,13 +176,15 @@ export class SimplefinSyncService implements ISimplefinSyncService {
       const error = [...new Set([recent.error, older.error])].filter(Boolean).join(' ');
       if (older.error && this.#isStillLinked(sync)) this.#linkStore.setLinkError(itemId, error);
       // Not in SimpleFIN's own words, which could name an amount. The connection keeps those.
-      if (error) this.#logService.logWarning('SimpleFIN synced with a problem. Settings > Accounts says which.');
+      if (error && !isPrivate)
+        this.#logService.logWarning('SimpleFIN synced with a problem. Settings > Accounts says which.');
       return { added: recent.added + older.added, removed: recent.removed, ...(error ? { error } : {}) };
     } catch (err) {
       if (err instanceof LinkReplaced || !this.#isStillLinked(sync)) return { removed: true };
       const message = err instanceof SimplefinError ? err.message : 'Saving what SimpleFIN sent failed.';
-      if (err instanceof SimplefinError) this.#logService.logWarning(`Syncing SimpleFIN failed: ${message}`);
-      else this.#logService.logError('Saving what SimpleFIN sent failed', err);
+      if (err instanceof SimplefinError) {
+        if (!isPrivate) this.#logService.logWarning(`Syncing SimpleFIN failed: ${message}`);
+      } else this.#logService.logError('Saving what SimpleFIN sent failed', err);
       this.#linkStore.setLinkError(itemId, message);
       return { error: message };
     }
@@ -220,7 +229,9 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     try {
       const answer = await this.#getSimplefinClient().getAccounts(accessUrl, query);
       if (answer.problems.some((p) => p.tooManyRequests)) this.#simplefinLinkStore.pauseSimplefinLink(itemId, today);
-      return answer;
+      // Not the accounts that went with who kept them private.
+      const skipped = this.#readonlySkippedAccountStore.getSkippedAccountIds(itemId);
+      return { ...answer, accounts: answer.accounts.filter((a) => !skipped.has(makeSimplefinId(a.connId, a.id))) };
     } catch (err) {
       if (err instanceof SimplefinError && err.tooManyRequests) {
         this.#simplefinLinkStore.pauseSimplefinLink(itemId, today);

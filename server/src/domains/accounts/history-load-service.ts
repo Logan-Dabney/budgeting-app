@@ -26,7 +26,8 @@ export class HistoryLoadService implements IHistoryLoadService {
   }
 
   isHistoryLoading(): boolean {
-    return this.#triesLeft.size > 0;
+    // The averages leave a private bank out, so they don't wait for it.
+    return [...this.#triesLeft.keys()].some((itemId) => !this.#readonlyLinkStore.isPrivateLink(itemId));
   }
 
   startHistoryLoad(itemId: string): void {

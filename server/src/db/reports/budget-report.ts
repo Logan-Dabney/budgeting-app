@@ -1,4 +1,5 @@
 // The budget report. Read-only: categories with their month budgets and transaction lines.
+import { PRIVATE_FROM_START } from '../../config/constants.ts';
 import type { IReadonlyBudgetReport } from '../interfaces/budget-report.ts';
 import type { CategoryMonthRow, HistoryStart, RolloverTotalsRow } from '../types/budget-report.ts';
 import { BaseReport } from './base-report.ts';
@@ -30,15 +31,18 @@ export class BudgetReport extends BaseReport implements IReadonlyBudgetReport {
   // A bank's history reaches back at least to the day it was linked, even when its card went unused.
   // Accounts you added yourself share one connection, and each has the history of the file imported into it.
   // Banks in a SimpleFIN login share one too, and each may have joined it later: its history reaches
-  // back at least to the day its first account was seen.
+  // back at least to the day its first account was seen. One charge shared from a private account is no history.
   #historyStarts = this.db.prepare<[], HistoryStart>(`
-      SELECT CASE WHEN i.kind = 'manual' THEN a.name
-          ELSE COALESCE(a.institution_name, i.institution_name, a.name) END AS name,
+      SELECT CASE WHEN i.kind = 'manual' THEN l.name
+          ELSE COALESCE(MAX(CASE WHEN a.private_from IS NULL THEN COALESCE(a.institution_name, i.institution_name, a.name) END),
+            MAX(l.name)) END AS name,
         CASE WHEN i.kind = 'manual' THEN MIN(t.date)
-        ELSE MIN(MIN(t.date), COALESCE(MIN(s.added_on), date(i.created_at))) END AS first_date FROM transactions t
+        ELSE MIN(MIN(t.date), COALESCE(MIN(s.added_on), date(i.created_at))) END AS first_date FROM shared_transactions t
       JOIN accounts a ON a.account_id = t.account_id
+      JOIN account_labels l ON l.account_id = t.account_id
       JOIN items i ON i.item_id = a.item_id
       LEFT JOIN simplefin_accounts s ON s.account_id = a.account_id
+      WHERE a.private_from IS NULL OR (t.stays_shared = 1 AND a.private_from != '${PRIVATE_FROM_START}')
       GROUP BY i.item_id, CASE WHEN i.kind = 'manual' THEN a.account_id ELSE s.conn_id END`);
 
   getMonthCategoriesInDisplayOrder(from: string, to: string, month: string): CategoryMonthRow[] {

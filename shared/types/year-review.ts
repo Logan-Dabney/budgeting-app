@@ -51,6 +51,8 @@ export type YearNetWorth = {
   debt_paid_down: number;
   /** Accounts added after `start`, whose balances are part of the change. date is null when it isn't known. */
   accounts_added: { name: string; date: string | null }[];
+  /** Accounts only one person sees since a day in between, whose balances left net worth then. */
+  went_private: { person: string; date: string }[];
 };
 
 export type YearReview = {

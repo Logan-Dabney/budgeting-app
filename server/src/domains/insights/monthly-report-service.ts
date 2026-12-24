@@ -75,10 +75,10 @@ export class MonthlyReportService implements IMonthlyReportService {
 
   #getInvestmentMonth(from: string, to: string, nw: NetWorthChange | null) {
     const investmentActivity = this.#readonlyInvestmentActivityStore;
-    const dividends = round2(investmentActivity.getInvestmentCashTotal('dividends', from, to) ?? 0);
-    const deposits = round2(investmentActivity.getInvestmentCashTotal('deposits', from, to) ?? 0);
-    const withdrawals = round2(investmentActivity.getInvestmentCashTotal('withdrawals', from, to) ?? 0);
-    const hasAccounts = this.#readonlyAccountStore.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES).length > 0;
+    const dividends = round2(investmentActivity.getSharedInvestmentCashTotal('dividends', from, to) ?? 0);
+    const deposits = round2(investmentActivity.getSharedInvestmentCashTotal('deposits', from, to) ?? 0);
+    const withdrawals = round2(investmentActivity.getSharedInvestmentCashTotal('withdrawals', from, to) ?? 0);
+    const hasAccounts = this.#readonlyAccountStore.getSharedAccountsOfType(INVESTMENT_ACCOUNT_TYPES).length > 0;
     if (!hasAccounts) return null;
     const change = nw ? nw.investments_change : null;
     return {
@@ -88,8 +88,9 @@ export class MonthlyReportService implements IMonthlyReportService {
       deposits,
       withdrawals,
       dividends,
-      // What the market did: the change that money in or out doesn't explain.
-      market_change: change == null ? null : round2(change - deposits + withdrawals),
+      // What the market did: the change that money in or out doesn't explain. Not known when an account went
+      // private: its balance may be part of the change.
+      market_change: change == null || nw?.went_private.length ? null : round2(change - deposits + withdrawals),
     };
   }
 

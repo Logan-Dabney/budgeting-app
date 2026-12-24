@@ -11,13 +11,13 @@ export class RuleReport extends BaseReport implements IReadonlyRuleReport {
       ORDER BY r.id DESC`);
   #handPicked = this.db.prepare<[], HandPickedTarget>(`
       SELECT t.date, t.amount, t.name, t.merchant_name, t.category_id, c.name AS category
-      FROM transactions t JOIN categories c ON c.id = t.category_id WHERE t.category_source = 'user'`);
+      FROM shared_transactions t JOIN categories c ON c.id = t.category_id WHERE t.category_source = 'user'`);
 
   getRulesWithCategoryNewestFirst(): RuleWithCategory[] {
     return this.#withCategory.all();
   }
 
-  getHandPickedTransactionsWithCategoryName(): HandPickedTarget[] {
+  getSharedHandPickedTransactionsWithCategoryName(): HandPickedTarget[] {
     return this.#handPicked.all();
   }
 }

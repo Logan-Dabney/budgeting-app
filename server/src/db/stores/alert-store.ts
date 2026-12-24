@@ -26,6 +26,7 @@ export class AlertStore extends BaseStore implements IAlertStore {
   >(`INSERT OR IGNORE INTO alerts (key, kind, title, body, data, url, person_id)
         VALUES (:key, :kind, :title, :body, :data, :url, :person_id)`);
   #markAllRead = this.db.prepare<VisibleValues>(`UPDATE alerts SET read = 1 WHERE read = 0 AND ${VISIBLE}`);
+  #deleteWithKey = this.db.prepare<[key: string]>('DELETE FROM alerts WHERE key = ?');
   #deleteAll = this.db.prepare('DELETE FROM alerts');
 
   getAlertsNewestFirst(reader: AlertReader, limit: number): AlertRow[] {
@@ -58,6 +59,10 @@ export class AlertStore extends BaseStore implements IAlertStore {
 
   markAllAlertsRead(reader: AlertReader): void {
     this.#markAllRead.run(visibleValues(reader));
+  }
+
+  deleteAlertWithKey(key: string): void {
+    this.#deleteWithKey.run(key);
   }
 
   deleteAllAlerts(): void {

@@ -10,7 +10,7 @@ import { plaidClient } from '../../src/clients/plaid/plaid-client.ts';
 import type { LinkRow } from '../../src/db/types/link.ts';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
-import { buildTestWiring } from '../wiring.ts';
+import { buildTestWiring, OWNER_ID } from '../wiring.ts';
 import { ruleFields } from '../../src/domains/transactions/rule-service.ts';
 import { parseOfx, readCsvTable, guessColumnMap, readCsvRows } from '../../src/domains/transactions/import-files.ts';
 import { markImportRows } from '../../src/domains/transactions/import-service.ts';
@@ -421,7 +421,7 @@ test("the bank's copy of an imported charge and payment keeps what someone owes 
   assert.equal(rows('linked').length, 2);
   assert.deepEqual(
     stores.reports.owed
-      .getPaybacksOfTransactionOldestFirst('bank-dinner')
+      .getPaybacksOfTransactionOldestFirst('bank-dinner', OWNER_ID)
       .map((p) => [p.split_id, p.owed_by, p.transaction_id, p.amount]),
     [[sam.id, 'Sam', 'bank-zelle', 90]],
   );

@@ -35,6 +35,8 @@ export type ShareableCharge = {
   amount: number;
   /** Whose account paid it; null for everyone's. */
   account_person_id: number | null;
+  /** Who alone sees it while it isn't shared; null when everyone sees it either way. */
+  private_to: number | null;
   /** 1 for money moved or earned, which nobody shares; a split one counts as spending. */
   not_spending: number;
 };

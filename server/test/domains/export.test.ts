@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
 import { createApp } from '../../src/app.ts';
-import { buildTestWiring } from '../wiring.ts';
+import { buildTestWiring, OWNER_ID } from '../wiring.ts';
 import { EXPORT_FORMAT, EXPORT_FORMAT_VERSION } from '../../src/config/constants.ts';
 
 // Values that must never leave the server, planted in every secret column.
@@ -37,6 +37,7 @@ const NEVER_EXPORTED = [
   'push_subscriptions', // this phone's push address
   'alerts', // notifications the app made, not your data
   'rentcast_usage', // the monthly lookup counter
+  'skipped_accounts', // which accounts a sync leaves out
   'simplefin_links', // the count of requests to SimpleFIN
   'simplefin_accounts', // SimpleFIN's own ids and how far each sync got
   'simplefin_pending_pairs', // which pending charge became which posted one
@@ -58,6 +59,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
     'last_error',
     'created_at',
     'linked_by', // the id only: who the people are stays here
+    'new_accounts_private',
   ],
   receipts: ['id', 'transaction_id', 'mime', 'bytes', 'created_at'],
   accounts: [
@@ -83,6 +85,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
     'added_at',
     'person_id',
     'added_by',
+    'private_from',
   ],
   transactions: [
     'transaction_id',
@@ -105,6 +108,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
     'hidden',
     'import_source',
     'checked_category_id',
+    'stays_shared',
   ],
   transaction_splits: [
     'id',
@@ -183,6 +187,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
     'fees',
     'iso_currency_code',
     'updated_at',
+    'stays_shared',
   ],
   mortgage_details: [
     'account_id',
@@ -274,7 +279,7 @@ const parseCsv = (csv: string): string[][] =>
 
 test('transactions CSV: header, sign as stored, split parts as their own rows, hidden kept', () => {
   const { services } = setUp();
-  const rows = parseCsv(services.exportService.getTransactionsCsv({ from: '2026-11-01', to: '2026-11-30' }));
+  const rows = parseCsv(services.exportService.getTransactionsCsv({ from: '2026-11-01', to: '2026-11-30' }, OWNER_ID));
   const header = rows[0]!;
   assert.deepEqual(header, [
     'Date',
@@ -323,16 +328,19 @@ test('transactions CSV: header, sign as stored, split parts as their own rows, h
 
 test('transactions CSV: no dates means everything, and formulas are defused', () => {
   const { services } = setUp();
-  const csv = services.exportService.getTransactionsCsv({ from: null, to: null });
+  const csv = services.exportService.getTransactionsCsv({ from: null, to: null }, OWNER_ID);
   assert.equal(parseCsv(csv).length, 1 + 6);
   assert.match(csv, /2026-10-01,Checking,"'=HYPERLINK\(""x""\)"/);
-  assert.equal(parseCsv(services.exportService.getTransactionsCsv({ from: '2026-11-21', to: null })).length, 2);
+  assert.equal(
+    parseCsv(services.exportService.getTransactionsCsv({ from: '2026-11-21', to: null }, OWNER_ID)).length,
+    2,
+  );
 });
 
 test('full export: every table but the secret ones, and no secret column or value anywhere', () => {
   const now = new Date('2026-12-09T12:00:00Z');
   const { db, services } = setUp({ now: () => now });
-  const data = services.exportService.getFullExport();
+  const data = services.exportService.getFullExport(OWNER_ID);
   assert.equal(data.format, EXPORT_FORMAT);
   assert.equal(data.version, EXPORT_FORMAT_VERSION);
   assert.equal(data.exported_at, now.toISOString());
@@ -387,6 +395,7 @@ test('full export: every table but the secret ones, and no secret column or valu
         last_error: null,
         created_at: data.tables.items![0]!.created_at,
         linked_by: null,
+        new_accounts_private: 0,
       },
     ],
   );

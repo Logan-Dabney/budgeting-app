@@ -20,5 +20,6 @@ export interface IAlertStore extends IReadonlyAlertStore {
   insertAlert(alert: NewAlert): StatementResultingChanges;
   /** The ones this person sees, read for everyone who sees them. */
   markAllAlertsRead(reader: AlertReader): void;
+  deleteAlertWithKey(key: string): void;
   deleteAllAlerts(): void;
 }

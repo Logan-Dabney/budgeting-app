@@ -143,6 +143,10 @@ export class AlertService implements IAlertService {
     return created;
   }
 
+  removeAlerts(keys: string[]): void {
+    for (const key of keys) this.#alertStore.deleteAlertWithKey(key);
+  }
+
   checkAlerts(today: string, { recurring }: { recurring?: Recurring } = {}): RaisedAlert[] {
     const settings = this.#budgetSettingsService.getBudgetSettings();
     const candidates: AlertCandidate[] = [];
@@ -371,7 +375,7 @@ export class AlertService implements IAlertService {
 
     // Typical week: the median of the (up to) 8 weeks before this one, so a
     // rent week doesn't make every other week look cheap.
-    const firstDate = this.#readonlyTransactionStore.getFirstTransactionDate();
+    const firstDate = this.#readonlyTransactionStore.getFirstSharedTransactionDate();
     const weekTotals: number[] = [];
     for (let i = 1; i <= 8; i++) {
       const ws = addDays(from, -7 * i);

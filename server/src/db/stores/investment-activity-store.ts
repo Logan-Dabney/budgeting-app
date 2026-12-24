@@ -5,11 +5,11 @@ import type { SyncedActivity, InvestmentCashKind } from '../types/investment-act
 
 // Plaid: amount is positive when cash leaves the account, so money in is negated.
 const CASH_TOTALS: Record<InvestmentCashKind, string> = {
-  dividends: `-SUM(amount) AS n FROM investment_transactions
+  dividends: `-SUM(amount) AS n FROM shared_investment_transactions
     WHERE subtype IN ('dividend', 'qualified dividend', 'non-qualified dividend', 'interest')`,
-  deposits: `-SUM(amount) AS n FROM investment_transactions
+  deposits: `-SUM(amount) AS n FROM shared_investment_transactions
     WHERE type = 'cash' AND subtype IN ('deposit', 'contribution')`,
-  withdrawals: `SUM(amount) AS n FROM investment_transactions
+  withdrawals: `SUM(amount) AS n FROM shared_investment_transactions
     WHERE type = 'cash' AND subtype IN ('withdrawal', 'distribution')`,
 };
 
@@ -22,6 +22,12 @@ export class InvestmentActivityStore extends BaseStore implements IInvestmentAct
     deposits: this.#prepareCashTotal('deposits'),
     withdrawals: this.#prepareCashTotal('withdrawals'),
   };
+  #setStaysShared = this.db.prepare<{ accountId: string; before: string | null }>(
+    'UPDATE investment_transactions SET stays_shared = COALESCE(date < :before, 0) WHERE account_id = :accountId',
+  );
+  #moveShared = this.db.prepare<{ fromId: string; toId: string }>(`
+      UPDATE investment_transactions SET account_id = :toId
+      WHERE account_id = :fromId AND stays_shared = 1`);
   #upsert = this.db.prepare<SyncedActivity>(`
       INSERT INTO investment_transactions (investment_transaction_id, account_id, security_id, ticker, date, name,
         type, subtype, quantity, price, amount, fees, iso_currency_code, updated_at)
@@ -43,10 +49,18 @@ export class InvestmentActivityStore extends BaseStore implements IInvestmentAct
     return Boolean(this.#anyForAccounts.get(JSON.stringify(accountIds)));
   }
 
-  getInvestmentCashTotal(kind: InvestmentCashKind, from: string, to?: string): number | null {
+  getSharedInvestmentCashTotal(kind: InvestmentCashKind, from: string, to?: string): number | null {
     const statement = this.#cashTotal[kind];
     if (!statement) throw new Error(`Unknown investment cash kind: ${kind}`);
     return statement.getOrThrow({ from, to: to ?? null }).n;
+  }
+
+  setStaysShared(accountId: string, before: string | null): void {
+    this.#setStaysShared.run({ accountId, before });
+  }
+
+  moveSharedActivity(fromId: string, toId: string): void {
+    this.#moveShared.run({ fromId, toId });
   }
 
   upsertInvestmentActivity(activity: SyncedActivity): void {

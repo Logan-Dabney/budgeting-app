@@ -374,7 +374,7 @@ export class AskService implements IReadonlyAskService {
 
   #getOverview(today: string) {
     // Only what the model needs about each account (never the connection or its token).
-    const accounts = this.#accountReport.getAccountsWithLinksByInstitution().map((a) => ({
+    const accounts = this.#accountReport.getSharedAccountsWithLinksByInstitution().map((a) => ({
       name: a.name,
       type: a.type,
       subtype: a.subtype,

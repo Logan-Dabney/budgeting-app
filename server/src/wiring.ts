@@ -37,6 +37,7 @@ import { SettleUpStore } from './db/stores/settle-up-store.ts';
 import { UsualSplitStore } from './db/stores/usual-split-store.ts';
 import { ReceiptStore } from './db/stores/receipt-store.ts';
 import { LinkStore } from './db/stores/link-store.ts';
+import { SkippedAccountStore } from './db/stores/skipped-account-store.ts';
 import { AccountStore } from './db/stores/account-store.ts';
 import { HoldingStore } from './db/stores/holding-store.ts';
 import { InvestmentActivityStore } from './db/stores/investment-activity-store.ts';
@@ -65,6 +66,7 @@ import { DebtReport } from './db/reports/debt-report.ts';
 import { InvestmentReport } from './db/reports/investment-report.ts';
 import { RuleReport } from './db/reports/rule-report.ts';
 import { ActivityReport } from './db/reports/activity-report.ts';
+import { AccessReport } from './db/reports/access-report.ts';
 import { AccountReport } from './db/reports/account-report.ts';
 import { SharedCostReport } from './db/reports/shared-cost-report.ts';
 import { OwedReport } from './db/reports/owed-report.ts';
@@ -108,6 +110,7 @@ import { MortgagePayoffService } from './domains/planning/mortgage-payoff-servic
 import { RetirementService } from './domains/planning/retirement-service.ts';
 import { MortgageService } from './domains/accounts/mortgage-service.ts';
 import { InvestmentService } from './domains/accounts/investment-service.ts';
+import { FormerAccountService } from './domains/accounts/former-account-service.ts';
 import { ManualAccountService } from './domains/accounts/manual-account-service.ts';
 import { SimplefinSyncService } from './domains/accounts/simplefin-sync-service.ts';
 import { SimplefinAccountService } from './domains/accounts/simplefin-account-service.ts';
@@ -120,6 +123,7 @@ import { ExportService } from './domains/export/export-service.ts';
 import { AskService } from './domains/ask/ask-service.ts';
 import { BackupService } from './domains/backup/backup-service.ts';
 import { ConfigService } from './domains/config/config-service.ts';
+import { AccessService } from './domains/household/access-service.ts';
 import { HouseholdService } from './domains/household/household-service.ts';
 import { SharedCostService } from './domains/household/shared-cost-service.ts';
 import { IdentityService } from './domains/identity/identity-service.ts';
@@ -166,6 +170,7 @@ import type { IReadonlyAskService } from './domains/ask/interfaces/ask-service.t
 import type { IBackupService } from './domains/backup/interfaces/backup-service.ts';
 import type { IConfigService } from './domains/config/interfaces/config-service.ts';
 import type { ILogService } from './domains/logging/interfaces/log-service.ts';
+import type { IReadonlyAccessService } from './domains/household/interfaces/access-service.ts';
 import type { IHouseholdService } from './domains/household/interfaces/household-service.ts';
 import type { ISharedCostService } from './domains/household/interfaces/shared-cost-service.ts';
 import type { IIdentityService } from './domains/identity/interfaces/identity-service.ts';
@@ -227,6 +232,7 @@ export function buildStores(db: DatabaseSync) {
     receipts: new ReceiptStore(database),
     links: new LinkStore(database),
     accounts: new AccountStore(database),
+    skippedAccounts: new SkippedAccountStore(database),
     holdings: new HoldingStore(database),
     investmentActivity: new InvestmentActivityStore(database),
     mortgageDetails: new MortgageDetailsStore(database),
@@ -257,6 +263,7 @@ export function buildStores(db: DatabaseSync) {
       rules: new RuleReport(database),
       activity: new ActivityReport(database),
       accounts: new AccountReport(database),
+      access: new AccessReport(database),
       owed: new OwedReport(database),
       sharedCosts: new SharedCostReport(database),
       exports: new ExportReport(database),
@@ -370,6 +377,7 @@ export type Services = {
   /** One per server: it counts the wrong passcodes. */
   identityService: IIdentityService;
   householdService: IHouseholdService;
+  accessService: IReadonlyAccessService;
   sharedCostService: ISharedCostService;
   demoService: IDemoService;
 };
@@ -424,6 +432,7 @@ export function buildServices(
   const sharedCostService = new SharedCostService({
     sharedCostStore: stores.sharedCosts,
     settleUpStore: stores.settleUps,
+    readonlyPaybackStore: stores.paybacks,
     usualSplitStore: stores.usualSplits,
     readonlyPersonStore: stores.people,
     sharedCostReport: reports.sharedCosts,
@@ -600,7 +609,16 @@ export function buildServices(
     getMonthlyLimit: () => getConfig().rentcastMonthlyLimit,
     logService,
   });
+  const formerAccountService = new FormerAccountService({
+    accountStore: stores.accounts,
+    transactionStore: stores.transactions,
+    investmentActivityStore: stores.investmentActivity,
+    linkStore: stores.links,
+    readonlyPersonStore: stores.people,
+  });
   const manualAccountService = new ManualAccountService({
+    formerAccountService,
+    transactionRunner,
     sharedCostService,
     linkStore: stores.links,
     accountStore: stores.accounts,
@@ -618,6 +636,7 @@ export function buildServices(
   });
   // Demo mode never calls Plaid: its client is the offline one (buildClients).
   const pendingChargeService = new PendingChargeService({
+    readonlyAccountStore: stores.accounts,
     transactionStore: stores.transactions,
     paybackStore: stores.paybacks,
     receiptService,
@@ -629,6 +648,7 @@ export function buildServices(
   const simplefinSyncService = new SimplefinSyncService({
     getSimplefinClient: clients.getSimplefin,
     linkStore: stores.links,
+    readonlySkippedAccountStore: stores.skippedAccounts,
     simplefinLinkStore: stores.simplefinLinks,
     simplefinAccountStore: stores.simplefinAccounts,
     simplefinPendingPairStore: stores.simplefinPendingPairs,
@@ -648,6 +668,7 @@ export function buildServices(
     getPlaidClient: () => clients.getPlaid().sync,
     encryptionKey: config.encryptionKey,
     linkStore: stores.links,
+    readonlySkippedAccountStore: stores.skippedAccounts,
     accountStore: stores.accounts,
     transactionStore: stores.transactions,
     holdingStore: stores.holdings,
@@ -662,6 +683,7 @@ export function buildServices(
     dateService,
   });
   const simplefinAccountService = new SimplefinAccountService({
+    formerAccountService,
     sharedCostService,
     accountStore: stores.accounts,
     simplefinAccountStore: stores.simplefinAccounts,
@@ -675,9 +697,14 @@ export function buildServices(
   });
   const linkService = new LinkService({
     sharedCostService,
+    transactionStore: stores.transactions,
+    formerAccountService,
     getPlaidClient: () => clients.getPlaid().link,
     getSimplefinClient: clients.getSimplefin,
     linkStore: stores.links,
+    accountStore: stores.accounts,
+    skippedAccountStore: stores.skippedAccounts,
+    readonlySimplefinAccountStore: stores.simplefinAccounts,
     simplefinLinkStore: stores.simplefinLinks,
     readonlyPersonStore: stores.people,
     transactionRunner,
@@ -754,6 +781,7 @@ export function buildServices(
   const identityService = new IdentityService({
     personStore: stores.people,
     linkStore: stores.links,
+    linkService,
     accountStore: stores.accounts,
     alertService,
     pushService,
@@ -763,7 +791,23 @@ export function buildServices(
     config: { encryptionKey: config.encryptionKey, appPasscode: config.appPasscode, demo: config.demo },
     dateService,
   });
-  const householdService = new HouseholdService({ accountStore: stores.accounts, readonlyPersonStore: stores.people });
+  const accessService = new AccessService({ accessReport: reports.access });
+  const householdService = new HouseholdService({
+    pendingChargeService,
+    accountStore: stores.accounts,
+    transactionStore: stores.transactions,
+    investmentActivityStore: stores.investmentActivity,
+    readonlyPaybackStore: stores.paybacks,
+    linkStore: stores.links,
+    homeValueStore: stores.homeValues,
+    readonlyPersonStore: stores.people,
+    mortgageService,
+    netWorthService,
+    alertService,
+    pushService,
+    transactionRunner,
+    dateService,
+  });
   const demoService = new DemoService({
     linkStore: stores.links,
     accountStore: stores.accounts,
@@ -788,6 +832,7 @@ export function buildServices(
     dateService,
     identityService,
     householdService,
+    accessService,
     sharedCostService,
     pushService,
     alertService,

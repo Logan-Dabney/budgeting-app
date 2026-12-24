@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import type { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from '../../src/db/index.ts';
 import { randomBytes } from 'node:crypto';
-import { buildTestWiring } from '../wiring.ts';
+import { buildTestWiring, OWNER_ID } from '../wiring.ts';
 import { encrypt } from '../../src/utils/crypto.ts';
 import { plaidClient } from '../../src/clients/plaid/plaid-client.ts';
 import type { LinkRow } from '../../src/db/types/link.ts';
@@ -68,7 +68,7 @@ test('bad details are refused with a reason, and an unknown transaction is a 404
   assert.throws(() => svc.changeTransactionDetails('t1', { note: 'x'.repeat(501) }), { status: 400 });
   assert.throws(() => svc.changeTransactionDetails('t1', { display_name: 'x'.repeat(81) }), { status: 400 });
   // Nothing was written.
-  assert.equal(services.transactionService.getTransactions({})[0].note, null);
+  assert.equal(services.transactionService.getTransactions({}, OWNER_ID)[0].note, null);
 });
 
 test('Activity leaves hidden ones out unless asked, and searches your name and note', () => {
@@ -77,18 +77,22 @@ test('Activity leaves hidden ones out unless asked, and searches your name and n
   services.transactionService.changeTransactionDetails('t1', { display_name: 'Amazon', note: 'phone case' });
   const ids = (q: Parameters<typeof services.transactionService.getTransactions>[0]) =>
     services.transactionService
-      .getTransactions(q)
+      .getTransactions(q, OWNER_ID)
       .map((t) => t.transaction_id)
       .sort();
 
   assert.deepEqual(ids({}), ['t1', 't2']);
   assert.deepEqual(ids({ show_hidden: 'true' }), ['dup', 't1', 't2']);
   assert.deepEqual(
-    stores.reports.activity.getActivityNewestFirst({ q: 'amazon' }, 10).map((t) => t.transaction_id),
+    stores.reports.activity
+      .getActivityNewestFirst({ viewerId: OWNER_ID, q: 'amazon' }, 10)
+      .map((t) => t.transaction_id),
     ['t1'],
   );
   assert.deepEqual(
-    stores.reports.activity.getActivityNewestFirst({ q: 'phone case' }, 10).map((t) => t.transaction_id),
+    stores.reports.activity
+      .getActivityNewestFirst({ viewerId: OWNER_ID, q: 'phone case' }, 10)
+      .map((t) => t.transaction_id),
     ['t1'],
   );
 });
@@ -120,7 +124,7 @@ test('a hidden transaction counts nowhere that counts money', () => {
   const notDup = (rows: { transaction_id: string }[]) => !rows.some((r) => r.transaction_id === 'dup');
   assert.ok(notDup(stores.reports.recurring.getTransactionsSince('2026-01-01')), 'bills and paychecks');
   assert.ok(notDup(stores.reports.alerts.getLargeChargesSince(1, '2026-01-01')), 'large charge alerts');
-  assert.ok(notDup(stores.transactions.getTransactionsBetween('2026-11-01', '2026-11-30')), 'bill calendar');
+  assert.ok(notDup(stores.transactions.getSharedTransactionsBetween('2026-11-01', '2026-11-30')), 'bill calendar');
   assert.equal(
     stores.reports.ask.getMatchingLinesNewestFirst(
       { from: null, to: null, text: 'kroger', category: null, minAmount: null, maxAmount: null },

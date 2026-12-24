@@ -1,6 +1,7 @@
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { getSignedInPerson, requireOwner } from './middleware/auth.ts';
+import { guardIds } from './middleware/access.ts';
 import { addDays } from '../utils/dates.ts';
 import type { ISyncService } from '../domains/accounts/interfaces/sync-service.ts';
 import type { ILinkService } from '../domains/accounts/interfaces/link-service.ts';
@@ -14,9 +15,11 @@ import type { IMortgagePayoffService } from '../domains/planning/interfaces/mort
 import type { IHouseholdService } from '../domains/household/interfaces/household-service.ts';
 import type { IReadonlyAccountReport } from '../db/interfaces/account-report.ts';
 import type { IReadonlyDateService } from '../domains/dates/interfaces/date-service.ts';
+import type { IReadonlyAccessService } from '../domains/household/interfaces/access-service.ts';
 
 // Linking and syncing with Plaid and SimpleFIN, accounts you enter yourself, homes, debts, mortgages and investments.
 export default function accountsRoutes({
+  accessService,
   syncService,
   linkService,
   simplefinAccountService,
@@ -32,6 +35,7 @@ export default function accountsRoutes({
   dateService,
   runAfterSync,
 }: {
+  accessService: IReadonlyAccessService;
   syncService: ISyncService;
   linkService: ILinkService;
   simplefinAccountService: ISimplefinAccountService;
@@ -48,6 +52,7 @@ export default function accountsRoutes({
   runAfterSync: () => Promise<unknown>;
 }) {
   const router = express.Router();
+  guardIds(router, accessService);
 
   // Demo mode never talks to Plaid or SimpleFIN, so linking is off.
   router.use('/link', (req, res, next) =>
@@ -68,11 +73,13 @@ export default function accountsRoutes({
   router.post('/link/exchange', async (req, res) => {
     const { public_token: publicToken, institution, kind } = req.body || {};
     if (!publicToken) return res.status(400).json({ error: 'public_token is required' });
+    const onlyMe = householdService.checkOnlyMe(req.body.only_me); // before the token is used up
     const linked = await linkService.linkConnection({
       publicToken,
       institution,
       kind,
       linkedBy: getSignedInPerson(res).id,
+      onlyMe,
     });
     await runAfterSync();
     res.json(linked);
@@ -84,7 +91,8 @@ export default function accountsRoutes({
     if (typeof setupToken !== 'string' || !setupToken.trim()) {
       return res.status(400).json({ error: 'setup_token is required' });
     }
-    const linked = await linkService.linkSimplefin(setupToken, getSignedInPerson(res).id);
+    const onlyMe = householdService.checkOnlyMe(req.body.only_me);
+    const linked = await linkService.linkSimplefin(setupToken, getSignedInPerson(res).id, onlyMe);
     await runAfterSync();
     res.json(linked);
   });
@@ -94,52 +102,58 @@ export default function accountsRoutes({
   // Only the owner may remove an account's transactions.
   const requireOwnerToRemove = (req: Pick<Request, 'body'>, res: Response, next: NextFunction) =>
     req.body?.remove_transactions === true ? requireOwner(req, res, next) : next();
-  router.put('/accounts/:id/kind', requireOwnerToRemove, (req, res) => {
+  router.put('/accounts/:accountId/kind', requireOwnerToRemove, (req, res) => {
     const { kind, remove_transactions: removeTransactions } = req.body || {};
     res.json(
-      simplefinAccountService.setAccountKind(req.params.id, kind, { removeTransactions: removeTransactions === true }),
+      simplefinAccountService.setAccountKind(req.params.accountId, kind, {
+        removeTransactions: removeTransactions === true,
+      }),
     );
   });
 
   // What a SimpleFIN account can be, and the accounts SimpleFIN sends that may be ones it stopped
-  // sending: the owner says which is which.
+  // sending: whoever linked it says which is which.
   router.get('/simplefin', (req, res) => {
     res.json({
       kinds: simplefinAccountService.getAccountKinds(),
-      held_accounts: simplefinAccountService.getHeldAccounts(),
+      held_accounts: simplefinAccountService.getHeldAccounts(getSignedInPerson(res).id),
     });
   });
 
   // The answer for one of them. account_id: the account it is, or null when it is another one.
-  router.post('/simplefin/held/:id', async (req, res) => {
+  router.post('/simplefin/held/:heldId', async (req, res) => {
     const accountId = (req.body || {}).account_id;
     if (typeof accountId !== 'string' && accountId !== null) {
       return res.status(400).json({ error: 'account_id is required: an account, or null for a new one' });
     }
-    const sync = await simplefinAccountService.answerHeldAccount(req.params.id, accountId);
+    const sync = await simplefinAccountService.answerHeldAccount(
+      req.params.heldId,
+      accountId,
+      getSignedInPerson(res).id,
+    );
     await runAfterSync();
     res.json(sync);
   });
 
   // One account SimpleFIN no longer sends, with its transactions.
-  router.delete('/simplefin/accounts/:id', requireOwner, (req, res) => {
-    simplefinAccountService.removeMissingAccount(req.params.id, dateService.getToday());
-    res.json({ deleted: req.params.id });
+  router.delete('/simplefin/accounts/:accountId', requireOwner, (req, res) => {
+    simplefinAccountService.removeMissingAccount(req.params.accountId, dateService.getToday());
+    res.json({ deleted: req.params.accountId });
   });
 
   router.post('/sync', async (req, res) => {
-    const result = await syncService.syncAllConnections('button');
+    const result = await syncService.syncAllConnectionsFor(getSignedInPerson(res).id);
     await runAfterSync();
     res.json(result);
   });
 
   router.get('/items', (req, res) => {
-    res.json(linkService.getConnections());
+    res.json(linkService.getConnections(getSignedInPerson(res).id));
   });
 
-  // ?here_only=true removes it from the app even when Plaid can't be told.
-  router.delete('/items/:itemId', requireOwner, async (req, res) => {
-    const removed = await linkService.removeConnection(req.params.itemId, {
+  // Only for whoever linked it. ?here_only=true removes it from the app even when Plaid can't be told.
+  router.delete('/items/:itemId', async (req, res) => {
+    const removed = await linkService.removeConnection(req.params.itemId, getSignedInPerson(res).id, {
       hereOnly: req.query.here_only === 'true',
     });
     if (!removed) return res.status(404).json({ error: 'Not found' });
@@ -147,32 +161,48 @@ export default function accountsRoutes({
   });
 
   router.get('/accounts', (req, res) => {
-    res.json(accountReport.getAccountsWithLinksByInstitution());
+    res.json(accountReport.getAccountsWithLinksByInstitution(getSignedInPerson(res).id));
   });
 
   // Whose it is: a person's id, or null for everyone's. A label, so anyone may change it.
-  router.put('/accounts/:id/person', (req, res) => {
-    res.json(householdService.setAccountPerson(req.params.id, req.body?.person_id));
+  router.put('/accounts/:accountId/person', (req, res) => {
+    res.json(householdService.setAccountPerson(req.params.accountId, req.body?.person_id));
+  });
+
+  // { private: true }: only you see it from today on. For whoever added it.
+  router.put('/accounts/:accountId/private', async (req, res) => {
+    res.json(await householdService.setAccountPrivate(req.params.accountId, getSignedInPerson(res), req.body?.private));
   });
 
   // ---- Accounts you enter yourself (cash, car, home, crypto, loans) -------------
 
   router.get('/manual-accounts', (req, res) => {
-    res.json(manualAccountService.getManualAccountsOverview());
+    res.json(manualAccountService.getManualAccountsOverview(getSignedInPerson(res).id));
   });
 
+  // The mortgage a home goes with has to be one you see.
+  const readManualAccount = (req: Request, res: Response): Record<string, unknown> => {
+    const body = req.body || {};
+    const mortgageId = body.mortgage_account_id;
+    return typeof mortgageId === 'string' || typeof mortgageId === 'number'
+      ? { ...body, mortgage_account_id: accessService.getSeenId('account', mortgageId, getSignedInPerson(res).id) }
+      : body;
+  };
+
   router.post('/manual-accounts', async (req, res) => {
+    const onlyMe = householdService.checkOnlyMe(req.body?.only_me);
+    const { id } = getSignedInPerson(res);
     res
       .status(201)
       .json(
-        await manualAccountService.addManualAccount(req.body || {}, dateService.getToday(), getSignedInPerson(res).id),
+        await manualAccountService.addManualAccount(readManualAccount(req, res), dateService.getToday(), id, onlyMe),
       );
   });
 
-  router.put('/manual-accounts/:id', async (req, res) => {
+  router.put('/manual-accounts/:accountId', async (req, res) => {
     const account = await manualAccountService.changeManualAccount(
-      req.params.id,
-      req.body || {},
+      req.params.accountId,
+      readManualAccount(req, res),
       dateService.getToday(),
     );
     if (!account) return res.status(404).json({ error: 'Not found' });
@@ -186,13 +216,13 @@ export default function accountsRoutes({
   router.get('/homes', (req, res) => res.json(homesNow()));
 
   // Get a new estimate now instead of waiting for the monthly one. Uses one request.
-  router.post('/homes/:id/refresh', async (req, res) => {
+  router.post('/homes/:accountId/refresh', async (req, res) => {
     if (!homeValueService.hasHomeValueLookups()) {
       return res
         .status(400)
         .json({ error: 'Add a RentCast API key in Settings > Keys and services to update home values automatically.' });
     }
-    const result = await homeValueService.refreshHome(req.params.id, dateService.getToday());
+    const result = await homeValueService.refreshHome(req.params.accountId, dateService.getToday());
     if (!result) return res.status(404).json({ error: 'No home with an address and automatic updates on' });
     if (result.limited) return res.status(429).json({ error: result.error });
     if (result.error)
@@ -200,10 +230,13 @@ export default function accountsRoutes({
     res.json(homesNow());
   });
 
-  router.delete('/manual-accounts/:id', requireOwner, async (req, res) => {
-    if (!manualAccountService.removeManualAccount(req.params.id, dateService.getToday()))
+  // The owner, or anyone for an account only they see.
+  const requireOwnerOrPrivate = (req: Request<{ accountId: string }>, res: Response, next: NextFunction) =>
+    householdService.isPrivateAccount(req.params.accountId) ? next() : requireOwner(req, res, next);
+  router.delete('/manual-accounts/:accountId', requireOwnerOrPrivate, async (req, res) => {
+    if (!manualAccountService.removeManualAccount(req.params.accountId, dateService.getToday()))
       return res.status(404).json({ error: 'Not found' });
-    res.json({ deleted: req.params.id });
+    res.json({ deleted: req.params.accountId });
   });
 
   // ---- Debt payoff planner ------------------------------------------------------
@@ -218,8 +251,8 @@ export default function accountsRoutes({
   });
 
   // Interest rate and minimum payment for any card or loan (linked or yours).
-  router.put('/accounts/:id/debt', async (req, res) => {
-    const account = manualAccountService.updateDebtTerms(req.params.id, req.body || {});
+  router.put('/accounts/:accountId/debt', async (req, res) => {
+    const account = manualAccountService.updateDebtTerms(req.params.accountId, req.body || {});
     if (!account) return res.status(404).json({ error: 'Not found' });
     res.json(account);
   });
@@ -243,14 +276,14 @@ export default function accountsRoutes({
     );
   });
 
-  router.put('/mortgages/:id/plan', async (req, res) => {
-    const plan = mortgagePayoffService.saveMortgagePlan(req.params.id, req.body || {});
+  router.put('/mortgages/:accountId/plan', async (req, res) => {
+    const plan = mortgagePayoffService.saveMortgagePlan(req.params.accountId, req.body || {});
     if (!plan) return res.status(404).json({ error: 'Not found' });
     res.json(plan);
   });
 
   router.get('/holdings', (req, res) => {
-    res.json(accountReport.getHoldingsWithAccountNameLargestFirst());
+    res.json(accountReport.getSharedHoldingsWithAccountNameLargestFirst());
   });
 
   router.get('/investments', (req, res) => res.json(investmentService.getInvestmentSummary(dateService.getToday())));

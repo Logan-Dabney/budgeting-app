@@ -13,6 +13,7 @@ import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { ISimplefinMovedTransactionStore } from '../../db/interfaces/simplefin-moved-transaction-store.ts';
 import type { ISimplefinHeldAccountStore } from '../../db/interfaces/simplefin-held-account-store.ts';
 import type { INetWorthService } from '../insights/interfaces/net-worth-service.ts';
+import type { IFormerAccountService } from './interfaces/former-account-service.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
 import type { SyncResult } from './types/sync.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
@@ -35,6 +36,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
   #syncService: ISyncService;
   #netWorthService: INetWorthService;
   #sharedCostService: ISharedCostService;
+  #formerAccountService: IFormerAccountService;
   #transactionRunner: ITransactionRunner;
 
   constructor({
@@ -47,6 +49,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
     syncService,
     netWorthService,
     sharedCostService,
+    formerAccountService,
     transactionRunner,
   }: {
     accountStore: IAccountStore;
@@ -58,6 +61,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
     syncService: ISyncService;
     netWorthService: INetWorthService;
     sharedCostService: ISharedCostService;
+    formerAccountService: IFormerAccountService;
     transactionRunner: ITransactionRunner;
   }) {
     this.#accountStore = accountStore;
@@ -69,6 +73,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
     this.#syncService = syncService;
     this.#netWorthService = netWorthService;
     this.#sharedCostService = sharedCostService;
+    this.#formerAccountService = formerAccountService;
     this.#transactionRunner = transactionRunner;
   }
 
@@ -116,10 +121,15 @@ export class SimplefinAccountService implements ISimplefinAccountService {
     return Object.entries(SIMPLEFIN_ACCOUNT_KINDS).map(([id, kind]) => ({ id, ...kind }));
   }
 
-  getHeldAccounts(): HeldAccount[] {
+  // Whoever linked SimpleFIN: a waiting account may be one of their private ones.
+  #isLinkedBy(itemId: string, personId: number): boolean {
+    return this.#linkStore.getLinkById(itemId)?.linked_by === personId;
+  }
+
+  getHeldAccounts(personId: number): HeldAccount[] {
     return this.#simplefinHeldAccountStore
       .getHeldAccounts()
-      .filter((held) => !held.answer)
+      .filter((held) => !held.answer && this.#isLinkedBy(held.item_id, personId))
       .map((held) => ({
         held_id: held.held_id,
         name: held.name,
@@ -153,10 +163,11 @@ export class SimplefinAccountService implements ISimplefinAccountService {
       .sort((a, b) => Number(b.name === held.name) - Number(a.name === held.name) || a.name.localeCompare(b.name));
   }
 
-  async answerHeldAccount(heldId: string, accountId: string | null): Promise<SyncResult> {
+  async answerHeldAccount(heldId: string, accountId: string | null, personId: number): Promise<SyncResult> {
     const itemId = this.#transactionRunner.runInTransaction(() => {
       const held = this.#simplefinHeldAccountStore.getHeldAccountById(heldId);
-      if (!held || held.answer) throw notFound("That account isn't waiting for an answer any more");
+      if (!held || held.answer || !this.#isLinkedBy(held.item_id, personId))
+        throw notFound("That account isn't waiting for an answer any more");
       if (accountId === null) {
         this.#simplefinHeldAccountStore.markHeldAccountNew(heldId);
         return held.item_id;
@@ -195,9 +206,12 @@ export class SimplefinAccountService implements ISimplefinAccountService {
         'SimpleFIN still sends this account, so it would come back. Remove it at SimpleFIN first, then sync.',
       );
     }
-    this.#accountStore.deleteAccount(accountId);
-    // Money that paid someone back may have gone with it.
-    this.#sharedCostService.fitSharesToCharges();
+    this.#transactionRunner.runInTransaction(() => {
+      this.#formerAccountService.keepSharedHistory(this.#accountStore.getAccountById(accountId)!); // it has this id
+      this.#accountStore.deleteAccount(accountId);
+      // Money that paid someone back may have gone with it.
+      this.#sharedCostService.fitSharesToCharges();
+    });
     this.#netWorthService.recordNetWorth(today);
   }
 }

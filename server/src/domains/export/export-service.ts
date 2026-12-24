@@ -47,8 +47,8 @@ export class ExportService implements IReadonlyExportService {
     this.#dateService = dateService;
   }
 
-  getTransactionsCsv({ from, to }: DateRange): string {
-    const lines = this.#exportReport.getTransactionLinesOldestFirst(from, to);
+  getTransactionsCsv({ from, to }: DateRange, viewerId: number): string {
+    const lines = this.#exportReport.getTransactionLinesOldestFirst(from, to, viewerId);
     return formatCsv([
       CSV_HEADER,
       ...lines.map((l): CsvCell[] => [
@@ -73,7 +73,7 @@ export class ExportService implements IReadonlyExportService {
     ]);
   }
 
-  getFullExport(): FullExport {
+  getFullExport(viewerId: number): FullExport {
     // Settings are JSON this server wrote.
     const settings = Object.fromEntries(
       this.#exportReport.getExportedSettings().map(({ key, value }) => [key, JSON.parse(value) as unknown]),
@@ -84,7 +84,7 @@ export class ExportService implements IReadonlyExportService {
       app_version: VERSION,
       exported_at: this.#dateService.getNow().toISOString(),
       settings,
-      tables: this.#exportReport.getExportedTables(),
+      tables: this.#exportReport.getExportedTables(viewerId),
     };
   }
 }

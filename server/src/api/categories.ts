@@ -1,22 +1,27 @@
 import express from 'express';
+import { guardIds } from './middleware/access.ts';
 import type { ICategoryService } from '../domains/transactions/interfaces/category-service.ts';
 import type { IRuleService } from '../domains/transactions/interfaces/rule-service.ts';
 import type { IReadonlyCategoryStore } from '../db/interfaces/category-store.ts';
 import type { IReadonlyDateService } from '../domains/dates/interfaces/date-service.ts';
+import type { IReadonlyAccessService } from '../domains/household/interfaces/access-service.ts';
 
 // Categories and auto-rules.
 export default function categoriesRoutes({
+  accessService,
   categoryService,
   ruleService,
   readonlyCategoryStore,
   dateService,
 }: {
+  accessService: IReadonlyAccessService;
   categoryService: ICategoryService;
   ruleService: IRuleService;
   readonlyCategoryStore: IReadonlyCategoryStore;
   dateService: IReadonlyDateService;
 }) {
   const router = express.Router();
+  guardIds(router, accessService);
 
   router.get('/categories', (req, res) => res.json(readonlyCategoryStore.getCategoriesInDisplayOrder()));
   router.post('/categories', (req, res) => res.status(201).json(categoryService.createCategory(req.body || {})));
@@ -46,8 +51,8 @@ export default function categoriesRoutes({
   });
 
   // The rule that sorted one transaction into its category (null: no rule did).
-  router.get('/transactions/:id/rule', (req, res) =>
-    res.json(ruleService.getCategoryRuleForTransaction(req.params.id)),
+  router.get('/transactions/:transactionId/rule', (req, res) =>
+    res.json(ruleService.getCategoryRuleForTransaction(req.params.transactionId)),
   );
 
   // Undo of a transaction sheet Save that made or changed this rule; previous is the

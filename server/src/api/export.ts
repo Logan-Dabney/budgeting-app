@@ -1,4 +1,5 @@
 import express from 'express';
+import { getSignedInPerson } from './middleware/auth.ts';
 import type { Request } from 'express';
 import { isDate } from '../utils/dates.ts';
 import { badRequest } from '../utils/http-errors.ts';
@@ -34,11 +35,11 @@ export default function exportRoutes({
     const name = `transactions-${range.from ?? 'start'}-to-${range.to ?? dateService.getToday()}.csv`;
     res.set('Content-Type', 'text/csv; charset=utf-8');
     res.set('Content-Disposition', `attachment; filename="${name}"`);
-    res.send(exportService.getTransactionsCsv(range));
+    res.send(exportService.getTransactionsCsv(range, getSignedInPerson(res).id));
   });
   router.get('/export/all.json', async (req, res) => {
     res.set('Content-Disposition', `attachment; filename="budget-export-${dateService.getToday()}.json"`);
-    res.json(exportService.getFullExport());
+    res.json(exportService.getFullExport(getSignedInPerson(res).id));
   });
 
   return router;

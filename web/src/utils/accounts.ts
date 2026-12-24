@@ -20,6 +20,6 @@ export function accountsByBank(item: Item, accounts: LinkedAccount[]): { name: s
 export const staleLabel = (a: LinkedAccount): string | null =>
   a.missing_since ? 'no longer sent by SimpleFIN' : a.sync_error ? 'not updating' : null;
 
-/** Whether tapping a linked account has something to show: with several people, whose it is, on every one. */
+/** Whether tapping a linked account has something to show: with several people, whose it is and who sees it, on every one. */
 export const hasSheet = (a: LinkedAccount, severalPeople: boolean): boolean =>
-  severalPeople || a.provider === 'simplefin' || isDebt(a);
+  severalPeople || Boolean(a.private_from) || a.provider === 'simplefin' || isDebt(a);

@@ -118,14 +118,15 @@ export class TransactionService implements ITransactionService {
     this.#transactionRunner = transactionRunner;
   }
 
-  getFirstMonth(currentMonth: string): string {
-    const first = this.#transactionStore.getFirstTransactionDate();
+  getFirstMonth(currentMonth: string, viewerId: number): string {
+    const first = this.#transactionStore.getFirstTransactionDateSeenBy(viewerId);
     return first && monthOf(first) < currentMonth ? monthOf(first) : currentMonth;
   }
 
-  getMonthsToCheck(currentMonth: string): MonthToCheck[] {
+  getMonthsToCheck(currentMonth: string, viewerId: number): MonthToCheck[] {
     const months = [shiftMonth(currentMonth, -1), currentMonth];
-    const found = this.#activityReport.countToCheckByMonth(monthBounds(months[0]).from, monthBounds(months[1]).to);
+    const from = monthBounds(months[0]).from;
+    const found = this.#activityReport.countToCheckByMonth(from, monthBounds(months[1]).to, viewerId);
     return months.map((month) => found.find((m) => m.month === month) ?? { month, count: 0 });
   }
 
@@ -153,7 +154,7 @@ export class TransactionService implements ITransactionService {
   // The transaction list the Activity screen shows: filtered by dates,
   // account, category (a split counts if one of its parts is in it) and text,
   // newest first, with tax tags, receipt counts, splits and funds filled in.
-  getTransactions(query: ActivityQuery = {}): ActivityItem[] {
+  getTransactions(query: ActivityQuery, viewerId: number): ActivityItem[] {
     const { from, to, account_id: accountId } = query;
     // At least 1: SQLite reads LIMIT -1 as no limit at all.
     const limit = Math.max(1, Math.min(Number(query.limit) || 200, MAX_TRANSACTIONS));
@@ -162,7 +163,7 @@ export class TransactionService implements ITransactionService {
     const showHidden = query.show_hidden === 'true' || query.show_hidden === '1';
     const toCheck = query.to_check === 'true' || query.to_check === '1';
     const rows: ActivityItem[] = this.#activityReport.getActivityNewestFirst(
-      { from, to, accountId, personId: readWhose(query.person), categoryId, q: query.q, showHidden, toCheck },
+      { viewerId, from, to, accountId, personId: readWhose(query.person), categoryId, q: query.q, showHidden, toCheck },
       limit,
     );
     const splits = this.#splitService.getSplitsOfTransactions(rows.map((t) => t.transaction_id));
@@ -209,6 +210,7 @@ export class TransactionService implements ITransactionService {
     if (categoryId !== null && !this.#readonlyCategoryStore.hasCategory(Number(categoryId))) {
       throw badRequest('Unknown category');
     }
+    this.#checkRemember(txn.transaction_id, remember);
     const owed = this.#transactionSplitStore.getSplitsInOrder(txn.transaction_id).some((s) => s.owed_by !== null);
     if (owed && categoryId !== null) checkOwedCategory(this.#readonlyCategoryStore.getCategoryById(Number(categoryId)));
     // The category, splits, rule and re-sort are saved together or not at all.
@@ -259,6 +261,12 @@ export class TransactionService implements ITransactionService {
     };
   }
 
+  // Everyone sees the rules, so one from a transaction only you see would name its merchant.
+  #checkRemember(transactionId: string, remember: unknown): void {
+    if (remember && !this.#transactionStore.isSharedTransaction(transactionId))
+      throw badRequest('This one is only visible to you, and everyone sees the rules, so it can’t make one');
+  }
+
   // Your note, your name for it and hidden. Each of note, display_name and hidden is
   // optional and a field left out keeps its value; note and display_name take null
   // (or blank) to clear, hidden takes true or false.
@@ -297,6 +305,7 @@ export class TransactionService implements ITransactionService {
     const txn = this.#transactionStore.getTransactionById(transactionId);
     if (!txn) throw notFound();
     const fundId = body?.fund_id === 'auto' ? 'auto' : this.#fundService.checkFundId(body?.fund_id);
+    this.#checkRemember(txn.transaction_id, body?.remember);
     let rule: FundChange['rule'] = null;
     const pattern = rulePatternFor(txn);
     const out = this.#transactionRunner.runInTransaction(() => {

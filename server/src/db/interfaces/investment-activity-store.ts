@@ -10,10 +10,14 @@ export interface IReadonlyInvestmentActivityStore {
    * Cash of one kind from `from` up to and including `to` (no end when left out), as a
    * positive number; null when there is none.
    */
-  getInvestmentCashTotal(kind: InvestmentCashKind, from: string, to?: string): number | null;
+  getSharedInvestmentCashTotal(kind: InvestmentCashKind, from: string, to?: string): number | null;
 }
 
 export interface IInvestmentActivityStore extends IReadonlyInvestmentActivityStore {
   /** Plaid can revise recent entries, so a known one is replaced. */
   upsertInvestmentActivity(activity: SyncedActivity): void;
+  /** Like ITransactionStore's: an account becomes private from `before` on, or, with null, everyone's again. */
+  setStaysShared(accountId: string, before: string | null): void;
+  /** What stays shared of a private account goes to another one, just as private. */
+  moveSharedActivity(fromId: string, toId: string): void;
 }

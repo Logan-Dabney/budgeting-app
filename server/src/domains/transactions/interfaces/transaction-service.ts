@@ -5,19 +5,19 @@ import type { BulkChange, MonthToCheck } from '../../../../../shared/types/trans
 import type { ActivityQuery, ActivityItem, CategoryChange, FundChange, DetailsChange } from '../types/transaction.ts';
 
 export interface IReadonlyTransactionService {
-  /** Newest first, at most `limit` (200 by default, 2000 at most), with splits, funds and tax tags. */
-  getTransactions(query?: ActivityQuery): ActivityItem[];
-  /** The month ('YYYY-MM') of the oldest transaction: `currentMonth` with none, and never later than it. */
-  getFirstMonth(currentMonth: string): string;
+  /** The ones this person sees, newest first, at most `limit` (200 by default, 2000 at most), with splits, funds and tax tags. */
+  getTransactions(query: ActivityQuery, viewerId: number): ActivityItem[];
+  /** The month ('YYYY-MM') of the oldest transaction they see: `currentMonth` with none, and never later than it. */
+  getFirstMonth(currentMonth: string, viewerId: number): string;
   /**
-   * How many are to check: last month and `currentMonth`, in that order, 0 included. Older ones are
+   * How many are for this person to check: last month and `currentMonth`, in that order, 0 included. Older ones are
    * never asked about.
    */
-  getMonthsToCheck(currentMonth: string): MonthToCheck[];
+  getMonthsToCheck(currentMonth: string, viewerId: number): MonthToCheck[];
 }
 
 export interface ITransactionService extends IReadonlyTransactionService {
-  /** category_id (null: back to automatic), remember and apply_past from the app. 404 or 400. */
+  /** category_id (null: back to automatic), remember (not for one only you see) and apply_past from the app. 404 or 400. */
   changeTransactionCategory(
     transactionId: string,
     body: Record<string, unknown> | undefined,

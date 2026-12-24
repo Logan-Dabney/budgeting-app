@@ -40,19 +40,19 @@ Everything the app does, screen by screen. Want to see it first? Run the
   3. the extra mortgage payments your mortgage payoff plan calls for that month, then paying extra on your debt with an interest rate of 5% or more, aimed at the debt your payoff plan targets first,
   4. staying on pace for goals with a date,
   5. splitting the rest between investing and savings.
-  You can edit or untick any line, then tap "Use this plan" once the month is over. Goals get credited and
-  raised budgets apply next month. **It never moves money.** You do that in your bank or Robinhood.
+     You can edit or untick any line, then tap "Use this plan" once the month is over. Goals get credited and
+     raised budgets apply next month. **It never moves money.** You do that in your bank or Robinhood.
 - **Insights**:
-  - *This week*: what you spent (bills listed separately), compared with a typical week, plus anything unusual.
-  - *Cash until payday*: your checking balance projected to the next paycheck, from upcoming bills, your usual
+  - _This week_: what you spent (bills listed separately), compared with a typical week, plus anything unusual.
+  - _Cash until payday_: your checking balance projected to the next paycheck, from upcoming bills, your usual
     card payments and your usual daily spending. Until every card has a regular monthly payment, what you spend on
     cards counts as you spend it.
-  - *Bills and subscriptions*: found automatically from charges that repeat on a schedule, with the next date and a flag when a price goes up.
-  - *Bills* (calendar): every bill, card payment and paycheck on a month calendar, paid ones greyed out, with your
+  - _Bills and subscriptions_: found automatically from charges that repeat on a schedule, with the next date and a flag when a price goes up.
+  - _Bills_ (calendar): every bill, card payment and paycheck on a month calendar, paid ones greyed out, with your
     checking balance projected for each day ahead (up to 3 months out). Days where it would drop under
     your low-balance amount ($100 by default, in Settings) are tinted red, and you get a notification
     about two weeks ahead saying which bill causes it and how much to move into checking.
-  - *Bills* › *By paycheck*: what each paycheck covers before the next one, for now and the next two. From what's in
+  - _Bills_ › _By paycheck_: what each paycheck covers before the next one, for now and the next two. From what's in
     checking (or the paycheck) it takes the bills up to and including the next payday, everyday spending, the
     low-balance amount from Settings, money you've already set aside, and this month's sinking-fund amounts. When a
     later paycheck can't cover its bills, the earlier one keeps the difference. The rest is "Left to use". It says how
@@ -60,22 +60,22 @@ Everything the app does, screen by screen. Want to see it first? Run the
     your sinking-fund money is in checking or in savings. It only estimates: it moves no money, and month end still
     decides about what's left. A rollover budget's money spent on a card counts as spent right away, not when you
     pay the card.
-  - *Savings goals*: progress, and how much a month each needs to hit its date. Month end feeds them.
-  - *Net worth*: bank, brokerage and card balances over time (one point per day). When accounts were added in the
+  - _Savings goals_: progress, and how much a month each needs to hit its date. Month end feeds them.
+  - _Net worth_: bank, brokerage and card balances over time (one point per day). When accounts were added in the
     period shown, it names them, since their balances aren't money you made.
-  - *Trends*: spending by category month over month, with callouts like "92% more on Dining Out
+  - _Trends_: spending by category month over month, with callouts like "92% more on Dining Out
     than in October", and this month so far vs the same point last month. Tap a category's
     bar to see that month's transactions.
-  - *Debt*: a payoff plan for your cards and loans. Avalanche (highest interest first, least
+  - _Debt_: a payoff plan for your cards and loans. Avalanche (highest interest first, least
     interest overall) or snowball (smallest balance first). Set an extra amount per month and see
     your debt-free date, total interest, the payoff order, and how it compares with paying only minimums.
     Your home shows here too: its value, what you owe on it, and your equity.
-  - *Mortgage payoff planner* (Debt tab, under your mortgage): your payoff date and interest left on
+  - _Mortgage payoff planner_ (Debt tab, under your mortgage): your payoff date and interest left on
     schedule, and what extra payments change: an amount every month, one a year (pick the month), and
     one-time lump sums. Numbers update as you type; "Save my plan" makes month end suggest each extra
     payment when it comes due. Escrow is left out, so only principal and interest count. It also shows
     what half your usual month-end leftover would do if it went to the mortgage too.
-  - *Home value*: add your home under Settings > Accounts (Add > Home or property) with its address. With a free
+  - _Home value_: add your home under Settings > Accounts (Add > Home or property) with its address. With a free
     [RentCast](https://app.rentcast.io/app/api) API key in Settings > Keys and services, the server gets a new value
     estimate about once a month (1 of the free plan's 50 requests) and counts it in net worth. Zillow and
     Redfin have no public API, so RentCast is the source. Without a key, or with automatic updates off,
@@ -85,7 +85,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
     lookups are used up, the home keeps its last value until the 1st; account syncing isn't affected.
     If the estimate looks off, add the home's bedrooms, bathrooms and square feet: they're sent with each
     lookup in place of RentCast's public records, and the Debt tab shows what RentCast based its estimate on.
-  - *Taxes*: a year-round tracker for tax time (not tax advice). It spots donations, medical and
+  - _Taxes_: a year-round tracker for tax time (not tax advice). It spots donations, medical and
     dental bills, HSA contributions, property tax and state, local and federal tax payments in your
     transactions (pharmacy runs and vet bills are left out). Change or add a tag from any transaction
     in Activity. Mortgage interest comes from your lender through Plaid, or is estimated from each
@@ -94,7 +94,7 @@ Everything the app does, screen by screen. Want to see it first? Run the
     estimate of gains on what you sold (oldest shares first, long vs short term). It compares
     itemizing with the standard deduction for your filing status (2025 and 2026 IRS amounts), and
     "Export CSV" makes a file for your tax preparer.
-  - *Ask*: questions in plain English ("how much did I spend at Amazon this year?"). Claude looks up
+  - _Ask_: questions in plain English ("how much did I spend at Amazon this year?"). Claude looks up
     the answer in your data with read-only tools. Needs an Anthropic API key
     (from console.anthropic.com) in Settings > Keys and services; without it the tab says how to turn it on. Your question and the
     data Claude looks up are sent to Anthropic's API to answer it, and each question costs a little API usage.
@@ -152,14 +152,38 @@ Everything the app does, screen by screen. Want to see it first? Run the
   Settings > Face ID.
 - **People** (Settings > People): give someone else a sign-in of their own, with their own name, passcode and
   Face ID, to the same accounts and budget. You stay the owner: only you can reach keys, backups, recent
-  problems and people, link SimpleFIN, or delete a bank or account with its history. Everyone else can do the
-  rest, including linking a bank through Plaid, Ask and Export. If they forget their passcode or lose
+  problems and people, link SimpleFIN, or delete an account everyone sees with its history. Everyone else can do the
+  rest, including linking a bank through Plaid, Ask and Export. A bank is unlinked by whoever linked it. If they forget their passcode or lose
   their phone, you can set a new one: it signs them out everywhere, turns off their Face ID and notifications, and
   tells them. Alerts are shared, so reading them marks them read for everyone, changes don't say who made them, and when two people edit the same thing the last save
   wins. Off in demo mode.
 - **Mine, yours and ours**: once two people use the app, tap an account in Settings > Accounts to say whose it is.
-  Accounts and Activity then have a filter: All, Ours, Mine, Sam's. It is only a label: everyone sees every account, and
+  Accounts and Activity then have a filter: All, Ours, Mine, Sam's. It is only a label: everyone sees the account, and
   it counts the same in the budget and net worth. When someone is removed, theirs become ours.
+- **Private accounts**: whoever added an account can pick "Only me" under "Who sees it?" in its sheet, and with two people
+  the app asks before it links a bank. Then only you see the account and its transactions, and it is out of the budget,
+  Month end, Insights, bills, forecast, taxes, alerts, Ask and net worth for both of you, so you both see the same numbers.
+  - An account you already had is private from that day. The other person still sees its earlier transactions, so past
+    months don't change. An older one that only comes in later, from the bank or a file, is private. Net worth drops by
+    its balance that day, and the charts say why. The other person gets an alert that you made an account private. It
+    doesn't name it, but they will notice that it is gone from Accounts.
+  - You still see it in Accounts and Activity, marked "Only you", and in your own export. Your auto-rules sort its
+    transactions, but one of them can't make a rule, because everyone sees those.
+  - To share one charge from it, open it and use "Share with Sam". They see that charge as from "Alex’s private account",
+    and it counts in the budget. They also see its
+    note and photos.
+  - Everyone sees a charge and the payment that pays it back (Owed to you), or neither: unlink them before you share one.
+    They stay linked when their account goes private. If both accounts are private, unlink them before you share one again.
+  - A private home gets no automatic value, because how many lookups are left is everyone's to see.
+  - Money you move between it and a shared account is a transfer. If you pay yourself from it, give the money that came in
+    an income category.
+  - Pick "Everyone" to share it again, with its whole history.
+  - Removing someone deletes the accounts only they see, for good, and a later sync leaves those out. What everyone saw
+    of one stays in Activity, under "Sam’s former account", so past months don't change. The same goes when you remove it
+    yourself. Unlinking its bank deletes its whole history, as for any bank. A charge you shared with someone who is
+    removed stays shared.
+  - It keeps an account out of the app for the others. Whoever runs the server can still read the database and its
+    backups, or set someone a new passcode and sign in as them, which signs that person out and tells them.
 - **Who owes whom**: when one of you pays from their own account for something you share, open the charge in Activity and
   pick the other's part under "Share with Sam": Half, All, or an amount. Select several to share them at once. Budget
   then shows "Sam owes you $84.50", with the charges behind it, and "Settle up" notes that it was paid. The app moves no
@@ -188,5 +212,5 @@ Everything the app does, screen by screen. Want to see it first? Run the
 
 - It never moves money. Plaid is only asked for read-only products (transactions, investments,
   liabilities), and every suggestion is something you do yourself in your bank or brokerage.
-- It never sends your data anywhere except Plaid, plus Anthropic if you turn on *Ask* and RentCast
+- It never sends your data anywhere except Plaid, plus Anthropic if you turn on _Ask_ and RentCast
   (the home's address only) if you turn on home value estimates.

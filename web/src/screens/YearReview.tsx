@@ -4,6 +4,7 @@ import type { YearNetWorth, YearReview as Review } from '../../../shared/types/y
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { AccountsAdded } from '../components/AccountsAdded.tsx';
+import { WentPrivate } from '../components/WentPrivate.tsx';
 import { Bar } from '../components/Bar.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { Empty } from '../components/Empty.tsx';
@@ -113,7 +114,9 @@ function HeroCard({ r }: { r: Review }) {
             Net worth
             {nw.accounts_added.length > 0
               ? ' with added accounts'
-              : startsLate(nw, r.year) && ` since ${shortDate(nw.start.date)}`}
+              : nw.went_private.length > 0
+                ? ' without private accounts'
+                : startsLate(nw, r.year) && ` since ${shortDate(nw.start.date)}`}
             <b>{signedMoney(nw.change, fmt0)}</b>
           </span>
         )}
@@ -342,6 +345,7 @@ function NetWorthCard({ nw, year }: { nw: YearNetWorth | null; year: number }) {
         </div>
       </div>
       <AccountsAdded accounts={nw.accounts_added} />
+      <WentPrivate accounts={nw.went_private} />
     </section>
   );
 }

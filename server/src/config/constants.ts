@@ -186,6 +186,7 @@ export const ALERT_KINDS = [
   'backup',
   'setup',
   'passcode',
+  'private',
 ] as const;
 
 // Alerts about looking after the server: only the owner sees them or gets them on a phone.
@@ -252,3 +253,6 @@ export const MAX_IMPORT_ROWS = 20000;
 // made against the day it posted).
 export const IMPORT_MATCH_DAYS = 3;
 export const IMPORT_DATE_ORDERS = ['ymd', 'mdy', 'dmy'] as const satisfies readonly ImportDateOrder[];
+
+/** private_from of an account that has been private since it came into the app. */
+export const PRIVATE_FROM_START = '0001-01-01';

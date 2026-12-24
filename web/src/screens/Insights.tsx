@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import type { ComponentProps } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
@@ -19,9 +19,11 @@ import Taxes from './Taxes.tsx';
 import Retirement from './Retirement.tsx';
 import { dayLabel, daysAgo, shortDate } from '../utils/dates.ts';
 import { fmt, fmt0 } from '../utils/format.ts';
+import { PeopleContext } from '../hooks/usePerson.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { AccountsAdded } from '../components/AccountsAdded.tsx';
+import { WentPrivate } from '../components/WentPrivate.tsx';
 import { INSIGHT_VIEWS } from '../constants.ts';
 
 // GET /api/digest: the last week in short.
@@ -97,6 +99,7 @@ type NetWorthHistory = {
   change: number;
   since: string | null;
   accounts_added: { name: string; date: string }[];
+  went_private?: { person: string; date: string }[];
 };
 
 const inDays = (n: number) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
@@ -231,16 +234,28 @@ function WeekCard() {
   );
 }
 
+/** For who has accounts only they see: that a card doesn't count them, or its numbers look wrong. */
+export function LeavesOutPrivate() {
+  const people = useContext(PeopleContext);
+  const { data } = useApi<{ private_from?: string | null }[]>(
+    () => (people.length > 1 ? api('/accounts') : Promise.resolve([])),
+    [people.length],
+  );
+  if (!data?.some((a) => a.private_from)) return null;
+  return <p className="muted small">Leaves out accounts only you see.</p>;
+}
+
 function ForecastCard({ navigate }: { navigate: Navigate }) {
   const { data: f, error, reload } = useApi<CashForecast>(() => api('/forecast'), []);
   if (error) return <CardError title="Cash until payday" error={error} onRetry={reload} />;
   if (!f) return <LoadingRows label="Loading cash until payday" />;
   if (f.accounts.length === 0)
     return (
-      <p className="note">
+      <div className="note">
         No checking account yet, so there’s no balance to look ahead with.{' '}
         <a href="#/settings/accounts?from=insights">Add accounts</a>
-      </p>
+        <LeavesOutPrivate />
+      </div>
     );
   const points = f.points.map((p) => ({ y: p.balance, label: shortDate(p.date) }));
   const tight = f.low.balance < 200;
@@ -251,6 +266,7 @@ function ForecastCard({ navigate }: { navigate: Navigate }) {
         <h2>{f.payday ? 'Cash until payday' : 'Cash ahead'}</h2>
         <span className="muted small">{f.payday ? `${shortDate(f.payday.date)} payday` : 'next 2 weeks'}</span>
       </div>
+      <LeavesOutPrivate />
       {negative && <p className="note error">Checking could go below $0 on {dayLabel(f.low.date)}.</p>}
       <LineChart
         points={points}
@@ -321,6 +337,7 @@ function BillsCard({ navigate }: { navigate: Navigate }) {
       {data.bills.length === 0 && (
         <p className="muted small">None found yet. Bills show up once they've repeated a few times.</p>
       )}
+      <LeavesOutPrivate />
       {increases.map((b) => (
         <p key={b.key} className="note warn">
           <strong>{b.name}</strong> went up from {fmt(b.price_change.from)} to {fmt(b.price_change.to)} on{' '}
@@ -493,6 +510,7 @@ function NetWorthCard({ navigate }: { navigate: Navigate }) {
         </p>
       )}
       <AccountsAdded accounts={data.accounts_added} />
+      <WentPrivate accounts={data.went_private} />
       <ul className="list tight">
         <li className="acct">
           <span>Cash</span>

@@ -24,6 +24,9 @@ export class HomeValueStore extends BaseStore implements IHomeValueStore {
   #setError = this.db.prepare<{ account_id: string; attempted_at: string; error: string }>(
     'UPDATE home_values SET last_attempt_at = :attempted_at, last_error = :error WHERE account_id = :account_id',
   );
+  #clearMortgage = this.db.prepare<{ accountId: string }>(
+    'UPDATE home_values SET mortgage_account_id = NULL WHERE account_id = :accountId OR mortgage_account_id = :accountId',
+  );
   #delete = this.db.prepare<[accountId: string]>('DELETE FROM home_values WHERE account_id = ?');
 
   getHomeValue(accountId: string): HomeValueRow | undefined {
@@ -61,6 +64,10 @@ export class HomeValueStore extends BaseStore implements IHomeValueStore {
 
   setHomeValueError(accountId: string, attemptedAt: string, error: string): void {
     this.#setError.run({ account_id: accountId, attempted_at: attemptedAt, error });
+  }
+
+  clearMortgageOfHome(accountId: string): void {
+    this.#clearMortgage.run({ accountId });
   }
 
   deleteHomeValue(accountId: string): void {

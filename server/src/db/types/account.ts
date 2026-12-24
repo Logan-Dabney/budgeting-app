@@ -36,6 +36,8 @@ export type AccountRow = {
   person_id: number | null;
   /** Who linked its bank or entered it; null for the sample data. */
   added_by: number | null;
+  /** The first day only added_by sees it (PRIVATE_FROM_START: always); null = everyone does. */
+  private_from: string | null;
 };
 
 /** What a sync saves for an account (domains/accounts/sync-service.ts, simplefin-sync-service.ts). */
@@ -72,5 +74,8 @@ export type ManualAccountFields = Pick<
   'name' | 'type' | 'subtype' | 'balance_current' | 'balance_available' | 'interest_rate' | 'min_payment' | 'note'
 >;
 
-/** A new manual account: also who adds it. */
-export type NewManualAccount = ManualAccountFields & Pick<AccountRow, 'added_by'>;
+/** A new manual account: also who adds it, whose it is and whether only they see it. */
+export type NewManualAccount = ManualAccountFields & Pick<AccountRow, 'added_by' | 'person_id' | 'private_from'>;
+
+/** Whose account became private, and when. Never which one. */
+export type AccountMadePrivate = { person: string; date: string };

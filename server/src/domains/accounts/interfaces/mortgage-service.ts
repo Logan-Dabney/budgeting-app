@@ -6,8 +6,8 @@ import type { PaymentCandidate } from '../../../db/types/mortgage-report.ts';
 import type { MortgageOptions, AppliedLiabilities, MortgageSummary } from '../types/mortgage.ts';
 
 export interface IReadonlyMortgageService {
-  /** Mortgage payments leaving your own accounts (not the loan account itself), oldest first. */
-  getMortgagePayments(options?: { since?: string }): PaymentCandidate[];
+  /** Mortgage payments leaving your own accounts (not the loan account itself), oldest first: those `viewerId` sees, or everyone does when left out. */
+  getMortgagePayments(options?: { since?: string; viewerId?: number | null }): PaymentCandidate[];
   getMortgageSummary(today: string): MortgageSummary;
 }
 

@@ -56,6 +56,7 @@ const review: Review = {
     other_change: 0,
     debt_paid_down: 3000,
     accounts_added: [],
+    went_private: [],
   },
 };
 

@@ -129,11 +129,17 @@ export class InvestmentService implements IReadonlyInvestmentService {
     const yearStart = `${today.slice(0, 4)}-01-01`;
     const yearAgo = addDays(today, -365);
     const income = {
-      dividends_ytd: round2(this.#readonlyInvestmentActivityStore.getInvestmentCashTotal('dividends', yearStart) ?? 0),
-      dividends_12m: round2(this.#readonlyInvestmentActivityStore.getInvestmentCashTotal('dividends', yearAgo) ?? 0),
-      deposits_12m: round2(this.#readonlyInvestmentActivityStore.getInvestmentCashTotal('deposits', yearAgo) ?? 0),
+      dividends_ytd: round2(
+        this.#readonlyInvestmentActivityStore.getSharedInvestmentCashTotal('dividends', yearStart) ?? 0,
+      ),
+      dividends_12m: round2(
+        this.#readonlyInvestmentActivityStore.getSharedInvestmentCashTotal('dividends', yearAgo) ?? 0,
+      ),
+      deposits_12m: round2(
+        this.#readonlyInvestmentActivityStore.getSharedInvestmentCashTotal('deposits', yearAgo) ?? 0,
+      ),
       withdrawals_12m: round2(
-        this.#readonlyInvestmentActivityStore.getInvestmentCashTotal('withdrawals', yearAgo) ?? 0,
+        this.#readonlyInvestmentActivityStore.getSharedInvestmentCashTotal('withdrawals', yearAgo) ?? 0,
       ),
     };
 
@@ -155,13 +161,14 @@ export class InvestmentService implements IReadonlyInvestmentService {
 
   // The investments line from the daily net worth snapshots.
   getInvestmentHistory(fromDate: string): InvestmentHistory {
-    const { points, current } = this.#netWorthService.getNetWorthHistory(fromDate);
+    const { points, current, went_private } = this.#netWorthService.getNetWorthHistory(fromDate);
     const series = points.map((p) => ({ date: p.date, value: p.investments }));
     const first = series[0];
     return {
       points: series,
       change: first ? round2(current.investments - first.value) : 0,
       since: first?.date ?? null,
+      went_private,
     };
   }
 }

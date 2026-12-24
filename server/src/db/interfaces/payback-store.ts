@@ -10,6 +10,10 @@ export interface IReadonlyPaybackStore {
   /** What a transaction pays back, the newest link first. */
   getPaybacksFromTransactionNewestFirst(transactionId: string): PaybackRow[];
   hasPayback(splitId: number, transactionId: string): boolean;
+  /** Whether a transaction pays back another one, or is paid back by one; cash doesn't count. */
+  hasLinkedPayback(transactionId: string): boolean;
+  /** Whether everyone sees a payment but not the charge it pays back, or the other way round: never saved like that. */
+  hasPaybackSeenInPart(): boolean;
 }
 
 export interface IPaybackStore extends IReadonlyPaybackStore {

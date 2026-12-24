@@ -15,7 +15,7 @@ const ALL_ENTRIES = `
 export class SharedCostReport extends BaseReport implements IReadonlySharedCostReport {
   #charge = this.db.prepare<[transactionId: string], ShareableCharge>(`
       SELECT t.transaction_id, ${CHARGE_NAME} AS name, t.date, ${HOUSEHOLD_PART} AS amount,
-        a.person_id AS account_person_id,
+        a.person_id AS account_person_id, CASE WHEN a.private_from IS NOT NULL AND t.stays_shared = 0 THEN a.added_by END AS private_to,
         (c.kind IS NOT NULL AND c.kind != 'expense'
           AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)) AS not_spending
       FROM transactions t JOIN accounts a USING (account_id)

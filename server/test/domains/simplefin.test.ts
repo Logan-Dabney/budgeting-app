@@ -13,7 +13,7 @@ import type {
   SimplefinQuery,
   SimplefinTransaction,
 } from '../../src/clients/simplefin/types/simplefin-client.ts';
-import { buildTestWiring } from '../wiring.ts';
+import { buildTestWiring, OWNER_ID } from '../wiring.ts';
 import { fakePlaid, fakeSimplefin } from '../fakes.ts';
 
 const TODAY = '2026-12-22';
@@ -411,7 +411,7 @@ test('a new token replaces the old one and keeps the accounts; removing it tells
   assert.equal(s.rows('SELECT * FROM accounts').length, 1);
   assert.equal(s.stores.links.getLinkById('simplefin')?.last_error, null);
 
-  const removed = await s.services.linkService.removeConnection('simplefin');
+  const removed = await s.services.linkService.removeConnection('simplefin', OWNER_ID);
   assert.equal(removed?.plaid_notified, false);
   assert.deepEqual(s.rows('SELECT * FROM simplefin_accounts'), []);
   assert.deepEqual(s.plaid.calls, []);
@@ -710,7 +710,7 @@ async function withReconnected() {
     s.bank.accounts[1],
   ];
   await s.nextDay();
-  return { ...s, held: () => s.services.simplefinAccountService.getHeldAccounts() };
+  return { ...s, held: () => s.services.simplefinAccountService.getHeldAccounts(OWNER_ID) };
 }
 
 test('an account that comes back under new ids waits, and carries on with its history when it is the same', async () => {
@@ -721,7 +721,11 @@ test('an account that comes back under new ids waits, and carries on with its hi
   await s.nextDay();
   assert.equal(s.held().length, 1, 'still waiting');
 
-  const sync = await s.services.simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
+  const sync = await s.services.simplefinAccountService.answerHeldAccount(
+    held.held_id,
+    held.choices[0].account_id,
+    OWNER_ID,
+  );
   assert.equal(sync.added, 2);
   assert.deepEqual(s.held(), []);
   assert.deepEqual(s.rows("SELECT balance_current FROM accounts WHERE name = 'Checking'"), [{ balance_current: 60 }]);
@@ -744,13 +748,13 @@ test('an account that waits and is another one is added; the one that stopped ca
   const [held] = s.held();
   const [sav] = s.rows("SELECT account_id FROM accounts WHERE name = 'Savings'");
   await assert.rejects(
-    simplefinAccountService.answerHeldAccount(held.held_id, sav.account_id as string),
+    simplefinAccountService.answerHeldAccount(held.held_id, sav.account_id as string, OWNER_ID),
     /accounts it can be/,
   );
-  await simplefinAccountService.answerHeldAccount(held.held_id, null);
+  await simplefinAccountService.answerHeldAccount(held.held_id, null, OWNER_ID);
   assert.deepEqual(s.held(), []);
   assert.equal(s.rows('SELECT * FROM accounts').length, 3);
-  await assert.rejects(simplefinAccountService.answerHeldAccount(held.held_id, null), /isn't waiting/);
+  await assert.rejects(simplefinAccountService.answerHeldAccount(held.held_id, null, OWNER_ID), /isn't waiting/);
 
   assert.throws(() => simplefinAccountService.removeMissingAccount(sav.account_id as string, TODAY), /still sends/);
   simplefinAccountService.removeMissingAccount(held.choices[0].account_id, '2026-12-25');
@@ -775,7 +779,7 @@ test('a new account is added right away at a bank where all the others still com
 test('the first ids of an account with new ones stay out while it comes, and are asked about once it stops', async () => {
   const s = await withReconnected();
   const [held] = s.held();
-  await s.services.simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
+  await s.services.simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id, OWNER_ID);
   const total = s.transactions().length;
   const [replacement] = s.bank.accounts;
   const first = account('chk', { transactions: past });
@@ -794,7 +798,7 @@ test('the first ids of an account with new ones stay out while it comes, and are
     again.choices.map((c) => c.account_id),
     [held.choices[0].account_id],
   );
-  await s.services.simplefinAccountService.answerHeldAccount(again.held_id, again.choices[0].account_id);
+  await s.services.simplefinAccountService.answerHeldAccount(again.held_id, again.choices[0].account_id, OWNER_ID);
   assert.deepEqual([s.held(), s.rows('SELECT * FROM accounts').length], [[], 2]);
   assert.equal(s.transactions().length, total);
 });
@@ -810,12 +814,12 @@ test('an account keeps waiting when the one it can be works again', async () => 
     s.bank.problems = [];
     await s.nextDay();
     const { simplefinAccountService } = s.services;
-    const [held] = simplefinAccountService.getHeldAccounts();
+    const [held] = simplefinAccountService.getHeldAccounts(OWNER_ID);
     assert.equal(s.rows('SELECT * FROM accounts').length, 1);
-    await simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
+    await simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id, OWNER_ID);
     await s.nextDay();
     assert.equal(s.rows('SELECT * FROM accounts').length, 1);
-    assert.deepEqual(simplefinAccountService.getHeldAccounts(), []);
+    assert.deepEqual(simplefinAccountService.getHeldAccounts(OWNER_ID), []);
   }
 });
 
@@ -831,14 +835,14 @@ test('an account keeps waiting while SimpleFIN leaves it out of an answer', asyn
   await s.nextDay();
   s.bank.accounts = [first, second];
   await s.nextDay();
-  assert.equal(s.services.simplefinAccountService.getHeldAccounts().length, 1);
+  assert.equal(s.services.simplefinAccountService.getHeldAccounts(OWNER_ID).length, 1);
   assert.equal(s.rows('SELECT * FROM accounts').length, 1);
 });
 
 test('the question about first ids goes when the account that has new ones works again', async () => {
   const s = await withReconnected();
   const [held] = s.held();
-  await s.services.simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
+  await s.services.simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id, OWNER_ID);
   const all = [...s.bank.accounts, account('chk')];
   s.bank.accounts = all.slice(1);
   await s.nextDay();
@@ -856,12 +860,12 @@ test('of two accounts with one name, the one that was answered is not offered fo
   await s.nextDay();
   const { simplefinAccountService } = s.services;
   const answer = async (balance: number) => {
-    const held = simplefinAccountService.getHeldAccounts().find((h) => h.balance === balance)!;
+    const held = simplefinAccountService.getHeldAccounts(OWNER_ID).find((h) => h.balance === balance)!;
     const choice = held.choices.find((c) => c.balance_current === balance)!;
-    await simplefinAccountService.answerHeldAccount(held.held_id, choice.account_id);
+    await simplefinAccountService.answerHeldAccount(held.held_id, choice.account_id, OWNER_ID);
   };
   await answer(100);
-  const [other] = simplefinAccountService.getHeldAccounts();
+  const [other] = simplefinAccountService.getHeldAccounts(OWNER_ID);
   assert.deepEqual(
     other.choices.map((c) => c.balance_current),
     [5],
@@ -877,7 +881,7 @@ test('an account that got new ids once can get new ones again, with another acco
   const s = await withReconnected();
   const { simplefinAccountService } = s.services;
   const [held] = s.held();
-  await simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
+  await simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id, OWNER_ID);
   s.bank.problems = [problem('Sign in again', { connId: 'c9' })];
   s.bank.accounts.push(account('chk3', { connId: 'c10', bankName: 'First Bank' }));
   await s.nextDay();
@@ -890,7 +894,7 @@ test('an account that got new ids once can get new ones again, with another acco
 test('after an account got new ids, a corrected day adds nothing twice, and another shop is another charge', async () => {
   const s = await withReconnected();
   const [held] = s.held();
-  await s.services.simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
+  await s.services.simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id, OWNER_ID);
   const total = s.transactions().length;
   const list = s.bank.accounts[0].transactions!;
   // The bank moves one by a day, and another is made on the same day for the same amount elsewhere.
@@ -928,11 +932,11 @@ test('a bank that fails under its old ids and works under new ones is asked abou
   ];
   await s.nextDay();
   const { simplefinAccountService } = s.services;
-  const [held] = simplefinAccountService.getHeldAccounts();
+  const [held] = simplefinAccountService.getHeldAccounts(OWNER_ID);
   assert.equal(held.choices.length, 1);
-  await simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id);
+  await simplefinAccountService.answerHeldAccount(held.held_id, held.choices[0].account_id, OWNER_ID);
   await s.nextDay();
-  assert.deepEqual(simplefinAccountService.getHeldAccounts(), []);
+  assert.deepEqual(simplefinAccountService.getHeldAccounts(OWNER_ID), []);
   assert.equal(s.rows('SELECT * FROM accounts').length, 1);
   assert.equal(s.transactions().length, 1);
 });
@@ -945,13 +949,13 @@ test('the answer can be given while SimpleFIN has a general problem, and is kept
   s.bank.accounts = [account('chk2', { connId: 'c9' })];
   await s.nextDay();
   const { simplefinAccountService } = s.services;
-  const [held] = simplefinAccountService.getHeldAccounts();
+  const [held] = simplefinAccountService.getHeldAccounts(OWNER_ID);
   assert.equal(held.choices.length, 1);
   s.bank.accounts = [];
-  await simplefinAccountService.answerHeldAccount(held.held_id, null);
+  await simplefinAccountService.answerHeldAccount(held.held_id, null, OWNER_ID);
   s.bank.accounts = [account('chk2', { connId: 'c9' })];
   await s.nextDay();
-  assert.deepEqual(simplefinAccountService.getHeldAccounts(), []);
+  assert.deepEqual(simplefinAccountService.getHeldAccounts(OWNER_ID), []);
   assert.equal(s.rows('SELECT * FROM accounts').length, 2);
 });
 
