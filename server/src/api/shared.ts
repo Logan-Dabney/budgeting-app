@@ -37,8 +37,13 @@ export default function sharedRoutes({
       .json({ id: sharedCostService.addPayment(me, req.params.personId, req.body, dateService.getToday()) });
   });
   router.delete('/shared/payments/:id', (req, res) => {
-    sharedCostService.deletePayment(getSignedInPerson(res).id, req.params.id);
-    res.json({ removed: Number(req.params.id) });
+    const payment = sharedCostService.deletePayment(getSignedInPerson(res).id, req.params.id);
+    res.json({ removed: Number(req.params.id), payment });
+  });
+  // Undo of that: { from_id, to_id, amount, paid_on }.
+  router.post('/shared/payments/restore', (req, res) => {
+    const me = getSignedInPerson(res).id;
+    res.status(201).json({ id: sharedCostService.restorePayment(me, req.body, dateService.getToday()) });
   });
 
   // Stops sharing a charge, also one that is gone from the app.

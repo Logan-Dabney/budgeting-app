@@ -682,6 +682,7 @@ const OPEN_ROUTES = [
   'POST /passkey/login/options',
   'POST /passkey/login/verify',
   'POST /shared/:personId/payments',
+  'POST /shared/payments/restore',
   'PUT /shared/:personId/split',
   'PUT /transactions/:id/share',
 ];

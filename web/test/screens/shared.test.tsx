@@ -61,6 +61,8 @@ let txns: ReturnType<typeof txn>[];
 let balances: SharedBalance[];
 let entries: SharedEntry[];
 let failOn: string;
+let restored: number; // how many the server says Undo put back
+const PAYMENT = { from_id: 2, to_id: 1, amount: 5, paid_on: '2026-12-01' };
 let owed: unknown[];
 // How the server says a charge was shared before a change.
 let wasShared: CostShare | null;
@@ -69,6 +71,7 @@ const sent = () => calls.filter((c) => c.method !== 'GET').map(({ method, path, 
 beforeEach(() => {
   calls = [];
   failOn = '';
+  restored = 1;
   wasShared = null;
   txns = [];
   entries = [];
@@ -85,9 +88,17 @@ beforeEach(() => {
         share: body?.person_id ? { paid_by: 1, owed_by: 2, percent: 50, fixed_amount: null, amount: 12.5 } : null,
         before: { transaction_id: 'Coffee', share: wasShared },
       };
+    if (path === '/transactions/restore') return { restored };
+    if (path.startsWith('/shared/payments/') && method === 'DELETE') return { removed: 7, payment: PAYMENT };
     if (method === 'DELETE') return { removed: 1, before: { transaction_id: 't', share: wasShared } };
     if (path === '/transactions' && method === 'PATCH')
-      return { changed: 1, kept: 0, missing: 0, not_shared: 1, before: [{ transaction_id: 'Coffee', share: null }] };
+      return {
+        changed: 1,
+        kept: 0,
+        missing: 0,
+        not_shared: 1,
+        before: [{ transaction_id: 'Coffee', share: wasShared }],
+      };
     if (path === '/categories')
       return [
         { id: 2, name: 'Shopping', kind: 'expense' },
@@ -264,6 +275,8 @@ test('with three people you pick who with, and with one nothing about it shows o
 
 test('several at once: shared the usual way, with how many couldn’t be, and Undo', async () => {
   txns = [txn('Coffee', 1), txn('Ours', null)];
+  // Sam shared it since the list loaded: Undo goes back to that, not to what the list says.
+  wasShared = { paid_by: 1, owed_by: 2, percent: 30, fixed_amount: null, amount: 7.5 };
   show(Activity, 'select=1');
   fireEvent.click(await screen.findByRole('button', { name: 'Select all 2' }));
   fireEvent.click(screen.getByRole('button', { name: 'Change' }));
@@ -275,7 +288,7 @@ test('several at once: shared the usual way, with how many couldn’t be, and Un
   await screen.findByText('Put back as they were.');
   expect(sent()).toEqual([
     ['PATCH', '/transactions', { ids: ['Coffee', 'Ours'], share: { person_id: 2, part: 'usual' } }],
-    ['POST', '/transactions/restore', { transactions: [{ transaction_id: 'Coffee', share: null }] }],
+    ['POST', '/transactions/restore', { transactions: [{ transaction_id: 'Coffee', share: wasShared }] }],
   ]);
 });
 
@@ -365,7 +378,7 @@ test('everything between you: who paid, taking one off, one that is gone, and th
   expect(sent()).toEqual([
     ['DELETE', '/shared/payments/7', undefined],
     ['DELETE', '/shared/payments/7', undefined],
-    ['POST', '/shared/2/payments', { from_id: 2, amount: 5, paid_on: '2026-12-01' }],
+    ['POST', '/shared/payments/restore', PAYMENT],
     ['DELETE', '/shared/costs/9', undefined],
     ['POST', '/transactions/restore', { transactions: [{ transaction_id: 't', share: null }] }],
     ['DELETE', '/shared/costs/8', undefined],
@@ -407,4 +420,35 @@ test('a friend’s part you stop expecting is yours to share: Budget asks for th
   balances = [balance({ used: true, balance: 60 })];
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stop expecting it' }));
   await screen.findByText('$60.00');
+});
+
+test('an Undo that the server couldn’t do says so', async () => {
+  txns = [txn('Coffee', 1)];
+  restored = 0;
+  show(Activity);
+  const sheet = await openRow('Coffee');
+  pick(sheet, 'Half');
+  fireEvent.click(save(sheet));
+  await screen.findByText(/^Shared:/);
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await screen.findByText(/^Couldn't undo all of it: how it is shared/);
+});
+
+test('a shared charge is seen from who paid it, also when its account is someone else’s by now', async () => {
+  txns = [txn('Coffee', 2, { share: { paid_by: 1, owed_by: 2, percent: 50, fixed_amount: null, amount: 12.5 } })];
+  show(Activity);
+  expect((await openRow('Coffee')).getByText('Sam owes you')).toBeTruthy();
+});
+
+test('a payment refused because the balance turned round loads the balance again', async () => {
+  balances = [balance({ used: true, balance: 50 })];
+  show(Shared, 'person=2');
+  fireEvent.click(await screen.findByRole('button', { name: 'Settle up' }));
+  const sheet = within(await screen.findByRole('dialog'));
+  failOn = '/payments';
+  balances = [balance({ used: true, balance: -100 })];
+  fireEvent.click(sheet.getByRole('button', { name: 'Sam paid me' }));
+  await sheet.findByText('You owe Sam $100.00.');
+  expect(sheet.getByText(/offline/)).toBeTruthy();
+  expect(sheet.getByRole('button', { name: 'I paid Sam' })).toBeTruthy();
 });

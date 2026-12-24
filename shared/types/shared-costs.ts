@@ -19,6 +19,9 @@ export type ShareBefore = { transaction_id: string; share: CostShare | null };
 /** What sharing a charge did (PUT /api/transactions/:id/share). */
 export type ShareChange = { share: CostShare | null; before: ShareBefore };
 
+/** A payment from one to the other, as its Undo sends it back (POST /api/shared/payments/restore). */
+export type SharedPayment = { from_id: number; to_id: number; amount: number; paid_on: string };
+
 /** Where you stand with someone else who uses the app (GET /api/shared, one for each). */
 export type SharedBalance = {
   person_id: number;

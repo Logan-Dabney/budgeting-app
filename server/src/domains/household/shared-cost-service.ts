@@ -18,6 +18,7 @@ import type { ShareableCharge, SharedCostRow } from '../../db/types/shared-cost.
 import type { BulkFields, TransactionBefore } from '../../../../shared/types/transactions.ts';
 import type {
   CostShare,
+  SharedPayment,
   ShareBefore,
   ShareChange,
   SharedBalance,
@@ -101,22 +102,22 @@ export class SharedCostService implements ISharedCostService {
     return true;
   }
 
-  restoreShare(transactionId: string, personId: number, share: TransactionBefore['share']): void {
+  restoreShare(transactionId: string, personId: number, share: TransactionBefore['share']): boolean {
     const charge = this.#sharedCostReport.getShareableCharge(transactionId);
     const shared = this.#sharedCostStore.getSharedCostOfTransaction(transactionId);
-    // Shared between two others since: that is theirs.
-    if (!charge || (shared && !isBetween(shared, personId))) return;
+    if (!charge || (shared && !isBetween(shared, personId))) return false;
     if (!share) {
-      this.setShareOfOne(transactionId, personId, null);
-      return;
+      if (shared) this.#sharedCostStore.deleteSharedCost(shared.id);
+      return true;
     }
     if (!isObject(share) || !isBetween(share, personId)) throw badRequest('Unknown share');
     this.#getOther(personId, share.paid_by === personId ? share.owed_by : share.paid_by);
     const part = readPart(share.percent, share.fixed_amount);
-    const payer = charge.account_person_id;
-    if (payer !== null && payer !== share.paid_by) return; // the account is someone else's now
-    if (partOf(charge.amount, part) === 0) return; // nothing of it is the household's any more
+    const payer = shared?.paid_by ?? charge.account_person_id;
+    if (payer !== null && payer !== share.paid_by) return false;
+    if (partOf(charge.amount, part) === 0) return false; // nothing of it is the household's any more
     this.#saveShare(charge, { paidBy: share.paid_by, owedBy: share.owed_by }, part);
+    return true;
   }
 
   moveShare(fromId: string, toId: string): void {
@@ -200,10 +201,23 @@ export class SharedCostService implements ISharedCostService {
     }).id;
   }
 
-  deletePayment(personId: number, id: unknown): void {
+  deletePayment(personId: number, id: unknown): SharedPayment {
     const payment = this.#settleUpStore.getSettleUpById(Number(id));
     if (!payment || (payment.from_id !== personId && payment.to_id !== personId)) throw notFound();
     this.#settleUpStore.deleteSettleUp(payment.id);
+    return { from_id: payment.from_id, to_id: payment.to_id, amount: payment.amount, paid_on: payment.paid_on };
+  }
+
+  restorePayment(personId: number, body: Record<string, unknown> | undefined, today: string): number {
+    const { from_id: fromId, to_id: toId, amount, paid_on: paidOn } = body ?? {};
+    const other = this.#getOther(personId, fromId === personId ? toId : fromId);
+    if (fromId !== personId && toId !== personId) throw badRequest('This payment isn’t yours');
+    const cents = typeof amount === 'number' ? toCents(amount) : 0;
+    if (!(cents > 0) || !Number.isFinite(cents)) throw badRequest('The amount must be more than 0');
+    if (!isDate(paidOn) || paidOn > today) throw badRequest('Pick a day up to today');
+    const [from, to] = fromId === personId ? [personId, other.id] : [other.id, personId];
+    return this.#settleUpStore.insertSettleUp({ from_id: from, to_id: to, amount: fromCents(cents), paid_on: paidOn })
+      .id;
   }
 
   deleteSharedCost(personId: number, id: unknown): ShareBefore | null {

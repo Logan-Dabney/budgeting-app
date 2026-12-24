@@ -110,6 +110,7 @@ function SharedWith({
         <SettleUpSheet
           person={person}
           onClose={() => setOpen(null)}
+          onFailed={onChanged}
           onSaved={(payment, said) => {
             say(said, () => removeEntry(payment));
             changed();

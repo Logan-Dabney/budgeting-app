@@ -43,6 +43,12 @@ export function undoList(before: TransactionBefore[], shown: ShownTransaction[])
 export const restoreTransactions = (transactions: TransactionBefore[]): Promise<{ restored: number }> =>
   api('/transactions/restore', { method: 'POST', body: { transactions } });
 
+/** Undo of sharing one, or of stopping: fails when it can't go back any more. */
+export async function restoreShare(before: TransactionBefore): Promise<void> {
+  const { restored } = await restoreTransactions([before]);
+  if (!restored) throw new Error('how it is shared, or whose account it is on, has changed since');
+}
+
 /** These categories are right (or null: not checked after all), as you saw them. */
 export const saveChecked = (transactions: CheckedCategory[]): Promise<{ saved: number }> =>
   api('/transactions/checked', { method: 'PUT', body: { transactions } });

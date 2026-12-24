@@ -11,10 +11,13 @@ import { Sheet } from './Sheet.tsx';
 export function SettleUpSheet({
   person,
   onClose,
+  onFailed,
   onSaved,
 }: {
   person: SharedBalance;
   onClose: () => void;
+  /** It wasn't saved, maybe because what is owed has changed: time to load that again. */
+  onFailed: () => void;
   /** What was noted, for the message and its Undo. */
   onSaved: (payment: { kind: 'payment'; id: number }, said: string) => void;
 }) {
@@ -30,7 +33,10 @@ export function SettleUpSheet({
         submitLabel={theyOwe ? `${person.name} paid me` : `I paid ${person.name}`}
         onSubmit={async (amount) => {
           // Who owes, as shown here: the server refuses it when that has turned round since.
-          const { id } = await settleUp(person.person_id, { from_id: fromId, amount, paid_on: paidOn });
+          const { id } = await settleUp(person.person_id, { from_id: fromId, amount, paid_on: paidOn }).catch((err) => {
+            onFailed();
+            throw err;
+          });
           onSaved(
             { kind: 'payment', id },
             theyOwe

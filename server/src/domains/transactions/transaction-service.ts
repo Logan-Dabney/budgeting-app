@@ -223,6 +223,7 @@ export class TransactionService implements ITransactionService {
         // part moves there, and what they owe stays.
         if (owed) this.#transactionSplitStore.setCategoryOfSplits(txn.transaction_id, Number(categoryId));
         else this.#transactionSplitStore.deleteSplitsOfTransaction(txn.transaction_id);
+        this.#sharedCostService.fitSharesToCharges();
         const pattern = rulePatternFor(txn);
         if (remember && pattern) {
           // Start from the merchant's plain category rule, if there is one, so its fund
@@ -403,8 +404,7 @@ export class TransactionService implements ITransactionService {
       for (const { id, fields, share } of changes) {
         if (!this.#transactionStore.hasTransaction(id)) continue;
         this.#applyBulkFields(id, fields);
-        if (share !== undefined) this.#sharedCostService.restoreShare(id, personId, share);
-        restored++;
+        if (share === undefined || this.#sharedCostService.restoreShare(id, personId, share)) restored++;
       }
       this.#ruleService.categorizeAllTransactions();
     });

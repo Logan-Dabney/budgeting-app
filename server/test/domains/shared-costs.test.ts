@@ -243,8 +243,17 @@ test('settling up: all of it or a part, whoever owes is who paid, and it can be 
   pay(ALEX, SAM);
   assert.equal(owes(), 0);
   assert.throws(() => shared.deletePayment(KIM, entries[0].id), { status: 404 });
-  shared.deletePayment(ALEX, entries[0].id);
+  const payment = shared.deletePayment(ALEX, entries[0].id);
+  assert.deepEqual(payment, { from_id: SAM, to_id: ALEX, amount: 30, paid_on: TODAY });
   assert.equal(owes(), 30);
+  // Undo, also when less is owed by now than was paid.
+  add('refund', -20);
+  shared.setShare('refund', ALEX, { person_id: SAM, percent: 100 });
+  assert.throws(() => shared.restorePayment(KIM, payment, TODAY), { status: 400 });
+  for (const bad of [{ amount: 0 }, { amount: '30' }, { paid_on: '2026-12-21' }, { to_id: SAM }, { from_id: 99 }])
+    assert.throws(() => shared.restorePayment(ALEX, { ...payment, ...bad }, TODAY), { status: 400 });
+  shared.restorePayment(ALEX, payment, TODAY);
+  assert.equal(owes(), -20);
 });
 
 test('the usual split is each person’s part, applies from then on, and works for whoever paid', () => {
@@ -356,7 +365,7 @@ test('Undo leaves a charge that two others share by now, and one that isn’t th
   shared.setShare('dinner', SAM, { person_id: ALEX, percent: 50 });
   const { before } = svc.changeTransactions({ ids: ['dinner'], share: null }, SAM);
   shared.setShare('dinner', ALEX, { person_id: KIM, percent: 50 });
-  svc.restoreTransactions({ transactions: before }, SAM);
+  assert.deepEqual(svc.restoreTransactions({ transactions: before }, SAM), { restored: 0 }); // and it says so
   assert.deepEqual([owes(ALEX, SAM), owes(ALEX, KIM)], [0, 50]);
 
   shared.setShare('dinner', ALEX, { person_id: null });
@@ -370,13 +379,20 @@ test('Undo leaves a charge that two others share by now, and one that isn’t th
 });
 
 test('a charge stays with who paid it when its account becomes someone else’s', () => {
-  const { shared, add, db } = setUp();
+  const { shared, add, owes, db } = setUp();
   add('dinner', 100);
   shared.setShare('dinner', ALEX, { person_id: SAM, percent: 50 });
   db.exec("UPDATE accounts SET person_id = 2 WHERE account_id = 'alex'");
   assert.equal(shared.setShare('dinner', ALEX, { person_id: SAM, percent: 100 }).share?.paid_by, ALEX);
+  const { before } = shared.setShare('dinner', SAM, { person_id: ALEX, percent: 50 });
+  assert.equal(before.share?.paid_by, ALEX);
+  // Undo goes by who paid too, but once it isn't shared the account says who did.
+  assert.equal(shared.restoreShare('dinner', ALEX, before.share), true);
+  assert.equal(owes(), 100);
   shared.setShareOfOne('dinner', SAM, { person_id: ALEX, part: 'usual' });
-  assert.equal(shared.getSharesOfTransactions(['dinner']).get('dinner')?.paid_by, ALEX);
+  assert.equal(owes(), 50);
+  shared.setShare('dinner', ALEX, { person_id: null });
+  assert.equal(shared.restoreShare('dinner', ALEX, before.share), false);
 });
 
 test('money that paid a friend’s part back goes: what is shared grows, whichever way it went', async () => {
@@ -386,7 +402,9 @@ test('money that paid a friend’s part back goes: what is shared grows, whichev
     const { db, add, category, services, shared } = made;
     db.exec(`INSERT INTO items (item_id, access_token_enc, kind) VALUES ('other', 'x', 'bank'), ('own', '', 'manual');
       INSERT INTO accounts (account_id, item_id, name, type) VALUES
-        ('otheraccount', 'other', 'Other', 'depository'), ('ownaccount', 'own', 'Own', 'depository');`);
+        ('otheraccount', 'other', 'Other', 'depository'), ('ownaccount', 'own', 'Own', 'depository'),
+        ('simplefin', 'other', 'SimpleFIN', 'depository');
+      INSERT INTO simplefin_accounts (account_id, conn_id, remote_id, missing_since) VALUES ('simplefin', 'c', 'r', '2026-12-01');`);
     return {
       ...made,
       owedWithPaymentOn: (account: string) => {
@@ -419,6 +437,16 @@ test('money that paid a friend’s part back goes: what is shared grows, whichev
   assert.equal(deleted.owedWithPaymentOn('ownaccount'), 50);
   assert.equal(deleted.services.manualAccountService.deleteManualAccount('ownaccount'), true);
   assert.equal(deleted.owes(), 60);
+
+  const changed = start();
+  assert.equal(changed.owedWithPaymentOn('simplefin'), 50);
+  changed.services.simplefinAccountService.setAccountKind('simplefin', 'other', { removeTransactions: true });
+  assert.equal(changed.owes(), 60);
+
+  const missing = start();
+  assert.equal(missing.owedWithPaymentOn('simplefin'), 50);
+  missing.services.simplefinAccountService.removeMissingAccount('simplefin', TODAY);
+  assert.equal(missing.owes(), 60);
 });
 
 test('a charge the bank takes back, and an imported copy of one shared already, aren’t owed for', async () => {
@@ -436,6 +464,35 @@ test('a charge the bank takes back, and an imported copy of one shared already, 
   );
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions').get()?.n, 1);
   assert.equal(owes(), 20);
+});
+
+test('cash back that becomes spending is shared from then on', () => {
+  const start = () => {
+    const made = setUp();
+    const { add, shared, services, category, db } = made;
+    db.exec("INSERT INTO categories (name, kind, sort_order) VALUES ('Cash', 'transfer', 99)");
+    add('costco', 100);
+    shared.setShare('costco', ALEX, { person_id: SAM, percent: 50 });
+    services.splitService.saveSplits('costco', [
+      { category_id: category('Groceries'), amount: 60 },
+      { category_id: category('Cash'), amount: 40 },
+    ]);
+    assert.equal(made.owes(), 30);
+    return made;
+  };
+  const one = start();
+  one.services.transactionService.changeTransactionCategory(
+    'costco',
+    { category_id: one.category('Groceries') },
+    TODAY,
+  );
+  assert.equal(one.owes(), 50);
+  const kind = start();
+  kind.services.categoryService.updateCategory(kind.category('Cash'), { kind: 'expense' }, { budgetFrom: '2026-12' });
+  assert.equal(kind.owes(), 50);
+  const gone = start();
+  gone.services.categoryService.deleteCategory(gone.category('Cash'));
+  assert.equal(gone.owes(), 50);
 });
 
 test('cash back in a split isn’t shared, and a new name is kept for when the charge is gone', () => {

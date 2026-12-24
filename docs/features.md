@@ -168,7 +168,8 @@ Everything the app does, screen by screen. Want to see it first? Run the
     applies to what you share from then on.
   - A part you picked as a share of the charge follows its amount when a tip is added. An amount you typed stays, up to the
     whole charge. An odd cent stays with whoever paid. A shared refund takes its part back off.
-  - If a friend owes you some of a charge too, you two share only the rest.
+  - If a friend owes you some of a charge too, you two share only the rest. Of a split charge you share only the spending, not
+    the cash back you put in Transfers.
   - Charges from an account that is Ours aren't tracked, since nobody paid them alone. Neither is paying off one
     person's card from a joint account: if joint money pays a card, mark it Ours.
   - Unlinking a bank keeps what you owe each other. Hiding a charge does too. A charge the bank takes

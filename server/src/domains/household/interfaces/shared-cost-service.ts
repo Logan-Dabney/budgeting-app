@@ -2,6 +2,7 @@
 import type { BulkFields, TransactionBefore } from '../../../../../shared/types/transactions.ts';
 import type {
   CostShare,
+  SharedPayment,
   ShareBefore,
   ShareChange,
   SharedBalance,
@@ -27,10 +28,10 @@ export interface ISharedCostService extends IReadonlySharedCostService {
   /** The same for one of several (null stops sharing it). False, changing nothing, when it can't be shared. */
   setShareOfOne(transactionId: string, personId: number, share: BulkFields['share']): boolean;
   /**
-   * Undo: puts a share back as it was before a change. 400 when `personId` isn't in it. Changes nothing when two
-   * others share the charge by now, or its account became someone else's.
+   * Undo: puts a share back as it was before a change. 400 when `personId` isn't in it. False, changing nothing,
+   * when it can't: two others share the charge by now, or it is on an account of someone else than who paid.
    */
-  restoreShare(transactionId: string, personId: number, share: TransactionBefore['share']): void;
+  restoreShare(transactionId: string, personId: number, share: TransactionBefore['share']): boolean;
   /** A sync replaced one transaction by another: the share moves along. */
   moveShare(fromId: string, toId: string): void;
   /** The bank took the charge back: nobody owes anything for it. */
@@ -45,7 +46,9 @@ export interface ISharedCostService extends IReadonlySharedCostService {
    */
   addPayment(personId: number, otherId: unknown, body: Record<string, unknown> | undefined, today: string): number;
   /** 404 when it isn't between `personId` and someone. */
-  deletePayment(personId: number, id: unknown): void;
+  deletePayment(personId: number, id: unknown): SharedPayment;
+  /** Undo of that, with what it gave back. Not held to what is owed now, which can have changed since the payment. */
+  restorePayment(personId: number, body: Record<string, unknown> | undefined, today: string): number;
   /** Stops sharing a charge, also one that is gone from the app (null: that can't be undone). 404 as for deletePayment. */
   deleteSharedCost(personId: number, id: unknown): ShareBefore | null;
 }

@@ -28,7 +28,7 @@ import {
   MAX_TRANSACTION_NOTE_LENGTH,
   MAX_TRANSACTION_NAME_LENGTH,
 } from '../constants.ts';
-import { restoreTransactions, saveChecked, undoList } from '../api/transactions.ts';
+import { restoreShare, restoreTransactions, saveChecked, undoList } from '../api/transactions.ts';
 import { BulkEditSheet } from '../components/BulkEditSheet.tsx';
 import { uploadReceipt, receiptObjectUrl } from '../api/receipts.ts';
 import { SplitEditor } from '../components/SplitEditor.tsx';
@@ -354,8 +354,12 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   };
   const undoBulk = async (before: TransactionBefore[]) => {
     try {
-      await restoreTransactions(before);
-      say('Put back as they were.');
+      const left = before.length - (await restoreTransactions(before)).restored;
+      say(
+        left
+          ? `Put back, but ${left} changed since and stayed as ${left === 1 ? 'it is' : 'they are'}.`
+          : 'Put back as they were.',
+      );
     } catch (err) {
       // What it was is only kept here, so it can be tried again.
       say(
@@ -478,7 +482,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     if (had.length && (res.category || res.splits)) await parts();
     // Last: how much of it there is to share depends on its category and parts.
     const { share } = res;
-    if (share) await step(() => restoreTransactions([share.before]));
+    if (share) await step(() => restoreShare(share.before));
     // The sheet stays open after some saves: it shows the charge as it was again.
     setSelected((s) => (s?.transaction_id === t.transaction_id ? t : s));
     say(failed ? `Couldn't undo all of it: ${toError(failed).message}` : 'Put back as it was.');
@@ -1457,7 +1461,6 @@ function Recategorize({
             <Section
               id="activity.share"
               title={`Share with ${people.length > 1 ? 'someone' : people[0].name}`}
-              summary={txn.share && fmt(Math.abs(txn.share.amount))}
               defaultOpen={false}
               forceOpen={isShared}
               keepMounted

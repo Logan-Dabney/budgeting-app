@@ -421,11 +421,19 @@ export function buildServices(
     readonlyFundStore: stores.funds,
     transactionRunner,
   });
+  const sharedCostService = new SharedCostService({
+    sharedCostStore: stores.sharedCosts,
+    settleUpStore: stores.settleUps,
+    usualSplitStore: stores.usualSplits,
+    readonlyPersonStore: stores.people,
+    sharedCostReport: reports.sharedCosts,
+  });
   const categoryService = new CategoryService({
     categoryStore: stores.categories,
     transactionStore: stores.transactions,
     transactionSplitStore: stores.transactionSplits,
     ruleService,
+    sharedCostService,
     monthBudgetStore: stores.monthBudgets,
     transactionRunner,
   });
@@ -439,13 +447,6 @@ export function buildServices(
     transactionRunner,
   });
   const goalService = new GoalService({ goalStore: stores.goals, readonlyAllocationStore: stores.allocations });
-  const sharedCostService = new SharedCostService({
-    sharedCostStore: stores.sharedCosts,
-    settleUpStore: stores.settleUps,
-    usualSplitStore: stores.usualSplits,
-    readonlyPersonStore: stores.people,
-    sharedCostReport: reports.sharedCosts,
-  });
   const splitService = new SplitService({
     transactionSplitStore: stores.transactionSplits,
     readonlyTransactionStore: stores.transactions,

@@ -83,6 +83,7 @@ function SharedCard({
         <SettleUpSheet
           person={person}
           onClose={() => setSettling(false)}
+          onFailed={onChanged}
           onSaved={(payment, said) => {
             setSettling(false);
             say(said, () => removeEntry(payment));

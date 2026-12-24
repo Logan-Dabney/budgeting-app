@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { SharedBalance, SharedEntry } from '../../../shared/types/shared-costs.ts';
 import type { Navigate } from '../App.tsx';
-import { removeEntry, settleUp } from '../api/shared.ts';
-import { restoreTransactions } from '../api/transactions.ts';
+import { removeEntry, restorePayment } from '../api/shared.ts';
+import { restoreShare } from '../api/transactions.ts';
 import { shortDateWithYear } from '../utils/dates.ts';
 import { fmt, signedMoney } from '../utils/format.ts';
 import { useError } from '../hooks/useError.ts';
@@ -45,18 +45,11 @@ export function SharedEntries({
     setRemoving(true);
     setError(null);
     try {
-      const { before } = await removeEntry(entry);
+      const { before, payment } = await removeEntry(entry);
       setOpen(null);
       onChanged();
-      if (entry.kind === 'payment')
-        say('Payment removed.', () =>
-          settleUp(person.person_id, {
-            from_id: entry.paid_by,
-            amount: Math.abs(entry.amount),
-            paid_on: entry.date,
-          }),
-        );
-      else say('Not shared any more.', before ? () => restoreTransactions([before]) : undefined);
+      if (payment) say('Payment removed.', () => restorePayment(payment));
+      else say('Not shared any more.', before ? () => restoreShare(before) : undefined);
     } catch (err) {
       setError(err);
     }
