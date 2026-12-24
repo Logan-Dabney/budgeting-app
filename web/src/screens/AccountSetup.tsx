@@ -429,8 +429,8 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
       </section>
       {!importable.length && (manual.data || accounts.data) && (
         <p className="muted small">
-          To import transactions from a bank file (CSV, OFX or QFX), first add the account under "Added by hand" as a
-          bank account or a credit card.
+          To import transactions from a bank file (CSV, OFX or QFX) or from YNAB, Mint or Actual, first add each account
+          under "Added by hand" as a bank account or a credit card.
         </p>
       )}
 

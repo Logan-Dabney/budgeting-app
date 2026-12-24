@@ -23,6 +23,8 @@ Everything the app does, screen by screen. Want to see it first? Run the
   app shows how many rows are new and how many are already there before anything is added, and
   skips rows it already has, so overlapping files are fine. Your auto-rules sort what comes in.
   Importing doesn't change an account's balance.
+  An export from **YNAB, Mint or Actual** brings in every account at once with its categories, splits
+  and notes. See [Import transactions](import.md).
 - **Categories**: each transaction gets a budget category from Plaid's own
   categories. Your rules win over Plaid ("anything from King Soopers is Groceries"),
   and a category you pick by hand always wins. Picking one with

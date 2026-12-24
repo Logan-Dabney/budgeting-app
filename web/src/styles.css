@@ -782,6 +782,26 @@ p.muted a,
   margin-top: 8px;
   font-weight: 700;
 }
+/* An export's accounts and categories, each with where it goes. */
+.form .list.import-picks > li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+}
+.form .import-picks label:not(.check):not(.sugg-toggle) {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.import-picks label .small {
+  flex: none;
+  font-weight: 400;
+}
 .field-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

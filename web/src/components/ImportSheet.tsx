@@ -2,12 +2,14 @@ import { useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Sheet } from './Sheet.tsx';
 import { ErrorNote } from './ErrorNote.tsx';
-import { previewImport, importTransactions } from '../api/imports.ts';
+import { AppImport } from './AppImport.tsx';
+import { previewAppImport, previewImport, importTransactions } from '../api/imports.ts';
 import { useError } from '../hooks/useError.ts';
 import { fmt, plural } from '../utils/format.ts';
 import { shortDateWithYear } from '../utils/dates.ts';
-import { MAX_IMPORT_BYTES } from '../constants.ts';
+import { IMPORT_DATE_ORDERS, MAX_APP_IMPORT_BYTES, MAX_IMPORT_BYTES } from '../constants.ts';
 import type {
+  AppImportPreview,
   ImportColumnMap,
   ImportDateOrder,
   ImportPreview,
@@ -17,6 +19,8 @@ import type {
 // How many rows the sheet lists; the counts cover the whole file.
 const SHOWN_ROWS = 30;
 
+const TOO_LARGE = 'That file is too large. Download a shorter date range.';
+
 const STATUS_LABEL: Record<ImportRowStatus, string> = {
   new: 'New',
   duplicate: 'Already there',
@@ -24,17 +28,12 @@ const STATUS_LABEL: Record<ImportRowStatus, string> = {
   unreadable: "Couldn't read",
 };
 
-const DATE_ORDERS: { id: ImportDateOrder; label: string }[] = [
-  { id: 'mdy', label: '1/31/2026 (month first)' },
-  { id: 'dmy', label: '31/1/2026 (day first)' },
-  { id: 'ymd', label: '2026-01-31' },
-];
-
 export type ImportAccount = { account_id: string; name: string; mask?: string | null };
 
 // Import transactions from a bank file (CSV, OFX or QFX) into one of `accounts`. For CSV the
 // server guesses the columns (or uses the ones saved for the account) and you can change them;
-// nothing is saved until you press Add.
+// nothing is saved until you press Add. An export from another budgeting app holds every account, so
+// AppImport takes over from there.
 export function ImportSheet({
   accounts,
   onClose,
@@ -46,6 +45,7 @@ export function ImportSheet({
 }) {
   const [accountId, setAccountId] = useState(accounts[0]?.account_id ?? '');
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
+  const [appPreview, setAppPreview] = useState<AppImportPreview | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [map, setMap] = useState<ImportColumnMap | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,11 +69,33 @@ export function ImportSheet({
   const pickFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (!f) return;
-    if (f.size > MAX_IMPORT_BYTES) {
-      setError(new Error('That file is too large. Download a shorter date range from your bank.'));
+    setFile(null);
+    setPreview(null);
+    setAppPreview(null);
+    setError(null);
+    if (f.size > MAX_APP_IMPORT_BYTES) {
+      setError(new Error(TOO_LARGE));
       return;
     }
     const text = await f.text();
+    setBusy(true);
+    try {
+      const other = await previewAppImport(text, {});
+      if (other) {
+        setAppPreview(other);
+        setFile({ name: f.name, text });
+        return;
+      }
+    } catch (err) {
+      setError(err);
+      return;
+    } finally {
+      setBusy(false);
+    }
+    if (f.size > MAX_IMPORT_BYTES) {
+      setError(new Error(TOO_LARGE));
+      return;
+    }
     setFile({ name: f.name, text });
     // A new file starts from the account's saved columns, or a fresh guess.
     await load(accountId, text, null);
@@ -124,21 +146,37 @@ export function ImportSheet({
   return (
     <Sheet title="Import transactions" onClose={onClose}>
       <div className="form">
-        <label htmlFor="imp-account">Into</label>
-        <select id="imp-account" value={accountId} onChange={(e) => pickAccount(e.target.value)} disabled={busy}>
-          {accounts.map((a) => (
-            <option key={a.account_id} value={a.account_id}>
-              {a.name}
-              {a.mask ? ` ••${a.mask}` : ''}
-            </option>
-          ))}
-        </select>
-        <label htmlFor="imp-file">File from your bank</label>
-        <input id="imp-file" type="file" accept=".csv,.ofx,.qfx,.txt,text/csv" onChange={pickFile} disabled={busy} />
+        {!appPreview && (
+          <>
+            <label htmlFor="imp-account">Into</label>
+            <select id="imp-account" value={accountId} onChange={(e) => pickAccount(e.target.value)} disabled={busy}>
+              {accounts.map((a) => (
+                <option key={a.account_id} value={a.account_id}>
+                  {a.name}
+                  {a.mask ? ` ••${a.mask}` : ''}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        <label htmlFor="imp-file">File from your bank or another app</label>
+        <input
+          id="imp-file"
+          type="file"
+          accept=".csv,.tsv,.ofx,.qfx,.txt,text/csv"
+          onChange={pickFile}
+          disabled={busy}
+        />
         <p className="muted small">
-          CSV, OFX or QFX (Quicken), from your bank's website. Rows already in the app are skipped, so it's fine if the
-          file overlaps an earlier one.
+          CSV, OFX or QFX (Quicken) from your bank's website, or an export from YNAB, Mint or Actual. YNAB's download is
+          a zip: open it and pick the file named Register. Rows already in the app are skipped, so it's fine if the file
+          overlaps an earlier one.
         </p>
+        {busy && !preview && !appPreview && <p className="muted small">Reading the file…</p>}
+
+        {appPreview && file && (
+          <AppImport key={file.text} text={file.text} first={appPreview} onImported={onImported} />
+        )}
 
         {preview?.format === 'csv' && map && (
           <>
@@ -150,7 +188,7 @@ export function ImportSheet({
               onChange={(e) => changeMap({ dateOrder: e.target.value as ImportDateOrder })}
               disabled={busy}
             >
-              {DATE_ORDERS.map((o) => (
+              {IMPORT_DATE_ORDERS.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.label}
                 </option>
