@@ -951,6 +951,25 @@ button.secondary.danger {
 .note.warn {
   background: var(--warn-bg);
 }
+/* A link can lead to a card: clear of the status bar, and in demo mode of its banner. */
+.card.fold {
+  scroll-margin-top: calc(env(safe-area-inset-top) + 16px);
+}
+.demo-banner + .screen .card.fold {
+  scroll-margin-top: calc(env(safe-area-inset-top) + 44px);
+}
+/* The way to the bank's card: on one line, with room for a thumb. */
+.sign-in-note a.link {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: 44px;
+  margin: -8px 0;
+}
+.sign-in-again {
+  width: 100%;
+  margin: 4px 0 8px;
+}
 .field-error {
   color: var(--neg);
   font-size: var(--fs-sub);
@@ -1541,7 +1560,8 @@ button.secondary.danger {
 .alert-icon.price,
 .alert-icon.lowbalance,
 .alert-icon.backup,
-.alert-icon.setup {
+.alert-icon.setup,
+.alert-icon.signin {
   background: var(--neg-soft);
   color: var(--neg);
 }

@@ -32,17 +32,30 @@ export function createPlaidClient({
 /** The narrow client over an SDK client (the real one, or a test's stand-in). */
 export function plaidClient(sdk: Partial<PlaidSdk>): IPlaidClient & { scripts: IPlaidScripts } {
   const api = wrapPlaidClient(sdk) as PlaidSdk;
+  // What every link token asks for, whether it links a bank or signs in to one again.
+  const linkTokenBase = {
+    user: { client_user_id: 'owner' },
+    client_name: 'Budget',
+    language: 'en',
+    country_codes: ['US' as CountryCode],
+  };
   return {
     link: {
       async createLinkToken({ products, optional_products, days_requested, redirect_uri }) {
         const { data } = await api.linkTokenCreate({
-          user: { client_user_id: 'owner' },
-          client_name: 'Budget',
-          language: 'en',
-          country_codes: ['US' as CountryCode],
+          ...linkTokenBase,
           products: products as Products[],
           ...(optional_products ? { optional_products: optional_products as Products[] } : {}),
           ...(days_requested ? { transactions: { days_requested } } : {}),
+          ...(redirect_uri ? { redirect_uri } : {}),
+        });
+        return { link_token: data.link_token, expiration: data.expiration };
+      },
+      // No products: Plaid takes them from the connection.
+      async createRepairToken({ access_token, redirect_uri }) {
+        const { data } = await api.linkTokenCreate({
+          ...linkTokenBase,
+          access_token,
           ...(redirect_uri ? { redirect_uri } : {}),
         });
         return { link_token: data.link_token, expiration: data.expiration };
@@ -122,7 +135,7 @@ export function offlinePlaidClient(message: string): IPlaidClient {
     throw new PlaidError('PLAID_OFF', message);
   };
   return {
-    link: { createLinkToken: fail, exchangePublicToken: fail, removeItem: fail },
+    link: { createLinkToken: fail, createRepairToken: fail, exchangePublicToken: fail, removeItem: fail },
     sync: { transactions: fail, balances: fail, liabilities: fail, holdings: fail, investmentTransactions: fail },
   };
 }

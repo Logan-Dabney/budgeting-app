@@ -181,6 +181,7 @@ export const ALERT_KINDS = [
   'subscription',
   'refund',
   'paycheck',
+  'signin',
   'digest',
   'report',
   'backup',

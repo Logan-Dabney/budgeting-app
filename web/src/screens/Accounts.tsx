@@ -139,12 +139,14 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
               summary={accts.length ? <span className={sum < 0 ? 'neg' : undefined}>{fmt(sum)}</span> : null}
             >
               {item.last_error && item.provider !== 'simplefin' && (
-                <p className="note error">
-                  {item.last_error.startsWith('ITEM_LOGIN_REQUIRED')
-                    ? 'This bank needs you to sign in again.'
-                    : item.last_error}{' '}
-                  <a className="link" href={`#/${SETUP}?from=accounts`}>
-                    Fix it in Settings
+                <p className={`note error${item.needs_sign_in ? ' sign-in-note' : ''}`}>
+                  {item.needs_sign_in ? 'This bank needs you to sign in again.' : item.last_error}{' '}
+                  <a
+                    className="link"
+                    href={`#/${SETUP}?from=accounts&bank=${encodeURIComponent(item.item_id)}`}
+                    aria-label={item.needs_sign_in ? `Sign in again to ${name}` : undefined}
+                  >
+                    {item.needs_sign_in ? 'Sign in again' : 'Fix it in Settings'}
                   </a>
                 </p>
               )}

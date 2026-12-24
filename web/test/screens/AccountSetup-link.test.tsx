@@ -92,3 +92,82 @@ test.each([
   await screen.findByText(/No accounts yet/);
   expect(screen.queryByText(/came back to a different place/)).toBeNull();
 });
+
+// ---- Signing in again to a bank whose sign-in expired ---------------------------------
+
+const EXPIRED = { item_id: 'bank/1', institution_name: 'Chase', kind: 'bank', provider: 'plaid', needs_sign_in: true };
+const REPAIR = '/link/repair/bank%2F1';
+
+/** Runs `steps` with an expired bank linked; answers what was sent to the server, in order. */
+async function withExpiredBank(sync: () => Promise<unknown>, steps: () => Promise<void>): Promise<string[]> {
+  const answer = vi.mocked(api).getMockImplementation()!;
+  const sent: string[] = [];
+  let expired = true;
+  vi.mocked(api).mockImplementation(async (path: string, options) => {
+    if (options?.method === 'POST') sent.push(path);
+    if (path === '/items') return [{ ...EXPIRED, needs_sign_in: expired }];
+    if (path === `${REPAIR}/token`) return { link_token: 'repair-1' };
+    if (path !== `${REPAIR}/sync`) return answer(path, options);
+    const result = await sync();
+    expired = false;
+    return result;
+  });
+  try {
+    await steps();
+  } finally {
+    vi.mocked(api).mockImplementation(answer);
+  }
+  return sent;
+}
+const signedIn = () => act(async () => opened().onSuccess('public-1', { institution: null }));
+
+test('an expired bank is signed in to again on the same link, then synced', async () => {
+  const sent = await withExpiredBank(
+    async () => ({ sync: { added: 3 } }),
+    async () => {
+      show();
+      fireEvent.click(await screen.findByRole('button', { name: 'Sign in again to Chase' }));
+      await waitFor(() => expect(opened()?.token).toBe('repair-1'));
+      await signedIn();
+      await screen.findByText('Signed in, and up to date again.');
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Sign in again to Chase' })).toBeNull());
+    },
+  );
+  expect(sent).toEqual([`${REPAIR}/token`, `${REPAIR}/sync`]); // never /link/exchange
+});
+
+test('a bank that signs you in on its own page finishes the repair when it comes back', async () => {
+  const sent = await withExpiredBank(
+    async () => ({ sync: { error: 'INSTITUTION_DOWN: try later' } }),
+    async () => {
+      show();
+      fireEvent.click(await screen.findByRole('button', { name: 'Sign in again to Chase' }));
+      await waitFor(() => expect(opened()?.token).toBe('repair-1'));
+      cleanup();
+      plaid.options = null;
+      window.history.replaceState(null, '', '/?oauth_state_id=abc#/settings/accounts');
+      show();
+      await waitFor(() => expect(opened()?.token).toBe('repair-1'));
+      expect(opened().receivedRedirectUri).toContain('oauth_state_id=abc');
+      await signedIn();
+      await screen.findByText(/Signed in, but the sync after it failed: INSTITUTION_DOWN/);
+    },
+  );
+  expect(sent).toEqual([`${REPAIR}/token`, `${REPAIR}/sync`]);
+});
+
+test('an alert tapped on this screen opens its bank, also when its card was folded', async () => {
+  await withExpiredBank(
+    async () => ({}),
+    async () => {
+      const { rerender } = show();
+      const button = () => screen.queryByRole('button', { name: 'Sign in again to Chase' });
+      await waitFor(() => expect(button()).toBeTruthy());
+      fireEvent.click(screen.getByRole('button', { name: 'Chase' }));
+      expect(button()).toBeNull();
+      rerender(<AccountSetup navigate={() => {}} params={new URLSearchParams({ bank: 'bank/1' })} />);
+      await waitFor(() => expect(button()).toBeTruthy());
+    },
+  );
+  localStorage.clear();
+});

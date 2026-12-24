@@ -20,7 +20,7 @@ export interface IAlertService extends IReadonlyAlertService {
   markAllAlertsRead(role: PersonRole): void;
   /** Saves the alerts not raised before (by key); returns only the new ones. */
   addAlerts(candidates: AlertCandidate[]): RaisedAlert[];
-  /** Raises the budget, large charge, price and low balance alerts due today; returns only the new ones. */
+  /** Raises the alerts due today, such as a budget near its limit or a bank to sign in to; returns only the new ones. */
   checkAlerts(today: string, options?: { recurring?: Recurring }): RaisedAlert[];
   /** Raises this week's digest alert, once per week; returns it, or nothing when it was raised before. */
   createDigestAlert(today: string): RaisedAlert[];

@@ -138,6 +138,7 @@ test('the narrow client turns each call into the Plaid request it stands for', a
     { link_token: 'l', expiration: 'e' },
   );
   await plaid.link.createLinkToken({ products: ['investments'], redirect_uri: 'https://x/cb' });
+  await plaid.link.createRepairToken({ access_token: 'a', redirect_uri: 'https://x/cb' });
   assert.deepEqual(await plaid.link.exchangePublicToken('p'), { item_id: 'i', access_token: 'a' });
   await plaid.link.removeItem('a');
   await plaid.sync.transactions('a', { cursor: 'c', count: 500 });
@@ -160,6 +161,7 @@ test('the narrow client turns each call into the Plaid request it stands for', a
       },
     ],
     ['linkTokenCreate', { ...base, products: ['investments'], redirect_uri: 'https://x/cb' }],
+    ['linkTokenCreate', { ...base, access_token: 'a', redirect_uri: 'https://x/cb' }],
     ['itemPublicTokenExchange', { public_token: 'p' }],
     ['itemRemove', { access_token: 'a' }],
     ['transactionsSync', { access_token: 'a', cursor: 'c', count: 500 }],
@@ -206,6 +208,7 @@ test('the narrow client rethrows Plaid failures as PlaidError, and the offline o
   const calls: [string, () => Promise<unknown>][] = [
     ['link.createLinkToken', () => plaid.link.createLinkToken({ products: [] })],
     ['link.exchangePublicToken', () => plaid.link.exchangePublicToken('p')],
+    ['link.createRepairToken', () => plaid.link.createRepairToken({ access_token: 'a' })],
     ['link.removeItem', () => plaid.link.removeItem('a')],
     ['sync.transactions', () => plaid.sync.transactions('a', { count: 1 })],
     ['sync.balances', () => plaid.sync.balances('a')],

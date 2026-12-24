@@ -28,6 +28,9 @@ import { INSIGHT_VIEWS, SIMPLEFIN_URL } from '../constants.ts';
 
 const LINK_KEY = 'budget.pendingLink';
 
+/** What Plaid Link is open for: linking a new bank, or signing in again to one already linked. */
+type PendingLink = { token: string; kind: string } | { token: string; repairItemId: string };
+
 // Opens Plaid Link as soon as it's ready. Also handles coming back from a
 // bank's own sign-in page (OAuth banks like Chase).
 // What Plaid Link hands back, for POST /api/link/exchange.
@@ -38,24 +41,26 @@ interface LinkedBody {
 }
 
 function PlaidLauncher({
-  token,
-  kind,
+  link,
   receivedRedirectUri,
   onLinked,
+  onRepaired,
   onExit,
 }: {
-  token: string;
-  kind: string;
+  link: PendingLink;
   receivedRedirectUri?: string;
   onLinked: (body: LinkedBody) => Promise<void>;
+  onRepaired: (itemId: string) => Promise<void>;
   onExit: (err: PlaidLinkError | null) => void;
 }) {
   const { open, ready } = usePlaidLink({
-    token,
+    token: link.token,
     receivedRedirectUri,
     onSuccess: async (publicToken, metadata) => {
       endLink();
-      await onLinked({ public_token: publicToken, kind, institution: metadata.institution });
+      // The bank keeps its connection when it's signed in to again, so there's no token to exchange.
+      if ('repairItemId' in link) await onRepaired(link.repairItemId);
+      else await onLinked({ public_token: publicToken, kind: link.kind, institution: metadata.institution });
     },
     onExit: (err) => {
       endLink();
@@ -94,7 +99,7 @@ export function backLink(params: URLSearchParams): { href: string; label: string
 
 // Settings > Accounts: linking and unlinking banks, adding accounts by hand,
 // editing account details and importing a bank file. The Accounts tab only shows balances.
-// params: edit=<account id> opens that account's sheet; from (and back) set the back link (backLink).
+// params: edit=<account id> opens that account's sheet; bank=<item id> shows that bank's card; from (and back) set the back link (backLink).
 export default function AccountSetup({ navigate, params }: { navigate: Navigate; params: URLSearchParams }) {
   const isOwner = useIsOwner();
   const items = useApi<Item[]>(() => api('/items'), []);
@@ -106,7 +111,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
   const [editManual, setEditManual] = useState<Account | null>(null);
   const [editTerms, setEditTerms] = useState<ComponentProps<typeof DebtTermsSheet>['debt'] | null>(null);
   const [importing, setImporting] = useState(false);
-  const [link, setLink] = useState<{ token: string; kind: string; receivedRedirectUri?: string } | null>(null);
+  const [link, setLink] = useState<{ pending: PendingLink; receivedRedirectUri?: string } | null>(null);
   // How linking, unlinking or importing went. A new object each time, so the same words show again.
   const [status, setStatus] = useState<{ text: string } | null>(null);
   const [error, setError] = useError();
@@ -142,7 +147,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
     if (!window.location.search.includes('oauth_state_id')) return;
     try {
       const saved = JSON.parse(sessionStorage.getItem(LINK_KEY) || 'null');
-      if (saved) return setLink({ ...saved, receivedRedirectUri: window.location.href });
+      if (saved) return setLink({ pending: saved, receivedRedirectUri: window.location.href });
     } catch {
       /* ignore */
     }
@@ -150,33 +155,67 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
     endLink();
     setError(
       new Error(
-        'Your bank signed you in, but came back to a different place than you started from, so nothing was linked. Link it again from here. Your return address has to be the address you open the app at.',
+        'Your bank signed you in, but came back to a different place than you started from, so it didn’t finish. Start again from here. Your return address has to be the address you open the app at.',
       ),
     );
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const startLink = async (kind: string) => {
+  // Asks for a link token and opens Plaid Link with it. It is remembered too: some banks sign you in on
+  // their own page and come back to a new one.
+  const openPlaid = async (getPending: () => Promise<PendingLink>) => {
     setStatus(null);
     setError(null);
     setBusy(true);
     try {
-      const { link_token: token } = await api('/link/token', { method: 'POST', body: { kind } });
+      const pending = await getPending();
       try {
-        sessionStorage.setItem(LINK_KEY, JSON.stringify({ token, kind }));
+        sessionStorage.setItem(LINK_KEY, JSON.stringify(pending));
       } catch {
         /* ignore */
       }
-      setLink({ token, kind });
+      setLink({ pending });
     } catch (err) {
       // Plaid checks the return address on every link, whichever bank it is for.
       const refused = err instanceof ApiError && /redirect uri/i.test(err.message);
       setError(
         refused
           ? new Error(
-              'Plaid doesn’t know your return address yet, so no bank can be linked. Add it in Plaid’s dashboard under Allowed redirect URIs, or clear it in Settings > Keys and services.',
+              'Plaid doesn’t know your return address yet, so it can’t open your bank. Add it in Plaid’s dashboard under Allowed redirect URIs, or clear it in Settings > Keys and services.',
             )
           : err,
       );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startLink = (kind: string) =>
+    openPlaid(async () => {
+      const { link_token: token } = await api('/link/token', { method: 'POST', body: { kind } });
+      return { token, kind };
+    });
+
+  const startRepair = (itemId: string) =>
+    openPlaid(async () => {
+      const { link_token: token } = await api(`/link/repair/${encodeURIComponent(itemId)}/token`, { method: 'POST' });
+      return { token, repairItemId: itemId };
+    });
+
+  const onRepaired = async (itemId: string) => {
+    setLink(null);
+    setBusy(true);
+    setStatus({ text: 'Signed in. Pulling in what’s new…' });
+    try {
+      const res = await api(`/link/repair/${encodeURIComponent(itemId)}/sync`, { method: 'POST' });
+      setStatus({
+        text: res.sync?.error
+          ? `Signed in, but the sync after it failed: ${res.sync.error}`
+          : 'Signed in, and up to date again.',
+      });
+      await reloadAll();
+    } catch (err) {
+      setStatus(null);
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -267,16 +306,31 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
       {items.data?.map((item) => {
         const accts = (accounts.data ?? []).filter((a) => a.item_id === item.item_id);
         return (
-          <Section key={item.item_id} id={`setup.${item.item_id}`} title={item.institution_name || 'Institution'}>
-            {item.last_error && (
-              <p className="note error">
-                {item.last_error.startsWith('ITEM_LOGIN_REQUIRED')
-                  ? isOwner
-                    ? 'This bank needs you to sign in again. Unlinking it and linking it again fixes that, but unlinking deletes its transactions from the app first.'
-                    : 'This bank needs signing in to again. The person who runs this app can do that by unlinking it and linking it again.'
-                  : item.last_error}
-              </p>
+          <Section
+            key={item.item_id}
+            id={`setup.${item.item_id}`}
+            title={item.institution_name || 'Institution'}
+            forceOpen={item.item_id === params.get('bank')}
+            // Once the lists are in: the loading rows above it would move it after scrolling to it.
+            show={item.item_id === params.get('bank') && Boolean(manual.data && accounts.data)}
+          >
+            {item.needs_sign_in && (
+              <>
+                <p className="note error">
+                  {item.institution_name || 'This bank'} needs you to sign in again. Your transactions and categories
+                  stay, and the app catches up on what it missed.
+                </p>
+                <button
+                  className="primary sign-in-again"
+                  onClick={() => startRepair(item.item_id)}
+                  disabled={busy}
+                  aria-label={`Sign in again to ${item.institution_name || 'this bank'}`}
+                >
+                  Sign in again
+                </button>
+              </>
             )}
+            {item.last_error && !item.needs_sign_in && <p className="note error">{item.last_error}</p>}
             {item.last_error && item.provider === 'simplefin' && (
               <div className="simplefin-fix">
                 <a className="link" href={SIMPLEFIN_URL} target="_blank" rel="noreferrer">
@@ -503,11 +557,14 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
 
       {link && (
         <PlaidLauncher
-          {...link}
+          link={link.pending}
+          receivedRedirectUri={link.receivedRedirectUri}
           onLinked={onLinked}
+          onRepaired={onRepaired}
           onExit={(err) => {
             setLink(null);
-            if (err) setError(new Error(err.display_message || err.error_message || 'Linking was cancelled.'));
+            const cancelled = 'repairItemId' in link.pending ? 'Signing in was cancelled.' : 'Linking was cancelled.';
+            if (err) setError(new Error(err.display_message || err.error_message || cancelled));
           }}
         />
       )}

@@ -21,6 +21,7 @@ export function fakePlaid({ link = {}, sync = {} }: { link?: Partial<IPlaidLink>
     calls,
     link: {
       createLinkToken: unexpected('link.createLinkToken'),
+      createRepairToken: unexpected('link.createRepairToken'),
       exchangePublicToken: unexpected('link.exchangePublicToken'),
       removeItem: unexpected('link.removeItem'),
       ...link,
