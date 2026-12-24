@@ -42,7 +42,7 @@ test('half, all or an amount of a charge: whoever’s account it is on paid, see
   add('dinner', 45.01);
   add('gas', 30, 'sam');
   add('shoes', 80);
-  assert.deepEqual(shared.setShare('dinner', ALEX, { person_id: SAM, percent: 50 }), {
+  assert.deepEqual(shared.setShare('dinner', ALEX, { person_id: SAM, percent: 50 }).share, {
     paid_by: ALEX,
     owed_by: SAM,
     percent: 50,
@@ -59,7 +59,13 @@ test('half, all or an amount of a charge: whoever’s account it is on paid, see
   // Sharing it again replaces how; null stops.
   shared.setShare('shoes', ALEX, { person_id: SAM, amount: 500 });
   assert.equal(owes(), 72.5, 'never more than the charge');
-  assert.equal(shared.setShare('shoes', ALEX, { person_id: null }), null);
+  assert.deepEqual(shared.setShare('shoes', ALEX, { person_id: null }), {
+    share: null,
+    before: {
+      transaction_id: 'shoes',
+      share: { paid_by: ALEX, owed_by: SAM, percent: null, fixed_amount: 500, amount: 80 },
+    },
+  });
   assert.equal(owes(), -7.5);
 
   const rows = services.transactionService.getTransactions({});
@@ -102,7 +108,7 @@ test('what can’t be shared, and by whom', () => {
 
   // An account that became everyone's: what was shared before can still change.
   db.exec("UPDATE accounts SET person_id = NULL WHERE account_id = 'alex'");
-  assert.equal(shared.setShare('dinner', SAM, { person_id: ALEX, percent: 25 })?.paid_by, ALEX);
+  assert.equal(shared.setShare('dinner', SAM, { person_id: ALEX, percent: 25 }).share?.paid_by, ALEX);
 });
 
 test('only the household’s part is shared, and a refund takes its part back', () => {
@@ -127,9 +133,9 @@ test('only the household’s part is shared, and a refund takes its part back', 
   assert.equal(owes(), 45);
 
   add('refund', -20);
-  assert.equal(shared.setShare('refund', ALEX, { person_id: SAM, percent: 50 })?.amount, -10);
+  assert.equal(shared.setShare('refund', ALEX, { person_id: SAM, percent: 50 }).share?.amount, -10);
   assert.equal(owes(), 35);
-  assert.equal(shared.setShare('refund', ALEX, { person_id: SAM, amount: 5 })?.amount, -5);
+  assert.equal(shared.setShare('refund', ALEX, { person_id: SAM, amount: 5 }).share?.amount, -5);
   assert.equal(owes(), 40);
 });
 
@@ -209,7 +215,7 @@ test('settling up: all of it or a part, whoever owes is who paid, and it can be 
   add('dinner', 100);
   shared.setShare('dinner', ALEX, { person_id: SAM, percent: 50 });
   const pay = (who: number, other: number, body?: object) =>
-    shared.addPayment(who, String(other), body as Record<string, unknown>, TODAY);
+    shared.addPayment(who, String(other), { from_id: owes(ALEX, SAM) > 0 ? SAM : ALEX, ...body }, TODAY);
   for (const body of [{ amount: 0 }, { amount: -1 }, { amount: 'x' }, { amount: 50.01 }, { paid_on: '2026-12-21' }])
     assert.throws(() => pay(ALEX, SAM, body), { status: 400 });
   // Sam records it too.
@@ -218,6 +224,7 @@ test('settling up: all of it or a part, whoever owes is who paid, and it can be 
   pay(ALEX, SAM);
   assert.equal(owes(), 0);
   assert.throws(() => pay(ALEX, SAM), { status: 400, message: /even/ });
+  for (const from_id of [KIM, null, '2']) assert.throws(() => pay(ALEX, SAM, { from_id }), { status: 400 });
   assert.equal(shared.getBalances(ALEX)[0].used, true);
   assert.equal(shared.getBalances(ALEX)[1].used, false);
 
@@ -299,7 +306,7 @@ test('the budget counts a shared charge once, and someone who leaves takes what 
   const lines = () => db.prepare('SELECT * FROM transaction_lines').all();
   const before = lines();
   shared.setShare('dinner', ALEX, { person_id: SAM, percent: 50 });
-  services.sharedCostService.addPayment(ALEX, SAM, { amount: 10 }, TODAY);
+  services.sharedCostService.addPayment(ALEX, SAM, { from_id: SAM, amount: 10 }, TODAY);
   assert.deepEqual(lines(), before);
   assert.equal(owes(), 40);
   services.identityService.removeMember(SAM);
@@ -309,4 +316,138 @@ test('the budget counts a shared charge once, and someone who leaves takes what 
     shared.getBalances(ALEX).map((b) => b.name),
     ['Kim'],
   );
+});
+
+test('settling up from an old screen: a payment is never saved the wrong way round', () => {
+  const { shared, add, owes, db } = setUp();
+  add('dinner', 100);
+  add('hotel', 300, 'sam');
+  shared.setShare('dinner', ALEX, { person_id: SAM, percent: 50 });
+  // Alex's screen says Sam owes 50; by now Alex owes Sam 100.
+  shared.setShare('hotel', SAM, { person_id: ALEX, percent: 50 });
+  assert.throws(() => shared.addPayment(ALEX, SAM, { from_id: SAM, amount: 50 }, TODAY), { status: 409 });
+  assert.equal(owes(), -100);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM settle_ups').get()?.n, 0);
+});
+
+test('the usual split belongs to two people: a third keeps theirs, and someone new starts at half', () => {
+  const { shared, services, db } = setUp();
+  const percents = (id: number) => shared.getBalances(id).map((b) => [b.name, b.their_percent]);
+  shared.setUsualSplit(ALEX, KIM, 30);
+  shared.setUsualSplit(SAM, ALEX, 60);
+  shared.setUsualSplit(SAM, KIM, 20);
+  assert.deepEqual(percents(ALEX), [
+    ['Sam', 40],
+    ['Kim', 30],
+  ]);
+  assert.deepEqual(percents(KIM), [
+    ['Alex', 70],
+    ['Sam', 80],
+  ]);
+  services.identityService.removeMember(SAM);
+  db.exec("INSERT INTO people (id, name, role, passcode_hash) VALUES (2, 'Robin', 'member', 'h')");
+  assert.equal(shared.getBalances(ALEX).find((b) => b.name === 'Robin')?.their_percent, 50);
+});
+
+test('Undo leaves a charge that two others share by now, and one that isn’t the payer’s', () => {
+  const { shared, add, owes, services, db } = setUp();
+  const svc = services.transactionService;
+  add('dinner', 100);
+  shared.setShare('dinner', SAM, { person_id: ALEX, percent: 50 });
+  const { before } = svc.changeTransactions({ ids: ['dinner'], share: null }, SAM);
+  shared.setShare('dinner', ALEX, { person_id: KIM, percent: 50 });
+  svc.restoreTransactions({ transactions: before }, SAM);
+  assert.deepEqual([owes(ALEX, SAM), owes(ALEX, KIM)], [0, 50]);
+
+  shared.setShare('dinner', ALEX, { person_id: null });
+  const madeUp = { paid_by: SAM, owed_by: ALEX, percent: 100, fixed_amount: null, amount: 100 };
+  svc.restoreTransactions({ transactions: [{ transaction_id: 'dinner', share: madeUp }] }, SAM);
+  assert.equal(owes(), 0);
+  // Its account is everyone's by now: nobody's in particular, so Undo still works.
+  db.exec("UPDATE accounts SET person_id = NULL WHERE account_id = 'alex'");
+  svc.restoreTransactions({ transactions: before }, SAM);
+  assert.equal(owes(), 50);
+});
+
+test('a charge stays with who paid it when its account becomes someone else’s', () => {
+  const { shared, add, db } = setUp();
+  add('dinner', 100);
+  shared.setShare('dinner', ALEX, { person_id: SAM, percent: 50 });
+  db.exec("UPDATE accounts SET person_id = 2 WHERE account_id = 'alex'");
+  assert.equal(shared.setShare('dinner', ALEX, { person_id: SAM, percent: 100 }).share?.paid_by, ALEX);
+  shared.setShareOfOne('dinner', SAM, { person_id: ALEX, part: 'usual' });
+  assert.equal(shared.getSharesOfTransactions(['dinner']).get('dinner')?.paid_by, ALEX);
+});
+
+test('money that paid a friend’s part back goes: what is shared grows, whichever way it went', async () => {
+  // 120, of which a friend owed 30, paid 20 and never the rest: 100 is the household's, then all of it.
+  const start = () => {
+    const made = setUp();
+    const { db, add, category, services, shared } = made;
+    db.exec(`INSERT INTO items (item_id, access_token_enc, kind) VALUES ('other', 'x', 'bank'), ('own', '', 'manual');
+      INSERT INTO accounts (account_id, item_id, name, type) VALUES
+        ('otheraccount', 'other', 'Other', 'depository'), ('ownaccount', 'own', 'Own', 'depository');`);
+    return {
+      ...made,
+      owedWithPaymentOn: (account: string) => {
+        add('dinner', 120);
+        add('payment', -20, account);
+        const dining = category('Dining Out');
+        const parts = services.splitService.saveSplits('dinner', [
+          { category_id: dining, amount: 90 },
+          { category_id: dining, amount: 30, owed_by: 'Friend' },
+        ]);
+        services.paybackService.addPayback(parts[1].id, { transaction_id: 'payment', amount: 20 }, TODAY);
+        services.paybackService.setOwedClosed(parts[1].id, true, TODAY);
+        shared.setShare('dinner', ALEX, { person_id: SAM, percent: 50 });
+        return made.owes();
+      },
+    };
+  };
+  const synced = start();
+  assert.equal(synced.owedWithPaymentOn('alex'), 50);
+  await syncBank(synced.db, [], ['payment']);
+  assert.equal(synced.owes(), 60);
+
+  const unlinked = start();
+  assert.equal(unlinked.owedWithPaymentOn('otheraccount'), 50);
+  unlinked.db.exec("UPDATE items SET access_token_enc = '' WHERE item_id = 'other'");
+  await unlinked.services.linkService.removeConnection('other');
+  assert.equal(unlinked.owes(), 60);
+
+  const deleted = start();
+  assert.equal(deleted.owedWithPaymentOn('ownaccount'), 50);
+  assert.equal(deleted.services.manualAccountService.deleteManualAccount('ownaccount'), true);
+  assert.equal(deleted.owes(), 60);
+});
+
+test('a charge the bank takes back, and an imported copy of one shared already, aren’t owed for', async () => {
+  const { shared, add, owes, db } = setUp();
+  add('cancelled', 100);
+  add('imported', 40, 'alex', { name: 'Market', day: '2026-12-11' });
+  add('pending', 40, 'alex', { name: 'Market', pending: 1, day: '2026-12-11' });
+  db.exec("UPDATE transactions SET import_source = 'csv' WHERE transaction_id = 'imported'");
+  for (const id of ['cancelled', 'imported', 'pending']) shared.setShare(id, ALEX, { person_id: SAM, percent: 50 });
+  assert.equal(owes(), 90);
+  await syncBank(
+    db,
+    [{ transaction_id: 'posted', pending_transaction_id: 'pending', amount: 40, name: 'Market' }],
+    ['cancelled', 'pending'],
+  );
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions').get()?.n, 1);
+  assert.equal(owes(), 20);
+});
+
+test('cash back in a split isn’t shared, and a new name is kept for when the charge is gone', () => {
+  const { shared, add, owes, services, category, stores } = setUp();
+  add('costco', 100);
+  shared.setShare('costco', ALEX, { person_id: SAM, percent: 50 });
+  services.splitService.saveSplits('costco', [
+    { category_id: category('Groceries'), amount: 60 },
+    { category_id: category('Transfers'), amount: 40 },
+  ]);
+  assert.equal(owes(), 30);
+  services.transactionService.changeTransactionDetails('costco', { display_name: 'Party food' });
+  stores.links.deleteLink('bank');
+  assert.equal(shared.getEntries(ALEX, SAM)[0].name, 'Party food');
 });

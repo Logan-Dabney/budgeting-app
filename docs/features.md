@@ -171,8 +171,8 @@ Everything the app does, screen by screen. Want to see it first? Run the
   - If a friend owes you some of a charge too, you two share only the rest.
   - Charges from an account that is Ours aren't tracked, since nobody paid them alone. Neither is paying off one
     person's card from a joint account: if joint money pays a card, mark it Ours.
-  - Unlinking a bank keeps what you owe each other. Hiding a charge does too. A pending charge that never posts
-    drops out. Removing someone forgets what you and they owed each other.
+  - Unlinking a bank keeps what you owe each other. Hiding a charge does too. A charge the bank takes
+    back, or a pending one that never posts, drops out. One you move to Transfers later stays shared until you pick No. Removing someone forgets what you and they owed each other.
 - **Backups**: nightly encrypted copies of the database to a folder of your choice. See
   [backups.md](backups.md).
 - **Recent problems** (Settings > Recent problems): the newest errors and warnings from the server, such as a

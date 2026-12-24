@@ -13,6 +13,12 @@ export type CostShare = {
   amount: number;
 };
 
+/** How a charge was shared before a change (null: it wasn't), for Undo (POST /api/transactions/restore). */
+export type ShareBefore = { transaction_id: string; share: CostShare | null };
+
+/** What sharing a charge did (PUT /api/transactions/:id/share). */
+export type ShareChange = { share: CostShare | null; before: ShareBefore };
+
 /** Where you stand with someone else who uses the app (GET /api/shared, one for each). */
 export type SharedBalance = {
   person_id: number;

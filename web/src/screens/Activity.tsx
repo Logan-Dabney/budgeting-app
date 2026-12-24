@@ -3,7 +3,7 @@ import type { ChangeEvent, ReactNode } from 'react';
 import type { Category } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
 import type { BulkChange, TransactionBefore } from '../../../shared/types/transactions.ts';
-import type { CostShare, SharedBalance } from '../../../shared/types/shared-costs.ts';
+import type { CostShare, ShareChange, SharedBalance } from '../../../shared/types/shared-costs.ts';
 import type { OwedPart } from '../../../shared/types/owed.ts';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
@@ -43,7 +43,6 @@ import { WhoseFilter } from '../components/WhoseFilter.tsx';
 import { WhoseTag } from '../components/WhoseTag.tsx';
 import { ShareFields, peopleToShareWith, shareBody, shareProblem, startPick } from '../components/ShareFields.tsx';
 import type { ShareableCharge } from '../components/ShareFields.tsx';
-import { bodyOfShare } from '../api/shared.ts';
 import { FundSelect, fundEmoji } from '../components/FundSelect.tsx';
 import { dayLabel, thisMonth, monthLabel, monthBounds, shiftMonth } from '../utils/dates.ts';
 import { fmt, plural, toCents } from '../utils/format.ts';
@@ -163,8 +162,8 @@ interface SheetSaved {
   category?: CategorySaved;
   fund?: FundSaved;
   tax?: boolean;
-  /** How it is shared was saved: what somebody owes for it now, or null when it isn't shared. */
-  share?: CostShare | null;
+  /** How it is shared was saved, with how it was before the first Save. */
+  share?: ShareChange;
   rules: RuleChange[];
   /** Who owes you for it was saved too: the parts it has since. */
   splits?: SplitPart[];
@@ -478,8 +477,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     }
     if (had.length && (res.category || res.splits)) await parts();
     // Last: how much of it there is to share depends on its category and parts.
-    if (res.share !== undefined)
-      await step(() => api(`${path}/share`, { method: 'PUT', body: bodyOfShare(t.share, me?.id) }));
+    const { share } = res;
+    if (share) await step(() => restoreTransactions([share.before]));
     // The sheet stays open after some saves: it shows the charge as it was again.
     setSelected((s) => (s?.transaction_id === t.transaction_id ? t : s));
     say(failed ? `Couldn't undo all of it: ${toError(failed).message}` : 'Put back as it was.');
@@ -871,8 +870,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               funds.reload();
             }
             if (res.tax) said.push('Tax tag saved.');
-            if (res.share) said.push(`Shared: ${sharedPart(res.share)}.`);
-            else if (res.share === null) said.push('Not shared any more.');
+            if (res.share)
+              said.push(res.share.share ? `Shared: ${sharedPart(res.share.share)}.` : 'Not shared any more.');
             say(said.join(' '), { label: 'Undo', onSelect: () => undoSave(txn, res) });
             reload();
           }}
@@ -1036,17 +1035,20 @@ function Recategorize({
   const taxChanged = taxTag !== startTax;
   // Sharing it with someone else who uses the app: spending, paid from an account of one of you.
   const myId = useContext(PersonContext)?.id;
-  const paidBy = txn.account_person_id ?? txn.share?.paid_by ?? null;
+  const paidBy = txn.share?.paid_by ?? txn.account_person_id ?? null;
+  const isSpending = (id: number | null) => (categories.find((c) => c.id === id)?.kind ?? 'expense') === 'expense';
+  // What there is to share: without what a friend owes you, and of a split one only the spending.
+  const household = txn.splits?.length
+    ? txn.splits.reduce((sum, s) => sum + (isSpending(s.category_id) ? toCents(s.counted) : 0), 0) / 100
+    : txn.amount;
   const charge: ShareableCharge | null =
-    paidBy !== null && myId !== undefined ? { paidBy, myId, amount: yourShare(txn) } : null;
+    paidBy !== null && myId !== undefined ? { paidBy, myId, amount: household } : null;
   const shareWith = charge ? peopleToShareWith(charge, people) : [];
   const start = charge && shareWith.length ? startPick(charge, txn.share ?? null, shareWith) : null;
   const [sharePick, setSharePick] = useState(start);
   const isShared = Boolean(txn.share);
-  const spending =
-    Boolean(txn.splits?.length) ||
-    (categories.find((c) => String(c.id) === categoryId)?.kind ?? 'expense') === 'expense';
-  const canShare = !txn.pays_back && toCents(yourShare(txn)) !== 0 && (isShared || (spending && !txn.hidden));
+  const spending = Boolean(txn.splits?.length) || isSpending(Number(categoryId) || null);
+  const canShare = !txn.pays_back && toCents(household) !== 0 && (isShared || (spending && !txn.hidden));
   // Shared between two others: nothing of it is yours to change.
   const othersShare = txn.share && txn.share.paid_by !== myId && txn.share.owed_by !== myId;
   // By what Save would send: who with, before how much, is no change yet.
@@ -1065,16 +1067,18 @@ function Recategorize({
     category?: { body: string; res: CategorySaved };
     fund?: { body: string; res: FundSaved };
     tax?: { body: string; res: true };
-    share?: { body: string; res: { share: CostShare | null } };
+    share?: { body: string; res: ShareChange };
   }>({});
   // Every rule change Save made, in order, for Undo.
   const ruleChanges = useRef<RuleChange[]>([]);
+  // How it was shared before Save first changed that, for Undo.
+  const sharedBefore = useRef<ShareChange['before'] | null>(null);
   const sentAnything = () => Object.keys(sent.current).length > 0;
   const result = (): SheetSaved => ({
     category: sent.current.category?.res,
     fund: sent.current.fund?.res,
     tax: Boolean(sent.current.tax),
-    share: sent.current.share?.res.share,
+    share: sent.current.share && { ...sent.current.share.res, before: sharedBefore.current! },
     rules: [...ruleChanges.current],
   });
   // Closing after part of a Save went through still reports it and refreshes the list.
@@ -1133,6 +1137,7 @@ function Recategorize({
       const last = sent.current[name];
       if (last ? last.body === key : !changedFromStart) return;
       const res: T = await api(url, { method, body });
+      if (name === 'share') sharedBefore.current ??= (res as ShareChange).before;
       const rule = (res as { rule?: RuleChange } | null)?.rule;
       if (rule) ruleChanges.current.push(rule);
       (sent.current as Record<string, { body: string; res: unknown }>)[name] = { body: key, res: res ?? true };
@@ -1448,14 +1453,28 @@ function Recategorize({
               )}
             </div>
           </Section>
-          {canShare && !othersShare && charge && sharePick && (
-            <ShareFields charge={charge} people={shareWith} pick={sharePick} onChange={setSharePick} />
+          {canShare && !othersShare && people.length > 0 && (
+            <Section
+              id="activity.share"
+              title={`Share with ${people.length > 1 ? 'someone' : people[0].name}`}
+              summary={txn.share && fmt(Math.abs(txn.share.amount))}
+              defaultOpen={false}
+              forceOpen={isShared}
+              keepMounted
+              className="sheet-more"
+            >
+              {charge && sharePick ? (
+                <ShareFields charge={charge} people={shareWith} pick={sharePick} onChange={setSharePick} />
+              ) : (
+                <p className="muted small">
+                  This was paid from an account that is everyone’s, so nobody owes anyone for it. If the account is one
+                  person’s, say so in Settings › Accounts.
+                </p>
+              )}
+            </Section>
           )}
-          {canShare && people.length > 0 && paidBy === null && (
-            <p className="muted small">
-              Paid from an account that is everyone’s, so nobody owes anyone for it. If it’s one person’s, say so in{' '}
-              <a href="#/settings/accounts">Settings › Accounts</a>.
-            </p>
+          {isShared && people.length === 0 && (
+            <p className="muted small">Couldn’t load who shares this one. Close it and try again.</p>
           )}
           <ErrorNote error={error} />
           <button className="primary" disabled={(!changed && !sentAnything()) || saving || shareError !== null}>

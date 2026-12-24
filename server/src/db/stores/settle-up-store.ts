@@ -5,8 +5,8 @@ import { BaseStore } from './base-store.ts';
 
 export class SettleUpStore extends BaseStore implements ISettleUpStore {
   #byId = this.db.prepare<[id: number], SettleUpRow>('SELECT * FROM settle_ups WHERE id = ?');
-  #insert = this.db.prepare<NewSettleUp>(
-    'INSERT INTO settle_ups (from_id, to_id, amount, paid_on) VALUES (:from_id, :to_id, :amount, :paid_on)',
+  #insert = this.db.prepare<NewSettleUp, SettleUpRow>(
+    'INSERT INTO settle_ups (from_id, to_id, amount, paid_on) VALUES (:from_id, :to_id, :amount, :paid_on) RETURNING *',
   );
   #delete = this.db.prepare<[id: number]>('DELETE FROM settle_ups WHERE id = ?');
 
@@ -14,13 +14,13 @@ export class SettleUpStore extends BaseStore implements ISettleUpStore {
     return this.#byId.get(id);
   }
 
-  insertSettleUp(payment: NewSettleUp): void {
-    this.#insert.run({
+  insertSettleUp(payment: NewSettleUp): SettleUpRow {
+    return this.#insert.get({
       from_id: payment.from_id,
       to_id: payment.to_id,
       amount: payment.amount,
       paid_on: payment.paid_on,
-    });
+    })!; // RETURNING always gives the row
   }
 
   deleteSettleUp(id: number): void {

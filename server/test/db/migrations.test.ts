@@ -193,10 +193,11 @@ for (const [kind, make] of Object.entries(LEGACY)) {
     // 0013 adds an empty paybacks table and two columns to transaction_splits: no part is owed.
     assert.deepEqual(after.paybacks, []);
     delete after.paybacks;
-    // 0016 adds two empty tables, and the usual split to people.
-    assert.deepEqual([after.shared_costs, after.settle_ups], [[], []]);
+    // 0016 adds three empty tables.
+    assert.deepEqual([after.shared_costs, after.settle_ups, after.usual_splits], [[], [], []]);
     delete after.shared_costs;
     delete after.settle_ups;
+    delete after.usual_splits;
     // 0014 adds checked_category_id to transactions: its category, as posted ones already here count as checked.
     after.transactions = after.transactions.map((row) => {
       const { checked_category_id: checked, ...rest } = row as Record<string, unknown>;

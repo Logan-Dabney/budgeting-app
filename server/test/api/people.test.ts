@@ -445,8 +445,8 @@ test('who owes whom: each one signs in to their own side of it, and the budget s
   const saved = await call('PUT', '/transactions/t1/share', auth, { person_id: 1, percent: 50 });
   assert.deepEqual([saved.status, saved.body.share.paid_by, saved.body.share.amount], [200, 1, 45]);
   assert.deepEqual([await seen(owner), await seen(auth)], [[['Sam', 45]], [['Alex', -45]]]);
-  assert.equal((await call('POST', '/shared/1/payments', auth, { amount: 20 })).status, 201);
-  assert.equal((await call('POST', '/shared/1/payments', auth, { amount: 26 })).status, 400);
+  assert.equal((await call('POST', '/shared/1/payments', auth, { from_id: id, amount: 20 })).status, 201);
+  assert.equal((await call('POST', '/shared/1/payments', auth, { from_id: id, amount: 26 })).status, 400);
   assert.deepEqual(await seen(owner), [['Sam', 25]]);
   assert.deepEqual((await call('PUT', `/shared/${id}/split`, owner, { percent: 40 })).body, { percent: 40 });
   const { body: entries } = await call('GET', '/shared/1', auth);

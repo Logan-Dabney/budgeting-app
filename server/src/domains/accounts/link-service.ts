@@ -3,6 +3,7 @@ import { SIMPLEFIN_LINK_ID } from '../../config/constants.ts';
 import { HttpError } from '../../utils/http-errors.ts';
 import { describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { encryptAccessToken, readAccessToken } from './sync-service.ts';
+import type { ISharedCostService } from '../household/interfaces/shared-cost-service.ts';
 import type { IPlaidLink } from '../../clients/plaid/interfaces/plaid-client.ts';
 import type { ISimplefinClient } from '../../clients/simplefin/interfaces/simplefin-client.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
@@ -43,6 +44,7 @@ export class LinkService implements ILinkService {
   #transactionRunner: ITransactionRunner;
   #syncService: ISyncService;
   #historyLoadService: IHistoryLoadService;
+  #sharedCostService: ISharedCostService;
   #encryptionKey: Buffer;
   #getRedirectUri: () => string | undefined;
   #logService: ILogService;
@@ -56,6 +58,7 @@ export class LinkService implements ILinkService {
     transactionRunner,
     syncService,
     historyLoadService,
+    sharedCostService,
     encryptionKey,
     getRedirectUri,
     logService,
@@ -69,6 +72,7 @@ export class LinkService implements ILinkService {
     transactionRunner: ITransactionRunner;
     syncService: ISyncService;
     historyLoadService: IHistoryLoadService;
+    sharedCostService: ISharedCostService;
     encryptionKey: Buffer;
     /** PLAID_REDIRECT_URI, for banks that sign in through their own app. */
     getRedirectUri: () => string | undefined;
@@ -82,6 +86,7 @@ export class LinkService implements ILinkService {
     this.#transactionRunner = transactionRunner;
     this.#syncService = syncService;
     this.#historyLoadService = historyLoadService;
+    this.#sharedCostService = sharedCostService;
     this.#encryptionKey = encryptionKey;
     this.#getRedirectUri = getRedirectUri;
     this.#logService = logService;
@@ -190,6 +195,8 @@ export class LinkService implements ILinkService {
       }
     }
     this.#linkStore.deleteLink(item.item_id);
+    // Money that paid someone back may have gone with it.
+    this.#sharedCostService.fitSharesToCharges();
     this.#historyLoadService.finishHistoryLoad(item.item_id);
     return { removed: item.item_id, plaid_notified: told };
   }

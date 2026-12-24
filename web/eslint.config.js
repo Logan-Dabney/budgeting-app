@@ -35,7 +35,7 @@ const SAVING_COMPONENTS = [
   'src/components/SetPasscodeSheet.tsx',
   'src/components/SettleUpSheet.tsx',
   'src/components/ShareFields.tsx',
-  'src/components/SharedCard.tsx',
+  'src/components/SharedCards.tsx',
   'src/components/SharedEntries.tsx',
   'src/components/SimplefinAccountSheet.tsx',
   'src/components/SimplefinLinkSheet.tsx',

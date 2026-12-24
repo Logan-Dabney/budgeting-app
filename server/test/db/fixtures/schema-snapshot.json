@@ -1335,7 +1335,7 @@
       "indexes": ["idx_paybacks_transaction unique=0 origin=c", "sqlite_autoindex_paybacks_1 unique=1 origin=u"]
     },
     "people": {
-      "sql": "CREATE TABLE people (\n  -- AUTOINCREMENT: a removed person's id is never given to the next one.\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL UNIQUE COLLATE NOCASE,\n  role TEXT NOT NULL CHECK (role IN ('owner', 'member')),\n  passcode_hash TEXT,             -- a member's passcode, hashed; NULL for the owner\n  created_at TEXT NOT NULL DEFAULT (datetime('now')), split_weight INTEGER NOT NULL DEFAULT 50 CHECK (split_weight BETWEEN 1 AND 99),\n  CHECK ((role = 'owner') = (passcode_hash IS NULL))\n)",
+      "sql": "CREATE TABLE people (\n  -- AUTOINCREMENT: a removed person's id is never given to the next one.\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL UNIQUE COLLATE NOCASE,\n  role TEXT NOT NULL CHECK (role IN ('owner', 'member')),\n  passcode_hash TEXT,             -- a member's passcode, hashed; NULL for the owner\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  CHECK ((role = 'owner') = (passcode_hash IS NULL))\n)",
       "columns": [
         {
           "name": "created_at",
@@ -1370,13 +1370,6 @@
           "type": "TEXT",
           "notnull": 1,
           "default": null,
-          "pk": 0
-        },
-        {
-          "name": "split_weight",
-          "type": "INTEGER",
-          "notnull": 1,
-          "default": "50",
           "pk": 0
         }
       ],
@@ -1677,7 +1670,7 @@
       "indexes": ["sqlite_autoindex_settings_1 unique=1 origin=pk"]
     },
     "settle_ups": {
-      "sql": "CREATE TABLE settle_ups (\n  id INTEGER PRIMARY KEY,\n  from_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  to_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  amount REAL NOT NULL CHECK (amount > 0),\n  paid_on TEXT NOT NULL CHECK (paid_on IS date(paid_on)),\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  CHECK (from_id != to_id)\n)",
+      "sql": "CREATE TABLE settle_ups (\n  id INTEGER PRIMARY KEY,\n  from_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  to_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  amount REAL NOT NULL CHECK (typeof(amount) = 'real' AND amount > 0),\n  paid_on TEXT NOT NULL CHECK (paid_on IS date(paid_on)),\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  CHECK (from_id != to_id)\n)",
       "columns": [
         {
           "name": "amount",
@@ -1729,7 +1722,7 @@
       "indexes": ["idx_settle_ups_from unique=0 origin=c", "idx_settle_ups_to unique=0 origin=c"]
     },
     "shared_costs": {
-      "sql": "CREATE TABLE shared_costs (\n  id INTEGER PRIMARY KEY,\n  -- NULL once the charge is gone (its bank was unlinked): what is owed for it stays, under the name and day below.\n  transaction_id TEXT UNIQUE REFERENCES transactions(transaction_id) ON DELETE SET NULL,\n  name TEXT NOT NULL,\n  date TEXT NOT NULL CHECK (date IS date(date)),\n  paid_by INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  owed_by INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  -- How much of it owed_by pays: a percentage, which follows the charge when its amount changes, or an amount.\n  percent INTEGER CHECK (percent BETWEEN 1 AND 100),\n  fixed_amount REAL CHECK (fixed_amount > 0),\n  amount REAL NOT NULL, -- what owed_by owes paid_by for it, to the cent; negative for a refund\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  CHECK (paid_by != owed_by),\n  CHECK ((percent IS NULL) != (fixed_amount IS NULL))\n)",
+      "sql": "CREATE TABLE shared_costs (\n  id INTEGER PRIMARY KEY,\n  -- NULL once the charge is gone (its bank was unlinked): what is owed for it stays, under the name and day below.\n  transaction_id TEXT UNIQUE REFERENCES transactions(transaction_id) ON DELETE SET NULL,\n  name TEXT NOT NULL,\n  date TEXT NOT NULL CHECK (date IS date(date)),\n  paid_by INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  owed_by INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  -- How much of it owed_by pays: a percentage, which follows the charge when its amount changes, or an amount.\n  percent INTEGER CHECK (typeof(percent) IN ('integer', 'null') AND percent BETWEEN 1 AND 100),\n  fixed_amount REAL CHECK (typeof(fixed_amount) IN ('real', 'null') AND fixed_amount > 0),\n  -- What owed_by owes paid_by for it, to the cent; negative for a refund.\n  amount REAL NOT NULL CHECK (typeof(amount) = 'real'),\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  CHECK (paid_by != owed_by),\n  CHECK ((percent IS NULL) != (fixed_amount IS NULL))\n)",
       "columns": [
         {
           "name": "amount",
@@ -2358,6 +2351,37 @@
         "idx_transactions_date unique=0 origin=c",
         "sqlite_autoindex_transactions_1 unique=1 origin=pk"
       ]
+    },
+    "usual_splits": {
+      "sql": "CREATE TABLE usual_splits (\n  first_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  second_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  second_percent INTEGER NOT NULL CHECK (typeof(second_percent) = 'integer' AND second_percent BETWEEN 1 AND 99),\n  PRIMARY KEY (first_id, second_id),\n  CHECK (first_id < second_id)\n)",
+      "columns": [
+        {
+          "name": "first_id",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "second_id",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 2
+        },
+        {
+          "name": "second_percent",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "first_id -> people(id) on delete CASCADE on update NO ACTION",
+        "second_id -> people(id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": ["idx_usual_splits_second unique=0 origin=c", "sqlite_autoindex_usual_splits_1 unique=1 origin=pk"]
     }
   },
   "indexes": [
@@ -2408,6 +2432,10 @@
     {
       "name": "idx_transactions_date",
       "sql": "CREATE INDEX idx_transactions_date ON transactions(date)"
+    },
+    {
+      "name": "idx_usual_splits_second",
+      "sql": "CREATE INDEX idx_usual_splits_second ON usual_splits(second_id)"
     }
   ],
   "views": [

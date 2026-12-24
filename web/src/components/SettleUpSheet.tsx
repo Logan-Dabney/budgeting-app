@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import type { SharedBalance } from '../../../shared/types/shared-costs.ts';
 import { settleUp } from '../api/shared.ts';
 import { localToday } from '../utils/dates.ts';
 import { fmt } from '../utils/format.ts';
+import { PersonContext } from '../hooks/usePerson.ts';
 import { PaybackAmount } from './PaybackAmount.tsx';
 import { Sheet } from './Sheet.tsx';
 
@@ -14,18 +15,28 @@ export function SettleUpSheet({
 }: {
   person: SharedBalance;
   onClose: () => void;
-  onSaved: () => void;
+  /** What was noted, for the message and its Undo. */
+  onSaved: (payment: { kind: 'payment'; id: number }, said: string) => void;
 }) {
   const [paidOn, setPaidOn] = useState(localToday());
   const theyOwe = person.balance > 0;
+  const myId = useContext(PersonContext)?.id;
+  const fromId = theyOwe ? person.person_id : (myId ?? 0);
   return (
-    <Sheet title="Settle up" onClose={onClose} closeLabel="Cancel">
+    <Sheet title="Settle up" onClose={onClose}>
       <PaybackAmount
+        unsaved={false} // Done, untouched, only closes
         most={Math.abs(person.balance)}
         submitLabel={theyOwe ? `${person.name} paid me` : `I paid ${person.name}`}
         onSubmit={async (amount) => {
-          await settleUp(person.person_id, { amount, paid_on: paidOn });
-          onSaved();
+          // Who owes, as shown here: the server refuses it when that has turned round since.
+          const { id } = await settleUp(person.person_id, { from_id: fromId, amount, paid_on: paidOn });
+          onSaved(
+            { kind: 'payment', id },
+            theyOwe
+              ? `Noted: ${person.name} paid you ${fmt(amount)}.`
+              : `Noted: you paid ${person.name} ${fmt(amount)}.`,
+          );
         }}
       >
         <p>

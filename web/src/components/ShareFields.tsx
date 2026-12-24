@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { CostShare, SharedBalance } from '../../../shared/types/shared-costs.ts';
 import type { ShareBody } from '../api/shared.ts';
 import { centsToText, fmt, keepAmountChars, toCents } from '../utils/format.ts';
@@ -58,7 +59,7 @@ export function shareProblem(pick: SharePick, charge: ShareableCharge): string |
   return toCents(pick.text) > toCents(most) ? `At most ${fmt(most)}.` : null;
 }
 
-/** "Share with Sam" in a charge's sheet: how much of it is whose. The sheet's Save saves it. */
+/** Under "Share with Sam" in a charge's sheet: how much of it is whose. The sheet's Save saves it. */
 export function ShareFields({
   charge,
   people,
@@ -71,6 +72,8 @@ export function ShareFields({
   pick: SharePick;
   onChange: (pick: SharePick) => void;
 }) {
+  // Tapping Other goes on to its amount; a sheet that opens on one doesn't.
+  const [focusAmount, setFocusAmount] = useState(false);
   const person = personOf(pick, people);
   const mine = wasPaidByMe(charge);
   const usual = usualPercent(charge, person);
@@ -91,11 +94,10 @@ export function ShareFields({
     { part: 'other', label: 'Other' },
   ];
   return (
-    <div className="share-box" role="group" aria-labelledby="share-title">
-      <h3 id="share-title">Share with {people.length > 1 ? 'someone' : person.name}</h3>
+    <div className="share-box">
       <p className="muted small">
-        {mine ? 'You' : person.name} {refund ? 'got this back' : 'paid'}, from {mine ? 'your' : 'their'} own account.
-        How much of it is {mine ? `${person.name}’s` : 'yours'}?
+        {mine ? 'You' : person.name} {refund ? 'got this back' : 'paid'}. How much of it is{' '}
+        {mine ? `${person.name}’s` : 'yours'}?
       </p>
       {people.length > 1 && (
         <select
@@ -122,7 +124,10 @@ export function ShareFields({
             role="radio"
             className={o.part === pick.part ? 'on' : ''}
             aria-checked={o.part === pick.part}
-            onClick={() => onChange({ ...pick, part: o.part })}
+            onClick={() => {
+              setFocusAmount(true);
+              onChange({ ...pick, part: o.part });
+            }}
           >
             {o.label}
           </button>
@@ -135,12 +140,13 @@ export function ShareFields({
             <span aria-hidden="true">$</span>
             <input
               id="share-amount"
+              autoFocus={focusAmount}
               inputMode="decimal"
               value={pick.text}
               onChange={(e) => onChange({ ...pick, text: keepAmountChars(e.target.value) })}
             />
           </div>
-          {problem && pick.text !== '' && <p className="field-error">{problem}</p>}
+          {problem && <p className="field-error">{problem}</p>}
         </>
       )}
       {pick.part !== 'no' && !problem && (

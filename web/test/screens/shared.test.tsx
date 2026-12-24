@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { ComponentType } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { SharedBalance, SharedEntry } from '../../../shared/types/shared-costs.ts';
+import type { CostShare, SharedBalance, SharedEntry } from '../../../shared/types/shared-costs.ts';
 import type { Navigate } from '../../src/App.tsx';
 import { api } from '../../src/api/client.ts';
 import { PeopleContext, PersonContext } from '../../src/hooks/usePerson.ts';
@@ -61,13 +61,18 @@ let txns: ReturnType<typeof txn>[];
 let balances: SharedBalance[];
 let entries: SharedEntry[];
 let failOn: string;
+let owed: unknown[];
+// How the server says a charge was shared before a change.
+let wasShared: CostShare | null;
 const sent = () => calls.filter((c) => c.method !== 'GET').map(({ method, path, body }) => [method, path, body]);
 
 beforeEach(() => {
   calls = [];
   failOn = '';
+  wasShared = null;
   txns = [];
   entries = [];
+  owed = [];
   balances = [balance()];
   vi.mocked(api).mockImplementation(async (path: string, options?: { method?: string; body?: unknown }) => {
     const method = options?.method ?? 'GET';
@@ -78,7 +83,9 @@ beforeEach(() => {
     if (path.endsWith('/share'))
       return {
         share: body?.person_id ? { paid_by: 1, owed_by: 2, percent: 50, fixed_amount: null, amount: 12.5 } : null,
+        before: { transaction_id: 'Coffee', share: wasShared },
       };
+    if (method === 'DELETE') return { removed: 1, before: { transaction_id: 't', share: wasShared } };
     if (path === '/transactions' && method === 'PATCH')
       return { changed: 1, kept: 0, missing: 0, not_shared: 1, before: [{ transaction_id: 'Coffee', share: null }] };
     if (path === '/categories')
@@ -87,7 +94,9 @@ beforeEach(() => {
         { id: 3, name: 'Transfers', kind: 'transfer' },
       ];
     if (path === '/shared') return balances;
-    if (path.startsWith('/shared/')) return method === 'GET' ? entries : {};
+    if (path === '/owed') return owed;
+    if (path.startsWith('/owed/') && method !== 'GET') return owed[0];
+    if (path.startsWith('/shared/')) return method === 'GET' ? entries : { id: 77 };
     if (path.startsWith('/summary')) return { month: '2026-12', budgeted: 0, categories: [], carried: 0 };
     if (path === '/funds') return { funds: [], goals: [] };
     if (path === '/manual-accounts') return { accounts: [] };
@@ -128,14 +137,24 @@ const openRow = async (name: string) => {
   fireEvent.click((await screen.findByText(name, { selector: '.txn-name' })).closest('button')!);
   return within(await screen.findByRole('dialog'));
 };
+// "Share with Sam" is folded until something is shared.
+const unfold = (sheet: Dialog) => {
+  const fold = sheet.getByRole('button', { name: /^Share with/ });
+  if (fold.getAttribute('aria-expanded') === 'false') fireEvent.click(fold);
+};
 type Dialog = Awaited<ReturnType<typeof openRow>>;
-const pick = (sheet: Dialog, label: string) => fireEvent.click(sheet.getByRole('radio', { name: label }));
+const pick = (sheet: Dialog, label: string) => {
+  unfold(sheet);
+  fireEvent.click(sheet.getByRole('radio', { name: label }));
+};
 const save = (sheet: Dialog) => sheet.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
 
 test('half of a charge you paid: what each pays, saved with the sheet, and Undo', async () => {
   txns = [txn('Coffee', 1)];
   show(Activity);
   const sheet = await openRow('Coffee');
+  expect(sheet.queryByRole('radiogroup')).toBeNull();
+  unfold(sheet);
   expect(sheet.getByRole('radio', { name: 'No' }).getAttribute('aria-checked')).toBe('true');
   expect(save(sheet).disabled).toBe(true);
   pick(sheet, 'Half');
@@ -147,16 +166,18 @@ test('half of a charge you paid: what each pays, saved with the sheet, and Undo'
   await screen.findByText('Put back as it was.');
   expect(sent()).toEqual([
     ['PUT', '/transactions/Coffee/share', { person_id: 2, percent: 50 }],
-    ['PUT', '/transactions/Coffee/share', { person_id: null }],
+    ['POST', '/transactions/restore', { transactions: [{ transaction_id: 'Coffee', share: null }] }],
   ]);
 });
 
-test('another amount: at most the household’s part of it, and typed amounts come back as typed', async () => {
+test('another amount: at most the household’s part of it, and Undo puts back what the server had', async () => {
   // A friend owes 5.01 of it.
   const mine = { id: 1, category_id: 2, amount: 20, counted: 20, paid_back: 0, owed_by: null };
   const friends = { ...mine, id: 2, amount: 5.01, counted: 0, owed_by: 'Friend' };
   const share = { paid_by: 1, owed_by: 2, percent: null, fixed_amount: 8, amount: 8 };
   txns = [txn('Coffee', 1, { splits: [mine, friends], share })];
+  // Someone else changed it since the list loaded: Undo goes back to that.
+  wasShared = { ...share, fixed_amount: 9, amount: 9 };
   show(Activity);
   expect((await screen.findByText(/Sam’s part \$8\.00/)).textContent).toContain('Sam’s part $8.00');
   const sheet = await openRow('Coffee');
@@ -173,7 +194,7 @@ test('another amount: at most the household’s part of it, and typed amounts co
   await screen.findByText('Put back as it was.');
   expect(sent().map((c) => c[2])).toEqual([
     { person_id: 2, amount: 20 },
-    { person_id: 2, amount: 8 },
+    { transactions: [{ transaction_id: 'Coffee', share: wasShared }] },
   ]);
 });
 
@@ -205,11 +226,14 @@ test('what can’t be shared doesn’t offer it', async () => {
   expect((await screen.findByText(/Kim’s part \$12\.50/)).textContent).toBeTruthy();
   for (const name of ['Ours', 'Transfer', 'Hidden', 'Theirs']) {
     const sheet = await openRow(name);
+    if (name === 'Ours') unfold(sheet);
+    else expect(sheet.queryByRole('button', { name: /^Share with/ })).toBeNull();
     expect(sheet.queryByRole('radiogroup')).toBeNull();
     expect(Boolean(sheet.queryByText(/account that is everyone’s/))).toBe(name === 'Ours');
     if (name === 'Transfer') {
       // Given a spending category, it can be.
       fireEvent.change(sheet.getByLabelText('Category'), { target: { value: '2' } });
+      unfold(sheet);
       expect(sheet.getByRole('radiogroup')).toBeTruthy();
       fireEvent.change(sheet.getByLabelText('Category'), { target: { value: '3' } });
     }
@@ -223,6 +247,7 @@ test('with three people you pick who with, and with one nothing about it shows o
   balances = [balance(), balance({ person_id: 3, name: 'Kim' })];
   show(Activity, '', [ALEX, SAM, KIM]);
   const sheet = await openRow('Coffee');
+  unfold(sheet);
   fireEvent.change(sheet.getByLabelText('Share with'), { target: { value: '3' } });
   // Who, without how much, is nothing to save yet.
   expect(save(sheet).disabled).toBe(true);
@@ -275,9 +300,20 @@ test('Budget shows what is owed once something was shared, with the newest charg
   expect((sheet.getByRole('button', { name: 'Sam paid me' }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(amount, { target: { value: '40' } });
   fireEvent.click(sheet.getByRole('button', { name: 'Sam paid me' }));
+  await screen.findByText('Noted: Sam paid you $40.00.');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await screen.findByText('Put back as it was.');
+  expect(sent()).toEqual([
+    ['POST', '/shared/2/payments', { from_id: 2, amount: 40, paid_on: localToday() }],
+    ['DELETE', '/shared/payments/77', undefined],
+  ]);
+  // Closing it untouched notes nothing.
+  fireEvent.click(screen.getByRole('button', { name: 'Settle up' }));
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Done' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(sent()).toEqual([['POST', '/shared/2/payments', { amount: 40, paid_on: localToday() }]]);
-  fireEvent.click(screen.getByRole('button', { name: 'Everything you share with Sam' }));
+  expect(sent()).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'See all 4' }));
   expect(went).toEqual([['shared', { person: 2 }]]);
 });
 
@@ -285,22 +321,37 @@ test('everything between you: who paid, taking one off, one that is gone, and th
   balances = [balance({ used: true, balance: -20 })];
   entries = [
     entry({ kind: 'payment', id: 7, name: null, transaction_id: null, charge_amount: null, paid_by: 2, amount: -5 }),
+    entry({ id: 9, name: 'Dinner' }),
     entry({ id: 8, name: 'Old gas', transaction_id: null, charge_amount: null, paid_by: 2, amount: -15 }),
   ];
   show(Shared, 'person=2');
   await screen.findByText('You owe Sam');
-  let sheet = await openRow('Sam paid you');
+  let sheet = await openRow('Payment');
   failOn = '/shared/payments';
   fireEvent.click(sheet.getByRole('button', { name: 'Remove this payment' }));
   await sheet.findByText(/offline/);
   failOn = '';
   fireEvent.click(sheet.getByRole('button', { name: 'Remove this payment' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  await screen.findByText('Put back as it was.');
+
+  sheet = await openRow('Dinner');
+  fireEvent.click(sheet.getByRole('button', { name: 'Stop sharing it' }));
+  await screen.findByText('Not shared any more.');
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await screen.findByText('Put back as it was.');
+
+  // One that can't be shared again asks first.
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   sheet = await openRow('Old gas');
   expect(sheet.getByText(/isn’t in the app any more/)).toBeTruthy();
   expect(sheet.queryByRole('button', { name: 'See it in Activity' })).toBeNull();
   fireEvent.click(sheet.getByRole('button', { name: 'Stop sharing it' }));
+  expect(calls.some((c) => c.path === '/shared/costs/8')).toBe(false);
+  fireEvent.click(sheet.getByRole('button', { name: 'Stop sharing it' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(confirm).toHaveBeenCalledTimes(2);
 
   fireEvent.click(screen.getByRole('button', { name: 'Change' }));
   sheet = within(await screen.findByRole('dialog'));
@@ -314,6 +365,9 @@ test('everything between you: who paid, taking one off, one that is gone, and th
   expect(sent()).toEqual([
     ['DELETE', '/shared/payments/7', undefined],
     ['DELETE', '/shared/payments/7', undefined],
+    ['POST', '/shared/2/payments', { from_id: 2, amount: 5, paid_on: '2026-12-01' }],
+    ['DELETE', '/shared/costs/9', undefined],
+    ['POST', '/transactions/restore', { transactions: [{ transaction_id: 't', share: null }] }],
     ['DELETE', '/shared/costs/8', undefined],
     ['PUT', '/shared/2/split', { percent: 40 }],
   ]);
@@ -322,4 +376,35 @@ test('everything between you: who paid, taking one off, one that is gone, and th
 test('an old link to someone who left says so', async () => {
   show(Shared, 'person=9');
   await screen.findByText('They don’t use the app any more.');
+});
+
+test('of a split charge only the spending is shared, not the cash back', async () => {
+  const part = { id: 1, category_id: 2, amount: 15, counted: 15, paid_back: 0, owed_by: null };
+  txns = [txn('Costco', 1, { splits: [part, { ...part, id: 2, category_id: 3, amount: 10.01, counted: 10.01 }] })];
+  show(Activity);
+  const sheet = await openRow('Costco');
+  pick(sheet, 'Half');
+  expect(sheet.getByText('Sam owes you').nextSibling?.textContent).toBe('$7.50');
+});
+
+test('a friend’s part you stop expecting is yours to share: Budget asks for the balance again', async () => {
+  balances = [balance({ used: true, balance: 45 })];
+  owed = [
+    {
+      split_id: 5,
+      transaction_id: 't',
+      date: '2026-12-01',
+      name: 'Dinner',
+      owed_by: 'Friend',
+      amount: 30,
+      paid_back: 0,
+      remaining: 30,
+      closed_on: null,
+    },
+  ];
+  show(Budget);
+  fireEvent.click((await screen.findByText('Friend', { selector: '.txn-name' })).closest('button')!);
+  balances = [balance({ used: true, balance: 60 })];
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stop expecting it' }));
+  await screen.findByText('$60.00');
 });

@@ -132,6 +132,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
     'created_at',
   ],
   settle_ups: ['id', 'from_id', 'to_id', 'amount', 'paid_on', 'created_at'],
+  usual_splits: ['first_id', 'second_id', 'second_percent'],
   transaction_notes: ['transaction_id', 'note', 'display_name', 'updated_at'],
   tax_tags: ['transaction_id', 'tag', 'updated_at'],
   categories: ['id', 'name', 'kind', 'monthly_budget', 'sort_order', 'rollover_since'],

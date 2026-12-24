@@ -20,7 +20,7 @@ export default function sharedRoutes({
 
   // { person_id, percent } or { person_id, amount }; { person_id: null } stops sharing it.
   router.put('/transactions/:id/share', (req, res) =>
-    res.json({ share: sharedCostService.setShare(req.params.id, getSignedInPerson(res).id, req.body) }),
+    res.json(sharedCostService.setShare(req.params.id, getSignedInPerson(res).id, req.body)),
   );
 
   // { percent }: how much of it they pay when you split something the usual way.
@@ -29,10 +29,12 @@ export default function sharedRoutes({
     res.json({ percent: req.body.percent });
   });
 
-  // { amount?, paid_on? }: a record that whoever owes paid. No money moves.
+  // { from_id, amount?, paid_on? }: a record that whoever owes paid. No money moves.
   router.post('/shared/:personId/payments', (req, res) => {
-    sharedCostService.addPayment(getSignedInPerson(res).id, req.params.personId, req.body, dateService.getToday());
-    res.status(201).json({ saved: true });
+    const me = getSignedInPerson(res).id;
+    res
+      .status(201)
+      .json({ id: sharedCostService.addPayment(me, req.params.personId, req.body, dateService.getToday()) });
   });
   router.delete('/shared/payments/:id', (req, res) => {
     sharedCostService.deletePayment(getSignedInPerson(res).id, req.params.id);
@@ -41,8 +43,8 @@ export default function sharedRoutes({
 
   // Stops sharing a charge, also one that is gone from the app.
   router.delete('/shared/costs/:id', (req, res) => {
-    sharedCostService.deleteSharedCost(getSignedInPerson(res).id, req.params.id);
-    res.json({ removed: Number(req.params.id) });
+    const before = sharedCostService.deleteSharedCost(getSignedInPerson(res).id, req.params.id);
+    res.json({ removed: Number(req.params.id), before });
   });
 
   return router;

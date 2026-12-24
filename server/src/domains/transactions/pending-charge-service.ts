@@ -77,10 +77,12 @@ export class PendingChargeService implements IPendingChargeService {
 
   removeTransactions(transactionIds: string[]): void {
     for (const id of transactionIds) {
-      // A pending charge that never posted cost nobody anything. A posted one's share stays, without its charge.
-      if (this.#transactionStore.getTransactionById(id)?.pending) this.#sharedCostService.dropShare(id);
+      // A charge the bank takes back cost nobody anything. One that goes with its account keeps its share.
+      this.#sharedCostService.dropShare(id);
       this.#transactionStore.deleteTransaction(id);
     }
+    // Money that paid someone's part back can go this way too.
+    this.#sharedCostService.fitSharesToCharges();
   }
 
   // False when no imported row matches.

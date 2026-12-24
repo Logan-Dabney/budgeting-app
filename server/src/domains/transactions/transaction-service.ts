@@ -282,6 +282,8 @@ export class TransactionService implements ITransactionService {
     this.#transactionRunner.runInTransaction(() => {
       this.#transactionStore.setTransactionHidden(txn.transaction_id, hidden);
       this.#transactionStore.setTransactionNote(txn.transaction_id, note);
+      // What is shared keeps the charge's name, for when the charge is gone.
+      this.#sharedCostService.fitSharesToCharges();
     });
     return { transaction_id: txn.transaction_id, ...note, hidden: hidden ? 1 : 0 };
   }

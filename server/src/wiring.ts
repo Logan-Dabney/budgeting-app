@@ -34,6 +34,7 @@ import { TransactionSplitStore } from './db/stores/transaction-split-store.ts';
 import { PaybackStore } from './db/stores/payback-store.ts';
 import { SharedCostStore } from './db/stores/shared-cost-store.ts';
 import { SettleUpStore } from './db/stores/settle-up-store.ts';
+import { UsualSplitStore } from './db/stores/usual-split-store.ts';
 import { ReceiptStore } from './db/stores/receipt-store.ts';
 import { LinkStore } from './db/stores/link-store.ts';
 import { AccountStore } from './db/stores/account-store.ts';
@@ -222,6 +223,7 @@ export function buildStores(db: DatabaseSync) {
     paybacks: new PaybackStore(database),
     sharedCosts: new SharedCostStore(database),
     settleUps: new SettleUpStore(database),
+    usualSplits: new UsualSplitStore(database),
     receipts: new ReceiptStore(database),
     links: new LinkStore(database),
     accounts: new AccountStore(database),
@@ -440,9 +442,9 @@ export function buildServices(
   const sharedCostService = new SharedCostService({
     sharedCostStore: stores.sharedCosts,
     settleUpStore: stores.settleUps,
-    personStore: stores.people,
+    usualSplitStore: stores.usualSplits,
+    readonlyPersonStore: stores.people,
     sharedCostReport: reports.sharedCosts,
-    transactionRunner,
   });
   const splitService = new SplitService({
     transactionSplitStore: stores.transactionSplits,
@@ -455,6 +457,7 @@ export function buildServices(
     transactionRunner,
   });
   const paybackService = new PaybackService({
+    transactionRunner,
     paybackStore: stores.paybacks,
     transactionSplitStore: stores.transactionSplits,
     readonlyTransactionStore: stores.transactions,
@@ -597,6 +600,7 @@ export function buildServices(
     logService,
   });
   const manualAccountService = new ManualAccountService({
+    sharedCostService,
     linkStore: stores.links,
     accountStore: stores.accounts,
     accountReport: reports.accounts,
@@ -657,6 +661,7 @@ export function buildServices(
     dateService,
   });
   const simplefinAccountService = new SimplefinAccountService({
+    sharedCostService,
     accountStore: stores.accounts,
     simplefinAccountStore: stores.simplefinAccounts,
     simplefinHeldAccountStore: stores.simplefinHeldAccounts,
@@ -668,6 +673,7 @@ export function buildServices(
     transactionRunner,
   });
   const linkService = new LinkService({
+    sharedCostService,
     getPlaidClient: () => clients.getPlaid().link,
     getSimplefinClient: clients.getSimplefin,
     linkStore: stores.links,

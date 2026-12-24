@@ -6,6 +6,6 @@ export interface IReadonlySettleUpStore {
 }
 
 export interface ISettleUpStore extends IReadonlySettleUpStore {
-  insertSettleUp(payment: NewSettleUp): void;
+  insertSettleUp(payment: NewSettleUp): SettleUpRow;
   deleteSettleUp(id: number): void;
 }

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { SharedBalance, SharedEntry } from '../../../shared/types/shared-costs.ts';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
-import { saveUsualSplit } from '../api/shared.ts';
+import { removeEntry, saveUsualSplit } from '../api/shared.ts';
 import { Empty } from '../components/Empty.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Header } from '../components/Header.tsx';
@@ -10,6 +10,7 @@ import { LoadingRows } from '../components/LoadingRows.tsx';
 import { SettleUpSheet } from '../components/SettleUpSheet.tsx';
 import { SharedEntries } from '../components/SharedEntries.tsx';
 import { Sheet } from '../components/Sheet.tsx';
+import { useUndoToast } from '../components/UndoToast.tsx';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { useSharedBalances } from '../hooks/useSharedBalances.ts';
@@ -49,12 +50,12 @@ function SharedWith({
   onChanged: () => void;
 }) {
   const { person_id: id, name, balance, their_percent: theirs } = person;
-  const entries = useApi<SharedEntry[]>(() => api(`/shared/${id}`), [id]);
+  const entries = useApi<SharedEntry[]>(() => api(`/shared/${id}`), [person]);
+  const { toast, say } = useUndoToast(onChanged);
   const [showAll, setShowAll] = useState(false);
   const [open, setOpen] = useState<'settle' | 'split' | null>(null);
   const changed = () => {
     setOpen(null);
-    entries.reload();
     onChanged();
   };
   const list = entries.data ?? [];
@@ -96,7 +97,8 @@ function SharedWith({
           person={person}
           entries={showAll ? list : list.slice(0, FIRST_ENTRIES)}
           navigate={navigate}
-          onChanged={changed}
+          onChanged={onChanged}
+          say={say}
         />
         {!showAll && list.length > FIRST_ENTRIES && (
           <button className="link" onClick={() => setShowAll(true)}>
@@ -104,8 +106,18 @@ function SharedWith({
           </button>
         )}
       </section>
-      {open === 'settle' && <SettleUpSheet person={person} onClose={() => setOpen(null)} onSaved={changed} />}
+      {open === 'settle' && (
+        <SettleUpSheet
+          person={person}
+          onClose={() => setOpen(null)}
+          onSaved={(payment, said) => {
+            say(said, () => removeEntry(payment));
+            changed();
+          }}
+        />
+      )}
       {open === 'split' && <UsualSplitSheet person={person} onClose={() => setOpen(null)} onSaved={changed} />}
+      {toast}
     </>
   );
 }

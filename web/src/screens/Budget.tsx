@@ -11,7 +11,7 @@ import { Bar } from '../components/Bar.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { OwedCard } from '../components/OwedCard.tsx';
-import { SharedCard } from '../components/SharedCard.tsx';
+import { SharedCards } from '../components/SharedCards.tsx';
 import { FundsCard } from '../components/FundsCard.tsx';
 import { SetupCard, setupProgress } from '../components/SetupCard.tsx';
 import { SpendingBudgetsSheet } from '../components/SpendingBudgetsSheet.tsx';
@@ -333,13 +333,20 @@ export default function Budget({
               </button>
             )}
           </section>
-          <OwedCard key={params.get('owed')} navigate={navigate} askAbout={params.get('owed')} onChanged={reload} />
-          <ErrorNote error={shared.error} onRetry={shared.reload} />
-          {shared.data
-            ?.filter((p) => p.used)
-            .map((p) => (
-              <SharedCard key={p.person_id} person={p} navigate={navigate} onChanged={shared.reload} />
-            ))}
+          <OwedCard
+            key={params.get('owed')}
+            navigate={navigate}
+            askAbout={params.get('owed')}
+            onChanged={() => {
+              reload();
+              shared.reload(); // a friend's part you stop expecting is yours to share
+            }}
+          />
+          <ErrorNote
+            error={shared.error && new Error(`Couldn’t load who owes whom: ${shared.error.message}`)}
+            onRetry={shared.reload}
+          />
+          {shared.data && <SharedCards people={shared.data} navigate={navigate} onChanged={shared.reload} />}
           <FundsCard asOfToday={month !== thisMonth()} />
         </>
       )}
