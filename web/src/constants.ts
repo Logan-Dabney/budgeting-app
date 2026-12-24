@@ -46,7 +46,8 @@ export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
 // How long a toast (and its Undo) stays up, in milliseconds.
 export const TOAST_MS = 6000;
-// The same after changing several transactions at once: there is more to look over before Undo goes.
+// The same after changing several transactions at once, or a rule that can move others: there is more to
+// look over before Undo goes.
 export const BULK_TOAST_MS = 15000;
 // After a ✓ on the list to check, the next row slides under your thumb: another tap this soon is a slip.
 export const TICK_PAUSE_MS = 400;

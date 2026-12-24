@@ -2,9 +2,11 @@
 // category, lists the other merchants the rule would also catch, and only sends
 // apply_past when it showed the "Move the past ones too" box.
 import { test, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import Activity from '../../src/screens/Activity.tsx';
+import { BULK_TOAST_MS, TOAST_MS } from '../../src/constants.ts';
 
+let previewFails = false;
 const calls: { path: string; body?: unknown }[] = [];
 let preview: { matches: number; by_hand: number; past: number; examples: string[]; more_examples?: boolean } = {
   matches: 1,
@@ -51,9 +53,13 @@ vi.mock('../../src/api/client.ts', () => ({
       ];
     }
     if (path === '/funds') return { funds: [] };
-    if (path.startsWith('/rules/preview')) return preview;
+    if (path.startsWith('/rules/preview')) {
+      if (previewFails) throw new Error('No connection');
+      return preview;
+    }
     if (path.endsWith('/receipts')) return [];
-    if (path.startsWith('/transactions/')) return {};
+    if (path.startsWith('/transactions/'))
+      return { category_id: 1, rule: { id: 7, pattern: 'Amazon', previous: [], recategorized: 0 } };
     return [];
   }),
 }));
@@ -61,6 +67,8 @@ vi.mock('../../src/api/client.ts', () => ({
 afterEach(() => {
   cleanup();
   calls.length = 0;
+  previewFails = false;
+  vi.useRealTimers();
 });
 
 async function openSheet() {
@@ -117,4 +125,46 @@ test('shows no list when the rule catches only this merchant, and leaves apply_p
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(calls.some((c) => c.path === '/transactions/t1')).toBe(true));
   expect(calls.find((c) => c.path === '/transactions/t1')?.body).toEqual({ category_id: 1, remember: true });
+});
+
+const saved = () => calls.find((c) => c.path === '/transactions/t1')?.body;
+
+test('past charges stay where they are unless you tick the box', async () => {
+  preview = { matches: 4, by_hand: 0, past: 4, examples: ['Amazon'] };
+  await openSheet();
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  const past = await screen.findByLabelText<HTMLInputElement>('Move the 3 past ones too');
+  expect(past.checked).toBe(false);
+  // Done saves the same way.
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  await waitFor(() => expect(saved()).toEqual({ category_id: 1, remember: true, apply_past: false }));
+});
+
+test('ticking the box moves them', async () => {
+  preview = { matches: 4, by_hand: 0, past: 4, examples: ['Amazon'] };
+  await openSheet();
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  fireEvent.click(await screen.findByLabelText('Move the 3 past ones too'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(saved()).toEqual({ category_id: 1, remember: true, apply_past: true }));
+});
+
+test("with how many there are not known, they aren't moved", async () => {
+  previewFails = true;
+  await openSheet();
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(saved()).toEqual({ category_id: 1, remember: true, apply_past: false }));
+});
+
+test('Undo stays longer after a Save that made a rule', async () => {
+  await openSheet();
+  fireEvent.change(screen.getByLabelText('Category'), { target: { value: '1' } });
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByText(/^Rule made/);
+  act(() => void vi.advanceTimersByTime(TOAST_MS + 1000));
+  expect(screen.getByText('Undo')).toBeTruthy();
+  act(() => void vi.advanceTimersByTime(BULK_TOAST_MS));
+  expect(screen.queryByText('Undo')).toBeNull();
 });

@@ -833,7 +833,11 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               funds.reload();
             }
             if (res.tax) said.push('Tax tag saved.');
-            say(said.join(' '), { label: 'Undo', onSelect: () => undoSave(txn, res) });
+            say(
+              said.join(' '),
+              { label: 'Undo', onSelect: () => undoSave(txn, res) },
+              res.rules.length ? BULK_TOAST_MS : undefined,
+            );
             reload();
           }}
           onOwedSaved={(res) => {
@@ -968,7 +972,8 @@ function Recategorize({
   const [categoryId, setCategoryId] = useState(startCategory);
   // A rule is the usual wish for one charge, not for one you split.
   const [remember, setRemember] = useState(!split);
-  const [applyPast, setApplyPast] = useState(true);
+  // Past charges stay where they are unless you ask: changing one shouldn't rewrite other months.
+  const [applyPast, setApplyPast] = useState(false);
   const [others, setOthers] = useState<number | null>(null);
   // The auto-rule that sorted it, when one did. Its words may be shorter than this name
   // ("Shell" for "Shell Oil Change"); only the plain rule for this name is changed by "Always put".
@@ -1079,8 +1084,9 @@ function Recategorize({
           : {
               category_id: Number(categoryId),
               remember: showRule && remember,
-              // apply_past only when the box was shown, so an existing rule keeps its start day otherwise.
-              ...(showRule && remember && others != null && others > 0 ? { apply_past: applyPast } : {}),
+              // Left out only when there are no past ones, so an existing rule keeps its start day. While how
+              // many isn't known (the box isn't shown), they stay where they are.
+              ...(showRule && remember && others !== 0 ? { apply_past: applyPast && others !== null } : {}),
             },
       );
       const fund = fundId === AUTO ? AUTO : fundId ? Number(fundId) : null;
