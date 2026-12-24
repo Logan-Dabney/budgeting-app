@@ -69,7 +69,7 @@ const openCard = async (title: string | RegExp) => {
 };
 
 describe('Settings cards that save', () => {
-  it.each([['Leftover money'], ['Alerts']])(
+  it.each([['Leftover money']])(
     '%s shows the error under its own Save, then Saved. once a save works',
     async (title) => {
       render(<Settings onSignOut={() => {}} info={null} params={new URLSearchParams()} />);
@@ -93,6 +93,200 @@ describe('Settings cards that save', () => {
       expect(within(card).queryByRole('alert')).toBeNull();
     },
   );
+});
+
+describe('Alert settings save by themselves', () => {
+  const show = async () => {
+    const view = render(<Settings onSignOut={() => {}} info={null} params={new URLSearchParams()} />);
+    return { ...view, card: within(await openCard(/^Alerts/)) };
+  };
+  const sent = () =>
+    vi
+      .mocked(api)
+      .mock.calls.filter(([, opts]) => opts?.method === 'PUT')
+      .map(([, opts]) => opts?.body);
+  beforeEach(() => {
+    vi.mocked(api).mockClear();
+    answer = () => Promise.resolve({});
+  });
+
+  it('a switch and an hour save when they change, and only that setting', async () => {
+    const { card } = await show();
+    await act(async () => fireEvent.click(await card.findByRole('checkbox', { name: 'Large charges' })));
+    expect(card.getByRole('status').textContent).toBe('Saved.');
+    // The server's own answer here still says on: what was changed stands.
+    expect(card.getByRole<HTMLInputElement>('checkbox', { name: 'Large charges' }).checked).toBe(false);
+    expect(card.queryByLabelText('Any charge over')).toBeNull();
+    await act(async () =>
+      fireEvent.change(card.getByLabelText('Send it at, Sunday summary'), { target: { value: '20' } }),
+    );
+    expect(sent()).toEqual([{ largeAlertsEnabled: false }, { digestHour: 20 }]);
+  });
+
+  it('a switch that didn’t save goes back, and says why', async () => {
+    const { card } = await show();
+    answer = () => Promise.reject(new ApiError(500, 'Request failed (500)'));
+    await act(async () => fireEvent.click(await card.findByRole('checkbox', { name: 'Refund posted' })));
+    expect(card.getByRole('alert').textContent).toBe('That didn’t save. Request failed (500)');
+    const box = card.getByRole<HTMLInputElement>('checkbox', { name: 'Refund posted' });
+    expect(box.checked).toBe(true);
+    answer = () => Promise.resolve({});
+    await act(async () => fireEvent.click(box));
+    expect(card.queryByRole('alert')).toBeNull();
+  });
+
+  it('quick taps are saved one after another, and the last one stands', async () => {
+    const { card } = await show();
+    const done: ((err?: Error) => void)[] = [];
+    answer = () => new Promise((resolve, reject) => done.push((err) => (err ? reject(err) : resolve({}))));
+    const box = await card.findByRole<HTMLInputElement>('checkbox', { name: 'Large charges' });
+    await act(async () => fireEvent.click(box));
+    await act(async () => fireEvent.click(box));
+    expect(sent()).toEqual([{ largeAlertsEnabled: false }]);
+    await act(async () => done[0](new Error('offline')));
+    expect(sent()).toEqual([{ largeAlertsEnabled: false }, { largeAlertsEnabled: true }]);
+    await act(async () => done[1]());
+    expect(box.checked).toBe(true);
+    expect(card.queryByRole('alert')).toBeNull();
+  });
+
+  it('a number saves when you leave its box, and never as empty', async () => {
+    const { card } = await show();
+    const box = await card.findByLabelText<HTMLInputElement>('Any charge over');
+    fireEvent.blur(box);
+    fireEvent.change(box, { target: { value: '' } });
+    fireEvent.blur(box);
+    expect(card.getByRole('alert').textContent).toContain('needs a number');
+    expect(sent()).toEqual([]);
+
+    answer = () => Promise.reject(new Error('offline'));
+    fireEvent.change(box, { target: { value: '250' } });
+    await act(async () => fireEvent.blur(box));
+    expect(box.value).toBe('250');
+    answer = () => Promise.resolve({});
+    await act(async () => fireEvent.blur(box));
+    expect(sent()).toEqual([{ largeChargeAmount: 250 }, { largeChargeAmount: 250 }]);
+    expect(card.queryByRole('alert')).toBeNull();
+  });
+
+  it('a number that failed keeps its error while other settings save', async () => {
+    const { card } = await show();
+    const box = await card.findByLabelText<HTMLInputElement>('Any charge over');
+    const refused = () => Promise.reject(new Error('offline'));
+    answer = refused;
+    fireEvent.change(box, { target: { value: '250' } });
+    await act(async () => {
+      fireEvent.blur(box); // a tap on a switch leaves the box first: two saves at once
+      fireEvent.click(card.getByRole('checkbox', { name: 'Refund posted' }));
+      await Promise.resolve();
+      answer = () => Promise.resolve({});
+    });
+    expect(sent()).toEqual([{ largeChargeAmount: 250 }, { refundAlertsEnabled: false }]);
+    expect(box.value).toBe('250');
+    expect(card.getByRole('alert').textContent).toBe('That didn’t save. offline');
+    // Typing again: nothing said about the last save holds any more.
+    fireEvent.change(box, { target: { value: '500' } });
+    await act(async () => fireEvent.blur(box));
+    expect(card.queryByRole('alert')).toBeNull();
+    expect(sent()).toHaveLength(2); // 500 is what's saved
+  });
+
+  it('two failed numbers in a row: the first one can still be tried again', async () => {
+    const { card } = await show();
+    const box = await card.findByLabelText<HTMLInputElement>('Any charge over');
+    answer = () => Promise.reject(new Error('offline'));
+    for (const value of ['250', '300', '250']) {
+      fireEvent.change(box, { target: { value } });
+      await act(async () => fireEvent.blur(box));
+    }
+    expect(sent()).toHaveLength(3);
+    answer = () => Promise.resolve({});
+    await act(async () => fireEvent.blur(box));
+    expect(card.queryByRole('alert')).toBeNull();
+  });
+
+  it('folding the card keeps the number being typed, and leaving the app or the screen saves it', async () => {
+    const { card, unmount } = await show();
+    const box = await card.findByLabelText<HTMLInputElement>('Any charge over');
+    fireEvent.change(box, { target: { value: '300' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Alerts' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Alerts' }));
+    expect(card.getByLabelText<HTMLInputElement>('Any charge over').value).toBe('300');
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    hidden.mockRestore();
+    expect(sent()).toEqual([{ largeChargeAmount: 300 }]);
+    fireEvent.change(card.getByLabelText('Of at least'), { target: { value: '35' } });
+    unmount();
+    await act(async () => {});
+    expect(sent()).toEqual([{ largeChargeAmount: 300 }, { refundAlertAmount: 35 }]);
+  });
+
+  it('a switch that fails after you left says so when you come back', async () => {
+    const first = await show();
+    let fail: (err: Error) => void = () => {};
+    answer = () => new Promise((_, reject) => (fail = reject));
+    await act(async () => fireEvent.click(await first.card.findByRole('checkbox', { name: 'New subscription found' })));
+    first.unmount();
+    await act(async () => fail(new Error('offline')));
+    localStorage.clear();
+    render(<Settings onSignOut={() => {}} info={null} params={new URLSearchParams()} />);
+    // Said on the folded card too.
+    const card = within(await openCard(/^Alerts ?Not saved/));
+    const box = await card.findByRole<HTMLInputElement>('checkbox', { name: 'New subscription found' });
+    expect(box.checked).toBe(true);
+    expect(card.getByRole('alert').textContent).toBe('That didn’t save. offline');
+    answer = () => Promise.resolve({});
+    await act(async () => fireEvent.click(box));
+    expect(card.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Not saved')).toBeNull();
+  });
+
+  it('a number you took back before its save failed is not sent later', async () => {
+    const first = await show();
+    let fail: (err: Error) => void = () => {};
+    answer = () => new Promise((_, reject) => (fail = reject));
+    const box = await first.card.findByLabelText<HTMLInputElement>('Any charge over');
+    fireEvent.change(box, { target: { value: '300' } });
+    await act(async () => fireEvent.blur(box));
+    fireEvent.change(box, { target: { value: '500' } });
+    await act(async () => fail(new Error('offline')));
+    expect(first.card.queryByRole('alert')).toBeNull();
+    await act(async () => fireEvent.blur(box));
+    first.unmount();
+    localStorage.clear();
+    const { card } = await show();
+    expect((await card.findByLabelText<HTMLInputElement>('Any charge over')).value).toBe('500');
+    expect(sent()).toEqual([{ largeChargeAmount: 300 }]);
+  });
+
+  it('a save that fails after one that worked goes back to the one that worked', async () => {
+    const { card } = await show(); // the loaded settings keep saying on, as when the reload fails
+    const box = await card.findByRole<HTMLInputElement>('checkbox', { name: 'Refund posted' });
+    await act(async () => fireEvent.click(box));
+    answer = () => Promise.reject(new Error('offline'));
+    await act(async () => fireEvent.click(box));
+    expect(box.checked).toBe(false);
+    expect(card.getByRole('alert').textContent).toBe('That didn’t save. offline');
+    answer = () => Promise.resolve({});
+    await act(async () => fireEvent.click(box));
+  });
+
+  it('a number that fails after you left is there, with why, when you come back', async () => {
+    const first = await show();
+    answer = () => Promise.reject(new Error('offline'));
+    fireEvent.change(await first.card.findByLabelText('Any charge over'), { target: { value: '275' } });
+    first.unmount();
+    await act(async () => {});
+    localStorage.clear(); // the card starts folded again
+    const { card } = await show();
+    const box = await card.findByLabelText<HTMLInputElement>('Any charge over');
+    expect(box.value).toBe('275');
+    expect(card.getByRole('alert').textContent).toBe('That didn’t save. offline');
+    answer = () => Promise.resolve({});
+    await act(async () => fireEvent.blur(box));
+    expect(card.queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('Settings rule sheet', () => {

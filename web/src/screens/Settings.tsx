@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ChangeEvent } from 'react';
 import type { Category, CategoryKind } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
 import type { RecentProblem, RecentProblems } from '../../../shared/types/problems.ts';
 import type { Health, ServerInfo } from '../../../shared/types/server.ts';
 import { pushSupport, isPushOn, enablePush, disablePush } from '../api/push.ts';
 import { api, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api/client.ts';
+import { AlertSettings } from '../components/AlertSettings.tsx';
+import { useAlertSaves } from '../hooks/useAlertSaves.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Sheet } from '../components/Sheet.tsx';
@@ -22,6 +23,7 @@ import {
 import { FaceIdGlyph } from '../components/FaceIdGlyph.tsx';
 import { OtherPhones } from '../components/OtherPhones.tsx';
 import type { PasskeyRow } from '../types/passkeys.ts';
+import type { AppSettings } from '../types/settings.ts';
 import { FundSelect, fundEmoji } from '../components/FundSelect.tsx';
 import {
   dayAndTime,
@@ -42,39 +44,6 @@ import { useSave } from '../hooks/useSave.ts';
 import { MIN_PASSCODE_LENGTH, REPO_URL } from '../constants.ts';
 
 const KINDS: Record<CategoryKind, string> = { expense: 'Spending', income: 'Income', transfer: 'Ignored (transfers)' };
-
-// GET /api/settings: the parts these cards change.
-interface AppSettings {
-  emergencyFundMonths: number;
-  investShare: number;
-  debtMinRate: number;
-  debtShare: number;
-  budgetAlertPercent: number;
-  largeChargeAmount: number;
-  lowBalanceAmount: number | null;
-  refundAlertAmount: number;
-  budgetAlertsEnabled: boolean;
-  largeAlertsEnabled: boolean;
-  priceAlertsEnabled: boolean;
-  lowBalanceAlertsEnabled: boolean;
-  subscriptionAlertsEnabled: boolean;
-  refundAlertsEnabled: boolean;
-  paycheckAlertsEnabled: boolean;
-  digestHour: number;
-  digestEnabled: boolean;
-  reportEnabled: boolean | null;
-  reportHour: number | null;
-}
-
-// The on/off setting of each alert kind, in the order the Alerts card lists them.
-type AlertSwitch =
-  | 'budgetAlertsEnabled'
-  | 'largeAlertsEnabled'
-  | 'priceAlertsEnabled'
-  | 'lowBalanceAlertsEnabled'
-  | 'subscriptionAlertsEnabled'
-  | 'refundAlertsEnabled'
-  | 'paycheckAlertsEnabled';
 
 // An auto-rule, as GET /api/rules sends it.
 interface Rule {
@@ -106,9 +75,10 @@ export default function Settings({
   const [editCat, setEditCat] = useState<Partial<Category> | null>(null);
   const [error, setError] = useError();
 
-  // Throws on failure: the card that saved shows the result beside its Save button.
+  // Throws on failure: the card that saved shows the result where the change was made.
   const saveSettings = async (body: Partial<AppSettings>) => {
-    await api('/settings', { method: 'PUT', body });
+    // keepalive: a number also saves as you leave the app.
+    await api('/settings', { method: 'PUT', body, keepalive: true });
     await settings.reload();
   };
 
@@ -444,30 +414,13 @@ function Notifications({
   show: boolean;
   onSave: (body: Partial<AppSettings>) => Promise<void>;
 }) {
-  const result = useSave();
   const support = pushSupport();
   const others = useOtherPhones();
+  const saves = useAlertSaves(onSave);
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useError();
-  const [percent, setPercent] = useState('');
-  const [large, setLarge] = useState('');
-  const [lowBal, setLowBal] = useState('');
-  const [refund, setRefund] = useState('');
-  const [kinds, setKinds] = useState<Record<AlertSwitch, boolean>>({
-    budgetAlertsEnabled: true,
-    largeAlertsEnabled: true,
-    priceAlertsEnabled: true,
-    lowBalanceAlertsEnabled: true,
-    subscriptionAlertsEnabled: true,
-    refundAlertsEnabled: true,
-    paycheckAlertsEnabled: true,
-  });
-  const [hour, setHour] = useState('18');
-  const [digest, setDigest] = useState(true);
-  const [report, setReport] = useState(true);
-  const [reportHour, setReportHour] = useState('9');
 
   useEffect(() => {
     if (support.supported)
@@ -475,30 +428,6 @@ function Notifications({
         .then(setOn)
         .catch(() => {});
   }, [support.supported]);
-  useEffect(() => {
-    if (!settings) return;
-    setPercent(String(settings.budgetAlertPercent));
-    setLarge(String(settings.largeChargeAmount));
-    setLowBal(String(settings.lowBalanceAmount ?? 100));
-    setRefund(String(settings.refundAlertAmount));
-    setKinds({
-      budgetAlertsEnabled: settings.budgetAlertsEnabled,
-      largeAlertsEnabled: settings.largeAlertsEnabled,
-      priceAlertsEnabled: settings.priceAlertsEnabled,
-      lowBalanceAlertsEnabled: settings.lowBalanceAlertsEnabled,
-      subscriptionAlertsEnabled: settings.subscriptionAlertsEnabled,
-      refundAlertsEnabled: settings.refundAlertsEnabled,
-      paycheckAlertsEnabled: settings.paycheckAlertsEnabled,
-    });
-    setHour(String(settings.digestHour));
-    setDigest(settings.digestEnabled);
-    setReport(settings.reportEnabled ?? true);
-    setReportHour(String(settings.reportHour ?? 9));
-  }, [settings]);
-
-  const switchKind = (key: AlertSwitch) => (e: ChangeEvent<HTMLInputElement>) =>
-    setKinds((k) => ({ ...k, [key]: e.target.checked }));
-
   const toggle = async () => {
     setBusy(true);
     setError(null);
@@ -531,10 +460,11 @@ function Notifications({
   return (
     <Section
       id="settings.notifications"
+      keepMounted
       title="Alerts"
       defaultOpen={false}
       show={show}
-      summary={support.supported ? (on ? 'Phone: On' : 'Phone: Off') : null}
+      summary={saves.hasFailed ? 'Not saved' : support.supported ? (on ? 'Phone: On' : 'Phone: Off') : null}
     >
       {!support.supported ? (
         <p className="muted small">{support.reason}</p>
@@ -561,145 +491,7 @@ function Notifications({
       )}
       <ErrorNote error={error} />
       {!settings && loading && <p className="muted small">Loading…</p>}
-      {settings && (
-        <form
-          className="form"
-          onChange={(e) => {
-            (e.target as HTMLElement).removeAttribute('aria-invalid');
-            result.reset();
-          }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            result.save(async () => {
-              checkNumbers([
-                [kinds.budgetAlertsEnabled, 'n-percent', 'Category near its budget: the percent', percent],
-                [kinds.largeAlertsEnabled, 'n-large', 'Large charges: the amount', large],
-                [kinds.lowBalanceAlertsEnabled, 'n-lowbal', 'Checking may run low: the amount', lowBal],
-                [kinds.refundAlertsEnabled, 'n-refund', 'Refund posted: the smallest amount', refund],
-              ]);
-              await onSave({
-                budgetAlertPercent: Number(percent),
-                largeChargeAmount: Number(large),
-                lowBalanceAmount: Number(lowBal),
-                refundAlertAmount: Number(refund),
-                ...kinds,
-                digestHour: Number(hour),
-                digestEnabled: digest,
-                reportEnabled: report,
-                reportHour: Number(reportHour),
-              });
-            });
-          }}
-        >
-          <p className="muted small">These choices are for everyone who uses this app, not only this phone.</p>
-          <label className="check">
-            <input type="checkbox" checked={kinds.budgetAlertsEnabled} onChange={switchKind('budgetAlertsEnabled')} />
-            Category near its budget
-          </label>
-          {kinds.budgetAlertsEnabled && (
-            <>
-              <label htmlFor="n-percent">When it reaches (% of budget)</label>
-              <input id="n-percent" inputMode="numeric" value={percent} onChange={(e) => setPercent(e.target.value)} />
-            </>
-          )}
-          <label className="check">
-            <input type="checkbox" checked={kinds.largeAlertsEnabled} onChange={switchKind('largeAlertsEnabled')} />
-            Large charges
-          </label>
-          {kinds.largeAlertsEnabled && (
-            <>
-              <label htmlFor="n-large">Any charge over</label>
-              <div className="money-input">
-                <span>$</span>
-                <input id="n-large" inputMode="numeric" value={large} onChange={(e) => setLarge(e.target.value)} />
-              </div>
-            </>
-          )}
-          <label className="check">
-            <input type="checkbox" checked={kinds.priceAlertsEnabled} onChange={switchKind('priceAlertsEnabled')} />A
-            bill or subscription went up
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={kinds.lowBalanceAlertsEnabled}
-              onChange={switchKind('lowBalanceAlertsEnabled')}
-            />
-            Checking may run low
-          </label>
-          {kinds.lowBalanceAlertsEnabled && (
-            <>
-              <label htmlFor="n-lowbal">In the next two weeks, below</label>
-              <div className="money-input">
-                <span>$</span>
-                <input id="n-lowbal" inputMode="numeric" value={lowBal} onChange={(e) => setLowBal(e.target.value)} />
-              </div>
-            </>
-          )}
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={kinds.subscriptionAlertsEnabled}
-              onChange={switchKind('subscriptionAlertsEnabled')}
-            />
-            New subscription found
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={kinds.refundAlertsEnabled} onChange={switchKind('refundAlertsEnabled')} />
-            Refund posted
-          </label>
-          {kinds.refundAlertsEnabled && (
-            <>
-              <label htmlFor="n-refund">Of at least</label>
-              <div className="money-input">
-                <span>$</span>
-                <input id="n-refund" inputMode="numeric" value={refund} onChange={(e) => setRefund(e.target.value)} />
-              </div>
-            </>
-          )}
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={kinds.paycheckAlertsEnabled}
-              onChange={switchKind('paycheckAlertsEnabled')}
-            />
-            Paycheck is in, with what’s left to use
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={digest} onChange={(e) => setDigest(e.target.checked)} />
-            Sunday summary of my week
-          </label>
-          {digest && (
-            <>
-              <label htmlFor="n-hour">Send it at</label>
-              <select id="n-hour" value={hour} onChange={(e) => setHour(e.target.value)}>
-                {[8, 9, 10, 12, 15, 17, 18, 19, 20, 21].map((h) => (
-                  <option key={h} value={h}>
-                    {h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-          <label className="check">
-            <input type="checkbox" checked={report} onChange={(e) => setReport(e.target.checked)} />
-            Monthly report on the 1st, and your year in review in January
-          </label>
-          {report && (
-            <>
-              <label htmlFor="n-report-hour">Send it at</label>
-              <select id="n-report-hour" value={reportHour} onChange={(e) => setReportHour(e.target.value)}>
-                {[7, 8, 9, 10, 12, 15, 18].map((h) => (
-                  <option key={h} value={h}>
-                    {h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-          <SaveButton {...result} />
-        </form>
-      )}
+      {settings && <AlertSettings settings={settings} saves={saves} />}
     </Section>
   );
 }

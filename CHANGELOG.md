@@ -11,6 +11,9 @@ All notable changes to this project are listed here. The format follows
 - A list to check: when the app picks a category by itself, a "3 to check" card on Activity leads to those transactions, this month's and last month's. Tap ✓ if the category is right, tap the row to change it, or "All 3 look right" at the bottom; each has Undo. One the app couldn't place asks for a category instead of a ✓. Ones you or your rules sorted, split charges and pending ones aren't on it, and one the app moves to another category later comes back. ✓ changes nothing else and makes no rule. Everyone who signs in shares one list. Month end says how many of its month are left. Adds migration `0014_add_checked_category.sql`, which counts everything already there as checked. Back up before updating: to go back to an older version after this has run, restore that backup.
 - When a bank's sign-in expires, you get an alert and Budget says which bank stopped updating and since when. "Sign in again" on the bank's card in Settings > Accounts signs in to the same link, so its transactions, categories and receipts stay and the next sync catches up. Before, only Accounts and Settings mentioned it, and the only fix was to unlink the bank, which deletes its transactions. For banks linked through Plaid; SimpleFIN ones are still fixed on its site. Nothing to migrate.
 
+### Changed
+- Settings > Alerts saves each choice as soon as you make it, and a number when you leave its box, the screen or the app, with "Saved" beside it or why it did not save. Before, leaving without scrolling down to Save lost the changes without a word.
+
 ### Fixed
 - When a bank sync replaces a transaction you imported from a file, the category, sinking fund, tax tag, note, name and receipts you gave it move to the bank's copy instead of being lost. Hidden, and a category you checked, move too when both have the same name; a copy matched only by amount and date keeps counting, in case it is another purchase.
 
