@@ -14,6 +14,7 @@ export interface IReadonlyPersonStore {
 export interface IPersonStore extends IReadonlyPersonStore {
   insertMember(member: NewMemberRow): PersonRow;
   setPersonName(id: number, name: string): void;
+  setSplitWeight(id: number, weight: number): void;
   /** Never touches the owner, whose passcode is APP_PASSCODE. */
   setMemberPasscodeHash(id: number, passcodeHash: string): void;
   /** Their sessions, Face ID keys and push subscriptions go too. Never deletes the owner. */

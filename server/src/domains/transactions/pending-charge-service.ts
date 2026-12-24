@@ -1,5 +1,5 @@
 // A pending charge posts under a new id. Everything you set on it moves to the posted one: receipts,
-// your note, name and hidden, category, tax tag, split and fund. Plaid says which charge replaced
+// your note, name and hidden, category, tax tag, split, fund and who owes you half of it. Plaid says which charge replaced
 // which; for SimpleFIN, domains/accounts/simplefin-sync-service.ts works it out. The same moves from a
 // transaction imported from a file to the bank's own copy of it.
 import { IMPORT_MATCH_DAYS } from '../../config/constants.ts';
@@ -11,6 +11,7 @@ import type { IPendingChargeService } from './interfaces/pending-charge-service.
 import type { IPaybackService } from './interfaces/payback-service.ts';
 import type { IReceiptService } from './interfaces/receipt-service.ts';
 import type { ISplitService } from './interfaces/split-service.ts';
+import type { ISharedCostService } from '../household/interfaces/shared-cost-service.ts';
 
 export class PendingChargeService implements IPendingChargeService {
   #transactionStore: ITransactionStore;
@@ -19,6 +20,7 @@ export class PendingChargeService implements IPendingChargeService {
   #splitService: ISplitService;
   #paybackService: IPaybackService;
   #fundService: IFundService;
+  #sharedCostService: ISharedCostService;
 
   constructor({
     transactionStore,
@@ -27,6 +29,7 @@ export class PendingChargeService implements IPendingChargeService {
     splitService,
     paybackService,
     fundService,
+    sharedCostService,
   }: {
     transactionStore: ITransactionStore;
     paybackStore: IPaybackStore;
@@ -34,6 +37,7 @@ export class PendingChargeService implements IPendingChargeService {
     splitService: ISplitService;
     paybackService: IPaybackService;
     fundService: IFundService;
+    sharedCostService: ISharedCostService;
   }) {
     this.#transactionStore = transactionStore;
     this.#paybackStore = paybackStore;
@@ -41,6 +45,7 @@ export class PendingChargeService implements IPendingChargeService {
     this.#splitService = splitService;
     this.#paybackService = paybackService;
     this.#fundService = fundService;
+    this.#sharedCostService = sharedCostService;
   }
 
   movePicksToPosted(added: { transaction_id: string; pending_transaction_id?: string | null }[]): void {
@@ -48,11 +53,13 @@ export class PendingChargeService implements IPendingChargeService {
     for (const t of added) {
       if (!t.pending_transaction_id || t.pending_transaction_id === t.transaction_id) continue;
       this.#transactionStore.copyDetailsToPosted(t.pending_transaction_id, t.transaction_id);
+      this.#sharedCostService.moveShare(t.pending_transaction_id, t.transaction_id);
     }
     // First, because evening out a split keeps an owed part from going below what was paid on it.
     this.#paybackService.fitPaybacksToPayments();
     this.#splitService.carryOverSplits(added);
     this.#fundService.carryFundsToPosted(added);
+    this.#sharedCostService.fitSharesToCharges();
   }
 
   replaceImportedTwins(added: ImportedTwinQuery[]): void {
@@ -66,6 +73,14 @@ export class PendingChargeService implements IPendingChargeService {
       { days: IMPORT_MATCH_DAYS, sameName: false },
     ])
       left = left.filter((t) => !this.#replaceTwin(t, options));
+  }
+
+  removeTransactions(transactionIds: string[]): void {
+    for (const id of transactionIds) {
+      // A pending charge that never posted cost nobody anything. A posted one's share stays, without its charge.
+      if (this.#transactionStore.getTransactionById(id)?.pending) this.#sharedCostService.dropShare(id);
+      this.#transactionStore.deleteTransaction(id);
+    }
   }
 
   // False when no imported row matches.
@@ -85,6 +100,7 @@ export class PendingChargeService implements IPendingChargeService {
     this.#fundService.carryFundsToPosted(pair);
     this.#splitService.moveSplitsToReplacement(importedId, t.transaction_id);
     this.#paybackStore.movePaybacksToTransaction(importedId, t.transaction_id);
+    this.#sharedCostService.moveShare(importedId, t.transaction_id);
     this.#transactionStore.deleteTransaction(importedId);
     return true;
   }

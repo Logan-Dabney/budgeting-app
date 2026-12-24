@@ -8,6 +8,8 @@ export type PersonRow = {
   role: PersonRole;
   /** A member's passcode, hashed; null for the owner, who signs in with APP_PASSCODE. */
   passcode_hash: string | null;
+  /** Their side of the usual split with someone else (SharedCostService): 50 and 50 is half. */
+  split_weight: number;
   created_at: string;
 };
 

@@ -1,4 +1,5 @@
 import express from 'express';
+import { getSignedInPerson } from './middleware/auth.ts';
 import { notFound } from '../utils/http-errors.ts';
 import { MAX_RECEIPT_BYTES, RECEIPT_TYPES } from '../domains/transactions/receipt-service.ts';
 import type { ITransactionService } from '../domains/transactions/interfaces/transaction-service.ts';
@@ -44,8 +45,12 @@ export default function transactionsRoutes({
   });
 
   // Change several at once, and undo that (see changeTransactions).
-  router.patch('/transactions', (req, res) => res.json(transactionService.changeTransactions(req.body)));
-  router.post('/transactions/restore', (req, res) => res.json(transactionService.restoreTransactions(req.body)));
+  router.patch('/transactions', (req, res) =>
+    res.json(transactionService.changeTransactions(req.body, getSignedInPerson(res).id)),
+  );
+  router.post('/transactions/restore', (req, res) =>
+    res.json(transactionService.restoreTransactions(req.body, getSignedInPerson(res).id)),
+  );
 
   // Split one transaction across categories. splits: [{ category_id, amount,
   // note?, tax_tag?, fund_id?, id?, owed_by? }] adding up to the transaction's amount; [] un-splits

@@ -301,7 +301,7 @@ export class SyncService implements ISyncService {
       // A posted transaction a file import already added (history imported before Plaid's
       // first sync had all of it): Plaid's copy replaces the imported one.
       this.#pendingChargeService.replaceImportedTwins(changes.added.filter((t) => !t.pending));
-      for (const r of changes.removed) this.#transactionStore.deleteTransaction(r.transaction_id);
+      this.#pendingChargeService.removeTransactions(changes.removed.map((r) => r.transaction_id));
       // Plaid always sends a cursor; the store keeps null for none.
       this.#linkStore.setLinkCursor(item.item_id, changes.nextCursor);
       this.#ruleService.categorizeAllTransactions();

@@ -1,0 +1,39 @@
+// Who owes whom between the people who share the app. SharedCostService (../shared-cost-service.ts) fills this.
+import type { BulkFields, TransactionBefore } from '../../../../../shared/types/transactions.ts';
+import type { CostShare, SharedBalance, SharedEntry } from '../../../../../shared/types/shared-costs.ts';
+
+export interface IReadonlySharedCostService {
+  /** Map of transaction_id -> how it is shared, for those that are. */
+  getSharesOfTransactions(transactionIds: string[]): Map<string, CostShare>;
+  /** Where `personId` stands with everyone else who uses the app. */
+  getBalances(personId: number): SharedBalance[];
+  /** What is shared and paid between two people, seen from `personId`'s side. 404 for no such person. */
+  getEntries(personId: number, otherId: unknown): SharedEntry[];
+}
+
+export interface ISharedCostService extends IReadonlySharedCostService {
+  /**
+   * Shares a charge with someone, or stops (`person_id` null). body: { person_id, percent } or
+   * { person_id, amount }, where person_id is the other of the two. Whoever's account it is on paid. 400 for
+   * an account that is everyone's, for money moved or earned, and when `personId` is neither of the two.
+   */
+  setShare(transactionId: string, personId: number, body: Record<string, unknown> | undefined): CostShare | null;
+  /** The same for one of several (null stops sharing it). False, changing nothing, when it can't be shared. */
+  setShareOfOne(transactionId: string, personId: number, share: BulkFields['share']): boolean;
+  /** Puts a share back as it was before a bulk change. 400 when `personId` isn't in it. */
+  restoreShare(transactionId: string, personId: number, share: TransactionBefore['share']): void;
+  /** A sync replaced one transaction by another: the share moves along. */
+  moveShare(fromId: string, toId: string): void;
+  /** A pending charge that never posted: nobody owes anything for it. */
+  dropShare(transactionId: string): void;
+  /** After charges, their parts or what was paid back on them changed: each share follows its charge. */
+  fitSharesToCharges(): void;
+  /** The usual split: how much, in percent, the other one pays. Charges already shared stay as they are. */
+  setUsualSplit(personId: number, otherId: unknown, percent: unknown): void;
+  /** Records that whoever owes paid `amount` (all of it when left out) on `paid_on` (today). */
+  addPayment(personId: number, otherId: unknown, body: Record<string, unknown> | undefined, today: string): void;
+  /** 404 when it isn't between `personId` and someone. */
+  deletePayment(personId: number, id: unknown): void;
+  /** Stops sharing a charge, also one that is gone from the app. 404 as for deletePayment. */
+  deleteSharedCost(personId: number, id: unknown): void;
+}

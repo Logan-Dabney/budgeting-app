@@ -11,6 +11,7 @@ import { Bar } from '../components/Bar.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { OwedCard } from '../components/OwedCard.tsx';
+import { SharedCard } from '../components/SharedCard.tsx';
 import { FundsCard } from '../components/FundsCard.tsx';
 import { SetupCard, setupProgress } from '../components/SetupCard.tsx';
 import { SpendingBudgetsSheet } from '../components/SpendingBudgetsSheet.tsx';
@@ -19,6 +20,7 @@ import { fmt, fmt0, isAmountText, keepAmountChars, plural, signedMoney } from '.
 import { HISTORY_CHECK_MS } from '../constants.ts';
 import { useIsOwner } from '../hooks/usePerson.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useSharedBalances } from '../hooks/useSharedBalances.ts';
 import { useError } from '../hooks/useError.ts';
 import type { Item, ManualAccounts } from '../types/accounts.ts';
 import type { ConfigSettings } from '../../../shared/types/config.ts';
@@ -75,6 +77,7 @@ export default function Budget({
   const { data, error, reload } = useApi<BudgetSummary>(() => api(`/summary?month=${month}`), [month]);
   // Whether any bank is linked or account added, for the empty state's advice.
   const linked = useApi<Item[]>(() => api('/items'), []);
+  const shared = useSharedBalances();
   const own = useApi<Pick<ManualAccounts, 'accounts'>>(() => api('/manual-accounts'), []);
   const noAccounts = linked.data?.length === 0 && own.data?.accounts.length === 0;
   const accountsKnown = Boolean(linked.data && own.data);
@@ -331,6 +334,12 @@ export default function Budget({
             )}
           </section>
           <OwedCard key={params.get('owed')} navigate={navigate} askAbout={params.get('owed')} onChanged={reload} />
+          <ErrorNote error={shared.error} onRetry={shared.reload} />
+          {shared.data
+            ?.filter((p) => p.used)
+            .map((p) => (
+              <SharedCard key={p.person_id} person={p} navigate={navigate} onChanged={shared.reload} />
+            ))}
           <FundsCard asOfToday={month !== thisMonth()} />
         </>
       )}

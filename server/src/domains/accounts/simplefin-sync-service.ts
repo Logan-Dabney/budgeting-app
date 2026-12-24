@@ -478,7 +478,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     const removed = gone.filter(
       (t) => settled.has(t.transaction_id) || (complete && !(t.edited && t.date >= holdFrom)),
     );
-    for (const t of removed) this.#transactionStore.deleteTransaction(t.transaction_id);
+    this.#pendingChargeService.removeTransactions(removed.map((t) => t.transaction_id));
     return { added: added.length, removed: removed.length };
   }
 

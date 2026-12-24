@@ -242,7 +242,7 @@ The services, by folder under `domains/`: `dates/` (`DateService`, see "What day
 `CalendarService`, `DebtService`, `MortgagePayoffService`, `RetirementService`); `insights/`
 (`NetWorthService`, `MonthlyReportService`, `YearReviewService`, `TrendService`); `taxes/` (`TaxService`); `export/` (`ExportService`: the CSV and JSON export); `ask/`
 (`AskService`, off without `ANTHROPIC_API_KEY`); `backup/` (`BackupService`); `config/` (`ConfigService`: settings saved in the app, over `.env`); `auth/`
-(`PasskeyService`: sessions and Face ID); `identity/` (`IdentityService`: people and their passcodes, and the count of wrong ones); `household/` (`HouseholdService`: whose each account is); `logging/` (`LogService`); and `demo/` (`DemoService`). One `SyncService` serves
+(`PasskeyService`: sessions and Face ID); `identity/` (`IdentityService`: people and their passcodes, and the count of wrong ones); `household/` (`HouseholdService`: whose each account is; `SharedCostService`: who owes whom for a charge); `logging/` (`LogService`); and `demo/` (`DemoService`). One `SyncService` serves
 the routes, linking and the auto-sync timer, so a sync already running for a connection is waited
 for, not repeated. Pure helpers (`detectRecurring`, `amortize`, `taxCsv`, `encryptBackup` and the
 like) stay plain exported functions next to their service.

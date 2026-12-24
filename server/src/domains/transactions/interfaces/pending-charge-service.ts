@@ -18,4 +18,6 @@ export interface IPendingChargeService {
    * bank's copies saved.
    */
   replaceImportedTwins(added: ImportedTwinQuery[]): void;
+  /** Deletes what the bank no longer sends, after the two above moved what was set on it. */
+  removeTransactions(transactionIds: string[]): void;
 }

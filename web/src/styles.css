@@ -1502,6 +1502,58 @@ button.secondary.danger {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* "Share with Sam" in a charge's sheet, and what each of you pays. */
+.share-box {
+  display: grid;
+  gap: 8px;
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+  padding: 14px;
+}
+.share-box h3,
+.share-box p {
+  margin: 0;
+}
+.share-box .segmented,
+.share-box .money-input,
+.share-box select {
+  background: var(--surface);
+}
+.share-box .segmented button.on {
+  background: var(--accent-fill);
+  color: var(--accent-text);
+  box-shadow: none;
+}
+.share-parts {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.share-parts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.share-parts dt {
+  font-weight: 600;
+}
+.share-parts dd {
+  margin: 0;
+  font-weight: 800;
+}
+.shared-balance {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.shared-balance strong {
+  font-size: var(--fs-figure);
+}
+.shared-balance + .primary {
+  margin-top: 12px;
+}
 .row-actions {
   display: flex;
   flex-wrap: wrap;

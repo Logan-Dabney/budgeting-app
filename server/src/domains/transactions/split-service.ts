@@ -22,6 +22,7 @@ import type { TransactionSplitRow } from '../../db/types/transaction-split.ts';
 import type { IReadonlyFundService } from '../funds/interfaces/fund-service.ts';
 import type { ISplitService } from './interfaces/split-service.ts';
 import type { SplitPartInput } from './types/split.ts';
+import type { ISharedCostService } from '../household/interfaces/shared-cost-service.ts';
 
 // Rows from transaction_lines back to one row per transaction (the parts of a
 // split added up), for anything about the purchase rather than the category.
@@ -57,6 +58,7 @@ export class SplitService implements ISplitService {
   #readonlyCategoryStore: IReadonlyCategoryStore;
   #readonlyPaybackStore: IReadonlyPaybackStore;
   #fundService: IReadonlyFundService;
+  #sharedCostService: ISharedCostService;
   #transactionRunner: ITransactionRunner;
 
   constructor({
@@ -66,6 +68,7 @@ export class SplitService implements ISplitService {
     readonlyCategoryStore,
     readonlyPaybackStore,
     fundService,
+    sharedCostService,
     transactionRunner,
   }: {
     transactionSplitStore: ITransactionSplitStore;
@@ -74,6 +77,7 @@ export class SplitService implements ISplitService {
     readonlyCategoryStore: IReadonlyCategoryStore;
     readonlyPaybackStore: IReadonlyPaybackStore;
     fundService: IReadonlyFundService;
+    sharedCostService: ISharedCostService;
     transactionRunner: ITransactionRunner;
   }) {
     this.#transactionSplitStore = transactionSplitStore;
@@ -82,6 +86,7 @@ export class SplitService implements ISplitService {
     this.#readonlyCategoryStore = readonlyCategoryStore;
     this.#readonlyPaybackStore = readonlyPaybackStore;
     this.#fundService = fundService;
+    this.#sharedCostService = sharedCostService;
     this.#transactionRunner = transactionRunner;
   }
 
@@ -173,6 +178,7 @@ export class SplitService implements ISplitService {
         if (id === undefined) splits.insertSplit({ ...part, transaction_id: transactionId });
         else splits.updateSplit({ ...part, id });
       });
+      this.#sharedCostService.fitSharesToCharges();
     });
     return this.#transactionReport.getSplitPartsInOrder(transactionId);
   }

@@ -17,7 +17,8 @@ export function PaybackAmount({
   children: ReactNode;
   submitLabel: string;
   onSubmit: (amount: number) => Promise<void>;
-  onCancel: () => void;
+  /** Left out where the sheet has its own way back. */
+  onCancel?: () => void;
 }) {
   const id = useId();
   const [text, setText] = useState(centsToText(toCents(most)));
@@ -54,9 +55,11 @@ export function PaybackAmount({
       <button className="primary" disabled={problem !== null || saving}>
         {saving ? 'Saving…' : submitLabel}
       </button>
-      <button type="button" className="link" onClick={onCancel}>
-        Back
-      </button>
+      {onCancel && (
+        <button type="button" className="link" onClick={onCancel}>
+          Back
+        </button>
+      )}
     </form>
   );
 }

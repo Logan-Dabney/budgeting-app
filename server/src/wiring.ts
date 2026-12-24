@@ -32,6 +32,8 @@ import { GoalStore } from './db/stores/goal-store.ts';
 import { TransactionStore } from './db/stores/transaction-store.ts';
 import { TransactionSplitStore } from './db/stores/transaction-split-store.ts';
 import { PaybackStore } from './db/stores/payback-store.ts';
+import { SharedCostStore } from './db/stores/shared-cost-store.ts';
+import { SettleUpStore } from './db/stores/settle-up-store.ts';
 import { ReceiptStore } from './db/stores/receipt-store.ts';
 import { LinkStore } from './db/stores/link-store.ts';
 import { AccountStore } from './db/stores/account-store.ts';
@@ -63,6 +65,7 @@ import { InvestmentReport } from './db/reports/investment-report.ts';
 import { RuleReport } from './db/reports/rule-report.ts';
 import { ActivityReport } from './db/reports/activity-report.ts';
 import { AccountReport } from './db/reports/account-report.ts';
+import { SharedCostReport } from './db/reports/shared-cost-report.ts';
 import { OwedReport } from './db/reports/owed-report.ts';
 import { ExportReport } from './db/reports/export-report.ts';
 import type { ITransactionRunner } from './db/interfaces/transaction-runner.ts';
@@ -117,6 +120,7 @@ import { AskService } from './domains/ask/ask-service.ts';
 import { BackupService } from './domains/backup/backup-service.ts';
 import { ConfigService } from './domains/config/config-service.ts';
 import { HouseholdService } from './domains/household/household-service.ts';
+import { SharedCostService } from './domains/household/shared-cost-service.ts';
 import { IdentityService } from './domains/identity/identity-service.ts';
 import { PasskeyService } from './domains/auth/passkey-service.ts';
 import { LogService } from './domains/logging/log-service.ts';
@@ -162,6 +166,7 @@ import type { IBackupService } from './domains/backup/interfaces/backup-service.
 import type { IConfigService } from './domains/config/interfaces/config-service.ts';
 import type { ILogService } from './domains/logging/interfaces/log-service.ts';
 import type { IHouseholdService } from './domains/household/interfaces/household-service.ts';
+import type { ISharedCostService } from './domains/household/interfaces/shared-cost-service.ts';
 import type { IIdentityService } from './domains/identity/interfaces/identity-service.ts';
 import type { IdentityConfig } from './domains/identity/types/identity.ts';
 import type { IPasskeyService } from './domains/auth/interfaces/passkey-service.ts';
@@ -215,6 +220,8 @@ export function buildStores(db: DatabaseSync) {
     transactions: new TransactionStore(database),
     transactionSplits: new TransactionSplitStore(database),
     paybacks: new PaybackStore(database),
+    sharedCosts: new SharedCostStore(database),
+    settleUps: new SettleUpStore(database),
     receipts: new ReceiptStore(database),
     links: new LinkStore(database),
     accounts: new AccountStore(database),
@@ -249,6 +256,7 @@ export function buildStores(db: DatabaseSync) {
       activity: new ActivityReport(database),
       accounts: new AccountReport(database),
       owed: new OwedReport(database),
+      sharedCosts: new SharedCostReport(database),
       exports: new ExportReport(database),
     },
     /** Runs a function's writes all together or not at all (db/transaction-runner.ts). */
@@ -360,6 +368,7 @@ export type Services = {
   /** One per server: it counts the wrong passcodes. */
   identityService: IIdentityService;
   householdService: IHouseholdService;
+  sharedCostService: ISharedCostService;
   demoService: IDemoService;
 };
 
@@ -428,6 +437,13 @@ export function buildServices(
     transactionRunner,
   });
   const goalService = new GoalService({ goalStore: stores.goals, readonlyAllocationStore: stores.allocations });
+  const sharedCostService = new SharedCostService({
+    sharedCostStore: stores.sharedCosts,
+    settleUpStore: stores.settleUps,
+    personStore: stores.people,
+    sharedCostReport: reports.sharedCosts,
+    transactionRunner,
+  });
   const splitService = new SplitService({
     transactionSplitStore: stores.transactionSplits,
     readonlyTransactionStore: stores.transactions,
@@ -435,6 +451,7 @@ export function buildServices(
     readonlyCategoryStore: stores.categories,
     readonlyPaybackStore: stores.paybacks,
     fundService,
+    sharedCostService,
     transactionRunner,
   });
   const paybackService = new PaybackService({
@@ -442,6 +459,7 @@ export function buildServices(
     transactionSplitStore: stores.transactionSplits,
     readonlyTransactionStore: stores.transactions,
     owedReport: reports.owed,
+    sharedCostService,
   });
   const receiptService = new ReceiptService({
     receiptStore: stores.receipts,
@@ -458,6 +476,7 @@ export function buildServices(
     ruleService,
     splitService,
     fundService,
+    sharedCostService,
     transactionRunner,
   });
   const importService = new ImportService({
@@ -600,6 +619,7 @@ export function buildServices(
     splitService,
     paybackService,
     fundService,
+    sharedCostService,
   });
   const simplefinSyncService = new SimplefinSyncService({
     getSimplefinClient: clients.getSimplefin,
@@ -761,6 +781,7 @@ export function buildServices(
     dateService,
     identityService,
     householdService,
+    sharedCostService,
     pushService,
     alertService,
     budgetSettingsService,

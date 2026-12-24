@@ -1,5 +1,6 @@
 // Changing several transactions at once and undoing it, and checking the categories the app picked.
 import type { BulkChange, BulkFields, CheckedCategory, TransactionBefore } from '../../../shared/types/transactions.ts';
+import type { CostShare } from '../../../shared/types/shared-costs.ts';
 import { api } from './client.ts';
 
 /** The same change to every one of them, all saved together or not at all. */
@@ -15,6 +16,7 @@ type ShownTransaction = {
   fund_source: string | null;
   tax_tag_set: string | null;
   hidden: number;
+  share?: CostShare | null;
 };
 
 /**
@@ -33,6 +35,7 @@ export function undoList(before: TransactionBefore[], shown: ShownTransaction[])
       ...('fund_id' in b && { fund_id: t.fund_source === 'user' ? t.fund_id : ('auto' as const) }),
       ...('tax_tag' in b && { tax_tag: t.tax_tag_set }),
       ...('hidden' in b && { hidden: Boolean(t.hidden) }),
+      ...('share' in b && { share: t.share ?? null }),
     };
   });
 }

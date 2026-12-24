@@ -430,6 +430,49 @@ test("whose an account is: anyone sets it, it counts the same, and it is everyon
   assert.equal(stores.links.getLinkById('bank')?.linked_by, 1);
 });
 
+test('who owes whom: each one signs in to their own side of it, and the budget stays the same', async (t) => {
+  const { call, owner, addSam, db } = await start(t);
+  const { id, auth } = await addSam();
+  db.exec(`INSERT INTO items (item_id, access_token_enc) VALUES ('bank', 'x');
+    INSERT INTO accounts (account_id, item_id, name, type, person_id) VALUES ('card', 'bank', 'Card', 'credit', 1);
+    INSERT INTO transactions (transaction_id, account_id, date, name, amount, category_id)
+      VALUES ('t1', 'card', '2026-12-01', 'Dinner', 90, (SELECT id FROM categories WHERE name = 'Dining Out'))`);
+  const summary = async () => (await call('GET', '/summary?month=2026-12', owner)).body;
+  const before = await summary();
+  const seen = async (as: string) =>
+    (await call('GET', '/shared', as)).body.map((b: { name: string; balance: number }) => [b.name, b.balance]);
+  assert.deepEqual(await seen(owner), [['Sam', 0]]);
+  const saved = await call('PUT', '/transactions/t1/share', auth, { person_id: 1, percent: 50 });
+  assert.deepEqual([saved.status, saved.body.share.paid_by, saved.body.share.amount], [200, 1, 45]);
+  assert.deepEqual([await seen(owner), await seen(auth)], [[['Sam', 45]], [['Alex', -45]]]);
+  assert.equal((await call('POST', '/shared/1/payments', auth, { amount: 20 })).status, 201);
+  assert.equal((await call('POST', '/shared/1/payments', auth, { amount: 26 })).status, 400);
+  assert.deepEqual(await seen(owner), [['Sam', 25]]);
+  assert.deepEqual((await call('PUT', `/shared/${id}/split`, owner, { percent: 40 })).body, { percent: 40 });
+  const { body: entries } = await call('GET', '/shared/1', auth);
+  assert.deepEqual(
+    entries.map((e: { kind: string; date: string; charge_amount: number; amount: number }) => [
+      e.kind,
+      e.date,
+      e.charge_amount,
+      e.amount,
+    ]),
+    [
+      ['payment', '2026-12-22', null, 20],
+      ['cost', '2026-12-01', 90, -45],
+    ],
+  );
+  assert.equal((await call('DELETE', `/shared/payments/${entries[0].id}`, owner)).status, 200);
+  assert.equal((await call('DELETE', `/shared/costs/${entries[1].id}`, auth)).status, 200);
+  assert.deepEqual(await seen(owner), [['Sam', 0]]);
+  for (const path of ['/shared/99', `/shared/${id}`, '/shared/x'])
+    assert.equal((await call('GET', path, auth)).status, 404);
+  const bulk = { ids: ['t1'], share: { person_id: id, part: 'usual' } };
+  assert.equal((await call('PATCH', '/transactions', owner, bulk)).body.changed, 1);
+  assert.deepEqual(await seen(auth), [['Alex', -36]]);
+  assert.deepEqual(await summary(), before);
+});
+
 test('alerts about looking after the server go only to the owner', async (t) => {
   const { call, owner, addSam, services, push } = await start(t);
   const sam = await addSam();
@@ -629,11 +672,18 @@ const getRoutes = (stack: Layer[]): string[] =>
   });
 
 const OPEN_ROUTES = [
+  'DELETE /shared/costs/:id',
+  'DELETE /shared/payments/:id',
   'GET /health',
   'GET /passkey/status',
+  'GET /shared',
+  'GET /shared/:personId',
   'POST /login',
   'POST /passkey/login/options',
   'POST /passkey/login/verify',
+  'POST /shared/:personId/payments',
+  'PUT /shared/:personId/split',
+  'PUT /transactions/:id/share',
 ];
 
 test('every route: a member is refused exactly the ones on the owner list', async (t) => {

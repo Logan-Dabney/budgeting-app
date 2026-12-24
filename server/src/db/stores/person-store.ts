@@ -15,6 +15,9 @@ export class PersonStore extends BaseStore implements IPersonStore {
     "INSERT INTO people (name, role, passcode_hash) VALUES (:name, 'member', :passcode_hash) RETURNING *",
   );
   #setName = this.db.prepare<{ id: number; name: string }>('UPDATE people SET name = :name WHERE id = :id');
+  #setSplitWeight = this.db.prepare<{ id: number; weight: number }>(
+    'UPDATE people SET split_weight = :weight WHERE id = :id',
+  );
   #setMemberPasscodeHash = this.db.prepare<{ id: number; passcodeHash: string }>(
     "UPDATE people SET passcode_hash = :passcodeHash WHERE id = :id AND role = 'member'",
   );
@@ -42,6 +45,10 @@ export class PersonStore extends BaseStore implements IPersonStore {
 
   setPersonName(id: number, name: string): void {
     this.#setName.run({ id, name });
+  }
+
+  setSplitWeight(id: number, weight: number): void {
+    this.#setSplitWeight.run({ id, weight });
   }
 
   setMemberPasscodeHash(id: number, passcodeHash: string): void {

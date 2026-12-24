@@ -13,7 +13,7 @@ import {
 } from '../../config/constants.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { monthBounds, monthOf, shiftMonth } from '../../utils/dates.ts';
-import type { BulkChange, MonthToCheck, TransactionBefore } from '../../../../shared/types/transactions.ts';
+import type { BulkChange, BulkFields, MonthToCheck, TransactionBefore } from '../../../../shared/types/transactions.ts';
 import type { IReadonlyActivityReport } from '../../db/interfaces/activity-report.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
@@ -26,6 +26,7 @@ import type { IReadonlySplitService } from './interfaces/split-service.ts';
 import type { IFundService } from '../funds/interfaces/fund-service.ts';
 import type { ITransactionService } from './interfaces/transaction-service.ts';
 import type { ActivityQuery, ActivityItem, CategoryChange, FundChange, DetailsChange } from './types/transaction.ts';
+import type { ISharedCostService } from '../household/interfaces/shared-cost-service.ts';
 
 // Whose accounts the list is for: everyone's own (null), one person's id, or any (undefined).
 function readWhose(value: unknown): number | null | undefined {
@@ -52,6 +53,18 @@ function checkBulkSize(list: unknown, field: string): asserts list is unknown[] 
     throw badRequest(`At most ${MAX_BULK_TRANSACTIONS} transactions can change at once`);
 }
 
+// What a bulk change sets on the transaction itself; sharing it is SharedCostService's.
+type BulkSet = Omit<TransactionBefore, 'transaction_id' | 'share'>;
+
+function readBulkShare(fields: Record<string, unknown>): BulkFields['share'] {
+  if (!hasOwnKey(fields, 'share')) return undefined;
+  const { share } = fields;
+  if (share === null) return null;
+  if (!isObject(share) || typeof share.person_id !== 'number' || (share.part !== 'usual' && share.part !== 'all'))
+    throw badRequest('Unknown share');
+  return { person_id: share.person_id, part: share.part };
+}
+
 export const MAX_TRANSACTIONS = 2000;
 
 export class TransactionService implements ITransactionService {
@@ -64,6 +77,7 @@ export class TransactionService implements ITransactionService {
   #ruleService: IRuleService;
   #splitService: IReadonlySplitService;
   #fundService: IFundService;
+  #sharedCostService: ISharedCostService;
   #transactionRunner: ITransactionRunner;
 
   constructor({
@@ -76,6 +90,7 @@ export class TransactionService implements ITransactionService {
     ruleService,
     splitService,
     fundService,
+    sharedCostService,
     transactionRunner,
   }: {
     activityReport: IReadonlyActivityReport;
@@ -87,6 +102,7 @@ export class TransactionService implements ITransactionService {
     ruleService: IRuleService;
     splitService: IReadonlySplitService;
     fundService: IFundService;
+    sharedCostService: ISharedCostService;
     transactionRunner: ITransactionRunner;
   }) {
     this.#activityReport = activityReport;
@@ -98,6 +114,7 @@ export class TransactionService implements ITransactionService {
     this.#ruleService = ruleService;
     this.#splitService = splitService;
     this.#fundService = fundService;
+    this.#sharedCostService = sharedCostService;
     this.#transactionRunner = transactionRunner;
   }
 
@@ -149,6 +166,7 @@ export class TransactionService implements ITransactionService {
       limit,
     );
     const splits = this.#splitService.getSplitsOfTransactions(rows.map((t) => t.transaction_id));
+    const shares = this.#sharedCostService.getSharesOfTransactions(rows.map((t) => t.transaction_id));
     const funds = this.#fundService.getFundLabels();
     const fundOf = (id: number | null): string | null => (id ? (funds.get(id)?.label ?? null) : null);
     return rows.map((t) => {
@@ -161,6 +179,7 @@ export class TransactionService implements ITransactionService {
         tax_tag_source: source,
         tax_tag_set: t.tax_tag ?? null,
         splits: parts,
+        share: shares.get(t.transaction_id) ?? null,
       };
       // How much of it counts toward the category you filtered by.
       if (categoryId && parts.length) {
@@ -316,7 +335,7 @@ export class TransactionService implements ITransactionService {
   // own category and fund, and what someone owes you must stay in a spending category, so those keep
   // both; their tax tag and hidden still change.
   // null and 'auto' hand one back to automatic sorting, which is only for Undo.
-  changeTransactions(body: Record<string, unknown> | undefined): BulkChange {
+  changeTransactions(body: Record<string, unknown> | undefined, personId: number): BulkChange {
     const fields = body ?? {};
     checkBulkSize(fields.ids, 'ids');
     const ids = new Set(fields.ids.map(String));
@@ -325,8 +344,9 @@ export class TransactionService implements ITransactionService {
     if (change.fund_id === 'auto') throw badRequest('Unknown fund');
     if (change.tax_tag === null) throw badRequest('Unknown tax tag');
     const { category_id: categoryId, fund_id: fundId, ...anyCharge } = change;
-    if (!Object.keys(change).length) throw badRequest('Pick something to change');
-    const out: BulkChange = { changed: 0, kept: 0, missing: 0, before: [] };
+    const share = readBulkShare(fields);
+    if (!Object.keys(change).length && share === undefined) throw badRequest('Pick something to change');
+    const out: BulkChange = { changed: 0, kept: 0, not_shared: 0, missing: 0, before: [] };
     this.#transactionRunner.runInTransaction(() => {
       for (const id of ids) {
         const txn = this.#transactionStore.getTransactionById(id);
@@ -338,9 +358,8 @@ export class TransactionService implements ITransactionService {
           (categoryId !== undefined || fundId !== undefined) &&
           this.#transactionSplitStore.getSplitsInOrder(id).length > 0;
         if (keeps) out.kept++;
-        const mine: Omit<TransactionBefore, 'transaction_id'> = keeps ? anyCharge : change;
-        if (!Object.keys(mine).length) continue;
-        out.before.push({
+        const mine: BulkSet = keeps ? anyCharge : change;
+        const before: TransactionBefore = {
           transaction_id: id,
           ...(mine.category_id !== undefined && {
             category_id: txn.category_source === 'user' ? txn.category_id : null,
@@ -348,8 +367,16 @@ export class TransactionService implements ITransactionService {
           ...(mine.fund_id !== undefined && { fund_id: txn.fund_source === 'user' ? txn.fund_id : ('auto' as const) }),
           ...(mine.tax_tag !== undefined && { tax_tag: this.#transactionStore.getTransactionTaxTag(id) }),
           ...(mine.hidden !== undefined && { hidden: Boolean(txn.hidden) }),
-        });
+        };
         this.#applyBulkFields(id, mine);
+        if (share !== undefined) {
+          const was = this.#sharedCostService.getSharesOfTransactions([id]).get(id) ?? null;
+          // After the category: whether it is spending depends on that.
+          if (this.#sharedCostService.setShareOfOne(id, personId, share)) before.share = was;
+          else if (share) out.not_shared++;
+        }
+        if (Object.keys(before).length === 1) continue; // nothing but its id: it stays as it was
+        out.before.push(before);
         out.changed++;
       }
     });
@@ -358,18 +385,23 @@ export class TransactionService implements ITransactionService {
 
   // Puts back what changeTransactions changed. What you hadn't picked goes back to the rules and the
   // bank, which sort it again. One a sync has replaced since is left out.
-  restoreTransactions(body: Record<string, unknown> | undefined): { restored: number } {
+  restoreTransactions(body: Record<string, unknown> | undefined, personId: number): { restored: number } {
     const list = body?.transactions;
     checkBulkSize(list, 'transactions');
     const changes = list.map((t) => {
       if (!isObject(t)) throw badRequest('transactions must be a list of transactions');
-      return { id: String(t.transaction_id), fields: this.#checkBulkFields(t) };
+      return {
+        id: String(t.transaction_id),
+        fields: this.#checkBulkFields(t),
+        ...(hasOwnKey(t, 'share') && { share: t.share as TransactionBefore['share'] }), // checked by restoreShare
+      };
     });
     let restored = 0;
     this.#transactionRunner.runInTransaction(() => {
-      for (const { id, fields } of changes) {
+      for (const { id, fields, share } of changes) {
         if (!this.#transactionStore.hasTransaction(id)) continue;
         this.#applyBulkFields(id, fields);
+        if (share !== undefined) this.#sharedCostService.restoreShare(id, personId, share);
         restored++;
       }
       this.#ruleService.categorizeAllTransactions();
@@ -378,8 +410,8 @@ export class TransactionService implements ITransactionService {
   }
 
   // The fields of a bulk change that were sent, checked.
-  #checkBulkFields(fields: Record<string, unknown>): Omit<TransactionBefore, 'transaction_id'> {
-    const out: Omit<TransactionBefore, 'transaction_id'> = {};
+  #checkBulkFields(fields: Record<string, unknown>): BulkSet {
+    const out: BulkSet = {};
     if (hasOwnKey(fields, 'category_id')) {
       const id = fields.category_id === null ? null : Number(fields.category_id);
       if (id !== null && !this.#readonlyCategoryStore.hasCategory(id)) throw badRequest('Unknown category');
@@ -401,7 +433,7 @@ export class TransactionService implements ITransactionService {
   }
 
   // Writes them to one transaction. One handed back to automatic sorting is sorted by the caller.
-  #applyBulkFields(transactionId: string, fields: Omit<TransactionBefore, 'transaction_id'>): void {
+  #applyBulkFields(transactionId: string, fields: BulkSet): void {
     const transactions = this.#transactionStore;
     if (fields.category_id === null) transactions.releaseCategoryPick(transactionId);
     else if (fields.category_id !== undefined)

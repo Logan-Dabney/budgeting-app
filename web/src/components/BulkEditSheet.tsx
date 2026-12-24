@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Category } from '../../../shared/types/categories.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
+import type { SharedBalance } from '../../../shared/types/shared-costs.ts';
 import type { BulkChange, BulkFields } from '../../../shared/types/transactions.ts';
 import { changeTransactions } from '../api/transactions.ts';
 import { TAX_TAG_OPTIONS } from '../constants.ts';
@@ -16,17 +17,27 @@ import { Sheet } from './Sheet.tsx';
 const LEAVE = 'leave';
 const LEAVE_OPTION = <option value={LEAVE}>Leave as is</option>;
 
+const NOT_SHARED = 'no';
+function shareOf(value: string): BulkFields['share'] {
+  if (value === NOT_SHARED) return null;
+  const [id, part] = value.split(' ');
+  return { person_id: Number(id), part: part === 'all' ? 'all' : 'usual' };
+}
+
 /** Changes the transactions you selected in Activity, all in one Save. */
 export function BulkEditSheet({
   txns,
   categories,
   funds,
+  people,
   onClose,
   onSaved,
 }: {
   txns: { transaction_id: string; hidden: number; splits?: SplitPart[] }[];
   categories: Category[];
   funds: FundPlan | null;
+  /** Who you can share them with: everyone else who uses the app. */
+  people: SharedBalance[];
   onClose: () => void;
   onSaved: (res: BulkChange) => void;
 }) {
@@ -34,6 +45,8 @@ export function BulkEditSheet({
   const [fundId, setFundId] = useState(LEAVE);
   const [taxTag, setTaxTag] = useState(LEAVE);
   const [hide, setHide] = useState(LEAVE);
+  // A person's id and their part ("2 usual"), or NOT_SHARED.
+  const [share, setShare] = useState(LEAVE);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
 
@@ -46,6 +59,7 @@ export function BulkEditSheet({
     ...(fundId !== LEAVE && { fund_id: fundId ? Number(fundId) : null }),
     ...(taxTag !== LEAVE && { tax_tag: taxTag }),
     ...(hide !== LEAVE && { hidden: hide === 'hide' }),
+    ...(share !== LEAVE && { share: shareOf(share) }),
   };
 
   const save = async (e: FormEvent) => {
@@ -111,6 +125,33 @@ export function BulkEditSheet({
             </option>
           ))}
         </select>
+        {people.length > 0 && (
+          <>
+            <label htmlFor="bulk-share">
+              Share with {people.length > 1 ? 'someone who uses the app' : people[0].name}
+            </label>
+            <select id="bulk-share" value={share} onChange={(e) => setShare(e.target.value)}>
+              {LEAVE_OPTION}
+              {people.flatMap(({ person_id: id, name, their_percent: theirs }) => {
+                const who = people.length > 1 ? `${name}: ` : '';
+                const usual = theirs === 50 ? 'Half' : `You ${100 - theirs}%, ${name} ${theirs}%`;
+                return [
+                  <option key={`${id} usual`} value={`${id} usual`}>
+                    {who}
+                    {usual}
+                  </option>,
+                  <option key={`${id} all`} value={`${id} all`}>
+                    {who}All, for whoever didn’t pay
+                  </option>,
+                ];
+              })}
+              <option value={NOT_SHARED}>Don’t share</option>
+            </select>
+            {share !== LEAVE && share !== NOT_SHARED && (
+              <p className="muted small">Only spending from an account of one of you can be shared.</p>
+            )}
+          </>
+        )}
         <label htmlFor="bulk-hide">Hide</label>
         <select id="bulk-hide" value={hide} onChange={(e) => setHide(e.target.value)}>
           {LEAVE_OPTION}

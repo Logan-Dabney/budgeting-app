@@ -2,6 +2,7 @@
 import type { ActivityRow } from '../../../db/types/activity-report.ts';
 import type { TransactionWithCategory, SplitPart } from '../../../db/types/transaction-report.ts';
 import type { TransactionFund, TransactionDetails } from '../../../db/types/transaction.ts';
+import type { CostShare } from '../../../../../shared/types/shared-costs.ts';
 import type { RuleRow } from '../../../db/types/rule.ts';
 
 /** The Activity list's query string. */
@@ -27,6 +28,8 @@ export type ActivityItem = ActivityRow & {
   tax_tag_source?: string | null;
   tax_tag_set?: string | null;
   splits?: unknown[];
+  /** The part someone else in the household pays; null when it isn't shared. */
+  share?: CostShare | null;
   category_amount?: number;
 };
 
