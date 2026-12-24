@@ -217,7 +217,7 @@ export class SyncService implements ISyncService {
       // Record it on this connection and carry on with the others.
       const message = item.provider === 'simplefin' ? UNREADABLE_SIMPLEFIN : UNREADABLE_TOKEN;
       links.setLinkError(item.item_id, message);
-      this.#logService.logWarning(`${this.#syncOf(item)} failed: ${message}`);
+      this.#logFailure(item, new Error(message));
       return { error: message };
     }
     if (item.provider === 'simplefin') {
@@ -229,21 +229,18 @@ export class SyncService implements ISyncService {
       return await this.#syncBankItem(item, accessToken);
     } catch (err) {
       const message = describePlaidError(err);
-      this.#logFailure(this.#syncOf(item), err);
+      this.#logFailure(item, err);
       links.setLinkError(item.item_id, message);
       return { error: message };
     }
   }
 
-  // How the log names a sync. The owner of the server reads the log, so it doesn't name a private bank.
-  #syncOf(item: LinkRow): string {
-    if (this.#linkStore.isPrivateLink(item.item_id)) return 'Syncing a private connection';
-    return `Syncing ${item.institution_name || 'a connection'}`;
-  }
-
   // Every sync ends up here (the timer, the Sync button, linking), so a failure is logged once. One
   // Plaid explains needs no stack.
-  #logFailure(what: string, err: unknown): void {
+  #logFailure(item: LinkRow, err: unknown, part = ''): void {
+    // The owner reads the log and Recent problems. Who linked a private bank sees what is wrong with it in Accounts.
+    if (this.#linkStore.isPrivateLink(item.item_id)) return;
+    const what = `Syncing ${item.institution_name || 'a connection'}${part}`;
     if (plaidErrorCode(err) === 'ITEM_LOGIN_REQUIRED') {
       this.#logService.logWarning(`${what} failed: the bank needs you to sign in again (ITEM_LOGIN_REQUIRED)`);
     } else if (err instanceof PlaidError) this.#logService.logWarning(`${what} failed: ${err.message}`);
@@ -255,7 +252,9 @@ export class SyncService implements ISyncService {
     const items = this.#linkStore.getSyncableLinks();
     const results: Record<string, SyncResult> = {};
     for (const item of items) {
-      results[item.institution_name || item.item_id] = await this.syncConnection(item, trigger);
+      const result = await this.syncConnection(item, trigger);
+      // These go to the log, which the owner reads.
+      if (!this.#linkStore.isPrivateLink(item.item_id)) results[item.institution_name || item.item_id] = result;
     }
     return results;
   }
@@ -328,11 +327,12 @@ export class SyncService implements ISyncService {
     // explicitly so balances are always fresh.
     const accounts = await plaid.balances(accessToken);
     const liab = await fetchLiabilities(plaid, accessToken);
+    const added = this.#withoutSkipped(item.item_id, changes.added);
+    const modified = this.#withoutSkipped(item.item_id, changes.modified);
     this.#transactionRunner.runInTransaction(() => {
       this.#upsertAccounts(item.item_id, accounts);
       if (liab) this.#mortgageService.applyLiabilities(liab.liabilities);
-      const added = this.#withoutSkipped(item.item_id, changes.added);
-      this.#upsertTransactions([...added, ...this.#withoutSkipped(item.item_id, changes.modified)]);
+      this.#upsertTransactions([...added, ...modified]);
       this.#pendingChargeService.movePicksToPosted(added);
       // A posted transaction a file import already added (history imported before Plaid's
       // first sync had all of it): Plaid's copy replaces the imported one.
@@ -345,8 +345,8 @@ export class SyncService implements ISyncService {
     });
     if (changes.historyComplete) this.#historyLoadService.finishHistoryLoad(item.item_id);
     return {
-      added: changes.added.length,
-      modified: changes.modified.length,
+      added: added.length,
+      modified: modified.length,
       removed: changes.removed.length,
       ...(liab ? { liabilities: true } : {}),
     };
@@ -364,7 +364,7 @@ export class SyncService implements ISyncService {
       if (liab) counts = this.#mortgageService.applyLiabilities(liab.liabilities);
       this.#linkStore.markLinkSynced(item.item_id);
     });
-    return { accounts: accounts.length, liabilities: counts };
+    return { accounts: this.#withoutSkipped(item.item_id, accounts).length, liabilities: counts };
   }
 
   async #syncInvestmentItem(item: LinkRow, accessToken: string): Promise<SyncResult> {
@@ -372,11 +372,12 @@ export class SyncService implements ISyncService {
     const securities = new Map<string, Security>(inv.securities.map((s) => [s.security_id, s]));
     const holdings = this.#holdingStore;
     const links = this.#linkStore;
+    const held = this.#withoutSkipped(item.item_id, inv.holdings);
     this.#transactionRunner.runInTransaction(() => {
       this.#upsertAccounts(item.item_id, inv.accounts);
       const accountIds = inv.accounts.map((a) => a.account_id);
       for (const id of accountIds) holdings.deleteHoldingsOfAccount(id);
-      for (const h of this.#withoutSkipped(item.item_id, inv.holdings)) {
+      for (const h of held) {
         const s: Partial<Security> = securities.get(h.security_id) || {};
         holdings.insertHolding({
           account_id: h.account_id,
@@ -394,7 +395,7 @@ export class SyncService implements ISyncService {
       links.markLinkSynced(item.item_id);
     });
     const activity = await this.#syncInvestmentTransactions(item, accessToken, securities);
-    return { holdings: inv.holdings.length, ...activity };
+    return { holdings: held.length, ...activity };
   }
 
   // Buys, sells, dividends and deposits. Two years back the first time, then the
@@ -454,9 +455,9 @@ export class SyncService implements ISyncService {
           });
         }
       });
-      return { activity: txns.length };
+      return { activity: txns.filter((t) => accountIds.has(t.account_id)).length };
     } catch (err) {
-      this.#logFailure(`${this.#syncOf(item)}'s investment activity`, err);
+      this.#logFailure(item, err, "'s investment activity");
       return { activity_error: describePlaidError(err) };
     }
   }

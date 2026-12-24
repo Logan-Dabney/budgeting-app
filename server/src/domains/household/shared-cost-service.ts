@@ -9,6 +9,7 @@ import { HttpError, badRequest, notFound } from '../../utils/http-errors.ts';
 import { formatMoneyAbs, fromCents, toCents } from '../../utils/money.ts';
 import { isObject } from '../../utils/values.ts';
 import type { ISharedCostStore } from '../../db/interfaces/shared-cost-store.ts';
+import type { IPaybackStore } from '../../db/interfaces/payback-store.ts';
 import type { ISettleUpStore } from '../../db/interfaces/settle-up-store.ts';
 import type { IUsualSplitStore } from '../../db/interfaces/usual-split-store.ts';
 import type { IReadonlyPersonStore } from '../../db/interfaces/person-store.ts';
@@ -34,6 +35,7 @@ type Part = Pick<CostShare, 'percent' | 'fixed_amount'>;
 export class SharedCostService implements ISharedCostService {
   #sharedCostStore: ISharedCostStore;
   #settleUpStore: ISettleUpStore;
+  #paybackStore: IPaybackStore;
   #usualSplitStore: IUsualSplitStore;
   #readonlyPersonStore: IReadonlyPersonStore;
   #sharedCostReport: IReadonlySharedCostReport;
@@ -41,18 +43,21 @@ export class SharedCostService implements ISharedCostService {
   constructor({
     sharedCostStore,
     settleUpStore,
+    paybackStore,
     usualSplitStore,
     readonlyPersonStore,
     sharedCostReport,
   }: {
     sharedCostStore: ISharedCostStore;
     settleUpStore: ISettleUpStore;
+    paybackStore: IPaybackStore;
     usualSplitStore: IUsualSplitStore;
     readonlyPersonStore: IReadonlyPersonStore;
     sharedCostReport: IReadonlySharedCostReport;
   }) {
     this.#sharedCostStore = sharedCostStore;
     this.#settleUpStore = settleUpStore;
+    this.#paybackStore = paybackStore;
     this.#usualSplitStore = usualSplitStore;
     this.#readonlyPersonStore = readonlyPersonStore;
     this.#sharedCostReport = sharedCostReport;
@@ -86,7 +91,7 @@ export class SharedCostService implements ISharedCostService {
     const shared = this.#sharedCostStore.getSharedCostOfTransaction(transactionId);
     if (!share) {
       if (!shared || !isBetween(shared, personId) || this.#getOnlyOneToStop(shared, personId)) return false;
-      this.#sharedCostStore.deleteSharedCost(shared.id);
+      this.#endShare(shared.id);
       return true;
     }
     const other = this.#getOther(personId, share.person_id);
@@ -108,7 +113,7 @@ export class SharedCostService implements ISharedCostService {
     if (!charge || (shared && !isBetween(shared, personId))) return false;
     if (!share) {
       if (shared && this.#getOnlyOneToStop(shared, personId)) return false;
-      if (shared) this.#sharedCostStore.deleteSharedCost(shared.id);
+      if (shared) this.#endShare(shared.id);
       return true;
     }
     if (!isObject(share) || !isBetween(share, personId)) throw badRequest('Unknown share');
@@ -227,7 +232,7 @@ export class SharedCostService implements ISharedCostService {
     const onlyOne = this.#getOnlyOneToStop(cost, personId);
     if (onlyOne)
       throw badRequest(`It is from ${onlyOne.name}’s private account, so only ${onlyOne.name} can stop sharing it`);
-    this.#sharedCostStore.deleteSharedCost(cost.id);
+    this.#endShare(cost.id);
     return cost.transaction_id === null ? null : { transaction_id: cost.transaction_id, share: toShare(cost) };
   }
 
@@ -275,7 +280,14 @@ export class SharedCostService implements ISharedCostService {
       date: charge.date,
       ...share,
     });
+    this.#paybackStore.separatePaybacks();
     return share;
+  }
+
+  // One from a private account is only its owner's again.
+  #endShare(id: number): void {
+    this.#sharedCostStore.deleteSharedCost(id);
+    this.#paybackStore.separatePaybacks();
   }
 }
 

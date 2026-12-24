@@ -499,7 +499,9 @@ in, never the database itself. Don't add SQL outside
 
 **Private accounts.** An account with `private_from` set is seen only by who added it, and counts for nobody. So
 anything everyone sees alike (budget, reports, alerts, suggestions, totals) reads the `shared_` views or
-`transaction_lines`, never the `accounts`, `items`, `transactions`, `holdings` or `investment_transactions` tables. A list
+`transaction_lines`, never the `accounts`, `items`, `transactions`, `holdings` or `investment_transactions` tables. What
+everyone saw before an account went private has `stays_shared` set: ask that, not the date, or an old charge the bank
+sends late is shown to everyone. A list
 of one person's own (Accounts, Activity, the export) takes a `viewerId` and uses `privacy-sql.ts`. A route with an id of
 an account's names it for what it is (`:transactionId`, not `:id`) and calls `guardIds` (`api/middleware/access.ts`), and
 an id in a body goes through `AccessService`: one the person may not see is answered as one that doesn't exist. Tests

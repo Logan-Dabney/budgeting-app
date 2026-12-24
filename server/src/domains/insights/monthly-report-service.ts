@@ -88,8 +88,9 @@ export class MonthlyReportService implements IMonthlyReportService {
       deposits,
       withdrawals,
       dividends,
-      // What the market did: the change that money in or out doesn't explain.
-      market_change: change == null ? null : round2(change - deposits + withdrawals),
+      // What the market did: the change that money in or out doesn't explain. Not known when an account went
+      // private: its balance may be part of the change.
+      market_change: change == null || nw?.went_private.length ? null : round2(change - deposits + withdrawals),
     };
   }
 

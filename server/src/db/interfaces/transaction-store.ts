@@ -28,6 +28,8 @@ export interface IReadonlyTransactionStore {
   getFirstTransactionDateSeenBy(viewerId: number): string | null;
   /** Whether everyone sees it (shared_transactions). */
   isSharedTransaction(transactionId: string): boolean;
+  /** Whether everyone sees any of an account's transactions, also of a private one. */
+  hasSharedTransactionsOf(accountId: string): boolean;
   /** Whole transactions everyone sees between two days (inclusive), hidden ones left out. */
   getSharedTransactionsBetween(from: string, to: string): TransactionDay[];
   /** Every transaction everyone sees (the rule preview). */
@@ -70,6 +72,15 @@ export interface ITransactionStore extends IReadonlyTransactionStore {
   setTransactionNote(transactionId: string, note: TransactionNote): void;
   /** The tax tag you set yourself; null goes back to the app's guess. */
   setTransactionTaxTag(transactionId: string, tag: string | null): void;
+  /**
+   * An account becomes private: what it has from before that day stays as everyone saw it. null: everyone sees
+   * the account again, so nothing is marked.
+   */
+  setStaysShared(accountId: string, before: string | null): void;
+  /** Before someone is removed, and with them what they shared: the charges from private accounts stay seen. */
+  keepTransactionsSharedWith(personId: number): void;
+  /** What stays shared of a private account goes to another account, one everyone sees. */
+  moveSharedTransactions(fromId: string, toId: string): void;
   /** You looked at the category the app picked, and it is right; null: not checked. */
   setCheckedCategory(transactionId: string, categoryId: number | null): void;
   /**

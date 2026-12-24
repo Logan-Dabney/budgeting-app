@@ -25,10 +25,9 @@ const LINE_COLUMNS = [
 ];
 
 // Private accounts (0017_add_private_accounts.sql) are in none of the shared_ views, but for two things in
-// shared_transactions: what came before an account was private, so past months stay as they were, and each
+// shared_transactions: what everyone saw before an account was private, so past months stay as they were, and each
 // charge its owner shares. The list of private accounts is looked up once per query, not once per row.
 const PRIVATE_ACCOUNTS = '(SELECT account_id FROM accounts WHERE private_from IS NOT NULL)';
-const IS_FROM_BEFORE = 't.date < (SELECT a.private_from FROM accounts a WHERE a.account_id = t.account_id)';
 const SHARED_VIEWS: Record<string, string> = {
   shared_accounts: 'SELECT * FROM accounts WHERE private_from IS NULL',
   // Every account, for the name beside a transaction: a private one is only "Sam’s private account".
@@ -36,10 +35,10 @@ const SHARED_VIEWS: Record<string, string> = {
       CASE WHEN a.private_from IS NULL THEN a.name ELSE COALESCE(p.name, 'Someone') || '’s private account' END AS name
     FROM accounts a LEFT JOIN people p ON p.id = a.added_by`,
   shared_transactions: `SELECT t.* FROM transactions t
-    WHERE t.account_id NOT IN ${PRIVATE_ACCOUNTS} OR ${IS_FROM_BEFORE}
+    WHERE t.account_id NOT IN ${PRIVATE_ACCOUNTS} OR t.stays_shared = 1
       OR EXISTS (SELECT 1 FROM shared_costs x WHERE x.transaction_id = t.transaction_id)`,
   shared_investment_transactions: `SELECT t.* FROM investment_transactions t
-    WHERE t.account_id NOT IN ${PRIVATE_ACCOUNTS} OR ${IS_FROM_BEFORE}`,
+    WHERE t.account_id NOT IN ${PRIVATE_ACCOUNTS} OR t.stays_shared = 1`,
 };
 
 /** Before a schema change: a table a view reads can't be rebuilt. createViews makes them again after. */

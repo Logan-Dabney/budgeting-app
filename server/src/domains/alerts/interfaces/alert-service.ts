@@ -21,6 +21,8 @@ export interface IAlertService extends IReadonlyAlertService {
   markAllAlertsRead(person: SignedInPerson): void;
   /** Saves the alerts not raised before (by key); returns only the new ones. */
   addAlerts(candidates: AlertCandidate[]): RaisedAlert[];
+  /** Takes back alerts about something that was undone, by key. */
+  removeAlerts(keys: string[]): void;
   /** Raises the budget, large charge, price and low balance alerts due today; returns only the new ones. */
   checkAlerts(today: string, options?: { recurring?: Recurring }): RaisedAlert[];
   /** Raises this week's digest alert, once per week; returns it, or nothing when it was raised before. */

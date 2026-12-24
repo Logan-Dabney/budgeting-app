@@ -161,13 +161,14 @@ export class InvestmentService implements IReadonlyInvestmentService {
 
   // The investments line from the daily net worth snapshots.
   getInvestmentHistory(fromDate: string): InvestmentHistory {
-    const { points, current } = this.#netWorthService.getNetWorthHistory(fromDate);
+    const { points, current, went_private } = this.#netWorthService.getNetWorthHistory(fromDate);
     const series = points.map((p) => ({ date: p.date, value: p.investments }));
     const first = series[0];
     return {
       points: series,
       change: first ? round2(current.investments - first.value) : 0,
       since: first?.date ?? null,
+      went_private,
     };
   }
 }

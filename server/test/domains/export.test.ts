@@ -108,6 +108,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
     'hidden',
     'import_source',
     'checked_category_id',
+    'stays_shared',
   ],
   transaction_splits: [
     'id',
@@ -186,6 +187,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
     'fees',
     'iso_currency_code',
     'updated_at',
+    'stays_shared',
   ],
   mortgage_details: [
     'account_id',

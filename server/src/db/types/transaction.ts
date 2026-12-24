@@ -32,6 +32,8 @@ export type TransactionRow = {
   import_source: ImportSource | null;
   /** The category it had when you said it was right: checked while the two are the same. */
   checked_category_id: number | null;
+  /** 1: everyone saw it before its account was private, so they still do. */
+  stays_shared: number;
 };
 
 /**
@@ -40,7 +42,7 @@ export type TransactionRow = {
  */
 export type TransactionLineRow = Omit<
   TransactionRow,
-  'category_source' | 'fund_source' | 'hidden' | 'import_source' | 'checked_category_id'
+  'category_source' | 'fund_source' | 'hidden' | 'import_source' | 'checked_category_id' | 'stays_shared'
 > & {
   category_source: CategorySource | 'split' | null;
   /** null unless it's a part of a split transaction. */

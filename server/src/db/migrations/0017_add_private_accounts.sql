@@ -1,10 +1,16 @@
 -- Private accounts (issue #131). One is seen only by who added it, and counts for nobody: everything both
 -- people see reads the shared_ views (db/schema.ts), never the tables. test/db/private-data.test.ts checks every query.
 
--- The first day it is private; NULL: everyone sees it. Its transactions from before that day stay shared, so past
--- months don't change. '0001-01-01': private since it came into the app. Never without who added it, or nobody could see it.
+-- The first day it is private; NULL: everyone sees it. '0001-01-01': private since it came into the app. Never
+-- without who added it, or nobody could see it.
 ALTER TABLE accounts ADD COLUMN private_from TEXT
   CHECK (private_from IS NULL OR (private_from IS date(private_from) AND added_by IS NOT NULL));
+
+-- 1: everyone saw it before its account was private, so they still do, and past months don't change. Set on the rows
+-- that are there on that day, not worked out from their date: an older one the bank or a file brings later is private.
+-- Means nothing for an account everyone sees.
+ALTER TABLE transactions ADD COLUMN stays_shared INTEGER NOT NULL DEFAULT 0 CHECK (stays_shared IN (0, 1));
+ALTER TABLE investment_transactions ADD COLUMN stays_shared INTEGER NOT NULL DEFAULT 0 CHECK (stays_shared IN (0, 1));
 
 -- Whether the accounts this bank adds later are private too.
 ALTER TABLE items ADD COLUMN new_accounts_private INTEGER NOT NULL DEFAULT 0

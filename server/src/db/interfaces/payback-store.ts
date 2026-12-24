@@ -16,6 +16,11 @@ export interface IPaybackStore extends IReadonlyPaybackStore {
   insertPayback(payback: NewPayback): void;
   setPaybackAmount(id: number, amount: number): void;
   deletePayback(id: number): void;
+  /**
+   * After who sees a charge or a payment changed: a link between one everyone sees and one only its owner sees
+   * becomes cash of that day. What is still owed stays the same, and nobody's number counts what they can't see.
+   */
+  separatePaybacks(): void;
   /** A transaction is replaced by another one: what it paid back, the other one did. */
   movePaybacksToTransaction(fromId: string, toId: string): void;
 }

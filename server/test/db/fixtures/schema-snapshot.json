@@ -779,7 +779,7 @@
       "indexes": ["sqlite_autoindex_home_values_1 unique=1 origin=pk"]
     },
     "investment_transactions": {
-      "sql": "CREATE TABLE investment_transactions (\n  investment_transaction_id TEXT PRIMARY KEY,\n  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,\n  security_id TEXT,\n  ticker TEXT,\n  date TEXT NOT NULL,\n  name TEXT NOT NULL,\n  type TEXT,                    -- 'buy' | 'sell' | 'cash' | 'fee' | 'transfer' | 'cancel'\n  subtype TEXT,                 -- 'dividend', 'deposit', 'buy', ...\n  quantity REAL,\n  price REAL,\n  amount REAL NOT NULL,\n  fees REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "sql": "CREATE TABLE investment_transactions (\n  investment_transaction_id TEXT PRIMARY KEY,\n  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,\n  security_id TEXT,\n  ticker TEXT,\n  date TEXT NOT NULL,\n  name TEXT NOT NULL,\n  type TEXT,                    -- 'buy' | 'sell' | 'cash' | 'fee' | 'transfer' | 'cancel'\n  subtype TEXT,                 -- 'dividend', 'deposit', 'buy', ...\n  quantity REAL,\n  price REAL,\n  amount REAL NOT NULL,\n  fees REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, stays_shared INTEGER NOT NULL DEFAULT 0 CHECK (stays_shared IN (0, 1)))",
       "columns": [
         {
           "name": "account_id",
@@ -849,6 +849,13 @@
           "type": "TEXT",
           "notnull": 0,
           "default": null,
+          "pk": 0
+        },
+        {
+          "name": "stays_shared",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
           "pk": 0
         },
         {
@@ -2235,7 +2242,7 @@
       "indexes": ["idx_splits_txn unique=0 origin=c"]
     },
     "transactions": {
-      "sql": "CREATE TABLE \"transactions\" (\n  transaction_id TEXT PRIMARY KEY,\n  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,\n  date TEXT NOT NULL,\n  authorized_date TEXT,\n  name TEXT NOT NULL,\n  merchant_name TEXT,\n  amount REAL NOT NULL,\n  iso_currency_code TEXT,\n  pending INTEGER NOT NULL DEFAULT 0,\n  plaid_category_primary TEXT,\n  plaid_category_detailed TEXT,\n  plaid_category_confidence TEXT,\n  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,\n  category_source TEXT,         -- 'plaid' | 'rule' | 'user'\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL, fund_source TEXT, hidden INTEGER NOT NULL DEFAULT 0, import_source TEXT, checked_category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL)",
+      "sql": "CREATE TABLE \"transactions\" (\n  transaction_id TEXT PRIMARY KEY,\n  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,\n  date TEXT NOT NULL,\n  authorized_date TEXT,\n  name TEXT NOT NULL,\n  merchant_name TEXT,\n  amount REAL NOT NULL,\n  iso_currency_code TEXT,\n  pending INTEGER NOT NULL DEFAULT 0,\n  plaid_category_primary TEXT,\n  plaid_category_detailed TEXT,\n  plaid_category_confidence TEXT,\n  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,\n  category_source TEXT,         -- 'plaid' | 'rule' | 'user'\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL, fund_source TEXT, hidden INTEGER NOT NULL DEFAULT 0, import_source TEXT, checked_category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL, stays_shared INTEGER NOT NULL DEFAULT 0 CHECK (stays_shared IN (0, 1)))",
       "columns": [
         {
           "name": "account_id",
@@ -2361,6 +2368,13 @@
           "type": "TEXT",
           "notnull": 0,
           "default": null,
+          "pk": 0
+        },
+        {
+          "name": "stays_shared",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
           "pk": 0
         },
         {
@@ -2491,11 +2505,11 @@
     },
     {
       "name": "shared_investment_transactions",
-      "sql": "CREATE VIEW shared_investment_transactions AS SELECT t.* FROM investment_transactions t\n    WHERE t.account_id NOT IN (SELECT account_id FROM accounts WHERE private_from IS NOT NULL) OR t.date < (SELECT a.private_from FROM accounts a WHERE a.account_id = t.account_id)"
+      "sql": "CREATE VIEW shared_investment_transactions AS SELECT t.* FROM investment_transactions t\n    WHERE t.account_id NOT IN (SELECT account_id FROM accounts WHERE private_from IS NOT NULL) OR t.stays_shared = 1"
     },
     {
       "name": "shared_transactions",
-      "sql": "CREATE VIEW shared_transactions AS SELECT t.* FROM transactions t\n    WHERE t.account_id NOT IN (SELECT account_id FROM accounts WHERE private_from IS NOT NULL) OR t.date < (SELECT a.private_from FROM accounts a WHERE a.account_id = t.account_id)\n      OR EXISTS (SELECT 1 FROM shared_costs x WHERE x.transaction_id = t.transaction_id)"
+      "sql": "CREATE VIEW shared_transactions AS SELECT t.* FROM transactions t\n    WHERE t.account_id NOT IN (SELECT account_id FROM accounts WHERE private_from IS NOT NULL) OR t.stays_shared = 1\n      OR EXISTS (SELECT 1 FROM shared_costs x WHERE x.transaction_id = t.transaction_id)"
     },
     {
       "name": "transaction_lines",

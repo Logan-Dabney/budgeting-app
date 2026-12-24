@@ -22,6 +22,15 @@ export class InvestmentActivityStore extends BaseStore implements IInvestmentAct
     deposits: this.#prepareCashTotal('deposits'),
     withdrawals: this.#prepareCashTotal('withdrawals'),
   };
+  #setStaysShared = this.db.prepare<{ accountId: string; before: string | null }>(
+    'UPDATE investment_transactions SET stays_shared = COALESCE(date < :before, 0) WHERE account_id = :accountId',
+  );
+  #anyShared = this.db.prepare<[accountId: string]>(
+    'SELECT 1 FROM shared_investment_transactions WHERE account_id = ? LIMIT 1',
+  );
+  #moveShared = this.db.prepare<{ fromId: string; toId: string }>(`
+      UPDATE investment_transactions SET account_id = :toId, stays_shared = 0
+      WHERE account_id = :fromId AND stays_shared = 1`);
   #upsert = this.db.prepare<SyncedActivity>(`
       INSERT INTO investment_transactions (investment_transaction_id, account_id, security_id, ticker, date, name,
         type, subtype, quantity, price, amount, fees, iso_currency_code, updated_at)
@@ -47,6 +56,18 @@ export class InvestmentActivityStore extends BaseStore implements IInvestmentAct
     const statement = this.#cashTotal[kind];
     if (!statement) throw new Error(`Unknown investment cash kind: ${kind}`);
     return statement.getOrThrow({ from, to: to ?? null }).n;
+  }
+
+  hasSharedActivityOf(accountId: string): boolean {
+    return Boolean(this.#anyShared.get(accountId));
+  }
+
+  setStaysShared(accountId: string, before: string | null): void {
+    this.#setStaysShared.run({ accountId, before });
+  }
+
+  moveSharedActivity(fromId: string, toId: string): void {
+    this.#moveShared.run({ fromId, toId });
   }
 
   upsertInvestmentActivity(activity: SyncedActivity): void {

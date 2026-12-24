@@ -89,6 +89,8 @@ export class PendingChargeService implements IPendingChargeService {
   #replaceTwin(t: ImportedTwinQuery, options: { days: number; sameName: boolean }): boolean {
     const importedId = this.#transactionStore.getImportedTwinId(t, options);
     if (!importedId) return false;
+    // It could be another purchase, which everyone would then see.
+    if (!options.sameName && this.#transactionStore.getTransactionById(importedId)?.stays_shared) return false;
     const pair = [{ transaction_id: t.transaction_id, pending_transaction_id: importedId }];
     this.#receiptService.carryReceiptsToPosted(pair);
     const was = this.#transactionStore.getTransactionById(t.transaction_id);

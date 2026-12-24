@@ -683,7 +683,10 @@ test('named writes: every column a write names is stored', () => {
     iso_currency_code: 'USD',
   };
   investmentActivity.upsertInvestmentActivity(activity);
-  assert.deepEqual(without(one('SELECT * FROM investment_transactions'), 'updated_at'), activity);
+  assert.deepEqual(without(one('SELECT * FROM investment_transactions'), 'updated_at'), {
+    ...activity,
+    stays_shared: 0,
+  });
 
   const details = {
     account_id: 'acc-1',

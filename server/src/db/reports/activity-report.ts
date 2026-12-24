@@ -4,7 +4,13 @@ import type { IReadonlyActivityReport } from '../interfaces/activity-report.ts';
 import type { MonthToCheck } from '../../../../shared/types/transactions.ts';
 import type { ActivityFilter, ActivityRow } from '../types/activity-report.ts';
 import { COUNTED_WHOLE, PAYS_BACK } from '../owed-sql.ts';
-import { ACCOUNT_NAME, IS_SHARED_TRANSACTION, SEES_TRANSACTION } from '../privacy-sql.ts';
+import {
+  ACCOUNT_NAME,
+  SEEN_ACCOUNT_ID,
+  SEES_ACCOUNT,
+  IS_SHARED_TRANSACTION,
+  SEES_TRANSACTION,
+} from '../privacy-sql.ts';
 import { BaseReport } from './base-report.ts';
 
 // To check: posted, and still in the category the app picked by itself, which you haven't said is right,
@@ -57,7 +63,8 @@ export class ActivityReport extends BaseReport implements IReadonlyActivityRepor
       values.words = `%${q}%`;
     }
     const sql = `
-    SELECT t.*, ${ACCOUNT_NAME} AS account_name, a.type AS account_type, a.person_id AS account_person_id,
+    SELECT t.*, ${SEEN_ACCOUNT_ID} AS account_id, ${ACCOUNT_NAME} AS account_name,
+      CASE WHEN ${SEES_ACCOUNT} THEN a.type END AS account_type, a.person_id AS account_person_id,
       a.private_from IS NOT NULL AS account_private,
       NOT ${IS_SHARED_TRANSACTION} AS only_you, c.name AS category, c.kind AS category_kind,
       x.tag AS tax_tag, n.note, n.display_name,

@@ -3,6 +3,8 @@ import type { ReactElement } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { api } from '../../src/api/client.ts';
+import { AccountPeopleFields } from '../../src/components/AccountPeopleFields.tsx';
+import { LeavesOutPrivate } from '../../src/screens/Insights.tsx';
 import { ShareFields } from '../../src/components/ShareFields.tsx';
 import { WentPrivate } from '../../src/components/WentPrivate.tsx';
 import { PeopleContext, PersonContext } from '../../src/hooks/usePerson.ts';
@@ -118,7 +120,9 @@ test('an account you added can be made private, and says what that does', async 
   const sheet = await screen.findByRole('dialog', { name: 'Joint' });
   fireEvent.click(sees(sheet).getByRole('radio', { name: 'Only me' }));
   expect(
-    within(sheet).getByText(/From today only you see it.*Sam hears that you made an account private/),
+    within(sheet).getByText(
+      /From today, only you see this account.*Sam still sees the earlier ones.*Sam gets an alert/,
+    ),
   ).toBeTruthy();
   expect(within(sheet).queryByText('Whose is it?')).toBeNull();
   fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
@@ -146,6 +150,7 @@ test('an account someone else added has no such choice, and a member is told who
   const sheet = await screen.findByRole('dialog', { name: 'Visa' });
   expect(within(sheet).queryByText('Who sees it?')).toBeNull();
   expect(within(sheet).getByText('Whose is it?')).toBeTruthy();
+  expect(within(sheet).getByText(/Sam added it, so only Sam can change that/)).toBeTruthy();
   cleanup();
   show(setup('edit=Visa'), SAM);
   const own = await screen.findByRole('dialog', { name: 'Visa' });
@@ -220,7 +225,39 @@ test('Accounts marks what only you see, and says the total has it and net worth 
   show(<Accounts params={new URLSearchParams()} navigate={() => {}} />);
   await screen.findByText('Gifts');
   expect(screen.getAllByText('Only you', { selector: '.pill' })).toHaveLength(1);
-  expect(screen.getByText(/^With \$40.00 only you see, which net worth/)).toBeTruthy();
+  expect(screen.getByText(/^Includes \$40.00 in accounts only you see/)).toBeTruthy();
+});
+
+test('an account marked as someone else’s, and a home with a mortgage, say what else changes', () => {
+  show(
+    <AccountPeopleFields
+      account={account('Cabin', { person_id: 2 })}
+      value={{ personId: 2, onlyMe: true }}
+      unlinksMortgage
+      onChange={() => {}}
+    />,
+  );
+  expect(screen.getByRole('status').textContent).toMatch(/marked as Sam’s.*marked as yours.*unlinks its mortgage/);
+});
+
+test('cards that count shared accounts say so to who has private ones, and to nobody else', async () => {
+  show(<LeavesOutPrivate />);
+  await screen.findByText(/^Leaves out accounts only you see/);
+  cleanup();
+  answers['/accounts'] = [account('Joint')];
+  calls = [];
+  show(<LeavesOutPrivate />);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(screen.queryByText(/Leaves out/)).toBeNull();
+});
+
+test('a charge everyone saw before its account went private isn’t marked as only yours', async () => {
+  answers.transactions = [txn('Coffee', { account_private: 1, stays_shared: 1 })];
+  show(<Activity params={new URLSearchParams('month=2026-12')} navigate={() => {}} />);
+  fireEvent.click(await screen.findByText('Coffee'));
+  const sheet = await screen.findByRole('dialog');
+  expect(within(sheet).queryByText('Only you')).toBeNull();
+  expect(within(sheet).queryByText(/from an account only you see/)).toBeNull();
 });
 
 test('Activity marks a private charge, and offers no rule for it', async () => {

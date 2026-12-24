@@ -31,7 +31,8 @@ Only the latest release gets security fixes.
   backups and recent problems, or delete an account everyone sees with its history; a bank is
   unlinked by whoever linked it. Everyone sees all the money, except accounts someone keeps private:
   those the app shows only to them, but they aren't encrypted for them, so whoever runs the server can
-  read them in the database, its backups and at the bank connection. Someone who can reach the sign-in screen can find out which names exist, and whoever runs
+  read them in the database, its backups and at the bank connection. The owner can also set a member a new
+  passcode and sign in as them. That signs the member out everywhere, and the app tells them. Someone who can reach the sign-in screen can find out which names exist, and whoever runs
   the server can read its database.
 - **Face ID** uses passkeys (WebAuthn). Its sessions live in memory only and end after 30
   minutes without use. Adding a Face ID key needs the passcode again, so a signed-in phone or a

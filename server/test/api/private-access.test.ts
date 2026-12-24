@@ -9,6 +9,7 @@ import type { AddressInfo } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../../src/app.ts';
 import { GUARDED_PARAMS } from '../../src/api/middleware/access.ts';
+import { PRIVATE_FROM_START } from '../../src/config/constants.ts';
 import { openDatabase } from '../../src/db/index.ts';
 import { buildTestWiring, OWNER_ID } from '../wiring.ts';
 
@@ -165,36 +166,49 @@ const OWN_LISTS = /^\/(accounts|items|manual-accounts|transactions|first-month|e
 const withoutTimes = (answer: string) =>
   answer.replace(/"(exported_at|created_at|updated_at|last_used_at|last_synced_at)":"[^"]*"/g, '');
 
-test('every GET answer is the same as without the private accounts', async (t) => {
-  const [without, withPrivate] = [await start(t), await start(t, addPrivateAccounts)];
-  assert.ok(
-    Number(withPrivate.db.prepare("SELECT COUNT(*) AS n FROM transactions WHERE account_id LIKE 'p-%'").get()!.n) > 100,
-  );
-  for (const { callAs } of [without, withPrivate])
-    assert.match(await callAs(OWNER_ID, 'POST', '/alerts/check', {}), /^200/);
-  const paths = without.routes
-    .filter((route) => route.startsWith('GET ') && ![...NOT_COMPARED, ...BY_ID].includes(route))
-    .flatMap((route) => ROUTES_WITH_QUERIES[route] ?? [route.slice(4)]);
-  assert.ok(paths.length > 50);
-  const different: string[] = [];
-  for (const path of paths) {
-    assert.ok(!path.includes(':'), `say in ROUTES_WITH_QUERIES what to ask for ${path}`);
-    for (const person of [OWNER_ID, SAM]) {
-      if (person === SAM && OWN_LISTS.test(path)) continue;
-      const [expected, actual] = [
-        await without.callAs(person, 'GET', path),
-        await withPrivate.callAs(person, 'GET', path),
-      ];
-      assert.match(actual, /^(200|404|400|403) /, path);
-      if (withoutTimes(actual) !== withoutTimes(expected)) different.push(`${person === SAM ? 'Sam' : 'Alex'} ${path}`);
-      else if (person === OWNER_ID && !path.includes(PRIVATE_MARK)) assert.ok(!actual.includes(PRIVATE_MARK), path);
+// Private since they came in, or since this month: then the numbers say that an account went private, and that is all.
+for (const since of [PRIVATE_FROM_START, '2026-12-05']) {
+  test(`every GET answer is the same as without the private accounts (since ${since})`, async (t) => {
+    const makePrivate = (db: DatabaseSync) => {
+      addPrivateAccounts(db);
+      db.prepare('UPDATE accounts SET private_from = ? WHERE private_from IS NOT NULL').run(since);
+    };
+    const withoutWentPrivate = (answer: string) =>
+      since === PRIVATE_FROM_START
+        ? answer
+        : answer.replace(/"went_private":\[[^\]]*\]/g, '').replace(/"market_change":[^,}]*/g, '');
+    const [without, withPrivate] = [await start(t), await start(t, makePrivate)];
+    assert.ok(
+      Number(withPrivate.db.prepare("SELECT COUNT(*) AS n FROM transactions WHERE account_id LIKE 'p-%'").get()!.n) >
+        100,
+    );
+    for (const { callAs } of [without, withPrivate])
+      assert.match(await callAs(OWNER_ID, 'POST', '/alerts/check', {}), /^200/);
+    const paths = without.routes
+      .filter((route) => route.startsWith('GET ') && ![...NOT_COMPARED, ...BY_ID].includes(route))
+      .flatMap((route) => ROUTES_WITH_QUERIES[route] ?? [route.slice(4)]);
+    assert.ok(paths.length > 50);
+    const different: string[] = [];
+    for (const path of paths) {
+      assert.ok(!path.includes(':'), `say in ROUTES_WITH_QUERIES what to ask for ${path}`);
+      for (const person of [OWNER_ID, SAM]) {
+        if (person === SAM && OWN_LISTS.test(path)) continue;
+        const [expected, actual] = [
+          await without.callAs(person, 'GET', path),
+          await withPrivate.callAs(person, 'GET', path),
+        ];
+        assert.match(actual, /^(200|404|400|403) /, path);
+        if (withoutWentPrivate(withoutTimes(actual)) !== withoutWentPrivate(withoutTimes(expected)))
+          different.push(`${person === SAM ? 'Sam' : 'Alex'} ${path}`);
+        else if (person === OWNER_ID && !path.includes(PRIVATE_MARK)) assert.ok(!actual.includes(PRIVATE_MARK), path);
+      }
     }
-  }
-  assert.deepEqual(different, []);
-  // And they are there, for Sam.
-  assert.ok((await withPrivate.callAs(SAM, 'GET', '/accounts')).includes(`${PRIVATE_MARK} `));
-  assert.ok((await withPrivate.callAs(SAM, 'GET', `/transactions?q=${PRIVATE_MARK}`)).includes('p-'));
-});
+    assert.deepEqual(different, []);
+    // And they are there, for Sam.
+    assert.ok((await withPrivate.callAs(SAM, 'GET', '/accounts')).includes(`${PRIVATE_MARK} `));
+    assert.ok((await withPrivate.callAs(SAM, 'GET', `/transactions?q=${PRIVATE_MARK}`)).includes('p-'));
+  });
+}
 
 // ---- By id ------------------------------------------------------------------------------
 

@@ -1,8 +1,10 @@
 // Linking a bank, brokerage or lender through Plaid, or banks through SimpleFIN, and removing a link.
+import { randomUUID } from 'node:crypto';
 import { SIMPLEFIN_LINK_ID } from '../../config/constants.ts';
 import { HttpError } from '../../utils/http-errors.ts';
 import { describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { OTHERS_SIMPLEFIN_PROBLEM, encryptAccessToken, readAccessToken } from './sync-service.ts';
+import { MANUAL_ITEM_ID } from './manual-account-service.ts';
 import { makeSimplefinId } from './simplefin-helpers.ts';
 import type { ISharedCostService } from '../household/interfaces/shared-cost-service.ts';
 import type { IPlaidLink } from '../../clients/plaid/interfaces/plaid-client.ts';
@@ -11,9 +13,12 @@ import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.
 import type { ISimplefinLinkStore } from '../../db/interfaces/simplefin-link-store.ts';
 import type { IReadonlyPersonStore } from '../../db/interfaces/person-store.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
+import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
+import type { IInvestmentActivityStore } from '../../db/interfaces/investment-activity-store.ts';
 import type { ISkippedAccountStore } from '../../db/interfaces/skipped-account-store.ts';
 import type { IReadonlySimplefinAccountStore } from '../../db/interfaces/simplefin-account-store.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
+import type { AccountRow } from '../../db/types/account.ts';
 import type { LinkKind, LinkRow } from '../../db/types/link.ts';
 import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
@@ -44,6 +49,8 @@ export class LinkService implements ILinkService {
   #getSimplefinClient: () => ISimplefinClient;
   #linkStore: ILinkStore;
   #accountStore: IAccountStore;
+  #transactionStore: ITransactionStore;
+  #investmentActivityStore: IInvestmentActivityStore;
   #skippedAccountStore: ISkippedAccountStore;
   #readonlySimplefinAccountStore: IReadonlySimplefinAccountStore;
   #simplefinLinkStore: ISimplefinLinkStore;
@@ -61,6 +68,8 @@ export class LinkService implements ILinkService {
     getSimplefinClient,
     linkStore,
     accountStore,
+    transactionStore,
+    investmentActivityStore,
     skippedAccountStore,
     readonlySimplefinAccountStore,
     simplefinLinkStore,
@@ -78,6 +87,8 @@ export class LinkService implements ILinkService {
     getSimplefinClient: () => ISimplefinClient;
     linkStore: ILinkStore;
     accountStore: IAccountStore;
+    transactionStore: ITransactionStore;
+    investmentActivityStore: IInvestmentActivityStore;
     skippedAccountStore: ISkippedAccountStore;
     readonlySimplefinAccountStore: IReadonlySimplefinAccountStore;
     simplefinLinkStore: ISimplefinLinkStore;
@@ -95,6 +106,8 @@ export class LinkService implements ILinkService {
     this.#getSimplefinClient = getSimplefinClient;
     this.#linkStore = linkStore;
     this.#accountStore = accountStore;
+    this.#transactionStore = transactionStore;
+    this.#investmentActivityStore = investmentActivityStore;
     this.#skippedAccountStore = skippedAccountStore;
     this.#readonlySimplefinAccountStore = readonlySimplefinAccountStore;
     this.#simplefinLinkStore = simplefinLinkStore;
@@ -249,6 +262,8 @@ export class LinkService implements ILinkService {
     const links = this.#linkStore
       .getSyncableLinks()
       .filter((link) => link.linked_by === personId && this.#linkStore.isPrivateLink(link.item_id));
+    // What they shared goes with them, but the charges themselves counted for everyone.
+    this.#transactionStore.keepTransactionsSharedWith(personId);
     for (const account of this.#accountStore.getPrivateAccountsOf(personId)) {
       const link = this.#linkStore.getLinkById(account.item_id);
       if (link && link.kind !== 'manual') {
@@ -257,6 +272,7 @@ export class LinkService implements ILinkService {
         const id = synced ? makeSimplefinId(synced.conn_id, synced.remote_id) : account.account_id;
         this.#skippedAccountStore.insertSkippedAccount(id, account.item_id);
       }
+      this.#keepSharedHistory(account);
       this.#accountStore.deleteAccount(account.account_id);
     }
     for (const link of links) {
@@ -267,10 +283,38 @@ export class LinkService implements ILinkService {
     return links;
   }
 
+  // Past months don't change: what everyone saw of a private account moves to an empty one, which the owner can remove.
+  #keepSharedHistory(account: AccountRow): void {
+    const { account_id: id, added_by: addedBy, type, subtype } = account;
+    if (!this.#transactionStore.hasSharedTransactionsOf(id) && !this.#investmentActivityStore.hasSharedActivityOf(id))
+      return;
+    const person = addedBy === null ? undefined : this.#readonlyPersonStore.getPersonById(addedBy);
+    const keptId = `manual-${randomUUID()}`;
+    this.#linkStore.insertManualLinkIfMissing(MANUAL_ITEM_ID);
+    this.#accountStore.insertManualAccount(keptId, MANUAL_ITEM_ID, {
+      name: `${person?.name ?? 'Someone'}’s former account`,
+      type,
+      subtype,
+      balance_current: 0,
+      balance_available: null,
+      interest_rate: null,
+      min_payment: null,
+      note: 'What everyone saw of it. The balance is no longer known.',
+      added_by: this.#readonlyPersonStore.getOwner().id,
+      person_id: null,
+      private_from: null,
+    });
+    this.#transactionStore.moveSharedTransactions(id, keptId);
+    this.#investmentActivityStore.moveSharedActivity(id, keptId);
+  }
+
   async endConnections(links: LinkRow[]): Promise<void> {
     for (const link of links) {
-      const accessToken = link.provider === 'plaid' ? readAccessToken(link, this.#encryptionKey) : null;
+      if (link.provider !== 'plaid') continue;
+      const accessToken = readAccessToken(link, this.#encryptionKey);
       if (accessToken) await this.#tellPlaid(accessToken);
+      else if (link.access_token_enc)
+        this.#logService.logWarning('Removed a connection without telling Plaid: its saved access can’t be read');
     }
   }
 

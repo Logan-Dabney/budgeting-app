@@ -68,6 +68,8 @@ interface Txn {
   account_private?: number;
   /** 1: only you see this one, so it counts nowhere. */
   only_you?: number;
+  /** 1: everyone saw it before its account was private, so they still do. */
+  stays_shared?: number;
   amount: number;
   pending: boolean | number;
   category: string | null;
@@ -1293,7 +1295,7 @@ function Recategorize({
             <dd>
               {txn.account_name} {/* Someone else's private account says whose it is in its name. */}
               {(!txn.account_private || txn.account_person_id === myId) && (
-                <WhoseTag personId={txn.account_person_id} onlyYou={Boolean(txn.account_private)} />
+                <WhoseTag personId={txn.account_person_id} onlyYou={Boolean(txn.only_you)} />
               )}
             </dd>
           </div>
@@ -1479,7 +1481,7 @@ function Recategorize({
                   charge={charge}
                   people={shareWith}
                   pick={sharePick}
-                  fromPrivate={Boolean(txn.account_private)}
+                  fromPrivate={Boolean(txn.account_private) && !txn.stays_shared}
                   onChange={setSharePick}
                 />
               ) : (

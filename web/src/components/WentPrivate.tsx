@@ -1,7 +1,13 @@
 import { shortDateWithYear } from '../utils/dates.ts';
 
 /** Under a change in net worth: who made an account private since it starts, which took its balance out. */
-export function WentPrivate({ accounts = [] }: { accounts?: { person: string; date: string }[] }) {
+export function WentPrivate({
+  accounts = [],
+  what = 'Net worth',
+}: {
+  accounts?: { person: string; date: string }[];
+  what?: string;
+}) {
   if (!accounts.length) return null;
   const counts = new Map<string, number>();
   for (const a of accounts) {
@@ -14,7 +20,7 @@ export function WentPrivate({ accounts = [] }: { accounts?: { person: string; da
   });
   return (
     <p className="muted small">
-      {said.join(', and ')}. Net worth leaves {accounts.length === 1 ? 'it' : 'them'} out from then on, so part of this
+      {said.join(', and ')}. {what} leaves {accounts.length === 1 ? 'it' : 'them'} out from then on, so part of this
       change isn’t money made or lost.
     </p>
   );

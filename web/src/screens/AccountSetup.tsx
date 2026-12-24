@@ -876,10 +876,19 @@ function ManualSheet({
           placeholder={debt ? 'Lender, due date…' : 'Where the value comes from…'}
         />
         <p className="muted small">
-          {debt ? 'Counts against your net worth and goes into the debt payoff plan.' : 'Counts toward your net worth.'}
-          {kind === 'mortgage' || autoValue ? '' : ' Update the amount whenever it changes.'}
+          {people.onlyMe
+            ? ''
+            : debt
+              ? 'Counts against your net worth and goes into the debt payoff plan. '
+              : 'Counts toward your net worth. '}
+          {kind === 'mortgage' || autoValue ? '' : 'Update the amount whenever it changes.'}
         </p>
-        <AccountPeopleFields account={account} value={people} onChange={setPeople} />
+        <AccountPeopleFields
+          account={account}
+          value={people}
+          unlinksMortgage={Boolean(account.mortgage_account_id)}
+          onChange={setPeople}
+        />
         <ErrorNote error={error} />
         <button className="primary" disabled={saving}>
           Save

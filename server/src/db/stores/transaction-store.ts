@@ -145,6 +145,21 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
       UPDATE transactions SET checked_category_id = COALESCE(checked_category_id,
         (SELECT checked_category_id FROM transactions WHERE transaction_id = :pendingId))
       WHERE transaction_id = :postedId`);
+  #carryStaysShared = this.db.prepare<{ pendingId: string; postedId: string }>(`
+      UPDATE transactions SET stays_shared =
+        MAX(stays_shared, COALESCE((SELECT stays_shared FROM transactions WHERE transaction_id = :pendingId), 0))
+      WHERE transaction_id = :postedId`);
+  #setStaysShared = this.db.prepare<{ accountId: string; before: string | null }>(
+    'UPDATE transactions SET stays_shared = COALESCE(date < :before, 0) WHERE account_id = :accountId',
+  );
+  #keepSharedWith = this.db.prepare<{ personId: number }>(`
+      UPDATE transactions SET stays_shared = 1
+      WHERE transaction_id IN (SELECT transaction_id FROM shared_costs WHERE paid_by = :personId OR owed_by = :personId)
+        AND account_id IN (SELECT account_id FROM accounts WHERE private_from IS NOT NULL)`);
+  #anySharedOf = this.db.prepare<[accountId: string]>('SELECT 1 FROM shared_transactions WHERE account_id = ? LIMIT 1');
+  #moveShared = this.db.prepare<{ fromId: string; toId: string }>(
+    'UPDATE transactions SET account_id = :toId, stays_shared = 0 WHERE account_id = :fromId AND stays_shared = 1',
+  );
   #setChecked = this.db.prepare<{ transactionId: string; categoryId: number | null }>(
     'UPDATE transactions SET checked_category_id = :categoryId WHERE transaction_id = :transactionId',
   );
@@ -302,6 +317,23 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
     this.#carryTaxTag.run({ pendingId, postedId });
     this.#carryPickedCategory.run({ pendingId, postedId });
     this.#carryChecked.run({ pendingId, postedId });
+    this.#carryStaysShared.run({ pendingId, postedId });
+  }
+
+  setStaysShared(accountId: string, before: string | null): void {
+    this.#setStaysShared.run({ accountId, before });
+  }
+
+  keepTransactionsSharedWith(personId: number): void {
+    this.#keepSharedWith.run({ personId });
+  }
+
+  hasSharedTransactionsOf(accountId: string): boolean {
+    return Boolean(this.#anySharedOf.get(accountId));
+  }
+
+  moveSharedTransactions(fromId: string, toId: string): void {
+    this.#moveShared.run({ fromId, toId });
   }
 
   setCheckedCategory(transactionId: string, categoryId: number | null): void {

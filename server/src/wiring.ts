@@ -431,6 +431,7 @@ export function buildServices(
   const sharedCostService = new SharedCostService({
     sharedCostStore: stores.sharedCosts,
     settleUpStore: stores.settleUps,
+    paybackStore: stores.paybacks,
     usualSplitStore: stores.usualSplits,
     readonlyPersonStore: stores.people,
     sharedCostReport: reports.sharedCosts,
@@ -684,6 +685,8 @@ export function buildServices(
   });
   const linkService = new LinkService({
     sharedCostService,
+    transactionStore: stores.transactions,
+    investmentActivityStore: stores.investmentActivity,
     getPlaidClient: () => clients.getPlaid().link,
     getSimplefinClient: clients.getSimplefin,
     linkStore: stores.links,
@@ -779,6 +782,9 @@ export function buildServices(
   const accessService = new AccessService({ accessReport: reports.access });
   const householdService = new HouseholdService({
     accountStore: stores.accounts,
+    transactionStore: stores.transactions,
+    investmentActivityStore: stores.investmentActivity,
+    paybackStore: stores.paybacks,
     linkStore: stores.links,
     homeValueStore: stores.homeValues,
     readonlyPersonStore: stores.people,

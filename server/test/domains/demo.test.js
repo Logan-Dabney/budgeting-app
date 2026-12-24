@@ -278,6 +278,8 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
     DROP TABLE skipped_accounts;
     ALTER TABLE accounts DROP COLUMN private_from;
     ALTER TABLE items DROP COLUMN new_accounts_private;
+    ALTER TABLE transactions DROP COLUMN stays_shared;
+    ALTER TABLE investment_transactions DROP COLUMN stays_shared;
     DROP TABLE shared_costs;
     DROP TABLE settle_ups;
     DROP TABLE usual_splits;

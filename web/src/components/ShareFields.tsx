@@ -105,7 +105,7 @@ export function ShareFields({
       {fromPrivate && (
         <p className="muted small">
           {mine
-            ? 'It’s from an account only you see. Once shared, everyone sees this one charge, and it counts in the budget.'
+            ? 'It’s from an account only you see. While it is shared, everyone sees this one charge, with its note and photos, and it counts in the budget.'
             : `It’s from ${person.name}’s private account, so only ${person.name} can stop sharing it.`}
         </p>
       )}

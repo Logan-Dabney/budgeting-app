@@ -182,8 +182,11 @@ export class HomeValueService implements IHomeValueService {
         results.push({ account_id: home.account_id, name: home.name, value: est.value, low: est.low, high: est.high });
       } catch (err) {
         const what = `Updating the value of ${home.name} failed`;
-        if (err instanceof RentCastError) this.#logService.logWarning(`${what}: ${err.message}`);
-        else this.#logService.logWarning(what, err);
+        // The owner reads the log. Who added a private home sees on it what went wrong.
+        if (!home.is_private) {
+          if (err instanceof RentCastError) this.#logService.logWarning(`${what}: ${err.message}`);
+          else this.#logService.logWarning(what, err);
+        }
         homeValues.setHomeValueError(home.account_id, today, errorMessage(err));
         results.push({
           account_id: home.account_id,

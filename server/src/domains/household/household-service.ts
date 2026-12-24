@@ -2,14 +2,18 @@
 import { HttpError, badRequest, notFound } from '../../utils/http-errors.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IHomeValueStore } from '../../db/interfaces/home-value-store.ts';
+import type { IInvestmentActivityStore } from '../../db/interfaces/investment-activity-store.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
+import type { IPaybackStore } from '../../db/interfaces/payback-store.ts';
 import type { IReadonlyPersonStore } from '../../db/interfaces/person-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
+import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { AccountRow } from '../../db/types/account.ts';
 import type { IMortgageService } from '../accounts/interfaces/mortgage-service.ts';
 import type { IAlertService } from '../alerts/interfaces/alert-service.ts';
 import type { IPushService } from '../alerts/interfaces/push-service.ts';
 import type { RaisedAlert } from '../alerts/types/alert.ts';
+import type { Person } from '../../../../shared/types/people.ts';
 import type { SignedInPerson } from '../auth/types/passkey.ts';
 import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
 import type { INetWorthService } from '../insights/interfaces/net-worth-service.ts';
@@ -17,6 +21,9 @@ import type { IHouseholdService } from './interfaces/household-service.ts';
 
 export class HouseholdService implements IHouseholdService {
   #accountStore: IAccountStore;
+  #transactionStore: ITransactionStore;
+  #investmentActivityStore: IInvestmentActivityStore;
+  #paybackStore: IPaybackStore;
   #linkStore: ILinkStore;
   #homeValueStore: IHomeValueStore;
   #readonlyPersonStore: IReadonlyPersonStore;
@@ -29,6 +36,9 @@ export class HouseholdService implements IHouseholdService {
 
   constructor({
     accountStore,
+    transactionStore,
+    investmentActivityStore,
+    paybackStore,
     linkStore,
     homeValueStore,
     readonlyPersonStore,
@@ -40,6 +50,9 @@ export class HouseholdService implements IHouseholdService {
     dateService,
   }: {
     accountStore: IAccountStore;
+    transactionStore: ITransactionStore;
+    investmentActivityStore: IInvestmentActivityStore;
+    paybackStore: IPaybackStore;
     linkStore: ILinkStore;
     homeValueStore: IHomeValueStore;
     readonlyPersonStore: IReadonlyPersonStore;
@@ -51,6 +64,9 @@ export class HouseholdService implements IHouseholdService {
     dateService: IReadonlyDateService;
   }) {
     this.#accountStore = accountStore;
+    this.#transactionStore = transactionStore;
+    this.#investmentActivityStore = investmentActivityStore;
+    this.#paybackStore = paybackStore;
     this.#linkStore = linkStore;
     this.#homeValueStore = homeValueStore;
     this.#readonlyPersonStore = readonlyPersonStore;
@@ -76,6 +92,19 @@ export class HouseholdService implements IHouseholdService {
     return Boolean(this.#accountStore.getAccountById(accountId)?.private_from);
   }
 
+  checkMayRemovePrivateAccount(accountId: string, person: SignedInPerson): void {
+    if (person.role === 'owner') return;
+    const owner = this.#readonlyPersonStore.getOwner().name;
+    if (
+      this.#transactionStore.hasSharedTransactionsOf(accountId) ||
+      this.#investmentActivityStore.hasSharedActivityOf(accountId)
+    )
+      throw new HttpError(
+        403,
+        `Others still see some of this account's charges, so it can't go. Let everyone see it, then ask ${owner} to remove it.`,
+      );
+  }
+
   checkOnlyMe(value: unknown): boolean {
     if (value === undefined || value === false) return false;
     if (value !== true) throw badRequest('only_me must be true or false');
@@ -96,34 +125,47 @@ export class HouseholdService implements IHouseholdService {
     if (isPrivate === (account.private_from !== null)) return account;
     if (isPrivate) this.checkOnlyMe(true);
     const raised = this.#transactionRunner.runInTransaction(() => {
-      if (isPrivate) this.#accountStore.setAccountPrivate(accountId, person.id, this.#dateService.getToday());
+      const from = isPrivate ? this.#dateService.getToday() : null;
+      if (from) this.#accountStore.setAccountPrivate(accountId, person.id, from);
       else this.#accountStore.shareAccount(accountId);
+      this.#transactionStore.setStaysShared(accountId, from);
+      this.#investmentActivityStore.setStaysShared(accountId, from);
+      this.#paybackStore.separatePaybacks();
       // A home and its mortgage are seen together or not tied at all.
       this.#homeValueStore.clearMortgageOfHome(accountId);
       this.#linkStore.matchNewAccountsToOld(account.item_id);
       this.#mortgageService.updateManualMortgages();
       this.#netWorthService.recordNetWorth(this.#dateService.getToday());
-      return isPrivate ? this.#tellOthers(person) : [];
+      if (from) return this.#tellOthers(person, from);
+      this.#takeBackAlerts(person, account.private_from!); // it was private
+      return [];
     });
     await this.#pushService.sendAlerts(raised);
     return this.#getAccount(accountId);
   }
 
-  // The numbers change for everyone, so the others hear why. Not which account, also not in the key.
-  #tellOthers({ id, name }: SignedInPerson): RaisedAlert[] {
-    const at = this.#dateService.getNow().getTime();
+  // The numbers change for everyone, so the others hear why, once a day. Not which account.
+  #tellOthers(person: SignedInPerson, date: string): RaisedAlert[] {
+    const { name } = person;
     return this.#alertService.addAlerts(
-      this.#readonlyPersonStore
-        .getPeopleOwnerFirst()
-        .filter((other) => other.id !== id)
-        .map((other) => ({
-          key: `private:${id}:${other.id}:${at}`,
-          kind: 'private' as const,
-          title: `${name} made an account private`,
-          body: `From today only ${name} sees it, and it no longer counts in the budget or in net worth. What came before stays as it was.`,
-          person_id: other.id,
-        })),
+      this.#getOthers(person).map((other) => ({
+        key: getPrivateAlertKey(person, other, date),
+        kind: 'private' as const,
+        title: `${name} made an account private`,
+        body: `Only ${name} sees its new transactions from today. It no longer counts in the budget or net worth. You still see the earlier ones.`,
+        person_id: other.id,
+      })),
     );
+  }
+
+  // Everyone sees the account again. The alert stays while another one from that day is private.
+  #takeBackAlerts(person: SignedInPerson, date: string): void {
+    if (this.#accountStore.getPrivateAccountsOf(person.id).some((a) => a.private_from === date)) return;
+    this.#alertService.removeAlerts(this.#getOthers(person).map((other) => getPrivateAlertKey(person, other, date)));
+  }
+
+  #getOthers({ id }: SignedInPerson): Person[] {
+    return this.#readonlyPersonStore.getPeopleOwnerFirst().filter((other) => other.id !== id);
   }
 
   #getAccount(accountId: string): AccountRow {
@@ -132,3 +174,6 @@ export class HouseholdService implements IHouseholdService {
     return account;
   }
 }
+
+const getPrivateAlertKey = (person: SignedInPerson, other: Person, date: string): string =>
+  `private:${person.id}:${other.id}:${date}`;

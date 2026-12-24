@@ -207,7 +207,7 @@ for (const [kind, make] of Object.entries(LEGACY)) {
     });
     // 0017 makes no account private. 0015 adds whose an account is (everyone's), who linked a bank and who added an account (the owner).
     const added: Record<string, Record<string, unknown>> = {
-      transactions: { hidden: 0, import_source: null },
+      transactions: { hidden: 0, import_source: null, stays_shared: 0 },
       items: { provider: 'plaid', linked_by: 1, new_accounts_private: 0 },
       accounts: {
         import_column_map: null,

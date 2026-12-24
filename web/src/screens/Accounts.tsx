@@ -110,7 +110,7 @@ export default function Accounts({ navigate, params }: { navigate: Navigate; par
           <strong>{fmt(total)}</strong>
           {privateTotal !== 0 && (
             <span className="muted small">
-              With {fmt(privateTotal)} only you see, which net worth and the budget leave out
+              Includes {fmt(privateTotal)} in accounts only you see. Net worth and the budget leave those out.
             </span>
           )}
         </section>

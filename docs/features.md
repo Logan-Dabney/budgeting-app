@@ -163,18 +163,24 @@ Everything the app does, screen by screen. Want to see it first? Run the
 - **Private accounts**: whoever added an account can pick "Only me" under "Who sees it?" in its sheet, and with two people
   the app asks before it links a bank. Then only you see the account and its transactions, and it is out of the budget,
   Month end, Insights, bills, forecast, taxes, alerts, Ask and net worth for both of you, so you both see the same numbers.
-  - An account you already had is private from that day. Its earlier transactions stay shared, so past months don't
-    change. Net worth drops by its balance that day, and the charts say why. The other person gets one alert that
-    you made an account private, not which one.
+  - An account you already had is private from that day. The other person still sees its earlier transactions, so past
+    months don't change. An older one that only comes in later, from the bank or a file, is private. Net worth drops by
+    its balance that day, and the charts say why. The other person gets an alert that you made an account private. It
+    doesn't name it, but they will notice that it is gone from Accounts.
   - You still see it in Accounts and Activity, marked "Only you", and in your own export. Your auto-rules sort its
     transactions, but one of them can't make a rule, because everyone sees those.
   - To share one charge from it, open it and use "Share with Sam". They see that charge as from "Alex’s private account",
     and it counts in the budget.
+    They also see its note and photos.
+  - A payment linked to a charge it pays back (Owed to you) counts as cash once only one of the two is private.
   - Money you move between it and a shared account is a transfer. If you pay yourself from it, give the money that came in
     an income category.
   - Pick "Everyone" to share it again, with its whole history.
-  - Removing someone deletes the accounts only they see, for good, and a later sync leaves those out.
-  - It keeps an account out of the app for the others. Whoever runs the server can still read the database and its backups.
+  - Removing someone deletes the accounts only they see, for good, and a later sync leaves those out. What everyone saw
+    of one stays, in an empty account named "Sam’s former account", so past months don't change.
+  - A member can delete their own private account, unless others still see some of its earlier transactions.
+  - It keeps an account out of the app for the others. Whoever runs the server can still read the database and its
+    backups, or set someone a new passcode and sign in as them, which signs that person out and tells them.
 - **Who owes whom**: when one of you pays from their own account for something you share, open the charge in Activity and
   pick the other's part under "Share with Sam": Half, All, or an amount. Select several to share them at once. Budget
   then shows "Sam owes you $84.50", with the charges behind it, and "Settle up" notes that it was paid. The app moves no

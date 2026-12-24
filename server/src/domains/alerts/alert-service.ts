@@ -143,6 +143,10 @@ export class AlertService implements IAlertService {
     return created;
   }
 
+  removeAlerts(keys: string[]): void {
+    for (const key of keys) this.#alertStore.deleteAlertWithKey(key);
+  }
+
   checkAlerts(today: string, { recurring }: { recurring?: Recurring } = {}): RaisedAlert[] {
     const settings = this.#budgetSettingsService.getBudgetSettings();
     const candidates: AlertCandidate[] = [];

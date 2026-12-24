@@ -59,7 +59,12 @@ export class NetWorthService implements INetWorthService {
   }
 
   recordNetWorth(date: string): RecordedNetWorth | null {
-    if (this.#readonlyAccountStore.countSharedAccounts() === 0) return null;
+    // Nothing to record before the first account. After the last one went private, there is: it left net worth.
+    if (
+      this.#readonlyAccountStore.countSharedAccounts() === 0 &&
+      !this.#netWorthSnapshotStore.getLastNetWorthSnapshotOnOrBefore(date)
+    )
+      return null;
     const { home_value: _h, home_equity: _e, ...nw } = this.getCurrentNetWorth();
     this.#netWorthSnapshotStore.upsertNetWorthSnapshot({
       date,

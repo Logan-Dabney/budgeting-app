@@ -8,9 +8,9 @@ export class TransactionSplitStore extends BaseStore implements ITransactionSpli
     'SELECT * FROM transaction_splits WHERE transaction_id = ? ORDER BY sort_order, id',
   );
   #byId = this.db.prepare<[splitId: number], TransactionSplitRow>('SELECT * FROM transaction_splits WHERE id = ?');
-  #owedInCategory = this.db.prepare<[categoryId: number]>(
-    'SELECT 1 FROM transaction_splits WHERE category_id = ? AND owed_by IS NOT NULL LIMIT 1',
-  );
+  #owedInCategory = this.db.prepare<[categoryId: number]>(`
+      SELECT 1 FROM transaction_splits s JOIN shared_transactions t USING (transaction_id)
+      WHERE s.category_id = ? AND s.owed_by IS NOT NULL LIMIT 1`);
   #insert = this.db.prepare<NewTransactionSplit>(`
       INSERT INTO transaction_splits (transaction_id, category_id, amount, note, tax_tag, fund_id, sort_order, owed_by)
       VALUES (:transaction_id, :category_id, :amount, :note, :tax_tag, :fund_id, :sort_order, :owed_by)`);

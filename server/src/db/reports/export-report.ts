@@ -10,7 +10,14 @@ import type { IReadonlyExportReport } from '../interfaces/export-report.ts';
 import type { ExportRow, ExportTransactionLine } from '../types/export-report.ts';
 import type { SettingRow } from '../types/setting.ts';
 import { COUNTED_PART, COUNTED_WHOLE } from '../owed-sql.ts';
-import { ACCOUNT_NAME, SEES_ACCOUNT, SEES_ACTIVITY, SEES_LINK, SEES_TRANSACTION } from '../privacy-sql.ts';
+import {
+  ACCOUNT_NAME,
+  SEEN_ACCOUNT_ID,
+  SEES_ACCOUNT,
+  SEES_ACTIVITY,
+  SEES_LINK,
+  SEES_TRANSACTION,
+} from '../privacy-sql.ts';
 import { BaseReport } from './base-report.ts';
 
 // What hangs on an account or a transaction goes out only to someone who sees that account or transaction.
@@ -27,7 +34,8 @@ const EXPORTED_TABLES: Record<string, string> = {
       CASE WHEN i.linked_by = :viewerId THEN i.new_accounts_private ELSE 0 END AS new_accounts_private
     FROM items i WHERE ${SEES_LINK} ORDER BY i.created_at, i.item_id`,
   accounts: `SELECT a.* FROM accounts a WHERE ${SEES_ACCOUNT} ORDER BY a.item_id, a.account_id`,
-  transactions: `SELECT * FROM transactions WHERE ${OF_SEEN_TRANSACTION} ORDER BY date, transaction_id`,
+  transactions: `SELECT t.*, ${SEEN_ACCOUNT_ID} AS account_id FROM transactions t JOIN accounts a USING (account_id)
+    WHERE ${SEES_TRANSACTION} ORDER BY t.date, t.transaction_id`,
   transaction_splits: `SELECT * FROM transaction_splits WHERE ${OF_SEEN_TRANSACTION} ORDER BY transaction_id, sort_order, id`,
   paybacks: `SELECT * FROM paybacks
     WHERE split_id IN (SELECT id FROM transaction_splits WHERE ${OF_SEEN_TRANSACTION})
@@ -50,7 +58,8 @@ const EXPORTED_TABLES: Record<string, string> = {
   fund_contributions: 'SELECT * FROM fund_contributions ORDER BY date, id',
   net_worth_snapshots: 'SELECT * FROM net_worth_snapshots ORDER BY date',
   holdings: `SELECT * FROM holdings WHERE ${OF_SEEN_ACCOUNT} ORDER BY account_id, security_id`,
-  investment_transactions: `SELECT t.* FROM investment_transactions t JOIN accounts a USING (account_id)
+  investment_transactions: `SELECT t.*, ${SEEN_ACCOUNT_ID} AS account_id
+    FROM investment_transactions t JOIN accounts a USING (account_id)
     WHERE ${SEES_ACTIVITY} ORDER BY t.date, t.investment_transaction_id`,
   mortgage_details: `SELECT * FROM mortgage_details WHERE ${OF_SEEN_ACCOUNT} ORDER BY account_id`,
   mortgage_plans: `SELECT * FROM mortgage_plans WHERE ${OF_SEEN_ACCOUNT} ORDER BY account_id`,

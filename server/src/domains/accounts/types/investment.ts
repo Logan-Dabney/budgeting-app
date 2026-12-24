@@ -1,4 +1,5 @@
 // The shapes InvestmentService takes and returns (../interfaces/investment-service.ts).
+import type { AccountMadePrivate } from '../../../db/types/account.ts';
 
 /** What you hold, what it cost, its asset classes, accounts and recent activity. */
 export type InvestmentSummary = {
@@ -19,4 +20,6 @@ export type InvestmentHistory = {
   points: { date: string; value: number }[];
   change: number;
   since: string | null;
+  /** Accounts that became private since: one of them may have been an investment, which left this line. */
+  went_private: AccountMadePrivate[];
 };

@@ -1,5 +1,6 @@
+import { useContext } from 'react';
 import type { AccountPeople } from '../api/accounts.ts';
-import { useIsMine } from '../hooks/usePerson.ts';
+import { PeopleContext, PersonContext, useIsMine } from '../hooks/usePerson.ts';
 import { useWhose } from '../hooks/useWhose.ts';
 import { WhoSeesPicker } from './WhoSeesPicker.tsx';
 import { WhosePicker } from './WhosePicker.tsx';
@@ -26,24 +27,38 @@ export function useHasPeopleFields(account: Account): boolean {
 export function AccountPeopleFields({
   account,
   value,
+  unlinksMortgage,
   onChange,
 }: {
   account: Account;
+  /** Whether a change in who sees it takes a home and its mortgage apart. */
+  unlinksMortgage?: boolean;
   value: AccountPeople;
   onChange: (value: AccountPeople) => void;
 }) {
   const isMine = useIsMine();
+  const me = useContext(PersonContext);
+  const people = useContext(PeopleContext);
   const hasFields = useHasPeopleFields(account);
   if (!hasFields) return null;
   const isNew = !account.account_id;
+  const mayPick = isNew || isMine(account.added_by);
+  // Nobody named: the owner added it.
+  const adder = (people.find((p) => p.id === account.added_by) ?? people[0])?.name;
   return (
     <>
-      {(isNew || isMine(account.added_by)) && (
+      {mayPick ? (
         <WhoSeesPicker
           onlyMe={value.onlyMe}
           was={isNew ? null : Boolean(account.private_from)}
+          labelledAs={people.find((p) => p.id === account.person_id && p.id !== me?.id)?.name}
+          unlinksMortgage={unlinksMortgage}
           onChange={(onlyMe) => onChange({ ...value, onlyMe })}
         />
+      ) : (
+        <p className="muted small">
+          Everyone sees it. {adder} added it, so only {adder} can change that.
+        </p>
       )}
       {!value.onlyMe && (
         <WhosePicker personId={value.personId} onChange={(personId) => onChange({ ...value, personId })} />

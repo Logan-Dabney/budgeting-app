@@ -10,8 +10,10 @@ export class HomeReport extends BaseReport implements IReadonlyHomeReport {
         h.estimate_low, h.estimate_high, h.estimated_at, h.last_error
       FROM shared_accounts a LEFT JOIN home_values h USING (account_id)
       WHERE a.type = 'other' AND a.subtype = 'property' ORDER BY a.name`);
+  // Also the private ones: who added one asked for it. Its name is only "Sam's private account".
   #toRefresh = this.db.prepare<[], HomeToRefresh>(`
-      SELECT h.*, a.name FROM home_values h JOIN shared_accounts a USING (account_id)
+      SELECT h.*, l.name, a.private_from IS NOT NULL AS is_private
+      FROM home_values h JOIN accounts a USING (account_id) JOIN account_labels l USING (account_id)
       WHERE h.auto_update = 1 AND h.address IS NOT NULL AND h.address != ''`);
 
   getHomesByName(): HomeSummaryRow[] {

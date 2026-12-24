@@ -27,7 +27,8 @@ export interface ILinkService {
   ): Promise<RemovedConnection | null>;
   /**
    * Deletes the accounts only this person sees, with their history, and the banks that held nothing else; a
-   * sync of a bank that stays leaves them out from then on. Inside the caller's transaction. Returns the
+   * sync of a bank that stays leaves them out from then on. What everyone saw of one stays, in an empty account of
+   * its own ("Sam's former account"), and so does a charge this person was in on from someone else's private account. Inside the caller's transaction. Returns the
    * connections that went, for endConnections once that is saved.
    */
   deletePrivateAccountsOf(personId: number): LinkRow[];

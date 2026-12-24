@@ -21,13 +21,15 @@ export type ActivityFilter = {
   toCheck?: boolean;
 };
 
-export type ActivityRow = TransactionRow &
+export type ActivityRow = Omit<TransactionRow, 'account_id'> &
   TransactionNote & {
+    /** null, like account_type, for someone else's private account. */
+    account_id: string | null;
     account_name: string;
     account_type: string | null;
     /** Whose account it is; null = everyone's. */
     account_person_id: number | null;
-    /** 1: only one person sees the account, so everyone sees this one only if it is shared or older than that. */
+    /** 1: only one person sees the account, so everyone sees this one only if it is shared or was there before that. */
     account_private: 0 | 1;
     /** 1: it is seen by one person alone, so it counts nowhere. */
     only_you: 0 | 1;

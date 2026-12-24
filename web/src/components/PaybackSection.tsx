@@ -19,7 +19,7 @@ export function PaybackSection({
   txn,
   onChanged,
 }: {
-  txn: { transaction_id: string; date: string; amount: number; pending: boolean | number };
+  txn: { transaction_id: string; date: string; amount: number; pending: boolean | number; only_you?: number };
   /** With how much of it pays you back now. */
   onChanged: (paysBack: number) => void;
 }) {
@@ -188,7 +188,7 @@ export function PaybackSection({
             Cancel
           </button>
         </>
-      ) : unused > 0 && open.length > 0 ? (
+      ) : unused > 0 && open.length > 0 && !txn.only_you ? (
         txn.pending ? (
           <p className="muted small">If this pays you back, you can link it once it posts.</p>
         ) : (

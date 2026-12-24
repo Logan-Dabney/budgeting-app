@@ -161,6 +161,8 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     if (skipped) return { skipped };
     const token = this.#linkStore.getLinkById(itemId)?.access_token_enc;
     if (!token) return { removed: true };
+    // The owner reads the log. Who linked it sees what is wrong with it in Accounts.
+    const isPrivate = this.#linkStore.isPrivateLink(itemId);
     const sync: RunningSync = { itemId, accessUrl, token };
     this.#simplefinLinkStore.setSimplefinLastTried(itemId, sqliteUtcTime(this.#dateService.getNow()));
     try {
@@ -174,13 +176,15 @@ export class SimplefinSyncService implements ISimplefinSyncService {
       const error = [...new Set([recent.error, older.error])].filter(Boolean).join(' ');
       if (older.error && this.#isStillLinked(sync)) this.#linkStore.setLinkError(itemId, error);
       // Not in SimpleFIN's own words, which could name an amount. The connection keeps those.
-      if (error) this.#logService.logWarning('SimpleFIN synced with a problem. Settings > Accounts says which.');
+      if (error && !isPrivate)
+        this.#logService.logWarning('SimpleFIN synced with a problem. Settings > Accounts says which.');
       return { added: recent.added + older.added, removed: recent.removed, ...(error ? { error } : {}) };
     } catch (err) {
       if (err instanceof LinkReplaced || !this.#isStillLinked(sync)) return { removed: true };
       const message = err instanceof SimplefinError ? err.message : 'Saving what SimpleFIN sent failed.';
-      if (err instanceof SimplefinError) this.#logService.logWarning(`Syncing SimpleFIN failed: ${message}`);
-      else this.#logService.logError('Saving what SimpleFIN sent failed', err);
+      if (err instanceof SimplefinError) {
+        if (!isPrivate) this.#logService.logWarning(`Syncing SimpleFIN failed: ${message}`);
+      } else this.#logService.logError('Saving what SimpleFIN sent failed', err);
       this.#linkStore.setLinkError(itemId, message);
       return { error: message };
     }

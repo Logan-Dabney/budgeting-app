@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Navigate } from '../App.tsx';
+import { WentPrivate } from '../components/WentPrivate.tsx';
 import { api } from '../api/client.ts';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { CardError } from '../components/CardError.tsx';
@@ -168,6 +169,7 @@ function HistoryCard() {
           <span className="muted">(includes money you added)</span>
         </p>
       )}
+      <WentPrivate accounts={data.went_private} what="This line" />
     </section>
   );
 }
