@@ -100,8 +100,8 @@ test('the cash card names its last day when no payday is known', async () => {
           bills_total: 0,
           events: [],
           points: [
-            { date: '2026-12-10', balance: 500 },
-            { date: '2026-12-24', balance: 360 },
+            { date: '2026-12-10', low: 500, balance: 500 },
+            { date: '2026-12-24', low: 360, balance: 360 },
           ],
           low: { date: '2026-12-24', balance: 360 },
           end_balance: 360,

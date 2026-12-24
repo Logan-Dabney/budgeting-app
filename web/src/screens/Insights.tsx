@@ -45,7 +45,7 @@ type CashForecast = {
   daily_spend: number;
   bills_total: number;
   events: { date: string; name: string; amount: number; type: 'bill' | 'card' | 'income' }[];
-  points: { date: string; balance: number }[];
+  points: { date: string; low: number; balance: number }[];
   low: { date: string; balance: number };
   end_balance: number;
 };
@@ -242,7 +242,16 @@ function ForecastCard({ navigate }: { navigate: Navigate }) {
         <a href="#/settings/accounts?from=insights">Add accounts</a>
       </p>
     );
-  const points = f.points.map((p) => ({ y: p.balance, label: shortDate(p.date) }));
+  // Bills come out before pay lands, so a payday is two points: without the first, the line would
+  // skip the low this card warns about.
+  const points = f.points.flatMap((p) =>
+    p.low < p.balance
+      ? [
+          { y: p.low, label: `${shortDate(p.date)}, before pay` },
+          { y: p.balance, label: `${shortDate(p.date)}, after pay` },
+        ]
+      : [{ y: p.balance, label: shortDate(p.date) }],
+  );
   const tight = f.low.balance < 200;
   const negative = f.low.balance < 0;
   return (

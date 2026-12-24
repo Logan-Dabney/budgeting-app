@@ -9,8 +9,10 @@ All notable changes to this project are listed here. The format follows
 ### Added
 - Select several transactions in Activity (⋯ > Select several) and change them together: category, sinking fund, tax tag, or hide. It works with search, the category filter and all months, for up to 200 at a time. One Save changes all of them or none, and Undo puts each one back as it was. Split charges, and ones someone owes you for, keep their category and fund. Nothing to migrate.
 - A list to check: when the app picks a category by itself, a "3 to check" card on Activity leads to those transactions, this month's and last month's. Tap ✓ if the category is right, tap the row to change it, or "All 3 look right" at the bottom; each has Undo. One the app couldn't place asks for a category instead of a ✓. Ones you or your rules sorted, split charges and pending ones aren't on it, and one the app moves to another category later comes back. ✓ changes nothing else and makes no rule. Everyone who signs in shares one list. Month end says how many of its month are left. Adds migration `0014_add_checked_category.sql`, which counts everything already there as checked. Back up before updating: to go back to an older version after this has run, restore that backup.
+- Tap a bank account or card on the Accounts tab to see its transactions from every month, or one month at a time, with search and the category filter. A brokerage opens Invest; loans and accounts you added still open to edit. To edit a card's APR, use "Link, unlink or edit accounts" or tap the card under Insights > Debt.
 
 ### Fixed
+- The "Cash until payday" chart now shows the low point its card warns about. It drew only each day's closing balance, so on a payday with bills due it skipped the dip before the pay lands.
 - When a bank sync replaces a transaction you imported from a file, the category, sinking fund, tax tag, note, name and receipts you gave it move to the bank's copy instead of being lost. Hidden, and a category you checked, move too when both have the same name; a copy matched only by amount and date keeps counting, in case it is another purchase.
 
 ## [1.2.0] - 2026-12-23

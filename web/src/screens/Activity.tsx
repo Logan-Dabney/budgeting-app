@@ -37,6 +37,7 @@ import type { OwedSaved } from '../components/OwedEditor.tsx';
 import { OwedPartDetail } from '../components/OwedPartDetail.tsx';
 import { PaybackSection } from '../components/PaybackSection.tsx';
 import { restoreSplits } from '../api/splits.ts';
+import type { LinkedAccount } from '../types/accounts.ts';
 import type { SplitPart } from '../types/splits.ts';
 import { FundSelect, fundEmoji } from '../components/FundSelect.tsx';
 import { dayLabel, thisMonth, monthLabel, monthBounds, shiftMonth } from '../utils/dates.ts';
@@ -163,6 +164,8 @@ const TAX_MARK = '🏛️';
 export default function Activity({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
   const month = params.get('month') || thisMonth();
   const categoryId = params.get('category_id') || '';
+  // One account's transactions: the Accounts tab opens this, for every month.
+  const accountId = params.get('account_id') || '';
   // The search text lives here while you type, and rides along in the address when the month
   // changes (the screen starts afresh for each month).
   const [q, setQ] = useState(params.get('q') || '');
@@ -219,18 +222,20 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     const timer = setTimeout(() => setServerNeedle(needle), SEARCH_PAUSE_MS);
     return () => clearTimeout(timer);
   }, [allMonths, needle]);
+  // All months with nothing typed: nothing to look for yet, unless it's one account's.
+  const nothingAsked = allMonths && !accountId;
   const query = new URLSearchParams({
-    ...(allMonths ? { q: serverNeedle } : { from, to }),
+    ...(allMonths ? (serverNeedle ? { q: serverNeedle } : {}) : { from, to }),
     // What can be said to be right at once.
     limit: String(checking ? MAX_BULK_TRANSACTIONS : MAX_TRANSACTIONS),
     ...(checking ? { to_check: 'true' } : {}),
     ...(categoryId ? { category_id: categoryId } : {}),
+    ...(accountId ? { account_id: accountId } : {}),
     ...(showHidden && !checking ? { show_hidden: 'true' } : {}),
   });
   const txns = useApi<Txn[]>(
-    // All months with nothing typed: nothing to look for yet.
-    async () => (allMonths && !serverNeedle ? [] : api(`/transactions?${query}`)),
-    [month, categoryId, showHidden, allMonths, allMonths && serverNeedle],
+    async () => (nothingAsked && !serverNeedle ? [] : api(`/transactions?${query}`)),
+    [month, categoryId, accountId, showHidden, allMonths, allMonths && serverNeedle],
   );
   // Typed text the server hasn't searched yet, or is still searching.
   const searching = allMonths && Boolean(needle) && (serverNeedle !== needle || txns.loading);
@@ -240,6 +245,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     toCheck.reload();
   };
   const cats = useApi<Category[]>(() => api('/categories'), []);
+  const accounts = useApi<LinkedAccount[]>(async () => (accountId ? api('/accounts') : []), [accountId]);
   const funds = useApi<FundPlan>(() => api('/funds'), []);
 
   // The ones just said to be right, by transaction and category: gone from the list at once, while it saves.
@@ -254,7 +260,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
 
   // What's picked belongs to the list you picked it from: another search, filter or month starts over,
   // so nothing out of sight changes.
-  const listKey = JSON.stringify([month, categoryId, showHidden, allMonths, needle]);
+  const listKey = JSON.stringify([month, categoryId, accountId, showHidden, allMonths, needle]);
   const [picked, setPicked] = useState<{ listKey: string; ids: ReadonlySet<string> }>({ listKey, ids: new Set() });
   if (picked.listKey !== listKey) setPicked({ listKey, ids: new Set() });
   const chosen =
@@ -293,7 +299,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   );
 
   const categoryName = cats.data?.find((c) => String(c.id) === categoryId)?.name;
-  const inCategory = categoryName ? ` in ${categoryName}` : '';
+  const accountName = accounts.data?.find((a) => a.account_id === accountId)?.name ?? 'this account';
+  const inCategory = `${categoryName ? ` in ${categoryName}` : ''}${accountId ? ` from ${accountName}` : ''}`;
 
   const setHidden = async (t: Txn, hidden: boolean) => {
     try {
@@ -488,7 +495,9 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             ? checkMonth
               ? { href: `#/month-end?month=${checkMonth}`, label: 'Month end' }
               : { href: cameFrom ? `#/activity?month=${cameFrom}` : '#/activity', label: 'Activity' }
-            : undefined
+            : accountId
+              ? { href: '#/accounts', label: 'Accounts' }
+              : undefined
         }
       >
         <div ref={menuBox}>{menuItems.length > 0 && <MoreMenu label="More Activity options" items={menuItems} />}</div>
@@ -516,7 +525,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         </>
       ) : settling ? null : (
         <>
-          {leftToCheck > 0 && !selecting && !allMonths && (
+          {leftToCheck > 0 && !selecting && !allMonths && !accountId && (
             <button
               className="card settings-row to-check-card"
               onClick={() => navigate('activity', { check: '1', ...(month !== thisMonth() ? { back: month } : {}) })}
@@ -533,11 +542,19 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               </svg>
             </button>
           )}
+          {accountId && (
+            <div className="all-months">
+              <span>{accounts.data ? accountName : ''}</span>
+              <button className="link" onClick={() => setParam({ account_id: '', all: '', q: needle })}>
+                All accounts
+              </button>
+            </div>
+          )}
           {allMonths ? (
             <div className="all-months">
               <span>All months</span>
               <button className="link" onClick={() => setParam({ all: '', q: needle })}>
-                Back to {monthLabel(month)}
+                {accountId ? `Show only ${monthLabel(month)}` : `Back to ${monthLabel(month)}`}
               </button>
             </div>
           ) : (
@@ -597,7 +614,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         (!txns.data && txns.loading) ||
         // The next ones are on their way.
         (moreToCheck && !filtered.length && !txns.error)) && <LoadingRows label="Loading transactions" rows={6} />}
-      {settling ? null : allMonths && !needle ? (
+      {settling ? null : nothingAsked && !needle ? (
         <Empty>Type what to look for.</Empty>
       ) : txns.data && !searching && !checking && filtered.length === 0 ? (
         <Empty>
@@ -615,8 +632,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             </>
           ) : (
             <>
-              No transactions{inCategory} for {monthLabel(month)}.
-              {!categoryId && txns.data.length === 0 && (
+              No transactions{inCategory} {allMonths ? 'yet' : `for ${monthLabel(month)}`}.
+              {!categoryId && !accountId && txns.data.length === 0 && (
                 <>
                   {' '}
                   They show up here once a linked bank syncs, or after you import a bank file under{' '}
@@ -628,7 +645,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         </Empty>
       ) : null}
       <div ref={checkList}>
-        {(settling || (allMonths && !needle) ? [] : groups).map(([date, list]) => (
+        {(settling || (nothingAsked && !needle) ? [] : groups).map(([date, list]) => (
           <section key={date} className="day">
             <h3>{dayLabel(date, { withYear: allMonths })}</h3>
             <ul className="card list tight">
@@ -751,6 +768,13 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         <p className="search-more">
           <button className="link" onClick={() => setParam({ all: '1', q: needle })}>
             Search all months for “{needle}”
+          </button>
+        </p>
+      )}
+      {!checking && !allMonths && accountId && !needle && (
+        <p className="search-more">
+          <button className="link" onClick={() => setParam({ all: '1' })}>
+            Show all months
           </button>
         </p>
       )}

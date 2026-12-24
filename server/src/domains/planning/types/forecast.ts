@@ -32,7 +32,8 @@ export type CashForecast = {
   /** Bills and card payments through the last day. */
   bills_total: number;
   events: ForecastEvent[];
-  points: { date: string; balance: number }[];
+  /** Each day's balance: after its bills (`low`), then after any pay (`balance`). */
+  points: DailyBalance[];
   low: { date: string; balance: number };
   end_balance: number;
 };
