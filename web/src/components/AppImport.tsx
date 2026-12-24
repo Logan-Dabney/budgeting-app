@@ -236,10 +236,14 @@ export function AppImport({
           </PickRow>
         ))}
       </ul>
-      <div ref={lookResult} role="status">
-        {busy && <p className="muted small">Checking…</p>}
+      <div ref={lookResult} className="save-result">
+        {busy && (
+          <p className="muted small" role="status">
+            Checking…
+          </p>
+        )}
+        <ErrorNote error={lookError} />
       </div>
-      <ErrorNote error={lookError} />
       <ErrorNote error={mine.error} onRetry={mine.reload} />
 
       {unmatched.length > 0 && (

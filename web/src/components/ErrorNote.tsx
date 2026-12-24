@@ -13,7 +13,8 @@ export function ErrorNote({ error, onRetry }: { error: { message: string } | nul
         {ownersToFix && ' Only the person who runs this app can open that.'}
       </span>
       {onRetry && (
-        <button className="link" onClick={onRetry}>
+        // Not a submit button: a sheet's own button would press it in a form (Sheet.tsx).
+        <button type="button" className="link" onClick={onRetry}>
           Try again
         </button>
       )}

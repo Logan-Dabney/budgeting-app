@@ -52,7 +52,7 @@ export function ImportSheet({
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [map, setMap] = useState<ImportColumnMap | null>(null);
   const [busy, setBusy] = useState(false);
-  // While an export is being added, closing the sheet would hide whether it worked.
+  // While a file is being added, closing the sheet would hide whether it worked.
   const [adding, setAdding] = useState(false);
   const [error, setError] = useError();
 
@@ -80,14 +80,14 @@ export function ImportSheet({
       // Emptied, so picking the same file again is a change and tries it again.
       input.value = '';
     };
-    setFile(null);
-    setPreview(null);
-    setAppPreview(null);
-    setError(null);
     if (f.size > MAX_APP_IMPORT_BYTES) return refuse(new Error(TOO_LARGE_FOR_ANY));
     const text = await f.text();
     // How every zip starts.
     if (text.startsWith('PK\x03\x04')) return refuse(new Error(ZIPPED));
+    setFile(null);
+    setPreview(null);
+    setAppPreview(null);
+    setError(null);
     setBusy(true);
     try {
       const other = await previewAppImport(text, {});
@@ -121,14 +121,14 @@ export function ImportSheet({
 
   const add = async () => {
     if (!file || !preview) return;
-    setBusy(true);
+    setAdding(true);
     try {
       const res = await importTransactions(accountId, file.text, map);
       onImported(res.added, 0);
     } catch (err) {
       setError(err);
     } finally {
-      setBusy(false);
+      setAdding(false);
     }
   };
 
@@ -136,7 +136,7 @@ export function ImportSheet({
   const columnSelect = (id: string, label: string, value: number | null, onPick: (v: number) => void) => (
     <>
       <label htmlFor={id}>{label}</label>
-      <select id={id} value={value ?? ''} onChange={(e) => onPick(Number(e.target.value))} disabled={busy}>
+      <select id={id} value={value ?? ''} onChange={(e) => onPick(Number(e.target.value))} disabled={busy || adding}>
         {value === null && <option value="">Choose a column</option>}
         {columns.map((h, i) => (
           <option key={i} value={i}>
@@ -155,7 +155,12 @@ export function ImportSheet({
         {!appPreview && (
           <>
             <label htmlFor="imp-account">Into</label>
-            <select id="imp-account" value={accountId} onChange={(e) => pickAccount(e.target.value)} disabled={busy}>
+            <select
+              id="imp-account"
+              value={accountId}
+              onChange={(e) => pickAccount(e.target.value)}
+              disabled={busy || adding}
+            >
               {accounts.map((a) => (
                 <option key={a.account_id} value={a.account_id}>
                   {a.name}
@@ -173,6 +178,8 @@ export function ImportSheet({
           onChange={pickFile}
           disabled={busy || adding}
         />
+        {/* A refused second file: said here, not under the open export's long list. */}
+        {appPreview && <ErrorNote error={error} />}
         {!appPreview && (
           <p className="muted small">
             CSV, OFX or QFX (Quicken) from your bank's website, or an export from YNAB, Mint or Actual. YNAB's download
@@ -202,7 +209,7 @@ export function ImportSheet({
               id="imp-order"
               value={map.dateOrder}
               onChange={(e) => changeMap({ dateOrder: e.target.value as ImportDateOrder })}
-              disabled={busy}
+              disabled={busy || adding}
             >
               {IMPORT_DATE_ORDERS.map((o) => (
                 <option key={o.id} value={o.id}>
@@ -217,7 +224,7 @@ export function ImportSheet({
                 type="button"
                 className={twoColumns ? '' : 'on'}
                 onClick={() => changeMap({ amount: map.amount ?? map.debit ?? 0, debit: null, credit: null })}
-                disabled={busy}
+                disabled={busy || adding}
               >
                 One column
               </button>
@@ -231,7 +238,7 @@ export function ImportSheet({
                     credit: map.credit ?? map.amount ?? 0,
                   })
                 }
-                disabled={busy}
+                disabled={busy || adding}
               >
                 Money out and in
               </button>
@@ -250,7 +257,7 @@ export function ImportSheet({
                     type="button"
                     className={map.moneyOut === 'negative' ? 'on' : ''}
                     onClick={() => changeMap({ moneyOut: 'negative' })}
-                    disabled={busy}
+                    disabled={busy || adding}
                   >
                     Negative (-12.00)
                   </button>
@@ -258,7 +265,7 @@ export function ImportSheet({
                     type="button"
                     className={map.moneyOut === 'positive' ? 'on' : ''}
                     onClick={() => changeMap({ moneyOut: 'positive' })}
-                    disabled={busy}
+                    disabled={busy || adding}
                   >
                     Positive (12.00)
                   </button>
@@ -269,7 +276,7 @@ export function ImportSheet({
           </>
         )}
 
-        <ErrorNote error={error} />
+        {!appPreview && <ErrorNote error={error} />}
 
         {preview && counts && (
           <>
@@ -311,7 +318,7 @@ export function ImportSheet({
             {preview.rows.length > SHOWN_ROWS && (
               <p className="muted small">The first {SHOWN_ROWS} rows are shown; the counts cover the whole file.</p>
             )}
-            <button className="primary" onClick={add} disabled={busy || counts.new === 0}>
+            <button className="primary" onClick={add} disabled={busy || adding || counts.new === 0}>
               {counts.new === 0 ? 'Nothing new to add' : `Add ${plural(counts.new, 'transaction')}`}
             </button>
           </>

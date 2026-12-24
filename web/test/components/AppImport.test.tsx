@@ -51,9 +51,11 @@ const bankPreview: ImportPreview = {
 let answer: AppImportPreview | null = preview;
 let fails: string | null = null;
 let wait: Promise<void> | null = null;
+let categoriesFail = false;
 const calls: { path: string; body: { text: string; choices: AppImportChoices } | string }[] = [];
 vi.mock('../../src/api/client.ts', () => ({
   api: vi.fn(async (path: string, options?: { text?: string }) => {
+    if (path === '/categories' && categoriesFail) throw new Error('No categories');
     if (path === '/categories')
       return [
         { id: 3, name: 'Groceries', kind: 'expense' },
@@ -75,6 +77,7 @@ afterEach(() => {
   answer = preview;
   fails = null;
   wait = null;
+  categoriesFail = false;
 });
 
 const fileInput = () => screen.getByLabelText('File from your bank or another app') as HTMLInputElement;
@@ -238,4 +241,22 @@ test('when looking again fails, the choice goes back and the accounts say why', 
   expect(select(/Old Card/).value).toBe('');
   // Before the categories, not down by the Add button.
   expect(alert.compareDocumentPosition(select(/Gifts/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test('with your categories not loaded, nothing can be added and Cancel still asks', async () => {
+  categoriesFail = true;
+  await pick();
+  await screen.findByRole('button', { name: 'Try again' });
+  expect((screen.getByRole('button', { name: 'Add 39 transactions' }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy();
+});
+
+test('a zip picked by mistake leaves the open export and its choices alone', async () => {
+  await pick();
+  await waitFor(() => expect(select(/Gifts/).disabled).toBe(false));
+  fireEvent.change(select(/Gifts/), { target: { value: '5' } });
+  fireEvent.change(fileInput(), { target: { files: [new File(['PK\x03\x04'], 'budget.zip')] } });
+  await screen.findByText(/That's a zip file/);
+  expect(select(/Gifts/).value).toBe('5');
 });
