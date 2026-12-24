@@ -11,6 +11,7 @@ import { Bar } from '../components/Bar.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { OwedCard } from '../components/OwedCard.tsx';
+import { SharedCards } from '../components/SharedCards.tsx';
 import { FundsCard } from '../components/FundsCard.tsx';
 import { SetupCard, setupProgress } from '../components/SetupCard.tsx';
 import { SpendingBudgetsSheet } from '../components/SpendingBudgetsSheet.tsx';
@@ -19,6 +20,7 @@ import { fmt, fmt0, isAmountText, keepAmountChars, plural, signedMoney } from '.
 import { HISTORY_CHECK_MS } from '../constants.ts';
 import { useIsOwner } from '../hooks/usePerson.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { useSharedBalances } from '../hooks/useSharedBalances.ts';
 import { useError } from '../hooks/useError.ts';
 import type { Item, ManualAccounts } from '../types/accounts.ts';
 import type { ConfigSettings } from '../../../shared/types/config.ts';
@@ -75,6 +77,7 @@ export default function Budget({
   const { data, error, reload } = useApi<BudgetSummary>(() => api(`/summary?month=${month}`), [month]);
   // Whether any bank is linked or account added, for the empty state's advice.
   const linked = useApi<Item[]>(() => api('/items'), []);
+  const shared = useSharedBalances();
   const own = useApi<Pick<ManualAccounts, 'accounts'>>(() => api('/manual-accounts'), []);
   const noAccounts = linked.data?.length === 0 && own.data?.accounts.length === 0;
   const accountsKnown = Boolean(linked.data && own.data);
@@ -330,7 +333,20 @@ export default function Budget({
               </button>
             )}
           </section>
-          <OwedCard key={params.get('owed')} navigate={navigate} askAbout={params.get('owed')} onChanged={reload} />
+          <OwedCard
+            key={params.get('owed')}
+            navigate={navigate}
+            askAbout={params.get('owed')}
+            onChanged={() => {
+              reload();
+              shared.reload(); // a friend's part you stop expecting is yours to share
+            }}
+          />
+          <ErrorNote
+            error={shared.error && new Error(`Couldn’t load who owes whom: ${shared.error.message}`)}
+            onRetry={shared.reload}
+          />
+          {shared.data && <SharedCards people={shared.data} navigate={navigate} onChanged={shared.reload} />}
           <FundsCard asOfToday={month !== thisMonth()} />
         </>
       )}

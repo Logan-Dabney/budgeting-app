@@ -164,9 +164,7 @@
         "item_id -> items(item_id) on delete CASCADE on update NO ACTION",
         "person_id -> people(id) on delete SET NULL on update NO ACTION"
       ],
-      "indexes": [
-        "sqlite_autoindex_accounts_1 unique=1 origin=pk"
-      ]
+      "indexes": ["sqlite_autoindex_accounts_1 unique=1 origin=pk"]
     },
     "alerts": {
       "sql": "CREATE TABLE alerts (\n  id INTEGER PRIMARY KEY,\n  key TEXT NOT NULL UNIQUE,\n  kind TEXT NOT NULL,             -- 'budget' | 'large' | 'price' | 'digest'\n  title TEXT NOT NULL,\n  body TEXT NOT NULL,\n  data TEXT,                      -- JSON, e.g. the full weekly digest\n  url TEXT,                       -- where tapping it goes in the app\n  read INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n, person_id INTEGER REFERENCES people(id) ON DELETE CASCADE)",
@@ -242,12 +240,8 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "person_id -> people(id) on delete CASCADE on update NO ACTION"
-      ],
-      "indexes": [
-        "sqlite_autoindex_alerts_1 unique=1 origin=u"
-      ]
+      "foreignKeys": ["person_id -> people(id) on delete CASCADE on update NO ACTION"],
+      "indexes": ["sqlite_autoindex_alerts_1 unique=1 origin=u"]
     },
     "allocations": {
       "sql": "CREATE TABLE allocations (\n  id INTEGER PRIMARY KEY,\n  month TEXT NOT NULL,\n  type TEXT NOT NULL,             -- 'goal' | 'raise_budget' | 'debt' | 'invest' | 'savings'\n  target_id INTEGER,              -- goal id, category id, or account id for debt\n  label TEXT NOT NULL,\n  amount REAL NOT NULL,\n  applied_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
@@ -331,9 +325,7 @@
         }
       ],
       "foreignKeys": [],
-      "indexes": [
-        "sqlite_autoindex_app_config_1 unique=1 origin=pk"
-      ]
+      "indexes": ["sqlite_autoindex_app_config_1 unique=1 origin=pk"]
     },
     "categories": {
       "sql": "CREATE TABLE categories (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL UNIQUE,\n  kind TEXT NOT NULL DEFAULT 'expense' CHECK (kind IN ('expense', 'income', 'transfer')),\n  monthly_budget REAL NOT NULL DEFAULT 0,\n  sort_order INTEGER NOT NULL DEFAULT 0\n, rollover_since TEXT)",
@@ -382,9 +374,7 @@
         }
       ],
       "foreignKeys": [],
-      "indexes": [
-        "sqlite_autoindex_categories_1 unique=1 origin=u"
-      ]
+      "indexes": ["sqlite_autoindex_categories_1 unique=1 origin=u"]
     },
     "fund_contributions": {
       "sql": "CREATE TABLE fund_contributions (\n  id INTEGER PRIMARY KEY,\n  fund_id INTEGER NOT NULL REFERENCES funds(id) ON DELETE CASCADE,\n  date TEXT NOT NULL,\n  amount REAL NOT NULL,\n  note TEXT,\n  allocation_id INTEGER REFERENCES allocations(id) ON DELETE CASCADE,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
@@ -443,9 +433,7 @@
         "allocation_id -> allocations(id) on delete CASCADE on update NO ACTION",
         "fund_id -> funds(id) on delete CASCADE on update NO ACTION"
       ],
-      "indexes": [
-        "idx_fund_contrib_fund unique=0 origin=c"
-      ]
+      "indexes": ["idx_fund_contrib_fund unique=0 origin=c"]
     },
     "funds": {
       "sql": "CREATE TABLE funds (\n  id INTEGER PRIMARY KEY,\n  parent_id INTEGER REFERENCES funds(id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  emoji TEXT,\n  target_amount REAL,             -- what it needs by the due date\n  due_date TEXT,                  -- 'YYYY-MM-DD': first (or only) due date\n  repeat_months INTEGER NOT NULL DEFAULT 0,  -- 0 = once, 12 = every year...\n  monthly_amount REAL,            -- a fixed monthly set-aside instead of working it out\n  starting_balance REAL NOT NULL DEFAULT 0,  -- already set aside when you added it\n  sort_order INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
@@ -528,9 +516,7 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "parent_id -> funds(id) on delete CASCADE on update NO ACTION"
-      ],
+      "foreignKeys": ["parent_id -> funds(id) on delete CASCADE on update NO ACTION"],
       "indexes": []
     },
     "goals": {
@@ -670,12 +656,8 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"
-      ],
-      "indexes": [
-        "sqlite_autoindex_holdings_1 unique=1 origin=pk"
-      ]
+      "foreignKeys": ["account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"],
+      "indexes": ["sqlite_autoindex_holdings_1 unique=1 origin=pk"]
     },
     "home_values": {
       "sql": "CREATE TABLE home_values (\n  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,\n  address TEXT,                   -- 'Street, City, State ZIP'\n  property_type TEXT,             -- RentCast type, e.g. 'Single Family'\n  auto_update INTEGER NOT NULL DEFAULT 0,\n  mortgage_account_id TEXT,       -- the mortgage on this home, for equity\n  estimate_low REAL,\n  estimate_high REAL,\n  estimated_at TEXT,              -- day of the last good estimate\n  last_attempt_at TEXT,           -- day of the last try, good or not\n  last_error TEXT\n, bedrooms REAL, bathrooms REAL, square_footage REAL, rentcast_facts TEXT, comparables INTEGER)",
@@ -786,12 +768,8 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"
-      ],
-      "indexes": [
-        "sqlite_autoindex_home_values_1 unique=1 origin=pk"
-      ]
+      "foreignKeys": ["account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"],
+      "indexes": ["sqlite_autoindex_home_values_1 unique=1 origin=pk"]
     },
     "investment_transactions": {
       "sql": "CREATE TABLE investment_transactions (\n  investment_transaction_id TEXT PRIMARY KEY,\n  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,\n  security_id TEXT,\n  ticker TEXT,\n  date TEXT NOT NULL,\n  name TEXT NOT NULL,\n  type TEXT,                    -- 'buy' | 'sell' | 'cash' | 'fee' | 'transfer' | 'cancel'\n  subtype TEXT,                 -- 'dividend', 'deposit', 'buy', ...\n  quantity REAL,\n  price REAL,\n  amount REAL NOT NULL,\n  fees REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
@@ -895,13 +873,8 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"
-      ],
-      "indexes": [
-        "idx_inv_txn_date unique=0 origin=c",
-        "sqlite_autoindex_investment_transactions_1 unique=1 origin=pk"
-      ]
+      "foreignKeys": ["account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"],
+      "indexes": ["idx_inv_txn_date unique=0 origin=c", "sqlite_autoindex_investment_transactions_1 unique=1 origin=pk"]
     },
     "items": {
       "sql": "CREATE TABLE items (\n  item_id TEXT PRIMARY KEY,\n  access_token_enc TEXT NOT NULL,\n  institution_id TEXT,\n  institution_name TEXT,\n  kind TEXT NOT NULL DEFAULT 'bank',          -- 'bank', 'investments', 'liabilities' or 'manual' (balances you enter)\n  cursor TEXT,                                -- transactions/sync cursor\n  last_synced_at TEXT,\n  last_error TEXT,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n, provider TEXT NOT NULL DEFAULT 'plaid' CHECK (provider IN ('plaid', 'simplefin')), linked_by INTEGER REFERENCES people(id) ON DELETE RESTRICT)",
@@ -984,12 +957,8 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "linked_by -> people(id) on delete RESTRICT on update NO ACTION"
-      ],
-      "indexes": [
-        "sqlite_autoindex_items_1 unique=1 origin=pk"
-      ]
+      "foreignKeys": ["linked_by -> people(id) on delete RESTRICT on update NO ACTION"],
+      "indexes": ["sqlite_autoindex_items_1 unique=1 origin=pk"]
     },
     "month_budgets": {
       "sql": "CREATE TABLE month_budgets (\n  month TEXT NOT NULL,            -- 'YYYY-MM'\n  category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,\n  amount REAL NOT NULL,\n  PRIMARY KEY (month, category_id)\n)",
@@ -1016,12 +985,8 @@
           "pk": 1
         }
       ],
-      "foreignKeys": [
-        "category_id -> categories(id) on delete CASCADE on update NO ACTION"
-      ],
-      "indexes": [
-        "sqlite_autoindex_month_budgets_1 unique=1 origin=pk"
-      ]
+      "foreignKeys": ["category_id -> categories(id) on delete CASCADE on update NO ACTION"],
+      "indexes": ["sqlite_autoindex_month_budgets_1 unique=1 origin=pk"]
     },
     "mortgage_details": {
       "sql": "CREATE TABLE mortgage_details (\n  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,\n  source TEXT NOT NULL DEFAULT 'manual',\n  rate_type TEXT,                 -- 'fixed' | 'variable'\n  loan_type TEXT,                 -- e.g. 'conventional'\n  escrow_balance REAL,\n  escrow_monthly REAL,            -- manual: part of each payment that goes to escrow\n  payment_match TEXT,             -- manual: text the payment shows up with, e.g. 'ROCKET'\n  maturity_date TEXT,\n  origination_date TEXT,\n  origination_principal REAL,\n  ytd_interest_paid REAL,\n  ytd_principal_paid REAL,\n  last_payment_amount REAL,\n  last_payment_date TEXT,\n  past_due_amount REAL,\n  has_pmi INTEGER,\n  anchor_balance REAL,            -- manual: the balance you last entered...\n  anchor_date TEXT,               -- ...and the day you entered it\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
@@ -1160,12 +1125,8 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"
-      ],
-      "indexes": [
-        "sqlite_autoindex_mortgage_details_1 unique=1 origin=pk"
-      ]
+      "foreignKeys": ["account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"],
+      "indexes": ["sqlite_autoindex_mortgage_details_1 unique=1 origin=pk"]
     },
     "mortgage_plans": {
       "sql": "CREATE TABLE mortgage_plans (\n  account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,\n  extra_monthly REAL NOT NULL DEFAULT 0,\n  extra_annual REAL NOT NULL DEFAULT 0,\n  annual_month INTEGER NOT NULL DEFAULT 12,  -- 1-12, when the yearly extra goes in\n  one_time TEXT NOT NULL DEFAULT '[]',       -- JSON: [{ month: 'YYYY-MM', amount }]\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
@@ -1213,12 +1174,8 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"
-      ],
-      "indexes": [
-        "sqlite_autoindex_mortgage_plans_1 unique=1 origin=pk"
-      ]
+      "foreignKeys": ["account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"],
+      "indexes": ["sqlite_autoindex_mortgage_plans_1 unique=1 origin=pk"]
     },
     "net_worth_snapshots": {
       "sql": "CREATE TABLE net_worth_snapshots (\n  date TEXT PRIMARY KEY,          -- 'YYYY-MM-DD'\n  cash REAL NOT NULL,\n  investments REAL NOT NULL,\n  other_assets REAL NOT NULL,\n  liabilities REAL NOT NULL,\n  net_worth REAL NOT NULL\n)",
@@ -1267,9 +1224,7 @@
         }
       ],
       "foreignKeys": [],
-      "indexes": [
-        "sqlite_autoindex_net_worth_snapshots_1 unique=1 origin=pk"
-      ]
+      "indexes": ["sqlite_autoindex_net_worth_snapshots_1 unique=1 origin=pk"]
     },
     "passkeys": {
       "sql": "CREATE TABLE \"passkeys\" (\n  id TEXT PRIMARY KEY,            -- credential ID, base64url\n  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  public_key TEXT NOT NULL,       -- COSE public key, base64url\n  counter INTEGER NOT NULL DEFAULT 0,\n  transports TEXT,                -- JSON array\n  name TEXT NOT NULL,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  last_used_at TEXT\n)",
@@ -1331,12 +1286,8 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "person_id -> people(id) on delete CASCADE on update NO ACTION"
-      ],
-      "indexes": [
-        "sqlite_autoindex_passkeys_1 unique=1 origin=pk"
-      ]
+      "foreignKeys": ["person_id -> people(id) on delete CASCADE on update NO ACTION"],
+      "indexes": ["sqlite_autoindex_passkeys_1 unique=1 origin=pk"]
     },
     "paybacks": {
       "sql": "CREATE TABLE paybacks (\n  id INTEGER PRIMARY KEY,\n  split_id INTEGER NOT NULL REFERENCES transaction_splits(id) ON DELETE CASCADE,\n  transaction_id TEXT REFERENCES transactions(transaction_id) ON DELETE CASCADE, -- the money that came in; NULL = cash\n  amount REAL NOT NULL CHECK (typeof(amount) = 'real' AND amount > 0), -- one payment can cover several parts, each with its own row\n  paid_on TEXT CHECK (paid_on IS date(paid_on)), -- the day, for cash only: a transaction has its own date\n  UNIQUE (split_id, transaction_id),\n  CHECK ((transaction_id IS NULL) = (paid_on IS NOT NULL))\n)",
@@ -1381,10 +1332,7 @@
         "split_id -> transaction_splits(id) on delete CASCADE on update NO ACTION",
         "transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"
       ],
-      "indexes": [
-        "idx_paybacks_transaction unique=0 origin=c",
-        "sqlite_autoindex_paybacks_1 unique=1 origin=u"
-      ]
+      "indexes": ["idx_paybacks_transaction unique=0 origin=c", "sqlite_autoindex_paybacks_1 unique=1 origin=u"]
     },
     "people": {
       "sql": "CREATE TABLE people (\n  -- AUTOINCREMENT: a removed person's id is never given to the next one.\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL UNIQUE COLLATE NOCASE,\n  role TEXT NOT NULL CHECK (role IN ('owner', 'member')),\n  passcode_hash TEXT,             -- a member's passcode, hashed; NULL for the owner\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  CHECK ((role = 'owner') = (passcode_hash IS NULL))\n)",
@@ -1426,10 +1374,7 @@
         }
       ],
       "foreignKeys": [],
-      "indexes": [
-        "idx_people_one_owner unique=1 origin=c",
-        "sqlite_autoindex_people_1 unique=1 origin=u"
-      ]
+      "indexes": ["idx_people_one_owner unique=1 origin=c", "sqlite_autoindex_people_1 unique=1 origin=u"]
     },
     "push_subscriptions": {
       "sql": "CREATE TABLE \"push_subscriptions\" (\n  endpoint TEXT PRIMARY KEY,\n  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  subscription TEXT NOT NULL,     -- JSON from PushManager.subscribe()\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
@@ -1463,12 +1408,8 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "person_id -> people(id) on delete CASCADE on update NO ACTION"
-      ],
-      "indexes": [
-        "sqlite_autoindex_push_subscriptions_1 unique=1 origin=pk"
-      ]
+      "foreignKeys": ["person_id -> people(id) on delete CASCADE on update NO ACTION"],
+      "indexes": ["sqlite_autoindex_push_subscriptions_1 unique=1 origin=pk"]
     },
     "receipts": {
       "sql": "CREATE TABLE receipts (\n  id INTEGER PRIMARY KEY,\n  transaction_id TEXT NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  mime TEXT NOT NULL,\n  bytes INTEGER NOT NULL,\n  data BLOB NOT NULL,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n, deleted_at TEXT)",
@@ -1523,12 +1464,8 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"
-      ],
-      "indexes": [
-        "idx_receipts_txn unique=0 origin=c"
-      ]
+      "foreignKeys": ["transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"],
+      "indexes": ["idx_receipts_txn unique=0 origin=c"]
     },
     "rentcast_usage": {
       "sql": "CREATE TABLE rentcast_usage (\n  month TEXT PRIMARY KEY,\n  requests INTEGER NOT NULL DEFAULT 0\n)",
@@ -1549,9 +1486,7 @@
         }
       ],
       "foreignKeys": [],
-      "indexes": [
-        "sqlite_autoindex_rentcast_usage_1 unique=1 origin=pk"
-      ]
+      "indexes": ["sqlite_autoindex_rentcast_usage_1 unique=1 origin=pk"]
     },
     "rules": {
       "sql": "CREATE TABLE \"rules\" (\n  id INTEGER PRIMARY KEY,\n  pattern TEXT NOT NULL,\n  -- NULL: a fund-only rule, which sets the fund and leaves the category alone.\n  category_id INTEGER REFERENCES categories(id) ON DELETE CASCADE,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  starts_on TEXT,\n  min_amount REAL,\n  max_amount REAL,\n  fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL,\n  -- A rule with neither would do nothing. Deleting a fund deletes its fund-only rules\n  -- first (FundService.deleteFund); any other delete that would leave one is refused.\n  CHECK (category_id IS NOT NULL OR fund_id IS NOT NULL)\n)",
@@ -1711,9 +1646,7 @@
         "passkey_id -> passkeys(id) on delete CASCADE on update NO ACTION",
         "person_id -> people(id) on delete CASCADE on update NO ACTION"
       ],
-      "indexes": [
-        "sqlite_autoindex_sessions_1 unique=1 origin=pk"
-      ]
+      "indexes": ["sqlite_autoindex_sessions_1 unique=1 origin=pk"]
     },
     "settings": {
       "sql": "CREATE TABLE settings (\n  key TEXT PRIMARY KEY,\n  value TEXT NOT NULL\n)",
@@ -1734,8 +1667,143 @@
         }
       ],
       "foreignKeys": [],
+      "indexes": ["sqlite_autoindex_settings_1 unique=1 origin=pk"]
+    },
+    "settle_ups": {
+      "sql": "CREATE TABLE settle_ups (\n  id INTEGER PRIMARY KEY,\n  from_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  to_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  amount REAL NOT NULL CHECK (typeof(amount) = 'real' AND amount > 0),\n  paid_on TEXT NOT NULL CHECK (paid_on IS date(paid_on)),\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  CHECK (from_id != to_id)\n)",
+      "columns": [
+        {
+          "name": "amount",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "from_id",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "paid_on",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "to_id",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "from_id -> people(id) on delete CASCADE on update NO ACTION",
+        "to_id -> people(id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": ["idx_settle_ups_from unique=0 origin=c", "idx_settle_ups_to unique=0 origin=c"]
+    },
+    "shared_costs": {
+      "sql": "CREATE TABLE shared_costs (\n  id INTEGER PRIMARY KEY,\n  -- NULL once the charge is gone (its bank was unlinked): what is owed for it stays, under the name and day below.\n  transaction_id TEXT UNIQUE REFERENCES transactions(transaction_id) ON DELETE SET NULL,\n  name TEXT NOT NULL,\n  date TEXT NOT NULL CHECK (date IS date(date)),\n  paid_by INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  owed_by INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  -- How much of it owed_by pays: a percentage, which follows the charge when its amount changes, or an amount.\n  percent INTEGER CHECK (typeof(percent) IN ('integer', 'null') AND percent BETWEEN 1 AND 100),\n  fixed_amount REAL CHECK (typeof(fixed_amount) IN ('real', 'null') AND fixed_amount > 0),\n  -- What owed_by owes paid_by for it, to the cent; negative for a refund.\n  amount REAL NOT NULL CHECK (typeof(amount) = 'real'),\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  CHECK (paid_by != owed_by),\n  CHECK ((percent IS NULL) != (fixed_amount IS NULL))\n)",
+      "columns": [
+        {
+          "name": "amount",
+          "type": "REAL",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "name": "date",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "fixed_amount",
+          "type": "REAL",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "owed_by",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "paid_by",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "percent",
+          "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "transaction_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "owed_by -> people(id) on delete CASCADE on update NO ACTION",
+        "paid_by -> people(id) on delete CASCADE on update NO ACTION",
+        "transaction_id -> transactions(transaction_id) on delete SET NULL on update NO ACTION"
+      ],
       "indexes": [
-        "sqlite_autoindex_settings_1 unique=1 origin=pk"
+        "idx_shared_costs_owed_by unique=0 origin=c",
+        "idx_shared_costs_paid_by unique=0 origin=c",
+        "sqlite_autoindex_shared_costs_1 unique=1 origin=u"
       ]
     },
     "simplefin_accounts": {
@@ -1805,9 +1873,7 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"
-      ],
+      "foreignKeys": ["account_id -> accounts(account_id) on delete CASCADE on update NO ACTION"],
       "indexes": [
         "sqlite_autoindex_simplefin_accounts_1 unique=1 origin=pk",
         "sqlite_autoindex_simplefin_accounts_2 unique=1 origin=u"
@@ -1884,9 +1950,7 @@
         "item_id -> items(item_id) on delete CASCADE on update NO ACTION",
         "replaced_by -> accounts(account_id) on delete CASCADE on update NO ACTION"
       ],
-      "indexes": [
-        "sqlite_autoindex_simplefin_held_accounts_1 unique=1 origin=pk"
-      ]
+      "indexes": ["sqlite_autoindex_simplefin_held_accounts_1 unique=1 origin=pk"]
     },
     "simplefin_links": {
       "sql": "CREATE TABLE simplefin_links (\n  item_id TEXT PRIMARY KEY REFERENCES items(item_id) ON DELETE CASCADE,\n  last_tried_at TEXT,                         -- UTC, written before the first request of a sync\n  requests_on TEXT,                           -- the UTC day requests_made counts\n  requests_made INTEGER NOT NULL DEFAULT 0,\n  paused_on TEXT                              -- the UTC day SimpleFIN warned about too many requests\n)",
@@ -1927,12 +1991,8 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "item_id -> items(item_id) on delete CASCADE on update NO ACTION"
-      ],
-      "indexes": [
-        "sqlite_autoindex_simplefin_links_1 unique=1 origin=pk"
-      ]
+      "foreignKeys": ["item_id -> items(item_id) on delete CASCADE on update NO ACTION"],
+      "indexes": ["sqlite_autoindex_simplefin_links_1 unique=1 origin=pk"]
     },
     "simplefin_moved_transactions": {
       "sql": "CREATE TABLE simplefin_moved_transactions (\n  transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  new_id TEXT UNIQUE,\n  -- 1: only the day and amount matched, not the description.\n  by_day_only INTEGER NOT NULL DEFAULT 0\n)",
@@ -1959,9 +2019,7 @@
           "pk": 1
         }
       ],
-      "foreignKeys": [
-        "transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"
-      ],
+      "foreignKeys": ["transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"],
       "indexes": [
         "sqlite_autoindex_simplefin_moved_transactions_1 unique=1 origin=pk",
         "sqlite_autoindex_simplefin_moved_transactions_2 unique=1 origin=u"
@@ -2019,12 +2077,8 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"
-      ],
-      "indexes": [
-        "sqlite_autoindex_tax_tags_1 unique=1 origin=pk"
-      ]
+      "foreignKeys": ["transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"],
+      "indexes": ["sqlite_autoindex_tax_tags_1 unique=1 origin=pk"]
     },
     "transaction_notes": {
       "sql": "CREATE TABLE transaction_notes (\n  transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  note TEXT,\n  display_name TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
@@ -2058,12 +2112,8 @@
           "pk": 0
         }
       ],
-      "foreignKeys": [
-        "transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"
-      ],
-      "indexes": [
-        "sqlite_autoindex_transaction_notes_1 unique=1 origin=pk"
-      ]
+      "foreignKeys": ["transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"],
+      "indexes": ["sqlite_autoindex_transaction_notes_1 unique=1 origin=pk"]
     },
     "transaction_splits": {
       "sql": "CREATE TABLE \"transaction_splits\" (\n  id INTEGER PRIMARY KEY,\n  transaction_id TEXT NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,\n  amount REAL NOT NULL,\n  note TEXT,\n  tax_tag TEXT,                 -- like tax_tags.tag, for this part only; NULL = the transaction's tag\n  sort_order INTEGER NOT NULL DEFAULT 0\n, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL, owed_by TEXT, owed_closed_on TEXT)",
@@ -2144,9 +2194,7 @@
         "fund_id -> funds(id) on delete SET NULL on update NO ACTION",
         "transaction_id -> transactions(transaction_id) on delete CASCADE on update NO ACTION"
       ],
-      "indexes": [
-        "idx_splits_txn unique=0 origin=c"
-      ]
+      "indexes": ["idx_splits_txn unique=0 origin=c"]
     },
     "transactions": {
       "sql": "CREATE TABLE \"transactions\" (\n  transaction_id TEXT PRIMARY KEY,\n  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,\n  date TEXT NOT NULL,\n  authorized_date TEXT,\n  name TEXT NOT NULL,\n  merchant_name TEXT,\n  amount REAL NOT NULL,\n  iso_currency_code TEXT,\n  pending INTEGER NOT NULL DEFAULT 0,\n  plaid_category_primary TEXT,\n  plaid_category_detailed TEXT,\n  plaid_category_confidence TEXT,\n  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,\n  category_source TEXT,         -- 'plaid' | 'rule' | 'user'\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, fund_id INTEGER REFERENCES funds(id) ON DELETE SET NULL, fund_source TEXT, hidden INTEGER NOT NULL DEFAULT 0, import_source TEXT, checked_category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL)",
@@ -2303,6 +2351,37 @@
         "idx_transactions_date unique=0 origin=c",
         "sqlite_autoindex_transactions_1 unique=1 origin=pk"
       ]
+    },
+    "usual_splits": {
+      "sql": "CREATE TABLE usual_splits (\n  first_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  second_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,\n  second_percent INTEGER NOT NULL CHECK (typeof(second_percent) = 'integer' AND second_percent BETWEEN 1 AND 99),\n  PRIMARY KEY (first_id, second_id),\n  CHECK (first_id < second_id)\n)",
+      "columns": [
+        {
+          "name": "first_id",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "second_id",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 2
+        },
+        {
+          "name": "second_percent",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        "first_id -> people(id) on delete CASCADE on update NO ACTION",
+        "second_id -> people(id) on delete CASCADE on update NO ACTION"
+      ],
+      "indexes": ["idx_usual_splits_second unique=0 origin=c", "sqlite_autoindex_usual_splits_1 unique=1 origin=pk"]
     }
   },
   "indexes": [
@@ -2327,6 +2406,22 @@
       "sql": "CREATE INDEX idx_receipts_txn ON receipts(transaction_id)"
     },
     {
+      "name": "idx_settle_ups_from",
+      "sql": "CREATE INDEX idx_settle_ups_from ON settle_ups(from_id)"
+    },
+    {
+      "name": "idx_settle_ups_to",
+      "sql": "CREATE INDEX idx_settle_ups_to ON settle_ups(to_id)"
+    },
+    {
+      "name": "idx_shared_costs_owed_by",
+      "sql": "CREATE INDEX idx_shared_costs_owed_by ON shared_costs(owed_by)"
+    },
+    {
+      "name": "idx_shared_costs_paid_by",
+      "sql": "CREATE INDEX idx_shared_costs_paid_by ON shared_costs(paid_by)"
+    },
+    {
       "name": "idx_splits_txn",
       "sql": "CREATE INDEX idx_splits_txn ON transaction_splits(transaction_id)"
     },
@@ -2337,6 +2432,10 @@
     {
       "name": "idx_transactions_date",
       "sql": "CREATE INDEX idx_transactions_date ON transactions(date)"
+    },
+    {
+      "name": "idx_usual_splits_second",
+      "sql": "CREATE INDEX idx_usual_splits_second ON usual_splits(second_id)"
     }
   ],
   "views": [

@@ -20,3 +20,11 @@ export const COUNTED_PART = `(CASE WHEN s.owed_by IS NULL THEN s.amount
 
 /** An unsplit transaction's amount: money that pays you back counts only for what is beyond that. */
 export const COUNTED_WHOLE = `(CASE WHEN ${IS_PAYBACK} THEN MIN(0, ROUND(t.amount + ${PAYS_BACK}, 2)) ELSE t.amount END)`;
+
+/**
+ * What a transaction costs the household, split or not: all of it but what others owe or paid back. Of a split
+ * one only the spending, so not the cash back you took at the till (a part in Transfers).
+ */
+export const HOUSEHOLD_PART = `ROUND(COALESCE((SELECT SUM(CASE WHEN sc.kind != 'expense' THEN 0 ELSE ${COUNTED_PART} END)
+    FROM transaction_splits s LEFT JOIN categories sc ON sc.id = s.category_id
+    WHERE s.transaction_id = t.transaction_id), ${COUNTED_WHOLE}), 2)`;

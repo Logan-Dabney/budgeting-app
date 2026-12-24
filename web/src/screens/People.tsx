@@ -39,7 +39,7 @@ function OwnerPeople({ onChanged }: { onChanged?: () => void }) {
   const remove = async (person: Person) => {
     if (
       !window.confirm(
-        `Remove ${person.name}? They’re signed out everywhere at once, and their Face ID and notifications stop working. Accounts, budgets and everything they changed stay, and accounts marked as theirs become everyone’s.`,
+        `Remove ${person.name}? They’re signed out everywhere at once, and their Face ID and notifications stop working. Accounts, budgets and everything they changed stay, and accounts marked as theirs become everyone’s. What you and they owe each other is forgotten.`,
       )
     )
       return;

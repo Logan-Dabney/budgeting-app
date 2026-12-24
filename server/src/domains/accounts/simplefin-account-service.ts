@@ -8,6 +8,7 @@ import { bankKey, keepsTransactions, makeSimplefinId } from './simplefin-helpers
 import type { HeldAccount, SimplefinKindOption } from '../../../../shared/types/simplefin.ts';
 import type { AccountRow } from '../../db/types/account.ts';
 import type { SimplefinHeldAccountRow } from '../../db/types/simplefin-held-account.ts';
+import type { ISharedCostService } from '../household/interfaces/shared-cost-service.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { ISimplefinMovedTransactionStore } from '../../db/interfaces/simplefin-moved-transaction-store.ts';
 import type { ISimplefinHeldAccountStore } from '../../db/interfaces/simplefin-held-account-store.ts';
@@ -33,6 +34,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
   #transactionStore: ITransactionStore;
   #syncService: ISyncService;
   #netWorthService: INetWorthService;
+  #sharedCostService: ISharedCostService;
   #transactionRunner: ITransactionRunner;
 
   constructor({
@@ -44,6 +46,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
     transactionStore,
     syncService,
     netWorthService,
+    sharedCostService,
     transactionRunner,
   }: {
     accountStore: IAccountStore;
@@ -54,6 +57,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
     transactionStore: ITransactionStore;
     syncService: ISyncService;
     netWorthService: INetWorthService;
+    sharedCostService: ISharedCostService;
     transactionRunner: ITransactionRunner;
   }) {
     this.#accountStore = accountStore;
@@ -64,6 +68,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
     this.#transactionStore = transactionStore;
     this.#syncService = syncService;
     this.#netWorthService = netWorthService;
+    this.#sharedCostService = sharedCostService;
     this.#transactionRunner = transactionRunner;
   }
 
@@ -90,6 +95,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
           );
         }
         this.#transactionStore.deleteSyncedTransactions(accountId);
+        this.#sharedCostService.fitSharesToCharges();
       }
       // What you owe is kept as a positive number, what you own as SimpleFIN sends it.
       const flip = isDebt(account) !== isDebt(next) && account.balance_current !== null;
@@ -190,6 +196,8 @@ export class SimplefinAccountService implements ISimplefinAccountService {
       );
     }
     this.#accountStore.deleteAccount(accountId);
+    // Money that paid someone back may have gone with it.
+    this.#sharedCostService.fitSharesToCharges();
     this.#netWorthService.recordNetWorth(today);
   }
 }

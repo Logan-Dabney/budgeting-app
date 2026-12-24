@@ -16,6 +16,7 @@ import planningRoutes from './api/planning.ts';
 import askRoutes from './api/ask.ts';
 import transactionsRoutes from './api/transactions.ts';
 import owedRoutes from './api/owed.ts';
+import sharedRoutes from './api/shared.ts';
 import importsRoutes from './api/imports.ts';
 import categoriesRoutes from './api/categories.ts';
 import budgetsRoutes from './api/budgets.ts';
@@ -185,6 +186,7 @@ export function createApp({
     }),
   );
   app.use('/api', owedRoutes({ paybackService, owedReport: stores.reports.owed, dateService }));
+  app.use('/api', sharedRoutes({ sharedCostService: services.sharedCostService, dateService }));
   app.use('/api', importsRoutes({ importService }));
   app.use(
     '/api',

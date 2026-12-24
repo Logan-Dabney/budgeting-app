@@ -32,9 +32,9 @@ export interface ITransactionService extends IReadonlyTransactionService {
    * fund), tax_tag ('none': not tax-related) and hidden, each optional, all saved together or not at
    * all. Split charges and ones someone owes you for keep their category and fund. 400.
    */
-  changeTransactions(body: Record<string, unknown> | undefined): BulkChange;
+  changeTransactions(body: Record<string, unknown> | undefined, personId: number): BulkChange;
   /** Undo of changeTransactions: `transactions` is its `before`. Returns how many were put back. 400. */
-  restoreTransactions(body: Record<string, unknown> | undefined): { restored: number };
+  restoreTransactions(body: Record<string, unknown> | undefined, personId: number): { restored: number };
   /**
    * `transactions` (at most MAX_BULK_TRANSACTIONS): each one's category_id as you saw it when you said
    * it was right, or null to take that back. One the app has moved since stays to check. Changes no

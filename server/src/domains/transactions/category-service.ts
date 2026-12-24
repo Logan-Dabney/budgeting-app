@@ -12,6 +12,7 @@ import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts
 import type { ITransactionSplitStore } from '../../db/interfaces/transaction-split-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { IMonthBudgetStore } from '../../db/interfaces/month-budget-store.ts';
+import type { ISharedCostService } from '../household/interfaces/shared-cost-service.ts';
 import type { IRuleService } from './interfaces/rule-service.ts';
 import type { ICategoryService } from './interfaces/category-service.ts';
 
@@ -42,6 +43,7 @@ export class CategoryService implements ICategoryService {
   #transactionStore: ITransactionStore;
   #transactionSplitStore: ITransactionSplitStore;
   #ruleService: IRuleService;
+  #sharedCostService: ISharedCostService;
   #monthBudgetStore: IMonthBudgetStore;
   #transactionRunner: ITransactionRunner;
 
@@ -50,6 +52,7 @@ export class CategoryService implements ICategoryService {
     transactionStore,
     transactionSplitStore,
     ruleService,
+    sharedCostService,
     monthBudgetStore,
     transactionRunner,
   }: {
@@ -57,6 +60,7 @@ export class CategoryService implements ICategoryService {
     transactionStore: ITransactionStore;
     transactionSplitStore: ITransactionSplitStore;
     ruleService: IRuleService;
+    sharedCostService: ISharedCostService;
     monthBudgetStore: IMonthBudgetStore;
     transactionRunner: ITransactionRunner;
   }) {
@@ -65,6 +69,7 @@ export class CategoryService implements ICategoryService {
     this.#transactionStore = transactionStore;
     this.#transactionSplitStore = transactionSplitStore;
     this.#ruleService = ruleService;
+    this.#sharedCostService = sharedCostService;
     this.#transactionRunner = transactionRunner;
   }
 
@@ -128,6 +133,8 @@ export class CategoryService implements ICategoryService {
         sort_order: Number(next.sort_order) || 0,
         rollover_since: rolloverSince,
       });
+      // Of a split charge only the spending is shared, so its parts' kinds count.
+      if (kind !== cat.kind) this.#sharedCostService.fitSharesToCharges();
     });
     return this.#getCategory(cat.id)!; // the row just read and updated
   }
@@ -143,6 +150,7 @@ export class CategoryService implements ICategoryService {
       this.#transactionStore.releaseCategoryPicksWithoutCategory();
       this.#transactionSplitStore.moveSplitsWithoutCategoryToUncategorized();
       this.#ruleService.categorizeAllTransactions();
+      this.#sharedCostService.fitSharesToCharges();
     });
     return cat.id;
   }

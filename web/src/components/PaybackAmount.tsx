@@ -11,13 +11,17 @@ export function PaybackAmount({
   submitLabel,
   onSubmit,
   onCancel,
+  unsaved = true,
 }: {
   most: number;
   /** What is being linked, above the amount, and any other field. */
   children: ReactNode;
   submitLabel: string;
   onSubmit: (amount: number) => Promise<void>;
-  onCancel: () => void;
+  /** Left out where the sheet has its own way back. */
+  onCancel?: () => void;
+  /** Whether Done saves it as it opens: what you picked before fills it in. */
+  unsaved?: boolean;
 }) {
   const id = useId();
   const [text, setText] = useState(centsToText(toCents(most)));
@@ -28,8 +32,7 @@ export function PaybackAmount({
   return (
     <form
       className="form"
-      // Filled in from what you picked: Done saves it, as its button does.
-      data-unsaved
+      data-unsaved={unsaved || undefined}
       onSubmit={async (e) => {
         e.preventDefault();
         if (problem) return;
@@ -54,9 +57,11 @@ export function PaybackAmount({
       <button className="primary" disabled={problem !== null || saving}>
         {saving ? 'Saving…' : submitLabel}
       </button>
-      <button type="button" className="link" onClick={onCancel}>
-        Back
-      </button>
+      {onCancel && (
+        <button type="button" className="link" onClick={onCancel}>
+          Back
+        </button>
+      )}
     </form>
   );
 }

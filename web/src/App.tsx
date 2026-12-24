@@ -17,6 +17,7 @@ import Services from './screens/Services.tsx';
 import { ErrorNote } from './components/ErrorNote.tsx';
 import { ScreenBoundary } from './components/ScreenBoundary.tsx';
 import { PeopleContext, PersonContext } from './hooks/usePerson.ts';
+import Shared from './screens/Shared.tsx';
 import Report from './screens/Report.tsx';
 import YearReview from './screens/YearReview.tsx';
 import { setServerTimeZone } from './utils/dates.ts';
@@ -36,6 +37,7 @@ const TABS = [
 // tab bar, and the tab that stays highlighted while they're open ('' for none).
 const PAGES: Record<string, string> = {
   report: 'month-end',
+  shared: 'budget',
   year: 'insights',
   settings: '',
   'settings/accounts': '',
@@ -223,6 +225,7 @@ export default function App() {
     activity: <Activity params={route.params} navigate={navigate} />,
     insights: <Insights params={route.params} navigate={navigate} />,
     'month-end': <MonthEnd params={route.params} navigate={navigate} />,
+    shared: <Shared params={route.params} navigate={navigate} />,
     report: <Report params={route.params} navigate={navigate} />,
     year: <YearReview params={route.params} navigate={navigate} />,
     accounts: <Accounts params={route.params} navigate={navigate} />,

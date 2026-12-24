@@ -6,6 +6,7 @@ import { isDate } from '../../utils/dates.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { formatMoneyAbs, fromCents, toCents } from '../../utils/money.ts';
 import { hasAllWords } from '../../utils/values.ts';
+import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { IPaybackStore } from '../../db/interfaces/payback-store.ts';
 import type { ITransactionSplitStore } from '../../db/interfaces/transaction-split-store.ts';
 import type { IReadonlyTransactionStore } from '../../db/interfaces/transaction-store.ts';
@@ -13,6 +14,7 @@ import type { IReadonlyOwedReport } from '../../db/interfaces/owed-report.ts';
 import type { OwedPartWithMoneyIn } from '../../db/types/owed-report.ts';
 import type { OwedPart, PaybackMatch } from '../../../../shared/types/owed.ts';
 import type { IPaybackService } from './interfaces/payback-service.ts';
+import type { ISharedCostService } from '../household/interfaces/shared-cost-service.ts';
 
 // Friends don't pay onto your card or loan: money of the same amount there is a refund or your own payment.
 const OWN_DEBT_ACCOUNTS = ['credit', 'loan'];
@@ -22,22 +24,30 @@ export class PaybackService implements IPaybackService {
   #transactionSplitStore: ITransactionSplitStore;
   #readonlyTransactionStore: IReadonlyTransactionStore;
   #owedReport: IReadonlyOwedReport;
+  #sharedCostService: ISharedCostService;
+  #transactionRunner: ITransactionRunner;
 
   constructor({
     paybackStore,
     transactionSplitStore,
     readonlyTransactionStore,
     owedReport,
+    sharedCostService,
+    transactionRunner,
   }: {
     paybackStore: IPaybackStore;
     transactionSplitStore: ITransactionSplitStore;
     readonlyTransactionStore: IReadonlyTransactionStore;
     owedReport: IReadonlyOwedReport;
+    sharedCostService: ISharedCostService;
+    transactionRunner: ITransactionRunner;
   }) {
     this.#paybackStore = paybackStore;
     this.#transactionSplitStore = transactionSplitStore;
     this.#readonlyTransactionStore = readonlyTransactionStore;
     this.#owedReport = owedReport;
+    this.#sharedCostService = sharedCostService;
+    this.#transactionRunner = transactionRunner;
   }
 
   getPaybackMatches(): PaybackMatch[] {
@@ -57,13 +67,13 @@ export class PaybackService implements IPaybackService {
     if (cash === true) {
       if (transactionId != null) throw badRequest('A payment is either cash or a transaction');
       if (paidOn != null && !isDate(paidOn)) throw badRequest('paid_on must be a date (YYYY-MM-DD)');
-      this.#paybackStore.insertPayback({
+      const payment = {
         split_id: part.split_id,
         transaction_id: null,
         amount: checkAmount(amount, { most: part.remaining, why: 'is still owed' }),
         paid_on: paidOn ?? today,
-      });
-      return this.#getOwedPart(part.split_id);
+      };
+      return this.#changePart(part.split_id, () => this.#paybackStore.insertPayback(payment));
     }
     if (typeof transactionId !== 'string') throw badRequest('Pick the payment that came in');
     const available = this.#getUnusedMoneyIn(transactionId);
@@ -73,13 +83,13 @@ export class PaybackService implements IPaybackService {
       available < part.remaining
         ? { most: available, why: 'of that payment is left' }
         : { most: part.remaining, why: 'is still owed' };
-    this.#paybackStore.insertPayback({
+    const payment = {
       split_id: part.split_id,
       transaction_id: transactionId,
       amount: checkAmount(amount, most),
       paid_on: null,
-    });
-    return this.#getOwedPart(part.split_id);
+    };
+    return this.#changePart(part.split_id, () => this.#paybackStore.insertPayback(payment));
   }
 
   fitPaybacksToPayments(): void {
@@ -98,16 +108,25 @@ export class PaybackService implements IPaybackService {
   deletePayback(id: unknown): OwedPart {
     const payback = this.#paybackStore.getPaybackById(Number(id));
     if (!payback) throw notFound();
-    this.#paybackStore.deletePayback(payback.id);
-    return this.#getOwedPart(payback.split_id);
+    return this.#changePart(payback.split_id, () => this.#paybackStore.deletePayback(payback.id));
   }
 
   setOwedClosed(splitId: unknown, closed: unknown, today: string): OwedPart {
     const part = this.#getOwedPart(splitId);
     if (typeof closed !== 'boolean') throw badRequest('closed must be true or false');
     if (closed && toCents(part.remaining) <= 0) throw badRequest(`${part.owed_by} already paid this back`);
-    this.#transactionSplitStore.setSplitOwedClosedOn(part.split_id, closed ? (part.closed_on ?? today) : null);
-    return this.#getOwedPart(part.split_id);
+    return this.#changePart(part.split_id, () =>
+      this.#transactionSplitStore.setSplitOwedClosedOn(part.split_id, closed ? (part.closed_on ?? today) : null),
+    );
+  }
+
+  // Makes a change to a part, fits what the household shares of its charge to it, and gives the part as it is now.
+  #changePart(splitId: number, change: () => void): OwedPart {
+    this.#transactionRunner.runInTransaction(() => {
+      change();
+      this.#sharedCostService.fitSharesToCharges();
+    });
+    return this.#getOwedPart(splitId);
   }
 
   #getOwedPart(splitId: unknown): OwedPart {

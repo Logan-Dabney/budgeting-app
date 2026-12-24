@@ -160,6 +160,20 @@ Everything the app does, screen by screen. Want to see it first? Run the
 - **Mine, yours and ours**: once two people use the app, tap an account in Settings > Accounts to say whose it is.
   Accounts and Activity then have a filter: All, Ours, Mine, Sam's. It is only a label: everyone sees every account, and
   it counts the same in the budget and net worth. When someone is removed, theirs become ours.
+- **Who owes whom**: when one of you pays from their own account for something you share, open the charge in Activity and
+  pick the other's part under "Share with Sam": Half, All, or an amount. Select several to share them at once. Budget
+  then shows "Sam owes you $84.50", with the charges behind it, and "Settle up" notes that it was paid. The app moves no
+  money, and your budget doesn't change: it counts each charge once, whoever paid.
+  - Half can be another usual split, such as 60/40: open "Everything you share with Sam" from Budget and tap Change. It
+    applies to what you share from then on.
+  - A part you picked as a share of the charge follows its amount when a tip is added. An amount you typed stays, up to the
+    whole charge. An odd cent stays with whoever paid. A shared refund takes its part back off.
+  - If a friend owes you some of a charge too, you two share only the rest. Of a split charge you share only the spending, not
+    the cash back you put in Transfers.
+  - Charges from an account that is Ours aren't tracked, since nobody paid them alone. Neither is paying off one
+    person's card from a joint account: if joint money pays a card, mark it Ours.
+  - Unlinking a bank keeps what you owe each other. Hiding a charge does too. A charge the bank takes
+    back, or a pending one that never posts, drops out. One you move to Transfers later stays shared until you pick No. Removing someone forgets what you and they owed each other.
 - **Backups**: nightly encrypted copies of the database to a folder of your choice. See
   [backups.md](backups.md).
 - **Recent problems** (Settings > Recent problems): the newest errors and warnings from the server, such as a

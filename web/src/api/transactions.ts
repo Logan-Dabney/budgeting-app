@@ -33,6 +33,8 @@ export function undoList(before: TransactionBefore[], shown: ShownTransaction[])
       ...('fund_id' in b && { fund_id: t.fund_source === 'user' ? t.fund_id : ('auto' as const) }),
       ...('tax_tag' in b && { tax_tag: t.tax_tag_set }),
       ...('hidden' in b && { hidden: Boolean(t.hidden) }),
+      // The server's word: someone else may have shared it since the list loaded.
+      ...('share' in b && { share: b.share }),
     };
   });
 }
@@ -40,6 +42,12 @@ export function undoList(before: TransactionBefore[], shown: ShownTransaction[])
 /** Undo: puts each one back as `undoList` says it was. */
 export const restoreTransactions = (transactions: TransactionBefore[]): Promise<{ restored: number }> =>
   api('/transactions/restore', { method: 'POST', body: { transactions } });
+
+/** Undo of sharing one, or of stopping: fails when it can't go back any more. */
+export async function restoreShare(before: TransactionBefore): Promise<void> {
+  const { restored } = await restoreTransactions([before]);
+  if (!restored) throw new Error('how it is shared, or whose account it is on, has changed since');
+}
 
 /** These categories are right (or null: not checked after all), as you saw them. */
 export const saveChecked = (transactions: CheckedCategory[]): Promise<{ saved: number }> =>

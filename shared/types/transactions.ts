@@ -1,5 +1,6 @@
 // Changing several transactions at once (PATCH /api/transactions) and undoing it, and checking the
 // categories the app picked.
+import type { CostShare } from './shared-costs.ts';
 
 /** What a bulk change sets; a field left out stays as it is on each transaction. */
 export type BulkFields = {
@@ -9,6 +10,8 @@ export type BulkFields = {
   /** A tax tag, or 'none' for not tax-related. */
   tax_tag?: string;
   hidden?: boolean;
+  /** Who to share them with, and whether they pay the usual part or all of it; null stops sharing them. */
+  share?: { person_id: number; part: 'usual' | 'all' } | null;
 };
 
 /**
@@ -22,6 +25,8 @@ export type TransactionBefore = {
   fund_id?: number | null | 'auto';
   tax_tag?: string | null;
   hidden?: boolean;
+  /** null = it wasn't shared. */
+  share?: CostShare | null;
 };
 
 /** What a bulk change did. */
@@ -30,6 +35,8 @@ export type BulkChange = {
   changed: number;
   /** How many kept their category and fund, being split or owed to you. */
   kept: number;
+  /** How many couldn't be shared: not spending, or on an account of neither of you two. */
+  not_shared: number;
   /** How many are gone (a sync replaced them since you picked them). */
   missing: number;
   /** For Undo: each one it changed, as it was. */

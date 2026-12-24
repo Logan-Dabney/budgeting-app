@@ -21,6 +21,9 @@ const EXPORTED_TABLES: Record<string, string> = {
   transactions: 'SELECT * FROM transactions ORDER BY date, transaction_id',
   transaction_splits: 'SELECT * FROM transaction_splits ORDER BY transaction_id, sort_order, id',
   paybacks: 'SELECT * FROM paybacks ORDER BY id',
+  shared_costs: 'SELECT * FROM shared_costs ORDER BY id',
+  settle_ups: 'SELECT * FROM settle_ups ORDER BY id',
+  usual_splits: 'SELECT * FROM usual_splits ORDER BY first_id, second_id',
   transaction_notes: 'SELECT * FROM transaction_notes ORDER BY transaction_id',
   tax_tags: 'SELECT * FROM tax_tags ORDER BY transaction_id',
   // That a receipt is there, never the photo itself.

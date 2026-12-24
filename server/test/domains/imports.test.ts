@@ -437,13 +437,16 @@ test("the bank's copy of an imported charge keeps what you set on it", async () 
   db.exec(`INSERT INTO funds (id, name) VALUES (1, 'Trips');
     INSERT INTO transactions (transaction_id, account_id, date, name, amount, import_source)
     VALUES ('hotel', 'linked', '2026-01-05', 'Hotel', 120, 'ofx')`);
-  services.transactionService.changeTransactions({
-    ids: ['hotel'],
-    category_id: travel,
-    fund_id: 1,
-    tax_tag: 'charity',
-    hidden: true,
-  });
+  services.transactionService.changeTransactions(
+    {
+      ids: ['hotel'],
+      category_id: travel,
+      fund_id: 1,
+      tax_tag: 'charity',
+      hidden: true,
+    },
+    1,
+  );
   services.transactionService.changeTransactionDetails('hotel', { note: 'Retreat', display_name: 'Lodge' });
   services.receiptService.addReceipt('hotel', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]));
 

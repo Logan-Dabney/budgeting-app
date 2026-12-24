@@ -38,6 +38,7 @@ export class TransactionReport extends BaseReport implements IReadonlyTransactio
         (t.category_source IS 'user' OR t.fund_source IS 'user' OR t.hidden = 1
           OR EXISTS (SELECT 1 FROM transaction_notes n WHERE n.transaction_id = t.transaction_id)
           OR EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)
+          OR EXISTS (SELECT 1 FROM shared_costs x WHERE x.transaction_id = t.transaction_id)
           OR EXISTS (SELECT 1 FROM receipts r WHERE r.transaction_id = t.transaction_id)
           OR EXISTS (SELECT 1 FROM tax_tags g WHERE g.transaction_id = t.transaction_id)) AS edited
       FROM transactions t
