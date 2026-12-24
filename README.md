@@ -24,7 +24,8 @@ your data.
 
 - **Linked accounts**: banks, cards, brokerages (Robinhood and others) and mortgage lenders through Plaid,
   synced every 6 hours. Banks Plaid doesn't have can come through
-  [SimpleFIN](docs/simplefin.md). Add anything else (cash, a car, a home, crypto) by hand.
+  [SimpleFIN](docs/simplefin.md), or [a file](docs/import.md), which also takes exports from YNAB, Mint and
+  Actual. Add anything else (cash, a car, a home, crypto) by hand.
 - **Automatic categories**: from Plaid's categories, overridden by your own rules ("anything from
   King Soopers is Groceries"), which the app suggests when you recategorize the same merchant twice.
 - **Budget** per category, **split transactions**, **receipt photos** and **sinking funds** for

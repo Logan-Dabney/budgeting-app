@@ -79,6 +79,11 @@ describe('api()', () => {
 });
 
 describe('api() with text', () => {
+  test('an answer of null is passed on: the server knows no app for that file', async () => {
+    vi.stubGlobal('fetch', async () => reply(200, null));
+    expect(await mod.api('/imports/app/preview', { method: 'POST', text: 'Date,Amount' })).toBeNull();
+  });
+
   test('sends a file as plain text, not JSON', async () => {
     const fetch = vi.fn(async (..._args: FetchCall) => reply(201, { added: 2 }));
     vi.stubGlobal('fetch', fetch);

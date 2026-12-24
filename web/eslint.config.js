@@ -22,6 +22,7 @@ const NO = {
 const SAVING_COMPONENTS = [
   'src/components/AddPersonSheet.tsx',
   'src/components/AlertsBell.tsx',
+  'src/components/AppImport.tsx',
   'src/components/BulkEditSheet.tsx',
   'src/components/DebtTermsSheet.tsx',
   'src/components/FundsCard.tsx',

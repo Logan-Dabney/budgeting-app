@@ -1,4 +1,5 @@
 // Fixed values the app uses, kept in one place.
+import type { ImportDateOrder } from '../../shared/types/imports.ts';
 
 // Tax tags you can put on a transaction (see the Taxes screen).
 export const TAX_TAG_OPTIONS = [
@@ -43,6 +44,15 @@ export const DEFAULT_OWNER_NAME = 'Owner';
 
 // The largest bank file the app sends to import (the server's MAX_IMPORT_BYTES).
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+// The largest export from another budgeting app (its MAX_APP_IMPORT_BYTES).
+export const MAX_APP_IMPORT_BYTES = 15 * 1024 * 1024;
+
+// The orders a file can write its dates in, as the import sheet shows them.
+export const IMPORT_DATE_ORDERS: { id: ImportDateOrder; label: string }[] = [
+  { id: 'mdy', label: '1/31/2026 (month first)' },
+  { id: 'dmy', label: '31/1/2026 (day first)' },
+  { id: 'ymd', label: '2026-01-31' },
+];
 
 // How long a toast (and its Undo) stays up, in milliseconds.
 export const TOAST_MS = 6000;
