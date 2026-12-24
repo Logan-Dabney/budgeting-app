@@ -168,9 +168,12 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
             categories={data.summary.categories}
             navigate={navigate}
           />
-          <ToCheckNote month={month} navigate={navigate} />
+          <ToCheckNote month={month} from={from} navigate={navigate} />
           {!isCurrent && (
-            <button className="secondary report-link" onClick={() => navigate('report', { month })}>
+            <button
+              className="secondary report-link"
+              onClick={() => navigate('report', { month, ...(from && { from }) })}
+            >
               See the full {monthLabel(month)} report
             </button>
           )}

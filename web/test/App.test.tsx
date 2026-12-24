@@ -101,6 +101,19 @@ test('Month end is reached from Budget: that tab stays lit, and Back leads there
   expect(screen.queryByRole('button', { name: 'Month end' })).toBeNull();
 });
 
+test('the month Budget was on survives the report on the way back', async () => {
+  info = () => ALEX;
+  keepLoading();
+  window.location.hash = '#/report?month=2026-08&from=2026-08';
+  render(<App />);
+  const back = await screen.findByRole('link', { name: 'Month end' });
+  expect(back.getAttribute('href')).toBe('#/month-end?month=2026-08&from=2026-08');
+  cleanup();
+  window.location.hash = back.getAttribute('href')!;
+  render(<App />);
+  expect((await screen.findByRole('link', { name: 'Budget' })).getAttribute('href')).toBe('#/budget?month=2026-08');
+});
+
 test('Back from a category finds Budget on the month you were on', async () => {
   info = () => ALEX;
   const summary = (month: string) => ({

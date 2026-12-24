@@ -347,7 +347,12 @@ export default function Budget({
               </button>
             )}
           </section>
-          <OwedCard key={params.get('owed')} navigate={navigate} askAbout={params.get('owed')} onChanged={reload} />
+          <OwedCard
+            key={params.get('owed')}
+            navigate={navigate}
+            askAbout={params.get('owed')}
+            onChanged={() => void Promise.all([reload(), lastPlan.reload()])}
+          />
           <FundsCard asOfToday={month !== thisMonth()} />
           {!offerPlan && (
             <MonthEndLink
