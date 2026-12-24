@@ -77,6 +77,12 @@ export class PaybackService implements IPaybackService {
     }
     if (typeof transactionId !== 'string') throw badRequest('Pick the payment that came in');
     const available = this.#getUnusedMoneyIn(transactionId);
+    // What is still owed is a shared number: a payment only one of them sees would change it with nothing to show for it.
+    if (
+      this.#readonlyTransactionStore.isSharedTransaction(transactionId) !==
+      this.#readonlyTransactionStore.isSharedTransaction(part.transaction_id)
+    )
+      throw badRequest('One of these two is only visible to you, so they can’t be linked. Mark it as paid in cash');
     if (this.#paybackStore.hasPayback(part.split_id, transactionId))
       throw badRequest('This payment is already linked to this charge');
     const most =

@@ -13,6 +13,7 @@ import type {
 import type { IPlaidSync } from '../../clients/plaid/interfaces/plaid-client.ts';
 import type { LinkProvider, LinkRow } from '../../db/types/link.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
+import type { IReadonlySkippedAccountStore } from '../../db/interfaces/skipped-account-store.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { IHoldingStore } from '../../db/interfaces/holding-store.ts';
@@ -93,6 +94,10 @@ export const UNREADABLE_TOKEN =
 const UNREADABLE_SIMPLEFIN =
   "Can't read the SimpleFIN connection: ENCRYPTION_KEY has changed since it was linked. Put the old key back, or paste a new setup token from SimpleFIN.";
 
+// Its own words can name an account, so only who linked it reads them.
+export const OTHERS_SIMPLEFIN_PROBLEM =
+  'SimpleFIN has a problem with one of its banks. Whoever linked it can see which, in Settings.';
+
 // SimpleFIN's access is encrypted for SimpleFIN only, so it can't be passed off as a Plaid token.
 const tokenContext = (provider: LinkProvider): string | undefined =>
   provider === 'simplefin' ? 'items:simplefin' : undefined;
@@ -113,13 +118,11 @@ export function readAccessToken(
   }
 }
 
-// How the log names a sync.
-const syncOf = (item: LinkRow): string => `Syncing ${item.institution_name || 'a connection'}`;
-
 export class SyncService implements ISyncService {
   #getPlaidClient: () => IPlaidSync;
   #encryptionKey: Buffer;
   #linkStore: ILinkStore;
+  #readonlySkippedAccountStore: IReadonlySkippedAccountStore;
   #accountStore: IAccountStore;
   #transactionStore: ITransactionStore;
   #holdingStore: IHoldingStore;
@@ -140,6 +143,7 @@ export class SyncService implements ISyncService {
     getPlaidClient,
     encryptionKey,
     linkStore,
+    readonlySkippedAccountStore,
     accountStore,
     transactionStore,
     holdingStore,
@@ -157,6 +161,7 @@ export class SyncService implements ISyncService {
     getPlaidClient: () => IPlaidSync;
     encryptionKey: Buffer;
     linkStore: ILinkStore;
+    readonlySkippedAccountStore: IReadonlySkippedAccountStore;
     accountStore: IAccountStore;
     transactionStore: ITransactionStore;
     holdingStore: IHoldingStore;
@@ -174,6 +179,7 @@ export class SyncService implements ISyncService {
     this.#getPlaidClient = getPlaidClient;
     this.#encryptionKey = encryptionKey;
     this.#linkStore = linkStore;
+    this.#readonlySkippedAccountStore = readonlySkippedAccountStore;
     this.#accountStore = accountStore;
     this.#transactionStore = transactionStore;
     this.#holdingStore = holdingStore;
@@ -211,7 +217,7 @@ export class SyncService implements ISyncService {
       // Record it on this connection and carry on with the others.
       const message = item.provider === 'simplefin' ? UNREADABLE_SIMPLEFIN : UNREADABLE_TOKEN;
       links.setLinkError(item.item_id, message);
-      this.#logService.logWarning(`${syncOf(item)} failed: ${message}`);
+      this.#logService.logWarning(`${this.#syncOf(item)} failed: ${message}`);
       return { error: message };
     }
     if (item.provider === 'simplefin') {
@@ -223,10 +229,16 @@ export class SyncService implements ISyncService {
       return await this.#syncBankItem(item, accessToken);
     } catch (err) {
       const message = describePlaidError(err);
-      this.#logFailure(syncOf(item), err);
+      this.#logFailure(this.#syncOf(item), err);
       links.setLinkError(item.item_id, message);
       return { error: message };
     }
+  }
+
+  // How the log names a sync. The owner of the server reads the log, so it doesn't name a private bank.
+  #syncOf(item: LinkRow): string {
+    if (this.#linkStore.isPrivateLink(item.item_id)) return 'Syncing a private connection';
+    return `Syncing ${item.institution_name || 'a connection'}`;
   }
 
   // Every sync ends up here (the timer, the Sync button, linking), so a failure is logged once. One
@@ -246,6 +258,29 @@ export class SyncService implements ISyncService {
       results[item.institution_name || item.item_id] = await this.syncConnection(item, trigger);
     }
     return results;
+  }
+
+  async syncAllConnectionsFor(personId: number): Promise<Record<string, SyncResult>> {
+    const results: Record<string, SyncResult> = {};
+    for (const item of this.#linkStore.getSyncableLinks()) {
+      const result = await this.syncConnection(item, 'button');
+      const name = item.institution_name || item.item_id;
+      if (item.linked_by === personId) results[name] = result;
+      else if (!this.#linkStore.isPrivateLink(item.item_id)) {
+        // Not the counts, which would include a private account's, nor what SimpleFIN says, which can name one.
+        results[name] = {
+          ...(result.error ? { error: item.provider === 'simplefin' ? OTHERS_SIMPLEFIN_PROBLEM : result.error } : {}),
+          ...(result.skipped ? { skipped: result.skipped } : {}),
+        };
+      }
+    }
+    return results;
+  }
+
+  // Without the accounts that went with who kept them private (skipped_accounts).
+  #withoutSkipped<T extends { account_id: string }>(itemId: string, rows: T[]): T[] {
+    const skipped = this.#readonlySkippedAccountStore.getSkippedAccountIds(itemId);
+    return skipped.size ? rows.filter((row) => !skipped.has(row.account_id)) : rows;
   }
 
   #upsertAccounts(itemId: string, accounts: (AccountBase | InvestmentAccount)[]): void {
@@ -296,11 +331,12 @@ export class SyncService implements ISyncService {
     this.#transactionRunner.runInTransaction(() => {
       this.#upsertAccounts(item.item_id, accounts);
       if (liab) this.#mortgageService.applyLiabilities(liab.liabilities);
-      this.#upsertTransactions([...changes.added, ...changes.modified]);
-      this.#pendingChargeService.movePicksToPosted(changes.added);
+      const added = this.#withoutSkipped(item.item_id, changes.added);
+      this.#upsertTransactions([...added, ...this.#withoutSkipped(item.item_id, changes.modified)]);
+      this.#pendingChargeService.movePicksToPosted(added);
       // A posted transaction a file import already added (history imported before Plaid's
       // first sync had all of it): Plaid's copy replaces the imported one.
-      this.#pendingChargeService.replaceImportedTwins(changes.added.filter((t) => !t.pending));
+      this.#pendingChargeService.replaceImportedTwins(added.filter((t) => !t.pending));
       this.#pendingChargeService.removeTransactions(changes.removed.map((r) => r.transaction_id));
       // Plaid always sends a cursor; the store keeps null for none.
       this.#linkStore.setLinkCursor(item.item_id, changes.nextCursor);
@@ -340,7 +376,7 @@ export class SyncService implements ISyncService {
       this.#upsertAccounts(item.item_id, inv.accounts);
       const accountIds = inv.accounts.map((a) => a.account_id);
       for (const id of accountIds) holdings.deleteHoldingsOfAccount(id);
-      for (const h of inv.holdings) {
+      for (const h of this.#withoutSkipped(item.item_id, inv.holdings)) {
         const s: Partial<Security> = securities.get(h.security_id) || {};
         holdings.insertHolding({
           account_id: h.account_id,
@@ -420,7 +456,7 @@ export class SyncService implements ISyncService {
       });
       return { activity: txns.length };
     } catch (err) {
-      this.#logFailure(`${syncOf(item)}'s investment activity`, err);
+      this.#logFailure(`${this.#syncOf(item)}'s investment activity`, err);
       return { activity_error: describePlaidError(err) };
     }
   }

@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { changeSchema, transaction, PartlyAppliedError } from './connection.ts';
 import { upgradeLegacyDatabase } from './legacy.ts';
+import { dropViews } from './schema.ts';
 
 export const MIGRATIONS_DIR = fileURLToPath(new URL('./migrations/', import.meta.url));
 
@@ -106,6 +107,7 @@ export function runMigrations(db: DatabaseSync, dir: string = MIGRATIONS_DIR): v
   for (const m of migrations.slice(newest)) {
     try {
       changeSchema(db, fileName(m), () => {
+        dropViews(db);
         db.exec(m.sql);
         // Checked before recording it, so a file that committed part of itself
         // is never marked as done.

@@ -10,7 +10,7 @@ export interface IReadonlyInvestmentActivityStore {
    * Cash of one kind from `from` up to and including `to` (no end when left out), as a
    * positive number; null when there is none.
    */
-  getInvestmentCashTotal(kind: InvestmentCashKind, from: string, to?: string): number | null;
+  getSharedInvestmentCashTotal(kind: InvestmentCashKind, from: string, to?: string): number | null;
 }
 
 export interface IInvestmentActivityStore extends IReadonlyInvestmentActivityStore {

@@ -39,7 +39,7 @@ function OwnerPeople({ onChanged }: { onChanged?: () => void }) {
   const remove = async (person: Person) => {
     if (
       !window.confirm(
-        `Remove ${person.name}? They’re signed out everywhere at once, and their Face ID and notifications stop working. Accounts, budgets and everything they changed stay, and accounts marked as theirs become everyone’s. What you and they owe each other is forgotten.`,
+        `Remove ${person.name}? They’re signed out everywhere at once, and their Face ID and notifications stop working. Accounts, budgets and everything they changed stay, and accounts marked as theirs become everyone’s. Any account only they see is deleted for good, with its history. What you and they owe each other is forgotten.`,
       )
     )
       return;
@@ -60,7 +60,8 @@ function OwnerPeople({ onChanged }: { onChanged?: () => void }) {
       <Header title="People" back={BACK} />
       <p className="muted small">
         Everyone you add signs in with their own name and passcode, and sees and changes the same accounts and budget as
-        you. Only you can reach keys, backups and this list, or delete an account’s history.
+        you. An account someone keeps private is seen only by them. Only you can reach keys, backups and this list, or
+        delete an account’s history.
       </p>
       <ErrorNote error={people.error} onRetry={people.reload} />
       {!people.data && !people.error && <LoadingRows label="Loading people" rows={2} />}

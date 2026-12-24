@@ -5,11 +5,11 @@ import type { SyncedActivity, InvestmentCashKind } from '../types/investment-act
 
 // Plaid: amount is positive when cash leaves the account, so money in is negated.
 const CASH_TOTALS: Record<InvestmentCashKind, string> = {
-  dividends: `-SUM(amount) AS n FROM investment_transactions
+  dividends: `-SUM(amount) AS n FROM shared_investment_transactions
     WHERE subtype IN ('dividend', 'qualified dividend', 'non-qualified dividend', 'interest')`,
-  deposits: `-SUM(amount) AS n FROM investment_transactions
+  deposits: `-SUM(amount) AS n FROM shared_investment_transactions
     WHERE type = 'cash' AND subtype IN ('deposit', 'contribution')`,
-  withdrawals: `SUM(amount) AS n FROM investment_transactions
+  withdrawals: `SUM(amount) AS n FROM shared_investment_transactions
     WHERE type = 'cash' AND subtype IN ('withdrawal', 'distribution')`,
 };
 
@@ -43,7 +43,7 @@ export class InvestmentActivityStore extends BaseStore implements IInvestmentAct
     return Boolean(this.#anyForAccounts.get(JSON.stringify(accountIds)));
   }
 
-  getInvestmentCashTotal(kind: InvestmentCashKind, from: string, to?: string): number | null {
+  getSharedInvestmentCashTotal(kind: InvestmentCashKind, from: string, to?: string): number | null {
     const statement = this.#cashTotal[kind];
     if (!statement) throw new Error(`Unknown investment cash kind: ${kind}`);
     return statement.getOrThrow({ from, to: to ?? null }).n;

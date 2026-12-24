@@ -12,6 +12,9 @@ import type { FakeLog } from './fakes.ts';
 import type { ISimplefinClient } from '../src/clients/simplefin/interfaces/simplefin-client.ts';
 import { fakeLog, fakePlaid, fakePush, fakeSimplefin } from './fakes.ts';
 
+/** The owner is made with the database (0009_add_people.sql), so they are always the first. */
+export const OWNER_ID = 1;
+
 // The store tests (test/db/) take the stores and reports alone, as the server builds them.
 export { buildStores } from '../src/wiring.ts';
 

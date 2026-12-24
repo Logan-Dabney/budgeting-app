@@ -64,6 +64,10 @@ interface Txn {
   account_name: string;
   /** Whose account it is; null = everyone's. */
   account_person_id?: number | null;
+  /** 1: a private account, yours or, for a shared charge, someone else's. */
+  account_private?: number;
+  /** 1: only you see this one, so it counts nowhere. */
+  only_you?: number;
   amount: number;
   pending: boolean | number;
   category: string | null;
@@ -711,6 +715,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                         {t.display_name && <span className="txn-raw muted">{bankName(t)}</span>}
                         <span className="txn-meta muted">
                           {t.hidden ? 'Hidden · ' : ''}
+                          {t.only_you ? 'Only you · ' : ''}
                           {part ? (
                             `Part of a ${fmt(Math.abs(t.amount))} split`
                           ) : split ? (
@@ -1013,7 +1018,7 @@ function Recategorize({
   const startCategory = split ? '' : String((isOwed ? txn.splits?.[0].category_id : txn.category_id) ?? '');
   const [categoryId, setCategoryId] = useState(startCategory);
   // A rule is the usual wish for one charge, not for one you split.
-  const [remember, setRemember] = useState(!split);
+  const [remember, setRemember] = useState(!split && !txn.only_you);
   const [applyPast, setApplyPast] = useState(true);
   const [others, setOthers] = useState<number | null>(null);
   // The auto-rule that sorted it, when one did. Its words may be shorter than this name
@@ -1286,7 +1291,10 @@ function Recategorize({
           <div>
             <dt>Account</dt>
             <dd>
-              {txn.account_name} <WhoseTag personId={txn.account_person_id} />
+              {txn.account_name} {/* Someone else's private account says whose it is in its name. */}
+              {(!txn.account_private || txn.account_person_id === myId) && (
+                <WhoseTag personId={txn.account_person_id} onlyYou={Boolean(txn.account_private)} />
+              )}
             </dd>
           </div>
           {txn.display_name && (
@@ -1373,7 +1381,7 @@ function Recategorize({
                 {sortedBy ? `Your auto-rule for “${sortedBy.pattern}” put this here.` : 'An auto-rule put this here.'}
               </p>
             )}
-          {showRule && (
+          {showRule && !txn.only_you && (
             <>
               <label className="check">
                 <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
@@ -1424,7 +1432,7 @@ function Recategorize({
                     {txn.fund_source === 'rule' && !fundChanged && (
                       <p className="muted small">Your auto-rule picked this.</p>
                     )}
-                    {fundChanged && fundId && fundId !== AUTO && (
+                    {fundChanged && fundId && fundId !== AUTO && !txn.only_you && (
                       <label className="check">
                         <input
                           type="checkbox"
@@ -1467,7 +1475,13 @@ function Recategorize({
               className="sheet-more"
             >
               {charge && sharePick ? (
-                <ShareFields charge={charge} people={shareWith} pick={sharePick} onChange={setSharePick} />
+                <ShareFields
+                  charge={charge}
+                  people={shareWith}
+                  pick={sharePick}
+                  fromPrivate={Boolean(txn.account_private)}
+                  onChange={setSharePick}
+                />
               ) : (
                 <p className="muted small">
                   This was paid from an account that is everyone’s, so nobody owes anyone for it. If the account is one

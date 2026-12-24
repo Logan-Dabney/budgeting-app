@@ -1,22 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ComponentProps, FormEvent } from 'react';
 import { usePlaidLink } from 'react-plaid-link';
 import type { PlaidInstitution, PlaidLinkError } from 'react-plaid-link';
 import type { Navigate } from '../App.tsx';
-import { saveAccountPerson } from '../api/accounts.ts';
+import { saveAccountPeople } from '../api/accounts.ts';
 import { api, ApiError } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Section } from '../components/Section.tsx';
+import { AccountPeopleFields, getAccountPeople } from '../components/AccountPeopleFields.tsx';
 import { AccountSheet } from '../components/AccountSheet.tsx';
 import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
 import { HeldAccountCard } from '../components/HeldAccountCard.tsx';
 import { SimplefinAccountSheet } from '../components/SimplefinAccountSheet.tsx';
 import { SimplefinLinkSheet } from '../components/SimplefinLinkSheet.tsx';
-import { WhosePicker } from '../components/WhosePicker.tsx';
 import { WhoseTag } from '../components/WhoseTag.tsx';
+import { LinkAudienceSheet } from '../components/LinkAudienceSheet.tsx';
 import { ImportSheet } from '../components/ImportSheet.tsx';
 import { dayAndTime, shortDateFromTimestamp } from '../utils/dates.ts';
 import { Balance } from '../components/Balance.tsx';
@@ -24,7 +25,7 @@ import { fmt, isDebt, plural } from '../utils/format.ts';
 import { accountsByBank, hasSheet, staleLabel } from '../utils/accounts.ts';
 import type { SimplefinSetup } from '../../../shared/types/simplefin.ts';
 import type { Account, Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
-import { useIsOwner } from '../hooks/usePerson.ts';
+import { PeopleContext, useIsMine, useIsOwner } from '../hooks/usePerson.ts';
 import { useWhose } from '../hooks/useWhose.ts';
 import { LoadingRows } from '../components/LoadingRows.tsx';
 import { useApi } from '../hooks/useApi.ts';
@@ -39,18 +40,22 @@ const LINK_KEY = 'budget.pendingLink';
 interface LinkedBody {
   public_token: string | null;
   kind: string;
+  /** Only you see its accounts. */
+  only_me: boolean;
   institution: PlaidInstitution | null;
 }
 
 function PlaidLauncher({
   token,
   kind,
+  onlyMe = false,
   receivedRedirectUri,
   onLinked,
   onExit,
 }: {
   token: string;
   kind: string;
+  onlyMe?: boolean;
   receivedRedirectUri?: string;
   onLinked: (body: LinkedBody) => Promise<void>;
   onExit: (err: PlaidLinkError | null) => void;
@@ -60,7 +65,7 @@ function PlaidLauncher({
     receivedRedirectUri,
     onSuccess: async (publicToken, metadata) => {
       endLink();
-      await onLinked({ public_token: publicToken, kind, institution: metadata.institution });
+      await onLinked({ public_token: publicToken, kind, only_me: onlyMe, institution: metadata.institution });
     },
     onExit: (err) => {
       endLink();
@@ -105,7 +110,9 @@ export function backLink(params: URLSearchParams): { href: string; label: string
 // params: edit=<account id> opens that account's sheet; from (and back or whose) set the back link (backLink).
 export default function AccountSetup({ navigate, params }: { navigate: Navigate; params: URLSearchParams }) {
   const isOwner = useIsOwner();
-  // With several people, every account opens a sheet: whose it is can be said there.
+  const isMine = useIsMine();
+  const people = useContext(PeopleContext);
+  // With several people, every account opens a sheet: whose it is and who sees it can be said there.
   const severalPeople = useWhose().length > 0;
   const items = useApi<Item[]>(() => api('/items'), []);
   const accounts = useApi<LinkedAccount[]>(() => api('/accounts'), []);
@@ -117,7 +124,14 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
   const [editTerms, setEditTerms] = useState<ComponentProps<typeof DebtTermsSheet>['debt'] | null>(null);
   const [editPlain, setEditPlain] = useState<LinkedAccount | null>(null);
   const [importing, setImporting] = useState(false);
-  const [link, setLink] = useState<{ token: string; kind: string; receivedRedirectUri?: string } | null>(null);
+  const [link, setLink] = useState<{
+    token: string;
+    kind: string;
+    onlyMe: boolean;
+    receivedRedirectUri?: string;
+  } | null>(null);
+  // What is about to be linked, while the sheet asks who sees it.
+  const [asking, setAsking] = useState<string | null>(null);
   // How linking, unlinking or importing went. A new object each time, so the same words show again.
   const [status, setStatus] = useState<{ text: string } | null>(null);
   const [error, setError] = useError();
@@ -173,18 +187,20 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
     );
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const startLink = async (kind: string) => {
+  const askOrLink = (kind: string) => (severalPeople ? setAsking(kind) : startLink(kind, false));
+
+  const startLink = async (kind: string, onlyMe: boolean) => {
     setStatus(null);
     setError(null);
     setBusy(true);
     try {
       const { link_token: token } = await api('/link/token', { method: 'POST', body: { kind } });
       try {
-        sessionStorage.setItem(LINK_KEY, JSON.stringify({ token, kind }));
+        sessionStorage.setItem(LINK_KEY, JSON.stringify({ token, kind, onlyMe }));
       } catch {
         /* ignore */
       }
-      setLink({ token, kind });
+      setLink({ token, kind, onlyMe });
     } catch (err) {
       // Plaid checks the return address on every link, whichever bank it is for.
       const refused = err instanceof ApiError && /redirect uri/i.test(err.message);
@@ -264,7 +280,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
       <p className="muted small">
         Link a bank, card or brokerage, or add an account yourself.{' '}
         {severalPeople
-          ? 'Tap an account to edit it or to say whose it is.'
+          ? 'Tap an account to edit it, or to say whose it is and who sees it.'
           : 'Tap a card, a loan, a SimpleFIN account or an account you added to edit it.'}{' '}
         Balances and net worth are on the Accounts tab.
       </p>
@@ -292,9 +308,9 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
             {item.last_error && (
               <p className="note error">
                 {item.last_error.startsWith('ITEM_LOGIN_REQUIRED')
-                  ? isOwner
+                  ? isMine(item.linked_by)
                     ? 'This bank needs you to sign in again. Unlinking it and linking it again fixes that, but unlinking deletes its transactions from the app first.'
-                    : 'This bank needs signing in to again. The person who runs this app can do that by unlinking it and linking it again.'
+                    : `This bank needs signing in to again. ${people.find((p) => p.id === item.linked_by)?.name ?? 'Whoever linked it'} can do that by unlinking it and linking it again.`
                   : item.last_error}
               </p>
             )}
@@ -319,7 +335,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
                       <>
                         <div>
                           <span className="acct-name">
-                            {a.name} <WhoseTag personId={a.person_id} />
+                            {a.name} <WhoseTag personId={a.person_id} onlyYou={Boolean(a.private_from)} />
                           </span>
                           <span className="muted small">
                             {[
@@ -372,7 +388,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
               <p className="muted small">
                 {item.last_synced_at ? `Last synced ${dayAndTime(item.last_synced_at)}` : 'Not synced yet'}
               </p>
-              {isOwner && (
+              {isMine(item.linked_by) && (
                 <button className="link danger" onClick={() => unlink(item)}>
                   Unlink
                 </button>
@@ -405,7 +421,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
                 <button className="acct as-button" onClick={() => setEditManual(a)}>
                   <div>
                     <span className="acct-name">
-                      {a.name} <WhoseTag personId={a.person_id} />
+                      {a.name} <WhoseTag personId={a.person_id} onlyYou={Boolean(a.private_from)} />
                     </span>
                     <span className="muted small">
                       {[
@@ -429,13 +445,13 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
       </Section>
 
       <section className="actions">
-        <button className="primary" onClick={() => startLink('bank')} disabled={busy}>
+        <button className="primary" onClick={() => askOrLink('bank')} disabled={busy}>
           Link a bank or card
         </button>
-        <button className="secondary" onClick={() => startLink('investments')} disabled={busy}>
+        <button className="secondary" onClick={() => askOrLink('investments')} disabled={busy}>
           Link a brokerage (Robinhood)
         </button>
-        <button className="secondary" onClick={() => startLink('liabilities')} disabled={busy}>
+        <button className="secondary" onClick={() => askOrLink('liabilities')} disabled={busy}>
           Link a mortgage or loan lender
         </button>
         {isOwner && items.data && !hasSimplefin && (
@@ -499,6 +515,17 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
         </AccountSheet>
       )}
 
+      {asking && (
+        <LinkAudienceSheet
+          kind={asking}
+          busy={busy}
+          onClose={() => setAsking(null)}
+          onContinue={async (onlyMe) => {
+            await startLink(asking, onlyMe);
+            setAsking(null);
+          }}
+        />
+      )}
       {linkingSimplefin && (
         <SimplefinLinkSheet
           again={Boolean(hasSimplefin)}
@@ -560,7 +587,7 @@ function ManualSheet({
   kinds,
   propertyTypes = [],
   autoAvailable,
-  mortgages = [],
+  mortgages: allMortgages = [],
   onClose,
   onSaved,
 }: {
@@ -568,7 +595,7 @@ function ManualSheet({
   kinds: { id: string; label: string; debt: boolean }[];
   propertyTypes?: string[];
   autoAvailable: boolean;
-  mortgages?: { account_id: string; name: string }[];
+  mortgages?: { account_id: string; name: string; private_from?: string | null }[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -579,7 +606,9 @@ function ManualSheet({
   const [rate, setRate] = useState(account.interest_rate ?? '');
   const [min, setMin] = useState(account.min_payment ?? '');
   const [note, setNote] = useState(account.note || '');
-  const [personId, setPersonId] = useState(account.person_id ?? null);
+  const [people, setPeople] = useState(getAccountPeople(account));
+  // A home and its mortgage are both everyone's or both private.
+  const mortgages = allMortgages.filter((m) => Boolean(m.private_from) === people.onlyMe);
   const [escrow, setEscrow] = useState(account.escrow_monthly ?? '');
   const [match, setMatch] = useState(account.payment_match || '');
   const [address, setAddress] = useState(account.address || '');
@@ -606,6 +635,8 @@ function ManualSheet({
       kind,
       balance: Number(balance) || 0,
       note,
+      // For one that is there already, saveAccountPeople changes it.
+      ...(savedId ? {} : { only_me: people.onlyMe }),
       ...(debt ? { interest_rate: rate, min_payment: min } : {}),
       ...(kind === 'mortgage' ? { escrow_monthly: escrow, payment_match: match } : {}),
       ...(home
@@ -613,7 +644,7 @@ function ManualSheet({
             address,
             property_type: propertyType,
             auto_update: auto && Boolean(address.trim()),
-            mortgage_account_id: mortgageId,
+            mortgage_account_id: mortgages.some((m) => m.account_id === mortgageId) ? mortgageId : '',
             bedrooms: beds,
             bathrooms: baths,
             square_footage: sqft,
@@ -627,7 +658,8 @@ function ManualSheet({
         { method: savedId ? 'PUT' : 'POST', body },
       );
       setSavedId(saved.account_id);
-      if (personId !== (account.person_id ?? null)) await saveAccountPerson(saved.account_id, personId);
+      const before = account.account_id ? getAccountPeople(account) : { personId: null, onlyMe: people.onlyMe };
+      await saveAccountPeople(saved.account_id, before, people);
       onSaved();
     } catch (err) {
       setError(err);
@@ -847,12 +879,12 @@ function ManualSheet({
           {debt ? 'Counts against your net worth and goes into the debt payoff plan.' : 'Counts toward your net worth.'}
           {kind === 'mortgage' || autoValue ? '' : ' Update the amount whenever it changes.'}
         </p>
-        <WhosePicker personId={personId} onChange={setPersonId} />
+        <AccountPeopleFields account={account} value={people} onChange={setPeople} />
         <ErrorNote error={error} />
         <button className="primary" disabled={saving}>
           Save
         </button>
-        {isOwner && account.account_id && (
+        {(isOwner || account.private_from) && account.account_id && (
           <button type="button" className="secondary danger" onClick={remove}>
             Remove
           </button>

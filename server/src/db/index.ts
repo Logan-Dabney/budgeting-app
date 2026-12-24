@@ -1,6 +1,6 @@
 // The database: open it with openDatabase. On every start the tables are
 // brought up to date from the SQL files in migrations/ (migrate.ts), then the
-// view is made again (a migration may drop it to rebuild a table) and the
+// views are made again (they go before a migration, which may rebuild a table they read) and the
 // default rows are added. The stores and reports over it are built once, by
 // buildStores (src/wiring.ts).
 import type { DatabaseSync } from 'node:sqlite';

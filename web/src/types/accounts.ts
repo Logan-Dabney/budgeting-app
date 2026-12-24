@@ -9,6 +9,8 @@ export type Item = {
   last_error: string | null;
   /** Who it is linked through. SimpleFIN is one connection for all the banks in its login. */
   provider?: 'plaid' | 'simplefin' | null;
+  /** Who linked it, the only one who can unlink it; null = the owner. */
+  linked_by?: number | null;
   /** One of Plaid's made-up test banks, linked with Sandbox keys. */
   sandbox?: boolean;
 };
@@ -29,6 +31,10 @@ export type LinkedAccount = {
   institution_name?: string | null;
   /** Whose it is; null = everyone's. */
   person_id: number | null;
+  /** Who added it, the only one who can say who sees it; null = the owner. */
+  added_by?: number | null;
+  /** Set when only you see it: the first day of that. */
+  private_from?: string | null;
   provider?: 'plaid' | 'simplefin' | null;
   /** SimpleFIN: what it says is wrong with this account. */
   sync_error?: string | null;
@@ -58,6 +64,8 @@ export type Account = {
   square_footage?: number | null;
   value_error?: string | null;
   person_id?: number | null;
+  added_by?: number | null;
+  private_from?: string | null;
 };
 
 // GET /api/manual-accounts: the accounts added by hand, the kinds you can add, and what a home can be.

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
 import { isSqliteTime } from '../../src/utils/dates.ts';
-import { buildStores } from '../wiring.ts';
+import { buildStores, OWNER_ID } from '../wiring.ts';
 import type { SyncedAccount, NewManualAccount } from '../../src/db/types/account.ts';
 import type { NewLink } from '../../src/db/types/link.ts';
 
@@ -56,6 +56,8 @@ const manualFields = (over: Partial<NewManualAccount> = {}): NewManualAccount =>
   min_payment: 385,
   note: null,
   added_by: null,
+  person_id: null,
+  private_from: null,
   ...over,
 });
 
@@ -80,17 +82,18 @@ test('link: save stores the token as given, relinking replaces only the token, l
   links.insertManualLinkIfMissing('manual');
   links.upsertLink(newLink('item-2', 'x', null, 'Second Bank', 'liabilities'));
   assert.deepEqual(
-    links.getBankLinksOldestFirst().map((i) => i.item_id),
+    links.getBankLinksOldestFirst(OWNER_ID).map((i) => i.item_id),
     ['item-1', 'item-2'],
     'the manual item is not a connection',
   );
-  assert.deepEqual(Object.keys(links.getBankLinksOldestFirst()[0]).sort(), [
+  assert.deepEqual(Object.keys(links.getBankLinksOldestFirst(OWNER_ID)[0]).sort(), [
     'created_at',
     'institution_name',
     'item_id',
     'kind',
     'last_error',
     'last_synced_at',
+    'linked_by',
     'provider',
   ]);
 
@@ -206,7 +209,7 @@ test('investments: holdings replaced per account, activity upserted, lookups by 
   holdings.insertHolding({ ...holding, security_id: 'aapl', ticker: 'AAPL', institution_value: 2000 });
   holdings.insertHolding({ ...holding, account_id: 'inv2', security_id: 'btc', institution_value: 10 });
   assert.deepEqual(
-    reports.accounts.getHoldingsWithAccountNameLargestFirst().map((h) => [h.security_id, h.account_name]),
+    reports.accounts.getSharedHoldingsWithAccountNameLargestFirst().map((h) => [h.security_id, h.account_name]),
     [
       ['aapl', 'Brokerage'],
       ['voo', 'Brokerage'],
@@ -289,7 +292,7 @@ test('manual: add, show with mortgage and home details, change, delete only your
     ['1 Main St', 'Condo', 1, null],
   );
   assert.deepEqual(
-    reports.accounts.getManualAccountsByName().map((a) => a.name),
+    reports.accounts.getManualAccountsByName(OWNER_ID).map((a) => a.name),
     ['Car loan', 'House'],
   );
 
@@ -320,10 +323,10 @@ test('manual: add, show with mortgage and home details, change, delete only your
   assert.deepEqual([linked.interest_rate, linked.min_payment], [19.99, 25]);
   assert.equal(accounts.getAccountById('nope'), undefined);
 
-  assert.equal(accounts.countAccounts(), 3);
+  assert.equal(accounts.countSharedAccounts(), 3);
   assert.deepEqual(
     accounts
-      .getAllAccounts()
+      .getSharedAccounts()
       .map(({ type, subtype, balance_current }) => ({ type, subtype, balance_current }))
       .sort((a, b) => (a.balance_current ?? 0) - (b.balance_current ?? 0)),
     [
@@ -333,7 +336,9 @@ test('manual: add, show with mortgage and home details, change, delete only your
     ],
   );
   assert.deepEqual(
-    reports.accounts.getAccountsWithLinksByInstitution().map((a) => [a.account_id, a.institution_name, a.manual]),
+    reports.accounts
+      .getAccountsWithLinksByInstitution(OWNER_ID)
+      .map((a) => [a.account_id, a.institution_name, a.manual]),
     [
       ['manual-house', 'Added by you', 1],
       ['manual-loan', 'Added by you', 1],
@@ -377,7 +382,7 @@ test('mortgage: manual details, the list, payoff plans and estimated balances', 
       anchor_date: '2026-11-01',
     },
   );
-  const list = reports.mortgage.getMortgagesWithDetailsByName();
+  const list = reports.mortgage.getMortgagesWithDetailsByName(null);
   assert.deepEqual(
     list.map((m) => [m.account_id, m.item_kind, m.institution_name, m.escrow_monthly]),
     [
@@ -388,19 +393,19 @@ test('mortgage: manual details, the list, payoff plans and estimated balances', 
 
   assert.deepEqual(
     accounts
-      .getAccountsOfType('loan', 'mortgage')
+      .getSharedAccountsOfType('loan', 'mortgage')
       .map((a) => a.account_id)
       .sort(),
     ['m1', 'm2'],
   );
   assert.deepEqual(
     accounts
-      .getAccountsOfType('loan')
+      .getSharedAccountsOfType('loan')
       .map((a) => a.account_id)
       .sort(),
     ['car', 'm1', 'm2'],
   );
-  assert.deepEqual(accounts.getAccountsOfType(['depository', 'investment']), []);
+  assert.deepEqual(accounts.getSharedAccountsOfType(['depository', 'investment']), []);
   assert.equal(mortgagePlans.getMortgagePlan('m1'), undefined);
   mortgagePlans.upsertMortgagePlan('m1', { extra_monthly: 100, extra_annual: 1000, annual_month: 6, one_time: '[]' });
   mortgagePlans.upsertMortgagePlan('m1', {
@@ -603,6 +608,7 @@ test('named writes: every column a write names is stored', () => {
     institution_name: null,
     person_id: null,
     added_by: null,
+    private_from: null,
   });
   accounts.setImportColumnMap('acc-1', '{"date":0}');
   assert.equal(
@@ -657,7 +663,7 @@ test('named writes: every column a write names is stored', () => {
   holdings.insertHolding(holding);
   assert.deepEqual(without(one('SELECT * FROM holdings'), 'updated_at'), holding);
   assert.deepEqual(
-    holdings.getAllHoldings().map((h) => without({ ...h }, 'updated_at')),
+    holdings.getSharedHoldings().map((h) => without({ ...h }, 'updated_at')),
     [holding],
   );
 

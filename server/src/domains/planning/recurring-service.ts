@@ -454,7 +454,7 @@ export class RecurringService implements IReadonlyRecurringService {
     const transactionIds = new Set<string>();
     const priceChanges = new Map<string, PastBills['price_changes'][number]>();
     const [first] = [...days, today].sort();
-    const txns = this.#recurringReport.getTransactionsSince(addDays(first, -RECURRING_LOOKBACK_DAYS));
+    const txns = this.#recurringReport.getPastTransactionsSince(addDays(first, -RECURRING_LOOKBACK_DAYS));
     const monthsAfter = days.flatMap((d) => [1, 2].map((n) => lastDayOfMonth(shiftMonth(monthOf(d), n))));
     for (const day of new Set([...days, ...monthsAfter.filter((d) => d < today), today])) {
       const from = addDays(day, -RECURRING_LOOKBACK_DAYS);

@@ -22,6 +22,7 @@ import { fmt, fmt0 } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { AccountsAdded } from '../components/AccountsAdded.tsx';
+import { WentPrivate } from '../components/WentPrivate.tsx';
 import { INSIGHT_VIEWS } from '../constants.ts';
 
 // GET /api/digest: the last week in short.
@@ -97,6 +98,7 @@ type NetWorthHistory = {
   change: number;
   since: string | null;
   accounts_added: { name: string; date: string }[];
+  went_private?: { person: string; date: string }[];
 };
 
 const inDays = (n: number) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
@@ -493,6 +495,7 @@ function NetWorthCard({ navigate }: { navigate: Navigate }) {
         </p>
       )}
       <AccountsAdded accounts={data.accounts_added} />
+      <WentPrivate accounts={data.went_private} />
       <ul className="list tight">
         <li className="acct">
           <span>Cash</span>

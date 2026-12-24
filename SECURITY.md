@@ -28,8 +28,10 @@ Only the latest release gets security fixes.
 - **A sign-in for each person.** People you add in Settings > People have their own passcode, kept as
   a scrypt hash mixed with `ENCRYPTION_KEY`, so a copy of the database alone can't be used to guess
   it. Wrong passcodes are counted for each person. Only you, the owner, can reach keys, people,
-  backups and recent problems, or delete a bank or account with its history. Everyone sees all the
-  money. Someone who can reach the sign-in screen can find out which names exist, and whoever runs
+  backups and recent problems, or delete an account everyone sees with its history; a bank is
+  unlinked by whoever linked it. Everyone sees all the money, except accounts someone keeps private:
+  those the app shows only to them, but they aren't encrypted for them, so whoever runs the server can
+  read them in the database, its backups and at the bank connection. Someone who can reach the sign-in screen can find out which names exist, and whoever runs
   the server can read its database.
 - **Face ID** uses passkeys (WebAuthn). Its sessions live in memory only and end after 30
   minutes without use. Adding a Face ID key needs the passcode again, so a signed-in phone or a

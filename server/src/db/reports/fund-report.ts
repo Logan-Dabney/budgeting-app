@@ -21,7 +21,7 @@ export class FundReport extends BaseReport implements IReadonlyFundReport {
   #sinceCardPayment = this.db.prepare<{ accountId: string }, { amount: number }>(`
       SELECT COALESCE(SUM(amount), 0) AS amount FROM transaction_lines
       WHERE fund_id IS NOT NULL AND account_id = :accountId AND date > COALESCE((
-        SELECT MAX(t.date) FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+        SELECT MAX(t.date) FROM shared_transactions t LEFT JOIN categories c ON c.id = t.category_id
         WHERE t.account_id = :accountId AND t.amount < 0 AND t.hidden = 0
           AND (c.kind = 'transfer' OR t.plaid_category_detailed = '${CARD_PAYMENT_CODE}')), '')`);
 

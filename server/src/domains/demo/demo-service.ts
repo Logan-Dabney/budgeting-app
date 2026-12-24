@@ -257,6 +257,8 @@ export class DemoService implements IDemoService {
           min_payment: minPayment,
           note: null,
           added_by: null,
+          person_id: null,
+          private_from: null,
         });
       manual('demo-car', '2019 Civic', 'other', 'vehicle', 16500, null, null, null);
       manual('demo-car-loan', 'Car loan', 'loan', 'auto loan', 11200, null, 6.9, 385);
@@ -632,7 +634,7 @@ export class DemoService implements IDemoService {
         for (const run of latest) this.#transactionStore.setTransactionCategory(run.id, groceries.id, 'user');
       }
       // Everything but the last few days is checked, so the list to check is a short one.
-      for (const t of this.#transactionStore.getAllTransactions())
+      for (const t of this.#transactionStore.getSharedTransactions())
         if (t.transaction_id.startsWith(DEMO_PREFIX) && t.date < addDays(today, -4))
           this.#transactionStore.setCheckedCategory(t.transaction_id, t.category_id);
 
@@ -643,7 +645,7 @@ export class DemoService implements IDemoService {
       const days = 182;
       // The car and its loan came in partway, so the net worth card has added accounts to name.
       const carDays = 100;
-      for (const { account_id: id } of accounts.getAllAccounts()) {
+      for (const { account_id: id } of accounts.getSharedAccounts()) {
         const ago = id === 'demo-car' || id === 'demo-car-loan' ? carDays : days + 1;
         accounts.setAccountAddedAt(id, `${addDays(today, -ago)} 18:00:00`);
       }

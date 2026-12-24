@@ -85,7 +85,7 @@ export class SharedCostService implements ISharedCostService {
   setShareOfOne(transactionId: string, personId: number, share: BulkFields['share']): boolean {
     const shared = this.#sharedCostStore.getSharedCostOfTransaction(transactionId);
     if (!share) {
-      if (!shared || !isBetween(shared, personId)) return false;
+      if (!shared || !isBetween(shared, personId) || this.#getOnlyOneToStop(shared, personId)) return false;
       this.#sharedCostStore.deleteSharedCost(shared.id);
       return true;
     }
@@ -107,6 +107,7 @@ export class SharedCostService implements ISharedCostService {
     const shared = this.#sharedCostStore.getSharedCostOfTransaction(transactionId);
     if (!charge || (shared && !isBetween(shared, personId))) return false;
     if (!share) {
+      if (shared && this.#getOnlyOneToStop(shared, personId)) return false;
       if (shared) this.#sharedCostStore.deleteSharedCost(shared.id);
       return true;
     }
@@ -223,8 +224,18 @@ export class SharedCostService implements ISharedCostService {
   deleteSharedCost(personId: number, id: unknown): ShareBefore | null {
     const cost = this.#sharedCostStore.getSharedCostById(Number(id));
     if (!cost || !isBetween(cost, personId)) throw notFound();
+    const onlyOne = this.#getOnlyOneToStop(cost, personId);
+    if (onlyOne)
+      throw badRequest(`It is from ${onlyOne.name}’s private account, so only ${onlyOne.name} can stop sharing it`);
     this.#sharedCostStore.deleteSharedCost(cost.id);
     return cost.transaction_id === null ? null : { transaction_id: cost.transaction_id, share: toShare(cost) };
+  }
+
+  // A charge from a private account is only seen while it is shared. For anyone but the account's owner, to stop
+  // sharing it would make it vanish, with no way to put it back.
+  #getOnlyOneToStop({ transaction_id: id }: SharedCostRow, personId: number): PersonRow | undefined {
+    const owner = id === null ? null : this.#sharedCostReport.getShareableCharge(id)?.private_to;
+    return owner && owner !== personId ? this.#readonlyPersonStore.getPersonById(owner) : undefined;
   }
 
   /** Someone who uses the app, other than `personId`. */

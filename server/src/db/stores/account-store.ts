@@ -1,6 +1,7 @@
 // The accounts table. Statements run inside whatever transaction the caller has open.
 import type { IAccountStore } from '../interfaces/account-store.ts';
 import type {
+  AccountMadePrivate,
   AccountRow,
   AccountType,
   AccountTypeChange,
@@ -9,26 +10,31 @@ import type {
   ManualAccountFields,
   NewManualAccount,
 } from '../types/account.ts';
+import { PRIVATE_FROM_START } from '../../config/constants.ts';
 import { BaseStore } from './base-store.ts';
 
 export class AccountStore extends BaseStore implements IAccountStore {
   #has = this.db.prepare<[accountId: string]>('SELECT 1 FROM accounts WHERE account_id = ?');
   #byId = this.db.prepare<[accountId: string], AccountRow>('SELECT * FROM accounts WHERE account_id = ?');
-  #count = this.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM accounts');
-  #all = this.db.prepare<[], AccountRow>('SELECT * FROM accounts');
+  #count = this.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM shared_accounts');
+  #all = this.db.prepare<[], AccountRow>('SELECT * FROM shared_accounts');
   #idsForLink = this.db.prepare<[itemId: string], { account_id: string }>(
     'SELECT account_id FROM accounts WHERE item_id = ?',
   );
   #ofType = this.db.prepare<{ types: string; subtype: string | null }, AccountRow>(`
-      SELECT * FROM accounts
+      SELECT * FROM shared_accounts
       WHERE type IN (SELECT value FROM json_each(:types)) AND (:subtype IS NULL OR subtype = :subtype)`);
-  // A new one was added by whoever linked its bank. This and whose it is stay as they are after that.
+  // A new one was added by whoever linked its bank, and is private when they said so. That stays as it is after
+  // this. One deleted with whoever kept it private doesn't come back.
   #upsertSynced = this.db.prepare<Required<SyncedAccount> & { item_id: string }>(`
       INSERT INTO accounts (account_id, item_id, name, official_name, mask, type, subtype,
-        balance_current, balance_available, balance_limit, iso_currency_code, institution_name, updated_at, added_at, added_by)
-      VALUES (:account_id, :item_id, :name, :official_name, :mask, :type, :subtype,
+        balance_current, balance_available, balance_limit, iso_currency_code, institution_name, updated_at, added_at, added_by, person_id, private_from)
+      SELECT :account_id, :item_id, :name, :official_name, :mask, :type, :subtype,
         :balance_current, :balance_available, :balance_limit, :iso_currency_code, :institution_name, datetime('now'), datetime('now'),
-        (SELECT linked_by FROM items WHERE item_id = :item_id))
+        i.linked_by, CASE WHEN i.new_accounts_private = 1 THEN i.linked_by END,
+        CASE WHEN i.new_accounts_private = 1 THEN '${PRIVATE_FROM_START}' END
+      FROM items i
+      WHERE i.item_id = :item_id AND NOT EXISTS (SELECT 1 FROM skipped_accounts k WHERE k.account_id = :account_id)
       ON CONFLICT(account_id) DO UPDATE SET
         name = excluded.name, official_name = excluded.official_name, mask = excluded.mask,
         type = excluded.type, subtype = excluded.subtype,
@@ -45,9 +51,9 @@ export class AccountStore extends BaseStore implements IAccountStore {
   );
   #insertManual = this.db.prepare<NewManualAccount & { account_id: string; item_id: string }>(`
       INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, balance_available,
-        iso_currency_code, interest_rate, min_payment, note, added_at, added_by)
+        iso_currency_code, interest_rate, min_payment, note, added_at, added_by, person_id, private_from)
       VALUES (:account_id, :item_id, :name, :type, :subtype, :balance_current, :balance_available,
-        'USD', :interest_rate, :min_payment, :note, datetime('now'), :added_by)`);
+        'USD', :interest_rate, :min_payment, :note, datetime('now'), :added_by, :person_id, :private_from)`);
   #updateManual = this.db.prepare<ManualAccountFields & { account_id: string }>(`
       UPDATE accounts SET name = :name, type = :type, subtype = :subtype, balance_current = :balance_current,
         balance_available = :balance_available, interest_rate = :interest_rate, min_payment = :min_payment,
@@ -75,8 +81,19 @@ export class AccountStore extends BaseStore implements IAccountStore {
     'UPDATE accounts SET person_id = :person_id WHERE account_id = :account_id',
   );
   #reassign = this.db.prepare<{ from: number; to: number }>(
-    'UPDATE accounts SET added_by = :to WHERE added_by = :from',
+    'UPDATE accounts SET added_by = :to WHERE added_by = :from AND private_from IS NULL',
   );
+  #setPrivate = this.db.prepare<{ account_id: string; person_id: number; private_from: string }>(
+    `UPDATE accounts SET private_from = :private_from, added_by = :person_id, person_id = :person_id
+      WHERE account_id = :account_id`,
+  );
+  #share = this.db.prepare<[accountId: string]>('UPDATE accounts SET private_from = NULL WHERE account_id = ?');
+  #privateOf = this.db.prepare<[personId: number], AccountRow>(
+    'SELECT * FROM accounts WHERE added_by = ? AND private_from IS NOT NULL',
+  );
+  #madePrivate = this.db.prepare<{ after: string; to: string }, AccountMadePrivate>(`
+      SELECT p.name AS person, a.private_from AS date FROM accounts a JOIN people p ON p.id = a.added_by
+      WHERE a.private_from > :after AND a.private_from <= :to ORDER BY a.private_from, p.name`);
   #setImportColumnMap = this.db.prepare<{ account_id: string; column_map: string }>(
     'UPDATE accounts SET import_column_map = :column_map WHERE account_id = :account_id',
   );
@@ -89,11 +106,11 @@ export class AccountStore extends BaseStore implements IAccountStore {
     return this.#byId.get(accountId);
   }
 
-  countAccounts(): number {
+  countSharedAccounts(): number {
     return this.#count.getOrThrow().n;
   }
 
-  getAllAccounts(): AccountRow[] {
+  getSharedAccounts(): AccountRow[] {
     return this.#all.all();
   }
 
@@ -101,7 +118,7 @@ export class AccountStore extends BaseStore implements IAccountStore {
     return this.#idsForLink.all(itemId).map((r) => r.account_id);
   }
 
-  getAccountsOfType(type: AccountType | readonly AccountType[], subtype?: string): AccountRow[] {
+  getSharedAccountsOfType(type: AccountType | readonly AccountType[], subtype?: string): AccountRow[] {
     const types = JSON.stringify(typeof type === 'string' ? [type] : type);
     return this.#ofType.all({ types, subtype: subtype ?? null });
   }
@@ -141,6 +158,8 @@ export class AccountStore extends BaseStore implements IAccountStore {
       account_id: accountId,
       item_id: itemId,
       added_by: account.added_by,
+      person_id: account.person_id,
+      private_from: account.private_from,
       ...manualValues(account),
     });
   }
@@ -181,6 +200,22 @@ export class AccountStore extends BaseStore implements IAccountStore {
 
   setAccountPerson(accountId: string, personId: number | null): void {
     this.#setPerson.run({ account_id: accountId, person_id: personId });
+  }
+
+  setAccountPrivate(accountId: string, personId: number, privateFrom: string): void {
+    this.#setPrivate.run({ account_id: accountId, person_id: personId, private_from: privateFrom });
+  }
+
+  shareAccount(accountId: string): void {
+    this.#share.run(accountId);
+  }
+
+  getPrivateAccountsOf(personId: number): AccountRow[] {
+    return this.#privateOf.all(personId);
+  }
+
+  getAccountsMadePrivate(after: string, to: string): AccountMadePrivate[] {
+    return this.#madePrivate.all({ after, to });
   }
 
   reassignAddedAccounts(from: number, to: number): void {

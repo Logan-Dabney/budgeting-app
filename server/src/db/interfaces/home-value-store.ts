@@ -16,5 +16,7 @@ export interface IHomeValueStore extends IReadonlyHomeValueStore {
   setHomeEstimate(accountId: string, estimate: HomeEstimate): void;
   /** A failed try, on attemptedAt. The last good estimate stays. */
   setHomeValueError(accountId: string, attemptedAt: string, error: string): void;
+  /** No home counts this account as its mortgage any more, nor it any, when it is a home itself. */
+  clearMortgageOfHome(accountId: string): void;
   deleteHomeValue(accountId: string): void;
 }

@@ -17,6 +17,7 @@ import type {
   ImportedTransaction,
   ImportedTwinQuery,
 } from '../types/transaction.ts';
+import { IS_SHARED_TRANSACTION, SEES_TRANSACTION } from '../privacy-sql.ts';
 import { BaseStore } from './base-store.ts';
 
 export class TransactionStore extends BaseStore implements ITransactionStore {
@@ -24,25 +25,30 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
   #byId = this.db.prepare<[transactionId: string], TransactionRow>(
     'SELECT * FROM transactions WHERE transaction_id = ?',
   );
-  #firstDate = this.db.prepare<[], { d: string | null }>('SELECT MIN(date) AS d FROM transactions');
+  #firstDate = this.db.prepare<[], { d: string | null }>(`
+      SELECT (SELECT date FROM shared_transactions ORDER BY date LIMIT 1) AS d`);
+  #isShared = this.db.prepare<[transactionId: string]>('SELECT 1 FROM shared_transactions WHERE transaction_id = ?');
+  #firstDateSeenBy = this.db.prepare<{ viewerId: number }, { d: string | null }>(`
+      SELECT (SELECT t.date FROM transactions t JOIN accounts a USING (account_id) WHERE ${SEES_TRANSACTION}
+        ORDER BY t.date LIMIT 1) AS d`);
   #between = this.db.prepare<{ from: string; to: string }, TransactionDay>(
-    'SELECT transaction_id, date, amount, pending FROM transactions WHERE date BETWEEN :from AND :to AND hidden = 0',
+    'SELECT transaction_id, date, amount, pending FROM shared_transactions WHERE date BETWEEN :from AND :to AND hidden = 0',
   );
-  #all = this.db.prepare<[], TransactionRow>('SELECT * FROM transactions');
+  #all = this.db.prepare<[], TransactionRow>('SELECT * FROM shared_transactions');
   #notCategorizedByHand = this.db.prepare<[], CategorizeCandidate>(`
       SELECT transaction_id, date, amount, name, merchant_name, plaid_category_primary, plaid_category_detailed,
-        category_id, category_source
+        category_id, category_source, ${IS_SHARED_TRANSACTION} AS shared
       FROM transactions t
       WHERE (category_source IS NULL OR category_source != 'user')
         AND (category_source IS NULL OR category_id IS NULL OR NOT EXISTS (SELECT 1 FROM transaction_splits s
           WHERE s.transaction_id = t.transaction_id AND s.owed_by IS NOT NULL))`);
   #categorizedByHand = this.db.prepare<[], HandPicked>(`
-      SELECT transaction_id, date, amount, name, merchant_name FROM transactions t
+      SELECT transaction_id, date, amount, name, merchant_name FROM shared_transactions t
       WHERE category_source = 'user' AND NOT EXISTS (SELECT 1 FROM transaction_splits s
         WHERE s.transaction_id = t.transaction_id AND s.owed_by IS NOT NULL)`);
   #withoutHandPickedFund = this.db.prepare<[], FundCandidate>(`
-      SELECT transaction_id, date, amount, name, merchant_name, fund_id, fund_source
-      FROM transactions WHERE fund_source IS NULL OR fund_source = 'rule'`);
+      SELECT transaction_id, date, amount, name, merchant_name, fund_id, fund_source, ${IS_SHARED_TRANSACTION} AS shared
+      FROM transactions t WHERE fund_source IS NULL OR fund_source = 'rule'`);
   #fundOf = this.db.prepare<[transactionId: string], TransactionFund>(
     'SELECT fund_id, fund_source FROM transactions WHERE transaction_id = ?',
   );
@@ -171,15 +177,23 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
     return this.#byId.get(transactionId);
   }
 
-  getFirstTransactionDate(): string | null {
+  isSharedTransaction(transactionId: string): boolean {
+    return Boolean(this.#isShared.get(transactionId));
+  }
+
+  getFirstSharedTransactionDate(): string | null {
     return this.#firstDate.getOrThrow().d;
   }
 
-  getTransactionsBetween(from: string, to: string): TransactionDay[] {
+  getFirstTransactionDateSeenBy(viewerId: number): string | null {
+    return this.#firstDateSeenBy.getOrThrow({ viewerId }).d;
+  }
+
+  getSharedTransactionsBetween(from: string, to: string): TransactionDay[] {
     return this.#between.all({ from, to });
   }
 
-  getAllTransactions(): TransactionRow[] {
+  getSharedTransactions(): TransactionRow[] {
     return this.#all.all();
   }
 
@@ -187,7 +201,7 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
     return this.#notCategorizedByHand.all();
   }
 
-  getTransactionsWithHandPickedCategory(): HandPicked[] {
+  getSharedTransactionsWithHandPickedCategory(): HandPicked[] {
     return this.#categorizedByHand.all();
   }
 

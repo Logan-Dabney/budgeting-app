@@ -121,6 +121,7 @@ export function createApp({
   // it uses, named for their kind (CONTRIBUTING.md, "Names of what is handed in"): plain reads go
   // straight to a read-only store or report, everything else to the services.
   const {
+    accessService,
     syncService,
     linkService,
     simplefinAccountService,
@@ -157,6 +158,7 @@ export function createApp({
   app.use(
     '/api',
     accountsRoutes({
+      accessService,
       syncService,
       linkService,
       simplefinAccountService,
@@ -178,6 +180,7 @@ export function createApp({
   app.use(
     '/api',
     transactionsRoutes({
+      accessService,
       transactionService,
       splitService,
       receiptService,
@@ -185,12 +188,18 @@ export function createApp({
       dateService,
     }),
   );
-  app.use('/api', owedRoutes({ paybackService, owedReport: stores.reports.owed, dateService }));
-  app.use('/api', sharedRoutes({ sharedCostService: services.sharedCostService, dateService }));
-  app.use('/api', importsRoutes({ importService }));
+  app.use('/api', owedRoutes({ accessService, paybackService, owedReport: stores.reports.owed, dateService }));
+  app.use('/api', sharedRoutes({ accessService, sharedCostService: services.sharedCostService, dateService }));
+  app.use('/api', importsRoutes({ accessService, importService }));
   app.use(
     '/api',
-    categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, dateService }),
+    categoriesRoutes({
+      accessService,
+      categoryService,
+      ruleService,
+      readonlyCategoryStore: stores.categories,
+      dateService,
+    }),
   );
   app.use('/api', budgetsRoutes({ budgetService, allocationService, goalService, dateService }));
   app.use('/api', fundsRoutes({ fundService, dateService }));
@@ -212,7 +221,7 @@ export function createApp({
     '/api',
     alertsRoutes({ alertService, pushService, readonlyPushSubscriptionStore: stores.pushSubscriptions, dateService }),
   );
-  app.use('/api', taxesRoutes({ taxService, dateService }));
+  app.use('/api', taxesRoutes({ accessService, taxService, dateService }));
   app.use('/api', exportRoutes({ exportService, dateService }));
   app.use('/api', settingsRoutes({ backupService, budgetSettingsService, getConfig }));
   app.use('/api', configRoutes({ configService, logService, requireRecentPasscode: auth.requireRecentPasscode }));

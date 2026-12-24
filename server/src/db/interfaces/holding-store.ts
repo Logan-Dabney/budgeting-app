@@ -3,8 +3,8 @@
 import type { HoldingRow, SyncedHolding } from '../types/holding.ts';
 
 export interface IReadonlyHoldingStore {
-  /** Every holding, in no set order. */
-  getAllHoldings(): HoldingRow[];
+  /** Every holding of the accounts everyone sees, in no set order. */
+  getSharedHoldings(): HoldingRow[];
 }
 
 export interface IHoldingStore extends IReadonlyHoldingStore {

@@ -492,7 +492,7 @@ export class TaxService implements ITaxService {
    * out from each payment: the month's interest on the balance at the time.
    */
   getMortgageInterest(year: number, today: string): MortgageInterest[] {
-    const rows = this.#mortgageReport.getMortgagesWithDetailsByName();
+    const rows = this.#mortgageReport.getMortgagesWithDetailsByName(null);
     if (!rows.length) return [];
     const from = `${year}-01-01`,
       to = `${year}-12-31`;
@@ -533,7 +533,7 @@ export class TaxService implements ITaxService {
     const from = `${year}-01-01`,
       to = `${year}-12-31`;
     const reads = this.#taxReport;
-    const accounts = this.#readonlyAccountStore.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES);
+    const accounts = this.#readonlyAccountStore.getSharedAccountsOfType(INVESTMENT_ACCOUNT_TYPES);
     const taxable = new Set(accounts.filter((a) => !isTaxAdvantaged(a.subtype)).map((a) => a.account_id));
     const sheltered = accounts.filter((a) => isTaxAdvantaged(a.subtype)).map((a) => a.name);
     const txns = reads.getInvestmentActivityOldestFirst().filter((t) => taxable.has(t.account_id));
@@ -560,7 +560,7 @@ export class TaxService implements ITaxService {
         (t): t is TaxInvestmentActivity & { subtype: string } => t.subtype != null && GAIN_DISTRIBUTIONS.has(t.subtype),
       )
       .map((t) => ({ ...row(t), term: t.subtype.startsWith('long') ? ('long' as const) : ('short' as const) }));
-    const holdings = this.#readonlyHoldingStore.getAllHoldings().filter((h) => taxable.has(h.account_id));
+    const holdings = this.#readonlyHoldingStore.getSharedHoldings().filter((h) => taxable.has(h.account_id));
     const sales = realizedGains(txns, holdings, year);
 
     const known = sales.filter((s) => s.gain != null);

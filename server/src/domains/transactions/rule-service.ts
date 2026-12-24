@@ -184,7 +184,7 @@ export class RuleService implements IRuleService {
 
   // Re-categorize every transaction the user hasn't set by hand, then let the
   // rules pick funds. Returns how many transactions now sit in a different
-  // category or fund; one that only changed who sorted it (the bank or a rule)
+  // category or fund, of those everyone sees; one that only changed who sorted it (the bank or a rule)
   // into the same place doesn't count. Runs as one transaction (or a savepoint
   // inside the caller's), which keeps it fast on a long history and all-or-nothing.
   categorizeAllTransactions(): number {
@@ -196,7 +196,7 @@ export class RuleService implements IRuleService {
     });
   }
 
-  // The ids of the transactions whose category changed.
+  // The ids of the transactions everyone sees whose category changed.
   #categorizeAllNow(): Set<string> {
     const byName = new Map<string, number>(
       this.#readonlyCategoryStore.getCategoryNamesInDisplayOrder().map((c) => [c.name, c.id]),
@@ -218,7 +218,7 @@ export class RuleService implements IRuleService {
       }
       if (categoryId !== t.category_id || source !== t.category_source) {
         this.#transactionStore.setTransactionCategory(t.transaction_id, categoryId, source);
-        if (categoryId !== t.category_id) moved.add(t.transaction_id);
+        if (categoryId !== t.category_id && t.shared) moved.add(t.transaction_id);
       }
     }
     return moved;
@@ -234,7 +234,7 @@ export class RuleService implements IRuleService {
     return this.#assignFundsNow().size;
   }
 
-  // The ids of the transactions whose fund changed.
+  // The ids of the transactions everyone sees whose fund changed.
   #assignFundsNow(): Set<string> {
     const fundRuleFor = fundRuleFinder(this.#ruleStore.getRulesNewestFirst());
     const txns = this.#transactionStore.getTransactionsWithoutHandPickedFund();
@@ -245,7 +245,7 @@ export class RuleService implements IRuleService {
       const source = rule ? 'rule' : null;
       if (fundId !== t.fund_id || source !== t.fund_source) {
         this.#transactionStore.setTransactionFund(t.transaction_id, fundId, source);
-        if (fundId !== t.fund_id) moved.add(t.transaction_id);
+        if (fundId !== t.fund_id && t.shared) moved.add(t.transaction_id);
       }
     }
     return moved;
@@ -264,11 +264,12 @@ export class RuleService implements IRuleService {
     };
     const categoryRules = withCategory(rules);
     for (const t of this.#transactionStore.getTransactionsWithoutHandPickedCategory()) {
-      count(matchRule(categoryRules, t));
+      if (t.shared) count(matchRule(categoryRules, t));
     }
     const fundRuleFor = fundRuleFinder(rules);
     if (rules.some((r) => r.category_id == null)) {
       for (const t of this.#transactionStore.getTransactionsWithoutHandPickedFund()) {
+        if (!t.shared) continue;
         const rule = fundRuleFor(t);
         if (rule?.category_id == null) count(rule);
       }
@@ -305,7 +306,7 @@ export class RuleService implements IRuleService {
       today,
     );
     if (!f.pattern) return { matches: 0, by_hand: 0, examples: [], more_examples: false };
-    const all = this.#transactionStore.getAllTransactions().filter((t) => ruleMatches({ ...f, starts_on: null }, t));
+    const all = this.#transactionStore.getSharedTransactions().filter((t) => ruleMatches({ ...f, starts_on: null }, t));
     const startsOn = f.starts_on;
     const hits = startsOn ? all.filter((t) => t.date >= startsOn) : all;
     const names = [...new Set(all.map((t) => t.merchant_name || t.name))];
@@ -322,7 +323,7 @@ export class RuleService implements IRuleService {
   // a rule: good candidates for one.
   getRuleSuggestions(): RuleSuggestion[] {
     const rules = withCategory(this.#ruleStore.getRulesNewestFirst());
-    const picks = this.#ruleReport.getHandPickedTransactionsWithCategoryName();
+    const picks = this.#ruleReport.getSharedHandPickedTransactionsWithCategoryName();
     const groups = new Map<string, RuleSuggestion>();
     for (const t of picks) {
       const pattern = rulePatternFor(t);
@@ -370,10 +371,10 @@ export class RuleService implements IRuleService {
     return rule.id;
   }
 
-  // Does this rule catch a transaction dated before this day that it can sort: one whose
+  // Does this rule catch a transaction everyone sees dated before this day that it can sort: one whose
   // category (when the rule sets one) or fund (when the rule names one) wasn't set by hand?
   #catchesBefore(rule: RuleRow, day: string): boolean {
-    const before = (t: { date: string }) => t.date < day;
+    const before = (t: { date: string; shared: 0 | 1 }) => t.shared && t.date < day;
     return (
       (rule.category_id != null &&
         this.#transactionStore
@@ -401,7 +402,9 @@ export class RuleService implements IRuleService {
   // releases none.
   #releaseHandPicked(rule: RuleRow): number {
     if (rule.category_id == null) return 0;
-    const picked = this.#transactionStore.getTransactionsWithHandPickedCategory().filter((t) => ruleMatches(rule, t));
+    const picked = this.#transactionStore
+      .getSharedTransactionsWithHandPickedCategory()
+      .filter((t) => ruleMatches(rule, t));
     for (const t of picked) this.#transactionStore.releaseCategoryPick(t.transaction_id);
     return picked.length;
   }

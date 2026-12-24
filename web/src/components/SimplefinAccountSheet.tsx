@@ -7,10 +7,10 @@ import { useIsOwner } from '../hooks/usePerson.ts';
 import { useError } from '../hooks/useError.ts';
 import { longDate } from '../utils/dates.ts';
 import { fmt, isDebt } from '../utils/format.ts';
+import { AccountPeopleFields, getAccountPeople } from './AccountPeopleFields.tsx';
 import { ErrorNote } from './ErrorNote.tsx';
-import { saveAccountPerson } from '../api/accounts.ts';
+import { saveAccountPeople } from '../api/accounts.ts';
 import { Sheet } from './Sheet.tsx';
-import { WhosePicker } from './WhosePicker.tsx';
 
 /**
  * A SimpleFIN account: what it is, since SimpleFIN doesn't say, and for a debt its rate and payment.
@@ -35,7 +35,7 @@ export function SimplefinAccountSheet({
   const [kind, setKind] = useState(now);
   const [rate, setRate] = useState(String(account.interest_rate ?? ''));
   const [min, setMin] = useState(String(account.min_payment ?? ''));
-  const [personId, setPersonId] = useState(account.person_id);
+  const [people, setPeople] = useState(getAccountPeople(account));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const picked = kinds.find((k) => k.id === kind);
@@ -70,7 +70,7 @@ export function SimplefinAccountSheet({
       if (debt) {
         await api(`/accounts/${path}/debt`, { method: 'PUT', body: { interest_rate: rate, min_payment: min } });
       }
-      if (personId !== account.person_id) await saveAccountPerson(account.account_id, personId);
+      await saveAccountPeople(account.account_id, getAccountPeople(account), people);
       onSaved();
     } catch (err) {
       setError(err);
@@ -156,7 +156,7 @@ export function SimplefinAccountSheet({
             </div>
           </>
         )}
-        <WhosePicker personId={personId} onChange={setPersonId} />
+        <AccountPeopleFields account={account} value={people} onChange={setPeople} />
         <ErrorNote error={error} />
         <button className="primary" disabled={saving}>
           Save

@@ -63,6 +63,7 @@ export default function Accounts({ navigate, params }: { navigate: Navigate; par
   const shown = (accounts.data ?? []).filter((a) => isWhose(whose, a.person_id));
   const shownManual = (manual.data?.accounts ?? []).filter((a) => isWhose(whose, a.person_id));
   const total = netBalance(shown);
+  const privateTotal = netBalance(shown.filter((a) => a.private_from));
   const manualSum = netBalance(shownManual);
   const loaded = items.data && manual.data;
   const none = loaded && items.data?.length === 0 && !manual.data?.accounts.length;
@@ -107,6 +108,11 @@ export default function Accounts({ navigate, params }: { navigate: Navigate; par
         <section className="card hero">
           <span className="label">{whose ? `Net across ${whoseWord} accounts` : 'Net across accounts'}</span>
           <strong>{fmt(total)}</strong>
+          {privateTotal !== 0 && (
+            <span className="muted small">
+              With {fmt(privateTotal)} only you see, which net worth and the budget leave out
+            </span>
+          )}
         </section>
       )}
 
@@ -115,8 +121,8 @@ export default function Accounts({ navigate, params }: { navigate: Navigate; par
           <span>
             <strong>Link, unlink or edit accounts</strong>
             <span className="muted small">
-              {severalPeople ? 'Say whose each one is, update' : 'Update'} a balance or an APR, or import a bank file,
-              in Settings
+              {severalPeople ? 'Say whose each one is and who sees it, update' : 'Update'} a balance or an APR, or
+              import a bank file, in Settings
             </span>
           </span>
           <svg className="row-chevron" viewBox="0 0 24 24" aria-hidden="true">
@@ -183,7 +189,7 @@ export default function Accounts({ navigate, params }: { navigate: Navigate; par
                     <AccountRow href={hasSheet(a, severalPeople) ? editHref(a.account_id) : null}>
                       <div>
                         <span className="acct-name">
-                          {a.name} <WhoseTag personId={a.person_id} />
+                          {a.name} <WhoseTag personId={a.person_id} onlyYou={Boolean(a.private_from)} />
                         </span>
                         <span className="muted small">
                           {[
@@ -233,7 +239,7 @@ export default function Accounts({ navigate, params }: { navigate: Navigate; par
                 <AccountRow href={editHref(a.account_id)}>
                   <div>
                     <span className="acct-name">
-                      {a.name} <WhoseTag personId={a.person_id} />
+                      {a.name} <WhoseTag personId={a.person_id} onlyYou={Boolean(a.private_from)} />
                     </span>
                     <span className="muted small">
                       {manual.data?.kinds.find((k) => k.id === a.manual_kind)?.label} · updated{' '}

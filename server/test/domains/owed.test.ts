@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
-import { buildTestWiring } from '../wiring.ts';
+import { buildTestWiring, OWNER_ID } from '../wiring.ts';
 import type { SplitPart } from '../../src/db/types/transaction-report.ts';
 
 type Row = Record<string, unknown>;
@@ -81,8 +81,8 @@ test('only your share counts, and what pays you back is not income', () => {
   ]);
 
   // The same link from both sides.
-  const ofCharge = stores.reports.owed.getPaybacksOfTransactionOldestFirst('dinner');
-  assert.deepEqual(ofCharge, stores.reports.owed.getPaybacksOfTransactionOldestFirst('zelle'));
+  const ofCharge = stores.reports.owed.getPaybacksOfTransactionOldestFirst('dinner', OWNER_ID);
+  assert.deepEqual(ofCharge, stores.reports.owed.getPaybacksOfTransactionOldestFirst('zelle', OWNER_ID));
   assert.deepEqual(
     ofCharge.map((p) => [p.owed_by, p.charge_id, p.transaction_id, p.payment_name, p.amount, p.date]),
     [['Sam', 'dinner', 'zelle', 'ZELLE', 90, '2026-12-03']],
@@ -106,7 +106,7 @@ test('a payment can be partial, cover several charges, and leave the rest as mon
   assert.throws(() => pay(sam, { cash: true, amount: 1 }), bad(/already paid/));
 
   // Unlinked, it is owed and money in again.
-  const [link] = stores.reports.owed.getPaybacksOfTransactionOldestFirst('lunch');
+  const [link] = stores.reports.owed.getPaybacksOfTransactionOldestFirst('lunch', OWNER_ID);
   assert.equal(services.paybackService.deletePayback(link.id).remaining, 40);
   assert.equal(income('2026-12'), 3000 + 40 + 80);
   assert.throws(() => services.paybackService.deletePayback(link.id), { status: 404 });
@@ -201,7 +201,7 @@ test('saving a split keeps what someone owes you, even from an app that does not
   assert.deepEqual(partsOf('dinner')[1], ['Sam', 50, 50, 0]);
 
   // Unlinked, it can go when that is said.
-  for (const p of stores.reports.owed.getPaybacksOfTransactionOldestFirst('dinner'))
+  for (const p of stores.reports.owed.getPaybacksOfTransactionOldestFirst('dinner', OWNER_ID))
     services.paybackService.deletePayback(p.id);
   assert.deepEqual(save([], [sam]), []);
   // Undo sends the parts as they were: their ids are gone, so they are new parts.
@@ -321,7 +321,7 @@ test('a changed amount: they owe what you typed, and your share takes the differ
       c.name,
     );
     assert.equal(
-      stores.reports.owed.getPaybacksOfTransactionOldestFirst('meal').length,
+      stores.reports.owed.getPaybacksOfTransactionOldestFirst('meal', OWNER_ID).length,
       c.owed.filter(([, , paid]) => paid).length,
       `${c.name}: no payment is lost`,
     );
@@ -399,18 +399,20 @@ test('Activity and the CSV show the amount that counts', () => {
   const { services, dining, cat, pay, sam } = dinner();
   pay(sam, { transaction_id: 'zelle', amount: 50 });
   const inCategory = (category_id: number) =>
-    services.transactionService.getTransactions({ category_id }).map((t) => [t.transaction_id, t.category_amount]);
+    services.transactionService
+      .getTransactions({ category_id }, OWNER_ID)
+      .map((t) => [t.transaction_id, t.category_amount]);
   assert.deepEqual(inCategory(dining), [['dinner', 30]]);
   assert.deepEqual(inCategory(cat('Income')), [
     ['zelle', -40],
     ['pay-dec', undefined],
     ['pay-nov', undefined],
   ]);
-  const zelle = services.transactionService.getTransactions({}).find((t) => t.transaction_id === 'zelle')!;
+  const zelle = services.transactionService.getTransactions({}, OWNER_ID).find((t) => t.transaction_id === 'zelle')!;
   assert.deepEqual([zelle.amount, zelle.pays_back, zelle.counted], [-90, 50, -40]);
 
   const [header, ...lines] = services.exportService
-    .getTransactionsCsv({ from: null, to: null })
+    .getTransactionsCsv({ from: null, to: null }, OWNER_ID)
     .trim()
     .split('\r\n')
     .map((l) => l.split(','));
@@ -602,7 +604,7 @@ test('an auto-rule leaves a charge someone owes you for where it is; searching f
   assert.equal(byHand.released, 1); // only the one nobody owes you for
   assert.deepEqual(dinnerNow(), [cat('Travel'), 'user']);
   assert.deepEqual(
-    services.transactionService.getTransactions({ q: 'sam' }).map((t) => t.transaction_id),
+    services.transactionService.getTransactions({ q: 'sam' }, OWNER_ID).map((t) => t.transaction_id),
     ['dinner'],
   );
 });

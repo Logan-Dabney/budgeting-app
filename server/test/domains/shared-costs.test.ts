@@ -6,7 +6,7 @@ import { encrypt } from '../../src/utils/crypto.ts';
 import type { LinkRow } from '../../src/db/types/link.ts';
 import { plaidClient } from '../../src/clients/plaid/plaid-client.ts';
 import { openDatabase } from '../../src/db/index.ts';
-import { buildTestWiring } from '../wiring.ts';
+import { buildTestWiring, OWNER_ID } from '../wiring.ts';
 
 const ALEX = 1;
 const SAM = 2;
@@ -68,7 +68,7 @@ test('half, all or an amount of a charge: whoever’s account it is on paid, see
   });
   assert.equal(owes(), -7.5);
 
-  const rows = services.transactionService.getTransactions({});
+  const rows = services.transactionService.getTransactions({}, OWNER_ID);
   assert.deepEqual(Object.fromEntries(rows.map((r) => [r.transaction_id, r.share?.amount ?? null])), {
     dinner: 22.5,
     gas: 30,
@@ -430,7 +430,7 @@ test('money that paid a friend’s part back goes: what is shared grows, whichev
   const unlinked = start();
   assert.equal(unlinked.owedWithPaymentOn('otheraccount'), 50);
   unlinked.db.exec("UPDATE items SET access_token_enc = '' WHERE item_id = 'other'");
-  await unlinked.services.linkService.removeConnection('other');
+  await unlinked.services.linkService.removeConnection('other', OWNER_ID);
   assert.equal(unlinked.owes(), 60);
 
   const deleted = start();

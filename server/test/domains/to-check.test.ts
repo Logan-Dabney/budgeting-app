@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
 import { MAX_BULK_TRANSACTIONS } from '../../src/config/constants.ts';
-import { buildTestWiring } from '../wiring.ts';
+import { buildTestWiring, OWNER_ID } from '../wiring.ts';
 
 const MONTH = '2026-12';
 
@@ -22,8 +22,8 @@ function setUp() {
       )
       .run(id, date, id, extra.primary === undefined ? 'GENERAL_MERCHANDISE' : extra.primary, extra.pending ?? 0);
   const { transactionService } = services;
-  const listed = () => transactionService.getTransactions({ to_check: 'true' }).map((t) => t.transaction_id);
-  const counts = () => transactionService.getMonthsToCheck(MONTH).map((m) => m.count);
+  const listed = () => transactionService.getTransactions({ to_check: 'true' }, OWNER_ID).map((t) => t.transaction_id);
+  const counts = () => transactionService.getMonthsToCheck(MONTH, OWNER_ID).map((m) => m.count);
   const check = (id: string, categoryId: number | null) =>
     transactionService.setCheckedCategories({ transactions: [{ transaction_id: id, category_id: categoryId }] });
   return { db, stores, services, category, add, listed, counts, check };
@@ -54,7 +54,10 @@ test('only what the app sorted by itself is to check', () => {
   // One the app has no idea about too.
   assert.deepEqual(listed(), ['app', 'unknown']);
   assert.deepEqual(counts(), [0, 2]);
-  assert.deepEqual(services.transactionService.getTransactions({ to_check: 'true', show_hidden: 'true' }).length, 2);
+  assert.deepEqual(
+    services.transactionService.getTransactions({ to_check: 'true', show_hidden: 'true' }, OWNER_ID).length,
+    2,
+  );
 });
 
 test('last month and this one are counted, older ones never', () => {
@@ -66,7 +69,7 @@ test('last month and this one are counted, older ones never', () => {
   services.ruleService.categorizeAllTransactions();
   assert.deepEqual(counts(), [2, 1]);
   assert.deepEqual(
-    services.transactionService.getMonthsToCheck('2027-01').map((m) => m.month),
+    services.transactionService.getMonthsToCheck('2027-01', OWNER_ID).map((m) => m.month),
     ['2026-12', '2027-01'],
   );
 });

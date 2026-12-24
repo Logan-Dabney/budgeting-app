@@ -152,14 +152,29 @@ Everything the app does, screen by screen. Want to see it first? Run the
   Settings > Face ID.
 - **People** (Settings > People): give someone else a sign-in of their own, with their own name, passcode and
   Face ID, to the same accounts and budget. You stay the owner: only you can reach keys, backups, recent
-  problems and people, link SimpleFIN, or delete a bank or account with its history. Everyone else can do the
-  rest, including linking a bank through Plaid, Ask and Export. If they forget their passcode or lose
+  problems and people, link SimpleFIN, or delete an account everyone sees with its history. Everyone else can do the
+  rest, including linking a bank through Plaid, Ask and Export. A bank is unlinked by whoever linked it. If they forget their passcode or lose
   their phone, you can set a new one: it signs them out everywhere, turns off their Face ID and notifications, and
   tells them. Alerts are shared, so reading them marks them read for everyone, changes don't say who made them, and when two people edit the same thing the last save
   wins. Off in demo mode.
 - **Mine, yours and ours**: once two people use the app, tap an account in Settings > Accounts to say whose it is.
-  Accounts and Activity then have a filter: All, Ours, Mine, Sam's. It is only a label: everyone sees every account, and
+  Accounts and Activity then have a filter: All, Ours, Mine, Sam's. It is only a label: everyone sees the account, and
   it counts the same in the budget and net worth. When someone is removed, theirs become ours.
+- **Private accounts**: whoever added an account can pick "Only me" under "Who sees it?" in its sheet, and with two people
+  the app asks before it links a bank. Then only you see the account and its transactions, and it is out of the budget,
+  Month end, Insights, bills, forecast, taxes, alerts, Ask and net worth for both of you, so you both see the same numbers.
+  - An account you already had is private from that day. Its earlier transactions stay shared, so past months don't
+    change. Net worth drops by its balance that day, and the charts say why. The other person gets one alert that
+    you made an account private, not which one.
+  - You still see it in Accounts and Activity, marked "Only you", and in your own export. Your auto-rules sort its
+    transactions, but one of them can't make a rule, because everyone sees those.
+  - To share one charge from it, open it and use "Share with Sam". They see that charge as from "Alex’s private account",
+    and it counts in the budget.
+  - Money you move between it and a shared account is a transfer. If you pay yourself from it, give the money that came in
+    an income category.
+  - Pick "Everyone" to share it again, with its whole history.
+  - Removing someone deletes the accounts only they see, for good, and a later sync leaves those out.
+  - It keeps an account out of the app for the others. Whoever runs the server can still read the database and its backups.
 - **Who owes whom**: when one of you pays from their own account for something you share, open the charge in Activity and
   pick the other's part under "Share with Sam": Half, All, or an amount. Select several to share them at once. Budget
   then shows "Sam owes you $84.50", with the charges behind it, and "Settle up" notes that it was paid. The app moves no

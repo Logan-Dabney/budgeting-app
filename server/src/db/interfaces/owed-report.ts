@@ -7,10 +7,10 @@ export interface IReadonlyOwedReport {
   getOpenOwedPartsOldestFirst(): OwedPart[];
   /** Parts paid in full or that you stopped expecting, on charges that aren't hidden. */
   getSettledOwedPartsNewestFirst(limit: number): OwedPart[];
-  /** One owed part, open or not. */
+  /** One owed part, open or not, also of a charge only one person sees. */
   getOwedPart(splitId: number): OwedPart | undefined;
-  /** Paybacks on the transaction's own parts, and the ones it pays. */
-  getPaybacksOfTransactionOldestFirst(transactionId: string): Payback[];
+  /** Paybacks on the transaction's own parts, and the ones it pays, where this person sees both the charge and the payment. */
+  getPaybacksOfTransactionOldestFirst(transactionId: string, viewerId: number): Payback[];
   /**
    * Each open part with each payment you could link to it: posted, not hidden or split, not used up, not
    * linked to that part already, and from `daysBefore` days before the charge on.

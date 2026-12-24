@@ -213,7 +213,7 @@ export class HomeValueService implements IHomeValueService {
     const autoAvailable = this.hasHomeValueLookups();
     const reads = this.#homeReport;
     const homes = reads.getHomesByName();
-    const mortgages = this.#accountStore.getAccountsOfType('loan', 'mortgage');
+    const mortgages = this.#accountStore.getSharedAccountsOfType('loan', 'mortgage');
     const out = homes.map((h) => {
       const tied = h.mortgage_account_id ? mortgages.filter((m) => m.account_id === h.mortgage_account_id) : [];
       const loans = tied.length ? tied : homes.length === 1 ? mortgages : [];

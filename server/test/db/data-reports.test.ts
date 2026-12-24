@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
-import { buildStores, buildTestWiring } from '../wiring.ts';
+import { buildStores, buildTestWiring, OWNER_ID } from '../wiring.ts';
 import { INVESTMENT_ACCOUNT_TYPES } from '../../src/config/constants.ts';
 import type { IClaudeClient } from '../../src/clients/anthropic/interfaces/claude-client.ts';
 
@@ -140,14 +140,14 @@ test('monthly report: net worth snapshots, investment money (investment activity
   assert.equal(snapshots.getLastNetWorthSnapshotOnOrBefore('2026-11-30')?.net_worth, 300);
   assert.equal(snapshots.getFirstNetWorthSnapshotBetween('2026-09-01', '2026-09-30'), undefined);
 
-  assert.equal(stores.accounts.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES).length > 0, false);
+  assert.equal(stores.accounts.getSharedAccountsOfType(INVESTMENT_ACCOUNT_TYPES).length > 0, false);
   assert.equal(
-    stores.investmentActivity.getInvestmentCashTotal('dividends', '2026-11-01', '2026-11-30'),
+    stores.investmentActivity.getSharedInvestmentCashTotal('dividends', '2026-11-01', '2026-11-30'),
     null,
     'nothing yet',
   );
   account('ira', 'bank', 'IRA', 'investment', 'ira', 5000);
-  assert.equal(stores.accounts.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES).length > 0, true);
+  assert.equal(stores.accounts.getSharedAccountsOfType(INVESTMENT_ACCOUNT_TYPES).length > 0, true);
   const inv = (id: string, date: string, type: string, subtype: string, amount: number) =>
     run(
       `INSERT INTO investment_transactions (investment_transaction_id, account_id, date, name, type, subtype, amount)
@@ -168,11 +168,11 @@ test('monthly report: net worth snapshots, investment money (investment activity
   inv('next', '2026-12-01', 'cash', 'dividend', -1000);
   inv('nextdep', '2026-12-01', 'cash', 'deposit', -1000);
   inv('nextout', '2026-12-01', 'cash', 'withdrawal', 1000);
-  assert.equal(stores.investmentActivity.getInvestmentCashTotal('dividends', '2026-11-01', '2026-11-30'), 15);
-  assert.equal(stores.investmentActivity.getInvestmentCashTotal('deposits', '2026-11-01', '2026-11-30'), 500);
-  assert.equal(stores.investmentActivity.getInvestmentCashTotal('withdrawals', '2026-11-01', '2026-11-30'), 200);
+  assert.equal(stores.investmentActivity.getSharedInvestmentCashTotal('dividends', '2026-11-01', '2026-11-30'), 15);
+  assert.equal(stores.investmentActivity.getSharedInvestmentCashTotal('deposits', '2026-11-01', '2026-11-30'), 500);
+  assert.equal(stores.investmentActivity.getSharedInvestmentCashTotal('withdrawals', '2026-11-01', '2026-11-30'), 200);
   assert.equal(
-    stores.investmentActivity.getInvestmentCashTotal('dividends', '2026-11-01'),
+    stores.investmentActivity.getSharedInvestmentCashTotal('dividends', '2026-11-01'),
     1015,
     'no end date: up to now',
   );
@@ -219,7 +219,7 @@ test('forecast: the bank accounts (account store) and recent spending lines', ()
   const { stores, reports, txn, food, pay } = setup();
   assert.deepEqual(
     stores.accounts
-      .getAccountsOfType('depository')
+      .getSharedAccountsOfType('depository')
       .map((a) => [a.account_id, a.subtype, a.balance_current])
       .sort(),
     [
@@ -315,7 +315,7 @@ test('taxes: mortgages, investment accounts and holdings (stores), investment ac
   );
   assert.deepEqual(
     reports.mortgage
-      .getMortgagesWithDetailsByName()
+      .getMortgagesWithDetailsByName(null)
       .map((m) => [m.account_id, m.item_kind, m.source, m.interest_rate, m.escrow_monthly]),
     [
       ['loan2', 'bank', null, null, null],
@@ -328,7 +328,7 @@ test('taxes: mortgages, investment accounts and holdings (stores), investment ac
   account('roth', 'bank', 'Roth', 'investment', 'roth', 2000);
   assert.deepEqual(
     stores.accounts
-      .getAccountsOfType(INVESTMENT_ACCOUNT_TYPES)
+      .getSharedAccountsOfType(INVESTMENT_ACCOUNT_TYPES)
       .map((a) => [a.account_id, a.name, a.subtype])
       .sort(),
     [
@@ -361,7 +361,7 @@ test('taxes: mortgages, investment accounts and holdings (stores), investment ac
   );
   assert.deepEqual(
     stores.holdings
-      .getAllHoldings()
+      .getSharedHoldings()
       .map(({ account_id, security_id, quantity, cost_basis }) => ({ account_id, security_id, quantity, cost_basis })),
     [{ account_id: 'brk', security_id: 'voo', quantity: 3, cost_basis: 900 }],
   );
@@ -496,10 +496,10 @@ test('ask: search with filters, breakdowns, accounts and goals', async () => {
 
 test('areas: the oldest transaction date and the expense category names', () => {
   const { stores, txn, food, fun } = setup();
-  assert.equal(stores.transactions.getFirstTransactionDate(), null);
+  assert.equal(stores.transactions.getFirstSharedTransactionDate(), null);
   txn('a', '2026-11-03', 30, food);
   txn('b', '2025-02-01', 30, food);
-  assert.equal(stores.transactions.getFirstTransactionDate(), '2025-02-01');
+  assert.equal(stores.transactions.getFirstSharedTransactionDate(), '2025-02-01');
   const names = stores.categories.getCategoryNamesInDisplayOrder('expense');
   assert.ok(names.some((c) => c.id === food && c.name === 'T Food'));
   assert.ok(!names.some((c) => c.name === 'T Pay' || c.name === 'T Move'), 'expense categories only');
@@ -587,7 +587,9 @@ test('mortgage: posted money out of accounts other than loans, oldest first', ()
   txn('onloan', '2026-11-04', 1800, null, 'Payment', { account_id: 'loan' });
   txn('before', '2026-09-01', 1800, null, 'ROCKET MORTGAGE');
   assert.deepEqual(
-    reports.mortgage.getPaymentCandidatesAfterOldestFirst('2026-09-01').map((t) => [t.transaction_id, t.account_name]),
+    reports.mortgage
+      .getPaymentCandidatesAfterOldestFirst('2026-09-01', null)
+      .map((t) => [t.transaction_id, t.account_name]),
     [
       ['p1', 'Savings'],
       ['p2', 'Checking'],
@@ -616,7 +618,7 @@ test('home: homes with their details, and mortgages (account store)', () => {
   );
   assert.deepEqual(
     stores.accounts
-      .getAccountsOfType('loan', 'mortgage')
+      .getSharedAccountsOfType('loan', 'mortgage')
       .map(({ account_id, name, balance_current }) => ({ account_id, name, balance_current })),
     [{ account_id: 'loan', name: 'Home loan', balance_current: 200000 }],
   );
@@ -631,7 +633,7 @@ test('transaction store (bill calendar): whole transactions between two days', (
   txn('c', '2026-12-01', 30, food);
   split('a', food, 10, 'whole');
   assert.deepEqual(
-    plain(stores.transactions.getTransactionsBetween('2026-11-01', '2026-11-30')).sort((x, y) =>
+    plain(stores.transactions.getSharedTransactionsBetween('2026-11-01', '2026-11-30')).sort((x, y) =>
       x.date.localeCompare(y.date),
     ),
     [
@@ -689,7 +691,7 @@ test('investments: accounts, holdings, money in and out (investment activity sto
     [['ira', 'VOO', 4000, 'IRA']],
     'investment accounts only',
   );
-  assert.equal(stores.investmentActivity.getInvestmentCashTotal('dividends', '2026-01-01'), null);
+  assert.equal(stores.investmentActivity.getSharedInvestmentCashTotal('dividends', '2026-01-01'), null);
   const inv = (id: string, date: string, type: string, subtype: string, amount: number) =>
     run(
       `INSERT INTO investment_transactions (investment_transaction_id, account_id, date, name, type, subtype, amount)
@@ -707,10 +709,10 @@ test('investments: accounts, holdings, money in and out (investment activity sto
   inv('dep', '2026-02-01', 'cash', 'deposit', -500);
   inv('out', '2026-04-01', 'cash', 'withdrawal', 200);
   inv('buy', '2026-05-01', 'buy', 'buy', 400);
-  assert.equal(stores.investmentActivity.getInvestmentCashTotal('dividends', '2026-01-01'), 15);
-  assert.equal(stores.investmentActivity.getInvestmentCashTotal('dividends', '2025-01-01'), 115);
-  assert.equal(stores.investmentActivity.getInvestmentCashTotal('deposits', '2026-01-01'), 500);
-  assert.equal(stores.investmentActivity.getInvestmentCashTotal('withdrawals', '2026-01-01'), 200);
+  assert.equal(stores.investmentActivity.getSharedInvestmentCashTotal('dividends', '2026-01-01'), 15);
+  assert.equal(stores.investmentActivity.getSharedInvestmentCashTotal('dividends', '2025-01-01'), 115);
+  assert.equal(stores.investmentActivity.getSharedInvestmentCashTotal('deposits', '2026-01-01'), 500);
+  assert.equal(stores.investmentActivity.getSharedInvestmentCashTotal('withdrawals', '2026-01-01'), 200);
   const recent = reports.investments.getRecentInvestmentActivity();
   assert.deepEqual(
     recent.map((t) => [t.id, t.account_name]),
@@ -746,7 +748,7 @@ test('transaction store and rules report: transactions not picked by hand, all o
   );
   assert.deepEqual(
     stores.transactions
-      .getAllTransactions()
+      .getSharedTransactions()
       .map((t) => [t.transaction_id, t.category_source])
       .sort(),
     [
@@ -755,7 +757,7 @@ test('transaction store and rules report: transactions not picked by hand, all o
       ['c', null],
     ],
   );
-  assert.deepEqual(plain(reports.rules.getHandPickedTransactionsWithCategoryName()), [
+  assert.deepEqual(plain(reports.rules.getSharedHandPickedTransactionsWithCategoryName()), [
     { date: '2026-11-01', amount: 10, name: 'TARGET', merchant_name: 'Target', category_id: food, category: 'T Food' },
   ]);
 });
@@ -771,9 +773,9 @@ test('activity: the transaction list with its filters', () => {
   run("INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES ('a', 'image/png', 1, x'00')");
   run("INSERT INTO receipts (transaction_id, mime, bytes, data) VALUES ('a', 'image/png', 1, x'00')");
   const ids = (filter: object, limit = 200) =>
-    reports.activity.getActivityNewestFirst(filter, limit).map((t) => t.transaction_id);
+    reports.activity.getActivityNewestFirst({ viewerId: OWNER_ID, ...filter }, limit).map((t) => t.transaction_id);
 
-  const all = reports.activity.getActivityNewestFirst({}, 200);
+  const all = reports.activity.getActivityNewestFirst({ viewerId: OWNER_ID }, 200);
   assert.deepEqual(
     all.map((t) => [
       t.transaction_id,

@@ -12,6 +12,8 @@ export type LinkRequest = {
   kind?: unknown;
   /** Who links it. */
   linkedBy: number;
+  /** Only they see its accounts, also the ones it adds later. */
+  onlyMe?: boolean;
 };
 
 /** The new connection and its first sync. */

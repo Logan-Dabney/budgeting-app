@@ -67,6 +67,9 @@ export type SyncedTransaction = {
   plaid_category_confidence: string | null;
 };
 
+/** 0: only one person sees it. The rules sort it too, but it is in no count. */
+type SeenByEveryone = { shared: 0 | 1 };
+
 /** What the category sorter reads for each transaction it may re-sort. */
 export type CategorizeCandidate = Pick<
   TransactionRow,
@@ -79,7 +82,8 @@ export type CategorizeCandidate = Pick<
   | 'plaid_category_detailed'
   | 'category_id'
   | 'category_source'
->;
+> &
+  SeenByEveryone;
 
 /** A transaction whose category you picked by hand. */
 export type HandPicked = Pick<TransactionRow, 'transaction_id' | 'date' | 'amount' | 'name' | 'merchant_name'>;
@@ -88,7 +92,8 @@ export type HandPicked = Pick<TransactionRow, 'transaction_id' | 'date' | 'amoun
 export type FundCandidate = Pick<
   TransactionRow,
   'transaction_id' | 'date' | 'amount' | 'name' | 'merchant_name' | 'fund_id' | 'fund_source'
->;
+> &
+  SeenByEveryone;
 
 /** A transaction_notes row: your note and your name for a transaction. No row = neither. */
 export type TransactionNoteRow = {

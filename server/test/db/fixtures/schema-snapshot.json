@@ -2,7 +2,7 @@
   "userVersion": 1,
   "tables": {
     "accounts": {
-      "sql": "CREATE TABLE accounts (\n  account_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  official_name TEXT,\n  mask TEXT,\n  type TEXT,\n  subtype TEXT,\n  balance_current REAL,\n  balance_available REAL,\n  balance_limit REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, interest_rate REAL, min_payment REAL, note TEXT, next_payment_due TEXT, terms_source TEXT, import_column_map TEXT, institution_name TEXT, added_at TEXT, person_id INTEGER REFERENCES people(id) ON DELETE SET NULL, added_by INTEGER REFERENCES people(id) ON DELETE RESTRICT)",
+      "sql": "CREATE TABLE accounts (\n  account_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  official_name TEXT,\n  mask TEXT,\n  type TEXT,\n  subtype TEXT,\n  balance_current REAL,\n  balance_available REAL,\n  balance_limit REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, interest_rate REAL, min_payment REAL, note TEXT, next_payment_due TEXT, terms_source TEXT, import_column_map TEXT, institution_name TEXT, added_at TEXT, person_id INTEGER REFERENCES people(id) ON DELETE SET NULL, added_by INTEGER REFERENCES people(id) ON DELETE RESTRICT, private_from TEXT\n  CHECK (private_from IS NULL OR (private_from IS date(private_from) AND added_by IS NOT NULL)))",
       "columns": [
         {
           "name": "account_id",
@@ -126,6 +126,13 @@
         {
           "name": "person_id",
           "type": "INTEGER",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "private_from",
+          "type": "TEXT",
           "notnull": 0,
           "default": null,
           "pk": 0
@@ -877,7 +884,7 @@
       "indexes": ["idx_inv_txn_date unique=0 origin=c", "sqlite_autoindex_investment_transactions_1 unique=1 origin=pk"]
     },
     "items": {
-      "sql": "CREATE TABLE items (\n  item_id TEXT PRIMARY KEY,\n  access_token_enc TEXT NOT NULL,\n  institution_id TEXT,\n  institution_name TEXT,\n  kind TEXT NOT NULL DEFAULT 'bank',          -- 'bank', 'investments', 'liabilities' or 'manual' (balances you enter)\n  cursor TEXT,                                -- transactions/sync cursor\n  last_synced_at TEXT,\n  last_error TEXT,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n, provider TEXT NOT NULL DEFAULT 'plaid' CHECK (provider IN ('plaid', 'simplefin')), linked_by INTEGER REFERENCES people(id) ON DELETE RESTRICT)",
+      "sql": "CREATE TABLE items (\n  item_id TEXT PRIMARY KEY,\n  access_token_enc TEXT NOT NULL,\n  institution_id TEXT,\n  institution_name TEXT,\n  kind TEXT NOT NULL DEFAULT 'bank',          -- 'bank', 'investments', 'liabilities' or 'manual' (balances you enter)\n  cursor TEXT,                                -- transactions/sync cursor\n  last_synced_at TEXT,\n  last_error TEXT,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n, provider TEXT NOT NULL DEFAULT 'plaid' CHECK (provider IN ('plaid', 'simplefin')), linked_by INTEGER REFERENCES people(id) ON DELETE RESTRICT, new_accounts_private INTEGER NOT NULL DEFAULT 0\n  CHECK (new_accounts_private IN (0, 1) AND (new_accounts_private = 0 OR linked_by IS NOT NULL)))",
       "columns": [
         {
           "name": "access_token_enc",
@@ -947,6 +954,13 @@
           "type": "INTEGER",
           "notnull": 0,
           "default": null,
+          "pk": 0
+        },
+        {
+          "name": "new_accounts_private",
+          "type": "INTEGER",
+          "notnull": 1,
+          "default": "0",
           "pk": 0
         },
         {
@@ -2052,6 +2066,30 @@
         "sqlite_autoindex_simplefin_pending_pairs_2 unique=1 origin=u"
       ]
     },
+    "skipped_accounts": {
+      "sql": "CREATE TABLE skipped_accounts (\n  account_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE\n)",
+      "columns": [
+        {
+          "name": "account_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 1
+        },
+        {
+          "name": "item_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "default": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": ["item_id -> items(item_id) on delete CASCADE on update NO ACTION"],
+      "indexes": [
+        "idx_skipped_accounts_item unique=0 origin=c",
+        "sqlite_autoindex_skipped_accounts_1 unique=1 origin=pk"
+      ]
+    },
     "tax_tags": {
       "sql": "CREATE TABLE tax_tags (\n  transaction_id TEXT PRIMARY KEY REFERENCES transactions(transaction_id) ON DELETE CASCADE,\n  tag TEXT NOT NULL,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
       "columns": [
@@ -2422,6 +2460,10 @@
       "sql": "CREATE INDEX idx_shared_costs_paid_by ON shared_costs(paid_by)"
     },
     {
+      "name": "idx_skipped_accounts_item",
+      "sql": "CREATE INDEX idx_skipped_accounts_item ON skipped_accounts(item_id)"
+    },
+    {
       "name": "idx_splits_txn",
       "sql": "CREATE INDEX idx_splits_txn ON transaction_splits(transaction_id)"
     },
@@ -2440,8 +2482,24 @@
   ],
   "views": [
     {
+      "name": "account_labels",
+      "sql": "CREATE VIEW account_labels AS SELECT a.account_id, a.type, a.subtype, a.person_id,\n      CASE WHEN a.private_from IS NULL THEN a.name ELSE COALESCE(p.name, 'Someone') || '’s private account' END AS name\n    FROM accounts a LEFT JOIN people p ON p.id = a.added_by"
+    },
+    {
+      "name": "shared_accounts",
+      "sql": "CREATE VIEW shared_accounts AS SELECT * FROM accounts WHERE private_from IS NULL"
+    },
+    {
+      "name": "shared_investment_transactions",
+      "sql": "CREATE VIEW shared_investment_transactions AS SELECT t.* FROM investment_transactions t\n    WHERE t.account_id NOT IN (SELECT account_id FROM accounts WHERE private_from IS NOT NULL) OR t.date < (SELECT a.private_from FROM accounts a WHERE a.account_id = t.account_id)"
+    },
+    {
+      "name": "shared_transactions",
+      "sql": "CREATE VIEW shared_transactions AS SELECT t.* FROM transactions t\n    WHERE t.account_id NOT IN (SELECT account_id FROM accounts WHERE private_from IS NOT NULL) OR t.date < (SELECT a.private_from FROM accounts a WHERE a.account_id = t.account_id)\n      OR EXISTS (SELECT 1 FROM shared_costs x WHERE x.transaction_id = t.transaction_id)"
+    },
+    {
       "name": "transaction_lines",
-      "sql": "CREATE VIEW transaction_lines AS\n      SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.name, t.merchant_name, t.iso_currency_code, t.pending, t.plaid_category_primary, t.plaid_category_detailed, t.plaid_category_confidence, t.updated_at, (CASE WHEN EXISTS (SELECT 1 FROM paybacks p WHERE p.transaction_id = t.transaction_id) THEN MIN(0, ROUND(t.amount + (SELECT COALESCE(SUM(p.amount), 0) FROM paybacks p WHERE p.transaction_id = t.transaction_id), 2)) ELSE t.amount END) AS amount, t.category_id, t.category_source, t.fund_id,\n        NULL AS split_id, NULL AS split_note, NULL AS split_tax_tag, t.amount AS total_amount\n      FROM transactions t\n      WHERE t.hidden = 0 AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)\n        AND (NOT EXISTS (SELECT 1 FROM paybacks p WHERE p.transaction_id = t.transaction_id) OR (CASE WHEN EXISTS (SELECT 1 FROM paybacks p WHERE p.transaction_id = t.transaction_id) THEN MIN(0, ROUND(t.amount + (SELECT COALESCE(SUM(p.amount), 0) FROM paybacks p WHERE p.transaction_id = t.transaction_id), 2)) ELSE t.amount END) < 0)\n      UNION ALL\n      SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.name, t.merchant_name, t.iso_currency_code, t.pending, t.plaid_category_primary, t.plaid_category_detailed, t.plaid_category_confidence, t.updated_at, (CASE WHEN s.owed_by IS NULL THEN s.amount\n    WHEN s.owed_closed_on IS NULL THEN 0\n    ELSE ROUND(s.amount - (SELECT COALESCE(SUM(p.amount), 0) FROM paybacks p WHERE p.split_id = s.id), 2) END), s.category_id, 'split', s.fund_id,\n        s.id, s.note, s.tax_tag, t.amount\n      FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.transaction_id\n      WHERE t.hidden = 0 AND (s.owed_by IS NULL OR (CASE WHEN s.owed_by IS NULL THEN s.amount\n    WHEN s.owed_closed_on IS NULL THEN 0\n    ELSE ROUND(s.amount - (SELECT COALESCE(SUM(p.amount), 0) FROM paybacks p WHERE p.split_id = s.id), 2) END) > 0)"
+      "sql": "CREATE VIEW transaction_lines AS\n      SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.name, t.merchant_name, t.iso_currency_code, t.pending, t.plaid_category_primary, t.plaid_category_detailed, t.plaid_category_confidence, t.updated_at, (CASE WHEN EXISTS (SELECT 1 FROM paybacks p WHERE p.transaction_id = t.transaction_id) THEN MIN(0, ROUND(t.amount + (SELECT COALESCE(SUM(p.amount), 0) FROM paybacks p WHERE p.transaction_id = t.transaction_id), 2)) ELSE t.amount END) AS amount, t.category_id, t.category_source, t.fund_id,\n        NULL AS split_id, NULL AS split_note, NULL AS split_tax_tag, t.amount AS total_amount\n      FROM shared_transactions t\n      WHERE t.hidden = 0 AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.transaction_id)\n        AND (NOT EXISTS (SELECT 1 FROM paybacks p WHERE p.transaction_id = t.transaction_id) OR (CASE WHEN EXISTS (SELECT 1 FROM paybacks p WHERE p.transaction_id = t.transaction_id) THEN MIN(0, ROUND(t.amount + (SELECT COALESCE(SUM(p.amount), 0) FROM paybacks p WHERE p.transaction_id = t.transaction_id), 2)) ELSE t.amount END) < 0)\n      UNION ALL\n      SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.name, t.merchant_name, t.iso_currency_code, t.pending, t.plaid_category_primary, t.plaid_category_detailed, t.plaid_category_confidence, t.updated_at, (CASE WHEN s.owed_by IS NULL THEN s.amount\n    WHEN s.owed_closed_on IS NULL THEN 0\n    ELSE ROUND(s.amount - (SELECT COALESCE(SUM(p.amount), 0) FROM paybacks p WHERE p.split_id = s.id), 2) END), s.category_id, 'split', s.fund_id,\n        s.id, s.note, s.tax_tag, t.amount\n      FROM shared_transactions t JOIN transaction_splits s ON s.transaction_id = t.transaction_id\n      WHERE t.hidden = 0 AND (s.owed_by IS NULL OR (CASE WHEN s.owed_by IS NULL THEN s.amount\n    WHEN s.owed_closed_on IS NULL THEN 0\n    ELSE ROUND(s.amount - (SELECT COALESCE(SUM(p.amount), 0) FROM paybacks p WHERE p.split_id = s.id), 2) END) > 0)"
     }
   ],
   "triggers": []

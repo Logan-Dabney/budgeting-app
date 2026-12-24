@@ -116,10 +116,15 @@ export class SimplefinAccountService implements ISimplefinAccountService {
     return Object.entries(SIMPLEFIN_ACCOUNT_KINDS).map(([id, kind]) => ({ id, ...kind }));
   }
 
-  getHeldAccounts(): HeldAccount[] {
+  // Whoever linked SimpleFIN: a waiting account may be one of their private ones.
+  #isLinkedBy(itemId: string, personId: number): boolean {
+    return this.#linkStore.getLinkById(itemId)?.linked_by === personId;
+  }
+
+  getHeldAccounts(personId: number): HeldAccount[] {
     return this.#simplefinHeldAccountStore
       .getHeldAccounts()
-      .filter((held) => !held.answer)
+      .filter((held) => !held.answer && this.#isLinkedBy(held.item_id, personId))
       .map((held) => ({
         held_id: held.held_id,
         name: held.name,
@@ -153,10 +158,11 @@ export class SimplefinAccountService implements ISimplefinAccountService {
       .sort((a, b) => Number(b.name === held.name) - Number(a.name === held.name) || a.name.localeCompare(b.name));
   }
 
-  async answerHeldAccount(heldId: string, accountId: string | null): Promise<SyncResult> {
+  async answerHeldAccount(heldId: string, accountId: string | null, personId: number): Promise<SyncResult> {
     const itemId = this.#transactionRunner.runInTransaction(() => {
       const held = this.#simplefinHeldAccountStore.getHeldAccountById(heldId);
-      if (!held || held.answer) throw notFound("That account isn't waiting for an answer any more");
+      if (!held || held.answer || !this.#isLinkedBy(held.item_id, personId))
+        throw notFound("That account isn't waiting for an answer any more");
       if (accountId === null) {
         this.#simplefinHeldAccountStore.markHeldAccountNew(heldId);
         return held.item_id;

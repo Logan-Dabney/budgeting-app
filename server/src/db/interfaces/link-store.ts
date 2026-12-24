@@ -15,8 +15,10 @@ export interface IReadonlyLinkStore {
   hasAnyLink(): boolean;
   /** Whether any connection's id starts with prefix. */
   hasLinkWithIdPrefix(prefix: string): boolean;
-  /** Connections to banks, through Plaid or SimpleFIN (not the manual one), oldest first. No tokens. */
-  getBankLinksOldestFirst(): LinkSummary[];
+  /** Connections to banks (not the manual one) that this person sees, oldest first. No tokens. */
+  getBankLinksOldestFirst(viewerId: number): LinkSummary[];
+  /** Whether only who linked it sees it: all its accounts are private, or it has none yet and they will be. */
+  isPrivateLink(itemId: string): boolean;
   /** Connections to sync, all or one service's: those with a stored token, so never the manual one. */
   getSyncableLinks(provider?: LinkProvider): LinkRow[];
 }
@@ -31,7 +33,9 @@ export interface ILinkStore extends IReadonlyLinkStore {
   /** Synced now, with no error. */
   markLinkSynced(itemId: string): void;
   setLinkError(itemId: string, message: string): void;
-  /** The ones `from` linked count as linked by `to`, for when `from` is removed. */
+  /** After an account of it was made private or shared: the ones it adds later go the way all of them are. */
+  matchNewAccountsToOld(itemId: string): void;
+  /** The ones `from` linked count as linked by `to`, for when `from` is removed, and what they add is everyone's. */
   reassignLinks(from: number, to: number): void;
   /** Its accounts and everything under them go with it (foreign keys). */
   deleteLink(itemId: string): void;

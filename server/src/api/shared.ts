@@ -1,17 +1,22 @@
 import express from 'express';
+import { guardIds } from './middleware/access.ts';
 import { getSignedInPerson } from './middleware/auth.ts';
 import type { ISharedCostService } from '../domains/household/interfaces/shared-cost-service.ts';
 import type { IReadonlyDateService } from '../domains/dates/interfaces/date-service.ts';
+import type { IReadonlyAccessService } from '../domains/household/interfaces/access-service.ts';
 
 // Who owes whom between the people who share the app. Each answer is from the side of who asks.
 export default function sharedRoutes({
+  accessService,
   sharedCostService,
   dateService,
 }: {
+  accessService: IReadonlyAccessService;
   sharedCostService: ISharedCostService;
   dateService: IReadonlyDateService;
 }) {
   const router = express.Router();
+  guardIds(router, accessService);
 
   router.get('/shared', (req, res) => res.json(sharedCostService.getBalances(getSignedInPerson(res).id)));
   router.get('/shared/:personId', (req, res) =>
@@ -19,8 +24,8 @@ export default function sharedRoutes({
   );
 
   // { person_id, percent } or { person_id, amount }; { person_id: null } stops sharing it.
-  router.put('/transactions/:id/share', (req, res) =>
-    res.json(sharedCostService.setShare(req.params.id, getSignedInPerson(res).id, req.body)),
+  router.put('/transactions/:transactionId/share', (req, res) =>
+    res.json(sharedCostService.setShare(req.params.transactionId, getSignedInPerson(res).id, req.body)),
   );
 
   // { percent }: how much of it they pay when you split something the usual way.

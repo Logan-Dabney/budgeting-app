@@ -10,4 +10,6 @@ export interface ISyncService {
   syncConnection(item: LinkRow, trigger: SyncTrigger): Promise<SyncResult>;
   /** Every connection with a stored token, keyed by institution name (or item id). */
   syncAllConnections(trigger: SyncTrigger): Promise<Record<string, SyncResult>>;
+  /** The Sync button: the same, with only what this person may know. Of a bank someone else linked, no counts. */
+  syncAllConnectionsFor(personId: number): Promise<Record<string, SyncResult>>;
 }

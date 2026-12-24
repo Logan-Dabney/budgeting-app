@@ -2,8 +2,10 @@
 import type { TransactionRow, TransactionNote } from './transaction.ts';
 import type { CategoryKind } from '../../../../shared/types/categories.ts';
 
-/** Filters; each one left out when empty. */
+/** Who asks, and filters; each filter one left out when empty. */
 export type ActivityFilter = {
+  /** Who asks: other people's private accounts are left out. */
+  viewerId: number;
   from?: string;
   to?: string;
   accountId?: string;
@@ -25,6 +27,10 @@ export type ActivityRow = TransactionRow &
     account_type: string | null;
     /** Whose account it is; null = everyone's. */
     account_person_id: number | null;
+    /** 1: only one person sees the account, so everyone sees this one only if it is shared or older than that. */
+    account_private: 0 | 1;
+    /** 1: it is seen by one person alone, so it counts nowhere. */
+    only_you: 0 | 1;
     category: string | null;
     category_kind: CategoryKind | null;
     /** Your own tax tag, null when none is set. */

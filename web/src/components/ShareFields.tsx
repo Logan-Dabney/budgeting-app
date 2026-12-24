@@ -64,12 +64,15 @@ export function ShareFields({
   charge,
   people,
   pick,
+  fromPrivate = false,
   onChange,
 }: {
   charge: ShareableCharge;
   /** Who it can be shared with (peopleToShareWith). */
   people: SharedBalance[];
   pick: SharePick;
+  /** Paid from a private account: others see the charge only while it is shared, so only its owner can stop that. */
+  fromPrivate?: boolean;
   onChange: (pick: SharePick) => void;
 }) {
   // Tapping Other goes on to its amount; a sheet that opens on one doesn't.
@@ -88,7 +91,7 @@ export function ShareFields({
         : Math.floor((all * (pick.part === 'all' ? 100 : usual)) / 100);
   const refund = charge.amount < 0;
   const options: { part: SharePick['part']; label: string }[] = [
-    { part: 'no', label: 'No' },
+    ...(fromPrivate && !mine ? [] : [{ part: 'no' as const, label: 'No' }]),
     { part: 'usual', label: usual === 50 ? 'Half' : `${usual}%` },
     { part: 'all', label: 'All' },
     { part: 'other', label: 'Other' },
@@ -99,6 +102,13 @@ export function ShareFields({
         {mine ? 'You' : person.name} {refund ? 'got this back' : 'paid'}. How much of it is{' '}
         {mine ? `${person.name}’s` : 'yours'}?
       </p>
+      {fromPrivate && (
+        <p className="muted small">
+          {mine
+            ? 'It’s from an account only you see. Once shared, everyone sees this one charge, and it counts in the budget.'
+            : `It’s from ${person.name}’s private account, so only ${person.name} can stop sharing it.`}
+        </p>
+      )}
       {people.length > 1 && (
         <select
           aria-label="Share with"

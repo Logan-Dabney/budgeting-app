@@ -181,7 +181,13 @@ export class ConfigService implements IConfigService {
 
   getBanksAtRisk(changes: unknown): string[] {
     if (!this.#changesPlaidAccount(this.#checkChanges(changes))) return [];
-    return this.#readonlyLinkStore.getSyncableLinks('plaid').map((link) => link.institution_name || 'A linked bank');
+    return this.#readonlyLinkStore
+      .getSyncableLinks('plaid')
+      .map((link) =>
+        this.#readonlyLinkStore.isPrivateLink(link.item_id)
+          ? 'Someone’s private bank'
+          : link.institution_name || 'A linked bank',
+      );
   }
 
   saveConfigValues(changes: unknown): void {

@@ -40,7 +40,7 @@ export class AskReport extends BaseReport implements IReadonlyAskReport {
       where.push('t.amount <= :maxAmount');
       values.maxAmount = filter.maxAmount;
     }
-    const base = `FROM transaction_lines t JOIN accounts a USING (account_id) LEFT JOIN categories c ON c.id = t.category_id
+    const base = `FROM transaction_lines t JOIN account_labels a USING (account_id) LEFT JOIN categories c ON c.id = t.category_id
     LEFT JOIN transaction_notes n ON n.transaction_id = t.transaction_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`;
     const agg = this.db

@@ -2,15 +2,19 @@
 import { SIMPLEFIN_LINK_ID } from '../../config/constants.ts';
 import { HttpError } from '../../utils/http-errors.ts';
 import { describePlaidError } from '../../clients/plaid/plaid-client.ts';
-import { encryptAccessToken, readAccessToken } from './sync-service.ts';
+import { OTHERS_SIMPLEFIN_PROBLEM, encryptAccessToken, readAccessToken } from './sync-service.ts';
+import { makeSimplefinId } from './simplefin-helpers.ts';
 import type { ISharedCostService } from '../household/interfaces/shared-cost-service.ts';
 import type { IPlaidLink } from '../../clients/plaid/interfaces/plaid-client.ts';
 import type { ISimplefinClient } from '../../clients/simplefin/interfaces/simplefin-client.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { ISimplefinLinkStore } from '../../db/interfaces/simplefin-link-store.ts';
 import type { IReadonlyPersonStore } from '../../db/interfaces/person-store.ts';
+import type { IAccountStore } from '../../db/interfaces/account-store.ts';
+import type { ISkippedAccountStore } from '../../db/interfaces/skipped-account-store.ts';
+import type { IReadonlySimplefinAccountStore } from '../../db/interfaces/simplefin-account-store.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
-import type { LinkKind } from '../../db/types/link.ts';
+import type { LinkKind, LinkRow } from '../../db/types/link.ts';
 import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
 import type { IHistoryLoadService } from './interfaces/history-load-service.ts';
@@ -39,6 +43,9 @@ export class LinkService implements ILinkService {
   #getPlaidClient: () => IPlaidLink;
   #getSimplefinClient: () => ISimplefinClient;
   #linkStore: ILinkStore;
+  #accountStore: IAccountStore;
+  #skippedAccountStore: ISkippedAccountStore;
+  #readonlySimplefinAccountStore: IReadonlySimplefinAccountStore;
   #simplefinLinkStore: ISimplefinLinkStore;
   #readonlyPersonStore: IReadonlyPersonStore;
   #transactionRunner: ITransactionRunner;
@@ -53,6 +60,9 @@ export class LinkService implements ILinkService {
     getPlaidClient,
     getSimplefinClient,
     linkStore,
+    accountStore,
+    skippedAccountStore,
+    readonlySimplefinAccountStore,
     simplefinLinkStore,
     readonlyPersonStore,
     transactionRunner,
@@ -67,6 +77,9 @@ export class LinkService implements ILinkService {
     getPlaidClient: () => IPlaidLink;
     getSimplefinClient: () => ISimplefinClient;
     linkStore: ILinkStore;
+    accountStore: IAccountStore;
+    skippedAccountStore: ISkippedAccountStore;
+    readonlySimplefinAccountStore: IReadonlySimplefinAccountStore;
     simplefinLinkStore: ISimplefinLinkStore;
     readonlyPersonStore: IReadonlyPersonStore;
     transactionRunner: ITransactionRunner;
@@ -81,6 +94,9 @@ export class LinkService implements ILinkService {
     this.#getPlaidClient = getPlaidClient;
     this.#getSimplefinClient = getSimplefinClient;
     this.#linkStore = linkStore;
+    this.#accountStore = accountStore;
+    this.#skippedAccountStore = skippedAccountStore;
+    this.#readonlySimplefinAccountStore = readonlySimplefinAccountStore;
     this.#simplefinLinkStore = simplefinLinkStore;
     this.#readonlyPersonStore = readonlyPersonStore;
     this.#transactionRunner = transactionRunner;
@@ -92,14 +108,21 @@ export class LinkService implements ILinkService {
     this.#logService = logService;
   }
 
-  getConnections(): Connection[] {
+  getConnections(viewerId: number): Connection[] {
     const sandbox = new Set(
       this.#linkStore
         .getSyncableLinks('plaid')
         .filter((l) => readAccessToken(l, this.#encryptionKey)?.startsWith(SANDBOX_TOKEN))
         .map((l) => l.item_id),
     );
-    return this.#linkStore.getBankLinksOldestFirst().map((l) => ({ ...l, sandbox: sandbox.has(l.item_id) }));
+    return this.#linkStore.getBankLinksOldestFirst(viewerId).map((l) => ({
+      ...l,
+      last_error:
+        l.last_error && l.provider === 'simplefin' && l.linked_by !== viewerId
+          ? OTHERS_SIMPLEFIN_PROBLEM
+          : l.last_error,
+      sandbox: sandbox.has(l.item_id),
+    }));
   }
 
   // Step 1 of linking: a link token the app opens Plaid Link with. Banks send
@@ -117,9 +140,20 @@ export class LinkService implements ILinkService {
   // Step 2 of linking: Plaid Link hands back a public token, which is swapped
   // for a long-lived access token, stored encrypted, and synced right away. A bank keeps syncing
   // until its older transactions are in (history-load-service.ts), also when this first sync fails.
-  async linkConnection({ publicToken, institution, kind, linkedBy }: LinkRequest): Promise<LinkedConnection> {
+  async linkConnection({
+    publicToken,
+    institution,
+    kind,
+    linkedBy,
+    onlyMe = false,
+  }: LinkRequest): Promise<LinkedConnection> {
     const links = this.#linkStore;
     const linked = await this.#getPlaidClient().exchangePublicToken(publicToken);
+    if (onlyMe && !this.#readonlyPersonStore.getPersonById(linkedBy)) {
+      // Removed while the bank answered: nobody is left who may see it.
+      await this.#tellPlaid(linked.access_token);
+      throw new HttpError(409, 'You don’t use this app any more, so nothing was linked.');
+    }
     links.upsertLink({
       item_id: linked.item_id,
       access_token_enc: encryptAccessToken(linked.access_token, 'plaid', this.#encryptionKey),
@@ -127,6 +161,7 @@ export class LinkService implements ILinkService {
       institution_name: institution?.name ?? null,
       kind: linkKind(kind),
       linked_by: this.#whoLinked(linkedBy),
+      new_accounts_private: onlyMe ? 1 : 0,
     });
     const item = links.getLinkById(linked.item_id)!; // the row just upserted
     if (item.kind === 'bank') this.#historyLoadService.startHistoryLoad(item.item_id);
@@ -137,7 +172,7 @@ export class LinkService implements ILinkService {
   // SimpleFIN: the pasted setup token is swapped for access to every bank in that login, stored
   // encrypted. There is one such connection: a new token takes the old one's place, and the
   // accounts and their history stay.
-  async linkSimplefin(setupToken: string, linkedBy: number): Promise<LinkedConnection> {
+  async linkSimplefin(setupToken: string, linkedBy: number, onlyMe = false): Promise<LinkedConnection> {
     const accessUrl = await this.#getSimplefinClient().claimAccessUrl(setupToken);
     try {
       this.#transactionRunner.runInTransaction(() => {
@@ -149,6 +184,7 @@ export class LinkService implements ILinkService {
           kind: 'bank',
           provider: 'simplefin',
           linked_by: this.#whoLinked(linkedBy),
+          new_accounts_private: onlyMe ? 1 : 0,
         });
         this.#simplefinLinkStore.resetSimplefinLink(SIMPLEFIN_LINK_ID);
       });
@@ -174,10 +210,17 @@ export class LinkService implements ILinkService {
   // keys changed or are missing, say) nothing is removed unless `hereOnly` says to carry on.
   async removeConnection(
     itemId: string,
+    personId: number,
     { hereOnly = false }: { hereOnly?: boolean } = {},
   ): Promise<RemovedConnection | null> {
     const item = this.#linkStore.getLinkById(itemId);
     if (!item || item.kind === 'manual') return null;
+    // The same whatever is in it, so that nothing says whether some of its accounts are private.
+    const linker =
+      (item.linked_by !== null && this.#readonlyPersonStore.getPersonById(item.linked_by)) ||
+      this.#readonlyPersonStore.getOwner();
+    if (linker.id !== personId)
+      throw new HttpError(403, `${linker.name} linked this bank, so only ${linker.name} can remove it.`);
     // SimpleFIN has no call to disconnect: the owner removes the app on its site.
     const accessToken = item.provider === 'plaid' ? readAccessToken(item, this.#encryptionKey) : null;
     // A connection saved under an old ENCRYPTION_KEY can't be read, so Plaid can't
@@ -199,5 +242,44 @@ export class LinkService implements ILinkService {
     this.#sharedCostService.fitSharesToCharges();
     this.#historyLoadService.finishHistoryLoad(item.item_id);
     return { removed: item.item_id, plaid_notified: told };
+  }
+
+  deletePrivateAccountsOf(personId: number): LinkRow[] {
+    // Asked before the accounts go: after that, one with none left isn't private any more.
+    const links = this.#linkStore
+      .getSyncableLinks()
+      .filter((link) => link.linked_by === personId && this.#linkStore.isPrivateLink(link.item_id));
+    for (const account of this.#accountStore.getPrivateAccountsOf(personId)) {
+      const link = this.#linkStore.getLinkById(account.item_id);
+      if (link && link.kind !== 'manual') {
+        // SimpleFIN's own ids, which stay the same when the app gives an account another one.
+        const synced = this.#readonlySimplefinAccountStore.getSimplefinAccountById(account.account_id);
+        const id = synced ? makeSimplefinId(synced.conn_id, synced.remote_id) : account.account_id;
+        this.#skippedAccountStore.insertSkippedAccount(id, account.item_id);
+      }
+      this.#accountStore.deleteAccount(account.account_id);
+    }
+    for (const link of links) {
+      this.#linkStore.deleteLink(link.item_id);
+      this.#historyLoadService.finishHistoryLoad(link.item_id);
+    }
+    this.#sharedCostService.fitSharesToCharges();
+    return links;
+  }
+
+  async endConnections(links: LinkRow[]): Promise<void> {
+    for (const link of links) {
+      const accessToken = link.provider === 'plaid' ? readAccessToken(link, this.#encryptionKey) : null;
+      if (accessToken) await this.#tellPlaid(accessToken);
+    }
+  }
+
+  // Ends a connection that is gone here either way, so a failure is only logged.
+  async #tellPlaid(accessToken: string): Promise<void> {
+    try {
+      await this.#getPlaidClient().removeItem(accessToken);
+    } catch (err) {
+      this.#logService.logWarning(`Removed a connection without telling Plaid: ${describePlaidError(err)}`);
+    }
   }
 }

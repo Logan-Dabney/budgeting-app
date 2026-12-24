@@ -16,6 +16,7 @@ const ICON: Record<string, AlertIconShape> = {
   backup: 'warning',
   setup: 'warning',
   passcode: 'warning',
+  private: 'lock',
   test: 'dot',
 };
 

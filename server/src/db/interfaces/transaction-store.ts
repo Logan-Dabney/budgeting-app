@@ -22,16 +22,20 @@ import type {
 export interface IReadonlyTransactionStore {
   hasTransaction(transactionId: string): boolean;
   getTransactionById(transactionId: string): TransactionRow | undefined;
-  /** The oldest transaction's date, null when there are none. */
-  getFirstTransactionDate(): string | null;
-  /** Whole transactions between two days (inclusive), hidden ones left out. */
-  getTransactionsBetween(from: string, to: string): TransactionDay[];
-  /** Every transaction (the rule preview). */
-  getAllTransactions(): TransactionRow[];
+  /** The date of the oldest one everyone sees, null when there are none. */
+  getFirstSharedTransactionDate(): string | null;
+  /** The same, with their own private accounts. */
+  getFirstTransactionDateSeenBy(viewerId: number): string | null;
+  /** Whether everyone sees it (shared_transactions). */
+  isSharedTransaction(transactionId: string): boolean;
+  /** Whole transactions everyone sees between two days (inclusive), hidden ones left out. */
+  getSharedTransactionsBetween(from: string, to: string): TransactionDay[];
+  /** Every transaction everyone sees (the rule preview). */
+  getSharedTransactions(): TransactionRow[];
   /** Every transaction whose category you didn't pick by hand, except sorted ones someone owes you for. */
   getTransactionsWithoutHandPickedCategory(): CategorizeCandidate[];
-  /** Every transaction whose category you picked by hand, except charges someone owes you for. */
-  getTransactionsWithHandPickedCategory(): HandPicked[];
+  /** Every transaction everyone sees whose category you picked by hand, except charges someone owes you for. */
+  getSharedTransactionsWithHandPickedCategory(): HandPicked[];
   /** Your note and name for it; undefined when you set neither. */
   getTransactionNote(transactionId: string): TransactionNote | undefined;
   /** The tax tag you set yourself ('none' is one too); null when you set none. */

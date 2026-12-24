@@ -8,7 +8,7 @@ import { HISTORY_SYNC_TRIES } from '../../src/config/constants.ts';
 import { createHistorySync } from '../../src/jobs/scheduler.ts';
 import { addDays } from '../../src/utils/dates.ts';
 import type { IPlaidSync } from '../../src/clients/plaid/interfaces/plaid-client.ts';
-import { buildTestWiring } from '../wiring.ts';
+import { buildTestWiring, OWNER_ID } from '../wiring.ts';
 import { fakePlaid } from '../fakes.ts';
 
 const TODAY = '2026-12-22';
@@ -196,7 +196,7 @@ test('a first sync that fails is tried again, and it gives up after enough tries
 test('unlinking a bank stops the wait, and brokerages never start one', async () => {
   const s = start();
   const { item_id } = await s.link();
-  await s.services.linkService.removeConnection(item_id);
+  await s.services.linkService.removeConnection(item_id, OWNER_ID);
   assert.equal(s.groceries().loading, false);
   await s.link('investments');
   assert.equal(s.groceries().loading, false);

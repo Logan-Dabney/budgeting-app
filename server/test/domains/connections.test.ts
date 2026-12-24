@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
 import { encrypt } from '../../src/utils/crypto.ts';
 import { fakePlaid } from '../fakes.ts';
-import { buildTestWiring } from '../wiring.ts';
+import { buildTestWiring, OWNER_ID } from '../wiring.ts';
 
 test('Sandbox banks are marked, whatever environment the app is on now; the token is never in the answer', () => {
   const db = openDatabase(':memory:');
@@ -24,7 +24,7 @@ test('Sandbox banks are marked, whatever environment the app is on now; the toke
   add('unreadable', encrypt('access-sandbox-2', Buffer.alloc(32, 1)));
   add('demo', '');
   stores.links.insertManualLinkIfMissing('manual');
-  const links = services.linkService.getConnections();
+  const links = services.linkService.getConnections(OWNER_ID);
   assert.deepEqual(Object.fromEntries(links.map((l) => [l.item_id, l.sandbox])), {
     test: true,
     real: false,

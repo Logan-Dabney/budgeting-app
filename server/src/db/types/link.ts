@@ -23,12 +23,14 @@ export type LinkRow = {
   provider: LinkProvider;
   /** Who linked it; null for the manual one and the sample data. */
   linked_by: number | null;
+  /** 1: only linked_by sees the accounts it adds. */
+  new_accounts_private: 0 | 1;
 };
 
 /** A connection as the Accounts screen lists it: never the token or the cursor. */
 export type LinkSummary = Pick<
   LinkRow,
-  'item_id' | 'institution_name' | 'kind' | 'last_synced_at' | 'last_error' | 'created_at' | 'provider'
+  'item_id' | 'institution_name' | 'kind' | 'last_synced_at' | 'last_error' | 'created_at' | 'provider' | 'linked_by'
 >;
 
 /** What linking a connection saves. access_token_enc is already encrypted ('' for none). */
@@ -38,4 +40,6 @@ export type NewLink = Pick<
 > & {
   /** Plaid when left out. */
   provider?: LinkProvider;
+  /** Everyone sees its accounts when left out. */
+  new_accounts_private?: 0 | 1;
 };

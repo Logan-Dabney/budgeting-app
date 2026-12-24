@@ -5,6 +5,7 @@ import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { UncategorizedNote } from '../components/UncategorizedNote.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
+import { WentPrivate } from '../components/WentPrivate.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
 import { OwedMonthNote } from '../components/OwedMonthNote.tsx';
@@ -239,6 +240,7 @@ interface ReportParts {
     cash_change: number;
     investments_change: number;
     debt_paid_down: number;
+    went_private?: { person: string; date: string }[];
   } | null;
   investments: {
     end: number | null;
@@ -287,6 +289,7 @@ function NetWorthCard({ r, navigate }: { r: ReportParts; navigate: Navigate }) {
               <strong className={tone(nw.debt_paid_down)}>{signedMoney(nw.debt_paid_down, fmt0)}</strong>
             </div>
           </div>
+          <WentPrivate accounts={nw.went_private} />
         </>
       ) : (
         <p className="muted small">

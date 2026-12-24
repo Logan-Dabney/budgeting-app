@@ -2,9 +2,11 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from '../api/client.ts';
 import { SIMPLEFIN_GUIDE_URL, SIMPLEFIN_URL } from '../constants.ts';
+import { useWhose } from '../hooks/useWhose.ts';
 import { useError } from '../hooks/useError.ts';
 import { ErrorNote } from './ErrorNote.tsx';
 import { Sheet } from './Sheet.tsx';
+import { WhoSeesPicker } from './WhoSeesPicker.tsx';
 
 /** Links every bank in a SimpleFIN login with the setup token its site gives, or links it again. */
 export function SimplefinLinkSheet({
@@ -18,7 +20,9 @@ export function SimplefinLinkSheet({
   /** message: how it went. */
   onLinked: (message: string) => void;
 }) {
+  const askWhoSees = useWhose().length > 0 && !again;
   const [token, setToken] = useState('');
+  const [onlyMe, setOnlyMe] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
 
@@ -27,7 +31,10 @@ export function SimplefinLinkSheet({
     setSaving(true);
     setError(null);
     try {
-      const res = await api('/link/simplefin', { method: 'POST', body: { setup_token: token.trim() } });
+      const res = await api('/link/simplefin', {
+        method: 'POST',
+        body: { setup_token: token.trim(), ...(askWhoSees && { only_me: onlyMe }) },
+      });
       const { added, error: problem, skipped } = res.sync ?? {};
       // Counts come back when what SimpleFIN sent was saved, also when one of its banks failed.
       const linked =
@@ -76,6 +83,7 @@ export function SimplefinLinkSheet({
           autoCapitalize="none"
           spellCheck={false}
         />
+        {askWhoSees && <WhoSeesPicker label="Who sees these banks?" onlyMe={onlyMe} onChange={setOnlyMe} />}
         <ErrorNote error={error} />
         <button className="primary" disabled={saving || !token.trim()}>
           {saving ? 'Linking… this can take a minute' : 'Link'}

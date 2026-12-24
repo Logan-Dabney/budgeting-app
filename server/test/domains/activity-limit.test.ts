@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
-import { buildTestWiring } from '../wiring.ts';
+import { buildTestWiring, OWNER_ID } from '../wiring.ts';
 
 test('the Activity list never returns more than asked, even for a negative limit', () => {
   const db = openDatabase(':memory:');
@@ -17,7 +17,7 @@ test('the Activity list never returns more than asked, even for a negative limit
     );
   }
   // SQLite reads LIMIT -1 as no limit at all.
-  assert.equal(buildTestWiring(db).services.transactionService.getTransactions({ limit: -1 }).length, 1);
-  assert.equal(buildTestWiring(db).services.transactionService.getTransactions({ limit: 2 }).length, 2);
-  assert.equal(buildTestWiring(db).services.transactionService.getTransactions({}).length, 3);
+  assert.equal(buildTestWiring(db).services.transactionService.getTransactions({ limit: -1 }, OWNER_ID).length, 1);
+  assert.equal(buildTestWiring(db).services.transactionService.getTransactions({ limit: 2 }, OWNER_ID).length, 2);
+  assert.equal(buildTestWiring(db).services.transactionService.getTransactions({}, OWNER_ID).length, 3);
 });

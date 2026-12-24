@@ -36,6 +36,7 @@ import type { AccountRow } from '../../db/types/account.ts';
 import type { SimplefinAccountRow } from '../../db/types/simplefin.ts';
 import type { ExistingTransaction, SyncedTransaction } from '../../db/types/transaction.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
+import type { IReadonlySkippedAccountStore } from '../../db/interfaces/skipped-account-store.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { ISimplefinAccountStore } from '../../db/interfaces/simplefin-account-store.ts';
 import type { ISimplefinLinkStore } from '../../db/interfaces/simplefin-link-store.ts';
@@ -83,6 +84,7 @@ class LinkReplaced extends Error {}
 export class SimplefinSyncService implements ISimplefinSyncService {
   #getSimplefinClient: () => ISimplefinClient;
   #linkStore: ILinkStore;
+  #readonlySkippedAccountStore: IReadonlySkippedAccountStore;
   #simplefinLinkStore: ISimplefinLinkStore;
   #simplefinAccountStore: ISimplefinAccountStore;
   #simplefinPendingPairStore: ISimplefinPendingPairStore;
@@ -101,6 +103,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   constructor({
     getSimplefinClient,
     linkStore,
+    readonlySkippedAccountStore,
     simplefinLinkStore,
     simplefinAccountStore,
     simplefinPendingPairStore,
@@ -118,6 +121,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   }: {
     getSimplefinClient: () => ISimplefinClient;
     linkStore: ILinkStore;
+    readonlySkippedAccountStore: IReadonlySkippedAccountStore;
     simplefinLinkStore: ISimplefinLinkStore;
     simplefinAccountStore: ISimplefinAccountStore;
     simplefinPendingPairStore: ISimplefinPendingPairStore;
@@ -135,6 +139,7 @@ export class SimplefinSyncService implements ISimplefinSyncService {
   }) {
     this.#getSimplefinClient = getSimplefinClient;
     this.#linkStore = linkStore;
+    this.#readonlySkippedAccountStore = readonlySkippedAccountStore;
     this.#simplefinLinkStore = simplefinLinkStore;
     this.#simplefinAccountStore = simplefinAccountStore;
     this.#simplefinPendingPairStore = simplefinPendingPairStore;
@@ -220,7 +225,9 @@ export class SimplefinSyncService implements ISimplefinSyncService {
     try {
       const answer = await this.#getSimplefinClient().getAccounts(accessUrl, query);
       if (answer.problems.some((p) => p.tooManyRequests)) this.#simplefinLinkStore.pauseSimplefinLink(itemId, today);
-      return answer;
+      // Not the accounts that went with who kept them private.
+      const skipped = this.#readonlySkippedAccountStore.getSkippedAccountIds(itemId);
+      return { ...answer, accounts: answer.accounts.filter((a) => !skipped.has(makeSimplefinId(a.connId, a.id))) };
     } catch (err) {
       if (err instanceof SimplefinError && err.tooManyRequests) {
         this.#simplefinLinkStore.pauseSimplefinLink(itemId, today);

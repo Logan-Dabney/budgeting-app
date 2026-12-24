@@ -149,7 +149,11 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
       },
       cards: {
         owed: round2(
-          sum(this.#readonlyAccountStore.getAccountsOfType('credit').map((a) => Math.max(0, a.balance_current ?? 0))),
+          sum(
+            this.#readonlyAccountStore
+              .getSharedAccountsOfType('credit')
+              .map((a) => Math.max(0, a.balance_current ?? 0)),
+          ),
         ),
         usual_payment: round2(sum(recurring.card_payments.map((c) => c.amount))),
       },
@@ -208,7 +212,7 @@ export class PaycheckPlanService implements IReadonlyPaycheckPlanService {
   // The balance doesn't have pending charges in it yet.
   #getFundMoneyOnCards(): number {
     return sum(
-      this.#readonlyAccountStore.getAccountsOfType('credit').map((a) => {
+      this.#readonlyAccountStore.getSharedAccountsOfType('credit').map((a) => {
         const owed = (a.balance_current ?? 0) + this.#forecastReport.getPendingChargesTotal(a.account_id);
         return Math.max(0, Math.min(owed, this.#fundReport.getFundSpendingSinceCardPayment(a.account_id)));
       }),

@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { openDatabase } from '../../src/db/index.ts';
+import { dropViews } from '../../src/db/schema.ts';
 import { createApp } from '../../src/app.ts';
-import { buildTestWiring } from '../wiring.ts';
+import { buildTestWiring, OWNER_ID } from '../wiring.ts';
 import { loadConfig, isDemoMode, DEMO_PASSCODE } from '../../src/config/config.ts';
 import { VERSION } from '../../src/config/version.ts';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -46,7 +47,7 @@ test('seeds demo data, and clears it again', () => {
   assert.ok(n > 50, `expected many transactions, got ${n}`);
   assert.equal(demo.hasDemoData(), true);
   // A few are left to check, not every one there is.
-  const [last, now] = services.transactionService.getMonthsToCheck(services.dateService.getCurrentMonth());
+  const [last, now] = services.transactionService.getMonthsToCheck(services.dateService.getCurrentMonth(), OWNER_ID);
   assert.ok(last.count + now.count > 0 && last.count + now.count < 15, `${last.count} + ${now.count} to check`);
   assert.ok(db.prepare("SELECT COUNT(*) AS c FROM accounts WHERE item_id LIKE 'demo-%'").get().c >= 5);
   demo.clearDemoData();
@@ -270,10 +271,13 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
   // 0008: the settings saved in the app; 0009 and 0010: SimpleFIN;
   // 0011: the people, whose empty tables it can rebuild as they are; 0012: when accounts were added;
   // 0013: money owed back; 0014: the categories you checked; 0015: whose accounts and alerts are;
-  // 0016: who owes whom).
+  // 0016: who owes whom; 0017: private accounts).
   db.prepare('DELETE FROM schema_migrations WHERE version >= 2').run();
-  db.exec(`DROP VIEW transaction_lines;
-    DROP TABLE paybacks;
+  dropViews(db);
+  db.exec(`DROP TABLE paybacks;
+    DROP TABLE skipped_accounts;
+    ALTER TABLE accounts DROP COLUMN private_from;
+    ALTER TABLE items DROP COLUMN new_accounts_private;
     DROP TABLE shared_costs;
     DROP TABLE settle_ups;
     DROP TABLE usual_splits;
@@ -322,7 +326,7 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
   });
   const { services } = buildTestWiring(db, { plaid, config: { encryptionKey: key } });
   await services.syncService.syncAllConnections('auto');
-  const removed = await services.linkService.removeConnection('demo-bank');
+  const removed = await services.linkService.removeConnection('demo-bank', OWNER_ID);
   assert.equal(removed.plaid_notified, false);
   assert.ok(tokens.length > 0, 'the real connection was synced');
   assert.deepEqual([...new Set(tokens)], ['real-token'], 'only the real connection reached Plaid');

@@ -75,10 +75,10 @@ export class MonthlyReportService implements IMonthlyReportService {
 
   #getInvestmentMonth(from: string, to: string, nw: NetWorthChange | null) {
     const investmentActivity = this.#readonlyInvestmentActivityStore;
-    const dividends = round2(investmentActivity.getInvestmentCashTotal('dividends', from, to) ?? 0);
-    const deposits = round2(investmentActivity.getInvestmentCashTotal('deposits', from, to) ?? 0);
-    const withdrawals = round2(investmentActivity.getInvestmentCashTotal('withdrawals', from, to) ?? 0);
-    const hasAccounts = this.#readonlyAccountStore.getAccountsOfType(INVESTMENT_ACCOUNT_TYPES).length > 0;
+    const dividends = round2(investmentActivity.getSharedInvestmentCashTotal('dividends', from, to) ?? 0);
+    const deposits = round2(investmentActivity.getSharedInvestmentCashTotal('deposits', from, to) ?? 0);
+    const withdrawals = round2(investmentActivity.getSharedInvestmentCashTotal('withdrawals', from, to) ?? 0);
+    const hasAccounts = this.#readonlyAccountStore.getSharedAccountsOfType(INVESTMENT_ACCOUNT_TYPES).length > 0;
     if (!hasAccounts) return null;
     const change = nw ? nw.investments_change : null;
     return {

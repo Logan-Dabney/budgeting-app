@@ -198,22 +198,24 @@ for (const [kind, make] of Object.entries(LEGACY)) {
     delete after.shared_costs;
     delete after.settle_ups;
     delete after.usual_splits;
+    delete after.skipped_accounts;
     // 0014 adds checked_category_id to transactions: its category, as posted ones already here count as checked.
     after.transactions = after.transactions.map((row) => {
       const { checked_category_id: checked, ...rest } = row as Record<string, unknown>;
       assert.equal(checked, rest.pending ? null : rest.category_id);
       return rest;
     });
-    // 0015 adds whose an account is (everyone's), who linked a bank and who added an account (the owner).
+    // 0017 makes no account private. 0015 adds whose an account is (everyone's), who linked a bank and who added an account (the owner).
     const added: Record<string, Record<string, unknown>> = {
       transactions: { hidden: 0, import_source: null },
-      items: { provider: 'plaid', linked_by: 1 },
+      items: { provider: 'plaid', linked_by: 1, new_accounts_private: 0 },
       accounts: {
         import_column_map: null,
         institution_name: null,
         added_at: '2026-09-01 02:30:00',
         person_id: null,
         added_by: 1,
+        private_from: null,
       },
       categories: { rollover_since: null },
       receipts: { deleted_at: null },
