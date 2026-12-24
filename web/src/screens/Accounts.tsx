@@ -9,7 +9,7 @@ import { Empty } from '../components/Empty.tsx';
 import { Section } from '../components/Section.tsx';
 import { Balance } from '../components/Balance.tsx';
 import { fmt, isDebt, netBalance } from '../utils/format.ts';
-import { accountsByBank, staleLabel } from '../utils/accounts.ts';
+import { accountActivityHref, accountsByBank, hasActivity, staleLabel } from '../utils/accounts.ts';
 import type { SimplefinSetup } from '../../../shared/types/simplefin.ts';
 import type { Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
 import { dayAndTime, shortDateFromTimestamp } from '../utils/dates.ts';
@@ -151,7 +151,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
               <ul className="list tight">
                 {accts.map((a) => (
                   <li key={a.account_id}>
-                    <AccountRow id={isDebt(a) || a.provider === 'simplefin' ? a.account_id : null}>
+                    <AccountRow href={linkedHref(a)}>
                       <div>
                         <span>{a.name}</span>
                         <span className="muted small">
@@ -199,7 +199,7 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
           <ul className="list tight">
             {manual.data?.accounts.map((a) => (
               <li key={a.account_id}>
-                <AccountRow id={a.account_id}>
+                <AccountRow href={editHref(a.account_id)}>
                   <div>
                     <span>{a.name}</span>
                     <span className="muted small">
@@ -218,11 +218,20 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
   );
 }
 
-// An account you can edit (a card or loan, or one you added) opens its sheet in Settings › Accounts.
-function AccountRow({ id, children }: { id: string | null; children: ReactNode }) {
-  if (!id) return <div className="acct">{children}</div>;
+const editHref = (id: string) => `#/${SETUP}?from=accounts&edit=${encodeURIComponent(id)}`;
+
+// Where a linked account's row leads: a bank account or card to its transactions, a brokerage to its
+// holdings, a loan to its terms. Settings › Accounts edits the rest of them.
+function linkedHref(a: LinkedAccount): string | null {
+  if (hasActivity(a)) return accountActivityHref(a.account_id);
+  if (isDebt(a) || a.provider === 'simplefin') return editHref(a.account_id);
+  return a.type === 'investment' ? '#/insights?view=invest' : null;
+}
+
+function AccountRow({ href, children }: { href: string | null; children: ReactNode }) {
+  if (!href) return <div className="acct">{children}</div>;
   return (
-    <a className="acct as-button" href={`#/${SETUP}?from=accounts&edit=${encodeURIComponent(id)}`}>
+    <a className="acct as-button" href={href}>
       {children}
     </a>
   );

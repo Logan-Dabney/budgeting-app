@@ -18,3 +18,10 @@ export function accountsByBank(item: Item, accounts: LinkedAccount[]): { name: s
 /** What a SimpleFIN account's line says when it isn't up to date; null when it is. */
 export const staleLabel = (a: LinkedAccount): string | null =>
   a.missing_since ? 'no longer sent by SimpleFIN' : a.sync_error ? 'not updating' : null;
+
+/** Whether the account has everyday transactions (a bank account or a card), so Activity can list them. */
+export const hasActivity = (a: { type?: string | null }) => a.type === 'depository' || a.type === 'credit';
+
+/** Activity showing one account, every month. */
+export const accountActivityHref = (accountId: string) =>
+  `#/activity?${new URLSearchParams({ account_id: accountId, all: '1' })}`;

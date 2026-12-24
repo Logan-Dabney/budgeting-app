@@ -132,6 +132,8 @@ test('cash forecast counts a bill due on payday, and agrees with the bill calend
     days.map((d) => d.balance),
   );
   assert.equal(f.low.balance, Math.min(...days.map((d) => d.low)));
+  // The chart is drawn from the points, so the low it warns about has to be in them.
+  assert.equal(f.points.at(-1).low, f.low.balance);
 });
 
 test('cash forecast counts a late bill today, as the bill calendar does', () => {

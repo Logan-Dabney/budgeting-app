@@ -150,7 +150,7 @@ export class ForecastService implements IReadonlyForecastService {
       daily_spend: round2(dailySpend),
       bills_total: round2(-events.filter((e) => e.type !== 'income').reduce((s, e) => s + e.amount, 0)),
       events: events.map(({ fund_id: _fund, ...e }) => ({ ...e, amount: round2(e.amount) })),
-      points: days.map((d) => ({ date: d.date, balance: round2(d.balance) })),
+      points: days.map((d) => ({ date: d.date, low: round2(d.low), balance: round2(d.balance) })),
       low: { date: low.date, balance: round2(low.balance) },
       end_balance: round2(days[days.length - 1].balance),
     };

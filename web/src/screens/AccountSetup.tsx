@@ -17,7 +17,7 @@ import { ImportSheet } from '../components/ImportSheet.tsx';
 import { dayAndTime, shortDateFromTimestamp } from '../utils/dates.ts';
 import { Balance } from '../components/Balance.tsx';
 import { isDebt, plural } from '../utils/format.ts';
-import { accountsByBank, staleLabel } from '../utils/accounts.ts';
+import { accountActivityHref, accountsByBank, hasActivity, staleLabel } from '../utils/accounts.ts';
 import type { SimplefinSetup } from '../../../shared/types/simplefin.ts';
 import type { Account, Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
 import { useIsOwner } from '../hooks/usePerson.ts';
@@ -227,8 +227,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
 
   // Bank accounts and cards, linked or added by you, can take transactions from a file.
   const importable = [...(accounts.data ?? []), ...(manual.data?.accounts ?? [])].filter(
-    (a, i, all) =>
-      (a.type === 'depository' || a.type === 'credit') && all.findIndex((b) => b.account_id === a.account_id) === i,
+    (a, i, all) => hasActivity(a) && all.findIndex((b) => b.account_id === a.account_id) === i,
   );
 
   return (
@@ -550,6 +549,7 @@ function ManualSheet({
   const [baths, setBaths] = useState(account.bathrooms ?? '');
   const [sqft, setSqft] = useState(account.square_footage ?? '');
   const [saving, setSaving] = useState(false);
+  const [edited, setEdited] = useState(false);
   const [error, setError] = useError();
   const debt = kinds.find((k) => k.id === kind)?.debt;
   const home = kind === 'property';
@@ -607,7 +607,7 @@ function ManualSheet({
 
   return (
     <Sheet title={account.account_id ? (account.name ?? '') : 'Add an account'} onClose={onClose}>
-      <form className="form" onSubmit={save}>
+      <form className="form" onSubmit={save} onChange={() => setEdited(true)}>
         <label htmlFor="m-kind">What is it?</label>
         <select id="m-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
           <optgroup label="Something you own">
@@ -802,6 +802,12 @@ function ManualSheet({
         <button className="primary" disabled={saving}>
           Save
         </button>
+        {/* Leaving drops what you typed, so it's there only until you change something. */}
+        {account.account_id && hasActivity(account) && !edited && (
+          <a className="link" href={accountActivityHref(account.account_id)}>
+            See its transactions
+          </a>
+        )}
         {isOwner && account.account_id && (
           <button type="button" className="secondary danger" onClick={remove}>
             Remove
