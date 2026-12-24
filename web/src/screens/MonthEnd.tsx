@@ -3,6 +3,7 @@ import type { MonthOwed } from '../../../shared/types/owed.ts';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
+import { ToCheckNote } from '../components/ToCheckNote.tsx';
 import { UncategorizedNote } from '../components/UncategorizedNote.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
@@ -145,6 +146,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
             categories={data.summary.categories}
             navigate={navigate}
           />
+          <ToCheckNote month={month} navigate={navigate} />
           {!isCurrent && (
             <button className="secondary report-link" onClick={() => navigate('report', { month })}>
               See the full {monthLabel(month)} report

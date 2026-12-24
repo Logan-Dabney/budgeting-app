@@ -407,6 +407,7 @@ const MEMBER_ROUTES = [
   'GET /transactions/:id/paybacks',
   'GET /transactions/:id/receipts',
   'GET /transactions/:id/rule',
+  'GET /transactions/to-check',
   'GET /trends',
   'PATCH /transactions',
   'PATCH /transactions/:id',
@@ -459,6 +460,7 @@ const MEMBER_ROUTES = [
   'PUT /transactions/:id/splits',
   'PUT /transactions/:id/splits/:splitId/tax',
   'PUT /transactions/:id/tax',
+  'PUT /transactions/checked',
 ];
 
 type Layer = { route?: { path: string; methods: Record<string, boolean> }; handle: { stack?: Layer[] } };

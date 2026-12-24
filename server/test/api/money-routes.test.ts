@@ -1,5 +1,6 @@
 // The money routes no other test calls over HTTP: a month's budget, applying and undoing a
-// month end, goals, settings, deleting a fund contribution, and changing several transactions. Their answers and status codes.
+// month end, goals, settings, deleting a fund contribution, changing several
+// transactions, and checking the app's categories. Their answers and status codes.
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +15,7 @@ import type { GoalWithPace } from '../../src/domains/funds/types/goal.ts';
 import type { FundPlan } from '../../../shared/types/funds.ts';
 import type { SuggestedBudgets } from '../../../shared/types/budget.ts';
 import type { OwedPart, Payback } from '../../../shared/types/owed.ts';
-import type { BulkChange } from '../../../shared/types/transactions.ts';
+import type { BulkChange, MonthToCheck } from '../../../shared/types/transactions.ts';
 import type { AllocationRow } from '../../src/db/types/allocation.ts';
 
 const config = { appPasscode: 'test-pass', encryptionKey: randomBytes(32), plaidEnv: 'sandbox', timezone: 'UTC' };
@@ -273,4 +274,28 @@ test('API: changing several transactions, and putting them back', async (t) => {
   assert.equal(undo.status, 200);
   // Back to the category the app picks.
   assert.deepEqual({ ...categoryOf('food') }, { category_id: categoryId('Dining Out'), category_source: 'plaid' });
+});
+
+test("API: the app's categories to check, and saying one is right", async (t) => {
+  const { db, call, categoryId } = await start(t);
+  db.prepare("UPDATE transactions SET category_id = ?, category_source = 'plaid' WHERE transaction_id = 'food'").run(
+    categoryId('Dining Out'),
+  );
+  const count = async () => (await call<MonthToCheck[]>('GET', '/api/transactions/to-check')).body;
+  const list = async () =>
+    (await call<{ transaction_id: string }[]>('GET', '/api/transactions?to_check=true')).body.map(
+      (r) => r.transaction_id,
+    );
+  assert.deepEqual(await count(), [
+    { month: '2026-11', count: 1 },
+    { month: '2026-12', count: 0 },
+  ]);
+  assert.deepEqual(await list(), ['food']);
+  assert.equal((await call('PUT', '/api/transactions/checked', {})).status, 400);
+  const saved = await call('PUT', '/api/transactions/checked', {
+    transactions: [{ transaction_id: 'food', category_id: categoryId('Dining Out') }],
+  });
+  assert.deepEqual([saved.status, saved.body], [200, { saved: 1 }]);
+  assert.equal((await count())[0].count, 0);
+  assert.deepEqual(await list(), []);
 });

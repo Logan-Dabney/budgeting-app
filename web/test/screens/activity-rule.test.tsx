@@ -16,6 +16,7 @@ let preview: { matches: number; by_hand: number; past: number; examples: string[
 vi.mock('../../src/api/client.ts', () => ({
   api: vi.fn(async (path: string, options?: { body?: unknown }) => {
     calls.push({ path, body: options?.body });
+    if (path === '/transactions/to-check') return [];
     if (path.startsWith('/transactions?')) {
       return [
         {

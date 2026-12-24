@@ -59,6 +59,7 @@ let matches: unknown[] = [];
 vi.mock('../../src/api/client.ts', () => ({
   api: vi.fn(async (path: string, options?: { method?: string; body?: { splits?: object[] } }) => {
     calls.push({ path, method: options?.method, body: options?.body });
+    if (path === '/transactions/to-check') return [];
     if (path.startsWith('/transactions?')) return rows;
     if (path === '/categories')
       return [

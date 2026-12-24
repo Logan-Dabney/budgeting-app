@@ -101,10 +101,14 @@ function addRows(db: DatabaseSync, { withFunds }: { withFunds: boolean }) {
   if (withFunds) {
     db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, category_id, fund_id)
         VALUES ('t1', 'a', '2026-11-01', 'Oil change', 80, 1, 1), ('t2', 'a', '2026-11-02', 'Old', 5, 1, 99);
+      INSERT INTO transactions (transaction_id, account_id, date, name, amount, category_id, pending)
+        VALUES ('t3', 'a', '2026-11-03', 'Not posted yet', 6, 1, 1);
       UPDATE transaction_splits SET fund_id = 1;`);
   } else {
     db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, category_id)
-      VALUES ('t1', 'a', '2026-11-01', 'Oil change', 80, 1), ('t2', 'a', '2026-11-02', 'Old', 5, 1)`);
+      VALUES ('t1', 'a', '2026-11-01', 'Oil change', 80, 1), ('t2', 'a', '2026-11-02', 'Old', 5, 1);
+      INSERT INTO transactions (transaction_id, account_id, date, name, amount, category_id, pending)
+      VALUES ('t3', 'a', '2026-11-03', 'Not posted yet', 6, 1, 1)`);
   }
 }
 
@@ -189,6 +193,12 @@ for (const [kind, make] of Object.entries(LEGACY)) {
     // 0013 adds an empty paybacks table and two columns to transaction_splits: no part is owed.
     assert.deepEqual(after.paybacks, []);
     delete after.paybacks;
+    // 0014 adds checked_category_id to transactions: its category, as posted ones already here count as checked.
+    after.transactions = after.transactions.map((row) => {
+      const { checked_category_id: checked, ...rest } = row as Record<string, unknown>;
+      assert.equal(checked, rest.pending ? null : rest.category_id);
+      return rest;
+    });
     const added: Record<string, Record<string, unknown>> = {
       transactions: { hidden: 0, import_source: null },
       items: { provider: 'plaid' },
@@ -242,7 +252,7 @@ test('after the upgrade, the fund foreign keys work on an old database', (t) => 
   const path = join(tempDir(t), 'budget.db');
   LEGACY.version0(path);
   const db = openDatabase(path);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transaction_lines').get()?.n, 2);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transaction_lines').get()?.n, 3);
   db.exec("DELETE FROM tax_tags WHERE transaction_id = 'gone'");
   // Deleting the fund clears it everywhere through the foreign key.
   buildTestWiring(db).services.fundService.deleteFund(1);
@@ -329,7 +339,7 @@ test('a later file runs once, on new and old databases, and keeps rows pointing 
   runMigrations(db, dir);
   assert.equal(applied(db).length, NEXT);
   // The rebuild kept the rows and the ones pointing at them (no cascade while it ran).
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions').get()?.n, 2);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions').get()?.n, 3);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tax_tags WHERE transaction_id = 't1'").get()?.n, 1);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM receipts').get()?.n, 1);
   db.close();

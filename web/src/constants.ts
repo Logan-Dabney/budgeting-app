@@ -48,6 +48,8 @@ export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 export const TOAST_MS = 6000;
 // The same after changing several transactions at once: there is more to look over before Undo goes.
 export const BULK_TOAST_MS = 15000;
+// After a ✓ on the list to check, the next row slides under your thumb: another tap this soon is a slip.
+export const TICK_PAUSE_MS = 400;
 
 // How long Activity waits after you stop typing before it searches every month on the server.
 export const SEARCH_PAUSE_MS = 250;

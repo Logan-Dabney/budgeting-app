@@ -14,7 +14,7 @@ export interface IPendingChargeService {
   /**
    * For each posted transaction a bank sync added that a file import had already added: everything
    * you set on it and what it paid back move to the bank's copy, and the imported row is deleted. Hidden
-   * moves only when the names match too. Call it with the
+   * and a category you checked move only when the names match too. Call it with the
    * bank's copies saved.
    */
   replaceImportedTwins(added: ImportedTwinQuery[]): void;

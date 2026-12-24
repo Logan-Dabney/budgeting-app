@@ -42,6 +42,7 @@ let before: Record<string, unknown>[] = [
 vi.mock('../../src/api/client.ts', () => ({
   api: vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ path, method: options?.method, body: options?.body });
+    if (path === '/transactions/to-check') return [];
     if (path.startsWith('/transactions?')) return rows;
     if (path === '/transactions') {
       if (fails) throw new Error('No connection');

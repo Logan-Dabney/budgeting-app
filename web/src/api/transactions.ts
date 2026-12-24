@@ -1,5 +1,5 @@
-// Changing several transactions at once, and undoing it.
-import type { BulkChange, BulkFields, TransactionBefore } from '../../../shared/types/transactions.ts';
+// Changing several transactions at once and undoing it, and checking the categories the app picked.
+import type { BulkChange, BulkFields, CheckedCategory, TransactionBefore } from '../../../shared/types/transactions.ts';
 import { api } from './client.ts';
 
 /** The same change to every one of them, all saved together or not at all. */
@@ -40,3 +40,7 @@ export function undoList(before: TransactionBefore[], shown: ShownTransaction[])
 /** Undo: puts each one back as `undoList` says it was. */
 export const restoreTransactions = (transactions: TransactionBefore[]): Promise<{ restored: number }> =>
   api('/transactions/restore', { method: 'POST', body: { transactions } });
+
+/** These categories are right (or null: not checked after all), as you saw them. */
+export const saveChecked = (transactions: CheckedCategory[]): Promise<{ saved: number }> =>
+  api('/transactions/checked', { method: 'PUT', body: { transactions } });

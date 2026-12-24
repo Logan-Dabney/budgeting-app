@@ -13,6 +13,8 @@ export type ActivityFilter = {
   q?: string;
   /** true: hidden transactions too. Left out, they are. */
   showHidden?: boolean;
+  /** true: only the ones to check, so never a hidden one. */
+  toCheck?: boolean;
 };
 
 export type ActivityRow = TransactionRow &

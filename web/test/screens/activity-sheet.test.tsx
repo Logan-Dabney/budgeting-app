@@ -42,6 +42,7 @@ const txn = () => ({
 vi.mock('../../src/api/client.ts', () => ({
   api: vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ path, method: options?.method, body: options?.body });
+    if (path === '/transactions/to-check') return [];
     if (path.startsWith('/transactions?')) return [txn()];
     if (path === '/categories') {
       return [

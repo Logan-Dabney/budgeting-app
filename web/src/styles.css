@@ -932,7 +932,8 @@ button.secondary.danger {
   font-weight: 600;
 }
 /* The note's action on its own line, with room for a thumb. */
-.uncategorized-note .as-link {
+.uncategorized-note .as-link,
+.to-check-note .as-link {
   display: block;
   min-height: 44px;
   margin-bottom: -10px;
@@ -1265,11 +1266,9 @@ button.secondary.danger {
 .select-bar > span {
   display: flex;
   flex-direction: column;
+  flex: 1;
   font-size: var(--fs-row);
   font-variant-numeric: tabular-nums;
-}
-.select-bar > span {
-  flex: 1;
 }
 .select-bar button.link {
   min-height: 44px;
@@ -1281,6 +1280,80 @@ button.secondary.danger {
 }
 .app:has(.select-bar) .tabbar {
   visibility: hidden;
+}
+
+/* The categories to check: the card that leads there, and the ✓ beside each row. */
+.to-check-card {
+  width: 100%;
+  margin: 4px 0 14px;
+  padding: 12px 16px;
+  border: 0;
+  text-align: left;
+}
+.to-check-card.settings-row > .cat-icon {
+  display: grid;
+}
+.to-check-card.settings-row > .to-check-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.to-check-intro {
+  margin: 0 6px;
+  font-size: var(--fs-sub);
+  font-weight: 600;
+}
+.check-rest {
+  min-height: 44px;
+  margin-left: 6px;
+}
+.to-check-intro:focus {
+  outline: none;
+}
+.to-check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.to-check-row .txn {
+  flex: 1;
+  min-width: 0;
+}
+/* The ✓ takes room, and the name is what you judge the category by. */
+.to-check-row .txn-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+.check-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-on-soft);
+  transition: transform 0.12s ease;
+}
+.check-btn:active {
+  transform: scale(0.92);
+}
+.check-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.check-all {
+  margin-top: 18px;
+  /* Clear of the message bar, whose Undo stays up a while. */
+  margin-bottom: 72px;
 }
 
 /* ---- Login ---- */

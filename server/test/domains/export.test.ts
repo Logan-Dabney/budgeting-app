@@ -101,6 +101,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
     'fund_source',
     'hidden',
     'import_source',
+    'checked_category_id',
   ],
   transaction_splits: [
     'id',

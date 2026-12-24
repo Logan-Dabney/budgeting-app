@@ -629,6 +629,10 @@ export class DemoService implements IDemoService {
         const latest = [...targetRuns].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 2);
         for (const run of latest) this.#transactionStore.setTransactionCategory(run.id, groceries.id, 'user');
       }
+      // Everything but the last few days is checked, so the list to check is a short one.
+      for (const t of this.#transactionStore.getAllTransactions())
+        if (t.transaction_id.startsWith(DEMO_PREFIX) && t.date < addDays(today, -4))
+          this.#transactionStore.setCheckedCategory(t.transaction_id, t.category_id);
 
       // Six months of net worth history, trending up with some wobble.
       const end = this.#netWorthService.recordNetWorth(today);

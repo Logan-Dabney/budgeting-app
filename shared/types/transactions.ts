@@ -1,4 +1,5 @@
-// Changing several transactions at once (PATCH /api/transactions) and undoing it.
+// Changing several transactions at once (PATCH /api/transactions) and undoing it, and checking the
+// categories the app picked.
 
 /** What a bulk change sets; a field left out stays as it is on each transaction. */
 export type BulkFields = {
@@ -34,3 +35,9 @@ export type BulkChange = {
   /** For Undo: each one it changed, as it was. */
   before: TransactionBefore[];
 };
+
+/** How many of a month's ('YYYY-MM') transactions are in a category the app picked and you haven't checked. */
+export type MonthToCheck = { month: string; count: number };
+
+/** You looked, and this category is right for it. null: not checked after all (Undo). */
+export type CheckedCategory = { transaction_id: string; category_id: number | null };
