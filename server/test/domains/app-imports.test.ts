@@ -467,6 +467,13 @@ test('what an import refuses, saving nothing', () => {
   );
   // Too big for one account, so it starts left out, and the rest of the file can still go in.
   assert.equal(svc.previewAppImport(many, null)!.accounts[0].accountId, null);
+  // The same for two that are too big only together.
+  let half = 0;
+  const two = many.replace(/"Checking"/g, (name) => (half++ % 2 ? '"checking "' : name));
+  assert.deepEqual(
+    svc.previewAppImport(two, null)!.accounts.map((a) => a.accountId),
+    [null, null],
+  );
   assert.equal(stores.categories.countCategories(), before);
   assert.deepEqual(rows('chk'), []);
 });

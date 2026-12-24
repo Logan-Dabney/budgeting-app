@@ -174,21 +174,21 @@ export class AppImportService implements IAppImportService {
       if (list) list.push(row);
       else byName.set(row.account, [row]);
     }
-    // None for one too big to take: refusing it here would leave no way to choose "leave it out".
-    const suggest = (name: string, transactions: number): string | null => {
-      if (transactions > MAX_APP_IMPORT_ACCOUNT_ROWS) return null;
-      const same = into.filter((a) => !a.needsSync && wordKey(name) !== '' && wordKey(a.name) === wordKey(name));
-      return same.length === 1 ? same[0].accountId : null;
+    const countOf = (list: ExportRow[]) => list.filter((r) => !r.skip).length;
+    // None when all of the file's accounts by that name are together too big for one of yours:
+    // refusing them here would leave no way to choose "leave it out".
+    const suggest = (name: string): string | null => {
+      const isSame = (other: string) => wordKey(name) !== '' && wordKey(other) === wordKey(name);
+      const same = into.filter((a) => !a.needsSync && isSame(a.name));
+      const transactions = [...byName].reduce((sum, [n, list]) => (isSame(n) ? sum + countOf(list) : sum), 0);
+      return same.length === 1 && transactions <= MAX_APP_IMPORT_ACCOUNT_ROWS ? same[0].accountId : null;
     };
-    const accounts = [...byName].map(([name, list]) => {
-      const transactions = list.filter((r) => !r.skip).length;
-      return {
-        name,
-        transactions,
-        accountId: choices.accounts.has(name) ? choices.accounts.get(name)! : suggest(name, transactions),
-        linkedFrom: null as string | null,
-      };
-    });
+    const accounts = [...byName].map(([name, list]) => ({
+      name,
+      transactions: countOf(list),
+      accountId: choices.accounts.has(name) ? choices.accounts.get(name)! : suggest(name),
+      linkedFrom: null as string | null,
+    }));
 
     // Two of the file's accounts can go into one of yours, so the rows are checked by yours.
     const rows: PlannedRow[] = [];
