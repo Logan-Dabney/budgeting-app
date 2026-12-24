@@ -11,6 +11,7 @@ import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { SaveButton } from '../components/SaveButton.tsx';
 import { Section } from '../components/Section.tsx';
+import { ThemePicker } from '../components/ThemePicker.tsx';
 import {
   faceIdCancelled,
   faceIdKeyOnThisDevice,
@@ -158,6 +159,9 @@ export default function Settings({
           </svg>
         </a>
       )}
+
+      <h2 className="group-h">Appearance</h2>
+      <ThemePicker />
 
       <h2 className="group-h">Security</h2>
       <FaceIdCard show={params.get('view') === 'faceid'} />

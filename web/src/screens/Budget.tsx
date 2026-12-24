@@ -269,7 +269,7 @@ export default function Budget({
                                 : `${fmt0(c.remaining)} left`}
                           </span>
                         </div>
-                        {budgeted && <Bar value={c.spent} max={c.available} over={over} />}
+                        {budgeted && <Bar value={c.spent} max={c.available} over={over} category={c.name} />}
                         <div className="cat-sub muted">
                           {fmt(c.spent)}
                           {budgeted ? ` of ${fmt0(Math.max(0, c.available))}` : ', no budget set'}

@@ -279,7 +279,7 @@ function SpendingCard({ r }: { r: Review }) {
                   <span>{c.name}</span>
                   <span>{fmt0(c.spent)}</span>
                 </div>
-                <Bar value={c.spent} max={most} />
+                <Bar value={c.spent} max={most} category={c.name} />
                 {/* One month's average is the amount above. */}
                 {r.months.length > 1 && (
                   <div className="cat-sub muted">

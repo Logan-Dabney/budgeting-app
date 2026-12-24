@@ -1,7 +1,11 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { applySavedTheme } from './hooks/useTheme.ts';
 import './styles.css';
+import './themes.css';
+
+applySavedTheme();
 
 // index.html always has the #root element.
 createRoot(document.getElementById('root')!).render(

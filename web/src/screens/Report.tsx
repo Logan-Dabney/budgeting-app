@@ -158,7 +158,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
                             : fmt0(c.spent)}
                         </span>
                       </div>
-                      <Bar value={c.spent} max={c.budget} over={c.over} />
+                      <Bar value={c.spent} max={c.budget} over={c.over} category={c.name} />
                       <div className="cat-sub muted">
                         {fmt(c.spent)}
                         {c.budget > 0 ? ` of ${fmt0(c.budget)}` : ''}

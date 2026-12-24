@@ -63,3 +63,27 @@ export const SIMPLEFIN_URL = 'https://beta-bridge.simplefin.org/';
 
 // How often Budget looks again while a newly linked bank's history is coming in.
 export const HISTORY_CHECK_MS = 20 * 1000;
+
+// The looks you can pick in Settings > Appearance. Each id is a [data-theme] in styles.css (original)
+// or themes.css. `bar` is the page's background there, light and dark: the phone colors its status bar with it.
+export const THEMES = [
+  {
+    id: 'original',
+    label: 'Original',
+    note: 'Purple, round and bright',
+    bar: { light: '#f2f1fa', dark: '#121027' },
+  },
+  {
+    id: 'quiet',
+    label: 'Quiet',
+    note: 'Black and white, color only where it matters',
+    bar: { light: '#ffffff', dark: '#171615' },
+  },
+  {
+    id: 'night-blue',
+    label: 'Night blue',
+    note: 'Cool blue, categories in color',
+    bar: { light: '#eef1f6', dark: '#000814' },
+  },
+] as const;
+export type ThemeId = (typeof THEMES)[number]['id'];

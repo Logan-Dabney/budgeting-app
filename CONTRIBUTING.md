@@ -95,7 +95,9 @@ the code to the folder it belongs in rather than turning the rule off.
 
 ```
 web/src/main.tsx  starts the app (index.html loads it); App.tsx: the tabs, sign-in and locking
-web/src/styles.css
+web/src/styles.css  every style, and the color, size and weight tokens with the Original theme's values
+web/src/themes.css  the other themes (Quiet, Night blue): the same tokens with other values, then the few
+                 shapes a token can't say
 web/src/api/        talking to the server: client.ts (api(), the session token), auth.ts (signing
                  in), faceid.ts, receipts.ts, push.ts, files.ts (downloading a file)
 web/src/screens/    one file per screen
@@ -106,10 +108,15 @@ web/src/components/ shared UI pieces, one per file (Sheet.tsx, Section.tsx, Mont
 web/src/hooks/      React hooks, one per file (useApi.ts, useError.ts)
 web/src/types/      shapes of what the server sends that more than one screen uses, one file per
                  area (accounts.ts), types only; shapes the server uses too go in shared/types/
-web/src/utils/      helpers with no app imports: dates.ts, errors.ts, files.ts (share or save a file), format.ts (money, counts with their word, lists of names), storage.ts
+web/src/utils/      helpers with no app imports: category-colors.ts (each category's color token), dates.ts, errors.ts, files.ts (share or save a file), format.ts (money, counts with their word, lists of names), storage.ts
 web/src/constants.ts  fixed values and lists
 web/test/        Vitest tests, in the same folders as src/
 ```
+
+Styles use the tokens at the top of `styles.css`, never a fixed color or font weight, so that every theme
+follows. A new color token needs a value in `themes.css` too, for light and dark; `test/styles.test.ts`
+fails without one. To add a theme, add its blocks to `themes.css` and its entry to `THEMES` in
+`constants.ts`.
 
 ESLint checks which web folder may import which (`npm run lint` in `web/`, one block per folder in
 `web/eslint.config.js`). As on the server, importing only types (`import type`) is always allowed.
