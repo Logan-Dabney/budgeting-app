@@ -951,6 +951,13 @@ button.secondary.danger {
 .note.warn {
   background: var(--warn-bg);
 }
+/* A link can lead to a card: clear of the status bar, and in demo mode of its banner. */
+.card.fold {
+  scroll-margin-top: calc(env(safe-area-inset-top) + 16px);
+}
+.demo-banner + .screen .card.fold {
+  scroll-margin-top: calc(env(safe-area-inset-top) + 44px);
+}
 /* The way to the bank's card: on one line, with room for a thumb. */
 .sign-in-note a.link {
   display: inline-flex;
@@ -1553,7 +1560,8 @@ button.secondary.danger {
 .alert-icon.price,
 .alert-icon.lowbalance,
 .alert-icon.backup,
-.alert-icon.setup {
+.alert-icon.setup,
+.alert-icon.signin {
   background: var(--neg-soft);
   color: var(--neg);
 }

@@ -180,7 +180,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
       setError(
         refused
           ? new Error(
-              'Plaid doesn’t know your return address yet, so no bank can be linked. Add it in Plaid’s dashboard under Allowed redirect URIs, or clear it in Settings > Keys and services.',
+              'Plaid doesn’t know your return address yet, so it can’t open your bank. Add it in Plaid’s dashboard under Allowed redirect URIs, or clear it in Settings > Keys and services.',
             )
           : err,
       );
@@ -203,6 +203,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
 
   const onRepaired = async (itemId: string) => {
     setLink(null);
+    setBusy(true);
     setStatus({ text: 'Signed in. Pulling in what’s new…' });
     try {
       const res = await api(`/link/repair/${encodeURIComponent(itemId)}/sync`, { method: 'POST' });
@@ -215,6 +216,8 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
     } catch (err) {
       setStatus(null);
       setError(err);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -314,10 +317,15 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
             {item.needs_sign_in && (
               <>
                 <p className="note error">
-                  This bank needs you to sign in again. Your transactions and categories stay, and the app catches up on
-                  what it missed.
+                  {item.institution_name || 'This bank'} needs you to sign in again. Your transactions and categories
+                  stay, and the app catches up on what it missed.
                 </p>
-                <button className="primary sign-in-again" onClick={() => startRepair(item.item_id)} disabled={busy}>
+                <button
+                  className="primary sign-in-again"
+                  onClick={() => startRepair(item.item_id)}
+                  disabled={busy}
+                  aria-label={`Sign in again to ${item.institution_name || 'this bank'}`}
+                >
                   Sign in again
                 </button>
               </>
@@ -555,7 +563,8 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
           onRepaired={onRepaired}
           onExit={(err) => {
             setLink(null);
-            if (err) setError(new Error(err.display_message || err.error_message || 'Linking was cancelled.'));
+            const cancelled = 'repairItemId' in link.pending ? 'Signing in was cancelled.' : 'Linking was cancelled.';
+            if (err) setError(new Error(err.display_message || err.error_message || cancelled));
           }}
         />
       )}

@@ -120,6 +120,15 @@ const SIGN_IN_EXPIRED = 'ITEM_LOGIN_REQUIRED';
 export const needsSignIn = (link: Pick<LinkRow, 'provider' | 'last_error'>): boolean =>
   link.provider === 'plaid' && Boolean(link.last_error?.startsWith(SIGN_IN_EXPIRED));
 
+// Plaid's codes for trouble that passes: its own, the bank's, or too many requests.
+const PASSING_TROUBLE = /^(INSTITUTION_|INTERNAL_SERVER_ERROR|PLANNED_MAINTENANCE|RATE_LIMIT|TRANSACTIONS_SYNC_LIMIT)/;
+
+/** Whether a failed sync says nothing about the connection itself: it never got a clear answer from Plaid. */
+function isPassingTrouble(err: unknown): boolean {
+  const code = plaidErrorCode(err);
+  return code === undefined || PASSING_TROUBLE.test(code);
+}
+
 // How the log names a sync.
 const syncOf = (item: LinkRow): string => `Syncing ${item.institution_name || 'a connection'}`;
 
@@ -231,7 +240,8 @@ export class SyncService implements ISyncService {
     } catch (err) {
       const message = describePlaidError(err);
       this.#logFailure(syncOf(item), err);
-      links.setLinkError(item.item_id, message);
+      // An expired sign-in is still expired while Plaid can't be reached, and still the thing to fix.
+      if (!(needsSignIn(item) && isPassingTrouble(err))) links.setLinkError(item.item_id, message);
       return { error: message };
     }
   }

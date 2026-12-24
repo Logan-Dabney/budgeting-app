@@ -126,11 +126,11 @@ test('an expired bank is signed in to again on the same link, then synced', asyn
     async () => ({ sync: { added: 3 } }),
     async () => {
       show();
-      fireEvent.click(await screen.findByRole('button', { name: 'Sign in again' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Sign in again to Chase' }));
       await waitFor(() => expect(opened()?.token).toBe('repair-1'));
       await signedIn();
       await screen.findByText('Signed in, and up to date again.');
-      await waitFor(() => expect(screen.queryByRole('button', { name: 'Sign in again' })).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Sign in again to Chase' })).toBeNull());
     },
   );
   expect(sent).toEqual([`${REPAIR}/token`, `${REPAIR}/sync`]); // never /link/exchange
@@ -141,7 +141,7 @@ test('a bank that signs you in on its own page finishes the repair when it comes
     async () => ({ sync: { error: 'INSTITUTION_DOWN: try later' } }),
     async () => {
       show();
-      fireEvent.click(await screen.findByRole('button', { name: 'Sign in again' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Sign in again to Chase' }));
       await waitFor(() => expect(opened()?.token).toBe('repair-1'));
       cleanup();
       plaid.options = null;
@@ -154,4 +154,20 @@ test('a bank that signs you in on its own page finishes the repair when it comes
     },
   );
   expect(sent).toEqual([`${REPAIR}/token`, `${REPAIR}/sync`]);
+});
+
+test('an alert tapped on this screen opens its bank, also when its card was folded', async () => {
+  await withExpiredBank(
+    async () => ({}),
+    async () => {
+      const { rerender } = show();
+      const button = () => screen.queryByRole('button', { name: 'Sign in again to Chase' });
+      await waitFor(() => expect(button()).toBeTruthy());
+      fireEvent.click(screen.getByRole('button', { name: 'Chase' }));
+      expect(button()).toBeNull();
+      rerender(<AccountSetup navigate={() => {}} params={new URLSearchParams({ bank: 'bank/1' })} />);
+      await waitFor(() => expect(button()).toBeTruthy());
+    },
+  );
+  localStorage.clear();
 });

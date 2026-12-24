@@ -9,11 +9,13 @@ export function BankSignInNotes({ items }: { items: Item[] }) {
       <p key={item.item_id} className="note error sign-in-note">
         <span>
           {item.institution_name || 'A bank'} needs you to sign in again.{' '}
-          {item.last_synced_at
-            ? `Nothing new has come in since ${relativeDay(item.last_synced_at)}.`
-            : 'Nothing has come in yet.'}
+          {item.last_synced_at ? `It last updated ${relativeDay(item.last_synced_at)}.` : 'Nothing has come in yet.'}
         </span>
-        <a className="link" href={`#/settings/accounts?from=budget&bank=${encodeURIComponent(item.item_id)}`}>
+        <a
+          className="link"
+          href={`#/settings/accounts?from=budget&bank=${encodeURIComponent(item.item_id)}`}
+          aria-label={`Sign in again to ${item.institution_name || 'this bank'}`}
+        >
           Sign in again
         </a>
       </p>

@@ -15,10 +15,10 @@ test('names each bank to sign in to again and leads to it, and says nothing abou
       ]}
     />,
   );
-  expect(screen.getByText(/Chase needs you to sign in again\. Nothing new has come in since Dec 3\./)).toBeTruthy();
+  expect(screen.getByText(/Chase needs you to sign in again\. It last updated Dec 3\./)).toBeTruthy();
   expect(screen.getByText(/A bank needs you to sign in again\. Nothing has come in yet\./)).toBeTruthy();
   expect(screen.queryByText(/Ally/)).toBeNull();
-  const links = screen.getAllByRole('link', { name: 'Sign in again' });
+  const links = screen.getAllByRole('link', { name: /^Sign in again to/ });
   expect(links.map((l) => l.getAttribute('href'))).toEqual([
     '#/settings/accounts?from=budget&bank=a%2F1',
     '#/settings/accounts?from=budget&bank=c',

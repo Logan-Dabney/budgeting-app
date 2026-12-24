@@ -1,6 +1,7 @@
 // Alerts (category near its limit, large charges, price increases, low balance ahead, new
 // subscriptions, refunds), each of which can be turned off in the budget settings, a bank that
-// needs signing in to again (always on: every other alert depends on its data), the weekly digest, and the alerts inbox. New alerts go to the phones through the push service.
+// needs signing in to again (always on: every other alert depends on its data), the weekly digest,
+// and the alerts inbox. New alerts go to the phones through the push service.
 import { addDays, weekStart, daysBetween, daysInMonth, shortDate } from '../../utils/dates.ts';
 import { merchantKey } from '../planning/recurring-service.ts';
 import { wholeTransactions } from '../transactions/split-service.ts';

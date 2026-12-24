@@ -31,6 +31,8 @@ export interface ILinkStore extends IReadonlyLinkStore {
   /** Synced now, with no error. */
   markLinkSynced(itemId: string): void;
   setLinkError(itemId: string, message: string): void;
+  /** Forgets what the last failed sync said, without counting as a sync. */
+  clearLinkError(itemId: string): void;
   /** Its accounts and everything under them go with it (foreign keys). */
   deleteLink(itemId: string): void;
   /**

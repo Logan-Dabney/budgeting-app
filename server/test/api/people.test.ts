@@ -7,7 +7,8 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../../src/app.ts';
 import { openDatabase } from '../../src/db/index.ts';
-import { fakePush } from '../fakes.ts';
+import { encrypt } from '../../src/utils/crypto.ts';
+import { fakePlaid, fakePush } from '../fakes.ts';
 import { buildTestWiring } from '../wiring.ts';
 
 const OWNER_PASSCODE = 'the-owner-passcode';
@@ -18,7 +19,7 @@ const ONLY_OWNER = 'Only the person who runs this app can do that.';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Answer = { status: number; retryAfter: string | null; body: any };
 
-async function start(t: TestContext, extraConfig: { demo?: boolean } = {}) {
+async function start(t: TestContext, extraConfig: { demo?: boolean } = {}, plaid = fakePlaid()) {
   let clock = Date.UTC(2026, 11, 22, 18);
   const now = () => new Date(clock);
   const db = openDatabase(':memory:');
@@ -29,7 +30,7 @@ async function start(t: TestContext, extraConfig: { demo?: boolean } = {}) {
     ...extraConfig,
   };
   const push = fakePush();
-  const wiring = buildTestWiring(db, { config, now, push });
+  const wiring = buildTestWiring(db, { config, now, push, plaid });
   const app = createApp({ ...wiring, getConfig: () => config });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -328,6 +329,34 @@ test('when something breaks, a member is not sent to a screen they do not have',
   db.exec('DROP TABLE alerts');
   assert.match((await call('GET', '/alerts', auth)).body.error, /person who runs this app can look it up/);
   assert.match((await call('GET', '/alerts', owner)).body.error, /^Something went wrong\. Settings > Recent problems/);
+});
+
+test('a member can sign in again to a bank, and what a sync updates is updated', async (t) => {
+  const plaid = fakePlaid({
+    link: { createRepairToken: async () => ({ link_token: 'repair-1', expiration: 'x' }) },
+    sync: {
+      transactions: async () => ({ added: [], modified: [], removed: [], has_more: false, next_cursor: 'c' }) as never,
+      balances: async () =>
+        [{ account_id: 'a', name: 'Checking', type: 'depository', balances: { current: 50 } }] as never,
+      liabilities: async () => ({ accounts: [], liabilities: {} }) as never,
+    },
+  });
+  const { call, addSam, stores } = await start(t, {}, plaid);
+  const { auth } = await addSam();
+  stores.links.upsertLink({
+    item_id: 'bank',
+    access_token_enc: encrypt('access-secret', Buffer.alloc(32, 7)),
+    institution_id: null,
+    institution_name: 'Chase',
+    kind: 'bank',
+  });
+  stores.links.setLinkError('bank', 'ITEM_LOGIN_REQUIRED: x');
+  const token = await call('POST', '/link/repair/bank/token', auth);
+  assert.deepEqual(token.body, { link_token: 'repair-1', expiration: 'x' });
+  const { body } = await call('POST', '/link/repair/bank/sync', auth);
+  assert.deepEqual([body.item_id, body.sync.added], ['bank', 0]);
+  assert.equal((await call('GET', '/items', auth)).body[0].needs_sign_in, false);
+  assert.ok(stores.netWorthSnapshots.hasNetWorthSnapshotOn('2026-12-22'), "today's net worth is recorded");
 });
 
 // ---- Every route, as a member -----------------------------------------------------------

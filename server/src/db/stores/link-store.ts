@@ -34,6 +34,7 @@ export class LinkStore extends BaseStore implements ILinkStore {
   #setError = this.db.prepare<{ item_id: string; message: string }>(
     'UPDATE items SET last_error = :message WHERE item_id = :item_id',
   );
+  #clearError = this.db.prepare<[itemId: string]>('UPDATE items SET last_error = NULL WHERE item_id = ?');
   #delete = this.db.prepare<[itemId: string]>('DELETE FROM items WHERE item_id = ?');
   #deleteByIdPrefix = this.db.prepare<{ prefix: string }>(
     'DELETE FROM items WHERE substr(item_id, 1, length(:prefix)) = :prefix',
@@ -84,6 +85,10 @@ export class LinkStore extends BaseStore implements ILinkStore {
 
   setLinkError(itemId: string, message: string): void {
     this.#setError.run({ item_id: itemId, message });
+  }
+
+  clearLinkError(itemId: string): void {
+    this.#clearError.run(itemId);
   }
 
   deleteLink(itemId: string): void {

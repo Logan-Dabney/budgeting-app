@@ -42,7 +42,9 @@ export function Section({
     }
   });
   useEffect(() => {
-    if (show) box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (!show) return;
+    setOpen(true);
+    box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [show]);
   const toggle = () => {
     setOpen((o) => {
