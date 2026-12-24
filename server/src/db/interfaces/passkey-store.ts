@@ -17,4 +17,6 @@ export interface IPasskeyStore extends IReadonlyPasskeyStore {
   markPasskeyUsed(id: string, counter: number): void;
   /** Only when it is that person's. Its sessions go with it (foreign key). Returns how many rows went (0 or 1). */
   deletePasskey(id: string, personId: number): number;
+  /** All of a person's keys, and the sessions opened with them. */
+  deletePasskeysOf(personId: number): void;
 }

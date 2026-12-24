@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
 import { isSqliteTime } from '../../src/utils/dates.ts';
 import { buildStores } from '../wiring.ts';
-import type { SyncedAccount, ManualAccountFields } from '../../src/db/types/account.ts';
+import type { SyncedAccount, NewManualAccount } from '../../src/db/types/account.ts';
 import type { NewLink } from '../../src/db/types/link.ts';
 
 function setup() {
@@ -43,9 +43,10 @@ const newLink = (
   institution_id: institutionId,
   institution_name: institutionName,
   kind,
+  linked_by: null,
 });
 
-const manualFields = (over: Partial<ManualAccountFields> = {}): ManualAccountFields => ({
+const manualFields = (over: Partial<NewManualAccount> = {}): NewManualAccount => ({
   name: 'Car loan',
   type: 'loan',
   subtype: 'auto loan',
@@ -54,6 +55,7 @@ const manualFields = (over: Partial<ManualAccountFields> = {}): ManualAccountFie
   interest_rate: 6.9,
   min_payment: 385,
   note: null,
+  added_by: null,
   ...over,
 });
 
@@ -599,6 +601,8 @@ test('named writes: every column a write names is stored', () => {
     terms_source: null,
     import_column_map: null,
     institution_name: null,
+    person_id: null,
+    added_by: null,
   });
   accounts.setImportColumnMap('acc-1', '{"date":0}');
   assert.equal(

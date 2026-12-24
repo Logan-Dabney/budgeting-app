@@ -57,6 +57,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
     'last_synced_at',
     'last_error',
     'created_at',
+    'linked_by', // the id only: who the people are stays here
   ],
   receipts: ['id', 'transaction_id', 'mime', 'bytes', 'created_at'],
   accounts: [
@@ -80,6 +81,8 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
     'import_column_map',
     'institution_name',
     'added_at',
+    'person_id',
+    'added_by',
   ],
   transactions: [
     'transaction_id',
@@ -369,6 +372,7 @@ test('full export: every table but the secret ones, and no secret column or valu
         last_synced_at: null,
         last_error: null,
         created_at: data.tables.items![0]!.created_at,
+        linked_by: null,
       },
     ],
   );

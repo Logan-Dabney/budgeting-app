@@ -1,26 +1,31 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ComponentProps, FormEvent } from 'react';
 import { usePlaidLink } from 'react-plaid-link';
 import type { PlaidInstitution, PlaidLinkError } from 'react-plaid-link';
 import type { Navigate } from '../App.tsx';
+import { saveAccountPerson } from '../api/accounts.ts';
 import { api, ApiError } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Section } from '../components/Section.tsx';
+import { AccountSheet } from '../components/AccountSheet.tsx';
 import { DebtTermsSheet } from '../components/DebtTermsSheet.tsx';
 import { HeldAccountCard } from '../components/HeldAccountCard.tsx';
 import { SimplefinAccountSheet } from '../components/SimplefinAccountSheet.tsx';
 import { SimplefinLinkSheet } from '../components/SimplefinLinkSheet.tsx';
+import { WhosePicker } from '../components/WhosePicker.tsx';
+import { WhoseTag } from '../components/WhoseTag.tsx';
 import { ImportSheet } from '../components/ImportSheet.tsx';
 import { dayAndTime, shortDateFromTimestamp } from '../utils/dates.ts';
 import { Balance } from '../components/Balance.tsx';
-import { isDebt, plural } from '../utils/format.ts';
-import { accountsByBank, staleLabel } from '../utils/accounts.ts';
+import { fmt, isDebt, plural } from '../utils/format.ts';
+import { accountsByBank, hasSheet, staleLabel } from '../utils/accounts.ts';
 import type { SimplefinSetup } from '../../../shared/types/simplefin.ts';
 import type { Account, Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
 import { useIsOwner } from '../hooks/usePerson.ts';
+import { useWhose } from '../hooks/useWhose.ts';
 import { LoadingRows } from '../components/LoadingRows.tsx';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
@@ -97,6 +102,8 @@ export function backLink(params: URLSearchParams): { href: string; label: string
 // params: edit=<account id> opens that account's sheet; from (and back) set the back link (backLink).
 export default function AccountSetup({ navigate, params }: { navigate: Navigate; params: URLSearchParams }) {
   const isOwner = useIsOwner();
+  // With several people, every account opens a sheet: whose it is can be said there.
+  const severalPeople = useWhose().length > 0;
   const items = useApi<Item[]>(() => api('/items'), []);
   const accounts = useApi<LinkedAccount[]>(() => api('/accounts'), []);
   const manual = useApi<ManualAccounts>(() => api('/manual-accounts'), []);
@@ -105,6 +112,7 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
   const [editSimplefin, setEditSimplefin] = useState<LinkedAccount | null>(null);
   const [editManual, setEditManual] = useState<Account | null>(null);
   const [editTerms, setEditTerms] = useState<ComponentProps<typeof DebtTermsSheet>['debt'] | null>(null);
+  const [editPlain, setEditPlain] = useState<LinkedAccount | null>(null);
   const [importing, setImporting] = useState(false);
   const [link, setLink] = useState<{ token: string; kind: string; receivedRedirectUri?: string } | null>(null);
   // How linking, unlinking or importing went. A new object each time, so the same words show again.
@@ -121,18 +129,25 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
   }, [status, error]);
   const [busy, setBusy] = useState(false);
 
+  const openLinked = useCallback((a: LinkedAccount) => {
+    if (a.provider === 'simplefin') setEditSimplefin(a);
+    else if (isDebt(a)) setEditTerms(a);
+    else setEditPlain(a);
+  }, []);
+
   // A tap on an account on the Accounts tab opens its sheet here, once the lists are in.
   const editId = params.get('edit');
   const opened = useRef(false);
   useEffect(() => {
     if (!editId || opened.current || !manual.data || !accounts.data) return;
-    opened.current = true;
     const own = manual.data.accounts.find((a) => a.account_id === editId);
-    if (own) return setEditManual(own);
     const linked = accounts.data.find((a) => a.account_id === editId);
-    if (linked?.provider === 'simplefin') setEditSimplefin(linked);
-    else if (linked && isDebt(linked)) setEditTerms(linked);
-  }, [editId, manual.data, accounts.data]);
+    // Who uses the app can come in after the lists: until then this one has no sheet.
+    if (!own && linked && !hasSheet(linked, severalPeople)) return;
+    opened.current = true;
+    if (own) setEditManual(own);
+    else if (linked) openLinked(linked);
+  }, [editId, manual.data, accounts.data, severalPeople, openLinked]);
   const back = backLink(params);
 
   const reloadAll = () => Promise.all([items.reload(), accounts.reload(), manual.reload(), simplefin.reload()]);
@@ -244,8 +259,11 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
       </div>
       <ErrorNote error={items.error || accounts.error || manual.error || simplefin.error} onRetry={reloadAll} />
       <p className="muted small">
-        Link a bank, card or brokerage, or add an account yourself. Tap a card, a loan, a SimpleFIN account or an
-        account you added to edit it. Balances and net worth are on the Accounts tab.
+        Link a bank, card or brokerage, or add an account yourself.{' '}
+        {severalPeople
+          ? 'Tap an account to edit it or to say whose it is.'
+          : 'Tap a card, a loan, a SimpleFIN account or an account you added to edit it.'}{' '}
+        Balances and net worth are on the Accounts tab.
       </p>
 
       {(!items.data || !manual.data) && !items.error && !manual.error && <LoadingRows label="Loading accounts" />}
@@ -297,7 +315,9 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
                     const row = (
                       <>
                         <div>
-                          <span>{a.name}</span>
+                          <span className="acct-name">
+                            {a.name} <WhoseTag personId={a.person_id} />
+                          </span>
                           <span className="muted small">
                             {[
                               a.subtype,
@@ -315,11 +335,8 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
                     );
                     return (
                       <li key={a.account_id}>
-                        {a.provider === 'simplefin' || isDebt(a) ? (
-                          <button
-                            className="acct as-button"
-                            onClick={() => (a.provider === 'simplefin' ? setEditSimplefin(a) : setEditTerms(a))}
-                          >
+                        {hasSheet(a, severalPeople) ? (
+                          <button className="acct as-button" onClick={() => openLinked(a)}>
                             {row}
                           </button>
                         ) : (
@@ -384,7 +401,9 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
               <li key={a.account_id}>
                 <button className="acct as-button" onClick={() => setEditManual(a)}>
                   <div>
-                    <span>{a.name}</span>
+                    <span className="acct-name">
+                      {a.name} <WhoseTag personId={a.person_id} />
+                    </span>
                     <span className="muted small">
                       {[
                         kind?.label,
@@ -457,6 +476,24 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
             reloadAll();
           }}
         />
+      )}
+
+      {editPlain && (
+        <AccountSheet
+          account={editPlain}
+          onClose={() => setEditPlain(null)}
+          onSaved={() => {
+            setEditPlain(null);
+            reloadAll();
+          }}
+        >
+          <dl className="facts">
+            <div>
+              <dt>Balance</dt>
+              <dd>{fmt(editPlain.balance_current)}</dd>
+            </div>
+          </dl>
+        </AccountSheet>
       )}
 
       {linkingSimplefin && (
@@ -539,6 +576,7 @@ function ManualSheet({
   const [rate, setRate] = useState(account.interest_rate ?? '');
   const [min, setMin] = useState(account.min_payment ?? '');
   const [note, setNote] = useState(account.note || '');
+  const [personId, setPersonId] = useState(account.person_id ?? null);
   const [escrow, setEscrow] = useState(account.escrow_monthly ?? '');
   const [match, setMatch] = useState(account.payment_match || '');
   const [address, setAddress] = useState(account.address || '');
@@ -551,6 +589,8 @@ function ManualSheet({
   const [sqft, setSqft] = useState(account.square_footage ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
+  // A new account that was saved, when saying whose it is failed: Save again must not add a second one.
+  const [savedId, setSavedId] = useState(account.account_id);
   const debt = kinds.find((k) => k.id === kind)?.debt;
   const home = kind === 'property';
   // With automatic updates, the estimate fills in the value; you don't type it.
@@ -579,10 +619,12 @@ function ManualSheet({
     };
     setSaving(true);
     try {
-      await api(
-        account.account_id ? `/manual-accounts/${encodeURIComponent(account.account_id)}` : '/manual-accounts',
-        { method: account.account_id ? 'PUT' : 'POST', body },
+      const saved: { account_id: string } = await api(
+        savedId ? `/manual-accounts/${encodeURIComponent(savedId)}` : '/manual-accounts',
+        { method: savedId ? 'PUT' : 'POST', body },
       );
+      setSavedId(saved.account_id);
+      if (personId !== (account.person_id ?? null)) await saveAccountPerson(saved.account_id, personId);
       onSaved();
     } catch (err) {
       setError(err);
@@ -798,6 +840,7 @@ function ManualSheet({
           {debt ? 'Counts against your net worth and goes into the debt payoff plan.' : 'Counts toward your net worth.'}
           {kind === 'mortgage' || autoValue ? '' : ' Update the amount whenever it changes.'}
         </p>
+        <WhosePicker personId={personId} onChange={setPersonId} />
         <ErrorNote error={error} />
         <button className="primary" disabled={saving}>
           Save

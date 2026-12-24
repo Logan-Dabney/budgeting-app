@@ -11,16 +11,20 @@ import { createPasscodeLock } from '../auth/lockout.ts';
 import { hashPasscode, isPasscodeOfHash } from './passcode-hash.ts';
 import { PasscodeError } from './passcode-error.ts';
 import type { Person } from '../../../../shared/types/people.ts';
+import type { IAccountStore } from '../../db/interfaces/account-store.ts';
+import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { IPersonStore } from '../../db/interfaces/person-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { PersonRow } from '../../db/types/person.ts';
+import type { IAlertService } from '../alerts/interfaces/alert-service.ts';
+import type { IPushService } from '../alerts/interfaces/push-service.ts';
 import type { IPasskeyService } from '../auth/interfaces/passkey-service.ts';
 import type { LockoutKey, PasscodeLock } from '../auth/lockout.ts';
 import type { NewSession, SignedInPerson } from '../auth/types/passkey.ts';
 import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
 import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { IIdentityService } from './interfaces/identity-service.ts';
-import type { IdentityConfig, NewMember, PasscodeSignIn } from './types/identity.ts';
+import type { IdentityConfig, NewMember, NewMemberPasscode, PasscodeSignIn } from './types/identity.ts';
 
 const toSignedInPerson = ({ id, name, role }: PersonRow): SignedInPerson => ({ id, name, role });
 
@@ -52,15 +56,24 @@ function requireTypedPasscode(value: unknown): string {
 
 export class IdentityService implements IIdentityService {
   #personStore: IPersonStore;
+  #linkStore: ILinkStore;
+  #accountStore: IAccountStore;
+  #alertService: IAlertService;
+  #pushService: IPushService;
   #passkeyService: IPasskeyService;
   #transactionRunner: ITransactionRunner;
   #logService: ILogService;
   #config: IdentityConfig;
+  #dateService: IReadonlyDateService;
   #lock: PasscodeLock;
   #lastHashing: Promise<unknown> = Promise.resolve();
 
   constructor({
     personStore,
+    linkStore,
+    accountStore,
+    alertService,
+    pushService,
     passkeyService,
     transactionRunner,
     logService,
@@ -68,6 +81,10 @@ export class IdentityService implements IIdentityService {
     dateService,
   }: {
     personStore: IPersonStore;
+    linkStore: ILinkStore;
+    accountStore: IAccountStore;
+    alertService: IAlertService;
+    pushService: IPushService;
     passkeyService: IPasskeyService;
     transactionRunner: ITransactionRunner;
     logService: ILogService;
@@ -75,6 +92,11 @@ export class IdentityService implements IIdentityService {
     dateService: IReadonlyDateService;
   }) {
     this.#personStore = personStore;
+    this.#linkStore = linkStore;
+    this.#accountStore = accountStore;
+    this.#alertService = alertService;
+    this.#pushService = pushService;
+    this.#dateService = dateService;
     this.#passkeyService = passkeyService;
     this.#transactionRunner = transactionRunner;
     this.#logService = logService;
@@ -172,8 +194,7 @@ export class IdentityService implements IIdentityService {
       if (isSameName(memberName, newOwnerName)) throw badRequest('Pick a name different from yours.');
     };
     checkNames();
-    await this.#withPasscode(owner, requireTypedPasscode(ownerPasscode), () => {});
-    if (isSameSecret(newPasscode, this.#config.appPasscode)) throw badRequest('Pick a passcode different from yours.');
+    await this.#checkOwnersConfirmation(ownerPasscode, newPasscode);
     const passcodeHash = await this.#oneAtATime(() => hashPasscode(newPasscode, this.#config.encryptionKey));
     const member = this.#transactionRunner.runInTransaction(() => {
       checkNames(); // again: hashing took a moment
@@ -184,12 +205,55 @@ export class IdentityService implements IIdentityService {
     return { id: member.id, name: member.name, role: member.role, created_at: member.created_at };
   }
 
+  // The owner's passcode, typed again, before a member gets `newPasscode`: one that isn't the owner's too.
+  async #checkOwnersConfirmation(ownerPasscode: unknown, newPasscode: string): Promise<void> {
+    await this.#withPasscode(this.#personStore.getOwner(), requireTypedPasscode(ownerPasscode), () => {});
+    if (isSameSecret(newPasscode, this.#config.appPasscode)) throw badRequest('Pick a passcode different from yours.');
+  }
+
+  async setMemberPasscode(personId: number, { newPasscode, ownerPasscode }: NewMemberPasscode): Promise<void> {
+    const person = this.#personStore.getPersonById(personId);
+    if (!person) throw notFound();
+    if (person.role === 'owner')
+      throw badRequest('Your passcode is APP_PASSCODE in server/.env. Change it there and restart the server.');
+    const passcode = requireNewPasscode(newPasscode);
+    await this.#checkOwnersConfirmation(ownerPasscode, passcode);
+    // Saved before the next passcode is checked, so nobody gets in with the old one after this.
+    const raised = await this.#oneAtATime(async () => {
+      const passcodeHash = await hashPasscode(passcode, this.#config.encryptionKey);
+      if (!this.#personStore.getPersonById(personId)) throw notFound(); // removed while that ran
+      return this.#transactionRunner.runInTransaction(() => {
+        this.#personStore.setMemberPasscodeHash(personId, passcodeHash);
+        this.#passkeyService.endAllSignIns(personId);
+        return this.#alertService.addAlerts([
+          {
+            key: `passcode:${personId}:${this.#dateService.getNow().getTime()}`,
+            kind: 'passcode',
+            title: 'Your passcode was changed',
+            body: `${this.#personStore.getOwner().name} set a new one for you. You’re signed out everywhere, and Face ID and notifications are off until you turn them on again.`,
+            person_id: personId,
+          },
+        ]);
+      });
+    });
+    this.#lock.clearMisses(personId);
+    this.#logService.logInfo("The owner set a member's passcode");
+    // The last thing their phones hear: a lost one mustn't go on showing what comes in.
+    await this.#pushService.sendAlerts(raised);
+    this.#pushService.unsubscribeAllPhones(personId);
+  }
+
   removeMember(personId: number): void {
     const person = this.#personStore.getPersonById(personId);
     if (!person) throw notFound();
     if (person.role === 'owner') throw badRequest("The owner can't be removed.");
-    // Their sessions, Face ID keys and phones go with the row (foreign keys).
-    this.#personStore.deleteMember(personId);
+    this.#transactionRunner.runInTransaction(() => {
+      const { id: ownerId } = this.#personStore.getOwner();
+      this.#linkStore.reassignLinks(personId, ownerId);
+      this.#accountStore.reassignAddedAccounts(personId, ownerId);
+      // Their sessions, Face ID keys and phones go with the row, and their accounts become everyone's (foreign keys).
+      this.#personStore.deleteMember(personId);
+    });
     this.#logService.logInfo('Someone was removed from the app');
   }
 

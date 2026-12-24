@@ -69,6 +69,7 @@ async function start(t: TestContext, env: Env = ENV) {
       institution_id: null,
       institution_name: name,
       kind: 'bank',
+      linked_by: null,
     });
   return { stores, configService, send, signIn, linkBank, logService, advance: (ms: number) => (clock += ms) };
 }
@@ -339,6 +340,7 @@ test('the setup steps know what to show: whether they are hidden, and which bank
     institution_id: null,
     institution_name: 'Test bank',
     kind: 'bank',
+    linked_by: null,
   });
   const items = (await get('/items')) as { item_id: string; sandbox: boolean }[];
   assert.deepEqual(

@@ -19,6 +19,8 @@ export interface ISessionStore extends IReadonlySessionStore {
   deletePasscodeSessionsExcept(personId: number, mark: string): void;
   /** Ends all of a person's sessions but this one, however they signed in. */
   deleteSessionsExcept(personId: number, tokenHash: string): void;
+  /** Ends all of a person's sessions, however they signed in. */
+  deleteSessionsOf(personId: number): void;
   /** After their passcode changed, for the session that stays. A Face ID session has no mark, and gets none. */
   setSessionPasscodeMark(tokenHash: string, mark: string): void;
 }

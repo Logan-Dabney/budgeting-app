@@ -56,8 +56,8 @@ holds one person's Face ID.
 
 ## If you lose your phone
 
-If the phone was someone's you added, remove them in Settings > People and add them again. That ends their
-sign-ins, Face ID and notifications at once. If it was yours:
+If the phone was someone's you added, set a new passcode for them in Settings > People. That ends their
+sign-ins, Face ID and notifications at once, and they sign in again with the new passcode. If it was yours:
 
 Change `APP_PASSCODE` in `.env` and run `docker compose up -d`. That signs out every device
 signed in with the passcode, the lost phone included. In Settings > Face ID, remove the lost device and any key you don't recognise. In Settings > Alerts, turn off notifications on your other phones.

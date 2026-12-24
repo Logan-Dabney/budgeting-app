@@ -199,10 +199,17 @@ for (const [kind, make] of Object.entries(LEGACY)) {
       assert.equal(checked, rest.pending ? null : rest.category_id);
       return rest;
     });
+    // 0015 adds whose an account is (everyone's), who linked a bank and who added an account (the owner).
     const added: Record<string, Record<string, unknown>> = {
       transactions: { hidden: 0, import_source: null },
-      items: { provider: 'plaid' },
-      accounts: { import_column_map: null, institution_name: null, added_at: '2026-09-01 02:30:00' },
+      items: { provider: 'plaid', linked_by: 1 },
+      accounts: {
+        import_column_map: null,
+        institution_name: null,
+        added_at: '2026-09-01 02:30:00',
+        person_id: null,
+        added_by: 1,
+      },
       categories: { rollover_since: null },
       receipts: { deleted_at: null },
       transaction_splits: { owed_by: null, owed_closed_on: null },
@@ -618,6 +625,47 @@ test('people: one owner, members need a passcode, and a removed person takes eve
   for (const table of ['passkeys', 'sessions', 'push_subscriptions'])
     assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n, 0, table);
   assert.notEqual(Number(add('Alex', 'member', 'h')), sam, 'an id is never used again');
+});
+
+test("0015: what is there before was added by the owner and is everyone's", (t) => {
+  const dir = tempDir(t);
+  for (const m of readMigrations().filter((m) => m.version < 15)) {
+    const file = `${String(m.version).padStart(4, '0')}_${m.name}.sql`;
+    copyFileSync(join(MIGRATIONS_DIR, file), join(dir, file));
+  }
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  runMigrations(db, dir);
+  db.exec(`INSERT INTO people (name, role, passcode_hash) VALUES ('Sam', 'member', 'h');
+    INSERT INTO items (item_id, access_token_enc, kind) VALUES ('bank', 'x', 'bank'), ('manual', '', 'manual');
+    INSERT INTO accounts (account_id, item_id, name) VALUES ('a', 'bank', 'Checking'), ('car', 'manual', 'Car');
+    INSERT INTO alerts (key, kind, title, body) VALUES ('k', 'large', 'Large', 'Body');`);
+
+  runMigrations(db);
+  const all = (sql: string) =>
+    db
+      .prepare(sql)
+      .all()
+      .map((row) => ({ ...row }));
+  assert.deepEqual(all('SELECT item_id, linked_by FROM items ORDER BY item_id'), [
+    { item_id: 'bank', linked_by: 1 },
+    { item_id: 'manual', linked_by: null },
+  ]);
+  assert.deepEqual(all('SELECT account_id, person_id, added_by FROM accounts ORDER BY account_id'), [
+    { account_id: 'a', person_id: null, added_by: 1 },
+    { account_id: 'car', person_id: null, added_by: 1 },
+  ]);
+  assert.deepEqual(all('SELECT person_id FROM alerts'), [{ person_id: null }]);
+
+  // Someone who linked or added something can't go until that is someone else's; their label just goes.
+  db.exec(
+    "UPDATE accounts SET person_id = 2 WHERE account_id = 'a'; UPDATE items SET linked_by = 2 WHERE item_id = 'bank'",
+  );
+  assert.throws(() => db.exec('DELETE FROM people WHERE id = 2'), /FOREIGN KEY/);
+  db.exec('UPDATE items SET linked_by = 1; UPDATE accounts SET added_by = 2');
+  assert.throws(() => db.exec('DELETE FROM people WHERE id = 2'), /FOREIGN KEY/);
+  db.exec('UPDATE accounts SET added_by = 1; DELETE FROM people WHERE id = 2');
+  assert.deepEqual(all("SELECT person_id FROM accounts WHERE account_id = 'a'"), [{ person_id: null }]);
 });
 
 test('paybacks: a payment is a transaction or cash with a day, once per part, and goes with either side', () => {

@@ -108,10 +108,16 @@ export class PushService implements IPushService {
     if (endpoint) this.#pushSubscriptionStore.deletePushSubscriptionOf(personId, endpoint);
   }
 
+  unsubscribeAllPhones(personId: number): void {
+    this.#pushSubscriptionStore.deletePushSubscriptionsOf(personId);
+  }
+
   sendAlerts(alerts: PushAlert[]): Promise<{ sent: number }> {
     const ownerId = this.#readonlyPersonStore.getOwner().id;
     const isForOwner = (alert: PushAlert) => OWNER_ALERT_KINDS.some((kind) => kind === alert.kind);
-    return this.#send(alerts, (sub, alert) => sub.person_id === ownerId || !isForOwner(alert));
+    return this.#send(alerts, (sub, alert) =>
+      alert.person_id != null ? sub.person_id === alert.person_id : sub.person_id === ownerId || !isForOwner(alert),
+    );
   }
 
   /** Sends each alert to the phones `isFor` says it is for. */

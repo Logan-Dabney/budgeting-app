@@ -94,7 +94,7 @@ function setup() {
     logService,
     build,
     rows,
-    link: () => services.linkService.linkSimplefin('token'),
+    link: () => services.linkService.linkSimplefin('token', 1),
     // A day later, so SimpleFIN may be asked again.
     nextDay: async () => {
       clock.now = new Date(clock.now.getTime() + 24 * 3600_000);
@@ -617,6 +617,7 @@ test('an answer to a login that was removed and linked again meanwhile is thrown
       institution_id: null,
       institution_name: 'SimpleFIN',
       kind: 'bank',
+      linked_by: null,
       provider: 'simplefin',
     });
     return null;

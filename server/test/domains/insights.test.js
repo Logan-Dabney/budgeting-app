@@ -268,7 +268,7 @@ test('alerts: each kind can be turned off, and turning one off keeps what is alr
   services.budgetSettingsService.saveBudgetSettings({ largeAlertsEnabled: false });
   services.alertService.checkAlerts(TODAY);
   assert.deepEqual(
-    services.alertService.getAlertInbox('owner', 50).alerts.map((a) => a.kind),
+    services.alertService.getAlertInbox({ id: 1, name: 'Owner', role: 'owner' }, 50).alerts.map((a) => a.kind),
     ['large'],
     'turning a kind off does not remove alerts already raised',
   );

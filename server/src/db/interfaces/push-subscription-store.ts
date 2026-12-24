@@ -13,4 +13,6 @@ export interface IPushSubscriptionStore extends IReadonlyPushSubscriptionStore {
   /** Whoever's it is: the push service says the phone is gone. */
   deletePushSubscription(endpoint: string): void;
   deletePushSubscriptionOf(personId: number, endpoint: string): void;
+  /** All of a person's phones. */
+  deletePushSubscriptionsOf(personId: number): void;
 }

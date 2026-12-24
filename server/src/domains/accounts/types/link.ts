@@ -10,6 +10,8 @@ export type LinkRequest = {
   publicToken: string;
   institution?: { institution_id?: string; name?: string };
   kind?: unknown;
+  /** Who links it. */
+  linkedBy: number;
 };
 
 /** The new connection and its first sync. */

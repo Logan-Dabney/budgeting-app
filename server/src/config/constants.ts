@@ -185,6 +185,7 @@ export const ALERT_KINDS = [
   'report',
   'backup',
   'setup',
+  'passcode',
 ] as const;
 
 // Alerts about looking after the server: only the owner sees them or gets them on a phone.

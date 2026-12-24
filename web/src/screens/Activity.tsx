@@ -38,12 +38,15 @@ import { OwedPartDetail } from '../components/OwedPartDetail.tsx';
 import { PaybackSection } from '../components/PaybackSection.tsx';
 import { restoreSplits } from '../api/splits.ts';
 import type { SplitPart } from '../types/splits.ts';
+import { WhoseFilter } from '../components/WhoseFilter.tsx';
+import { WhoseTag } from '../components/WhoseTag.tsx';
 import { FundSelect, fundEmoji } from '../components/FundSelect.tsx';
 import { dayLabel, thisMonth, monthLabel, monthBounds, shiftMonth } from '../utils/dates.ts';
 import { fmt, plural, toCents } from '../utils/format.ts';
 import { useSheetTop } from '../hooks/useSheetTop.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useMonthsToCheck } from '../hooks/useMonthsToCheck.ts';
+import { useWhoseFilter } from '../hooks/useWhose.ts';
 import { useError } from '../hooks/useError.ts';
 import { toError } from '../utils/errors.ts';
 
@@ -54,6 +57,8 @@ interface Txn {
   name: string;
   merchant_name: string | null;
   account_name: string;
+  /** Whose account it is; null = everyone's. */
+  account_person_id?: number | null;
   amount: number;
   pending: boolean | number;
   category: string | null;
@@ -175,6 +180,9 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   // the month Month end sent you here for.
   const checking = params.get('check') === '1';
   const checkMonth = checking ? params.get('month') : null;
+  // Whose accounts; the list to check has everyone's.
+  const { whose: whoseParam, whoseWord } = useWhoseFilter(params);
+  const whose = checking ? '' : whoseParam;
   const [selected, setSelected] = useState<Txn | null>(null);
   const [toast, setToast] = useState<{
     id: number;
@@ -225,12 +233,13 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     limit: String(checking ? MAX_BULK_TRANSACTIONS : MAX_TRANSACTIONS),
     ...(checking ? { to_check: 'true' } : {}),
     ...(categoryId ? { category_id: categoryId } : {}),
+    ...(whose ? { person: whose } : {}),
     ...(showHidden && !checking ? { show_hidden: 'true' } : {}),
   });
   const txns = useApi<Txn[]>(
     // All months with nothing typed: nothing to look for yet.
     async () => (allMonths && !serverNeedle ? [] : api(`/transactions?${query}`)),
-    [month, categoryId, showHidden, allMonths, allMonths && serverNeedle],
+    [month, categoryId, whose, showHidden, allMonths, allMonths && serverNeedle],
   );
   // Typed text the server hasn't searched yet, or is still searching.
   const searching = allMonths && Boolean(needle) && (serverNeedle !== needle || txns.loading);
@@ -254,7 +263,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
 
   // What's picked belongs to the list you picked it from: another search, filter or month starts over,
   // so nothing out of sight changes.
-  const listKey = JSON.stringify([month, categoryId, showHidden, allMonths, needle]);
+  const listKey = JSON.stringify([month, categoryId, whose, showHidden, allMonths, needle]);
   const [picked, setPicked] = useState<{ listKey: string; ids: ReadonlySet<string> }>({ listKey, ids: new Set() });
   if (picked.listKey !== listKey) setPicked({ listKey, ids: new Set() });
   const chosen =
@@ -293,7 +302,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   );
 
   const categoryName = cats.data?.find((c) => String(c.id) === categoryId)?.name;
-  const inCategory = categoryName ? ` in ${categoryName}` : '';
+  // What the list is narrowed to, after "Nothing matches…" and "No transactions".
+  const narrowed = `${categoryName ? ` in ${categoryName}` : ''}${whose ? ` on ${whoseWord} accounts` : ''}`;
 
   const setHidden = async (t: Txn, hidden: boolean) => {
     try {
@@ -543,6 +553,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           ) : (
             <MonthPicker month={month} onChange={(m) => setParam({ month: m, q: needle })} />
           )}
+          <WhoseFilter value={whose} onChange={(value) => setParam({ whose: value, q: needle })} />
           <div className="filters">
             <input
               type="search"
@@ -603,7 +614,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         <Empty>
           {needle ? (
             <>
-              Nothing matches “{needle}”{inCategory} {allMonths ? 'in any month' : `in ${monthLabel(month)}`}.
+              Nothing matches “{needle}”{narrowed} {allMonths ? 'in any month' : `in ${monthLabel(month)}`}.
               {!allMonths && (
                 <>
                   {' '}
@@ -615,8 +626,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             </>
           ) : (
             <>
-              No transactions{inCategory} for {monthLabel(month)}.
-              {!categoryId && txns.data.length === 0 && (
+              No transactions{narrowed} for {monthLabel(month)}.
+              {!narrowed && txns.data.length === 0 && (
                 <>
                   {' '}
                   They show up here once a linked bank syncs, or after you import a bank file under{' '}
@@ -1205,7 +1216,9 @@ function Recategorize({
           </div>
           <div>
             <dt>Account</dt>
-            <dd>{txn.account_name}</dd>
+            <dd>
+              {txn.account_name} <WhoseTag personId={txn.account_person_id} />
+            </dd>
           </div>
           {txn.display_name && (
             <div>

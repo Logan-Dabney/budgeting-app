@@ -7,6 +7,8 @@ export type ActivityFilter = {
   from?: string;
   to?: string;
   accountId?: string;
+  /** Whose account: a person's id, or null for everyone's. */
+  personId?: number | null;
   /** A split transaction counts if one of its parts is in the category. */
   categoryId?: number | null;
   /** Words in the description, merchant, your name for it or your note. */
@@ -21,6 +23,8 @@ export type ActivityRow = TransactionRow &
   TransactionNote & {
     account_name: string;
     account_type: string | null;
+    /** Whose account it is; null = everyone's. */
+    account_person_id: number | null;
     category: string | null;
     category_kind: CategoryKind | null;
     /** Your own tax tag, null when none is set. */

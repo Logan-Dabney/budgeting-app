@@ -27,6 +27,8 @@ export type LinkedAccount = {
   next_payment_due: string | null;
   terms_source: string | null;
   institution_name?: string | null;
+  /** Whose it is; null = everyone's. */
+  person_id: number | null;
   provider?: 'plaid' | 'simplefin' | null;
   /** SimpleFIN: what it says is wrong with this account. */
   sync_error?: string | null;
@@ -55,6 +57,7 @@ export type Account = {
   bathrooms?: number | null;
   square_footage?: number | null;
   value_error?: string | null;
+  person_id?: number | null;
 };
 
 // GET /api/manual-accounts: the accounts added by hand, the kinds you can add, and what a home can be.

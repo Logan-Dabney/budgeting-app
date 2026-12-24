@@ -26,6 +26,8 @@ export interface IPasskeyService extends IReadonlyPasskeyService {
   endSession(token: string): void;
   /** After `personId`'s passcode changed: ends all their sessions but `token`'s, however they signed in. */
   endOtherSessions(personId: number, token: string): void;
+  /** Someone else set `personId`'s passcode: ends all their sessions and removes their Face ID keys. */
+  endAllSignIns(personId: number): void;
   /** The passcode was just typed again in this session: for 10 minutes, sensitive settings can be saved. */
   openPasscodeWindow(token: string): void;
   isPasscodeWindowOpen(token: string): boolean;

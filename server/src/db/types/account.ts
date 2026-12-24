@@ -32,6 +32,10 @@ export type AccountRow = {
   /** When it came into the app (UTC); null = not known (entered by hand before
    * this was kept). A bank's from before then has its connection's day, which can be too early. */
   added_at: string | null;
+  /** Whose it is: a label, it counts the same either way. null = everyone's. */
+  person_id: number | null;
+  /** Who linked its bank or entered it; null for the sample data. */
+  added_by: number | null;
 };
 
 /** What a sync saves for an account (domains/accounts/sync-service.ts, simplefin-sync-service.ts). */
@@ -67,3 +71,6 @@ export type ManualAccountFields = Pick<
   AccountRow,
   'name' | 'type' | 'subtype' | 'balance_current' | 'balance_available' | 'interest_rate' | 'min_payment' | 'note'
 >;
+
+/** A new manual account: also who adds it. */
+export type NewManualAccount = ManualAccountFields & Pick<AccountRow, 'added_by'>;

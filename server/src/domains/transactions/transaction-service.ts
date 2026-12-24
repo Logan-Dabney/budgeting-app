@@ -27,6 +27,15 @@ import type { IFundService } from '../funds/interfaces/fund-service.ts';
 import type { ITransactionService } from './interfaces/transaction-service.ts';
 import type { ActivityQuery, ActivityItem, CategoryChange, FundChange, DetailsChange } from './types/transaction.ts';
 
+// Whose accounts the list is for: everyone's own (null), one person's id, or any (undefined).
+function readWhose(value: unknown): number | null | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (value === 'ours') return null;
+  const id = typeof value === 'string' ? Number(value) : NaN;
+  if (!Number.isInteger(id)) throw badRequest("person must be 'ours' or a person's id");
+  return id;
+}
+
 // A note or name from the app: a string (trimmed; blank clears it) or null. 400 when too long.
 function checkText(value: unknown, field: string, max: number): string | null {
   if (value === null) return null;
@@ -136,7 +145,7 @@ export class TransactionService implements ITransactionService {
     const showHidden = query.show_hidden === 'true' || query.show_hidden === '1';
     const toCheck = query.to_check === 'true' || query.to_check === '1';
     const rows: ActivityItem[] = this.#activityReport.getActivityNewestFirst(
-      { from, to, accountId, categoryId, q: query.q, showHidden, toCheck },
+      { from, to, accountId, personId: readWhose(query.person), categoryId, q: query.q, showHidden, toCheck },
       limit,
     );
     const splits = this.#splitService.getSplitsOfTransactions(rows.map((t) => t.transaction_id));

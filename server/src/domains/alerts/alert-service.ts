@@ -7,8 +7,9 @@ import { wholeTransactions } from '../transactions/split-service.ts';
 import { findLowBalance } from '../planning/calendar-service.ts';
 import { round2, formatMoneyAbs, formatMoneyWholeAbs, sumMoney } from '../../utils/money.ts';
 import { OWED_REMINDER_DAYS, OWNER_ALERT_KINDS } from '../../config/constants.ts';
-import type { PersonRole } from '../../../../shared/types/people.ts';
+import type { SignedInPerson } from '../auth/types/passkey.ts';
 import type { IAlertStore } from '../../db/interfaces/alert-store.ts';
+import type { AlertReader } from '../../db/types/alert.ts';
 import type { ExpenseLineWithCategory } from '../../db/types/transaction-report.ts';
 import type { IReadonlyAlertReport } from '../../db/interfaces/alert-report.ts';
 import type { IReadonlyOwedReport } from '../../db/interfaces/owed-report.ts';
@@ -35,7 +36,10 @@ const LOW_BALANCE_DAYS = 14;
 // and a late sync.
 const NEW_SUBSCRIPTION_DAYS = 100;
 
-const getHiddenKinds = (role: PersonRole) => (role === 'owner' ? [] : OWNER_ALERT_KINDS);
+const toAlertReader = ({ id, role }: SignedInPerson): AlertReader => ({
+  personId: id,
+  hiddenKinds: role === 'owner' ? [] : OWNER_ALERT_KINDS,
+});
 
 /** The end of the weekly notification: who still owes you. '' when nobody has for long. */
 function getOwedSentence(owed: WeeklyDigest['still_owed']): string {
@@ -107,17 +111,17 @@ export class AlertService implements IAlertService {
 
   // ---- The alerts inbox ------------------------------------------------------------
 
-  getAlertInbox(role: PersonRole, limit: unknown): { unread: number; alerts: InboxAlert[] } {
-    const hiddenKinds = getHiddenKinds(role);
+  getAlertInbox(person: SignedInPerson, limit: unknown): { unread: number; alerts: InboxAlert[] } {
+    const reader = toAlertReader(person);
     const rows = this.#alertStore
-      .getAlertsNewestFirst(Math.min(Number(limit) || 50, 200), hiddenKinds)
+      .getAlertsNewestFirst(reader, Math.min(Number(limit) || 50, 200))
       .map((a) => ({ ...a, data: a.data ? JSON.parse(a.data) : null, read: Boolean(a.read) }));
-    return { unread: this.#alertStore.getUnreadAlertCount(hiddenKinds), alerts: rows };
+    return { unread: this.#alertStore.getUnreadAlertCount(reader), alerts: rows };
   }
 
   // Routes get only read-only stores, so the inbox's one write comes through here.
-  markAllAlertsRead(role: PersonRole): void {
-    this.#alertStore.markAllAlertsRead(getHiddenKinds(role));
+  markAllAlertsRead(person: SignedInPerson): void {
+    this.#alertStore.markAllAlertsRead(toAlertReader(person));
   }
 
   // ---- Raising alerts ----------------------------------------------------------------
@@ -132,6 +136,7 @@ export class AlertService implements IAlertService {
         body: a.body,
         data: a.data ? JSON.stringify(a.data) : null,
         url: a.url ?? null,
+        person_id: a.person_id ?? null,
       });
       if (r.changes) created.push({ id: Number(r.lastInsertRowid), ...a });
     }

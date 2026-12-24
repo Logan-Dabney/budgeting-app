@@ -107,7 +107,7 @@ export class LinkService implements ILinkService {
   // Step 2 of linking: Plaid Link hands back a public token, which is swapped
   // for a long-lived access token, stored encrypted, and synced right away. A bank keeps syncing
   // until its older transactions are in (history-load-service.ts), also when this first sync fails.
-  async linkConnection({ publicToken, institution, kind }: LinkRequest): Promise<LinkedConnection> {
+  async linkConnection({ publicToken, institution, kind, linkedBy }: LinkRequest): Promise<LinkedConnection> {
     const links = this.#linkStore;
     const linked = await this.#getPlaidClient().exchangePublicToken(publicToken);
     links.upsertLink({
@@ -116,6 +116,7 @@ export class LinkService implements ILinkService {
       institution_id: institution?.institution_id ?? null,
       institution_name: institution?.name ?? null,
       kind: linkKind(kind),
+      linked_by: linkedBy,
     });
     const item = links.getLinkById(linked.item_id)!; // the row just upserted
     if (item.kind === 'bank') this.#historyLoadService.startHistoryLoad(item.item_id);
@@ -126,7 +127,7 @@ export class LinkService implements ILinkService {
   // SimpleFIN: the pasted setup token is swapped for access to every bank in that login, stored
   // encrypted. There is one such connection: a new token takes the old one's place, and the
   // accounts and their history stay.
-  async linkSimplefin(setupToken: string): Promise<LinkedConnection> {
+  async linkSimplefin(setupToken: string, linkedBy: number): Promise<LinkedConnection> {
     const accessUrl = await this.#getSimplefinClient().claimAccessUrl(setupToken);
     try {
       this.#transactionRunner.runInTransaction(() => {
@@ -137,6 +138,7 @@ export class LinkService implements ILinkService {
           institution_name: 'SimpleFIN',
           kind: 'bank',
           provider: 'simplefin',
+          linked_by: linkedBy,
         });
         this.#simplefinLinkStore.resetSimplefinLink(SIMPLEFIN_LINK_ID);
       });

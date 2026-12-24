@@ -1,4 +1,5 @@
 // How linked accounts are grouped on screen.
+import { isDebt } from './format.ts';
 import type { Item, LinkedAccount } from '../types/accounts.ts';
 
 /** A connection's accounts by bank. Only SimpleFIN has more than one bank in a connection. */
@@ -18,3 +19,7 @@ export function accountsByBank(item: Item, accounts: LinkedAccount[]): { name: s
 /** What a SimpleFIN account's line says when it isn't up to date; null when it is. */
 export const staleLabel = (a: LinkedAccount): string | null =>
   a.missing_since ? 'no longer sent by SimpleFIN' : a.sync_error ? 'not updating' : null;
+
+/** Whether tapping a linked account has something to show: with several people, whose it is, on every one. */
+export const hasSheet = (a: LinkedAccount, severalPeople: boolean): boolean =>
+  severalPeople || a.provider === 'simplefin' || isDebt(a);

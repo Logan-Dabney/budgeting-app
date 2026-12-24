@@ -242,6 +242,11 @@ export class PasskeyService implements IPasskeyService {
     this.#sessionStore.setSessionPasscodeMark(hashToken(token), passcodeMark(this.#config, person));
   }
 
+  endAllSignIns(personId: number): void {
+    this.#passkeyStore.deletePasskeysOf(personId);
+    this.#sessionStore.deleteSessionsOf(personId);
+  }
+
   openPasscodeWindow(token: string): void {
     const windows = this.#passcodeWindows;
     windows.set(hashToken(token), this.#dateService.getNow().getTime());

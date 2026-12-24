@@ -153,9 +153,13 @@ Everything the app does, screen by screen. Want to see it first? Run the
 - **People** (Settings > People): give someone else a sign-in of their own, with their own name, passcode and
   Face ID, to the same accounts and budget. You stay the owner: only you can reach keys, backups, recent
   problems and people, link SimpleFIN, or delete a bank or account with its history. Everyone else can do the
-  rest, including linking a bank through Plaid, Ask and Export. Alerts are shared, so reading them marks them
-  read for everyone, changes don't say who made them, and when two people edit the same thing the last save
+  rest, including linking a bank through Plaid, Ask and Export. If they forget their passcode or lose
+  their phone, you can set a new one: it signs them out everywhere, turns off their Face ID and notifications, and
+  tells them. Alerts are shared, so reading them marks them read for everyone, changes don't say who made them, and when two people edit the same thing the last save
   wins. Off in demo mode.
+- **Mine, yours and ours**: once two people use the app, tap an account in Settings > Accounts to say whose it is.
+  Accounts and Activity then have a filter: All, Ours, Mine, Sam's. It is only a label: everyone sees every account, and
+  it counts the same in the budget and net worth. When someone is removed, theirs become ours.
 - **Backups**: nightly encrypted copies of the database to a folder of your choice. See
   [backups.md](backups.md).
 - **Recent problems** (Settings > Recent problems): the newest errors and warnings from the server, such as a

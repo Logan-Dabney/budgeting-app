@@ -29,6 +29,16 @@ export default function peopleRoutes({
     );
   });
 
+  // A new passcode for someone who forgot theirs, or whose phone is gone. `passcode` is the owner's own.
+  router.post('/people/:id/passcode', requireOwner, async (req, res) => {
+    const { new_passcode, passcode } = req.body || {};
+    await identityService.setMemberPasscode(Number(req.params.id), {
+      newPasscode: new_passcode,
+      ownerPasscode: passcode,
+    });
+    res.json({ changed: true });
+  });
+
   // No passcode: someone guessing at the owner's can lock it, and mustn't be able to stay that way.
   router.delete('/people/:id', requireOwner, (req, res) => {
     identityService.removeMember(Number(req.params.id));

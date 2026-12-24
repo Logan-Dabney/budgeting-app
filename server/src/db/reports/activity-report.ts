@@ -23,9 +23,9 @@ export class ActivityReport extends BaseReport implements IReadonlyActivityRepor
   }
 
   getActivityNewestFirst(filter: ActivityFilter, limit: number): ActivityRow[] {
-    const { from, to, accountId, categoryId, q, showHidden, toCheck } = filter;
+    const { from, to, accountId, personId, categoryId, q, showHidden, toCheck } = filter;
     const where: string[] = showHidden ? [] : ['t.hidden = 0'];
-    const values: Record<string, string | number> = { limit };
+    const values: Record<string, string | number | null> = { limit };
     if (toCheck) where.push(TO_CHECK);
     if (from) {
       where.push('t.date >= :from');
@@ -38,6 +38,10 @@ export class ActivityReport extends BaseReport implements IReadonlyActivityRepor
     if (accountId) {
       where.push('t.account_id = :accountId');
       values.accountId = accountId;
+    }
+    if (personId !== undefined) {
+      where.push('a.person_id IS :personId');
+      values.personId = personId;
     }
     // A split transaction is in a category if one of its parts is.
     if (categoryId) {
@@ -52,7 +56,7 @@ export class ActivityReport extends BaseReport implements IReadonlyActivityRepor
       values.words = `%${q}%`;
     }
     const sql = `
-    SELECT t.*, a.name AS account_name, a.type AS account_type, c.name AS category, c.kind AS category_kind,
+    SELECT t.*, a.name AS account_name, a.type AS account_type, a.person_id AS account_person_id, c.name AS category, c.kind AS category_kind,
       x.tag AS tax_tag, n.note, n.display_name,
       (SELECT COUNT(*) FROM receipts r WHERE r.transaction_id = t.transaction_id AND r.deleted_at IS NULL) AS receipt_count,
       ROUND(${PAYS_BACK}, 2) AS pays_back, ${COUNTED_WHOLE} AS counted

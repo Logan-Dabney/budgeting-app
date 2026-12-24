@@ -16,6 +16,7 @@ test('Sandbox banks are marked, whatever environment the app is on now; the toke
       institution_id: null,
       institution_name: item_id,
       kind: 'bank',
+      linked_by: null,
     });
   add('test', encrypt('access-sandbox-1', key));
   add('real', encrypt('access-production-1', key));

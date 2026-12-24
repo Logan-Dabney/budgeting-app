@@ -18,8 +18,8 @@ export class LinkStore extends BaseStore implements ILinkStore {
       SELECT * FROM items WHERE kind != 'manual' AND access_token_enc != ''
         AND (:provider IS NULL OR provider = :provider)`);
   #upsert = this.db.prepare<Required<NewLink>>(`
-      INSERT INTO items (item_id, access_token_enc, institution_id, institution_name, kind, provider)
-      VALUES (:item_id, :access_token_enc, :institution_id, :institution_name, :kind, :provider)
+      INSERT INTO items (item_id, access_token_enc, institution_id, institution_name, kind, provider, linked_by)
+      VALUES (:item_id, :access_token_enc, :institution_id, :institution_name, :kind, :provider, :linked_by)
       ON CONFLICT(item_id) DO UPDATE SET access_token_enc = excluded.access_token_enc, last_error = NULL`);
   #insertManual = this.db.prepare<
     [itemId: string]
@@ -34,6 +34,7 @@ export class LinkStore extends BaseStore implements ILinkStore {
   #setError = this.db.prepare<{ item_id: string; message: string }>(
     'UPDATE items SET last_error = :message WHERE item_id = :item_id',
   );
+  #reassign = this.db.prepare<{ from: number; to: number }>('UPDATE items SET linked_by = :to WHERE linked_by = :from');
   #delete = this.db.prepare<[itemId: string]>('DELETE FROM items WHERE item_id = ?');
   #deleteByIdPrefix = this.db.prepare<{ prefix: string }>(
     'DELETE FROM items WHERE substr(item_id, 1, length(:prefix)) = :prefix',
@@ -67,6 +68,7 @@ export class LinkStore extends BaseStore implements ILinkStore {
       institution_name: link.institution_name,
       kind: link.kind,
       provider: link.provider ?? 'plaid',
+      linked_by: link.linked_by,
     });
   }
 
@@ -84,6 +86,10 @@ export class LinkStore extends BaseStore implements ILinkStore {
 
   setLinkError(itemId: string, message: string): void {
     this.#setError.run({ item_id: itemId, message });
+  }
+
+  reassignLinks(from: number, to: number): void {
+    this.#reassign.run({ from, to });
   }
 
   deleteLink(itemId: string): void {

@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from '../api/client.ts';
+import { saveAccountPerson } from '../api/accounts.ts';
+import { AccountSheet } from './AccountSheet.tsx';
 import { Sheet } from './Sheet.tsx';
+import { WhosePicker } from './WhosePicker.tsx';
 import { ErrorNote } from './ErrorNote.tsx';
 import { longDate } from '../utils/dates.ts';
 import { fmt } from '../utils/format.ts';
@@ -23,12 +26,15 @@ export function DebtTermsSheet({
     next_payment_due?: string | null;
     from_lender?: boolean;
     terms_source?: string | null;
+    /** Whose it is; left out where that isn't changed. */
+    person_id?: number | null;
   };
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [rate, setRate] = useState(debt.interest_rate ?? '');
   const [min, setMin] = useState(debt.min_payment ?? '');
+  const [personId, setPersonId] = useState(debt.person_id ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useError();
   const save = async (e: FormEvent) => {
@@ -39,6 +45,7 @@ export function DebtTermsSheet({
         method: 'PUT',
         body: { interest_rate: rate, min_payment: min },
       });
+      if (personId !== (debt.person_id ?? null)) await saveAccountPerson(debt.account_id, personId);
       onSaved();
     } catch (err) {
       setError(err);
@@ -49,7 +56,7 @@ export function DebtTermsSheet({
   const fromLender = debt.from_lender ?? debt.terms_source === 'plaid';
   if (fromLender) {
     return (
-      <Sheet title={debt.name} onClose={onClose}>
+      <AccountSheet account={debt} onClose={onClose} onSaved={onSaved}>
         <dl className="facts">
           <div>
             <dt>Balance</dt>
@@ -73,10 +80,7 @@ export function DebtTermsSheet({
         <p className="muted small">
           These come straight from your lender and update every sync, so there's nothing to enter.
         </p>
-        <button className="secondary" onClick={onClose}>
-          Done
-        </button>
-      </Sheet>
+      </AccountSheet>
     );
   }
   return (
@@ -107,6 +111,7 @@ export function DebtTermsSheet({
             placeholder="Leave empty to estimate"
           />
         </div>
+        {debt.person_id !== undefined && <WhosePicker personId={personId} onChange={setPersonId} />}
         <ErrorNote error={error} />
         <button className="primary" disabled={saving}>
           Save

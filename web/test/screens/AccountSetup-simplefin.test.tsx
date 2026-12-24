@@ -26,6 +26,7 @@ const account = (id: string, over = {}) => ({
   provider: 'simplefin',
   sync_error: null,
   missing_since: null,
+  person_id: null,
   ...over,
 });
 
@@ -206,7 +207,7 @@ test('the Accounts tab gives each SimpleFIN bank its card, and Sync says when it
     { item_id: 'simplefin', institution_name: 'SimpleFIN', provider: 'simplefin', last_error: 'B: sign in again.' },
   ];
   onCall = () => ({ SimpleFIN: { skipped: 'Try again in 40 minutes.' } });
-  render(<Accounts navigate={() => {}} />);
+  render(<Accounts navigate={() => {}} params={new URLSearchParams()} />);
   await screen.findByRole('button', { name: /First Bank/ });
   screen.getByRole('button', { name: /Second Bank/ });
   expect(screen.getAllByText(/B: sign in again/)).toHaveLength(1);

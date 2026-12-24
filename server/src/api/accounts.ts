@@ -1,6 +1,6 @@
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
-import { requireOwner } from './middleware/auth.ts';
+import { getSignedInPerson, requireOwner } from './middleware/auth.ts';
 import { addDays } from '../utils/dates.ts';
 import type { ISyncService } from '../domains/accounts/interfaces/sync-service.ts';
 import type { ILinkService } from '../domains/accounts/interfaces/link-service.ts';
@@ -11,6 +11,7 @@ import type { IReadonlyInvestmentService } from '../domains/accounts/interfaces/
 import type { IHomeValueService } from '../domains/home/interfaces/home-value-service.ts';
 import type { IReadonlyDebtService } from '../domains/planning/interfaces/debt-service.ts';
 import type { IMortgagePayoffService } from '../domains/planning/interfaces/mortgage-payoff-service.ts';
+import type { IHouseholdService } from '../domains/household/interfaces/household-service.ts';
 import type { IReadonlyAccountReport } from '../db/interfaces/account-report.ts';
 import type { IReadonlyDateService } from '../domains/dates/interfaces/date-service.ts';
 
@@ -25,6 +26,7 @@ export default function accountsRoutes({
   mortgageService,
   mortgagePayoffService,
   investmentService,
+  householdService,
   accountReport,
   config,
   dateService,
@@ -39,6 +41,7 @@ export default function accountsRoutes({
   mortgageService: IReadonlyMortgageService;
   mortgagePayoffService: IMortgagePayoffService;
   investmentService: IReadonlyInvestmentService;
+  householdService: IHouseholdService;
   accountReport: IReadonlyAccountReport;
   config: { demo?: boolean };
   dateService: IReadonlyDateService;
@@ -65,7 +68,12 @@ export default function accountsRoutes({
   router.post('/link/exchange', async (req, res) => {
     const { public_token: publicToken, institution, kind } = req.body || {};
     if (!publicToken) return res.status(400).json({ error: 'public_token is required' });
-    const linked = await linkService.linkConnection({ publicToken, institution, kind });
+    const linked = await linkService.linkConnection({
+      publicToken,
+      institution,
+      kind,
+      linkedBy: getSignedInPerson(res).id,
+    });
     await runAfterSync();
     res.json(linked);
   });
@@ -76,7 +84,7 @@ export default function accountsRoutes({
     if (typeof setupToken !== 'string' || !setupToken.trim()) {
       return res.status(400).json({ error: 'setup_token is required' });
     }
-    const linked = await linkService.linkSimplefin(setupToken);
+    const linked = await linkService.linkSimplefin(setupToken, getSignedInPerson(res).id);
     await runAfterSync();
     res.json(linked);
   });
@@ -142,6 +150,11 @@ export default function accountsRoutes({
     res.json(accountReport.getAccountsWithLinksByInstitution());
   });
 
+  // Whose it is: a person's id, or null for everyone's. A label, so anyone may change it.
+  router.put('/accounts/:id/person', (req, res) => {
+    res.json(householdService.setAccountPerson(req.params.id, req.body?.person_id));
+  });
+
   // ---- Accounts you enter yourself (cash, car, home, crypto, loans) -------------
 
   router.get('/manual-accounts', (req, res) => {
@@ -149,7 +162,11 @@ export default function accountsRoutes({
   });
 
   router.post('/manual-accounts', async (req, res) => {
-    res.status(201).json(await manualAccountService.addManualAccount(req.body || {}, dateService.getToday()));
+    res
+      .status(201)
+      .json(
+        await manualAccountService.addManualAccount(req.body || {}, dateService.getToday(), getSignedInPerson(res).id),
+      );
   });
 
   router.put('/manual-accounts/:id', async (req, res) => {

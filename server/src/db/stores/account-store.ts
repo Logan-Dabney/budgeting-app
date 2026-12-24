@@ -7,6 +7,7 @@ import type {
   SyncedAccount,
   LenderTerms,
   ManualAccountFields,
+  NewManualAccount,
 } from '../types/account.ts';
 import { BaseStore } from './base-store.ts';
 
@@ -21,11 +22,13 @@ export class AccountStore extends BaseStore implements IAccountStore {
   #ofType = this.db.prepare<{ types: string; subtype: string | null }, AccountRow>(`
       SELECT * FROM accounts
       WHERE type IN (SELECT value FROM json_each(:types)) AND (:subtype IS NULL OR subtype = :subtype)`);
+  // A new one was added by whoever linked its bank. This and whose it is stay as they are after that.
   #upsertSynced = this.db.prepare<Required<SyncedAccount> & { item_id: string }>(`
       INSERT INTO accounts (account_id, item_id, name, official_name, mask, type, subtype,
-        balance_current, balance_available, balance_limit, iso_currency_code, institution_name, updated_at, added_at)
+        balance_current, balance_available, balance_limit, iso_currency_code, institution_name, updated_at, added_at, added_by)
       VALUES (:account_id, :item_id, :name, :official_name, :mask, :type, :subtype,
-        :balance_current, :balance_available, :balance_limit, :iso_currency_code, :institution_name, datetime('now'), datetime('now'))
+        :balance_current, :balance_available, :balance_limit, :iso_currency_code, :institution_name, datetime('now'), datetime('now'),
+        (SELECT linked_by FROM items WHERE item_id = :item_id))
       ON CONFLICT(account_id) DO UPDATE SET
         name = excluded.name, official_name = excluded.official_name, mask = excluded.mask,
         type = excluded.type, subtype = excluded.subtype,
@@ -40,11 +43,11 @@ export class AccountStore extends BaseStore implements IAccountStore {
   #markMortgage = this.db.prepare<[accountId: string]>(
     "UPDATE accounts SET type = 'loan', subtype = 'mortgage' WHERE account_id = ?",
   );
-  #insertManual = this.db.prepare<ManualAccountFields & { account_id: string; item_id: string }>(`
+  #insertManual = this.db.prepare<NewManualAccount & { account_id: string; item_id: string }>(`
       INSERT INTO accounts (account_id, item_id, name, type, subtype, balance_current, balance_available,
-        iso_currency_code, interest_rate, min_payment, note, added_at)
+        iso_currency_code, interest_rate, min_payment, note, added_at, added_by)
       VALUES (:account_id, :item_id, :name, :type, :subtype, :balance_current, :balance_available,
-        'USD', :interest_rate, :min_payment, :note, datetime('now'))`);
+        'USD', :interest_rate, :min_payment, :note, datetime('now'), :added_by)`);
   #updateManual = this.db.prepare<ManualAccountFields & { account_id: string }>(`
       UPDATE accounts SET name = :name, type = :type, subtype = :subtype, balance_current = :balance_current,
         balance_available = :balance_available, interest_rate = :interest_rate, min_payment = :min_payment,
@@ -67,6 +70,12 @@ export class AccountStore extends BaseStore implements IAccountStore {
       WHERE account_id = :account_id`);
   #setAddedAt = this.db.prepare<{ account_id: string; added_at: string }>(
     'UPDATE accounts SET added_at = :added_at WHERE account_id = :account_id',
+  );
+  #setPerson = this.db.prepare<{ account_id: string; person_id: number | null }>(
+    'UPDATE accounts SET person_id = :person_id WHERE account_id = :account_id',
+  );
+  #reassign = this.db.prepare<{ from: number; to: number }>(
+    'UPDATE accounts SET added_by = :to WHERE added_by = :from',
   );
   #setImportColumnMap = this.db.prepare<{ account_id: string; column_map: string }>(
     'UPDATE accounts SET import_column_map = :column_map WHERE account_id = :account_id',
@@ -127,8 +136,13 @@ export class AccountStore extends BaseStore implements IAccountStore {
     this.#markMortgage.run(accountId);
   }
 
-  insertManualAccount(accountId: string, itemId: string, account: ManualAccountFields): void {
-    this.#insertManual.run({ account_id: accountId, item_id: itemId, ...manualValues(account) });
+  insertManualAccount(accountId: string, itemId: string, account: NewManualAccount): void {
+    this.#insertManual.run({
+      account_id: accountId,
+      item_id: itemId,
+      added_by: account.added_by,
+      ...manualValues(account),
+    });
   }
 
   updateManualAccount(accountId: string, account: ManualAccountFields): void {
@@ -163,6 +177,14 @@ export class AccountStore extends BaseStore implements IAccountStore {
 
   setAccountAddedAt(accountId: string, addedAt: string): void {
     this.#setAddedAt.run({ account_id: accountId, added_at: addedAt });
+  }
+
+  setAccountPerson(accountId: string, personId: number | null): void {
+    this.#setPerson.run({ account_id: accountId, person_id: personId });
+  }
+
+  reassignAddedAccounts(from: number, to: number): void {
+    this.#reassign.run({ from, to });
   }
 
   setImportColumnMap(accountId: string, columnMap: string): void {

@@ -7,20 +7,26 @@ import { ErrorNote } from '../components/ErrorNote.tsx';
 import { LoadingRows } from '../components/LoadingRows.tsx';
 import { Empty } from '../components/Empty.tsx';
 import { Section } from '../components/Section.tsx';
+import { WhoseFilter } from '../components/WhoseFilter.tsx';
+import { WhoseTag } from '../components/WhoseTag.tsx';
 import { Balance } from '../components/Balance.tsx';
 import { fmt, isDebt, netBalance } from '../utils/format.ts';
-import { accountsByBank, staleLabel } from '../utils/accounts.ts';
+import { accountsByBank, hasSheet, staleLabel } from '../utils/accounts.ts';
 import type { SimplefinSetup } from '../../../shared/types/simplefin.ts';
 import type { Item, LinkedAccount, ManualAccounts } from '../types/accounts.ts';
 import { dayAndTime, shortDateFromTimestamp } from '../utils/dates.ts';
 import { useApi } from '../hooks/useApi.ts';
+import { isWhose, useWhose, useWhoseFilter } from '../hooks/useWhose.ts';
 import { useError } from '../hooks/useError.ts';
 
 const SETUP = 'settings/accounts';
 
 // The Accounts tab: balances and net worth. Linking, unlinking and editing
 // accounts is under Settings > Accounts (AccountSetup.tsx).
-export default function Accounts({ navigate }: { navigate: Navigate }) {
+// params: whose=ours or a person's id shows only their accounts.
+export default function Accounts({ navigate, params }: { navigate: Navigate; params: URLSearchParams }) {
+  const { whose, whoseWord } = useWhoseFilter(params);
+  const severalPeople = useWhose().length > 0;
   const items = useApi<Item[]>(() => api('/items'), []);
   const accounts = useApi<LinkedAccount[]>(() => api('/accounts'), []);
   const manual = useApi<ManualAccounts>(() => api('/manual-accounts'), []);
@@ -51,8 +57,10 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
     }
   };
 
-  const total = netBalance(accounts.data ?? []);
-  const manualSum = netBalance(manual.data?.accounts ?? []);
+  const shown = (accounts.data ?? []).filter((a) => isWhose(whose, a.person_id));
+  const shownManual = (manual.data?.accounts ?? []).filter((a) => isWhose(whose, a.person_id));
+  const total = netBalance(shown);
+  const manualSum = netBalance(shownManual);
   const loaded = items.data && manual.data;
   const none = loaded && items.data?.length === 0 && !manual.data?.accounts.length;
 
@@ -85,9 +93,16 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
         </p>
       )}
 
-      {(accounts.data?.length ?? 0) > 0 && (
+      {loaded && !none && (
+        <WhoseFilter
+          value={whose}
+          onChange={(value) => navigate('accounts', value ? { whose: value } : undefined, { replace: true })}
+        />
+      )}
+
+      {shown.length > 0 && (
         <section className="card hero">
-          <span className="label">Net across accounts</span>
+          <span className="label">{whose ? `Net across ${whoseWord} accounts` : 'Net across accounts'}</span>
           <strong>{fmt(total)}</strong>
         </section>
       )}
@@ -115,6 +130,12 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
         </>
       )}
 
+      {loaded && whose && accounts.data && !shown.length && !shownManual.length && (
+        <Empty>
+          No accounts here yet. Say whose each one is in <a href={`#/${SETUP}?from=accounts`}>Settings › Accounts</a>.
+        </Empty>
+      )}
+
       {/* One connection covers all its banks, and its message names the one with a problem. */}
       {items.data
         ?.filter((item) => item.provider === 'simplefin' && item.last_error)
@@ -128,7 +149,9 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
         ))}
 
       {items.data?.map((item) => {
-        const linked = (accounts.data ?? []).filter((a) => a.item_id === item.item_id);
+        const linked = shown.filter((a) => a.item_id === item.item_id);
+        // Filtered: only the banks with an account of theirs.
+        if (whose && !linked.length) return null;
         return accountsByBank(item, linked).map(({ name, accounts: accts }) => {
           const sum = netBalance(accts);
           return (
@@ -151,9 +174,11 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
               <ul className="list tight">
                 {accts.map((a) => (
                   <li key={a.account_id}>
-                    <AccountRow id={isDebt(a) || a.provider === 'simplefin' ? a.account_id : null}>
+                    <AccountRow id={hasSheet(a, severalPeople) ? a.account_id : null}>
                       <div>
-                        <span>{a.name}</span>
+                        <span className="acct-name">
+                          {a.name} <WhoseTag personId={a.person_id} />
+                        </span>
                         <span className="muted small">
                           {[
                             a.subtype,
@@ -190,18 +215,20 @@ export default function Accounts({ navigate }: { navigate: Navigate }) {
         });
       })}
 
-      {(manual.data?.accounts.length ?? 0) > 0 && (
+      {shownManual.length > 0 && (
         <Section
           id="accounts.manual"
           title="Added by hand"
           summary={<span className={manualSum < 0 ? 'neg' : undefined}>{fmt(manualSum)}</span>}
         >
           <ul className="list tight">
-            {manual.data?.accounts.map((a) => (
+            {shownManual.map((a) => (
               <li key={a.account_id}>
                 <AccountRow id={a.account_id}>
                   <div>
-                    <span>{a.name}</span>
+                    <span className="acct-name">
+                      {a.name} <WhoseTag personId={a.person_id} />
+                    </span>
                     <span className="muted small">
                       {manual.data?.kinds.find((k) => k.id === a.manual_kind)?.label} · updated{' '}
                       {shortDateFromTimestamp(a.updated_at)}

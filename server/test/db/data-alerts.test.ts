@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../../src/db/index.ts';
 import { buildStores } from '../wiring.ts';
+import type { AlertReader } from '../../src/db/types/alert.ts';
 import type { NetWorthSnapshotRow } from '../../src/db/types/net-worth-snapshot.ts';
 
 function setup() {
@@ -19,6 +20,8 @@ function setup() {
 
 test('alerts: added once per key, listed newest first, unread until marked read', () => {
   const { alerts, count } = setup();
+  const everything: AlertReader = { personId: 1, hiddenKinds: [] };
+  const member: AlertReader = { personId: 1, hiddenKinds: ['backup', 'setup'] };
   assert.equal(alerts.hasAlertWithKey('budget:food'), false);
   const first = alerts.insertAlert({
     key: 'budget:food',
@@ -50,7 +53,7 @@ test('alerts: added once per key, listed newest first, unread until marked read'
   assert.equal(alerts.hasAlertWithKey('budget:food'), true);
   assert.equal(count('SELECT COUNT(*) AS n FROM alerts'), 2);
 
-  const list = alerts.getAlertsNewestFirst(10);
+  const list = alerts.getAlertsNewestFirst(everything, 10);
   assert.deepEqual(
     list.map((a) => [a.id, a.key, a.title, a.data, a.url, a.read]),
     [
@@ -59,13 +62,13 @@ test('alerts: added once per key, listed newest first, unread until marked read'
     ],
   );
   assert.deepEqual(
-    alerts.getAlertsNewestFirst(1).map((a) => a.key),
+    alerts.getAlertsNewestFirst(everything, 1).map((a) => a.key),
     ['large:t1'],
   );
 
-  assert.equal(alerts.getUnreadAlertCount(), 2);
-  alerts.markAllAlertsRead();
-  assert.equal(alerts.getUnreadAlertCount(), 0);
+  assert.equal(alerts.getUnreadAlertCount(everything), 2);
+  alerts.markAllAlertsRead(everything);
+  assert.equal(alerts.getUnreadAlertCount(everything), 0);
   alerts.insertAlert({
     key: 'price:netflix',
     kind: 'price',
@@ -74,15 +77,15 @@ test('alerts: added once per key, listed newest first, unread until marked read'
     data: null,
     url: null,
   });
-  assert.equal(alerts.getUnreadAlertCount(), 1, 'a new alert is unread');
+  assert.equal(alerts.getUnreadAlertCount(everything), 1, 'a new alert is unread');
 
   // The kinds left out are neither listed nor counted, and stay unread.
   alerts.insertAlert({ key: 'backup:1', kind: 'backup', title: 'No backup', body: 'Body', data: null, url: null });
-  assert.equal(alerts.getUnreadAlertCount(['backup', 'setup']), 1);
-  assert.equal(alerts.getAlertsNewestFirst(1, ['backup', 'setup'])[0].key, 'price:netflix');
-  alerts.markAllAlertsRead(['backup', 'setup']);
-  assert.equal(alerts.getUnreadAlertCount(['backup', 'setup']), 0);
-  assert.equal(alerts.getUnreadAlertCount(), 1);
+  assert.equal(alerts.getUnreadAlertCount(member), 1);
+  assert.equal(alerts.getAlertsNewestFirst(member, 1)[0].key, 'price:netflix');
+  alerts.markAllAlertsRead(member);
+  assert.equal(alerts.getUnreadAlertCount(member), 0);
+  assert.equal(alerts.getUnreadAlertCount(everything), 1);
 
   alerts.deleteAllAlerts();
   assert.equal(count('SELECT COUNT(*) AS n FROM alerts'), 0);

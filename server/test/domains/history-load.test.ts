@@ -96,7 +96,7 @@ function start({ days = 700 } = {}) {
     newTick,
     groceries,
     link: (kind = 'bank') =>
-      services.linkService.linkConnection({ publicToken: 'p', institution: undefined, kind } as never),
+      services.linkService.linkConnection({ publicToken: 'p', institution: undefined, kind, linkedBy: 1 } as never),
     afterSyncs: () => afterSyncs,
     subscriptions: () => services.alertService.checkAlerts(TODAY).filter((a) => a.kind === 'subscription').length,
   };

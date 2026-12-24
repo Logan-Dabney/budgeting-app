@@ -11,7 +11,7 @@ export interface IReadonlyManualAccountService {
 
 export interface IManualAccountService extends IReadonlyManualAccountService {
   /** Adds an account from the form's fields (400 for one that doesn't check out). */
-  createManualAccount(body: Record<string, unknown>, today: string): ManualAccount | null;
+  createManualAccount(body: Record<string, unknown>, today: string, addedBy: number): ManualAccount | null;
   /** Null when there is no such account. */
   updateManualAccount(id: string, body: Record<string, unknown>, today: string): ManualAccount | null;
   /** False when there is no such account (a linked one is never removed here). */
@@ -22,7 +22,7 @@ export interface IManualAccountService extends IReadonlyManualAccountService {
    * What the Accounts screen does: also records today's net worth again, and gets a home's
    * first estimate as soon as it's saved (only when one is due).
    */
-  addManualAccount(body: Record<string, unknown>, today: string): Promise<ManualAccount | null>;
+  addManualAccount(body: Record<string, unknown>, today: string, addedBy: number): Promise<ManualAccount | null>;
   changeManualAccount(id: string, body: Record<string, unknown>, today: string): Promise<ManualAccount | null>;
   removeManualAccount(id: string, today: string): boolean;
 }

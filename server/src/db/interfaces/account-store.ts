@@ -9,6 +9,7 @@ import type {
   SyncedAccount,
   LenderTerms,
   ManualAccountFields,
+  NewManualAccount,
 } from '../types/account.ts';
 
 export interface IReadonlyAccountStore {
@@ -24,13 +25,13 @@ export interface IReadonlyAccountStore {
 }
 
 export interface IAccountStore extends IReadonlyAccountStore {
-  /** Plaid's columns only: the rate, payment and note you typed in stay. */
+  /** Plaid's columns only: the rate, payment and note you typed in stay. A new one was added by whoever linked its bank. */
   upsertSyncedAccount(itemId: string, account: SyncedAccount): void;
   /** The lender's rate, minimum and due date (marked as from Plaid); null leaves what's there. */
   setLenderTerms(accountId: string, terms: LenderTerms): void;
   /** Some lenders report a mortgage as a generic loan. */
   markAccountAsMortgage(accountId: string): void;
-  insertManualAccount(accountId: string, itemId: string, account: ManualAccountFields): void;
+  insertManualAccount(accountId: string, itemId: string, account: NewManualAccount): void;
   updateManualAccount(accountId: string, account: ManualAccountFields): void;
   /** Manual accounts only: a linked account is left alone. Returns how many rows went (0 or 1). */
   deleteManualAccount(accountId: string): number;
@@ -44,6 +45,10 @@ export interface IAccountStore extends IReadonlyAccountStore {
   setAccountType(accountId: string, change: AccountTypeChange): void;
   /** When it came into the app (UTC, 'YYYY-MM-DD HH:MM:SS'). A new account has it already; the sample data sets the past. */
   setAccountAddedAt(accountId: string, addedAt: string): void;
+  /** Whose it is; null = everyone's. */
+  setAccountPerson(accountId: string, personId: number | null): void;
+  /** The ones `from` added count as added by `to`, for when `from` is removed. */
+  reassignAddedAccounts(from: number, to: number): void;
   /** JSON: the CSV column layout an import used, for this account's next file. */
   setImportColumnMap(accountId: string, columnMap: string): void;
 }

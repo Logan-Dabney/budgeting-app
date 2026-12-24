@@ -6,6 +6,7 @@ import { PersonContext } from '../hooks/usePerson.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
 import { shortDateFromTimestamp } from '../utils/dates.ts';
+import { SetPasscodeSheet } from '../components/SetPasscodeSheet.tsx';
 import { AddPersonSheet } from '../components/AddPersonSheet.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Header } from '../components/Header.tsx';
@@ -14,9 +15,10 @@ import { LoadingRows } from '../components/LoadingRows.tsx';
 const BACK = { href: '#/settings', label: 'Settings' };
 
 // Settings > People, for the owner: who may use the app, adding someone and removing them.
-export default function People() {
+// onChanged: who uses the app changed, so what the app knows about that is out of date.
+export default function People({ onChanged }: { onChanged?: () => void }) {
   const person = useContext(PersonContext);
-  if (person?.role === 'owner') return <OwnerPeople />;
+  if (person?.role === 'owner') return <OwnerPeople onChanged={onChanged} />;
   return (
     <>
       <Header title="People" back={BACK} />
@@ -25,8 +27,9 @@ export default function People() {
   );
 }
 
-function OwnerPeople() {
+function OwnerPeople({ onChanged }: { onChanged?: () => void }) {
   const people = useApi<Person[]>(() => api('/people'), []);
+  const [settingFor, setSettingFor] = useState<Person | null>(null);
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useError();
@@ -36,7 +39,7 @@ function OwnerPeople() {
   const remove = async (person: Person) => {
     if (
       !window.confirm(
-        `Remove ${person.name}? They’re signed out everywhere at once, and their Face ID and notifications stop working. Accounts, budgets and everything they changed stay.`,
+        `Remove ${person.name}? They’re signed out everywhere at once, and their Face ID and notifications stop working. Accounts, budgets and everything they changed stay, and accounts marked as theirs become everyone’s.`,
       )
     )
       return;
@@ -45,6 +48,7 @@ function OwnerPeople() {
     try {
       await api(`/people/${person.id}`, { method: 'DELETE' });
       setMessage(`${person.name} is removed.`);
+      onChanged?.();
       await people.reload();
     } catch (err) {
       setError(err);
@@ -75,9 +79,22 @@ function OwnerPeople() {
                     </span>
                   </div>
                   {p.role === 'member' && (
-                    <button className="link danger" onClick={() => remove(p)} aria-label={`Remove ${p.name}`}>
-                      Remove
-                    </button>
+                    <span className="row-actions">
+                      <button
+                        className="link"
+                        onClick={() => {
+                          setMessage('');
+                          setError(null);
+                          setSettingFor(p);
+                        }}
+                        aria-label={`New passcode for ${p.name}`}
+                      >
+                        New passcode
+                      </button>
+                      <button className="link danger" onClick={() => remove(p)} aria-label={`Remove ${p.name}`}>
+                        Remove
+                      </button>
+                    </span>
                   )}
                 </div>
               </li>
@@ -87,7 +104,8 @@ function OwnerPeople() {
       )}
       {members.length > 0 && (
         <p className="muted small">
-          Someone lost their phone or forgot their passcode? Remove them, then add them again. Nothing else is lost.
+          Someone lost their phone or forgot their passcode? Set a new passcode for them: it signs them out everywhere
+          and turns off their Face ID and notifications.
         </p>
       )}
       {message && (
@@ -108,11 +126,15 @@ function OwnerPeople() {
           Add someone
         </button>
       )}
+      {settingFor && <SetPasscodeSheet person={settingFor} onClose={() => setSettingFor(null)} />}
       {adding && owner && (
         <AddPersonSheet
           askOwnerName={owner.name === DEFAULT_OWNER_NAME}
           first={!members.length}
-          onAdded={people.reload}
+          onAdded={() => {
+            onChanged?.();
+            people.reload();
+          }}
           onClose={() => setAdding(false)}
         />
       )}
