@@ -132,6 +132,7 @@ export function createApp({
     askService,
     transactionService,
     importService,
+    appImportService,
     splitService,
     paybackService,
     receiptService,
@@ -182,7 +183,7 @@ export function createApp({
     }),
   );
   app.use('/api', owedRoutes({ paybackService, owedReport: stores.reports.owed, dateService }));
-  app.use('/api', importsRoutes({ importService }));
+  app.use('/api', importsRoutes({ importService, appImportService }));
   app.use(
     '/api',
     categoriesRoutes({ categoryService, ruleService, readonlyCategoryStore: stores.categories, dateService }),

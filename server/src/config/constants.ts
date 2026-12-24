@@ -243,6 +243,9 @@ export const RECEIPT_UNDO_MINUTES = 10;
 // How many example merchant names a rule preview sends.
 export const RULE_PREVIEW_EXAMPLES = 5;
 
+// How many parts one split transaction can have.
+export const MAX_SPLIT_PARTS = 20;
+
 // Importing transactions from bank files (domains/transactions/import-service.ts). Years of a
 // busy checking account's CSV are well under 2 MB.
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
@@ -250,4 +253,9 @@ export const MAX_IMPORT_ROWS = 20000;
 // How many days apart a bank's file and its sync may date the same transaction (the day it was
 // made against the day it posted).
 export const IMPORT_MATCH_DAYS = 3;
+// A budgeting app's export (domains/transactions/app-import-service.ts) holds every account at once.
+export const MAX_APP_IMPORT_BYTES = 15 * 1024 * 1024;
+export const MAX_APP_IMPORT_ROWS = 50000;
+// How many of them can go into one account: each bank sync looks through an account's imported rows.
+export const MAX_APP_IMPORT_ACCOUNT_ROWS = 20000;
 export const IMPORT_DATE_ORDERS = ['ymd', 'mdy', 'dmy'] as const satisfies readonly ImportDateOrder[];

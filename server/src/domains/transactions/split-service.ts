@@ -7,7 +7,7 @@
 // payback-service.ts. One transaction's parts are read straight from the
 // transactions report (getSplitPartsInOrder).
 import { isTaxTag } from '../taxes/tax-service.ts';
-import { MAX_OWED_BY_LENGTH } from '../../config/constants.ts';
+import { MAX_OWED_BY_LENGTH, MAX_SPLIT_PARTS } from '../../config/constants.ts';
 import { HttpError, badRequest } from '../../utils/http-errors.ts';
 import { formatMoneyAbs, toCents, fromCents } from '../../utils/money.ts';
 import type { IReadonlyPaybackStore } from '../../db/interfaces/payback-store.ts';
@@ -114,7 +114,7 @@ export class SplitService implements ISplitService {
     if (!txn) throw new HttpError(404, 'Not found');
     if (!Array.isArray(parts)) throw badRequest('splits must be a list');
     const before = new Map(splits.getSplitsInOrder(transactionId).map((s) => [s.id, s]));
-    if (parts.length > 20) throw badRequest('A split can have at most 20 parts');
+    if (parts.length > MAX_SPLIT_PARTS) throw badRequest(`A split can have at most ${MAX_SPLIT_PARTS} parts`);
     if (parts.length && this.#readonlyPaybackStore.getAmountPayingBack(transactionId) > 0)
       throw badRequest('This money pays back a charge. Unlink it before you split it');
     const kept = new Set<number>();

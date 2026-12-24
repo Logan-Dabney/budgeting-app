@@ -14,7 +14,7 @@ const MAX_NAME_LENGTH = 200;
 const NO_NAME = 'Imported transaction';
 
 // Spaces tidied, and the quote a spreadsheet export puts before =, +, - or @ taken off.
-function cleanName(text: string | undefined): string {
+export function cleanName(text: string | undefined): string {
   const name = (text ?? '')
     .replace(/\s+/g, ' ')
     .trim()
@@ -148,6 +148,21 @@ export function guessColumnMap(table: CsvTable): ImportColumnMap {
   };
 }
 
+/**
+ * Money out less money in, from a row with a column for each. Null when both are blank, or when one
+ * holds a number that can't be read: taking that as 0 would save a wrong amount.
+ */
+export function netOfTwoColumns(
+  outCell: string,
+  inCell: string,
+  parse: (text: string) => number | null,
+): number | null {
+  const filled = [outCell, inCell].map((c) => /\d/.test(c));
+  if (!filled[0] && !filled[1]) return null;
+  const [out, inn] = [outCell, inCell].map((c, i) => (filled[i] ? parse(c) : 0));
+  return out === null || inn === null ? null : round2(Math.abs(out) - Math.abs(inn));
+}
+
 /** The table's rows read with the column map, the amounts turned to our sign (money out positive). */
 export function readCsvRows(table: CsvTable, map: ImportColumnMap): ParsedImportRow[] {
   return table.rows.map(({ line, cells }) => {
@@ -158,9 +173,7 @@ export function readCsvRows(table: CsvTable, map: ImportColumnMap): ParsedImport
       amount = v === null ? null : map.moneyOut === 'negative' ? -v : v;
     } else {
       // Two columns: money out in one, money in in the other, whatever sign each is written with.
-      const out = parseMoney(cell(map.debit));
-      const inn = parseMoney(cell(map.credit));
-      amount = out === null && inn === null ? null : round2(Math.abs(out ?? 0) - Math.abs(inn ?? 0));
+      amount = netOfTwoColumns(cell(map.debit), cell(map.credit), parseMoney);
     }
     return {
       line,

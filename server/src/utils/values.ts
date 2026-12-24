@@ -46,6 +46,12 @@ const wordsOf = (text: string): string[] =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 
+/**
+ * Text's words in order, for telling whether two names are the same whatever their case, accents,
+ * punctuation or emoji: "🍲 Dining-out" and "Dining Out" are both "dining out". '' with no words.
+ */
+export const wordKey = (text: string): string => wordsOf(text).join(' ');
+
 /** Whether every word of `words` is a whole word of `text`, in any order and case, with or
  * without accents: Sam is in "From Sam", not in "Sam's Club". */
 export function hasAllWords(text: string, words: string): boolean {

@@ -421,6 +421,8 @@ const MEMBER_ROUTES = [
   'POST /goals',
   'POST /homes/:id/refresh',
   'POST /imports',
+  'POST /imports/app',
+  'POST /imports/app/preview',
   'POST /imports/preview',
   'POST /link/exchange',
   'POST /link/token',

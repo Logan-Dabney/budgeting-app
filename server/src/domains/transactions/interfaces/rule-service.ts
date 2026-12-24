@@ -1,6 +1,7 @@
 // The auto-rules and sorting every transaction by them. RuleService (../rule-service.ts)
 // fills these.
 import type { RuleFields, RuleRow, RuleWithCategory } from '../../../db/types/rule.ts';
+import type { RuleTarget } from '../../../db/types/rule-report.ts';
 import type { RuleQuery, RuleReplacement, RuleSuggestion, SavedRule } from '../types/rule.ts';
 
 export interface IReadonlyRuleService {
@@ -16,6 +17,8 @@ export interface IReadonlyRuleService {
   ): { matches: number; by_hand: number; past?: number; examples: string[]; more_examples: boolean };
   /** Merchants moved to the same category by hand at least twice without a rule, most first. */
   getRuleSuggestions(): RuleSuggestion[];
+  /** The category the rules would put this in; null when none catches it. */
+  getCategoryIdByRules(txn: RuleTarget): number | null;
 }
 
 export interface IRuleService extends IReadonlyRuleService {
