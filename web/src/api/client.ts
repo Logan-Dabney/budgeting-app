@@ -57,12 +57,19 @@ export async function reach(url: string, init?: RequestInit): Promise<Response> 
 const PASSCODE_CHECKS = ['/login', '/passkey/register/options', '/config', '/people', '/passcode'];
 
 // body goes as JSON; text (a file's contents, past the server's JSON size limit) as plain text.
+// keepalive lets the call finish when the app is closed right after it.
 export async function api(
   path: string,
-  { method = 'GET', body, text }: { method?: string; body?: unknown; text?: string } = {},
+  {
+    method = 'GET',
+    body,
+    text,
+    keepalive,
+  }: { method?: string; body?: unknown; text?: string; keepalive?: boolean } = {},
 ) {
   const res = await reach(`/api${path}`, {
     method,
+    keepalive,
     headers: {
       ...authHeader(),
       ...(text !== undefined

@@ -6,6 +6,7 @@ import type { Health, ServerInfo } from '../../../shared/types/server.ts';
 import { pushSupport, isPushOn, enablePush, disablePush } from '../api/push.ts';
 import { api, ApiError, faceIdOnThisDevice, setFaceIdOnThisDevice } from '../api/client.ts';
 import { AlertSettings } from '../components/AlertSettings.tsx';
+import { useAlertSaves } from '../hooks/useAlertSaves.ts';
 import { Header } from '../components/Header.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
 import { Sheet } from '../components/Sheet.tsx';
@@ -76,7 +77,8 @@ export default function Settings({
 
   // Throws on failure: the card that saved shows the result where the change was made.
   const saveSettings = async (body: Partial<AppSettings>) => {
-    await api('/settings', { method: 'PUT', body });
+    // keepalive: a number also saves as you leave the app.
+    await api('/settings', { method: 'PUT', body, keepalive: true });
     await settings.reload();
   };
 
@@ -414,6 +416,7 @@ function Notifications({
 }) {
   const support = pushSupport();
   const others = useOtherPhones();
+  const saves = useAlertSaves(onSave);
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -461,7 +464,7 @@ function Notifications({
       title="Alerts"
       defaultOpen={false}
       show={show}
-      summary={support.supported ? (on ? 'Phone: On' : 'Phone: Off') : null}
+      summary={saves.hasFailed ? 'Not saved' : support.supported ? (on ? 'Phone: On' : 'Phone: Off') : null}
     >
       {!support.supported ? (
         <p className="muted small">{support.reason}</p>
@@ -488,7 +491,7 @@ function Notifications({
       )}
       <ErrorNote error={error} />
       {!settings && loading && <p className="muted small">Loading…</p>}
-      {settings && <AlertSettings settings={settings} onSave={onSave} />}
+      {settings && <AlertSettings settings={settings} saves={saves} />}
     </Section>
   );
 }
