@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from '../src/App.tsx';
 import { api } from '../src/api/client.ts';
+import { monthLabel, shiftMonth, thisMonth } from '../src/utils/dates.ts';
 
 vi.mock('../src/api/client.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/api/client.ts')>()),
@@ -62,4 +63,41 @@ test('a late answer about the person before is ignored', async () => {
   await act(async () => answerAlex(ALEX));
   expect(people()).toBeNull();
   expect(screen.getByRole('button', { name: 'Your passcode' })).toBeTruthy();
+});
+
+test('Back from a category finds Budget on the month you were on', async () => {
+  info = () => ALEX;
+  const summary = (month: string) => ({
+    month,
+    income: 0,
+    spent: 5,
+    budgeted: 10,
+    leftover: -5,
+    from_funds: 0,
+    uncategorized_in: 0,
+    carried: 0,
+    categories: [{ id: 1, name: 'Dining Out', kind: 'expense', budget: 10, available: 10, spent: 5, remaining: 5 }],
+  });
+  vi.mocked(api).mockImplementation(async (path) => {
+    if (path === '/info') return info();
+    if (path.startsWith('/summary')) return summary(path.slice(-7));
+    if (path === '/settings') return { setupCardHidden: true };
+    if (path === '/first-month') return { month: '2020-01' };
+    if (path === '/manual-accounts') return { accounts: [] };
+    if (path.startsWith('/budgets/suggested')) return { months: 0, categories: [], loading: false };
+    if (path === '/funds') return { funds: [], totals: { balance: 0, monthly: 0, still_this_month: 0 } };
+    return [];
+  });
+  window.location.hash = '#/budget';
+  render(<App />);
+  const previous = shiftMonth(thisMonth(), -1);
+  fireEvent.click(await screen.findByRole('button', { name: 'Previous month' }));
+  await screen.findByText(monthLabel(previous));
+  expect(window.location.hash).toBe(`#/budget?month=${previous}`);
+  fireEvent.click(await screen.findByRole('button', { name: /Dining Out/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'See Dining Out transactions' }));
+  await screen.findByRole('heading', { name: 'Activity' });
+  act(() => window.history.back());
+  await screen.findByRole('heading', { name: 'Budget' });
+  await screen.findByText(monthLabel(previous));
 });

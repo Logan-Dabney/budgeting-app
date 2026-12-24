@@ -11,9 +11,17 @@ export class AllocationStore extends BaseStore implements IAllocationStore {
   #goalTotal = this.db.prepare<[goalId: number], { s: number }>(
     "SELECT COALESCE(SUM(amount), 0) AS s FROM allocations WHERE type = 'goal' AND target_id = ?",
   );
-  #insert = this.db.prepare<NewAllocation>(`INSERT INTO allocations (month, type, target_id, label, amount)
-        VALUES (:month, :type, :target_id, :label, :amount)`);
+  #insert = this.db.prepare<NewAllocation>(`INSERT INTO allocations (month, type, target_id, label, amount, raised_to)
+        VALUES (:month, :type, :target_id, :label, :amount, :raised_to)`);
   #deleteForMonth = this.db.prepare<[month: string]>('DELETE FROM allocations WHERE month = ?');
+
+  #raisesAfter = this.db.prepare<{ id: number; categoryId: number }, { id: number; amount: number; raised_to: number }>(
+    `SELECT id, amount, raised_to FROM allocations
+      WHERE type = 'raise_budget' AND target_id = :categoryId AND id > :id AND raised_to IS NOT NULL ORDER BY id`,
+  );
+  #updateRaisedTo = this.db.prepare<{ id: number; raisedTo: number }>(
+    'UPDATE allocations SET raised_to = :raisedTo WHERE id = :id',
+  );
 
   getAllocationsForMonthInAppliedOrder(month: string): AllocationRow[] {
     return this.#forMonth.all(month);
@@ -34,8 +42,17 @@ export class AllocationStore extends BaseStore implements IAllocationStore {
       target_id: allocation.target_id,
       label: allocation.label,
       amount: allocation.amount,
+      raised_to: allocation.raised_to ?? null,
     });
     return Number(result.lastInsertRowid);
+  }
+
+  getRaisesAfter(id: number, categoryId: number): { id: number; amount: number; raised_to: number }[] {
+    return this.#raisesAfter.all({ id, categoryId });
+  }
+
+  updateRaisedTo(id: number, raisedTo: number): void {
+    this.#updateRaisedTo.run({ id, raisedTo });
   }
 
   deleteAllocationsForMonth(month: string): void {

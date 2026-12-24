@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { MonthOwed } from '../../../shared/types/owed.ts';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
@@ -14,6 +14,8 @@ import { thisMonth, shiftMonth, monthLabel, shortDate } from '../utils/dates.ts'
 import { fmt0, keepAmountChars } from '../utils/format.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
+import { useMonthParam } from '../hooks/useMonthParam.ts';
+import { planEditKey, usePlanEdits } from '../hooks/usePlanEdits.ts';
 
 const TYPE_LABEL: Record<string, string> = {
   raise_budget: 'Raise',
@@ -27,6 +29,7 @@ const TYPE_LABEL: Record<string, string> = {
 // GET /api/months/:month/suggestions: where the month's leftover could go, or what it was short by.
 type AllocationPlan = {
   summary: {
+    month: string;
     income: number;
     spent: number;
     rolled_over: number;
@@ -37,7 +40,14 @@ type AllocationPlan = {
   owed: MonthOwed;
   /** What rollover categories keep for next month, with each charge counted in full. Left out of `leftover`. */
   kept_in_rollover: number;
-  suggestions: { type: string; target_id: number | string | null; label: string; amount: number; reason: string }[];
+  suggestions: {
+    type: string;
+    target_id: number | string | null;
+    label: string;
+    amount: number;
+    reason: string;
+    budget_now?: number;
+  }[];
   // What was already applied for the month (only when there was a leftover).
   applied?: { id: number; label: string; amount: number }[];
   // Only when nothing was left over.
@@ -50,24 +60,34 @@ interface Row {
   target_id: number | string | null;
   label: string;
   reason: string;
+  /** For a raised budget: what it is before the raise. */
+  budget_now?: number;
   amount: string;
   include: boolean;
 }
 
 export default function MonthEnd({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
   // Default to last month: that's the one that has finished.
-  const asked = params?.get('month') ?? '';
-  const [month, setMonth] = useState(
-    /^\d{4}-\d{2}$/.test(asked) && asked <= thisMonth() ? asked : shiftMonth(thisMonth(), -1),
-  );
+  const [month, setMonth] = useMonthParam({
+    tab: 'month-end',
+    params,
+    navigate,
+    usual: shiftMonth(thisMonth(), -1),
+    max: thisMonth(),
+  });
   const { data, error, reload } = useApi<AllocationPlan>(() => api(`/months/${month}/suggestions`), [month]);
-  const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useError();
 
-  useEffect(() => {
-    setRows((data?.suggestions ?? []).map((s) => ({ ...s, include: true, amount: String(s.amount) })));
-  }, [data]);
+  // The month the suggestions on screen are for: another month's stay up while this one loads.
+  const { edits, edit, clearEdits } = usePlanEdits(data?.summary.month ?? month);
+  const rows: Row[] = (data?.suggestions ?? []).map((s) => ({
+    ...s,
+    include: true,
+    amount: String(s.amount),
+    ...edits[planEditKey(s)],
+  }));
+  const isEdited = rows.some((r) => planEditKey(r) in edits);
 
   const included = rows.filter((r) => r.include && Number(r.amount) > 0);
   const total = included.reduce((a, r) => a + Number(r.amount), 0);
@@ -78,9 +98,9 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
     data && data.leftover >= 0 && (data.kept_in_rollover > 0 || data.owed.held_back > data.owed.paid_back),
   );
   const isCurrent = month >= thisMonth();
-
-  const update = (i: number, changes: Partial<Row>) =>
-    setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...changes } : r)));
+  // A plan made late raises budgets from this month on; the months before keep theirs.
+  const next = shiftMonth(month, 1);
+  const raisesFrom = next > thisMonth() ? next : thisMonth();
 
   const apply = async () => {
     setBusy(true);
@@ -183,14 +203,21 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                 ))}
               </ul>
               <p className="muted small">
-                Goals and sinking funds were credited and any raised budgets apply to {monthLabel(shiftMonth(month, 1))}
-                . Remember to move the money (and make any extra debt payments) in your bank or Robinhood yourself.
+                Goals and sinking funds were credited, and raised budgets last until you change them. Remember to move
+                the money (and make any extra debt payments) in your bank or Robinhood yourself.
               </p>
               <ErrorNote error={actionError} />
             </section>
           ) : rows.length > 0 ? (
             <section className="card">
-              <h2>Suggestions</h2>
+              <div className="row-head">
+                <h2>Suggestions</h2>
+                {isEdited && !isCurrent && (
+                  <button className="link" onClick={clearEdits} disabled={busy}>
+                    Undo my changes
+                  </button>
+                )}
+              </div>
               {isCurrent && (
                 <p className="muted small">
                   You can change and use this plan once {monthLabel(month)} is over, on{' '}
@@ -205,7 +232,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                         type="checkbox"
                         checked={r.include}
                         disabled={isCurrent}
-                        onChange={(e) => update(i, { include: e.target.checked })}
+                        onChange={(e) => edit(planEditKey(r), { include: e.target.checked })}
                       />
                       <span className="sugg-label">{r.label}</span>
                     </label>
@@ -219,7 +246,7 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                         // Typing an amount ticks the row, so the change is applied (clearing it doesn't).
                         onChange={(e) => {
                           const amount = keepAmountChars(e.target.value);
-                          update(i, amount ? { amount, include: true } : { amount });
+                          edit(planEditKey(r), amount ? { amount, include: true } : { amount });
                         }}
                       />
                     </div>
@@ -234,6 +261,12 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                         </>
                       )}
                     </p>
+                    {r.budget_now !== undefined && Number(r.amount) > 0 && (
+                      <p className="small">
+                        New budget: {fmt0(r.budget_now + Number(r.amount))} a month from {monthLabel(raisesFrom)} on, up
+                        from {fmt0(r.budget_now)}.
+                      </p>
+                    )}
                   </li>
                 ))}
               </ul>

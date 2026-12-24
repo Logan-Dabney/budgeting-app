@@ -8,10 +8,14 @@ export interface IReadonlyAllocationStore {
   countAllocationsForMonth(month: string): number;
   /** Everything month ends have put toward the goal, 0 when nothing. */
   getGoalAllocationTotal(goalId: number): number;
+  /** The category's raises applied after allocation `id`, oldest first; without those from before 0015. */
+  getRaisesAfter(id: number, categoryId: number): { id: number; amount: number; raised_to: number }[];
 }
 
 export interface IAllocationStore extends IReadonlyAllocationStore {
   /** Returns the new allocation's id. */
   insertAllocation(allocation: NewAllocation): number;
+  /** Corrects what a raise made the usual budget, once one under it is undone. */
+  updateRaisedTo(id: number, raisedTo: number): void;
   deleteAllocationsForMonth(month: string): void;
 }

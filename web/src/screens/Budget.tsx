@@ -20,6 +20,7 @@ import { HISTORY_CHECK_MS } from '../constants.ts';
 import { useIsOwner } from '../hooks/usePerson.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useError } from '../hooks/useError.ts';
+import { useMonthParam } from '../hooks/useMonthParam.ts';
 import type { Item, ManualAccounts } from '../types/accounts.ts';
 import type { ConfigSettings } from '../../../shared/types/config.ts';
 import type { BudgetAmount, MonthProjection, SuggestedBudgets } from '../../../shared/types/budget.ts';
@@ -63,6 +64,7 @@ type BudgetSummary = {
 const saveSetupHidden = (hidden: boolean) => api('/settings', { method: 'PUT', body: { setupCardHidden: hidden } });
 
 // params: setup=1 brings the setup steps back, also when they're done (Settings > Setup steps).
+// month=<YYYY-MM> is the month shown, this one without it.
 // owed=<payment> opens "Owed to you" and asks about that payment first (owed=all: only opens it).
 export default function Budget({
   navigate,
@@ -71,7 +73,7 @@ export default function Budget({
   navigate: Navigate;
   params?: URLSearchParams;
 }) {
-  const [month, setMonth] = useState(thisMonth());
+  const [month, setMonth] = useMonthParam({ tab: 'budget', params, navigate, usual: thisMonth() });
   const { data, error, reload } = useApi<BudgetSummary>(() => api(`/summary?month=${month}`), [month]);
   // Whether any bank is linked or account added, for the empty state's advice.
   const linked = useApi<Item[]>(() => api('/items'), []);
