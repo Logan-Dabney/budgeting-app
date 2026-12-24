@@ -6,6 +6,7 @@ import type { BulkChange, TransactionBefore } from '../../../shared/types/transa
 import type { OwedPart } from '../../../shared/types/owed.ts';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
+import { monthEndHref } from '../components/MonthEndLink.tsx';
 import { Header } from '../components/Header.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
@@ -486,7 +487,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         back={
           checking
             ? checkMonth
-              ? { href: `#/month-end?month=${checkMonth}`, label: 'Month end' }
+              ? { href: monthEndHref(checkMonth, params.get('from')), label: 'Month end' }
               : { href: cameFrom ? `#/activity?month=${cameFrom}` : '#/activity', label: 'Activity' }
             : undefined
         }

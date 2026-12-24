@@ -19,6 +19,10 @@ export type AllocationSuggestion = {
   label: string;
   amount: number;
   reason: string;
+  /** For a raised budget: what it is now, before the raise. */
+  budget_now?: number;
+  /** For a raised budget: what the month it would start in was given for itself, and keeps. */
+  start_month_budget?: number;
 };
 
 /** The month's suggestions, or what it was short by when nothing was left over. */

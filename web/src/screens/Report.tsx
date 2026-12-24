@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { MonthOwed } from '../../../shared/types/owed.ts';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
+import { monthEndHref } from '../components/MonthEndLink.tsx';
 import { Header } from '../components/Header.tsx';
 import { UncategorizedNote } from '../components/UncategorizedNote.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
@@ -44,17 +45,19 @@ type ReportCategory = {
 export default function Report({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
   const last = shiftMonth(thisMonth(), -1);
   const asked = params?.get('month') ?? '';
+  // Month end's own `from`, handed back to it.
+  const from = params?.get('from');
   const [month, setMonth] = useState(/^\d{4}-\d{2}$/.test(asked) && asked <= last ? asked : last);
   const { data: r, error, reload } = useApi(() => api(`/reports/${month}`), [month]);
 
   const pick = (m: string) => {
     setMonth(m);
-    navigate('report', { month: m });
+    navigate('report', { month: m, ...(from && { from }) });
   };
 
   return (
     <>
-      <Header title="Monthly report" back={{ href: `#/month-end?month=${month}`, label: 'Month end' }} />
+      <Header title="Monthly report" back={{ href: monthEndHref(month, from), label: 'Month end' }} />
       <MonthPicker month={month} onChange={pick} max={last} />
       <ErrorNote error={error} onRetry={reload} />
       {!r && !error && <LoadingRows label="Loading the report" rows={5} />}
@@ -213,7 +216,7 @@ export default function Report({ params, navigate }: { params: URLSearchParams; 
 
           <NetWorthCard r={r} navigate={navigate} />
 
-          <LeftoverCard r={r} month={month} navigate={navigate} />
+          <LeftoverCard r={r} month={month} from={from} navigate={navigate} />
 
           {month.endsWith('-12') && (
             <button
@@ -351,11 +354,21 @@ function NetWorthCard({ r, navigate }: { r: ReportParts; navigate: Navigate }) {
   );
 }
 
-function LeftoverCard({ r, month, navigate }: { r: ReportParts; month: string; navigate: Navigate }) {
+function LeftoverCard({
+  r,
+  month,
+  from,
+  navigate,
+}: {
+  r: ReportParts;
+  month: string;
+  from: string | null;
+  navigate: Navigate;
+}) {
   const { amount, suggestions, applied, shortfall, owed } = r.leftover;
   // Less than what was left over when rollover categories keep some of it, or others still owe it.
   const what = amount < r.totals.leftover ? 'left to plan' : 'leftover';
-  const open = () => navigate('month-end', { month });
+  const open = () => navigate('month-end', { month, ...(from && { from }) });
   return (
     <section className="card">
       <h2>{shortfall ? 'No leftover' : `Your ${fmt0(Math.floor(amount))} ${what}`}</h2>

@@ -35,7 +35,7 @@ test('the bill calendar without a checking account says so, and links to adding 
   render(<BillCalendar params={new URLSearchParams()} />);
   await screen.findByText(/No checking account yet/);
   expect(screen.getByRole('link', { name: 'Add accounts' }).getAttribute('href')).toBe(
-    '#/settings/accounts?from=insights&back=bills',
+    '#/settings/accounts?from=bills',
   );
 });
 

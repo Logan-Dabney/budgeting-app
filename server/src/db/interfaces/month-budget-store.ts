@@ -12,6 +12,6 @@ export interface IMonthBudgetStore extends IReadonlyMonthBudgetStore {
   upsertMonthBudget(month: string, categoryId: number, amount: number): void;
   /** Sets the month's budget for a category only if the month has none yet. */
   insertMonthBudgetIfMissing(month: string, categoryId: number, amount: number): void;
-  /** Takes amount back off a month's budget (undoing a month end). Never adds a month. */
+  /** Takes amount back off a month's budget (undoing a month end), never below 0. Never adds a month. */
   lowerMonthBudget(month: string, categoryId: number, amount: number): void;
 }

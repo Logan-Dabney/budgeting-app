@@ -163,7 +163,8 @@ export function Sheet({
   };
 
   const onEscape = useEffectEvent(dismiss);
-  useEffect(() => {
+  // A layout effect, so the key already works when the sheet first shows.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onEscape();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

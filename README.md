@@ -32,8 +32,9 @@ your data.
 - **Month end**: works out what's left and suggests where it goes, in order: fix budgets you keep
   going over, build an emergency fund, pay down high-interest debt and planned extra mortgage
   payments, stay on pace for goals, then split the rest between investing and savings. **It never moves money.**
+- **Bills**: a bill calendar with low-balance warnings, and what each paycheck covers.
 - **Insights**: weekly summary, cash until payday, detected bills and subscriptions with price-rise
-  alerts, a bill calendar with low-balance warnings, net worth over time, spending trends,
+  alerts, net worth over time, spending trends,
   investments, a retirement projection, a debt payoff planner, a mortgage payoff planner, home value
   and equity, and a year-round tax helper.
 - **Ask your budget** (optional): ask questions in plain English, answered by Claude with read-only

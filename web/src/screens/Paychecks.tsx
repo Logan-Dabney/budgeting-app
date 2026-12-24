@@ -30,7 +30,7 @@ export default function Paychecks() {
     return (
       <p className="note">
         No checking account yet, so there’s nothing to plan with.{' '}
-        <a href="#/settings/accounts?from=insights&back=bills">Add accounts</a>
+        <a href="#/settings/accounts?from=bills">Add accounts</a>
       </p>
     );
 

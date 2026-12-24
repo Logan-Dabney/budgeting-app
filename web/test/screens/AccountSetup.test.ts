@@ -6,6 +6,7 @@ const link = (query: string) => backLink(new URLSearchParams(query));
 test('the back link goes where you came from', () => {
   expect(link('from=accounts&edit=a1')).toEqual({ href: '#/accounts', label: 'Accounts' });
   expect(link('from=budget')).toEqual({ href: '#/budget', label: 'Budget' });
+  expect(link('from=bills')).toEqual({ href: '#/bills', label: 'Bills' });
   expect(link('')).toEqual({ href: '#/settings', label: 'Settings' });
 });
 

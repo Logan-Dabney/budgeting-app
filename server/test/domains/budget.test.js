@@ -106,7 +106,7 @@ test('suggestions: chronic overspend, emergency fund, dated goal, then invest an
     /already applied/,
   );
 
-  buildTestWiring(db).services.allocationService.undoAllocations('2026-11');
+  buildTestWiring(db).services.allocationService.undoAllocations('2026-11', { today: '2026-12-01' });
   assert.equal(db.prepare('SELECT saved_amount FROM goals WHERE is_emergency_fund = 1').get().saved_amount, 0);
   assert.equal(
     buildTestWiring(db)

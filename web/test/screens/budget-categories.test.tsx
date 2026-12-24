@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { api } from '../../src/api/client.ts';
 import { HISTORY_CHECK_MS } from '../../src/constants.ts';
 import Budget from '../../src/screens/Budget.tsx';
+import { monthLabel, monthName, shiftMonth, thisMonth } from '../../src/utils/dates.ts';
 
 vi.mock('../../src/api/client.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/api/client.ts')>()),
@@ -144,4 +145,40 @@ test('the on-track line says which pay and bills it counts', async () => {
   cleanup();
   await showBudget({ ...summary, projected: { ...projected, income_expected: 0 } } as typeof summary);
   expect(screen.queryByText(/Counts/)).toBeNull();
+});
+
+// ---- Month end, which has no tab ---------------------------------------------------------
+
+const LAST_MONTH = shiftMonth(thisMonth(), -1);
+const showWithPlan = async (plan: () => unknown) => {
+  await showBudget(summary);
+  cleanup();
+  const answer = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path: string, options) =>
+    path === `/months/${LAST_MONTH}/suggestions` ? plan() : answer(path, options),
+  );
+  render(<Budget navigate={() => {}} />);
+  await screen.findByText('Spending by category');
+};
+const offer = () => screen.queryByRole('link', { name: /left to plan/ });
+const quietLink = () => screen.queryByRole('link', { name: /^Month end for/ });
+
+test('Budget offers last month’s leftover until its plan is used, and only on this month', async () => {
+  await showWithPlan(() => ({ leftover: 842.6, suggestions: [{}], applied: [] }));
+  expect((await screen.findByRole('link', { name: /left to plan/ })).textContent).toContain(
+    `${monthName(LAST_MONTH)} is over, with $843 left to plan`,
+  );
+  expect(offer()!.getAttribute('href')).toBe(`#/month-end?month=${LAST_MONTH}`);
+  expect(quietLink()).toBeNull();
+});
+
+test.each([
+  ['its plan was used', () => ({ leftover: 842.6, suggestions: [{}], applied: [{ id: 1 }] })],
+  ['nothing was left over', () => ({ leftover: -20, suggestions: [], shortfall: {} })],
+  ['it can’t be loaded', () => Promise.reject(new Error('offline'))],
+])('when %s, Budget only links to Month end', async (_, plan) => {
+  await showWithPlan(plan);
+  await vi.waitFor(() => expect(quietLink()?.textContent).toContain(`Month end for ${monthLabel(LAST_MONTH)}`));
+  expect(quietLink()!.getAttribute('href')).toBe(`#/month-end?month=${LAST_MONTH}`);
+  expect(offer()).toBeNull();
 });

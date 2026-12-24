@@ -160,7 +160,7 @@ test('without a checking account it links to adding one, and without a payday it
   vi.mocked(api).mockResolvedValue(plan({ accounts: [], periods: [] }));
   render(<Paychecks />);
   const link = await screen.findByRole('link', { name: 'Add accounts' });
-  expect(link.getAttribute('href')).toBe('#/settings/accounts?from=insights&back=bills');
+  expect(link.getAttribute('href')).toBe('#/settings/accounts?from=bills');
   cleanup();
   await show(plan({ has_paydays: false }));
   screen.getByRole('heading', { name: 'Next 2 weeks' });

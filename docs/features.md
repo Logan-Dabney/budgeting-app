@@ -35,24 +35,21 @@ Everything the app does, screen by screen. Want to see it first? Run the
   unspent money" in a category's sheet and what it doesn't spend carries into next month's budget,
   while going over comes out of it ("+$42 from October"). It starts the month you turn it on.
 - **Month end**: works out income minus spending (leaving out what rollover categories keep) and suggests, in order:
-  1. raising next month's budget for categories you overspent three months in a row,
+  1. raising the budget, from the next month on, for categories you overspent three months in a row,
   2. building your emergency fund (3 months of spending by default),
   3. the extra mortgage payments your mortgage payoff plan calls for that month, then paying extra on your debt with an interest rate of 5% or more, aimed at the debt your payoff plan targets first,
   4. staying on pace for goals with a date,
   5. splitting the rest between investing and savings.
-  You can edit or untick any line, then tap "Use this plan" once the month is over. Goals get credited and
-  raised budgets apply next month. **It never moves money.** You do that in your bank or Robinhood.
-- **Insights**:
-  - *This week*: what you spent (bills listed separately), compared with a typical week, plus anything unusual.
-  - *Cash until payday*: your checking balance projected to the next paycheck, from upcoming bills, your usual
-    card payments and your usual daily spending. Until every card has a regular monthly payment, what you spend on
-    cards counts as you spend it.
-  - *Bills and subscriptions*: found automatically from charges that repeat on a schedule, with the next date and a flag when a price goes up.
-  - *Bills* (calendar): every bill, card payment and paycheck on a month calendar, paid ones greyed out, with your
+  You can edit or untick any line, then tap "Use this plan" once the month is over. Your changes
+  stay on this phone, so you can leave and come back. Goals get credited and raised budgets apply from the next month on. **It never moves money.** You do that in your bank or Robinhood.
+  From the 1st, Budget shows what last month has left to plan until you use the plan. Otherwise the link at the
+  bottom of Budget leads to Month end.
+- **Bills**:
+  - *Calendar*: every bill, card payment and paycheck on a month calendar, paid ones greyed out, with your
     checking balance projected for each day ahead (up to 3 months out). Days where it would drop under
     your low-balance amount ($100 by default, in Settings) are tinted red, and you get a notification
     about two weeks ahead saying which bill causes it and how much to move into checking.
-  - *Bills* › *By paycheck*: what each paycheck covers before the next one, for now and the next two. From what's in
+  - *By paycheck*: what each paycheck covers before the next one, for now and the next two. From what's in
     checking (or the paycheck) it takes the bills up to and including the next payday, everyday spending, the
     low-balance amount from Settings, money you've already set aside, and this month's sinking-fund amounts. When a
     later paycheck can't cover its bills, the earlier one keeps the difference. The rest is "Left to use". It says how
@@ -60,6 +57,12 @@ Everything the app does, screen by screen. Want to see it first? Run the
     your sinking-fund money is in checking or in savings. It only estimates: it moves no money, and month end still
     decides about what's left. A rollover budget's money spent on a card counts as spent right away, not when you
     pay the card.
+- **Insights**:
+  - *This week*: what you spent (bills listed separately), compared with a typical week, plus anything unusual.
+  - *Cash until payday*: your checking balance projected to the next paycheck, from upcoming bills, your usual
+    card payments and your usual daily spending. Until every card has a regular monthly payment, what you spend on
+    cards counts as you spend it.
+  - *Bills and subscriptions*: found automatically from charges that repeat on a schedule, with the next date and a flag when a price goes up.
   - *Savings goals*: progress, and how much a month each needs to hit its date. Month end feeds them.
   - *Net worth*: bank, brokerage and card balances over time (one point per day). When accounts were added in the
     period shown, it names them, since their balances aren't money you made.

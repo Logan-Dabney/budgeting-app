@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { api } from '../../src/api/client.ts';
 import { thisMonth } from '../../src/utils/dates.ts';
 import Budget from '../../src/screens/Budget.tsx';
+import { Routed } from '../Routed.tsx';
 
 vi.mock('../../src/api/client.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/api/client.ts')>()),
@@ -207,7 +208,9 @@ test('demo mode, and a settings answer that never comes: no card', async () => {
 
 test("another month's budgets never finish setup", async () => {
   Object.assign(now, { items: [bank], otherMonths: 500 });
-  show();
+  render(
+    <Routed tab="budget">{(params, routedNavigate) => <Budget params={params} navigate={routedNavigate} />}</Routed>,
+  );
   await card();
   fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
   await screen.findByText('Budgeted');

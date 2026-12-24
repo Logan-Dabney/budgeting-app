@@ -8,6 +8,7 @@ import Login from './screens/Login.tsx';
 import Budget from './screens/Budget.tsx';
 import Insights from './screens/Insights.tsx';
 import Activity from './screens/Activity.tsx';
+import Bills from './screens/Bills.tsx';
 import MonthEnd from './screens/MonthEnd.tsx';
 import Accounts from './screens/Accounts.tsx';
 import Settings from './screens/Settings.tsx';
@@ -25,20 +26,24 @@ const TABS = [
   { id: 'budget', label: 'Budget', icon: 'M4 19V9m6 10V5m6 14v-7m4 7H2' },
   { id: 'activity', label: 'Activity', icon: 'M3 6h18M3 12h18M3 18h12' },
   { id: 'insights', label: 'Insights', icon: 'M3 17l5-5 4 4 8-9M15 7h5v5' },
-  { id: 'month-end', label: 'Month end', icon: 'M12 3v18m0-18l-5 5m5-5l5 5M5 21h14' },
+  { id: 'bills', label: 'Bills', icon: 'M4 6h16v15H4zM4 11h16M8 3v4m8-4v4' },
   { id: 'accounts', label: 'Accounts', icon: 'M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M3 21h18M12 3l9 5H3z' },
 ];
 
 // Screens you reach from a link, a notification or the header's gear, not the
 // tab bar, and the tab that stays highlighted while they're open ('' for none).
 const PAGES: Record<string, string> = {
-  report: 'month-end',
+  'month-end': 'budget',
+  report: 'budget',
   year: 'insights',
   settings: '',
   'settings/accounts': '',
   'settings/services': '',
   'settings/people': '',
 };
+
+// Screens that change month in place, so a new month doesn't start them afresh.
+const KEEPS_MONTH = ['budget', 'month-end'];
 
 // Opens a tab or page, with its query parameters. replace: Back doesn't return to where you were.
 export type Navigate = (tab: string, params?: Record<string, string | number>, options?: { replace?: boolean }) => void;
@@ -47,8 +52,14 @@ function readHash(): { tab: string; params: URLSearchParams } {
   const [hashTab, query] = window.location.hash.replace(/^#\/?/, '').split('?');
   // Back from a bank's own sign-in page (PLAID_REDIRECT_URI has no #): finish linking there.
   const tab = !hashTab && window.location.search.includes('oauth_state_id') ? 'settings/accounts' : hashTab;
+  const params = new URLSearchParams(query || '');
+  // Bills was a view of Insights: alerts sent before it got its own tab still lead there.
+  if (tab === 'insights' && params.get('view') === 'bills') {
+    params.delete('view');
+    return { tab: 'bills', params };
+  }
   const known = TABS.some((t) => t.id === tab) || tab in PAGES;
-  return { tab: known ? tab : 'budget', params: new URLSearchParams(query || '') };
+  return { tab: known ? tab : 'budget', params };
 }
 
 export default function App() {
@@ -174,7 +185,7 @@ export default function App() {
 
   // What makes it another screen (or another view, month or year of one, or its list to check), so it starts afresh, at the top.
   // Before the new screen's own effects, which may scroll to a card in it.
-  const screenKey = `${route.tab}-${route.params.get('view') || ''}-${route.params.get('month') || ''}-${route.params.get('year') || ''}-${route.params.get('check') || ''}`;
+  const screenKey = `${route.tab}-${route.params.get('view') || ''}-${(!KEEPS_MONTH.includes(route.tab) && route.params.get('month')) || ''}-${route.params.get('year') || ''}-${route.params.get('check') || ''}`;
   useLayoutEffect(() => {
     // Not returned: newer browsers give a promise here, and React would call it as the cleanup.
     window.scrollTo(0, 0);
@@ -219,6 +230,7 @@ export default function App() {
     budget: <Budget params={route.params} navigate={navigate} />,
     activity: <Activity params={route.params} navigate={navigate} />,
     insights: <Insights params={route.params} navigate={navigate} />,
+    bills: <Bills params={route.params} navigate={navigate} />,
     'month-end': <MonthEnd params={route.params} navigate={navigate} />,
     report: <Report params={route.params} navigate={navigate} />,
     year: <YearReview params={route.params} navigate={navigate} />,
