@@ -2,7 +2,10 @@
    Cool lilac base, white bubbles, one grape-to-bubblegum hero per screen,
    rounded type (SF Pro Rounded on iPhone, Nunito elsewhere). */
 
-:root {
+/* The "Original" theme, and every colour, weight and font a theme can change. The other themes are in
+   themes.css, on the same names. Use a token, not a colour, so a new rule works in every theme. */
+:root,
+[data-theme='original'] {
   --bg: #f2f1fa; /* cloud */
   --surface: #ffffff;
   --surface-2: #eeebfb; /* lilac wash for wells, inputs, chips */
@@ -16,10 +19,8 @@
      white text passes 4.5:1 (dark mode's lighter --accent is for text and icons). */
   --accent-fill: #5b3de0;
   --accent-fill-hi: #6c4df6;
-  --hero-gradient: linear-gradient(140deg, #6c4df6 0%, #5b3de0 60%, #4a30c8 100%);
   --neg-fixed: #c02b48; /* red that stays dark in both modes: white text on it (the unread count), or it on white */
   --accent-on-soft: #5b3de0; /* purple text on --accent-soft pills that must pass 4.5:1 */
-  --hero-pop: #c93d86; /* the hero's bubblegum corner, dark enough for white text */
   --pop: #ff7ab6; /* bubblegum: accents, not under text */
   --fund-amber: #9a6200; /* sinking funds on the bill calendar: dots (4.3:1 on a calendar cell) and the "Fund due" label (5.1:1 on white) */
   --pos: #0a7a58; /* mint */
@@ -29,6 +30,50 @@
   --warn-bg: #fff0e6;
   --note-bg: #f1edff;
   --bar: #6c4df6;
+  /* The hero: each screen's headline number. Its pink corner is dark enough for white text. */
+  --hero-bg:
+    radial-gradient(120% 140% at 100% 0%, #c93d86 0%, transparent 50%),
+    linear-gradient(140deg, #6c4df6 0%, #5b3de0 60%, #4a30c8 100%);
+  --tax-hero-bg:
+    radial-gradient(120% 140% at 100% 0%, #0f7d5f 0%, transparent 50%),
+    linear-gradient(140deg, #6c4df6 0%, #5b3de0 60%, #4a30c8 100%);
+  --hero-text: #ffffff;
+  --hero-muted: rgb(255 255 255 / 0.92);
+  --hero-chip: rgb(0 0 0 / 0.16); /* pills and notes on the hero */
+  --hero-glow: rgb(255 255 255 / 0.12); /* the circle in its corner */
+  --hero-shadow: var(--shadow-float);
+  --ring-track: rgb(255 255 255 / 0.22);
+  --ring: #ffffff;
+  --ring-over: #ffd2dc;
+  --button-bg: linear-gradient(180deg, var(--accent-fill-hi) 0%, var(--accent-fill) 100%);
+  --button-shadow: 0 8px 20px -8px color-mix(in srgb, var(--accent-fill) 70%, transparent);
+  --bubble-bg: linear-gradient(140deg, var(--accent-fill-hi), var(--accent-fill)); /* your side of the chat */
+  --login-bg: radial-gradient(80% 50% at 50% 0%, color-mix(in srgb, var(--pop) 30%, transparent), transparent 70%);
+  --backdrop: rgb(24 16 64 / 0.38); /* behind a sheet */
+  /* Drawings in a url can't read the other tokens: a select's chevron, and the tick on a picked row. */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%236c4df6' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.5 3.5L15 7' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  /* A category's icon circle. A theme can also set --bar-<same name> to colour its budget bar. */
+  --tint-income: #dcf5ea;
+  --tint-housing: #e7e1ff;
+  --tint-utilities: #fff3c9;
+  --tint-groceries: #dcf5ea;
+  --tint-dining: #ffe6d6;
+  --tint-transportation: #ddeeff;
+  --tint-shopping: #ffe1ee;
+  --tint-health: #ffe4ea;
+  --tint-entertainment: #efe3ff;
+  --tint-travel: #ddf4ff;
+  --tint-other: #eeebfb;
+  /* What you own, by kind: the donut, its legend and the ticker bubbles. */
+  --class-stocks: #6c4df6;
+  --class-etfs: #ff7ab6;
+  --class-funds: #3d9bff;
+  --class-bonds: #f2b630;
+  --class-crypto: #ff8a3d;
+  --class-options: #14b8a6;
+  --class-cash: #b3acd9;
+  --class-other: #8d86b5;
   --shadow: 0 1px 2px rgb(60 40 160 / 0.05), 0 8px 24px -8px rgb(60 40 160 / 0.14);
   --shadow-float: 0 12px 32px -8px rgb(40 20 120 / 0.28);
   /* Corners. Use these, not a px value, so every screen's shapes match. */
@@ -51,11 +96,18 @@
   --fs-note: 13px;
   --fs-small: 12px;
   --fs-tiny: 11px; /* tab labels, badges, calendar amounts */
+  /* Text weights. Use these, not a number: each theme's font has its own idea of bold. */
+  --fw-body: 500;
+  --fw-text: 600; /* labels, small print */
+  --fw-strong: 700; /* names in a list */
+  --fw-bold: 800; /* amounts, card titles, buttons */
+  --fw-heavy: 900; /* a screen's title, the hero's number */
   --font: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, -apple-system, sans-serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root,
+  [data-theme='original'] {
     --bg: #121027;
     --surface: #1d1a38;
     --surface-2: #27234a;
@@ -74,6 +126,7 @@
     --warn-bg: #3b2621;
     --note-bg: #26214d;
     --bar: #937dff;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%23a993ff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 8px 24px -10px rgb(0 0 0 / 0.6);
     --shadow-float: 0 12px 32px -8px rgb(0 0 0 / 0.7);
     color-scheme: dark;
@@ -90,7 +143,7 @@ body {
   color: var(--text);
 }
 body {
-  font: 500 var(--fs-body) / 1.45 var(--font);
+  font: var(--fw-body) var(--fs-body) / 1.45 var(--font);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
@@ -107,15 +160,15 @@ h3 {
 }
 h2 {
   font-size: var(--fs-title);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   letter-spacing: -0.01em;
 }
 h3 {
   font-size: var(--fs-row);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
 }
 strong {
-  font-weight: 800;
+  font-weight: var(--fw-bold);
 }
 p {
   margin: 8px 0;
@@ -152,7 +205,7 @@ p {
 }
 .header h1 {
   font-size: var(--fs-screen);
-  font-weight: 900;
+  font-weight: var(--fw-heavy);
   letter-spacing: -0.03em;
 }
 /* A screen reached from another one: its longer name stays on one line beside the buttons. */
@@ -197,7 +250,7 @@ p {
 /* The gear on the Settings screen: you are here. */
 .header-btn.on {
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--accent-text);
 }
 .header-btn svg {
   width: 22px;
@@ -215,7 +268,7 @@ p {
   gap: 4px;
   min-height: 44px;
   color: var(--accent);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   text-decoration: none;
 }
 .back-link span {
@@ -228,7 +281,7 @@ p {
   align-items: center;
   justify-content: space-between;
   margin: 4px 0 14px;
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   background: var(--surface);
   border-radius: var(--r-pill);
   padding: 4px;
@@ -242,7 +295,7 @@ p {
   background: var(--surface-2);
   color: var(--accent);
   font-size: var(--fs-heading);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   line-height: 1;
   cursor: pointer;
   display: grid;
@@ -267,7 +320,7 @@ p {
 .label {
   font-size: var(--fs-sub);
   color: var(--muted);
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 .muted {
   color: var(--muted);
@@ -284,7 +337,7 @@ p {
 .lead {
   margin: 0 0 10px;
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 .nowrap {
   white-space: nowrap;
@@ -327,9 +380,9 @@ p {
   overflow: hidden;
   border-radius: var(--r-xl);
   padding: 22px;
-  background: radial-gradient(120% 140% at 100% 0%, var(--hero-pop) 0%, transparent 50%), var(--hero-gradient);
-  color: #fff;
-  box-shadow: var(--shadow-float);
+  background: var(--hero-bg);
+  color: var(--hero-text);
+  box-shadow: var(--hero-shadow);
   /* Every hero keeps a gap to the card below it. */
   margin: 0 0 14px;
 }
@@ -341,27 +394,27 @@ p {
   border-radius: 50%;
   right: -60px;
   bottom: -90px;
-  background: rgb(255 255 255 / 0.12);
+  background: var(--hero-glow);
   pointer-events: none;
 }
 .hero .label,
 .hero .muted {
-  color: rgb(255 255 255 / 0.92);
+  color: var(--hero-muted);
 }
 .hero strong {
   font-size: var(--fs-hero);
-  font-weight: 900;
+  font-weight: var(--fw-heavy);
   letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
 .hero .pos,
 .hero .neg {
-  color: #fff;
+  color: var(--hero-text);
 }
 .hero .note {
-  background: rgb(0 0 0 / 0.16);
-  color: #fff;
+  background: var(--hero-chip);
+  color: var(--hero-text);
   margin-bottom: 0;
   position: relative;
   z-index: 1;
@@ -431,7 +484,7 @@ p {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .cat-line span:last-child {
   font-variant-numeric: tabular-nums;
@@ -441,7 +494,7 @@ p {
   font-size: var(--fs-note);
   margin-top: 6px;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 .cat-sub.carry {
   margin-top: 2px;
@@ -466,7 +519,7 @@ p {
 }
 .bar-fill {
   height: 100%;
-  background: var(--bar);
+  background: var(--cat-bar, var(--bar));
   border-radius: var(--r-pill);
   transition: width 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
@@ -474,7 +527,10 @@ p {
   background: var(--neg);
 }
 
-/* Round emoji bubble for a category. */
+/* Round icon for a category: its emoji, or a line drawing in a theme that asks for one. */
+.cat-line-icon {
+  display: none;
+}
 .cat-icon {
   flex: none;
   width: 42px;
@@ -509,11 +565,11 @@ p {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .txn-meta {
   font-size: var(--fs-note);
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 /* The bank's name under the one you gave a transaction. */
 .txn-raw {
@@ -553,7 +609,7 @@ p {
 }
 .facts .fact-block dd {
   text-align: left;
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 .facts dd .pill.pending {
   margin-left: 8px;
@@ -576,7 +632,7 @@ p {
   background: var(--accent-soft);
   color: var(--accent-on-soft);
   font-size: var(--fs-heading);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   line-height: 1;
   border: 0;
   padding: 0;
@@ -601,7 +657,7 @@ p {
   padding: 12px 14px;
   border-radius: var(--r-sm);
   border: 0;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   background: none;
   color: var(--text);
 }
@@ -615,7 +671,7 @@ p {
 .amount {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  font-weight: 800;
+  font-weight: var(--fw-bold);
 }
 .amount.pos {
   background: var(--pos-soft);
@@ -624,7 +680,7 @@ p {
 }
 .day h3 {
   font-size: var(--fs-sub);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   color: var(--muted);
   margin: 18px 6px 8px;
 }
@@ -645,7 +701,7 @@ p {
   min-width: 0;
 }
 .acct > div > span:first-child {
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .acct strong {
   font-variant-numeric: tabular-nums;
@@ -671,7 +727,7 @@ textarea {
   border-radius: var(--r-md);
   border: 2px solid transparent;
   background: var(--surface-2);
-  font-weight: 600;
+  font-weight: var(--fw-text);
   transition:
     border-color 0.15s,
     background 0.15s;
@@ -708,15 +764,9 @@ select {
   appearance: none;
   -webkit-appearance: none;
   padding-right: 40px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%236c4df6' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: var(--chevron);
   background-repeat: no-repeat;
   background-position: right 16px center;
-}
-/* The chevron in the dark accent, so it shows on dark fields. */
-@media (prefers-color-scheme: dark) {
-  select {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%23b3a4ff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  }
 }
 .filters input {
   background: var(--surface);
@@ -756,12 +806,12 @@ select {
 /* In a note, the note's own colour: the accent is under 4.5:1 on a dark warning. */
 .note a {
   color: inherit;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 p.muted a,
 .empty a {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .form .field-hint {
   margin: 0 4px;
@@ -780,7 +830,7 @@ p.muted a,
   font-size: var(--fs-sub);
   color: var(--muted);
   margin-top: 8px;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .field-row {
   display: grid;
@@ -802,7 +852,7 @@ p.muted a,
   gap: 12px;
   min-height: 44px;
   margin: 2px 0;
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 .check input,
 .sugg-toggle input {
@@ -819,7 +869,7 @@ p.muted a,
   border-radius: var(--r-md);
   background: var(--surface-2);
   padding-left: 16px;
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   color: var(--muted);
 }
 .money-input:focus-within {
@@ -865,7 +915,7 @@ button.secondary {
   border-radius: var(--r-pill);
   border: 0;
   padding: 0 22px;
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   cursor: pointer;
   width: 100%;
   transition:
@@ -873,9 +923,9 @@ button.secondary {
     box-shadow 0.12s ease;
 }
 button.primary {
-  background: linear-gradient(180deg, var(--accent-fill-hi) 0%, var(--accent-fill) 100%);
+  background: var(--button-bg);
   color: var(--accent-text);
-  box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--accent-fill) 70%, transparent);
+  box-shadow: var(--button-shadow);
 }
 button.secondary {
   background: var(--accent-soft);
@@ -899,7 +949,7 @@ button.link {
   background: none;
   border: 0;
   color: var(--accent);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   padding: 6px 0;
   min-height: 44px;
   cursor: pointer;
@@ -929,7 +979,7 @@ button.secondary.danger {
   padding: 12px 14px;
   font-size: var(--fs-sub);
   margin: 8px 0;
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 /* The note's action on its own line, with room for a thumb. */
 .uncategorized-note .as-link,
@@ -938,7 +988,7 @@ button.secondary.danger {
   min-height: 44px;
   margin-bottom: -10px;
   color: var(--accent);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
 }
 .note.error {
   background: var(--neg-soft);
@@ -955,13 +1005,13 @@ button.secondary.danger {
   color: var(--neg);
   font-size: var(--fs-sub);
   margin: 4px 0;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .empty {
   color: var(--muted);
   text-align: center;
   padding: 24px 8px;
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 
 .more summary {
@@ -970,7 +1020,7 @@ button.secondary.danger {
   cursor: pointer;
   padding: 12px 0;
   min-height: 44px;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .chips {
   list-style: none;
@@ -989,7 +1039,7 @@ button.secondary.danger {
   padding: 8px 14px;
   cursor: pointer;
   font-size: var(--fs-sub);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   transition: transform 0.12s ease;
 }
 .chips .chip {
@@ -1022,7 +1072,7 @@ button.secondary.danger {
   align-items: center;
   gap: 10px;
   min-width: 0;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .sugg-label {
   overflow: hidden;
@@ -1030,7 +1080,7 @@ button.secondary.danger {
 }
 .tag {
   font-size: var(--fs-small);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   color: var(--accent-on-soft);
   background: var(--accent-soft);
   border-radius: var(--r-pill);
@@ -1045,7 +1095,7 @@ button.secondary.danger {
   display: flex;
   justify-content: space-between;
   padding: 12px 0;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 .facts {
@@ -1063,19 +1113,19 @@ button.secondary.danger {
 }
 .facts dt {
   color: var(--muted);
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 .facts dd {
   margin: 0;
   text-align: right;
-  font-weight: 800;
+  font-weight: var(--fw-bold);
 }
 
 /* ---- Bottom sheet ---- */
 .sheet-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(24 16 64 / 0.38);
+  background: var(--backdrop);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -1184,7 +1234,7 @@ button.secondary.danger {
   border: 0;
   color: var(--muted);
   font-size: var(--fs-tiny);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   letter-spacing: -0.02em;
   white-space: nowrap;
   cursor: pointer;
@@ -1219,7 +1269,7 @@ button.secondary.danger {
   gap: 4px;
   margin: 10px 6px 0;
   font-size: var(--fs-sub);
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 .select-tools:focus {
   outline: none;
@@ -1240,9 +1290,7 @@ button.secondary.danger {
 }
 .txn[aria-checked='true'] .pick-mark {
   border-color: var(--accent-fill);
-  background: var(--accent-fill)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.5 3.5L15 7' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    center / contain;
+  background: var(--accent-fill) var(--tick) center / contain;
 }
 .select-bar {
   position: fixed;
@@ -1301,7 +1349,7 @@ button.secondary.danger {
 .to-check-intro {
   margin: 0 6px;
   font-size: var(--fs-sub);
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 .check-rest {
   min-height: 44px;
@@ -1365,8 +1413,7 @@ button.secondary.danger {
   justify-content: center;
   gap: 12px;
   padding: 24px 20px;
-  background:
-    radial-gradient(80% 50% at 50% 0%, color-mix(in srgb, var(--pop) 30%, transparent), transparent 70%), var(--bg);
+  background: var(--login-bg), var(--bg);
 }
 .login img {
   border-radius: var(--r-lg);
@@ -1374,7 +1421,7 @@ button.secondary.danger {
 }
 .login h1 {
   font-size: var(--fs-screen);
-  font-weight: 900;
+  font-weight: var(--fw-heavy);
   letter-spacing: -0.03em;
 }
 .login form {
@@ -1388,7 +1435,7 @@ button.secondary.danger {
 .login label {
   color: var(--muted);
   font-size: var(--fs-sub);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .login input {
   background: var(--surface);
@@ -1437,7 +1484,7 @@ button.secondary.danger {
   padding: 5px 12px;
   border-radius: var(--r-pill);
   font-size: var(--fs-note);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   color: var(--muted);
   cursor: pointer;
   transition:
@@ -1488,7 +1535,7 @@ button.secondary.danger {
   background: var(--neg-fixed);
   color: #fff;
   font-size: var(--fs-tiny);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   line-height: 20px;
   text-align: center;
   border: 2px solid var(--bg);
@@ -1573,7 +1620,7 @@ button.secondary.danger {
   border-radius: var(--r-sm);
   background: var(--pos-soft);
   color: var(--pos);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
 }
 .plan-left strong {
   font-size: var(--fs-title);
@@ -1609,7 +1656,7 @@ button.link.plan-change {
 .cal-head span {
   text-align: center;
   font-size: var(--fs-small);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   color: var(--muted);
   padding-bottom: 4px;
 }
@@ -1660,13 +1707,13 @@ button.link.plan-change {
 }
 .cal-num {
   font-size: var(--fs-row);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
 .cal-amt {
   font-size: var(--fs-tiny);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   color: var(--accent);
   letter-spacing: -0.02em;
   line-height: 1.1;
@@ -1713,7 +1760,7 @@ button.link.plan-change {
   border-radius: var(--r-pill);
   padding: 4px 12px;
   font-size: var(--fs-note);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -1729,7 +1776,7 @@ button.link.plan-change {
 }
 .status {
   font-size: var(--fs-small);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   color: var(--muted);
 }
 .status.upcoming {
@@ -1788,7 +1835,7 @@ button.link.plan-change {
 }
 .agenda-date span {
   font-size: var(--fs-tiny);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   color: var(--muted);
   text-transform: uppercase;
 }
@@ -1801,7 +1848,7 @@ button.link.plan-change {
   display: flex;
   flex-direction: column;
   font-size: var(--fs-sub);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .agenda-item {
   display: flex;
@@ -1816,7 +1863,7 @@ button.link.plan-change {
 }
 .agenda-item > strong {
   flex: none;
-  font-weight: 900;
+  font-weight: var(--fw-heavy);
   font-variant-numeric: tabular-nums;
 }
 .agenda-item.pos strong {
@@ -1825,7 +1872,7 @@ button.link.plan-change {
 /* What checking has left after the day: secondary to the bills themselves. */
 .agenda-left {
   font-size: var(--fs-note);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1866,7 +1913,7 @@ button.link.plan-change {
   align-items: center;
   min-height: 44px;
   color: var(--accent-on-soft);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
 }
 .payback-question p {
   margin: 0 0 4px;
@@ -1941,7 +1988,7 @@ button.link.plan-change {
   display: flex;
   justify-content: space-between;
   margin-top: 6px;
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 
 .as-link {
@@ -1956,7 +2003,7 @@ button.link.plan-change {
 .cat-sub .as-link,
 p .as-link {
   color: var(--accent);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
 }
 
 .callouts {
@@ -1972,7 +2019,7 @@ p .as-link {
   gap: 10px;
   align-items: start;
   font-size: var(--fs-row);
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 .callouts .arrow {
   width: 30px;
@@ -2040,7 +2087,7 @@ button.mini-bar-col[aria-checked='true'] .mini-bar {
   display: flex;
   gap: 5px;
   margin-top: 6px;
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 .mini-axis span {
   /* Without min-width: 0 a long name widens its column and the names drift off their bars. */
@@ -2072,7 +2119,7 @@ button.mini-bar-col[aria-checked='true'] .mini-bar {
   background: var(--accent-fill);
   color: var(--accent-text);
   font-size: var(--fs-note);
-  font-weight: 900;
+  font-weight: var(--fw-heavy);
 }
 
 /* ---- Ask ---- */
@@ -2089,13 +2136,13 @@ button.mini-bar-col[aria-checked='true'] .mini-bar {
   white-space: pre-wrap;
   line-height: 1.45;
   font-size: var(--fs-row);
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 .bubble.user {
   align-self: flex-end;
-  color: #fff;
+  color: var(--accent-text);
   border-bottom-right-radius: 8px;
-  background: linear-gradient(140deg, var(--accent-fill-hi), var(--accent-fill));
+  background: var(--bubble-bg);
 }
 .bubble.assistant {
   align-self: flex-start;
@@ -2178,7 +2225,7 @@ code {
 }
 .link-arrow {
   color: var(--accent);
-  font-weight: 900;
+  font-weight: var(--fw-heavy);
   margin-left: 2px;
 }
 h3.sub {
@@ -2234,7 +2281,7 @@ h3.sub {
   border-radius: 50%;
 }
 .legend .legend-label {
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .legend strong {
   font-variant-numeric: tabular-nums;
@@ -2267,7 +2314,7 @@ h3.sub {
   /* The asset colour mixed toward the text colour, so it reads in light and dark. */
   color: color-mix(in srgb, var(--tint) 55%, var(--text));
   font-size: var(--fs-small);
-  font-weight: 900;
+  font-weight: var(--fw-heavy);
   letter-spacing: -0.02em;
 }
 .ticker .tiny {
@@ -2280,7 +2327,7 @@ h3.sub {
   flex-direction: column;
 }
 .holding-text > span:first-child {
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2310,7 +2357,7 @@ h3.sub {
 }
 .gain {
   font-size: var(--fs-small);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   border-radius: var(--r-pill);
   padding: 2px 9px;
   font-variant-numeric: tabular-nums;
@@ -2358,14 +2405,14 @@ h3.sub {
   stroke-linecap: round;
 }
 .ring .track {
-  stroke: rgb(255 255 255 / 0.22);
+  stroke: var(--ring-track);
 }
 .ring .fill {
-  stroke: #fff;
+  stroke: var(--ring);
   transition: stroke-dashoffset 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.1);
 }
 .ring .fill.over {
-  stroke: #ffd2dc;
+  stroke: var(--ring-over);
 }
 .ring-label {
   position: absolute;
@@ -2378,11 +2425,11 @@ h3.sub {
 .ring-label b {
   display: block;
   font-size: var(--fs-figure);
-  font-weight: 900;
+  font-weight: var(--fw-heavy);
 }
 .ring-label span {
   font-size: var(--fs-tiny);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .hero-pills {
   display: flex;
@@ -2393,14 +2440,14 @@ h3.sub {
   flex-wrap: wrap;
 }
 .hero-pill {
-  background: rgb(0 0 0 / 0.16);
+  background: var(--hero-chip);
   border-radius: var(--r-pill);
   padding: 6px 12px;
   font-size: var(--fs-note);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .hero-pill b {
-  font-weight: 900;
+  font-weight: var(--fw-heavy);
   margin-left: 4px;
 }
 
@@ -2457,7 +2504,7 @@ h3.sub {
 .fold-summary {
   margin-left: auto;
   flex-shrink: 0;
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   font-variant-numeric: tabular-nums;
   color: var(--muted);
   font-size: var(--fs-row);
@@ -2534,7 +2581,7 @@ h3.sub {
 /* ---- Settings ---- */
 .group-h {
   font-size: var(--fs-note);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--muted);
@@ -2587,12 +2634,12 @@ a.as-button {
   min-height: 44px;
   margin-top: 8px;
   color: var(--accent);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   text-decoration: none;
 }
 .note a.link {
   color: inherit;
-  font-weight: 800;
+  font-weight: var(--fw-bold);
 }
 .empty .primary {
   margin-top: 12px;
@@ -2611,7 +2658,7 @@ a.as-button {
 }
 .screen-crash h1 {
   font-size: var(--fs-figure);
-  font-weight: 900;
+  font-weight: var(--fw-heavy);
 }
 .screen-crash .primary {
   margin-top: 16px;
@@ -2634,12 +2681,12 @@ a.as-button {
   height: 15px;
 }
 .report-notes .as-link {
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 .card > .as-link.small {
   min-height: 44px;
   color: var(--accent);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   margin-top: 8px;
   display: inline-block;
 }
@@ -2669,7 +2716,7 @@ a.as-button {
   white-space: nowrap;
 }
 .tax-hero {
-  background: radial-gradient(120% 140% at 100% 0%, #0f7d5f 0%, transparent 50%), var(--hero-gradient);
+  background: var(--tax-hero-bg);
 }
 .tax-status {
   width: 100%;
@@ -2681,7 +2728,7 @@ a.as-button {
   border-radius: var(--r-pill);
   padding: 10px 40px 10px 14px;
   font: inherit;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .compare {
   margin: 4px 0 12px;
@@ -2690,7 +2737,7 @@ a.as-button {
   display: flex;
   justify-content: space-between;
   margin-top: 10px;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .compare-row strong {
   font-variant-numeric: tabular-nums;
@@ -2726,7 +2773,7 @@ a.as-button {
   background-size: 10px;
   font: inherit;
   font-size: var(--fs-body);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   max-width: 170px;
   min-height: 36px;
 }
@@ -2818,7 +2865,7 @@ a.as-button {
 .check.sub {
   margin-left: 34px;
   margin-top: 0;
-  font-weight: 500;
+  font-weight: var(--fw-body);
   font-size: var(--fs-row);
 }
 /* "Also catches: Amazon Prime, …" under a rule's checkbox */
@@ -2830,7 +2877,7 @@ a.as-button {
   font-size: var(--fs-sub);
   color: var(--muted);
   margin-top: 8px;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .payoff .tag {
   margin-left: 8px;
@@ -2857,7 +2904,7 @@ a.as-button {
   width: 40px;
   height: 40px;
   color: var(--muted);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   cursor: pointer;
 }
 .payoff-years {
@@ -2870,9 +2917,9 @@ a.as-button {
 .payoff-years th {
   text-align: right;
   color: var(--muted);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   padding: 6px 4px;
-  border-bottom: 1px solid var(--line, rgb(127 127 127 / 0.2));
+  border-bottom: 1px solid var(--line);
 }
 .payoff-years td {
   text-align: right;
@@ -2955,7 +3002,7 @@ a.as-button {
 }
 .split-left {
   text-align: center;
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   padding: 8px;
   border-radius: var(--r-pill);
   background: var(--warn-bg);
@@ -2976,7 +3023,7 @@ a.as-button {
 }
 .split-badge {
   font-size: var(--fs-tiny);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   background: var(--accent-soft);
   color: var(--accent-on-soft);
   padding: 1px 8px;
@@ -2991,7 +3038,7 @@ a.as-button {
 .split-owed {
   margin: 0;
   font-size: var(--fs-sub);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 /* Who owes you: a name with its amount, then Half and All of it. */
 .split-row .owed-name {
@@ -3028,7 +3075,7 @@ a.as-button {
 }
 .row-go {
   color: var(--accent);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
 }
 .owed-mark {
   margin-top: 12px;
@@ -3044,13 +3091,13 @@ a.as-button {
   height: 10px;
   margin-top: 14px;
   border-radius: var(--r-pill);
-  background: rgb(255 255 255 / 0.22);
+  background: var(--ring-track);
   overflow: hidden;
 }
 .retire-progress > div {
   height: 100%;
   border-radius: var(--r-pill);
-  background: #fff;
+  background: var(--ring);
   transition: width 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
 .retire-inline input {
@@ -3086,7 +3133,7 @@ a.as-button {
   width: 100%;
 }
 .chart-target {
-  stroke: var(--pop, #ff7ab6);
+  stroke: var(--pop);
   stroke-width: 2;
   stroke-dasharray: 6 5;
 }
@@ -3095,7 +3142,7 @@ a.as-button {
   flex-wrap: wrap;
   gap: 14px;
   margin-top: 8px;
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 .chart-legend .swatch {
   display: inline-block;
@@ -3107,7 +3154,7 @@ a.as-button {
   border-radius: 2px;
 }
 .chart-legend .swatch.target {
-  border-top: 2px dashed var(--pop, #ff7ab6);
+  border-top: 2px dashed var(--pop);
 }
 .chart-legend .swatch.marker {
   width: 0;
@@ -3127,7 +3174,7 @@ a.as-button {
 .slider-head label {
   font-size: var(--fs-sub);
   color: var(--muted);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .slider-head strong {
   font-size: var(--fs-body);
@@ -3214,20 +3261,20 @@ a.as-button {
   font-variant-numeric: tabular-nums;
 }
 .fund-group-name {
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .fund-group > span:nth-child(2) {
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 .fund-group-sub {
   grid-column: 1 / -1;
   font-size: var(--fs-note);
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 .fund-hero {
   display: grid;
@@ -3239,7 +3286,7 @@ a.as-button {
 }
 .fund-hero strong {
   font-size: var(--fs-figure-lg);
-  font-weight: 900;
+  font-weight: var(--fw-heavy);
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
@@ -3326,7 +3373,7 @@ a.as-button {
   background: var(--accent-soft);
   color: var(--accent-on-soft);
   font-size: var(--fs-note);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   text-align: center;
 }
 .about {
@@ -3346,13 +3393,13 @@ a.as-button {
   z-index: 1;
   margin: 12px 0 0;
   font-size: var(--fs-sub);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .on-track b {
-  font-weight: 900;
+  font-weight: var(--fw-heavy);
 }
 .on-track-note {
-  font-weight: 600;
+  font-weight: var(--fw-text);
 }
 
 /* A message pinned above the tab bar, with an optional Undo (components/Toast.tsx). Above the
@@ -3373,7 +3420,7 @@ a.as-button {
   background: var(--text);
   color: var(--bg);
   font-size: var(--fs-row);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   box-shadow: var(--shadow-float);
   animation: toast-in 0.18s ease-out;
 }
@@ -3428,7 +3475,7 @@ a.as-button {
   margin: 4px 0 14px;
   padding: 4px 16px;
   min-height: 48px;
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   background: var(--surface);
   border-radius: var(--r-pill);
   box-shadow: var(--shadow);
@@ -3505,12 +3552,6 @@ a.as-button {
   display: grid;
   gap: 14px;
 }
-@media (prefers-color-scheme: dark) {
-  /* The dropdown chevron in the dark accent, so it stands out on dark fields. */
-  select {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%23a993ff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  }
-}
 /* The sheet takes focus when it opens; the ring is for what's inside it. */
 .messages:focus,
 .sheet:focus {
@@ -3556,7 +3597,7 @@ a.as-button {
   display: grid;
   place-items: center;
   font-size: var(--fs-sub);
-  font-weight: 800;
+  font-weight: var(--fw-bold);
   background: var(--accent-soft);
   color: var(--accent-on-soft);
 }
@@ -3586,7 +3627,7 @@ a.as-button {
 }
 .setup-card li a {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .setup-card .note li a {
   color: inherit;
@@ -3621,7 +3662,7 @@ a.as-button {
 .steps a,
 .sheet-link a {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .sheet-link a {
   display: inline-flex;
@@ -3635,7 +3676,7 @@ a.as-button {
 }
 .simplefin-fix a {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   font-size: var(--fs-row);
   text-decoration: none;
   display: inline-flex;
@@ -3647,4 +3688,62 @@ a.as-button {
 }
 .nowrap {
   white-space: nowrap;
+}
+
+/* ---- Settings: the theme picker ---- */
+fieldset.theme-picker {
+  border: 0;
+  min-width: 0;
+  padding-block: 8px 16px;
+}
+.theme-choice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 72px;
+  cursor: pointer;
+}
+.theme-choice + .theme-choice {
+  border-top: 1px solid var(--line);
+}
+.theme-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.theme-choice input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+/* A tiny screen: data-theme on it gives it that theme's own tokens. */
+.theme-sample {
+  flex: none;
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  width: 64px;
+  height: 52px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  font-family: var(--font);
+}
+.theme-sample-hero {
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+  background: var(--hero-bg);
+  color: var(--hero-text);
+  font-size: var(--fs-note);
+  font-weight: var(--fw-heavy);
+}
+.theme-sample-bar {
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: var(--bar);
 }

@@ -11,17 +11,8 @@ import { fmt, fmt0, signedMoney } from '../utils/format.ts';
 import { shortDate } from '../utils/dates.ts';
 import { useApi } from '../hooks/useApi.ts';
 
-// One color per asset class, used by the donut, the legend and the ticker bubbles.
-const CLASS_COLORS: Record<string, string> = {
-  stocks: '#6c4df6',
-  etfs: '#ff7ab6',
-  funds: '#3d9bff',
-  bonds: '#f2b630',
-  crypto: '#ff8a3d',
-  options: '#14b8a6',
-  cash: '#b3acd9',
-  other: '#8d86b5',
-};
+// Each kind has its own color in styles.css, used by the donut, the legend and the ticker bubbles.
+const classColor = (assetClass: string) => `var(--class-${assetClass})`;
 const RANGES = [
   { id: 90, label: '3M' },
   { id: 180, label: '6M' },
@@ -195,7 +186,7 @@ function Donut({ allocation, children }: { allocation: Allocation[]; children: R
               cx="56"
               cy="56"
               r={r}
-              stroke={CLASS_COLORS[a.id]}
+              style={{ stroke: classColor(a.id) }}
               strokeDasharray={`${len * drawn} ${c}`}
               strokeDashoffset={-offset * drawn}
             />
@@ -226,7 +217,7 @@ function AllocationCard({ allocation, count }: { allocation: Allocation[]; count
         <ul className="list legend">
           {allocation.map((a) => (
             <li key={a.id}>
-              <span className="dot" style={{ background: CLASS_COLORS[a.id] }} aria-hidden="true" />
+              <span className="dot" style={{ background: classColor(a.id) }} aria-hidden="true" />
               <span className="legend-label">{a.label}</span>
               <span className="muted small">{fmt0(a.value)}</span>
               <strong>{Math.round(a.pct)}%</strong>
@@ -244,11 +235,7 @@ function TickerBubble({ holding }: { holding: Holding }) {
       ? '$'
       : (holding.ticker || holding.name || '?').replace(/[^A-Za-z0-9]/g, '').slice(0, 4);
   return (
-    <span
-      className="ticker"
-      style={{ '--tint': CLASS_COLORS[holding.asset_class] } as CSSProperties}
-      aria-hidden="true"
-    >
+    <span className="ticker" style={{ '--tint': classColor(holding.asset_class) } as CSSProperties} aria-hidden="true">
       <span className={text.length > 3 ? 'tiny' : ''}>{text}</span>
     </span>
   );
@@ -301,7 +288,7 @@ function HoldingsCard({
                   <span
                     style={{
                       width: `${Math.min(100, Math.max(h.weight_pct, 0))}%`,
-                      background: CLASS_COLORS[h.asset_class],
+                      background: classColor(h.asset_class),
                     }}
                   />
                 </span>

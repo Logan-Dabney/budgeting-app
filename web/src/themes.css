@@ -1,0 +1,339 @@
+/* The themes besides Original (styles.css): the same tokens with other values, then the few shapes a token
+   can't say. Every token with a color in styles.css is set here for light and dark; a test checks it. */
+
+/* ==== Quiet: black, white and one big number. Color only for money in and going over. ==== */
+[data-theme='quiet'] {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f3f3f2;
+  --text: #32302f;
+  --muted: #6b6866;
+  --line: #e6e4e2;
+  --accent: #32302f;
+  --accent-soft: #f3f3f2;
+  --accent-text: #ffffff;
+  --accent-fill: #32302f;
+  --accent-fill-hi: #32302f;
+  --accent-on-soft: #32302f;
+  --neg-fixed: #b8352a;
+  --pop: #8a8683;
+  --fund-amber: #8a5a00;
+  --pos: #1f7a4d;
+  --pos-soft: #e7f3ec;
+  --neg: #b8352a;
+  --neg-soft: #fbeeec;
+  --warn-bg: #faf1e2;
+  --note-bg: #f3f3f2;
+  --bar: #32302f;
+  --hero-bg: none;
+  --tax-hero-bg: none;
+  --hero-text: var(--text);
+  --hero-muted: var(--muted);
+  --hero-chip: var(--surface-2);
+  --hero-glow: none;
+  --hero-shadow: none;
+  --ring-track: var(--line);
+  --ring: var(--text);
+  --ring-over: var(--neg);
+  --button-bg: var(--accent-fill);
+  --button-shadow: none;
+  --bubble-bg: var(--accent-fill);
+  --login-bg: none;
+  --backdrop: rgb(0 0 0 / 0.45);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%2332302f' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.5 3.5L15 7' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --tint-income: var(--surface-2);
+  --tint-housing: var(--surface-2);
+  --tint-utilities: var(--surface-2);
+  --tint-groceries: var(--surface-2);
+  --tint-dining: var(--surface-2);
+  --tint-transportation: var(--surface-2);
+  --tint-shopping: var(--surface-2);
+  --tint-health: var(--surface-2);
+  --tint-entertainment: var(--surface-2);
+  --tint-travel: var(--surface-2);
+  --tint-other: var(--surface-2);
+  --class-stocks: #32302f;
+  --class-etfs: #76716e;
+  --class-funds: #a09b97;
+  --class-bonds: #c9c5c1;
+  --class-crypto: #5b5753;
+  --class-options: #8b8682;
+  --class-cash: #dcd9d6;
+  --class-other: #b5b0ac;
+  --shadow: none;
+  --shadow-float: 0 0 0 1px var(--line);
+  --r-xl: 20px;
+  --r-lg: 14px;
+  --r-md: 10px;
+  --r-sm: 8px;
+  --fs-hero: 52px;
+  --fs-screen: 28px;
+  --fs-figure-lg: 26px;
+  --fw-body: 450;
+  --fw-text: 450;
+  --fw-strong: 500;
+  --fw-bold: 600;
+  --fw-heavy: 600;
+  --font: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme='quiet'] {
+    --bg: #171615;
+    --surface: #171615;
+    --surface-2: #252322;
+    --text: #f3f1ef;
+    --muted: #a5a19e;
+    --line: #33302e;
+    --accent: #f3f1ef;
+    --accent-soft: #252322;
+    --accent-text: #171615;
+    --accent-fill: #f3f1ef;
+    --accent-fill-hi: #f3f1ef;
+    --accent-on-soft: #f3f1ef;
+    --fund-amber: #e5b35a;
+    --pos: #6cc598;
+    --pos-soft: #1c3326;
+    --neg: #f08a7c;
+    --neg-soft: #3a201d;
+    --warn-bg: #33291a;
+    --note-bg: #252322;
+    --bar: #e4e1de;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%23f3f1ef' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.5 3.5L15 7' fill='none' stroke='%23171615' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --class-stocks: #f3f1ef;
+    --class-etfs: #a5a19e;
+    --class-funds: #7d7976;
+    --class-bonds: #5a5653;
+    --class-crypto: #c9c5c1;
+    --class-options: #908b87;
+    --class-cash: #474340;
+    --class-other: #6a6562;
+    --shadow: none;
+    --shadow-float: 0 0 0 1px var(--line);
+  }
+}
+
+/* ==== Night blue: cool white by day, deep navy by night, a color for each category. ==== */
+[data-theme='night-blue'] {
+  --bg: #eef1f6;
+  --surface: #ffffff;
+  --surface-2: #eff2f7;
+  --text: #0b1b33;
+  --muted: #55637c;
+  --line: #e2e7ef;
+  --accent: #0f5cea;
+  --accent-soft: #e6eefe;
+  --accent-text: #ffffff;
+  --accent-fill: #0f5cea;
+  --accent-fill-hi: #0f5cea;
+  --accent-on-soft: #0d50cc;
+  --neg-fixed: #c9281c;
+  --pop: #e07b00;
+  --fund-amber: #945f00;
+  --pos: #08783a;
+  --pos-soft: #e0f6e8;
+  --neg: #c9281c;
+  --neg-soft: #fdeae8;
+  --warn-bg: #fff4dc;
+  --note-bg: #eaf1ff;
+  --bar: #0f5cea;
+  --hero-bg: var(--surface);
+  --tax-hero-bg: var(--surface);
+  --hero-text: var(--text);
+  --hero-muted: var(--muted);
+  --hero-chip: var(--surface-2);
+  --hero-glow: none;
+  --hero-shadow: var(--shadow);
+  --ring-track: var(--line);
+  --ring: var(--accent);
+  --ring-over: var(--neg);
+  --button-bg: var(--accent-fill);
+  --button-shadow: none;
+  --bubble-bg: var(--accent-fill);
+  --login-bg: none;
+  --backdrop: rgb(4 12 28 / 0.5);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%230f5cea' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.5 3.5L15 7' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --bar-income: #0a8a5c;
+  --bar-housing: #1c6cff;
+  --bar-utilities: #c98600;
+  --bar-groceries: #12a150;
+  --bar-dining: #f07014;
+  --bar-transportation: #0b93a5;
+  --bar-shopping: #e0357c;
+  --bar-health: #12a594;
+  --bar-entertainment: #a14bc4;
+  --bar-travel: #2f94e0;
+  --bar-other: #7383a0;
+  --tint-income: color-mix(in srgb, var(--bar-income) 16%, var(--surface));
+  --tint-housing: color-mix(in srgb, var(--bar-housing) 16%, var(--surface));
+  --tint-utilities: color-mix(in srgb, var(--bar-utilities) 16%, var(--surface));
+  --tint-groceries: color-mix(in srgb, var(--bar-groceries) 16%, var(--surface));
+  --tint-dining: color-mix(in srgb, var(--bar-dining) 16%, var(--surface));
+  --tint-transportation: color-mix(in srgb, var(--bar-transportation) 16%, var(--surface));
+  --tint-shopping: color-mix(in srgb, var(--bar-shopping) 16%, var(--surface));
+  --tint-health: color-mix(in srgb, var(--bar-health) 16%, var(--surface));
+  --tint-entertainment: color-mix(in srgb, var(--bar-entertainment) 16%, var(--surface));
+  --tint-travel: color-mix(in srgb, var(--bar-travel) 16%, var(--surface));
+  --tint-other: color-mix(in srgb, var(--bar-other) 16%, var(--surface));
+  --class-stocks: #0f5cea;
+  --class-etfs: #f07014;
+  --class-funds: #0b93a5;
+  --class-bonds: #c98600;
+  --class-crypto: #e0357c;
+  --class-options: #12a150;
+  --class-cash: #a9b5c9;
+  --class-other: #7383a0;
+  --shadow: 0 1px 2px rgb(11 27 51 / 0.06);
+  --shadow-float: 0 6px 24px rgb(11 27 51 / 0.16);
+  --r-xl: 24px;
+  --r-lg: 18px;
+  --r-md: 12px;
+  --r-sm: 10px;
+  --fs-hero: 42px;
+  --fs-screen: 30px;
+  --fw-body: 450;
+  --fw-text: 500;
+  --fw-strong: 600;
+  --fw-bold: 650;
+  --fw-heavy: 700;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme='night-blue'] {
+    --bg: #000814;
+    --surface: #081a33;
+    --surface-2: #112747;
+    --text: #eef3fb;
+    --muted: #93a3bd;
+    --line: #152b4c;
+    --accent: #6da2ff;
+    --accent-soft: #102c5c;
+    --accent-text: #ffffff;
+    --accent-fill: #1a63ea;
+    --accent-fill-hi: #1a63ea;
+    --accent-on-soft: #a3c4ff;
+    --fund-amber: #ffc35c;
+    --pos: #3ddc7f;
+    --pos-soft: #0b3326;
+    --neg: #ff7a6e;
+    --neg-soft: #3d1a22;
+    --warn-bg: #33290f;
+    --note-bg: #102c5c;
+    --bar: #3d82ff;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%23a3c4ff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.5 3.5L15 7' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --class-stocks: #3d82ff;
+    --class-cash: #5d6f8f;
+    --shadow: 0 0 0 1px rgb(255 255 255 / 0.04);
+    --shadow-float: 0 8px 28px rgb(0 0 0 / 0.6);
+  }
+}
+
+/* ---- Quiet's shapes: content sits on the page, split by thin lines instead of cards. ---- */
+[data-theme='quiet'] .card {
+  padding: 22px 0;
+  margin: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+}
+[data-theme='quiet'] .hero {
+  padding: 14px 0 22px;
+  border-top: 0;
+}
+[data-theme='quiet'] .bar {
+  height: 4px;
+}
+[data-theme='quiet'] .ring circle {
+  stroke-width: 5;
+}
+[data-theme='quiet'] .chart-line {
+  stroke-width: 2;
+}
+[data-theme='quiet'] .chart-area {
+  opacity: 0.06;
+}
+[data-theme='quiet'] .cat-icon {
+  background: none;
+}
+[data-theme='quiet'] .cat-emoji {
+  display: none;
+}
+[data-theme='quiet'] .cat-line-icon {
+  display: block;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[data-theme='quiet'] .header-btn:not(.on),
+[data-theme='quiet'] .header-actions .more-button {
+  background: none;
+}
+[data-theme='quiet'] button.secondary {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+[data-theme='quiet'] .amount.pos {
+  background: none;
+  padding: 0;
+}
+[data-theme='quiet'] .segmented:not(.views) button.on {
+  box-shadow: 0 0 0 1px var(--line);
+}
+[data-theme='quiet'] .filters input,
+[data-theme='quiet'] .filters select {
+  background-color: var(--surface-2);
+  border-radius: var(--r-md);
+}
+/* A day's list, and Settings' one-row cards, have rows with their own height. */
+[data-theme='quiet'] .day .card {
+  padding: 0;
+}
+[data-theme='quiet'] .settings-row,
+[data-theme='quiet'] .card.fold:not(.open) {
+  padding: 14px 0;
+}
+[data-theme='quiet'] .theme-picker {
+  padding: 8px 0 14px;
+}
+/* Inside a sheet a card is still a box. */
+[data-theme='quiet'] .sheet .card,
+[data-theme='quiet'] .sheet .card.fold:not(.open) {
+  padding: 14px 16px;
+  margin: 8px 0;
+  border-top: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+/* The tab bar sits on the bottom edge, solid: nothing on the page shows through. */
+[data-theme='quiet'] .tabbar {
+  background: var(--surface);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-width: none;
+  padding: 6px max(10px, calc(50% - 268px)) calc(env(safe-area-inset-bottom) + 6px);
+  border-width: 1px 0 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+[data-theme='quiet'] .tab.active {
+  background: none;
+}
+
+/* ---- Night blue's shapes ---- */
+[data-theme='night-blue'] .tabbar {
+  background: var(--surface);
+}
+[data-theme='night-blue'] .bar {
+  height: 8px;
+}
+[data-theme='night-blue'] .cat-icon {
+  border-radius: var(--r-md);
+  background: var(--tint);
+}

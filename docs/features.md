@@ -148,6 +148,9 @@ Everything the app does, screen by screen. Want to see it first? Run the
   report; the current one counts the months that are over. What sinking funds paid counts as spending here,
   so the year isn't the twelve monthly reports added up. If a bank's history starts partway, it says which
   months it compares.
+- **Themes** (Settings > Appearance): Original, Quiet (black and white, color only for money in and going
+  over) or Night blue (cool blue, a color for each category). Each phone keeps its own choice, and light or
+  dark follows the phone's setting.
 - **Face ID**: unlock with Face ID (a passkey) instead of staying signed in on the phone. See
   Settings > Face ID.
 - **People** (Settings > People): give someone else a sign-in of their own, with their own name, passcode and
