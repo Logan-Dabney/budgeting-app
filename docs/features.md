@@ -11,8 +11,9 @@ Everything the app does, screen by screen. Want to see it first? Run the
   and balances). New transactions sync every 6 hours, or tap Sync on the Accounts tab.
   Anything you can't link (cash, a car or home, crypto, a personal loan) you can add yourself
   under "Added by hand" in Settings > Accounts and update the balance when it changes. These
-  count toward net worth, and loans or cards you add go into the debt planner. Tap any card
-  or loan to enter its interest rate and minimum payment.
+  count toward net worth, and loans or cards you add go into the debt planner. Tap a linked bank
+  account or card on the Accounts tab to see its transactions, from every month or one at a time.
+  Tap a card or loan in Settings > Accounts to enter its interest rate and minimum payment.
 - **SimpleFIN** (Settings > Accounts > Link with SimpleFIN): banks Plaid can't reach, all linked with
   one setup token from [SimpleFIN's site](simplefin.md). Tap an account to say what it is, since
   SimpleFIN doesn't.

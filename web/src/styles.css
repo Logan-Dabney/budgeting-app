@@ -3443,6 +3443,10 @@ a.as-button {
   border-radius: var(--r-pill);
   box-shadow: var(--shadow);
 }
+.all-months button.link {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .empty button.link,
 .all-months button.link,
 .search-more button.link {

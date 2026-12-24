@@ -238,7 +238,12 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     [month, categoryId, accountId, showHidden, allMonths, allMonths && serverNeedle],
   );
   // Typed text the server hasn't searched yet, or is still searching.
-  const searching = allMonths && Boolean(needle) && (serverNeedle !== needle || txns.loading);
+  // An emptied search box asks again for all of an account's.
+  const searching =
+    allMonths &&
+    (serverNeedle !== needle
+      ? Boolean(needle || accountId)
+      : txns.loading && Boolean(needle || (accountId && !txns.data?.length)));
   const toCheck = useMonthsToCheck();
   const reload = () => {
     txns.reload();
@@ -299,8 +304,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   );
 
   const categoryName = cats.data?.find((c) => String(c.id) === categoryId)?.name;
-  const accountName = accounts.data?.find((a) => a.account_id === accountId)?.name ?? 'this account';
-  const inCategory = `${categoryName ? ` in ${categoryName}` : ''}${accountId ? ` from ${accountName}` : ''}`;
+  const accountName = accounts.data?.find((a) => a.account_id === accountId)?.name;
+  const inCategory = `${categoryName ? ` in ${categoryName}` : ''}${accountId ? ` from ${accountName ?? 'this account'}` : ''}`;
 
   const setHidden = async (t: Txn, hidden: boolean) => {
     try {
@@ -544,7 +549,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           )}
           {accountId && (
             <div className="all-months">
-              <span>{accounts.data ? accountName : ''}</span>
+              <span>{accountName ?? (accounts.loading ? '' : 'One account')}</span>
               <button className="link" onClick={() => setParam({ account_id: '', all: '', q: needle })}>
                 All accounts
               </button>
@@ -558,7 +563,16 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               </button>
             </div>
           ) : (
-            <MonthPicker month={month} onChange={(m) => setParam({ month: m, q: needle })} />
+            <>
+              <MonthPicker month={month} onChange={(m) => setParam({ month: m, q: needle })} />
+              {accountId && (
+                <p className="search-more">
+                  <button className="link" onClick={() => setParam({ all: '1', q: needle })}>
+                    Show all months
+                  </button>
+                </p>
+              )}
+            </>
           )}
           <div className="filters">
             <input
@@ -768,13 +782,6 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         <p className="search-more">
           <button className="link" onClick={() => setParam({ all: '1', q: needle })}>
             Search all months for “{needle}”
-          </button>
-        </p>
-      )}
-      {!checking && !allMonths && accountId && !needle && (
-        <p className="search-more">
-          <button className="link" onClick={() => setParam({ all: '1' })}>
-            Show all months
           </button>
         </p>
       )}

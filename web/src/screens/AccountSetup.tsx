@@ -549,6 +549,7 @@ function ManualSheet({
   const [baths, setBaths] = useState(account.bathrooms ?? '');
   const [sqft, setSqft] = useState(account.square_footage ?? '');
   const [saving, setSaving] = useState(false);
+  const [edited, setEdited] = useState(false);
   const [error, setError] = useError();
   const debt = kinds.find((k) => k.id === kind)?.debt;
   const home = kind === 'property';
@@ -606,7 +607,7 @@ function ManualSheet({
 
   return (
     <Sheet title={account.account_id ? (account.name ?? '') : 'Add an account'} onClose={onClose}>
-      <form className="form" onSubmit={save}>
+      <form className="form" onSubmit={save} onChange={() => setEdited(true)}>
         <label htmlFor="m-kind">What is it?</label>
         <select id="m-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
           <optgroup label="Something you own">
@@ -801,7 +802,8 @@ function ManualSheet({
         <button className="primary" disabled={saving}>
           Save
         </button>
-        {account.account_id && hasActivity(account) && (
+        {/* Leaving drops what you typed, so it's there only until you change something. */}
+        {account.account_id && hasActivity(account) && !edited && (
           <a className="link" href={accountActivityHref(account.account_id)}>
             See its transactions
           </a>

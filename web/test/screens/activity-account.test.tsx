@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import Activity from '../../src/screens/Activity.tsx';
 
 let paths: string[] = [];
-let found: unknown[] = [];
+let found: unknown[] | Promise<unknown> = [];
 const coffee = { transaction_id: 't1', date: '2026-03-02', name: 'Coffee', merchant_name: 'Coffee', amount: 4 };
 
 vi.mock('../../src/api/client.ts', async (importOriginal) => ({
@@ -76,4 +76,22 @@ test('without an account, all months still waits for something to look for', asy
   show({ all: '1' });
   await screen.findByText('Type what to look for.');
   expect(paths.some((p) => p.startsWith('/transactions?') || p === '/accounts')).toBe(false);
+});
+
+test('emptying the search box loads the account again, not "no transactions"', async () => {
+  show({ account_id: 'chk', all: '1' });
+  await screen.findByText('Coffee');
+  found = [];
+  const box = screen.getByRole('searchbox');
+  fireEvent.change(box, { target: { value: 'zzzz' } });
+  await screen.findByText(/Nothing matches/);
+  await waitFor(() => expect(asked().get('q')).toBe('zzzz'));
+  let answer = (_: unknown) => {};
+  found = new Promise((resolve) => (answer = resolve));
+  fireEvent.change(box, { target: { value: '' } });
+  expect(screen.queryByText(/No transactions/)).toBeNull();
+  await waitFor(() => expect(asked().has('q')).toBe(false));
+  expect(screen.queryByText(/No transactions/)).toBeNull();
+  answer([coffee]);
+  await screen.findByText('Coffee');
 });

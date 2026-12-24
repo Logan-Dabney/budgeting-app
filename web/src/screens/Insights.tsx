@@ -242,13 +242,14 @@ function ForecastCard({ navigate }: { navigate: Navigate }) {
         <a href="#/settings/accounts?from=insights">Add accounts</a>
       </p>
     );
-  // Bills come out before pay lands, so a payday is two points: without the first, the line would
-  // skip the low this card warns about.
+  // Bills come out before money lands, so a day with both is two points: without the first, the line
+  // would skip the low this card warns about.
+  const moneyIn = (date: string) => (date === f.payday?.date ? 'pay' : 'money in');
   const points = f.points.flatMap((p) =>
     p.low < p.balance
       ? [
-          { y: p.low, label: `${shortDate(p.date)}, before pay` },
-          { y: p.balance, label: `${shortDate(p.date)}, after pay` },
+          { y: p.low, label: `${shortDate(p.date)}, before ${moneyIn(p.date)}` },
+          { y: p.balance, label: `${shortDate(p.date)}, after ${moneyIn(p.date)}` },
         ]
       : [{ y: p.balance, label: shortDate(p.date) }],
   );
