@@ -4,7 +4,7 @@ import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IHomeValueStore } from '../../db/interfaces/home-value-store.ts';
 import type { IInvestmentActivityStore } from '../../db/interfaces/investment-activity-store.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
-import type { IPaybackStore } from '../../db/interfaces/payback-store.ts';
+import type { IReadonlyPaybackStore } from '../../db/interfaces/payback-store.ts';
 import type { IReadonlyPersonStore } from '../../db/interfaces/person-store.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
@@ -24,7 +24,7 @@ export class HouseholdService implements IHouseholdService {
   #accountStore: IAccountStore;
   #transactionStore: ITransactionStore;
   #investmentActivityStore: IInvestmentActivityStore;
-  #paybackStore: IPaybackStore;
+  #readonlyPaybackStore: IReadonlyPaybackStore;
   #linkStore: ILinkStore;
   #homeValueStore: IHomeValueStore;
   #readonlyPersonStore: IReadonlyPersonStore;
@@ -40,7 +40,7 @@ export class HouseholdService implements IHouseholdService {
     accountStore,
     transactionStore,
     investmentActivityStore,
-    paybackStore,
+    readonlyPaybackStore,
     linkStore,
     homeValueStore,
     readonlyPersonStore,
@@ -55,7 +55,7 @@ export class HouseholdService implements IHouseholdService {
     accountStore: IAccountStore;
     transactionStore: ITransactionStore;
     investmentActivityStore: IInvestmentActivityStore;
-    paybackStore: IPaybackStore;
+    readonlyPaybackStore: IReadonlyPaybackStore;
     linkStore: ILinkStore;
     homeValueStore: IHomeValueStore;
     readonlyPersonStore: IReadonlyPersonStore;
@@ -70,7 +70,7 @@ export class HouseholdService implements IHouseholdService {
     this.#accountStore = accountStore;
     this.#transactionStore = transactionStore;
     this.#investmentActivityStore = investmentActivityStore;
-    this.#paybackStore = paybackStore;
+    this.#readonlyPaybackStore = readonlyPaybackStore;
     this.#linkStore = linkStore;
     this.#homeValueStore = homeValueStore;
     this.#readonlyPersonStore = readonlyPersonStore;
@@ -120,15 +120,18 @@ export class HouseholdService implements IHouseholdService {
       const from = isPrivate ? this.#dateService.getToday() : null;
       if (from) this.#accountStore.setAccountPrivate(accountId, person.id, from);
       else {
+        const held = this.#transactionStore.getTransactionsHeldFromTwins(accountId);
         this.#accountStore.shareAccount(accountId);
         // A bank's copy of an imported charge that waited while only one of the two was everyone's to see.
-        this.#pendingChargeService.replaceImportedTwins(
-          this.#transactionStore.getTransactionsSyncedWhilePrivate(accountId),
-        );
+        this.#pendingChargeService.replaceImportedTwins(held);
       }
       this.#transactionStore.setStaysShared(accountId, from);
       this.#investmentActivityStore.setStaysShared(accountId, from);
-      this.#paybackStore.separatePaybacks();
+      // Refused, and undone: the money would count twice.
+      if (!from && this.#readonlyPaybackStore.hasPaybackSeenInPart())
+        throw badRequest(
+          'A payment and the charge it pays back are in two accounts only you see. Unlink them first, under Owed to you, and link them again once both are shared',
+        );
       // A home and its mortgage are seen together or not tied at all.
       this.#homeValueStore.clearMortgageOfHome(accountId);
       this.#linkStore.matchNewAccountsToOld(account.item_id);

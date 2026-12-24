@@ -683,6 +683,7 @@ export function buildServices(
     dateService,
   });
   const simplefinAccountService = new SimplefinAccountService({
+    formerAccountService,
     sharedCostService,
     accountStore: stores.accounts,
     simplefinAccountStore: stores.simplefinAccounts,
@@ -796,7 +797,7 @@ export function buildServices(
     accountStore: stores.accounts,
     transactionStore: stores.transactions,
     investmentActivityStore: stores.investmentActivity,
-    paybackStore: stores.paybacks,
+    readonlyPaybackStore: stores.paybacks,
     linkStore: stores.links,
     homeValueStore: stores.homeValues,
     readonlyPersonStore: stores.people,

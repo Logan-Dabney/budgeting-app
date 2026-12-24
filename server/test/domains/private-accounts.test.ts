@@ -533,30 +533,41 @@ test('someone removed: their old pay and bills stay out of the forecast, and the
   assert.deepEqual(look(), before);
 });
 
-test('a private account removed by who added it, or with its bank, leaves what everyone saw', async () => {
+test('a private account removed by hand leaves what everyone saw; its bank unlinked takes it along', async () => {
   const s = setup();
-  const { householdService, manualAccountService, linkService } = s.services;
-  const bank = {
-    accounts: [bankAccount('a')],
-    added: [charge('old', 'a', '2026-11-10', 40), charge('new', 'a', TODAY, 9)],
-  };
-  await s.linkBank('bank', s.sam.id, bank);
+  const { householdService, manualAccountService, linkService, simplefinAccountService } = s.services;
+  const old = (id: string) => charge(`old-${id}`, id, '2026-11-10', 40);
+  await s.linkBank('bank', s.sam.id, { accounts: [bankAccount('a')], added: [old('a')] });
+  await s.linkBank('closed', s.sam.id, {
+    accounts: [bankAccount('c')],
+    added: [old('c'), charge('new', 'c', TODAY, 9)],
+  });
+  // SimpleFIN stopped sending this one.
+  s.db.exec(`UPDATE items SET provider = 'simplefin' WHERE item_id = 'closed';
+    INSERT INTO simplefin_accounts (account_id, conn_id, remote_id, added_on, missing_since)
+      VALUES ('c', 'conn', 'remote', '2026-01-01', '2026-12-20')`);
   const own = manualAccountService.createManualAccount(
     { name: 'Own', kind: 'bank_account', balance: 5 },
     TODAY,
     s.sam.id,
-  )!;
+  )!.account_id;
   s.db
     .prepare(
       "INSERT INTO transactions (transaction_id, account_id, date, name, amount) VALUES ('x', ?, '2026-10-05', 'Shop', 40)",
     )
-    .run(own.account_id);
-  for (const id of ['a', own.account_id]) await householdService.setAccountPrivate(id, s.sam, true);
-  const before = [s.spentIn('2026-10'), s.spentIn('2026-11')];
+    .run(own);
+  for (const id of ['a', 'c', own]) await householdService.setAccountPrivate(id, s.sam, true);
+  const october = s.spentIn('2026-10');
+  assert.equal(s.spentIn('2026-11'), 80);
+  simplefinAccountService.removeMissingAccount('c', TODAY);
+  assert.ok(manualAccountService.removeManualAccount(own, TODAY));
+  assert.deepEqual([s.spentIn('2026-10'), s.spentIn('2026-11')], [october, 80]);
+  assert.deepEqual(s.namesSeenBy(s.sam.id).toSorted(), ['old-a', 'old-c', 'x']);
+
+  // Linked again, the bank sends it all again, under new ids.
   await linkService.removeConnection('bank', s.sam.id);
-  assert.ok(manualAccountService.removeManualAccount(own.account_id, TODAY));
-  assert.deepEqual([s.spentIn('2026-10'), s.spentIn('2026-11')], before);
-  assert.deepEqual([s.namesSeenBy(s.sam.id).toSorted(), s.accountsSeenBy(s.sam.id)], [['old', 'x'], []]);
+  await s.linkBank('again', s.sam.id, { accounts: [bankAccount('a2')], added: [old('a2')] });
+  assert.equal(s.spentIn('2026-11'), 80);
 });
 
 /** A dinner Pat owes $20 of, and Pat's payment, linked. */
@@ -591,7 +602,7 @@ test('a payment linked to what it pays back stays with it when an account goes p
   assert.deepEqual([getLink(), s.spentIn('2026-12')], [linked, 40]);
 });
 
-test('both private, one shared again: the payment becomes cash, and one charge can’t be shared alone', async () => {
+test('linked while both are private: neither the charge nor one of the two accounts can be shared alone', async () => {
   const s = setup();
   const getLink = await linkPayback(s, TODAY);
   const { householdService, sharedCostService } = s.services;
@@ -601,11 +612,12 @@ test('both private, one shared again: the payment becomes cash, and one charge c
   const share = { person_id: OWNER_ID, percent: 50 };
   assert.throws(() => sharedCostService.setShare('dinner', s.sam.id, share), refusal(400, /Unlink that first/));
   assert.equal(sharedCostService.restoreShare('dinner', s.sam.id, null), true, 'nothing changes');
-  await householdService.setAccountPrivate('p', s.sam, false);
-  assert.deepEqual(getLink(), { transaction_id: null, paid_on: TODAY, amount: 20 });
+  await assert.rejects(householdService.setAccountPrivate('p', s.sam, false), refusal(400, /Unlink them first/));
+  assert.equal(s.stores.accounts.getAccountById('p')?.private_from, TODAY, 'undone');
+  assert.equal(getLink().transaction_id, 'venmo');
 
   // Shared, then paid back by something everyone sees: stopping would leave only one of the two in the numbers.
-  await householdService.setAccountPrivate('p', s.sam, true);
+  s.db.exec('DELETE FROM paybacks');
   await householdService.setAccountPrivate('j', s.sam, false);
   s.db.exec("DELETE FROM paybacks; UPDATE transactions SET stays_shared = 0 WHERE transaction_id = 'dinner'");
   sharedCostService.setShare('dinner', s.sam.id, share);
@@ -691,4 +703,15 @@ test('a private home uses none of the lookups everyone shares', async () => {
   const home = { name: 'Cabin', kind: 'property', balance: 1000, address: '1 Main St, X, TX', auto_update: true };
   const added = await s.services.manualAccountService.addManualAccount(home, TODAY, s.sam.id, true);
   assert.deepEqual([added?.balance_current, asked], [1000, 0]);
+});
+
+test('one charge kept from an account that was always private isn’t where history starts', async () => {
+  const s = setup();
+  await s.linkBank('bank', OWNER_ID, { accounts: [bankAccount('m')], added: [charge('old', 'm', '2026-03-10', 40)] });
+  await s.linkBank('sam', s.sam.id, { accounts: [bankAccount('a')], added: [charge('t', 'a', TODAY, 40)] }, true);
+  s.services.sharedCostService.setShare('t', s.sam.id, { person_id: OWNER_ID, percent: 50 });
+  const before = s.stores.reports.budget.getHistoryStarts();
+  s.services.identityService.removeMember(s.sam.id);
+  assert.deepEqual(s.stores.reports.budget.getHistoryStarts(), before);
+  assert.equal(s.spentIn('2026-12'), 40);
 });

@@ -1,4 +1,5 @@
-// What stays of a private account once it is deleted: with whoever added it, with its bank, or by hand (issue #131).
+// What stays of a private account once it is deleted: with whoever added it, or by hand (issue #131). Not when
+// its bank is unlinked, which deletes its history like any other's.
 import { randomUUID } from 'node:crypto';
 import { PRIVATE_FROM_START } from '../../config/constants.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';

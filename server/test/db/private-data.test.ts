@@ -33,7 +33,6 @@ const MAY_READ_TABLES: Record<string, [count: number, why: string]> = {
   'db/stores/holding-store.ts': [2, 'joined to shared_accounts, and a sync'],
   'db/stores/investment-activity-store.ts': [1, 'whether given accounts have any'],
   'db/stores/link-store.ts': [10, 'banks by id, for a sync, or for a viewer'],
-  'db/stores/payback-store.ts': [1, 'the day of a payment, as links are taken apart'],
   'db/stores/simplefin-moved-transaction-store.ts': [1, 'a sync'],
   'db/stores/transaction-store.ts': [19, 'by id, for a sync, or for sorting, which marks what is shared'],
 };

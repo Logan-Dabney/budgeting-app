@@ -22,17 +22,14 @@ export class PaybackStore extends BaseStore implements IPaybackStore {
       INSERT INTO paybacks (split_id, transaction_id, amount, paid_on)
       VALUES (:split_id, :transaction_id, :amount, :paid_on)`);
   #delete = this.db.prepare<[id: number]>('DELETE FROM paybacks WHERE id = ?');
-  // A payment and the charge it pays back are both seen by everyone, or neither is.
   #linked = this.db.prepare<{ transactionId: string }>(`
       SELECT 1 FROM paybacks p JOIN transaction_splits s ON s.id = p.split_id
       WHERE p.transaction_id = :transactionId OR (s.transaction_id = :transactionId AND p.transaction_id IS NOT NULL) LIMIT 1`);
-  #separate = this.db.prepare(`
-      UPDATE paybacks SET transaction_id = NULL,
-        paid_on = (SELECT date FROM transactions t WHERE t.transaction_id = paybacks.transaction_id)
-      WHERE transaction_id IS NOT NULL
-        AND EXISTS (SELECT 1 FROM shared_transactions v WHERE v.transaction_id = paybacks.transaction_id)
-        != EXISTS (SELECT 1 FROM shared_transactions v JOIN transaction_splits s USING (transaction_id)
-          WHERE s.id = paybacks.split_id)`);
+  #apart = this.db.prepare(`
+      SELECT 1 FROM paybacks p JOIN transaction_splits s ON s.id = p.split_id
+      WHERE p.transaction_id IS NOT NULL
+        AND EXISTS (SELECT 1 FROM shared_transactions v WHERE v.transaction_id = p.transaction_id)
+        != EXISTS (SELECT 1 FROM shared_transactions v WHERE v.transaction_id = s.transaction_id) LIMIT 1`);
   #move = this.db.prepare<{ fromId: string; toId: string }>(
     'UPDATE OR IGNORE paybacks SET transaction_id = :toId WHERE transaction_id = :fromId',
   );
@@ -78,8 +75,8 @@ export class PaybackStore extends BaseStore implements IPaybackStore {
     return Boolean(this.#linked.get({ transactionId }));
   }
 
-  separatePaybacks(): void {
-    this.#separate.run();
+  hasPaybackSeenInPart(): boolean {
+    return Boolean(this.#apart.get());
   }
 
   movePaybacksToTransaction(fromId: string, toId: string): void {

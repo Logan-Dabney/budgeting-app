@@ -1,4 +1,5 @@
 // The budget report. Read-only: categories with their month budgets and transaction lines.
+import { PRIVATE_FROM_START } from '../../config/constants.ts';
 import type { IReadonlyBudgetReport } from '../interfaces/budget-report.ts';
 import type { CategoryMonthRow, HistoryStart, RolloverTotalsRow } from '../types/budget-report.ts';
 import { BaseReport } from './base-report.ts';
@@ -41,7 +42,7 @@ export class BudgetReport extends BaseReport implements IReadonlyBudgetReport {
       JOIN account_labels l ON l.account_id = t.account_id
       JOIN items i ON i.item_id = a.item_id
       LEFT JOIN simplefin_accounts s ON s.account_id = a.account_id
-      WHERE a.private_from IS NULL OR t.stays_shared = 1
+      WHERE a.private_from IS NULL OR (t.stays_shared = 1 AND a.private_from != '${PRIVATE_FROM_START}')
       GROUP BY i.item_id, CASE WHEN i.kind = 'manual' THEN a.account_id ELSE s.conn_id END`);
 
   getMonthCategoriesInDisplayOrder(from: string, to: string, month: string): CategoryMonthRow[] {

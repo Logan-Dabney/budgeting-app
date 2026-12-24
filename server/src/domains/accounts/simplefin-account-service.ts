@@ -13,6 +13,7 @@ import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { ISimplefinMovedTransactionStore } from '../../db/interfaces/simplefin-moved-transaction-store.ts';
 import type { ISimplefinHeldAccountStore } from '../../db/interfaces/simplefin-held-account-store.ts';
 import type { INetWorthService } from '../insights/interfaces/net-worth-service.ts';
+import type { IFormerAccountService } from './interfaces/former-account-service.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
 import type { SyncResult } from './types/sync.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
@@ -35,6 +36,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
   #syncService: ISyncService;
   #netWorthService: INetWorthService;
   #sharedCostService: ISharedCostService;
+  #formerAccountService: IFormerAccountService;
   #transactionRunner: ITransactionRunner;
 
   constructor({
@@ -47,6 +49,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
     syncService,
     netWorthService,
     sharedCostService,
+    formerAccountService,
     transactionRunner,
   }: {
     accountStore: IAccountStore;
@@ -58,6 +61,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
     syncService: ISyncService;
     netWorthService: INetWorthService;
     sharedCostService: ISharedCostService;
+    formerAccountService: IFormerAccountService;
     transactionRunner: ITransactionRunner;
   }) {
     this.#accountStore = accountStore;
@@ -69,6 +73,7 @@ export class SimplefinAccountService implements ISimplefinAccountService {
     this.#syncService = syncService;
     this.#netWorthService = netWorthService;
     this.#sharedCostService = sharedCostService;
+    this.#formerAccountService = formerAccountService;
     this.#transactionRunner = transactionRunner;
   }
 
@@ -201,9 +206,12 @@ export class SimplefinAccountService implements ISimplefinAccountService {
         'SimpleFIN still sends this account, so it would come back. Remove it at SimpleFIN first, then sync.',
       );
     }
-    this.#accountStore.deleteAccount(accountId);
-    // Money that paid someone back may have gone with it.
-    this.#sharedCostService.fitSharesToCharges();
+    this.#transactionRunner.runInTransaction(() => {
+      this.#formerAccountService.keepSharedHistory(this.#accountStore.getAccountById(accountId)!); // it has this id
+      this.#accountStore.deleteAccount(accountId);
+      // Money that paid someone back may have gone with it.
+      this.#sharedCostService.fitSharesToCharges();
+    });
     this.#netWorthService.recordNetWorth(today);
   }
 }

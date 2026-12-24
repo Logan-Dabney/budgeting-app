@@ -249,13 +249,11 @@ export class LinkService implements ILinkService {
           this.#logService.logWarning(`Removed a connection without telling Plaid: ${describePlaidError(err)}`);
       }
     }
-    this.#transactionRunner.runInTransaction(() => {
-      for (const id of this.#accountStore.getAccountIdsForLink(item.item_id))
-        this.#formerAccountService.keepSharedHistory(this.#accountStore.getAccountById(id)!); // one of the link's
-      this.#linkStore.deleteLink(item.item_id);
-      // Money that paid someone back may have gone with it.
-      this.#sharedCostService.fitSharesToCharges();
-    });
+    // Its whole history goes, also what everyone saw of a private account: linked again, the bank sends it again, and
+    // what was kept would count twice.
+    this.#linkStore.deleteLink(item.item_id);
+    // Money that paid someone back may have gone with it.
+    this.#sharedCostService.fitSharesToCharges();
     this.#historyLoadService.finishHistoryLoad(item.item_id);
     return { removed: item.item_id, plaid_notified: told };
   }

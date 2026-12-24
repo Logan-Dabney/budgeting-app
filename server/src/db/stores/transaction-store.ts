@@ -1,6 +1,7 @@
 // The transactions table, transaction_notes (your note and your name for a transaction) and
 // tax_tags (the tax tag you set on it): each has one row per transaction with no id of its own,
 // and can't exist without its transaction, so they share this store. Statements run inside whatever transaction the caller has open.
+import { IMPORT_MATCH_DAYS } from '../../config/constants.ts';
 import type { ITransactionStore } from '../interfaces/transaction-store.ts';
 import type {
   TransactionRow,
@@ -164,9 +165,12 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
       UPDATE transactions SET stays_shared = 1
       WHERE transaction_id IN (SELECT transaction_id FROM shared_costs WHERE paid_by = :personId OR owed_by = :personId)
         AND account_id IN (SELECT account_id FROM accounts WHERE private_from IS NOT NULL)`);
-  #syncedWhilePrivate = this.db.prepare<[accountId: string], ImportedTwinQuery>(`
-      SELECT transaction_id, account_id, date, amount, name FROM transactions
-      WHERE account_id = ? AND import_source IS NULL AND pending = 0 AND stays_shared = 0`);
+  #heldFromTwins = this.db.prepare<[accountId: string], ImportedTwinQuery>(`
+      SELECT transaction_id, account_id, date, amount, name FROM transactions t
+      WHERE account_id = ? AND import_source IS NULL AND pending = 0 AND stays_shared = 0
+        AND EXISTS (SELECT 1 FROM shared_transactions v WHERE v.account_id = t.account_id
+          AND v.import_source IS NOT NULL AND ROUND(v.amount * 100) = ROUND(t.amount * 100)
+          AND ABS(julianday(v.date) - julianday(t.date)) <= ${IMPORT_MATCH_DAYS})`);
   #anySharedOf = this.db.prepare<[accountId: string]>('SELECT 1 FROM shared_transactions WHERE account_id = ? LIMIT 1');
   // Its bank won't say any more whether a pending one posted.
   #moveShared = this.db.prepare<{ fromId: string; toId: string }>(
@@ -340,8 +344,8 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
     this.#keepShared.run(accountId);
   }
 
-  getTransactionsSyncedWhilePrivate(accountId: string): ImportedTwinQuery[] {
-    return this.#syncedWhilePrivate.all(accountId);
+  getTransactionsHeldFromTwins(accountId: string): ImportedTwinQuery[] {
+    return this.#heldFromTwins.all(accountId);
   }
 
   keepTransactionsSharedWith(personId: number): void {

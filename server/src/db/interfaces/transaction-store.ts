@@ -30,8 +30,8 @@ export interface IReadonlyTransactionStore {
   isSharedTransaction(transactionId: string): boolean;
   /** Whether everyone sees any of an account's transactions, also of a private one. */
   hasSharedTransactionsOf(accountId: string): boolean;
-  /** The posted ones a bank sent that not everyone saw, of a private account. */
-  getTransactionsSyncedWhilePrivate(accountId: string): ImportedTwinQuery[];
+  /** A private account's posted ones that may be the bank's copy of an imported one everyone sees: kept apart until now. */
+  getTransactionsHeldFromTwins(accountId: string): ImportedTwinQuery[];
   /** Whole transactions everyone sees between two days (inclusive), hidden ones left out. */
   getSharedTransactionsBetween(from: string, to: string): TransactionDay[];
   /** Every transaction everyone sees (the rule preview). */
