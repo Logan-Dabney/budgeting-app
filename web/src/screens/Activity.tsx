@@ -106,8 +106,8 @@ const amountText = (amount: number) => (amount < 0 ? `+${fmt(-amount)}` : fmt(am
 // since the charge it pays back already shows just your share.
 const totalAmount = (t: Txn, categoryId: string) =>
   t.pays_back && !categoryId ? (t.counted ?? t.amount) : shownAmount(t, categoryId);
-const totalText = (list: Txn[], categoryId: string) =>
-  amountText(list.reduce((sum, t) => sum + toCents(totalAmount(t, categoryId)), 0) / 100);
+const totalText = (list: Txn[], categoryId: string, amountOf = totalAmount) =>
+  amountText(list.reduce((sum, t) => sum + toCents(amountOf(t, categoryId)), 0) / 100);
 
 // Whether a search finds it: by a name, your note, who owes you, its category or an amount. Searching every
 // month asks the server, which matches the same things (server/src/db/reports/activity-report.ts).
@@ -134,6 +134,9 @@ const needsCategory = (t: Txn) => !t.category || t.category === 'Uncategorized';
 
 // A category you said is right, on one transaction. In another category it is a new question.
 const tickKey = (t: Txn) => `${t.transaction_id} ${t.category_id}`;
+
+// Its shop in this category: a ✓ can settle all of these at once.
+const shopKey = (t: Txn) => `${bankName(t).toLowerCase()} ${t.category_id}`;
 
 // "Changed 5 transactions. 1 split or owed one kept its category and fund."
 function bulkMessage({ changed, kept, missing }: BulkChange) {
@@ -272,9 +275,8 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   // Typed text the server hasn't searched yet, or is still searching.
   const searching = allMonths && Boolean(needle) && (serverNeedle !== needle || txns.loading);
   const toCheck = useMonthsToCheck();
-  const reload = () => {
-    txns.reload();
-    toCheck.reload();
+  const reload = async () => {
+    await Promise.all([txns.reload(), toCheck.reload()]);
   };
   const cats = useApi<Category[]>(() => api('/categories'), []);
   const funds = useApi<FundPlan>(() => api('/funds'), []);
@@ -393,8 +395,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   // One ✓ can settle its shop, which takes the shop's others in that category off the list too: how many.
   const settledWith = async (list: Txn[]) => {
     const [t] = list;
-    const shop = (x: Txn) => `${bankName(x).toLowerCase()} ${x.category_id}`;
-    const others = filtered.filter((x) => x.transaction_id !== t.transaction_id && shop(x) === shop(t));
+    const others = filtered.filter((x) => x.transaction_id !== t.transaction_id && shopKey(x) === shopKey(t));
     if (list.length > 1 || !others.length) return 0;
     try {
       const left = new Set((await api(`/transactions?${query}`)).map((x: Txn) => x.transaction_id));
@@ -419,7 +420,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
       setGone(list, false);
       say(`Couldn't save: ${toError(err).message}`, { label: 'Try again', onSelect: () => markRight(list) });
     }
-    reload();
+    await reload();
   };
   const undoRight = async () => {
     const list = marked.current.pop();
@@ -438,13 +439,17 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   };
   // The row you ticked is gone: the keyboard goes on from the next one's ✓, or from the top.
   const lastTick = useRef(-TICK_PAUSE_MS);
+  const tickingShops = useRef(new Set<string>());
   const tick = (t: Txn, button: HTMLElement) => {
     if (performance.now() - lastTick.current < TICK_PAUSE_MS) return;
     lastTick.current = performance.now();
+    // The shop's last ✓ is still saving, and may take this row with it.
+    if (tickingShops.current.has(shopKey(t))) return;
     const buttons = [...(checkList.current?.querySelectorAll<HTMLElement>('.check-btn') ?? [])];
     const at = buttons.indexOf(button);
     (buttons[at + 1] ?? buttons[at - 1] ?? intro.current)?.focus({ preventScroll: true });
-    markRight([t]);
+    tickingShops.current.add(shopKey(t));
+    markRight([t]).finally(() => tickingShops.current.delete(shopKey(t)));
   };
   // The row whose sheet you had open can leave the list with what you changed: then from the top too.
   const openedRow = useRef(false);
@@ -842,7 +847,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         <div className="select-bar" role="group" aria-label="Selected transactions">
           <span role="status">
             <strong>{chosen.length} selected</strong>
-            {chosen.length > 0 && <span className="muted">{totalText(chosen, categoryId)}</span>}
+            {chosen.length > 0 && <span className="muted">{totalText(chosen, categoryId, shownAmount)}</span>}
           </span>
           <button className="link" onClick={stopSelecting}>
             Cancel

@@ -12,12 +12,14 @@ import { BaseReport } from './base-report.ts';
 const WORDS = "LIKE :words ESCAPE '\\'";
 
 // A shop you've settled: every one of its transactions you sorted by hand, split or said is right is in the
-// same category, for a split each of its parts. One that goes to several (Amazon) is never settled. What
+// same category, for a split each of its parts. Saying who owes you for one picks no category by itself. One that goes to several (Amazon) is never settled. What
 // was there when the list to check was added counts as said to be right (migration 0014).
 const SETTLED_SHOPS = `SELECT LOWER(COALESCE(d.merchant_name, d.name)) AS shop, MIN(COALESCE(p.category_id, d.category_id))
   FROM transactions d LEFT JOIN transaction_splits p ON p.transaction_id = d.transaction_id
   WHERE COALESCE(p.category_id, d.category_id) IS NOT NULL
-    AND (p.id IS NOT NULL OR d.category_source = 'user' OR d.checked_category_id = d.category_id)
+    AND ((p.id IS NOT NULL AND (p.category_id IS NOT d.category_id OR NOT EXISTS (
+        SELECT 1 FROM transaction_splits o WHERE o.transaction_id = d.transaction_id AND o.owed_by IS NOT NULL)))
+      OR d.category_source = 'user' OR d.checked_category_id = d.category_id)
   GROUP BY shop HAVING shop <> '' AND COUNT(DISTINCT COALESCE(p.category_id, d.category_id)) = 1`;
 
 // A card payment sorted into Transfers, seen from the bank account or from the card.

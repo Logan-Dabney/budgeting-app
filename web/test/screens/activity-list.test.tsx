@@ -238,3 +238,10 @@ test("a total waits for its own category's rows", async () => {
   expect(total()).toBeUndefined();
   await waitFor(() => expect(total()).toMatch(/^2 transactions/));
 });
+
+test('Select adds up the amounts its rows show', async () => {
+  more = [txn('t4', 'Zelle from Sam', { amount: -60, pays_back: 60, counted: 0 })];
+  show('month=2026-12&select=1');
+  fireEvent.click(await screen.findByRole('checkbox', { name: /Zelle/ }));
+  expect(screen.getByText('1 selected').parentElement?.textContent).toBe('1 selected+$60.00');
+});

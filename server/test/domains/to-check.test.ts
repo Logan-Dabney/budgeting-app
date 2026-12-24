@@ -234,3 +234,16 @@ test('a shop whose charges you split over several categories is still asked abou
   ]);
   assert.deepEqual(listed(), ['t2']);
 });
+
+test('saying who owes you for one does not settle its shop', () => {
+  const { db, services, category, add, listed } = setUp();
+  for (const id of ['t1', 't2']) add(id);
+  db.exec("UPDATE transactions SET merchant_name = 'Target'");
+  services.ruleService.categorizeAllTransactions();
+  const shopping = category('Shopping');
+  services.splitService.saveSplits('t1', [
+    { category_id: shopping, amount: 15 },
+    { category_id: shopping, amount: 5, owed_by: 'Sam' },
+  ]);
+  assert.deepEqual(listed(), ['t2']);
+});

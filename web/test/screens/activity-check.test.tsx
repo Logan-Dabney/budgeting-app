@@ -295,3 +295,13 @@ test("a ✓ that settles its shop says how many of the shop's others went with i
   fireEvent.click(screen.getByText('Undo'));
   await waitFor(() => expect(screen.getAllByText('Amazon')).toHaveLength(3));
 });
+
+test('a second ✓ for a shop waits for the first, which may take its row along', async () => {
+  all = [...three, txn('t4', 'Amazon')];
+  render(<Screen query="check=1" />);
+  const [first, second] = await screen.findAllByRole('button', { name: /for Amazon/ });
+  fireEvent.click(first);
+  fireEvent.click(second);
+  await screen.findByText('Marked 1 as right, and 1 more from Amazon.');
+  expect(saves()).toHaveLength(1);
+});
