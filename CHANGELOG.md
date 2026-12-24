@@ -6,6 +6,12 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Select several transactions in Activity (⋯ > Select several) and change them together: category, sinking fund, tax tag, or hide. It works with search, the category filter and all months, for up to 200 at a time. One Save changes all of them or none, and Undo puts each one back as it was. Split charges, and ones someone owes you for, keep their category and fund. Nothing to migrate.
+
+### Fixed
+- When a bank sync replaces a transaction you imported from a file, the category, sinking fund, tax tag, note, name and receipts you gave it move to the bank's copy instead of being lost. Hidden moves too when both have the same name; a copy matched only by amount and date keeps counting, in case it is another purchase.
+
 ## [1.2.0] - 2026-12-23
 
 **Back up your database before updating.** This release changes the database on its first start

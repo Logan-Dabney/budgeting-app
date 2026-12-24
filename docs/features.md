@@ -115,6 +115,10 @@ Everything the app does, screen by screen. Want to see it first? Run the
   notifications once you turn them on in Settings. On iPhone this needs iOS 16.4+ and the app added
   to your Home Screen.
 
+- **Change several at once**: in Activity, tap ⋯ > Select several, pick the transactions (search
+  first to find one shop's in every month) and set their category, sinking fund or tax tag, or hide
+  them, in one Save with Undo. Split charges, and ones someone owes you for, keep their category
+  and fund.
 - **Sinking funds** (on the Budget screen, also in Activity and Month end): set money aside for costs that
   don't come every month, like car registration, insurance every six months or Christmas. Group funds
   (Car > Registration, Maintenance), give each a target and due date or a set amount a month, and pay

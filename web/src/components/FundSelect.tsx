@@ -30,6 +30,7 @@ export function FundSelect({
   label = 'Paid from a sinking fund',
   noneLabel = 'No fund',
   className,
+  first,
   extra,
 }: {
   plan: FundPlan | null | undefined;
@@ -39,6 +40,8 @@ export function FundSelect({
   label?: string;
   noneLabel?: string;
   className?: string;
+  /** An option above "no fund". */
+  first?: ReactNode;
   extra?: ReactNode;
 }) {
   const options = fundOptions(plan);
@@ -51,6 +54,7 @@ export function FundSelect({
       onChange={(e) => onChange(e.target.value)}
       aria-label={label}
     >
+      {first}
       <option value="">{noneLabel}</option>
       {extra}
       {options.map((f) =>

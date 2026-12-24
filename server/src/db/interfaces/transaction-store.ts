@@ -34,6 +34,8 @@ export interface IReadonlyTransactionStore {
   getTransactionsWithHandPickedCategory(): HandPicked[];
   /** Your note and name for it; undefined when you set neither. */
   getTransactionNote(transactionId: string): TransactionNote | undefined;
+  /** The tax tag you set yourself ('none' is one too); null when you set none. */
+  getTransactionTaxTag(transactionId: string): string | null;
   /** Every transaction whose fund you didn't pick by hand. */
   getTransactionsWithoutHandPickedFund(): FundCandidate[];
   getTransactionFund(transactionId: string): TransactionFund | undefined;

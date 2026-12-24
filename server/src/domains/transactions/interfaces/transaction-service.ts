@@ -1,6 +1,7 @@
 // Transactions: the Activity list, and changing one transaction's category, fund, note,
 // name or hidden by hand.
 // TransactionService (../transaction-service.ts) fills these.
+import type { BulkChange } from '../../../../../shared/types/transactions.ts';
 import type { ActivityQuery, ActivityItem, CategoryChange, FundChange, DetailsChange } from '../types/transaction.ts';
 
 export interface IReadonlyTransactionService {
@@ -21,4 +22,12 @@ export interface ITransactionService extends IReadonlyTransactionService {
   changeTransactionDetails(transactionId: string, body: Record<string, unknown> | undefined): DetailsChange;
   /** fund_id (a fund, null or 'auto'), remember and apply_past from the app. 404 or 400. */
   changeTransactionFund(transactionId: string, body: Record<string, unknown> | undefined, today: string): FundChange;
+  /**
+   * The same change to several (`ids`, at most MAX_BULK_TRANSACTIONS): category_id, fund_id (null: no
+   * fund), tax_tag ('none': not tax-related) and hidden, each optional, all saved together or not at
+   * all. Split charges and ones someone owes you for keep their category and fund. 400.
+   */
+  changeTransactions(body: Record<string, unknown> | undefined): BulkChange;
+  /** Undo of changeTransactions: `transactions` is its `before`. Returns how many were put back. 400. */
+  restoreTransactions(body: Record<string, unknown> | undefined): { restored: number };
 }

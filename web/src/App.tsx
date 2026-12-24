@@ -40,8 +40,8 @@ const PAGES: Record<string, string> = {
   'settings/people': '',
 };
 
-// Opens a tab or page, with its query parameters.
-export type Navigate = (tab: string, params?: Record<string, string | number>) => void;
+// Opens a tab or page, with its query parameters. replace: Back doesn't return to where you were.
+export type Navigate = (tab: string, params?: Record<string, string | number>, options?: { replace?: boolean }) => void;
 
 function readHash(): { tab: string; params: URLSearchParams } {
   const [hashTab, query] = window.location.hash.replace(/^#\/?/, '').split('?');
@@ -186,8 +186,10 @@ export default function App() {
     window.history.scrollRestoration = 'manual';
   }, []);
 
-  const navigate: Navigate = (tab, params) => {
-    window.location.hash = `/${tab}${params ? `?${new URLSearchParams(params as Record<string, string>)}` : ''}`;
+  const navigate: Navigate = (tab, params, { replace = false } = {}) => {
+    const hash = `#/${tab}${params ? `?${new URLSearchParams(params as Record<string, string>)}` : ''}`;
+    if (replace) window.location.replace(hash);
+    else window.location.hash = hash;
   };
   const signOut = async () => {
     await lockNow();

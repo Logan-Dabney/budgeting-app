@@ -1211,6 +1211,78 @@ button.secondary.danger {
   background: var(--accent-soft);
 }
 
+/* Activity's Select: the round mark on each row, and the bar that takes the tab bar's place. */
+.select-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 10px 6px 0;
+  font-size: var(--fs-sub);
+  font-weight: 600;
+}
+.select-tools:focus {
+  outline: none;
+}
+.select-tools > span {
+  flex: 1;
+}
+.select-tools button.link {
+  min-height: 44px;
+  padding: 0 10px;
+}
+.pick-mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+}
+.txn[aria-checked='true'] .pick-mark {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.5 3.5L15 7' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain;
+}
+.select-bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(env(safe-area-inset-bottom) + 10px);
+  z-index: 10;
+  max-width: 536px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 66px;
+  padding: 7px 8px 7px 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-float);
+}
+.select-bar > span {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--fs-row);
+  font-variant-numeric: tabular-nums;
+}
+.select-bar > span {
+  flex: 1;
+}
+.select-bar button.link {
+  min-height: 44px;
+  padding: 0 10px;
+}
+.select-bar button.primary {
+  width: auto;
+  min-width: 110px;
+}
+.app:has(.select-bar) .tabbar {
+  visibility: hidden;
+}
+
 /* ---- Login ---- */
 .login {
   min-height: 100dvh;

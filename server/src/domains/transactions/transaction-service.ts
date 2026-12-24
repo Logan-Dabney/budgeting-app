@@ -1,14 +1,19 @@
 // Transactions: the list the Activity screen shows, and changing one transaction by hand
 // (its category or its fund, optionally remembering the choice as a rule for the merchant;
-// or your note, your name for it and whether it is hidden).
+// or your note, your name for it and whether it is hidden), or several at once.
 import { rulePatternFor, ruleFields } from './rule-service.ts';
 import { checkOwedCategory } from './split-service.ts';
-import { effectiveTaxTag } from '../taxes/tax-service.ts';
+import { effectiveTaxTag, isTaxTag } from '../taxes/tax-service.ts';
 import { round2 } from '../../utils/money.ts';
-import { hasOwnKey } from '../../utils/values.ts';
-import { MAX_TRANSACTION_NAME_LENGTH, MAX_TRANSACTION_NOTE_LENGTH } from '../../config/constants.ts';
+import { hasOwnKey, isObject } from '../../utils/values.ts';
+import {
+  MAX_BULK_TRANSACTIONS,
+  MAX_TRANSACTION_NAME_LENGTH,
+  MAX_TRANSACTION_NOTE_LENGTH,
+} from '../../config/constants.ts';
 import { badRequest, notFound } from '../../utils/http-errors.ts';
 import { monthOf } from '../../utils/dates.ts';
+import type { BulkChange, TransactionBefore } from '../../../../shared/types/transactions.ts';
 import type { IReadonlyActivityReport } from '../../db/interfaces/activity-report.ts';
 import type { IReadonlyTransactionReport } from '../../db/interfaces/transaction-report.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
@@ -29,6 +34,13 @@ function checkText(value: unknown, field: string, max: number): string | null {
   const text = value.trim();
   if (text.length > max) throw badRequest(`${field} can be at most ${max} characters`);
   return text || null;
+}
+
+// A bulk change or its Undo names between one and MAX_BULK_TRANSACTIONS transactions. 400 otherwise.
+function checkBulkSize(list: unknown, field: string): asserts list is unknown[] {
+  if (!Array.isArray(list) || !list.length) throw badRequest(`${field} must list at least one transaction`);
+  if (list.length > MAX_BULK_TRANSACTIONS)
+    throw badRequest(`At most ${MAX_BULK_TRANSACTIONS} transactions can change at once`);
 }
 
 export const MAX_TRANSACTIONS = 2000;
@@ -261,5 +273,105 @@ export class TransactionService implements ITransactionService {
       fund: out?.fund_id ? this.#fundService.getFundLabels().get(out.fund_id)?.label : null,
       rule,
     };
+  }
+
+  // The same change to several transactions, from Activity's Select. A split's parts each have their
+  // own category and fund, and what someone owes you must stay in a spending category, so those keep
+  // both; their tax tag and hidden still change.
+  // null and 'auto' hand one back to automatic sorting, which is only for Undo.
+  changeTransactions(body: Record<string, unknown> | undefined): BulkChange {
+    const fields = body ?? {};
+    checkBulkSize(fields.ids, 'ids');
+    const ids = new Set(fields.ids.map(String));
+    const change = this.#checkBulkFields(fields);
+    if (change.category_id === null) throw badRequest('Unknown category');
+    if (change.fund_id === 'auto') throw badRequest('Unknown fund');
+    if (change.tax_tag === null) throw badRequest('Unknown tax tag');
+    const { category_id: categoryId, fund_id: fundId, ...anyCharge } = change;
+    if (!Object.keys(change).length) throw badRequest('Pick something to change');
+    const out: BulkChange = { changed: 0, kept: 0, missing: 0, before: [] };
+    this.#transactionRunner.runInTransaction(() => {
+      for (const id of ids) {
+        const txn = this.#transactionStore.getTransactionById(id);
+        if (!txn) {
+          out.missing++;
+          continue;
+        }
+        const keeps =
+          (categoryId !== undefined || fundId !== undefined) &&
+          this.#transactionSplitStore.getSplitsInOrder(id).length > 0;
+        if (keeps) out.kept++;
+        const mine: Omit<TransactionBefore, 'transaction_id'> = keeps ? anyCharge : change;
+        if (!Object.keys(mine).length) continue;
+        out.before.push({
+          transaction_id: id,
+          ...(mine.category_id !== undefined && {
+            category_id: txn.category_source === 'user' ? txn.category_id : null,
+          }),
+          ...(mine.fund_id !== undefined && { fund_id: txn.fund_source === 'user' ? txn.fund_id : ('auto' as const) }),
+          ...(mine.tax_tag !== undefined && { tax_tag: this.#transactionStore.getTransactionTaxTag(id) }),
+          ...(mine.hidden !== undefined && { hidden: Boolean(txn.hidden) }),
+        });
+        this.#applyBulkFields(id, mine);
+        out.changed++;
+      }
+    });
+    return out;
+  }
+
+  // Puts back what changeTransactions changed. What you hadn't picked goes back to the rules and the
+  // bank, which sort it again. One a sync has replaced since is left out.
+  restoreTransactions(body: Record<string, unknown> | undefined): { restored: number } {
+    const list = body?.transactions;
+    checkBulkSize(list, 'transactions');
+    const changes = list.map((t) => {
+      if (!isObject(t)) throw badRequest('transactions must be a list of transactions');
+      return { id: String(t.transaction_id), fields: this.#checkBulkFields(t) };
+    });
+    let restored = 0;
+    this.#transactionRunner.runInTransaction(() => {
+      for (const { id, fields } of changes) {
+        if (!this.#transactionStore.hasTransaction(id)) continue;
+        this.#applyBulkFields(id, fields);
+        restored++;
+      }
+      this.#ruleService.categorizeAllTransactions();
+    });
+    return { restored };
+  }
+
+  // The fields of a bulk change that were sent, checked.
+  #checkBulkFields(fields: Record<string, unknown>): Omit<TransactionBefore, 'transaction_id'> {
+    const out: Omit<TransactionBefore, 'transaction_id'> = {};
+    if (hasOwnKey(fields, 'category_id')) {
+      const id = fields.category_id === null ? null : Number(fields.category_id);
+      if (id !== null && !this.#readonlyCategoryStore.hasCategory(id)) throw badRequest('Unknown category');
+      out.category_id = id;
+    }
+    if (hasOwnKey(fields, 'fund_id')) {
+      out.fund_id = fields.fund_id === 'auto' ? 'auto' : this.#fundService.checkFundId(fields.fund_id);
+    }
+    if (hasOwnKey(fields, 'tax_tag')) {
+      const tag = fields.tax_tag;
+      if (tag !== null && tag !== 'none' && !isTaxTag(tag)) throw badRequest('Unknown tax tag');
+      out.tax_tag = tag as string | null;
+    }
+    if (hasOwnKey(fields, 'hidden')) {
+      if (typeof fields.hidden !== 'boolean') throw badRequest('hidden must be true or false');
+      out.hidden = fields.hidden;
+    }
+    return out;
+  }
+
+  // Writes them to one transaction. One handed back to automatic sorting is sorted by the caller.
+  #applyBulkFields(transactionId: string, fields: Omit<TransactionBefore, 'transaction_id'>): void {
+    const transactions = this.#transactionStore;
+    if (fields.category_id === null) transactions.releaseCategoryPick(transactionId);
+    else if (fields.category_id !== undefined)
+      transactions.setTransactionCategory(transactionId, fields.category_id, 'user');
+    if (fields.fund_id === 'auto') transactions.setTransactionFund(transactionId, null, null);
+    else if (fields.fund_id !== undefined) transactions.setTransactionFund(transactionId, fields.fund_id, 'user');
+    if (fields.tax_tag !== undefined) transactions.setTransactionTaxTag(transactionId, fields.tax_tag);
+    if (fields.hidden !== undefined) transactions.setTransactionHidden(transactionId, fields.hidden);
   }
 }

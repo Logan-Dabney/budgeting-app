@@ -431,6 +431,44 @@ test("the bank's copy of an imported charge and payment keeps what someone owes 
   assert.equal(stores.reports.owed.getOwedPart(sam.id)?.remaining, 30);
 });
 
+test("the bank's copy of an imported charge keeps what you set on it", async () => {
+  const { db, services, stores } = setUp();
+  const travel = (db.prepare("SELECT id FROM categories WHERE name = 'Travel'").get() as { id: number }).id;
+  db.exec(`INSERT INTO funds (id, name) VALUES (1, 'Trips');
+    INSERT INTO transactions (transaction_id, account_id, date, name, amount, import_source)
+    VALUES ('hotel', 'linked', '2026-01-05', 'Hotel', 120, 'ofx')`);
+  services.transactionService.changeTransactions({
+    ids: ['hotel'],
+    category_id: travel,
+    fund_id: 1,
+    tax_tag: 'charity',
+    hidden: true,
+  });
+  services.transactionService.changeTransactionDetails('hotel', { note: 'Retreat', display_name: 'Lodge' });
+  services.receiptService.addReceipt('hotel', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]));
+
+  await syncAdded(db, [{ transaction_id: 'bank-hotel', date: '2026-01-06', name: 'Hotel', amount: 120 }]);
+  assert.equal(stores.transactions.getTransactionById('hotel'), undefined);
+  const now = stores.transactions.getTransactionById('bank-hotel')!;
+  assert.deepEqual(
+    [now.category_id, now.category_source, now.fund_id, now.fund_source, now.hidden],
+    [travel, 'user', 1, 'user', 1],
+  );
+  assert.equal(stores.transactions.getTransactionTaxTag('bank-hotel'), 'charity');
+  assert.deepEqual(
+    { ...stores.transactions.getTransactionNote('bank-hotel') },
+    { note: 'Retreat', display_name: 'Lodge' },
+  );
+  assert.equal(stores.receipts.getReceiptsForTransaction('bank-hotel').length, 1);
+
+  // Another name: it may be another purchase, so it keeps counting.
+  db.exec(`INSERT INTO transactions (transaction_id, account_id, date, name, amount, import_source, hidden)
+    VALUES ('coffee', 'linked', '2026-02-05', 'Coffee', 4.5, 'ofx', 1)`);
+  await syncAdded(db, [{ transaction_id: 'books', date: '2026-02-06', name: 'Bookshop', amount: 4.5 }]);
+  assert.equal(stores.transactions.getTransactionById('coffee'), undefined);
+  assert.equal(stores.transactions.getTransactionById('books')?.hidden, 0);
+});
+
 test('two imported purchases of the same amount: what someone owes you stays with the right one', async () => {
   // The bank's names and dates for them. It can name them its own way, date them later and send them in any order.
   const cases: [string, string, string, string][] = [
