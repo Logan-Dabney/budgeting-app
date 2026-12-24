@@ -225,7 +225,7 @@
       ]
     },
     "allocations": {
-      "sql": "CREATE TABLE allocations (\n  id INTEGER PRIMARY KEY,\n  month TEXT NOT NULL,\n  type TEXT NOT NULL,             -- 'goal' | 'raise_budget' | 'debt' | 'invest' | 'savings'\n  target_id INTEGER,              -- goal id, category id, or account id for debt\n  label TEXT NOT NULL,\n  amount REAL NOT NULL,\n  applied_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "sql": "CREATE TABLE allocations (\n  id INTEGER PRIMARY KEY,\n  month TEXT NOT NULL,\n  type TEXT NOT NULL,             -- 'goal' | 'raise_budget' | 'debt' | 'invest' | 'savings'\n  target_id INTEGER,              -- goal id, category id, or account id for debt\n  label TEXT NOT NULL,\n  amount REAL NOT NULL,\n  applied_at TEXT NOT NULL DEFAULT (datetime('now'))\n, raised_to REAL, raised_from TEXT)",
       "columns": [
         {
           "name": "amount",
@@ -259,6 +259,20 @@
           "name": "month",
           "type": "TEXT",
           "notnull": 1,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "raised_from",
+          "type": "TEXT",
+          "notnull": 0,
+          "default": null,
+          "pk": 0
+        },
+        {
+          "name": "raised_to",
+          "type": "REAL",
+          "notnull": 0,
           "default": null,
           "pk": 0
         },

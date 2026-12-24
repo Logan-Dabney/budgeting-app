@@ -541,6 +541,7 @@ export function buildServices(
     mortgageReport: reports.mortgage,
     owedReport: reports.owed,
     budgetService,
+    categoryService,
     budgetSettingsService,
     fundService,
     debtService,

@@ -18,10 +18,10 @@ export interface IReadonlyAllocationService {
 
 export interface IAllocationService extends IReadonlyAllocationService {
   /**
-   * Records the month's allocations: credits goals, puts money in funds and raises next month's
-   * budgets, all together; returns them. 400 for a bad one or a month not over by `today`, 409 if the month was applied already.
+   * Records the month's allocations: credits goals, puts money in funds and raises budgets from
+   * next month on, all together; returns them. 400 for a bad one or a month not over by `today`, 409 if the month was applied already.
    */
   applyAllocations(month: string, allocations: AllocationInput[], options: { today: string }): AllocationRow[];
-  /** Takes back everything the month's allocations did, all together. */
-  undoAllocations(month: string): void;
+  /** Takes back everything the month's allocations did, all together. A raised budget you changed since stays. */
+  undoAllocations(month: string, options: { today: string }): void;
 }

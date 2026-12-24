@@ -40,6 +40,9 @@ const PAGES: Record<string, string> = {
   'settings/people': '',
 };
 
+// Screens that change month in place, so a new month doesn't start them afresh.
+const KEEPS_MONTH = ['budget', 'month-end'];
+
 // Opens a tab or page, with its query parameters. replace: Back doesn't return to where you were.
 export type Navigate = (tab: string, params?: Record<string, string | number>, options?: { replace?: boolean }) => void;
 
@@ -174,7 +177,7 @@ export default function App() {
 
   // What makes it another screen (or another view, month or year of one, or its list to check), so it starts afresh, at the top.
   // Before the new screen's own effects, which may scroll to a card in it.
-  const screenKey = `${route.tab}-${route.params.get('view') || ''}-${route.params.get('month') || ''}-${route.params.get('year') || ''}-${route.params.get('check') || ''}`;
+  const screenKey = `${route.tab}-${route.params.get('view') || ''}-${(!KEEPS_MONTH.includes(route.tab) && route.params.get('month')) || ''}-${route.params.get('year') || ''}-${route.params.get('check') || ''}`;
   useLayoutEffect(() => {
     // Not returned: newer browsers give a promise here, and React would call it as the cleanup.
     window.scrollTo(0, 0);

@@ -1,8 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { api, ApiError } from '../../src/api/client.ts';
-import { thisMonth } from '../../src/utils/dates.ts';
+import { monthLabel, shiftMonth, thisMonth } from '../../src/utils/dates.ts';
 import MonthEnd from '../../src/screens/MonthEnd.tsx';
+import { Routed } from '../Routed.tsx';
 
 // What each month still has to check.
 let toCheck: { month: string; count: number }[] = [];
@@ -25,6 +26,7 @@ afterEach(() => {
   cleanup();
   vi.mocked(api).mockClear();
   toCheck = [];
+  localStorage.clear();
 });
 
 test('typing an amount on an unticked suggestion ticks it; clearing it does not', async () => {
@@ -132,6 +134,90 @@ test("a month with categories you haven't checked says how many, and leads to th
   fireEvent.click(screen.getByRole('button', { name: 'Check them' }));
   expect(navigate).toHaveBeenCalledWith('activity', { check: '1', month: '2026-11' });
   // Nothing about a month with none, or an older one the list never asks about.
-  fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+  cleanup();
+  render(<MonthEnd params={new URLSearchParams({ month: '2026-09' })} navigate={navigate} />);
+  await screen.findByText(/in September 2026/);
   await waitFor(() => expect(screen.queryByText(/still to check/)).toBeNull());
+});
+
+// Two finished months with the same suggestions, and a raised budget among them.
+const planForEach = () =>
+  vi.mocked(api).mockImplementation(async (path) => {
+    if (path === '/transactions/to-check') return toCheck;
+    return {
+      summary: { month: path.slice(8, 15), income: 3000, spent: 2000, rolled_over: 0 },
+      leftover: 1000,
+      owed: { held_back: 0, paid_back: 0, still_owed: 0 },
+      kept_in_rollover: 0,
+      suggestions: [
+        { type: 'goal', target_id: 1, label: 'Trip', amount: 300, reason: 'On its way' },
+        { type: 'raise_budget', target_id: 1, label: 'Groceries budget', amount: 37, reason: 'Over', budget_now: 400 },
+      ],
+    };
+  });
+const showMonth = (month: string) =>
+  render(
+    <Routed tab="month-end" params={{ month }}>
+      {(params, navigate) => <MonthEnd params={params} navigate={navigate} />}
+    </Routed>,
+  );
+const trip = () => screen.findByLabelText('Amount for Trip');
+
+test('your changes to a plan are there when you come back, for that month only', async () => {
+  planForEach();
+  showMonth('2026-11');
+  fireEvent.change(await trip(), { target: { value: '100' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: /Groceries/ }));
+  cleanup();
+  showMonth('2026-11');
+  expect(await trip()).toHaveProperty('value', '100');
+  expect(screen.getByRole('checkbox', { name: /Groceries/ })).toHaveProperty('checked', false);
+  fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+  await screen.findByText('Left over in October 2026');
+  await waitFor(async () => expect(await trip()).toHaveProperty('value', '300'));
+  expect(screen.queryByRole('button', { name: 'Undo my changes' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+  await waitFor(async () => expect(await trip()).toHaveProperty('value', '100'));
+  fireEvent.click(screen.getByRole('button', { name: 'Undo my changes' }));
+  expect(await trip()).toHaveProperty('value', '300');
+  cleanup();
+  showMonth('2026-11');
+  expect(await trip()).toHaveProperty('value', '300');
+});
+
+test('a raised budget says what it becomes, as you change the amount', async () => {
+  planForEach();
+  const from = monthLabel(thisMonth());
+  showMonth('2026-09'); // planned late: it starts this month
+  await screen.findByText(`New budget: $437 a month from ${from} on, up from $400.`);
+  fireEvent.change(screen.getByLabelText('Amount for Groceries budget'), { target: { value: '50' } });
+  screen.getByText(`New budget: $450 a month from ${from} on, up from $400.`);
+});
+
+test('a month with a budget of its own is said to keep it when the usual one is raised', async () => {
+  vi.mocked(api).mockImplementation(async (path) => {
+    if (path === '/transactions/to-check') return toCheck;
+    return {
+      summary: { month: '2026-09', income: 3000, spent: 2000, rolled_over: 0 },
+      leftover: 1000,
+      owed: { held_back: 0, paid_back: 0, still_owed: 0 },
+      kept_in_rollover: 0,
+      suggestions: [
+        {
+          type: 'raise_budget',
+          target_id: 1,
+          label: 'Groceries budget',
+          amount: 50,
+          reason: 'Over',
+          budget_now: 400,
+          start_month_budget: 300,
+        },
+      ],
+    };
+  });
+  showMonth('2026-09');
+  await screen.findByText(
+    `New budget: $450 a month from ${monthLabel(shiftMonth(thisMonth(), 1))} on, up from $400. ` +
+      `${monthLabel(thisMonth())} keeps the $300 it has.`,
+  );
 });

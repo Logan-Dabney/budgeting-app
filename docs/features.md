@@ -35,13 +35,13 @@ Everything the app does, screen by screen. Want to see it first? Run the
   unspent money" in a category's sheet and what it doesn't spend carries into next month's budget,
   while going over comes out of it ("+$42 from October"). It starts the month you turn it on.
 - **Month end**: works out income minus spending (leaving out what rollover categories keep) and suggests, in order:
-  1. raising next month's budget for categories you overspent three months in a row,
+  1. raising the budget, from the next month on, for categories you overspent three months in a row,
   2. building your emergency fund (3 months of spending by default),
   3. the extra mortgage payments your mortgage payoff plan calls for that month, then paying extra on your debt with an interest rate of 5% or more, aimed at the debt your payoff plan targets first,
   4. staying on pace for goals with a date,
   5. splitting the rest between investing and savings.
-  You can edit or untick any line, then tap "Use this plan" once the month is over. Goals get credited and
-  raised budgets apply next month. **It never moves money.** You do that in your bank or Robinhood.
+  You can edit or untick any line, then tap "Use this plan" once the month is over. Your changes
+  stay on this phone, so you can leave and come back. Goals get credited and raised budgets apply from the next month on. **It never moves money.** You do that in your bank or Robinhood.
 - **Insights**:
   - *This week*: what you spent (bills listed separately), compared with a typical week, plus anything unusual.
   - *Cash until payday*: your checking balance projected to the next paycheck, from upcoming bills, your usual
