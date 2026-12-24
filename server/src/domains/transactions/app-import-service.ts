@@ -174,16 +174,21 @@ export class AppImportService implements IAppImportService {
       if (list) list.push(row);
       else byName.set(row.account, [row]);
     }
-    const suggest = (name: string): string | null => {
+    // None for one too big to take: refusing it here would leave no way to choose "leave it out".
+    const suggest = (name: string, transactions: number): string | null => {
+      if (transactions > MAX_APP_IMPORT_ACCOUNT_ROWS) return null;
       const same = into.filter((a) => !a.needsSync && wordKey(name) !== '' && wordKey(a.name) === wordKey(name));
       return same.length === 1 ? same[0].accountId : null;
     };
-    const accounts = [...byName].map(([name, list]) => ({
-      name,
-      transactions: list.filter((r) => !r.skip).length,
-      accountId: choices.accounts.has(name) ? choices.accounts.get(name)! : suggest(name),
-      linkedFrom: null as string | null,
-    }));
+    const accounts = [...byName].map(([name, list]) => {
+      const transactions = list.filter((r) => !r.skip).length;
+      return {
+        name,
+        transactions,
+        accountId: choices.accounts.has(name) ? choices.accounts.get(name)! : suggest(name, transactions),
+        linkedFrom: null as string | null,
+      };
+    });
 
     // Two of the file's accounts can go into one of yours, so the rows are checked by yours.
     const rows: PlannedRow[] = [];
