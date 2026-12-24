@@ -254,6 +254,33 @@ describe('Sheet', () => {
     expect(screen.getByRole('alert').textContent).toBe('Discard changes?');
   });
 
+  it('closes on an Escape pressed the moment it shows', async () => {
+    const onClose = vi.fn();
+    // Opens after an answer, as the passcode question does, so nothing waits for its effects.
+    function OpensLater() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button onClick={() => setTimeout(() => setOpen(true))}>Open</button>
+          {open && <FormSheet onClose={onClose} onSave={vi.fn()} />}
+        </>
+      );
+    }
+    render(<OpensLater />);
+    const shows = new Promise<void>((resolve) => {
+      const watch = new MutationObserver(() => {
+        if (!screen.queryByRole('dialog')) return;
+        watch.disconnect();
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        resolve();
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await shows;
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('asks instead of saving when the form can’t be saved', () => {
     const onClose = vi.fn();
     const onSave = vi.fn();
