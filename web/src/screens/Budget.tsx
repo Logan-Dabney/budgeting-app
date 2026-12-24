@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import type { Navigate } from '../App.tsx';
 import { api } from '../api/client.ts';
 import { Header } from '../components/Header.tsx';
+import { BankSignInNotes } from '../components/BankSignInNotes.tsx';
 import { UncategorizedNote } from '../components/UncategorizedNote.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { ErrorNote } from '../components/ErrorNote.tsx';
@@ -169,6 +170,7 @@ export default function Budget({
       <Header title="Budget" />
       <MonthPicker month={month} onChange={setMonth} />
       <ErrorNote error={error} onRetry={reload} />
+      <BankSignInNotes items={linked.data ?? []} />
       <ErrorNote error={setupError} />
       <ErrorNote error={setupLoadError || null} onRetry={reloadSetup} />
       {!data && !error && <LoadingRows label="Loading the budget" rows={5} />}

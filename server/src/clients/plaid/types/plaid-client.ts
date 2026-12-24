@@ -10,6 +10,9 @@ export type LinkTokenOptions = {
   redirect_uri?: string;
 };
 
+/** What Plaid Link needs to sign in again to a bank that is already linked. */
+export type RepairTokenOptions = { access_token: string; redirect_uri?: string };
+
 /** The SDK methods the client uses (tests pass a stand-in shaped like Plaid's SDK). */
 export type PlaidSdk = Pick<
   PlaidApi,

@@ -1,14 +1,14 @@
 // Linking a bank, brokerage or lender through Plaid, or banks through SimpleFIN, and removing a link.
 import { SIMPLEFIN_LINK_ID } from '../../config/constants.ts';
-import { HttpError } from '../../utils/http-errors.ts';
+import { HttpError, badRequest, notFound } from '../../utils/http-errors.ts';
 import { describePlaidError } from '../../clients/plaid/plaid-client.ts';
-import { encryptAccessToken, readAccessToken } from './sync-service.ts';
+import { UNREADABLE_TOKEN, encryptAccessToken, needsSignIn, readAccessToken } from './sync-service.ts';
 import type { IPlaidLink } from '../../clients/plaid/interfaces/plaid-client.ts';
 import type { ISimplefinClient } from '../../clients/simplefin/interfaces/simplefin-client.ts';
 import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
 import type { ISimplefinLinkStore } from '../../db/interfaces/simplefin-link-store.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
-import type { LinkKind } from '../../db/types/link.ts';
+import type { LinkKind, LinkRow } from '../../db/types/link.ts';
 import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
 import type { IHistoryLoadService } from './interfaces/history-load-service.ts';
@@ -89,7 +89,9 @@ export class LinkService implements ILinkService {
         .filter((l) => readAccessToken(l, this.#encryptionKey)?.startsWith(SANDBOX_TOKEN))
         .map((l) => l.item_id),
     );
-    return this.#linkStore.getBankLinksOldestFirst().map((l) => ({ ...l, sandbox: sandbox.has(l.item_id) }));
+    return this.#linkStore
+      .getBankLinksOldestFirst()
+      .map((l) => ({ ...l, sandbox: sandbox.has(l.item_id), needs_sign_in: needsSignIn(l) }));
   }
 
   // Step 1 of linking: a link token the app opens Plaid Link with. Banks send
@@ -121,6 +123,30 @@ export class LinkService implements ILinkService {
     if (item.kind === 'bank') this.#historyLoadService.startHistoryLoad(item.item_id);
     const sync = await this.#syncService.syncConnection(item, 'link');
     return { item_id: linked.item_id, sync };
+  }
+
+  // Signing in again to a bank already linked. It stays the same connection, with the same access
+  // token and cursor, so nothing is removed and the next sync carries on where the last one stopped.
+  async createRepairToken(itemId: string): Promise<{ link_token: string; expiration: string }> {
+    const accessToken = readAccessToken(this.#getPlaidLink(itemId), this.#encryptionKey);
+    if (!accessToken) throw badRequest(UNREADABLE_TOKEN);
+    const redirectUri = this.#getRedirectUri();
+    return this.#getPlaidClient().createRepairToken({
+      access_token: accessToken,
+      ...(redirectUri ? { redirect_uri: redirectUri } : {}),
+    });
+  }
+
+  async syncRepairedConnection(itemId: string): Promise<LinkedConnection> {
+    const item = this.#getPlaidLink(itemId);
+    // 'link': a sync already running may have asked Plaid before the sign-in, so it syncs again after it.
+    return { item_id: item.item_id, sync: await this.#syncService.syncConnection(item, 'link') };
+  }
+
+  #getPlaidLink(itemId: string): LinkRow {
+    const item = this.#linkStore.getLinkById(itemId);
+    if (!item || item.kind === 'manual' || item.provider !== 'plaid') throw notFound();
+    return item;
   }
 
   // SimpleFIN: the pasted setup token is swapped for access to every bank in that login, stored

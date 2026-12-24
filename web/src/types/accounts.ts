@@ -11,6 +11,8 @@ export type Item = {
   provider?: 'plaid' | 'simplefin' | null;
   /** One of Plaid's made-up test banks, linked with Sandbox keys. */
   sandbox?: boolean;
+  /** Its sign-in expired: nothing new comes in until someone signs in to it again. */
+  needs_sign_in?: boolean;
 };
 
 // GET /api/accounts: an account at a linked bank, or one added by hand.

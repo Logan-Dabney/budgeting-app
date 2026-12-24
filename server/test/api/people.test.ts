@@ -423,6 +423,8 @@ const MEMBER_ROUTES = [
   'POST /imports',
   'POST /imports/preview',
   'POST /link/exchange',
+  'POST /link/repair/:itemId/sync',
+  'POST /link/repair/:itemId/token',
   'POST /link/token',
   'POST /logout',
   'POST /manual-accounts',

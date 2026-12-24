@@ -113,6 +113,13 @@ export function readAccessToken(
   }
 }
 
+// Plaid's code for a bank whose sign-in has expired. A failed sync saves it at the start of last_error.
+const SIGN_IN_EXPIRED = 'ITEM_LOGIN_REQUIRED';
+
+/** Whether a bank linked through Plaid sends nothing more until someone signs in to it again. */
+export const needsSignIn = (link: Pick<LinkRow, 'provider' | 'last_error'>): boolean =>
+  link.provider === 'plaid' && Boolean(link.last_error?.startsWith(SIGN_IN_EXPIRED));
+
 // How the log names a sync.
 const syncOf = (item: LinkRow): string => `Syncing ${item.institution_name || 'a connection'}`;
 
@@ -232,8 +239,8 @@ export class SyncService implements ISyncService {
   // Every sync ends up here (the timer, the Sync button, linking), so a failure is logged once. One
   // Plaid explains needs no stack.
   #logFailure(what: string, err: unknown): void {
-    if (plaidErrorCode(err) === 'ITEM_LOGIN_REQUIRED') {
-      this.#logService.logWarning(`${what} failed: the bank needs you to sign in again (ITEM_LOGIN_REQUIRED)`);
+    if (plaidErrorCode(err) === SIGN_IN_EXPIRED) {
+      this.#logService.logWarning(`${what} failed: the bank needs you to sign in again (${SIGN_IN_EXPIRED})`);
     } else if (err instanceof PlaidError) this.#logService.logWarning(`${what} failed: ${err.message}`);
     else this.#logService.logWarning(`${what} failed`, err);
   }

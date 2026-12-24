@@ -70,6 +70,17 @@ export default function accountsRoutes({
     res.json(linked);
   });
 
+  // Signing in again to a bank whose sign-in expired: a link token for Plaid Link, then a sync. The
+  // connection stays, so there is no public token to exchange.
+  router.post('/link/repair/:itemId/token', async (req, res) => {
+    res.json(await linkService.createRepairToken(req.params.itemId));
+  });
+  router.post('/link/repair/:itemId/sync', async (req, res) => {
+    const repaired = await linkService.syncRepairedConnection(req.params.itemId);
+    await runAfterSync();
+    res.json(repaired);
+  });
+
   // SimpleFIN: the owner pastes the setup token its site gives; every bank there is linked and synced.
   router.post('/link/simplefin', requireOwner, async (req, res) => {
     const { setup_token: setupToken } = req.body || {};

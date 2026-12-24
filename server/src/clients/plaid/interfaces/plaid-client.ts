@@ -2,7 +2,7 @@
 // Routes, jobs and domains name the client by these types, so they never
 // import the client (or Plaid's SDK) to do so, and tests and demo mode can hand
 // in a fake that fits. Interfaces only; the shapes they use are in ../types/.
-import type { LinkTokenOptions } from '../types/plaid-client.ts';
+import type { LinkTokenOptions, RepairTokenOptions } from '../types/plaid-client.ts';
 import type {
   AccountBase,
   InvestmentsHoldingsGetResponse,
@@ -19,6 +19,11 @@ import type {
 /** Linking a bank: the app opens Plaid Link, then the public token is traded for an access token. */
 export interface IPlaidLink {
   createLinkToken(options: LinkTokenOptions): Promise<{ link_token: string; expiration: string }>;
+  /**
+   * A link token that signs in again to a bank already linked (Plaid's update mode). The connection
+   * and its access token stay the same, so there is no public token to trade afterwards.
+   */
+  createRepairToken(options: RepairTokenOptions): Promise<{ link_token: string; expiration: string }>;
   exchangePublicToken(publicToken: string): Promise<{ item_id: string; access_token: string }>;
   /** Tells Plaid a connection is gone, so it stops billing for it. */
   removeItem(accessToken: string): Promise<void>;

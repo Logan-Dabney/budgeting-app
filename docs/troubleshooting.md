@@ -24,9 +24,13 @@ Settings > People. If someone you added forgot their passcode, remove them there
 
 ## A bank shows an error or stops syncing
 
-Banks sometimes ask you to sign in again. Open Accounts: a connection that needs
-attention says so. Tap **Sync** to retry. `docker compose logs budget` shows Plaid's
-error code, which you can look up in [Plaid's docs](https://plaid.com/docs/errors/).
+Banks sometimes ask you to sign in again. When one linked through Plaid does, you get an alert and
+Budget says which bank it is. Tap **Sign in again** there, then on the bank's card in Settings >
+Accounts. The bank stays linked: its transactions, categories and receipts stay, and the app catches
+up on what it missed. Don't unlink it: that deletes its transactions.
+
+For any other problem, open Accounts: a connection that needs attention says so. Tap **Sync** to
+retry. `docker compose logs budget` shows Plaid's error code, which you can look up in [Plaid's docs](https://plaid.com/docs/errors/).
 
 ## Linked banks say "Can't read this connection"
 

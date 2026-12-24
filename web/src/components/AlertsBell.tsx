@@ -11,6 +11,7 @@ const ICON: Record<string, AlertIconShape> = {
   subscription: 'repeat',
   refund: 'undo',
   paycheck: 'down',
+  signin: 'warning',
   digest: 'sparkle',
   report: 'star',
   backup: 'warning',

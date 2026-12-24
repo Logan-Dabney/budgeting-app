@@ -1,14 +1,16 @@
 // Alerts (category near its limit, large charges, price increases, low balance ahead, new
-// subscriptions, refunds), each of which can be turned off in the budget settings, the
-// weekly digest, and the alerts inbox. New alerts go to the phones through the push service.
+// subscriptions, refunds), each of which can be turned off in the budget settings, a bank that
+// needs signing in to again (always on: every other alert depends on its data), the weekly digest, and the alerts inbox. New alerts go to the phones through the push service.
 import { addDays, weekStart, daysBetween, daysInMonth, shortDate } from '../../utils/dates.ts';
 import { merchantKey } from '../planning/recurring-service.ts';
 import { wholeTransactions } from '../transactions/split-service.ts';
+import { needsSignIn } from '../accounts/sync-service.ts';
 import { findLowBalance } from '../planning/calendar-service.ts';
 import { round2, formatMoneyAbs, formatMoneyWholeAbs, sumMoney } from '../../utils/money.ts';
 import { OWED_REMINDER_DAYS, OWNER_ALERT_KINDS } from '../../config/constants.ts';
 import type { PersonRole } from '../../../../shared/types/people.ts';
 import type { IAlertStore } from '../../db/interfaces/alert-store.ts';
+import type { IReadonlyLinkStore } from '../../db/interfaces/link-store.ts';
 import type { ExpenseLineWithCategory } from '../../db/types/transaction-report.ts';
 import type { IReadonlyAlertReport } from '../../db/interfaces/alert-report.ts';
 import type { IReadonlyOwedReport } from '../../db/interfaces/owed-report.ts';
@@ -52,6 +54,7 @@ export class AlertService implements IAlertService {
   #transactionReport: IReadonlyTransactionReport;
   #owedReport: IReadonlyOwedReport;
   #readonlyTransactionStore: IReadonlyTransactionStore;
+  #readonlyLinkStore: IReadonlyLinkStore;
   #paybackService: IReadonlyPaybackService;
   #pushService: IPushService;
   #budgetService: IReadonlyBudgetService;
@@ -67,6 +70,7 @@ export class AlertService implements IAlertService {
     transactionReport,
     owedReport,
     readonlyTransactionStore,
+    readonlyLinkStore,
     paybackService,
     pushService,
     budgetService,
@@ -81,6 +85,7 @@ export class AlertService implements IAlertService {
     transactionReport: IReadonlyTransactionReport;
     owedReport: IReadonlyOwedReport;
     readonlyTransactionStore: IReadonlyTransactionStore;
+    readonlyLinkStore: IReadonlyLinkStore;
     paybackService: IReadonlyPaybackService;
     pushService: IPushService;
     budgetService: IReadonlyBudgetService;
@@ -95,6 +100,7 @@ export class AlertService implements IAlertService {
     this.#transactionReport = transactionReport;
     this.#owedReport = owedReport;
     this.#readonlyTransactionStore = readonlyTransactionStore;
+    this.#readonlyLinkStore = readonlyLinkStore;
     this.#paybackService = paybackService;
     this.#pushService = pushService;
     this.#budgetService = budgetService;
@@ -140,7 +146,7 @@ export class AlertService implements IAlertService {
 
   checkAlerts(today: string, { recurring }: { recurring?: Recurring } = {}): RaisedAlert[] {
     const settings = this.#budgetSettingsService.getBudgetSettings();
-    const candidates: AlertCandidate[] = [];
+    const candidates: AlertCandidate[] = this.#getSignInAlerts();
 
     const rec = recurring ?? this.#recurringService.getRecurring(today);
     const { bills } = rec;
@@ -162,6 +168,21 @@ export class AlertService implements IAlertService {
     if (low) candidates.push(low);
 
     return this.addAlerts(candidates);
+  }
+
+  // A bank whose sign-in expired, once each time it does: keyed by its last good sync, which only
+  // moves on after someone has signed in again.
+  #getSignInAlerts(): AlertCandidate[] {
+    return this.#readonlyLinkStore
+      .getBankLinksOldestFirst()
+      .filter(needsSignIn)
+      .map((link) => ({
+        key: `signin:${link.item_id}:${link.last_synced_at ?? 'never'}`,
+        kind: 'signin' as const,
+        title: `${link.institution_name || 'A bank'} needs you to sign in again`,
+        body: 'It has stopped updating, so your budgets and balances are missing anything new. Signing in keeps everything already here.',
+        url: `#/settings/accounts?bank=${encodeURIComponent(link.item_id)}`,
+      }));
   }
 
   // Categories near or over their budget this month. Categories that only hold

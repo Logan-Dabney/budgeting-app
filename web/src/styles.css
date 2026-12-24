@@ -951,6 +951,18 @@ button.secondary.danger {
 .note.warn {
   background: var(--warn-bg);
 }
+/* The way to the bank's card: on one line, with room for a thumb. */
+.sign-in-note a.link {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: 44px;
+  margin: -8px 0;
+}
+.sign-in-again {
+  width: 100%;
+  margin: 4px 0 8px;
+}
 .field-error {
   color: var(--neg);
   font-size: var(--fs-sub);

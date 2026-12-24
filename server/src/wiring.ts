@@ -553,6 +553,7 @@ export function buildServices(
     transactionReport: reports.transactions,
     owedReport: reports.owed,
     readonlyTransactionStore: stores.transactions,
+    readonlyLinkStore: stores.links,
     paybackService,
     pushService,
     budgetService,
