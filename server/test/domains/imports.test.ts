@@ -149,6 +149,17 @@ test('the CSV column map is guessed from the header and the values', () => {
   );
 });
 
+test('a row whose money out or in cannot be read is unreadable, not $0', () => {
+  const table = readCsvTable(
+    'Date,Payee,Out,In\n1/5/2026,A,12.x4,0.00\n1/6/2026,B,5.00,-\n1/7/2026,C,,\n1/8/2026,D,#VALUE!,0.00\n1/9/2026,E,N/A,7.00\n',
+  )!;
+  const map = { ...guessColumnMap(table), amount: null, debit: 2, credit: 3 };
+  assert.deepEqual(
+    readCsvRows(table, map).map((r) => r.amount),
+    [null, 5, null, null, -7],
+  );
+});
+
 test('a duplicate is matched one for one by day and amount, the same name first', () => {
   const row = (line: number, name: string, amount = 5, bankId: string | null = null) => ({
     line,

@@ -251,6 +251,10 @@ export class RuleService implements IRuleService {
     return moved;
   }
 
+  getCategoryIdByRules(txn: RuleTarget): number | null {
+    return matchRule(withCategory(this.#ruleStore.getRulesNewestFirst()), txn)?.category_id ?? null;
+  }
+
   // ---- The rules list ----------------------------------------------------------------
 
   // Every rule with how many transactions it currently sorts (the newest

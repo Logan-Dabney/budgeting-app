@@ -9,7 +9,7 @@ import { isObject } from '../../utils/values.ts';
 import { badRequest, notFound, HttpError } from '../../utils/http-errors.ts';
 import { MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, IMPORT_MATCH_DAYS, IMPORT_DATE_ORDERS } from '../../config/constants.ts';
 import { addDays, daysBetween } from '../../utils/dates.ts';
-import type { AccountRow } from '../../db/types/account.ts';
+import type { AccountRow, AccountType } from '../../db/types/account.ts';
 import type { ExistingTransaction, ImportSource } from '../../db/types/transaction.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IReadonlyLinkStore } from '../../db/interfaces/link-store.ts';
@@ -19,15 +19,16 @@ import type { IRuleService } from './interfaces/rule-service.ts';
 import type { IImportService } from './interfaces/import-service.ts';
 import type {
   ImportColumnMap,
+  ImportFormat,
   ImportPreview,
   ImportPreviewRow,
   ImportResult,
   ImportRowStatus,
 } from '../../../../shared/types/imports.ts';
-import type { ParsedImportRow } from './types/import.ts';
+import type { ImportableAccount, MarkedImportRows, ParsedImportRow } from './types/import.ts';
 
 // Bank accounts and cards. Loans and investments have no spending to import.
-const IMPORTABLE_TYPES = ['depository', 'credit'];
+const IMPORTABLE_TYPES: readonly AccountType[] = ['depository', 'credit'];
 const PREVIEW_ROWS = 200;
 
 // An OFX row's id comes from the bank's own id for it, so importing the same row again finds it.
@@ -147,7 +148,7 @@ export function markImportRows(
 
 type ImportPlan = {
   account: AccountRow;
-  format: ImportSource;
+  format: ImportFormat;
   headers: string[] | null;
   columnMap: ImportColumnMap | null;
   linkedFrom: string | null;
@@ -182,25 +183,77 @@ export class ImportService implements IImportService {
     this.#transactionRunner = transactionRunner;
   }
 
-  // Reads the file and decides each row. Saves nothing.
-  #plan(accountId: unknown, text: unknown, columnMap: unknown): ImportPlan {
+  #isLinked(account: AccountRow): boolean {
+    return this.#readonlyLinkStore.getLinkById(account.item_id)?.kind !== 'manual';
+  }
+
+  // The account rows go into, and the first day its bank link covers. 404 or 400.
+  #getImportAccount(accountId: unknown): { account: AccountRow; linkedFrom: string | null } {
     const account = typeof accountId === 'string' ? this.#accountStore.getAccountById(accountId) : undefined;
     if (!account) throw notFound('No such account');
-    if (!IMPORTABLE_TYPES.includes(account.type ?? '')) {
+    if (!IMPORTABLE_TYPES.some((type) => type === account.type)) {
       throw badRequest('Transactions can be imported into a bank account or a card');
     }
-    if (typeof text !== 'string' || !text.trim()) throw badRequest('That file is empty');
-    if (Buffer.byteLength(text) > MAX_IMPORT_BYTES) throw new HttpError(413, 'That file is too large');
-
     // A linked account: only what came before its bank link, so the two never overlap. Until
     // its first sync there's no telling where that starts.
-    const linked = this.#readonlyLinkStore.getLinkById(account.item_id)?.kind !== 'manual';
+    const linked = this.#isLinked(account);
     const linkedFrom = linked ? this.#transactionStore.getFirstSyncedTransactionDate(account.account_id) : null;
     if (linked && !linkedFrom) {
       throw badRequest('Sync this account first, so an import only adds what came before its bank link');
     }
+    return { account, linkedFrom };
+  }
 
-    let format: ImportSource, parsed: ParsedImportRow[];
+  // What happens to each row, against what the account has.
+  #markRows(
+    accountId: string,
+    rows: (ParsedImportRow & { transactionId: string | null })[],
+    linkedFrom: string | null,
+    source: ImportSource,
+  ): ImportRowStatus[] {
+    const dates = rows.map((r) => r.date).filter((d) => d !== null);
+    // A few days either side, for the same charge dated differently (markImportRows).
+    const existing = dates.length
+      ? this.#transactionStore.getAccountTransactionsBetween(
+          accountId,
+          addDays(
+            dates.reduce((a, b) => (a < b ? a : b)),
+            -IMPORT_MATCH_DAYS,
+          ),
+          addDays(
+            dates.reduce((a, b) => (a > b ? a : b)),
+            IMPORT_MATCH_DAYS,
+          ),
+        )
+      : [];
+    return markImportRows(rows, existing, linkedFrom, source);
+  }
+
+  getImportableAccountsByName(): ImportableAccount[] {
+    return this.#accountStore
+      .getAccountsOfType(IMPORTABLE_TYPES)
+      .map((a) => ({
+        accountId: a.account_id,
+        name: a.name,
+        mask: a.mask,
+        needsSync: this.#isLinked(a) && !this.#transactionStore.getFirstSyncedTransactionDate(a.account_id),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  markAccountRows(accountId: unknown, rows: ParsedImportRow[], source: ImportSource): MarkedImportRows {
+    const { account, linkedFrom } = this.#getImportAccount(accountId);
+    const withIds = rows.map((r) => ({ ...r, transactionId: null }));
+    return { linkedFrom, statuses: this.#markRows(account.account_id, withIds, linkedFrom, source) };
+  }
+
+  // Reads the file and decides each row. Saves nothing.
+  #plan(accountId: unknown, text: unknown, columnMap: unknown): ImportPlan {
+    const { account, linkedFrom } = this.#getImportAccount(accountId);
+    if (typeof text !== 'string' || !text.trim()) throw badRequest('That file is empty');
+    if (Buffer.byteLength(text) > MAX_IMPORT_BYTES) throw new HttpError(413, 'That file is too large');
+
+    let format: ImportFormat, parsed: ParsedImportRow[];
     let headers: string[] | null = null,
       map: ImportColumnMap | null = null;
     if (looksLikeOfx(text)) {
@@ -227,22 +280,7 @@ export class ImportService implements IImportService {
       ...r,
       transactionId: r.bankId ? ofxTransactionId(account.account_id, r.bankId) : null,
     }));
-    const dates = withIds.map((r) => r.date).filter((d) => d !== null);
-    // A few days either side, for the same charge dated differently (markImportRows).
-    const existing = dates.length
-      ? this.#transactionStore.getAccountTransactionsBetween(
-          account.account_id,
-          addDays(
-            dates.reduce((a, b) => (a < b ? a : b)),
-            -IMPORT_MATCH_DAYS,
-          ),
-          addDays(
-            dates.reduce((a, b) => (a > b ? a : b)),
-            IMPORT_MATCH_DAYS,
-          ),
-        )
-      : [];
-    const status = markImportRows(withIds, existing, linkedFrom, format);
+    const status = this.#markRows(account.account_id, withIds, linkedFrom, format);
     const rows = withIds.map((r, i) => ({ ...r, status: status[i] }));
     const counts: Record<ImportRowStatus, number> = { new: 0, duplicate: 0, linked: 0, unreadable: 0 };
     for (const r of rows) counts[r.status]++;

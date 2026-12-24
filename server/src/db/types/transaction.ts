@@ -1,11 +1,11 @@
 // Rows of the transactions table, its transaction_notes, and the transaction_lines view built
 // on it (schema.ts).
-import type { ImportFormat } from '../../../../shared/types/imports.ts';
+import type { ImportApp, ImportFormat } from '../../../../shared/types/imports.ts';
 
 export type CategorySource = 'plaid' | 'rule' | 'user';
 export type FundSource = 'rule' | 'user';
-/** The kind of file an imported transaction came from (OFX covers QFX too). */
-export type ImportSource = ImportFormat;
+/** What an imported transaction came from: a kind of bank file (OFX covers QFX too), or another app's export. */
+export type ImportSource = ImportFormat | ImportApp;
 
 /** A transactions row, as SELECT * returns it. amount: positive = money leaving the account. */
 export type TransactionRow = {

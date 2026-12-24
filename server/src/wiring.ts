@@ -86,6 +86,7 @@ import { ReceiptService } from './domains/transactions/receipt-service.ts';
 import { PendingChargeService } from './domains/transactions/pending-charge-service.ts';
 import { TransactionService } from './domains/transactions/transaction-service.ts';
 import { ImportService } from './domains/transactions/import-service.ts';
+import { AppImportService } from './domains/transactions/app-import-service.ts';
 import { FundService } from './domains/funds/fund-service.ts';
 import { GoalService } from './domains/funds/goal-service.ts';
 import { BudgetSettingsService } from './domains/budget/budget-settings-service.ts';
@@ -130,6 +131,7 @@ import type { IPaybackService } from './domains/transactions/interfaces/payback-
 import type { IReceiptService } from './domains/transactions/interfaces/receipt-service.ts';
 import type { ITransactionService } from './domains/transactions/interfaces/transaction-service.ts';
 import type { IImportService } from './domains/transactions/interfaces/import-service.ts';
+import type { IAppImportService } from './domains/transactions/interfaces/app-import-service.ts';
 import type { IFundService } from './domains/funds/interfaces/fund-service.ts';
 import type { IGoalService } from './domains/funds/interfaces/goal-service.ts';
 import type { IBudgetSettingsService } from './domains/budget/interfaces/budget-settings-service.ts';
@@ -329,6 +331,7 @@ export type Services = {
   receiptService: IReceiptService;
   transactionService: ITransactionService;
   importService: IImportService;
+  appImportService: IAppImportService;
   netWorthService: INetWorthService;
   trendService: IReadonlyTrendService;
   monthlyReportService: IMonthlyReportService;
@@ -461,6 +464,16 @@ export function buildServices(
     accountStore: stores.accounts,
     readonlyLinkStore: stores.links,
     transactionStore: stores.transactions,
+    ruleService,
+    transactionRunner,
+  });
+  const appImportService = new AppImportService({
+    readonlyImportService: importService,
+    readonlyAccountStore: stores.accounts,
+    readonlyCategoryStore: stores.categories,
+    transactionStore: stores.transactions,
+    categoryService,
+    splitService,
     ruleService,
     transactionRunner,
   });
@@ -765,6 +778,7 @@ export function buildServices(
     receiptService,
     transactionService,
     importService,
+    appImportService,
     netWorthService,
     trendService,
     monthlyReportService,

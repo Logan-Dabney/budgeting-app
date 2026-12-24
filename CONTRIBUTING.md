@@ -235,7 +235,7 @@ A new route also goes on one of the two lists in `test/api/people.test.ts`: only
 
 The services, by folder under `domains/`: `dates/` (`DateService`, see "What day it is"); `alerts/` (`PushService`,
 `AlertService`); `transactions/` (`RuleService`, `CategoryService`, `TransactionService`,
-`SplitService`, `PaybackService` for money you're owed back, `ReceiptService`, `PendingChargeService` for what you set on a charge before it posted, `ImportService` for bank files); `funds/` (`FundService`, `GoalService`); `budget/`
+`SplitService`, `PaybackService` for money you're owed back, `ReceiptService`, `PendingChargeService` for what you set on a charge before it posted, `ImportService` for bank files, `AppImportService` for other budgeting apps' exports); `funds/` (`FundService`, `GoalService`); `budget/`
 (`BudgetService`, `AllocationService` for month end, `BudgetSettingsService`); `accounts/`
 (`SyncService`, `SimplefinSyncService` for the connection that goes through SimpleFIN and `SimplefinAccountService` for what each of its accounts is, `HistoryLoadService` for banks whose past transactions are still coming in, `LinkService`, `ManualAccountService`, `MortgageService`, `InvestmentService`);
 `home/` (`HomeValueService`); `planning/` (`RecurringService`, `ForecastService`,
