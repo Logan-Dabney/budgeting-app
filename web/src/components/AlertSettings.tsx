@@ -2,22 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { hourText } from '../utils/dates.ts';
 import { isAmountText } from '../utils/format.ts';
-import { toError } from '../utils/errors.ts';
 import type { AppSettings } from '../types/settings.ts';
+import type { AlertSaves, SettingKey } from '../hooks/useAlertSaves.ts';
 import { ErrorNote } from './ErrorNote.tsx';
 
-type SettingKey = keyof AppSettings;
 type SwitchKey = { [K in SettingKey]: true extends AppSettings[K] ? K : never }[SettingKey];
 type NumberKey = { [K in SettingKey]: number extends AppSettings[K] ? K : never }[SettingKey];
 
-/** How the last change to a setting went. */
-type Result = 'saved' | Error;
-
-// Numbers that didn't save, kept while the app is open: one can fail after you've left the screen, and
-// coming back shows it with what you typed.
-const unsaved = new Map<SettingKey, { value: number; error: Error }>();
-
-const HOUR_KEYS: SettingKey[] = ['digestHour', 'reportHour'];
 const DIGEST_HOURS = [8, 9, 10, 12, 15, 17, 18, 19, 20, 21];
 const REPORT_HOURS = [7, 8, 9, 10, 12, 15, 18];
 
@@ -25,65 +16,26 @@ const REPORT_HOURS = [7, 8, 9, 10, 12, 15, 18];
 // leave its box, also by leaving the screen or the app.
 export function AlertSettings({
   settings,
-  onSave,
+  saves,
 }: {
   settings: AppSettings;
-  onSave: (body: Partial<AppSettings>) => Promise<void>;
+  /** Kept by the card, which also says when one failed while it's folded. */
+  saves: AlertSaves;
 }) {
-  // What was changed here. It stands over `settings`, which only follows once the server has it.
-  const [changes, setChanges] = useState<Partial<AppSettings>>({});
-  // Each row shows its own result, where you tapped, until that row changes again.
-  const [results, setResults] = useState<Partial<Record<SettingKey, Result>>>(() =>
-    Object.fromEntries([...unsaved].map(([key, { error }]) => [key, error])),
-  );
-  // For the screen reader line: the last save to finish worked.
-  const [justSaved, setJustSaved] = useState(false);
-  // One save at a time, in order, so two quick taps can't arrive the wrong way round.
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const values = { ...settings, ...changes };
-
-  const setResult = (key: SettingKey, result?: Result) => setResults((r) => ({ ...r, [key]: result }));
-
-  /** Saves one setting. One that fails goes back to what it was, except a number, which stays as typed. */
-  const save = <K extends SettingKey>(key: K, value: AppSettings[K]) => {
-    setChanges((c) => ({ ...c, [key]: value }));
-    setResult(key);
-    setJustSaved(false);
-    queue.current = queue.current.then(async () => {
-      try {
-        await onSave({ [key]: value });
-        unsaved.delete(key);
-        setResult(key, 'saved');
-        setJustSaved(true);
-      } catch (err) {
-        const error = new Error(`That didn’t save. ${toError(err).message}`);
-        // Unless it was changed again meanwhile: that save is next.
-        setChanges((c) => {
-          if (c[key] !== value) return c;
-          const { [key]: _failed, ...rest } = c;
-          return rest as Partial<AppSettings>;
-        });
-        if (typeof value === 'number' && !HOUR_KEYS.includes(key)) unsaved.set(key, { value, error });
-        setResult(key, error);
-        setJustSaved(false);
-      }
-    });
-  };
+  const { save, retype, failures, justSaved } = saves;
+  const values = { ...settings, ...saves.changes };
 
   // The live region below says it to a screen reader.
   const saved = (key: SettingKey) =>
-    results[key] === 'saved' && (
+    saves.saved[key] && (
       <span className="row-saved" aria-hidden="true">
         Saved
       </span>
     );
-  const failed = (key: SettingKey) => {
-    const result = results[key];
-    return <ErrorNote error={result instanceof Error ? result : null} />;
-  };
+  const failed = (key: SettingKey) => <ErrorNote error={failures[key]?.error ?? null} />;
 
-  /** An alert's switch, and under it, while it's on, the setting that goes with it. */
-  const alertSwitch = (key: SwitchKey, label: string, detail?: ReactNode) => (
+  /** An alert's switch, and under it, while it's on or didn't save, the setting that goes with it. */
+  const alertSwitch = (key: SwitchKey, label: string, detailKey?: SettingKey, detail?: ReactNode) => (
     <>
       <label className="check">
         <input type="checkbox" checked={values[key] ?? true} onChange={(e) => save(key, e.target.checked)} />
@@ -91,7 +43,7 @@ export function AlertSettings({
         {saved(key)}
       </label>
       {failed(key)}
-      {(values[key] ?? true) && detail}
+      {((values[key] ?? true) || (detailKey && failures[detailKey])) && detail}
     </>
   );
 
@@ -104,13 +56,10 @@ export function AlertSettings({
       <NumberBox
         id={id}
         value={values[key]}
-        typed={unsaved.get(key)?.value}
+        failed={failures[key]?.value}
         money={money}
         onSave={(n) => save(key, n)}
-        onEdit={() => {
-          unsaved.delete(key);
-          setResult(key);
-        }}
+        onEdit={() => retype(key)}
       />
       {failed(key)}
     </>
@@ -146,22 +95,40 @@ export function AlertSettings({
       {alertSwitch(
         'budgetAlertsEnabled',
         'Category near its budget',
+        'budgetAlertPercent',
         numberBox('budgetAlertPercent', 'n-percent', 'When it reaches (% of budget)', { money: false }),
       )}
-      {alertSwitch('largeAlertsEnabled', 'Large charges', numberBox('largeChargeAmount', 'n-large', 'Any charge over'))}
+      {alertSwitch(
+        'largeAlertsEnabled',
+        'Large charges',
+        'largeChargeAmount',
+        numberBox('largeChargeAmount', 'n-large', 'Any charge over'),
+      )}
       {alertSwitch('priceAlertsEnabled', 'A bill or subscription went up')}
       {alertSwitch(
         'lowBalanceAlertsEnabled',
         'Checking may run low',
+        'lowBalanceAmount',
         numberBox('lowBalanceAmount', 'n-lowbal', 'In the next two weeks, below'),
       )}
       {alertSwitch('subscriptionAlertsEnabled', 'New subscription found')}
-      {alertSwitch('refundAlertsEnabled', 'Refund posted', numberBox('refundAlertAmount', 'n-refund', 'Of at least'))}
+      {alertSwitch(
+        'refundAlertsEnabled',
+        'Refund posted',
+        'refundAlertAmount',
+        numberBox('refundAlertAmount', 'n-refund', 'Of at least'),
+      )}
       {alertSwitch('paycheckAlertsEnabled', 'Paycheck is in, with what’s left to use')}
-      {alertSwitch('digestEnabled', 'Sunday summary of my week', hourPicker('digestHour', 'n-hour', DIGEST_HOURS))}
+      {alertSwitch(
+        'digestEnabled',
+        'Sunday summary of my week',
+        'digestHour',
+        hourPicker('digestHour', 'n-hour', DIGEST_HOURS),
+      )}
       {alertSwitch(
         'reportEnabled',
         'Monthly report on the 1st, and your year in review in January',
+        'reportHour',
         hourPicker('reportHour', 'n-report-hour', REPORT_HOURS),
       )}
     </form>
@@ -173,7 +140,7 @@ export function AlertSettings({
 function NumberBox({
   id,
   value,
-  typed,
+  failed,
   money,
   onSave,
   onEdit,
@@ -182,13 +149,13 @@ function NumberBox({
   /** What is saved, or on its way. */
   value: number | null;
   /** What was typed last time, when it didn't save. */
-  typed?: number;
+  failed?: AppSettings[SettingKey];
   money: boolean;
   onSave: (value: number) => void;
   /** The text changed, so what was said about the last save no longer holds. */
   onEdit: () => void;
 }) {
-  const [text, setText] = useState(String(typed ?? value ?? ''));
+  const [text, setText] = useState(String(failed ?? value ?? ''));
   const [problem, setProblem] = useState(false);
   const commit = () => {
     const valid = isAmountText(text);

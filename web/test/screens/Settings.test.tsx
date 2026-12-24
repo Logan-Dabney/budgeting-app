@@ -98,7 +98,7 @@ describe('Settings cards that save', () => {
 describe('Alert settings save by themselves', () => {
   const show = async () => {
     const view = render(<Settings onSignOut={() => {}} info={null} params={new URLSearchParams()} />);
-    return { ...view, card: within(await openCard('Alerts')) };
+    return { ...view, card: within(await openCard(/^Alerts/)) };
   };
   const sent = () =>
     vi
@@ -128,7 +128,11 @@ describe('Alert settings save by themselves', () => {
     answer = () => Promise.reject(new ApiError(500, 'Request failed (500)'));
     await act(async () => fireEvent.click(await card.findByRole('checkbox', { name: 'Refund posted' })));
     expect(card.getByRole('alert').textContent).toBe('That didn’t save. Request failed (500)');
-    expect(card.getByRole<HTMLInputElement>('checkbox', { name: 'Refund posted' }).checked).toBe(true);
+    const box = card.getByRole<HTMLInputElement>('checkbox', { name: 'Refund posted' });
+    expect(box.checked).toBe(true);
+    answer = () => Promise.resolve({});
+    await act(async () => fireEvent.click(box));
+    expect(card.queryByRole('alert')).toBeNull();
   });
 
   it('quick taps are saved one after another, and the last one stands', async () => {
@@ -216,6 +220,56 @@ describe('Alert settings save by themselves', () => {
     unmount();
     await act(async () => {});
     expect(sent()).toEqual([{ largeChargeAmount: 300 }, { refundAlertAmount: 35 }]);
+  });
+
+  it('a switch that fails after you left says so when you come back', async () => {
+    const first = await show();
+    let fail: (err: Error) => void = () => {};
+    answer = () => new Promise((_, reject) => (fail = reject));
+    await act(async () => fireEvent.click(await first.card.findByRole('checkbox', { name: 'New subscription found' })));
+    first.unmount();
+    await act(async () => fail(new Error('offline')));
+    localStorage.clear();
+    render(<Settings onSignOut={() => {}} info={null} params={new URLSearchParams()} />);
+    // Said on the folded card too.
+    const card = within(await openCard(/^Alerts ?Not saved/));
+    const box = await card.findByRole<HTMLInputElement>('checkbox', { name: 'New subscription found' });
+    expect(box.checked).toBe(true);
+    expect(card.getByRole('alert').textContent).toBe('That didn’t save. offline');
+    answer = () => Promise.resolve({});
+    await act(async () => fireEvent.click(box));
+    expect(card.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Not saved')).toBeNull();
+  });
+
+  it('a number you took back before its save failed is not sent later', async () => {
+    const first = await show();
+    let fail: (err: Error) => void = () => {};
+    answer = () => new Promise((_, reject) => (fail = reject));
+    const box = await first.card.findByLabelText<HTMLInputElement>('Any charge over');
+    fireEvent.change(box, { target: { value: '300' } });
+    await act(async () => fireEvent.blur(box));
+    fireEvent.change(box, { target: { value: '500' } });
+    await act(async () => fail(new Error('offline')));
+    expect(first.card.queryByRole('alert')).toBeNull();
+    await act(async () => fireEvent.blur(box));
+    first.unmount();
+    localStorage.clear();
+    const { card } = await show();
+    expect((await card.findByLabelText<HTMLInputElement>('Any charge over')).value).toBe('500');
+    expect(sent()).toEqual([{ largeChargeAmount: 300 }]);
+  });
+
+  it('a save that fails after one that worked goes back to the one that worked', async () => {
+    const { card } = await show(); // the loaded settings keep saying on, as when the reload fails
+    const box = await card.findByRole<HTMLInputElement>('checkbox', { name: 'Refund posted' });
+    await act(async () => fireEvent.click(box));
+    answer = () => Promise.reject(new Error('offline'));
+    await act(async () => fireEvent.click(box));
+    expect(box.checked).toBe(false);
+    expect(card.getByRole('alert').textContent).toBe('That didn’t save. offline');
+    answer = () => Promise.resolve({});
+    await act(async () => fireEvent.click(box));
   });
 
   it('a number that fails after you left is there, with why, when you come back', async () => {
