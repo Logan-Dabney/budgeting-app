@@ -769,6 +769,17 @@ p.muted a,
 .form .field-hint:empty {
   display: none;
 }
+/* A setting that saves itself says so at the end of its row. */
+.saves-itself .row-saved {
+  margin-left: auto;
+  color: var(--pos);
+  font-size: var(--fs-note);
+  font-weight: 700;
+}
+.saves-itself .field-head {
+  display: flex;
+  align-items: baseline;
+}
 /* A card's save result: kept clear of the floating tab bar when scrolled into view. */
 .save-result {
   scroll-margin-bottom: 120px;

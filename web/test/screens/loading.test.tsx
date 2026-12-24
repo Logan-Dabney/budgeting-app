@@ -163,6 +163,7 @@ test("Debt's home equity and mortgage cards say they failed, with a retry, inste
 
 test('Settings keeps its Leftover money card, saying it is loading, until the server answers', () => {
   render(<Settings onSignOut={() => {}} info={null} />);
-  fireEvent.click(screen.getByRole('button', { name: /Leftover money/ }));
-  expect(screen.getByText('Loading…')).toBeTruthy();
+  const title = screen.getByRole('button', { name: /Leftover money/ });
+  fireEvent.click(title);
+  expect(within(title.closest('section')!).getByText('Loading…')).toBeTruthy();
 });
