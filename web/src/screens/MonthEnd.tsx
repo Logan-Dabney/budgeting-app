@@ -62,6 +62,8 @@ interface Row {
   reason: string;
   /** For a raised budget: what it is before the raise. */
   budget_now?: number;
+  /** What the month it would start in was given for itself, and keeps. */
+  start_month_budget?: number;
   amount: string;
   include: boolean;
 }
@@ -263,8 +265,11 @@ export default function MonthEnd({ params, navigate }: { params: URLSearchParams
                     </p>
                     {r.budget_now !== undefined && Number(r.amount) > 0 && (
                       <p className="small">
-                        New budget: {fmt0(r.budget_now + Number(r.amount))} a month from {monthLabel(raisesFrom)} on, up
+                        New budget: {fmt0(r.budget_now + Number(r.amount))} a month from{' '}
+                        {monthLabel(r.start_month_budget === undefined ? raisesFrom : shiftMonth(raisesFrom, 1))} on, up
                         from {fmt0(r.budget_now)}.
+                        {r.start_month_budget !== undefined &&
+                          ` ${monthLabel(raisesFrom)} keeps the ${fmt0(r.start_month_budget)} it has.`}
                       </p>
                     )}
                   </li>

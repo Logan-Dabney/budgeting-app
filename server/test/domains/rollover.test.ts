@@ -382,6 +382,32 @@ test('Undo after a later change takes the raise off the months before it', () =>
   assert.deepEqual(budgets(), [400, 400, 400, 500]);
 });
 
+test('Undo leaves a month alone that was already at the raised amount', () => {
+  const { groceries, services, find, apply, budgets, undo } = setUpOver();
+  services.budgetService.setMonthBudget('2026-12', groceries, 450);
+  assert.equal(find()?.start_month_budget, 450);
+  apply();
+  assert.deepEqual(budgets(), [400, 400, 450, 450]);
+  undo();
+  assert.deepEqual(budgets(), [400, 400, 450, 400]);
+  // And one before the raise starts, for a plan made late.
+  services.budgetService.setMonthBudget('2026-11', groceries, 450);
+  apply(50, '2026-10');
+  undo('2026-10');
+  assert.deepEqual(budgets(), [400, 450, 450, 400]);
+});
+
+test('Undo leaves alone what you set, and a raise after it, when that is the raised amount again', () => {
+  const { setFromDecember, apply, budgets, undo } = setUpOver();
+  apply();
+  setFromDecember(420);
+  apply(30, '2026-10');
+  undo();
+  assert.deepEqual(budgets(), [400, 400, 450, 450]);
+  undo('2026-10');
+  assert.deepEqual(budgets(), [400, 400, 420, 420]);
+});
+
 test('raises on top of each other come off in either order', () => {
   for (const order of [
     ['2026-11', '2026-12'],

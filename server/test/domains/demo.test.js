@@ -268,7 +268,7 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
   // 0004: category rollover; 0005: the import columns; 0007: receipts' deleted_at;
   // 0008: the settings saved in the app; 0009 and 0010: SimpleFIN;
   // 0011: the people, whose empty tables it can rebuild as they are; 0012: when accounts were added;
-  // 0013: money owed back; 0014: the categories you checked; 0015: what a raise did to the usual budget).
+  // 0013: money owed back; 0014: the categories you checked; 0015: the raised budgets).
   db.prepare('DELETE FROM schema_migrations WHERE version >= 2').run();
   db.exec(`DROP VIEW transaction_lines;
     DROP TABLE paybacks;
@@ -277,6 +277,7 @@ test('demo connections seeded the old way (with a token) are never sent to Plaid
     DROP TABLE transaction_notes;
     ALTER TABLE transactions DROP COLUMN checked_category_id;
     ALTER TABLE allocations DROP COLUMN raised_to;
+    ALTER TABLE allocations DROP COLUMN raised_from;
     ALTER TABLE transactions DROP COLUMN hidden;
     ALTER TABLE categories DROP COLUMN rollover_since;
     ALTER TABLE transactions DROP COLUMN import_source;

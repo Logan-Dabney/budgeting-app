@@ -121,7 +121,7 @@ const EXPORTED_COLUMNS: Record<string, string[]> = {
   categories: ['id', 'name', 'kind', 'monthly_budget', 'sort_order', 'rollover_since'],
   rules: ['id', 'pattern', 'category_id', 'created_at', 'starts_on', 'min_amount', 'max_amount', 'fund_id'],
   month_budgets: ['month', 'category_id', 'amount'],
-  allocations: ['id', 'month', 'type', 'target_id', 'label', 'amount', 'applied_at', 'raised_to'],
+  allocations: ['id', 'month', 'type', 'target_id', 'label', 'amount', 'applied_at', 'raised_to', 'raised_from'],
   goals: ['id', 'name', 'target_amount', 'saved_amount', 'target_date', 'is_emergency_fund', 'created_at'],
   funds: [
     'id',
