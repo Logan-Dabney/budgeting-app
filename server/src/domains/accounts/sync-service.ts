@@ -228,6 +228,7 @@ export class SyncService implements ISyncService {
       if (item.kind === 'liabilities') return await this.#syncLiabilitiesItem(item, accessToken);
       return await this.#syncBankItem(item, accessToken);
     } catch (err) {
+      if (!links.getLinkById(item.item_id)) return { removed: true }; // while the bank answered
       const message = describePlaidError(err);
       this.#logFailure(item, err);
       links.setLinkError(item.item_id, message);
@@ -252,9 +253,10 @@ export class SyncService implements ISyncService {
     const items = this.#linkStore.getSyncableLinks();
     const results: Record<string, SyncResult> = {};
     for (const item of items) {
+      // These go to the log, which the owner reads. Asked first: the bank can be gone after.
+      const isPrivate = this.#linkStore.isPrivateLink(item.item_id);
       const result = await this.syncConnection(item, trigger);
-      // These go to the log, which the owner reads.
-      if (!this.#linkStore.isPrivateLink(item.item_id)) results[item.institution_name || item.item_id] = result;
+      if (!isPrivate) results[item.institution_name || item.item_id] = result;
     }
     return results;
   }
@@ -262,10 +264,11 @@ export class SyncService implements ISyncService {
   async syncAllConnectionsFor(personId: number): Promise<Record<string, SyncResult>> {
     const results: Record<string, SyncResult> = {};
     for (const item of this.#linkStore.getSyncableLinks()) {
+      const isPrivate = this.#linkStore.isPrivateLink(item.item_id);
       const result = await this.syncConnection(item, 'button');
       const name = item.institution_name || item.item_id;
       if (item.linked_by === personId) results[name] = result;
-      else if (!this.#linkStore.isPrivateLink(item.item_id)) {
+      else if (!isPrivate) {
         // Not the counts, which would include a private account's, nor what SimpleFIN says, which can name one.
         results[name] = {
           ...(result.error ? { error: item.provider === 'simplefin' ? OTHERS_SIMPLEFIN_PROBLEM : result.error } : {}),
@@ -337,7 +340,12 @@ export class SyncService implements ISyncService {
       // A posted transaction a file import already added (history imported before Plaid's
       // first sync had all of it): Plaid's copy replaces the imported one.
       this.#pendingChargeService.replaceImportedTwins(added.filter((t) => !t.pending));
-      this.#pendingChargeService.removeTransactions(changes.removed.map((r) => r.transaction_id));
+      // Not what was kept of a deleted private account, which is in another one now.
+      const accountIds = new Set(this.#accountStore.getAccountIdsForLink(item.item_id));
+      const removed = changes.removed.map((r) => r.transaction_id);
+      this.#pendingChargeService.removeTransactions(
+        removed.filter((id) => accountIds.has(this.#transactionStore.getTransactionById(id)?.account_id ?? '')),
+      );
       // Plaid always sends a cursor; the store keeps null for none.
       this.#linkStore.setLinkCursor(item.item_id, changes.nextCursor);
       this.#ruleService.categorizeAllTransactions();

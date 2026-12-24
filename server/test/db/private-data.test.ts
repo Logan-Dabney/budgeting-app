@@ -16,7 +16,7 @@ const MAY_READ_TABLES: Record<string, [count: number, why: string]> = {
   'db/schema.ts': [5, 'makes the views'],
   'db/privacy-sql.ts': [2, 'whether a bank is private'],
   // For one person: each has a viewer.
-  'db/reports/access-report.ts': [10, 'what a person sees, by id'],
+  'db/reports/access-report.ts': [12, 'what a person sees, by id'],
   'db/reports/account-report.ts': [5, 'their accounts'],
   'db/reports/activity-report.ts': [4, 'their Activity'],
   'db/reports/export-report.ts': [12, 'their export'],
@@ -24,7 +24,6 @@ const MAY_READ_TABLES: Record<string, [count: number, why: string]> = {
   // For everyone.
   'db/reports/budget-report.ts': [2, 'joined to shared_transactions, and leaves private accounts out'],
   'db/reports/debt-report.ts': [1, 'the bank of a shared account'],
-  'db/reports/home-report.ts': [1, 'homes due a new value, also private ones, whose names it leaves out'],
   'db/reports/investment-report.ts': [2, 'the bank and holdings of shared accounts'],
   'db/reports/owed-report.ts': [4, 'paybacks of one charge for its viewer, and totals of what is paid back too much'],
   'db/reports/shared-cost-report.ts': [4, 'only charges someone shared'],
@@ -36,7 +35,7 @@ const MAY_READ_TABLES: Record<string, [count: number, why: string]> = {
   'db/stores/link-store.ts': [10, 'banks by id, for a sync, or for a viewer'],
   'db/stores/payback-store.ts': [1, 'the day of a payment, as links are taken apart'],
   'db/stores/simplefin-moved-transaction-store.ts': [1, 'a sync'],
-  'db/stores/transaction-store.ts': [18, 'by id, for a sync, or for sorting, which marks what is shared'],
+  'db/stores/transaction-store.ts': [19, 'by id, for a sync, or for sorting, which marks what is shared'],
 };
 
 const getSourceFiles = (dir = SRC): string[] =>

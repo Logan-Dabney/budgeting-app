@@ -30,9 +30,10 @@ const LINE_COLUMNS = [
 const PRIVATE_ACCOUNTS = '(SELECT account_id FROM accounts WHERE private_from IS NOT NULL)';
 const SHARED_VIEWS: Record<string, string> = {
   shared_accounts: 'SELECT * FROM accounts WHERE private_from IS NULL',
-  // Every account, for the name beside a transaction: a private one is only "Sam’s private account".
+  // Every account, for the name beside a transaction: a private one is only "Sam’s private account", and what is
+  // left of a deleted one, which nobody added, has a name for everyone.
   account_labels: `SELECT a.account_id, a.type, a.subtype, a.person_id,
-      CASE WHEN a.private_from IS NULL THEN a.name ELSE COALESCE(p.name, 'Someone') || '’s private account' END AS name
+      CASE WHEN a.private_from IS NULL OR a.added_by IS NULL THEN a.name ELSE COALESCE(p.name, 'Someone') || '’s private account' END AS name
     FROM accounts a LEFT JOIN people p ON p.id = a.added_by`,
   shared_transactions: `SELECT t.* FROM transactions t
     WHERE t.account_id NOT IN ${PRIVATE_ACCOUNTS} OR t.stays_shared = 1

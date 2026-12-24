@@ -1,10 +1,10 @@
 -- Private accounts (issue #131). One is seen only by who added it, and counts for nobody: everything both
 -- people see reads the shared_ views (db/schema.ts), never the tables. test/db/private-data.test.ts checks every query.
 
--- The first day it is private; NULL: everyone sees it. '0001-01-01': private since it came into the app. Never
--- without who added it, or nobody could see it.
+-- The first day it is private; NULL: everyone sees it. '0001-01-01': private since it came into the app. With
+-- nobody in added_by, nobody sees it: what is kept of a deleted one (domains/accounts/former-account-service.ts).
 ALTER TABLE accounts ADD COLUMN private_from TEXT
-  CHECK (private_from IS NULL OR (private_from IS date(private_from) AND added_by IS NOT NULL));
+  CHECK (private_from IS date(private_from));
 
 -- 1: everyone saw it before its account was private, so they still do, and past months don't change. Set on the rows
 -- that are there on that day, not worked out from their date: an older one the bank or a file brings later is private.

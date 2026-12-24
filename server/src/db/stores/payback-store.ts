@@ -23,6 +23,9 @@ export class PaybackStore extends BaseStore implements IPaybackStore {
       VALUES (:split_id, :transaction_id, :amount, :paid_on)`);
   #delete = this.db.prepare<[id: number]>('DELETE FROM paybacks WHERE id = ?');
   // A payment and the charge it pays back are both seen by everyone, or neither is.
+  #linked = this.db.prepare<{ transactionId: string }>(`
+      SELECT 1 FROM paybacks p JOIN transaction_splits s ON s.id = p.split_id
+      WHERE p.transaction_id = :transactionId OR (s.transaction_id = :transactionId AND p.transaction_id IS NOT NULL) LIMIT 1`);
   #separate = this.db.prepare(`
       UPDATE paybacks SET transaction_id = NULL,
         paid_on = (SELECT date FROM transactions t WHERE t.transaction_id = paybacks.transaction_id)
@@ -69,6 +72,10 @@ export class PaybackStore extends BaseStore implements IPaybackStore {
 
   deletePayback(id: number): void {
     this.#delete.run(id);
+  }
+
+  hasLinkedPayback(transactionId: string): boolean {
+    return Boolean(this.#linked.get({ transactionId }));
   }
 
   separatePaybacks(): void {

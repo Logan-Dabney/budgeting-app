@@ -234,7 +234,6 @@ export default function accountsRoutes({
   const requireOwnerOrPrivate = (req: Request<{ accountId: string }>, res: Response, next: NextFunction) =>
     householdService.isPrivateAccount(req.params.accountId) ? next() : requireOwner(req, res, next);
   router.delete('/manual-accounts/:accountId', requireOwnerOrPrivate, async (req, res) => {
-    householdService.checkMayRemovePrivateAccount(req.params.accountId, getSignedInPerson(res));
     if (!manualAccountService.removeManualAccount(req.params.accountId, dateService.getToday()))
       return res.status(404).json({ error: 'Not found' });
     res.json({ deleted: req.params.accountId });

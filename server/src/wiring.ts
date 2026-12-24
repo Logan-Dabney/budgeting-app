@@ -110,6 +110,7 @@ import { MortgagePayoffService } from './domains/planning/mortgage-payoff-servic
 import { RetirementService } from './domains/planning/retirement-service.ts';
 import { MortgageService } from './domains/accounts/mortgage-service.ts';
 import { InvestmentService } from './domains/accounts/investment-service.ts';
+import { FormerAccountService } from './domains/accounts/former-account-service.ts';
 import { ManualAccountService } from './domains/accounts/manual-account-service.ts';
 import { SimplefinSyncService } from './domains/accounts/simplefin-sync-service.ts';
 import { SimplefinAccountService } from './domains/accounts/simplefin-account-service.ts';
@@ -431,7 +432,7 @@ export function buildServices(
   const sharedCostService = new SharedCostService({
     sharedCostStore: stores.sharedCosts,
     settleUpStore: stores.settleUps,
-    paybackStore: stores.paybacks,
+    readonlyPaybackStore: stores.paybacks,
     usualSplitStore: stores.usualSplits,
     readonlyPersonStore: stores.people,
     sharedCostReport: reports.sharedCosts,
@@ -608,7 +609,16 @@ export function buildServices(
     getMonthlyLimit: () => getConfig().rentcastMonthlyLimit,
     logService,
   });
+  const formerAccountService = new FormerAccountService({
+    accountStore: stores.accounts,
+    transactionStore: stores.transactions,
+    investmentActivityStore: stores.investmentActivity,
+    linkStore: stores.links,
+    readonlyPersonStore: stores.people,
+  });
   const manualAccountService = new ManualAccountService({
+    formerAccountService,
+    transactionRunner,
     sharedCostService,
     linkStore: stores.links,
     accountStore: stores.accounts,
@@ -626,6 +636,7 @@ export function buildServices(
   });
   // Demo mode never calls Plaid: its client is the offline one (buildClients).
   const pendingChargeService = new PendingChargeService({
+    readonlyAccountStore: stores.accounts,
     transactionStore: stores.transactions,
     paybackStore: stores.paybacks,
     receiptService,
@@ -686,7 +697,7 @@ export function buildServices(
   const linkService = new LinkService({
     sharedCostService,
     transactionStore: stores.transactions,
-    investmentActivityStore: stores.investmentActivity,
+    formerAccountService,
     getPlaidClient: () => clients.getPlaid().link,
     getSimplefinClient: clients.getSimplefin,
     linkStore: stores.links,
@@ -781,6 +792,7 @@ export function buildServices(
   });
   const accessService = new AccessService({ accessReport: reports.access });
   const householdService = new HouseholdService({
+    pendingChargeService,
     accountStore: stores.accounts,
     transactionStore: stores.transactions,
     investmentActivityStore: stores.investmentActivity,

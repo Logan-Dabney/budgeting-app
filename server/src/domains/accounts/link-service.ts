@@ -1,10 +1,8 @@
 // Linking a bank, brokerage or lender through Plaid, or banks through SimpleFIN, and removing a link.
-import { randomUUID } from 'node:crypto';
 import { SIMPLEFIN_LINK_ID } from '../../config/constants.ts';
 import { HttpError } from '../../utils/http-errors.ts';
 import { describePlaidError } from '../../clients/plaid/plaid-client.ts';
 import { OTHERS_SIMPLEFIN_PROBLEM, encryptAccessToken, readAccessToken } from './sync-service.ts';
-import { MANUAL_ITEM_ID } from './manual-account-service.ts';
 import { makeSimplefinId } from './simplefin-helpers.ts';
 import type { ISharedCostService } from '../household/interfaces/shared-cost-service.ts';
 import type { IPlaidLink } from '../../clients/plaid/interfaces/plaid-client.ts';
@@ -14,11 +12,10 @@ import type { ISimplefinLinkStore } from '../../db/interfaces/simplefin-link-sto
 import type { IReadonlyPersonStore } from '../../db/interfaces/person-store.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
-import type { IInvestmentActivityStore } from '../../db/interfaces/investment-activity-store.ts';
+import type { IFormerAccountService } from './interfaces/former-account-service.ts';
 import type { ISkippedAccountStore } from '../../db/interfaces/skipped-account-store.ts';
 import type { IReadonlySimplefinAccountStore } from '../../db/interfaces/simplefin-account-store.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
-import type { AccountRow } from '../../db/types/account.ts';
 import type { LinkKind, LinkRow } from '../../db/types/link.ts';
 import type { ILogService } from '../logging/interfaces/log-service.ts';
 import type { ISyncService } from './interfaces/sync-service.ts';
@@ -50,7 +47,7 @@ export class LinkService implements ILinkService {
   #linkStore: ILinkStore;
   #accountStore: IAccountStore;
   #transactionStore: ITransactionStore;
-  #investmentActivityStore: IInvestmentActivityStore;
+  #formerAccountService: IFormerAccountService;
   #skippedAccountStore: ISkippedAccountStore;
   #readonlySimplefinAccountStore: IReadonlySimplefinAccountStore;
   #simplefinLinkStore: ISimplefinLinkStore;
@@ -69,7 +66,7 @@ export class LinkService implements ILinkService {
     linkStore,
     accountStore,
     transactionStore,
-    investmentActivityStore,
+    formerAccountService,
     skippedAccountStore,
     readonlySimplefinAccountStore,
     simplefinLinkStore,
@@ -88,7 +85,7 @@ export class LinkService implements ILinkService {
     linkStore: ILinkStore;
     accountStore: IAccountStore;
     transactionStore: ITransactionStore;
-    investmentActivityStore: IInvestmentActivityStore;
+    formerAccountService: IFormerAccountService;
     skippedAccountStore: ISkippedAccountStore;
     readonlySimplefinAccountStore: IReadonlySimplefinAccountStore;
     simplefinLinkStore: ISimplefinLinkStore;
@@ -107,7 +104,7 @@ export class LinkService implements ILinkService {
     this.#linkStore = linkStore;
     this.#accountStore = accountStore;
     this.#transactionStore = transactionStore;
-    this.#investmentActivityStore = investmentActivityStore;
+    this.#formerAccountService = formerAccountService;
     this.#skippedAccountStore = skippedAccountStore;
     this.#readonlySimplefinAccountStore = readonlySimplefinAccountStore;
     this.#simplefinLinkStore = simplefinLinkStore;
@@ -247,12 +244,18 @@ export class LinkService implements ILinkService {
         told = true;
       } catch (err) {
         if (!hereOnly) throw err;
-        this.#logService.logWarning(`Removed a connection without telling Plaid: ${describePlaidError(err)}`);
+        // The owner reads the log. Who removes a private bank knows: they said to carry on.
+        if (!this.#linkStore.isPrivateLink(item.item_id))
+          this.#logService.logWarning(`Removed a connection without telling Plaid: ${describePlaidError(err)}`);
       }
     }
-    this.#linkStore.deleteLink(item.item_id);
-    // Money that paid someone back may have gone with it.
-    this.#sharedCostService.fitSharesToCharges();
+    this.#transactionRunner.runInTransaction(() => {
+      for (const id of this.#accountStore.getAccountIdsForLink(item.item_id))
+        this.#formerAccountService.keepSharedHistory(this.#accountStore.getAccountById(id)!); // one of the link's
+      this.#linkStore.deleteLink(item.item_id);
+      // Money that paid someone back may have gone with it.
+      this.#sharedCostService.fitSharesToCharges();
+    });
     this.#historyLoadService.finishHistoryLoad(item.item_id);
     return { removed: item.item_id, plaid_notified: told };
   }
@@ -272,7 +275,7 @@ export class LinkService implements ILinkService {
         const id = synced ? makeSimplefinId(synced.conn_id, synced.remote_id) : account.account_id;
         this.#skippedAccountStore.insertSkippedAccount(id, account.item_id);
       }
-      this.#keepSharedHistory(account);
+      this.#formerAccountService.keepSharedHistory(account);
       this.#accountStore.deleteAccount(account.account_id);
     }
     for (const link of links) {
@@ -281,31 +284,6 @@ export class LinkService implements ILinkService {
     }
     this.#sharedCostService.fitSharesToCharges();
     return links;
-  }
-
-  // Past months don't change: what everyone saw of a private account moves to an empty one, which the owner can remove.
-  #keepSharedHistory(account: AccountRow): void {
-    const { account_id: id, added_by: addedBy, type, subtype } = account;
-    if (!this.#transactionStore.hasSharedTransactionsOf(id) && !this.#investmentActivityStore.hasSharedActivityOf(id))
-      return;
-    const person = addedBy === null ? undefined : this.#readonlyPersonStore.getPersonById(addedBy);
-    const keptId = `manual-${randomUUID()}`;
-    this.#linkStore.insertManualLinkIfMissing(MANUAL_ITEM_ID);
-    this.#accountStore.insertManualAccount(keptId, MANUAL_ITEM_ID, {
-      name: `${person?.name ?? 'Someone'}’s former account`,
-      type,
-      subtype,
-      balance_current: 0,
-      balance_available: null,
-      interest_rate: null,
-      min_payment: null,
-      note: 'What everyone saw of it. The balance is no longer known.',
-      added_by: this.#readonlyPersonStore.getOwner().id,
-      person_id: null,
-      private_from: null,
-    });
-    this.#transactionStore.moveSharedTransactions(id, keptId);
-    this.#investmentActivityStore.moveSharedActivity(id, keptId);
   }
 
   async endConnections(links: LinkRow[]): Promise<void> {

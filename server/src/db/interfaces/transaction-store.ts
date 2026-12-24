@@ -30,6 +30,8 @@ export interface IReadonlyTransactionStore {
   isSharedTransaction(transactionId: string): boolean;
   /** Whether everyone sees any of an account's transactions, also of a private one. */
   hasSharedTransactionsOf(accountId: string): boolean;
+  /** The posted ones a bank sent that not everyone saw, of a private account. */
+  getTransactionsSyncedWhilePrivate(accountId: string): ImportedTwinQuery[];
   /** Whole transactions everyone sees between two days (inclusive), hidden ones left out. */
   getSharedTransactionsBetween(from: string, to: string): TransactionDay[];
   /** Every transaction everyone sees (the rule preview). */
@@ -73,13 +75,15 @@ export interface ITransactionStore extends IReadonlyTransactionStore {
   /** The tax tag you set yourself; null goes back to the app's guess. */
   setTransactionTaxTag(transactionId: string, tag: string | null): void;
   /**
-   * An account becomes private: what it has from before that day stays as everyone saw it. null: everyone sees
-   * the account again, so nothing is marked.
+   * An account becomes private: what it has from before that day stays as everyone saw it, and so does a payment
+   * linked to what it pays back. null: everyone sees the account again, so nothing is marked.
    */
   setStaysShared(accountId: string, before: string | null): void;
   /** Before someone is removed, and with them what they shared: the charges from private accounts stay seen. */
   keepTransactionsSharedWith(personId: number): void;
-  /** What stays shared of a private account goes to another account, one everyone sees. */
+  /** Before a private account is deleted, and what is shared from it with it: those charges stay seen. */
+  keepSharedChargesOf(accountId: string): void;
+  /** What stays shared of a private account goes to another one, just as private. */
   moveSharedTransactions(fromId: string, toId: string): void;
   /** You looked at the category the app picked, and it is right; null: not checked. */
   setCheckedCategory(transactionId: string, categoryId: number | null): void;

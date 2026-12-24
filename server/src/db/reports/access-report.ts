@@ -5,9 +5,6 @@ import { BaseReport } from './base-report.ts';
 
 type Asked<Id> = { id: Id; viewerId: number };
 
-const SEEN_TRANSACTIONS = `(
-  SELECT t.transaction_id FROM transactions t JOIN accounts a USING (account_id) WHERE ${SEES_TRANSACTION})`;
-
 export class AccessReport extends BaseReport implements IReadonlyAccessReport {
   #account = this.db.prepare<Asked<string>>(`SELECT 1 FROM accounts a WHERE a.account_id = :id AND ${SEES_ACCOUNT}`);
   #transaction = this.db.prepare<Asked<string>>(`
@@ -21,8 +18,10 @@ export class AccessReport extends BaseReport implements IReadonlyAccessReport {
       WHERE s.id = :id AND ${SEES_TRANSACTION}`);
   #payback = this.db.prepare<Asked<number>>(`
       SELECT 1 FROM paybacks p JOIN transaction_splits s ON s.id = p.split_id
-      WHERE p.id = :id AND s.transaction_id IN ${SEEN_TRANSACTIONS}
-        AND (p.transaction_id IS NULL OR p.transaction_id IN ${SEEN_TRANSACTIONS})`);
+      JOIN transactions t ON t.transaction_id = s.transaction_id JOIN accounts a USING (account_id)
+      WHERE p.id = :id AND ${SEES_TRANSACTION}
+        AND (p.transaction_id IS NULL OR EXISTS (SELECT 1 FROM transactions t JOIN accounts a USING (account_id)
+          WHERE t.transaction_id = p.transaction_id AND ${SEES_TRANSACTION}))`);
   #link = this.db.prepare<Asked<string>>(`SELECT 1 FROM items i WHERE i.item_id = :id AND ${SEES_LINK}`);
 
   seesAccount(accountId: string, viewerId: number): boolean {

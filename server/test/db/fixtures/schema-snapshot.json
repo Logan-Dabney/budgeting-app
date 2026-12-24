@@ -2,7 +2,7 @@
   "userVersion": 1,
   "tables": {
     "accounts": {
-      "sql": "CREATE TABLE accounts (\n  account_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  official_name TEXT,\n  mask TEXT,\n  type TEXT,\n  subtype TEXT,\n  balance_current REAL,\n  balance_available REAL,\n  balance_limit REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, interest_rate REAL, min_payment REAL, note TEXT, next_payment_due TEXT, terms_source TEXT, import_column_map TEXT, institution_name TEXT, added_at TEXT, person_id INTEGER REFERENCES people(id) ON DELETE SET NULL, added_by INTEGER REFERENCES people(id) ON DELETE RESTRICT, private_from TEXT\n  CHECK (private_from IS NULL OR (private_from IS date(private_from) AND added_by IS NOT NULL)))",
+      "sql": "CREATE TABLE accounts (\n  account_id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  official_name TEXT,\n  mask TEXT,\n  type TEXT,\n  subtype TEXT,\n  balance_current REAL,\n  balance_available REAL,\n  balance_limit REAL,\n  iso_currency_code TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n, interest_rate REAL, min_payment REAL, note TEXT, next_payment_due TEXT, terms_source TEXT, import_column_map TEXT, institution_name TEXT, added_at TEXT, person_id INTEGER REFERENCES people(id) ON DELETE SET NULL, added_by INTEGER REFERENCES people(id) ON DELETE RESTRICT, private_from TEXT\n  CHECK (private_from IS date(private_from)))",
       "columns": [
         {
           "name": "account_id",
@@ -2497,7 +2497,7 @@
   "views": [
     {
       "name": "account_labels",
-      "sql": "CREATE VIEW account_labels AS SELECT a.account_id, a.type, a.subtype, a.person_id,\n      CASE WHEN a.private_from IS NULL THEN a.name ELSE COALESCE(p.name, 'Someone') || '’s private account' END AS name\n    FROM accounts a LEFT JOIN people p ON p.id = a.added_by"
+      "sql": "CREATE VIEW account_labels AS SELECT a.account_id, a.type, a.subtype, a.person_id,\n      CASE WHEN a.private_from IS NULL OR a.added_by IS NULL THEN a.name ELSE COALESCE(p.name, 'Someone') || '’s private account' END AS name\n    FROM accounts a LEFT JOIN people p ON p.id = a.added_by"
     },
     {
       "name": "shared_accounts",

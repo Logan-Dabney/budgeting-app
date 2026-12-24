@@ -10,6 +10,8 @@ export interface IReadonlyPaybackStore {
   /** What a transaction pays back, the newest link first. */
   getPaybacksFromTransactionNewestFirst(transactionId: string): PaybackRow[];
   hasPayback(splitId: number, transactionId: string): boolean;
+  /** Whether a transaction pays back another one, or is paid back by one; cash doesn't count. */
+  hasLinkedPayback(transactionId: string): boolean;
 }
 
 export interface IPaybackStore extends IReadonlyPaybackStore {
@@ -17,7 +19,7 @@ export interface IPaybackStore extends IReadonlyPaybackStore {
   setPaybackAmount(id: number, amount: number): void;
   deletePayback(id: number): void;
   /**
-   * After who sees a charge or a payment changed: a link between one everyone sees and one only its owner sees
+   * After who sees an account changed: a link between one everyone sees and one only its owner sees
    * becomes cash of that day. What is still owed stays the same, and nobody's number counts what they can't see.
    */
   separatePaybacks(): void;

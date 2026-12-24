@@ -170,15 +170,17 @@ Everything the app does, screen by screen. Want to see it first? Run the
   - You still see it in Accounts and Activity, marked "Only you", and in your own export. Your auto-rules sort its
     transactions, but one of them can't make a rule, because everyone sees those.
   - To share one charge from it, open it and use "Share with Sam". They see that charge as from "Alex’s private account",
-    and it counts in the budget.
-    They also see its note and photos.
-  - A payment linked to a charge it pays back (Owed to you) counts as cash once only one of the two is private.
+    and it counts in the budget. They also see its
+    note and photos.
+  - Everyone sees a charge and the payment that pays it back (Owed to you), or neither: unlink them before you share one.
+    They stay linked when their account goes private. If only one account is shared again, the payment counts as cash.
+  - A private home gets no automatic value, because how many lookups are left is everyone's to see.
   - Money you move between it and a shared account is a transfer. If you pay yourself from it, give the money that came in
     an income category.
   - Pick "Everyone" to share it again, with its whole history.
   - Removing someone deletes the accounts only they see, for good, and a later sync leaves those out. What everyone saw
-    of one stays, in an empty account named "Sam’s former account", so past months don't change.
-  - A member can delete their own private account, unless others still see some of its earlier transactions.
+    of one stays in Activity, under "Sam’s former account", so past months don't change. The same goes when you unlink
+    its bank or remove it yourself. A charge you shared with someone who is removed stays shared.
   - It keeps an account out of the app for the others. Whoever runs the server can still read the database and its
     backups, or set someone a new passcode and sign in as them, which signs that person out and tells them.
 - **Who owes whom**: when one of you pays from their own account for something you share, open the charge in Activity and

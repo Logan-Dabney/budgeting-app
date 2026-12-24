@@ -17,11 +17,6 @@ export interface IHouseholdService {
   setAccountPrivate(accountId: string, person: SignedInPerson, isPrivate: unknown): Promise<AccountRow>;
   /** Whether only one person sees it; false for no such account. */
   isPrivateAccount(accountId: string): boolean;
-  /**
-   * A member may remove their own private account when nobody else ever saw anything of it: 403 when everyone still
-   * sees some of its transactions, or past months would change. The owner always may.
-   */
-  checkMayRemovePrivateAccount(accountId: string, person: SignedInPerson): void;
   /** `only_me` from the app, for accounts about to be added: false when left out, 400 when there is nobody else. */
   checkOnlyMe(value: unknown): boolean;
 }

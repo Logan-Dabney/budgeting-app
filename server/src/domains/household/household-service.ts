@@ -11,6 +11,7 @@ import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts
 import type { AccountRow } from '../../db/types/account.ts';
 import type { IMortgageService } from '../accounts/interfaces/mortgage-service.ts';
 import type { IAlertService } from '../alerts/interfaces/alert-service.ts';
+import type { IPendingChargeService } from '../transactions/interfaces/pending-charge-service.ts';
 import type { IPushService } from '../alerts/interfaces/push-service.ts';
 import type { RaisedAlert } from '../alerts/types/alert.ts';
 import type { Person } from '../../../../shared/types/people.ts';
@@ -30,6 +31,7 @@ export class HouseholdService implements IHouseholdService {
   #mortgageService: IMortgageService;
   #netWorthService: INetWorthService;
   #alertService: IAlertService;
+  #pendingChargeService: IPendingChargeService;
   #pushService: IPushService;
   #transactionRunner: ITransactionRunner;
   #dateService: IReadonlyDateService;
@@ -45,6 +47,7 @@ export class HouseholdService implements IHouseholdService {
     mortgageService,
     netWorthService,
     alertService,
+    pendingChargeService,
     pushService,
     transactionRunner,
     dateService,
@@ -59,6 +62,7 @@ export class HouseholdService implements IHouseholdService {
     mortgageService: IMortgageService;
     netWorthService: INetWorthService;
     alertService: IAlertService;
+    pendingChargeService: IPendingChargeService;
     pushService: IPushService;
     transactionRunner: ITransactionRunner;
     dateService: IReadonlyDateService;
@@ -73,6 +77,7 @@ export class HouseholdService implements IHouseholdService {
     this.#mortgageService = mortgageService;
     this.#netWorthService = netWorthService;
     this.#alertService = alertService;
+    this.#pendingChargeService = pendingChargeService;
     this.#pushService = pushService;
     this.#transactionRunner = transactionRunner;
     this.#dateService = dateService;
@@ -90,19 +95,6 @@ export class HouseholdService implements IHouseholdService {
 
   isPrivateAccount(accountId: string): boolean {
     return Boolean(this.#accountStore.getAccountById(accountId)?.private_from);
-  }
-
-  checkMayRemovePrivateAccount(accountId: string, person: SignedInPerson): void {
-    if (person.role === 'owner') return;
-    const owner = this.#readonlyPersonStore.getOwner().name;
-    if (
-      this.#transactionStore.hasSharedTransactionsOf(accountId) ||
-      this.#investmentActivityStore.hasSharedActivityOf(accountId)
-    )
-      throw new HttpError(
-        403,
-        `Others still see some of this account's charges, so it can't go. Let everyone see it, then ask ${owner} to remove it.`,
-      );
   }
 
   checkOnlyMe(value: unknown): boolean {
@@ -127,7 +119,13 @@ export class HouseholdService implements IHouseholdService {
     const raised = this.#transactionRunner.runInTransaction(() => {
       const from = isPrivate ? this.#dateService.getToday() : null;
       if (from) this.#accountStore.setAccountPrivate(accountId, person.id, from);
-      else this.#accountStore.shareAccount(accountId);
+      else {
+        this.#accountStore.shareAccount(accountId);
+        // A bank's copy of an imported charge that waited while only one of the two was everyone's to see.
+        this.#pendingChargeService.replaceImportedTwins(
+          this.#transactionStore.getTransactionsSyncedWhilePrivate(accountId),
+        );
+      }
       this.#transactionStore.setStaysShared(accountId, from);
       this.#investmentActivityStore.setStaysShared(accountId, from);
       this.#paybackStore.separatePaybacks();

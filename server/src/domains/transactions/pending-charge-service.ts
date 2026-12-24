@@ -3,6 +3,7 @@
 // which; for SimpleFIN, domains/accounts/simplefin-sync-service.ts works it out. The same moves from a
 // transaction imported from a file to the bank's own copy of it.
 import { IMPORT_MATCH_DAYS } from '../../config/constants.ts';
+import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IPaybackStore } from '../../db/interfaces/payback-store.ts';
 import type { ITransactionStore } from '../../db/interfaces/transaction-store.ts';
 import type { ImportedTwinQuery } from '../../db/types/transaction.ts';
@@ -16,6 +17,7 @@ import type { ISharedCostService } from '../household/interfaces/shared-cost-ser
 export class PendingChargeService implements IPendingChargeService {
   #transactionStore: ITransactionStore;
   #paybackStore: IPaybackStore;
+  #readonlyAccountStore: IReadonlyAccountStore;
   #receiptService: IReceiptService;
   #splitService: ISplitService;
   #paybackService: IPaybackService;
@@ -25,6 +27,7 @@ export class PendingChargeService implements IPendingChargeService {
   constructor({
     transactionStore,
     paybackStore,
+    readonlyAccountStore,
     receiptService,
     splitService,
     paybackService,
@@ -33,6 +36,7 @@ export class PendingChargeService implements IPendingChargeService {
   }: {
     transactionStore: ITransactionStore;
     paybackStore: IPaybackStore;
+    readonlyAccountStore: IReadonlyAccountStore;
     receiptService: IReceiptService;
     splitService: ISplitService;
     paybackService: IPaybackService;
@@ -41,6 +45,7 @@ export class PendingChargeService implements IPendingChargeService {
   }) {
     this.#transactionStore = transactionStore;
     this.#paybackStore = paybackStore;
+    this.#readonlyAccountStore = readonlyAccountStore;
     this.#receiptService = receiptService;
     this.#splitService = splitService;
     this.#paybackService = paybackService;
@@ -90,7 +95,12 @@ export class PendingChargeService implements IPendingChargeService {
     const importedId = this.#transactionStore.getImportedTwinId(t, options);
     if (!importedId) return false;
     // It could be another purchase, which everyone would then see.
-    if (!options.sameName && this.#transactionStore.getTransactionById(importedId)?.stays_shared) return false;
+    if (
+      !options.sameName &&
+      this.#readonlyAccountStore.getAccountById(t.account_id)?.private_from &&
+      this.#transactionStore.isSharedTransaction(importedId)
+    )
+      return false;
     const pair = [{ transaction_id: t.transaction_id, pending_transaction_id: importedId }];
     this.#receiptService.carryReceiptsToPosted(pair);
     const was = this.#transactionStore.getTransactionById(t.transaction_id);

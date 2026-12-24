@@ -586,7 +586,7 @@ function ManualSheet({
   account,
   kinds,
   propertyTypes = [],
-  autoAvailable,
+  autoAvailable: hasLookups,
   mortgages: allMortgages = [],
   onClose,
   onSaved,
@@ -614,7 +614,7 @@ function ManualSheet({
   const [address, setAddress] = useState(account.address || '');
   const [propertyType, setPropertyType] = useState(account.property_type || 'Single Family');
   // New homes start with automatic updates on when the server has a RentCast key.
-  const [auto, setAuto] = useState(account.account_id ? Boolean(account.auto_update) : Boolean(autoAvailable));
+  const [auto, setAuto] = useState(account.account_id ? Boolean(account.auto_update) : Boolean(hasLookups));
   const [mortgageId, setMortgageId] = useState(account.mortgage_account_id || '');
   const [beds, setBeds] = useState(account.bedrooms ?? '');
   const [baths, setBaths] = useState(account.bathrooms ?? '');
@@ -625,6 +625,8 @@ function ManualSheet({
   const [savedId, setSavedId] = useState(account.account_id);
   const debt = kinds.find((k) => k.id === kind)?.debt;
   const home = kind === 'property';
+  // A private home gets none: how many lookups are left this month is everyone's to see.
+  const autoAvailable = hasLookups && !people.onlyMe;
   // With automatic updates, the estimate fills in the value; you don't type it.
   const autoValue = Boolean(home && auto && autoAvailable && address.trim());
 
@@ -780,9 +782,11 @@ function ManualSheet({
               </label>
             ) : (
               <p className="muted small">
-                {isOwner
-                  ? 'Want the value to update itself? Add a free RentCast key in Settings › Keys and services. Until then, type the value in.'
-                  : 'Type the value in, and update it when it changes.'}
+                {people.onlyMe
+                  ? 'Type the value in, and update it when it changes. The app doesn’t look up the value of a home only you see.'
+                  : isOwner
+                    ? 'Want the value to update itself? Add a free RentCast key in Settings › Keys and services. Until then, type the value in.'
+                    : 'Type the value in, and update it when it changes.'}
               </p>
             )}
             {account.value_error && auto && (

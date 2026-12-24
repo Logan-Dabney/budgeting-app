@@ -92,8 +92,9 @@ export class AccountStore extends BaseStore implements IAccountStore {
     'SELECT * FROM accounts WHERE added_by = ? AND private_from IS NOT NULL',
   );
   #madePrivate = this.db.prepare<{ after: string; to: string }, AccountMadePrivate>(`
-      SELECT p.name AS person, a.private_from AS date FROM accounts a JOIN people p ON p.id = a.added_by
-      WHERE a.private_from > :after AND a.private_from <= :to ORDER BY a.private_from, p.name`);
+      SELECT COALESCE(p.name, 'Someone') AS person, a.private_from AS date
+      FROM accounts a LEFT JOIN people p ON p.id = a.added_by
+      WHERE a.private_from > :after AND a.private_from <= :to ORDER BY a.private_from, person`);
   #setImportColumnMap = this.db.prepare<{ account_id: string; column_map: string }>(
     'UPDATE accounts SET import_column_map = :column_map WHERE account_id = :account_id',
   );

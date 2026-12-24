@@ -9,7 +9,7 @@ import { HttpError, badRequest, notFound } from '../../utils/http-errors.ts';
 import { formatMoneyAbs, fromCents, toCents } from '../../utils/money.ts';
 import { isObject } from '../../utils/values.ts';
 import type { ISharedCostStore } from '../../db/interfaces/shared-cost-store.ts';
-import type { IPaybackStore } from '../../db/interfaces/payback-store.ts';
+import type { IReadonlyPaybackStore } from '../../db/interfaces/payback-store.ts';
 import type { ISettleUpStore } from '../../db/interfaces/settle-up-store.ts';
 import type { IUsualSplitStore } from '../../db/interfaces/usual-split-store.ts';
 import type { IReadonlyPersonStore } from '../../db/interfaces/person-store.ts';
@@ -35,7 +35,7 @@ type Part = Pick<CostShare, 'percent' | 'fixed_amount'>;
 export class SharedCostService implements ISharedCostService {
   #sharedCostStore: ISharedCostStore;
   #settleUpStore: ISettleUpStore;
-  #paybackStore: IPaybackStore;
+  #readonlyPaybackStore: IReadonlyPaybackStore;
   #usualSplitStore: IUsualSplitStore;
   #readonlyPersonStore: IReadonlyPersonStore;
   #sharedCostReport: IReadonlySharedCostReport;
@@ -43,21 +43,21 @@ export class SharedCostService implements ISharedCostService {
   constructor({
     sharedCostStore,
     settleUpStore,
-    paybackStore,
+    readonlyPaybackStore,
     usualSplitStore,
     readonlyPersonStore,
     sharedCostReport,
   }: {
     sharedCostStore: ISharedCostStore;
     settleUpStore: ISettleUpStore;
-    paybackStore: IPaybackStore;
+    readonlyPaybackStore: IReadonlyPaybackStore;
     usualSplitStore: IUsualSplitStore;
     readonlyPersonStore: IReadonlyPersonStore;
     sharedCostReport: IReadonlySharedCostReport;
   }) {
     this.#sharedCostStore = sharedCostStore;
     this.#settleUpStore = settleUpStore;
-    this.#paybackStore = paybackStore;
+    this.#readonlyPaybackStore = readonlyPaybackStore;
     this.#usualSplitStore = usualSplitStore;
     this.#readonlyPersonStore = readonlyPersonStore;
     this.#sharedCostReport = sharedCostReport;
@@ -78,6 +78,12 @@ export class SharedCostService implements ISharedCostService {
     const { person_id: otherId, percent = null, amount = null } = body ?? {};
     const shared = this.#sharedCostStore.getSharedCostOfTransaction(transactionId);
     const before = { transaction_id: transactionId, share: shared ? toShare(shared) : null };
+    if (Boolean(shared) !== (otherId !== null) && this.#isTiedToPayback(charge))
+      throw badRequest(
+        shared
+          ? 'Everyone sees what this is linked to, under Owed to you or as a payment. Unlink that first'
+          : 'This is linked to something only you see, under Owed to you or as a payment. Unlink that first',
+      );
     if (otherId === null) {
       if (shared) this.deleteSharedCost(personId, shared.id);
       return { share: null, before };
@@ -91,12 +97,14 @@ export class SharedCostService implements ISharedCostService {
     const shared = this.#sharedCostStore.getSharedCostOfTransaction(transactionId);
     if (!share) {
       if (!shared || !isBetween(shared, personId) || this.#getOnlyOneToStop(shared, personId)) return false;
-      this.#endShare(shared.id);
+      if (this.#isTiedToPayback(this.#sharedCostReport.getShareableCharge(transactionId))) return false;
+      this.#sharedCostStore.deleteSharedCost(shared.id);
       return true;
     }
     const other = this.#getOther(personId, share.person_id);
     const charge = this.#sharedCostReport.getShareableCharge(transactionId);
     if (!charge || charge.not_spending || (shared && !isBetween(shared, personId))) return false;
+    if (!shared && this.#isTiedToPayback(charge)) return false;
     // Whether this one can be shared depends on its account: the rest of the list still is.
     const payer = shared?.paid_by ?? charge.account_person_id;
     if (payer === null || (payer !== personId && payer !== other.id)) return false;
@@ -111,9 +119,10 @@ export class SharedCostService implements ISharedCostService {
     const charge = this.#sharedCostReport.getShareableCharge(transactionId);
     const shared = this.#sharedCostStore.getSharedCostOfTransaction(transactionId);
     if (!charge || (shared && !isBetween(shared, personId))) return false;
+    if (Boolean(shared) !== Boolean(share) && this.#isTiedToPayback(charge)) return false;
     if (!share) {
       if (shared && this.#getOnlyOneToStop(shared, personId)) return false;
-      if (shared) this.#endShare(shared.id);
+      if (shared) this.#sharedCostStore.deleteSharedCost(shared.id);
       return true;
     }
     if (!isObject(share) || !isBetween(share, personId)) throw badRequest('Unknown share');
@@ -232,7 +241,9 @@ export class SharedCostService implements ISharedCostService {
     const onlyOne = this.#getOnlyOneToStop(cost, personId);
     if (onlyOne)
       throw badRequest(`It is from ${onlyOne.name}’s private account, so only ${onlyOne.name} can stop sharing it`);
-    this.#endShare(cost.id);
+    if (cost.transaction_id && this.#isTiedToPayback(this.#sharedCostReport.getShareableCharge(cost.transaction_id)))
+      throw badRequest('Everyone sees what this is linked to, under Owed to you or as a payment. Unlink that first');
+    this.#sharedCostStore.deleteSharedCost(cost.id);
     return cost.transaction_id === null ? null : { transaction_id: cost.transaction_id, share: toShare(cost) };
   }
 
@@ -241,6 +252,12 @@ export class SharedCostService implements ISharedCostService {
   #getOnlyOneToStop({ transaction_id: id }: SharedCostRow, personId: number): PersonRow | undefined {
     const owner = id === null ? null : this.#sharedCostReport.getShareableCharge(id)?.private_to;
     return owner && owner !== personId ? this.#readonlyPersonStore.getPersonById(owner) : undefined;
+  }
+
+  // From a private account, sharing it or stopping that changes who sees it. What it is linked to, a payment or the
+  // charge it pays back, would be seen by others than it is, and money would count twice or not at all.
+  #isTiedToPayback(charge: ShareableCharge | undefined): boolean {
+    return Boolean(charge?.private_to) && this.#readonlyPaybackStore.hasLinkedPayback(charge!.transaction_id);
   }
 
   /** Someone who uses the app, other than `personId`. */
@@ -280,14 +297,7 @@ export class SharedCostService implements ISharedCostService {
       date: charge.date,
       ...share,
     });
-    this.#paybackStore.separatePaybacks();
     return share;
-  }
-
-  // One from a private account is only its owner's again.
-  #endShare(id: number): void {
-    this.#sharedCostStore.deleteSharedCost(id);
-    this.#paybackStore.separatePaybacks();
   }
 }
 

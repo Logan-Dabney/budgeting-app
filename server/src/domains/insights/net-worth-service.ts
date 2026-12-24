@@ -2,7 +2,7 @@
 // minus credit cards and loans.
 import { fromSqliteUtcTime } from '../../utils/dates.ts';
 import { round2 } from '../../utils/money.ts';
-import { ACCOUNT_ADDED_DATES_FROM, INVESTMENT_ACCOUNT_TYPES } from '../../config/constants.ts';
+import { ACCOUNT_ADDED_DATES_FROM, INVESTMENT_ACCOUNT_TYPES, PRIVATE_FROM_START } from '../../config/constants.ts';
 import type { IReadonlyAccountStore } from '../../db/interfaces/account-store.ts';
 import type { INetWorthSnapshotStore } from '../../db/interfaces/net-worth-snapshot-store.ts';
 import type { IReadonlyDateService } from '../dates/interfaces/date-service.ts';
@@ -62,7 +62,7 @@ export class NetWorthService implements INetWorthService {
     // Nothing to record before the first account. After the last one went private, there is: it left net worth.
     if (
       this.#readonlyAccountStore.countSharedAccounts() === 0 &&
-      !this.#netWorthSnapshotStore.getLastNetWorthSnapshotOnOrBefore(date)
+      !this.#readonlyAccountStore.getAccountsMadePrivate(PRIVATE_FROM_START, date).length
     )
       return null;
     const { home_value: _h, home_equity: _e, ...nw } = this.getCurrentNetWorth();

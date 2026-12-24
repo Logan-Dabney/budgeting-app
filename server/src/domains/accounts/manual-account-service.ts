@@ -9,6 +9,8 @@ import { HttpError } from '../../utils/http-errors.ts';
 import { toNumberOrNull } from '../../utils/values.ts';
 import type { AccountRow, ManualAccountFields } from '../../db/types/account.ts';
 import type { ISharedCostService } from '../household/interfaces/shared-cost-service.ts';
+import type { ITransactionRunner } from '../../db/interfaces/transaction-runner.ts';
+import type { IFormerAccountService } from './interfaces/former-account-service.ts';
 import type { ILinkStore } from '../../db/interfaces/link-store.ts';
 import type { IAccountStore } from '../../db/interfaces/account-store.ts';
 import type { IReadonlyAccountReport } from '../../db/interfaces/account-report.ts';
@@ -127,6 +129,8 @@ export class ManualAccountService implements IManualAccountService {
   #homeValueService: IHomeValueService;
   #netWorthService: INetWorthService;
   #sharedCostService: ISharedCostService;
+  #formerAccountService: IFormerAccountService;
+  #transactionRunner: ITransactionRunner;
 
   constructor({
     linkStore,
@@ -138,6 +142,8 @@ export class ManualAccountService implements IManualAccountService {
     homeValueService,
     netWorthService,
     sharedCostService,
+    formerAccountService,
+    transactionRunner,
   }: {
     linkStore: ILinkStore;
     accountStore: IAccountStore;
@@ -148,6 +154,8 @@ export class ManualAccountService implements IManualAccountService {
     homeValueService: IHomeValueService;
     netWorthService: INetWorthService;
     sharedCostService: ISharedCostService;
+    formerAccountService: IFormerAccountService;
+    transactionRunner: ITransactionRunner;
   }) {
     this.#linkStore = linkStore;
     this.#accountStore = accountStore;
@@ -158,6 +166,8 @@ export class ManualAccountService implements IManualAccountService {
     this.#homeValueService = homeValueService;
     this.#netWorthService = netWorthService;
     this.#sharedCostService = sharedCostService;
+    this.#formerAccountService = formerAccountService;
+    this.#transactionRunner = transactionRunner;
   }
 
   #ensureManualItem() {
@@ -271,10 +281,15 @@ export class ManualAccountService implements IManualAccountService {
   }
 
   deleteManualAccount(id: string): boolean {
-    const deleted = this.#accountStore.deleteManualAccount(id) > 0;
-    // Money that paid someone back may have gone with it.
-    this.#sharedCostService.fitSharesToCharges();
-    return deleted;
+    const account = this.#getManualAccount(id);
+    if (!account) return false;
+    this.#transactionRunner.runInTransaction(() => {
+      this.#formerAccountService.keepSharedHistory(account);
+      this.#accountStore.deleteManualAccount(id);
+      // Money that paid someone back may have gone with it.
+      this.#sharedCostService.fitSharesToCharges();
+    });
+    return true;
   }
 
   // Interest rate and minimum payment for any card or loan, linked or manual.

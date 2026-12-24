@@ -6,8 +6,6 @@ import type { SyncedActivity, InvestmentCashKind } from '../types/investment-act
 export interface IReadonlyInvestmentActivityStore {
   /** Whether any activity was saved for these accounts. */
   hasActivityForAccounts(accountIds: string[]): boolean;
-  /** Whether everyone sees any of an account's activity, also of a private one. */
-  hasSharedActivityOf(accountId: string): boolean;
   /**
    * Cash of one kind from `from` up to and including `to` (no end when left out), as a
    * positive number; null when there is none.
@@ -20,6 +18,6 @@ export interface IInvestmentActivityStore extends IReadonlyInvestmentActivitySto
   upsertInvestmentActivity(activity: SyncedActivity): void;
   /** Like ITransactionStore's: an account becomes private from `before` on, or, with null, everyone's again. */
   setStaysShared(accountId: string, before: string | null): void;
-  /** What stays shared of a private account goes to another account, one everyone sees. */
+  /** What stays shared of a private account goes to another one, just as private. */
   moveSharedActivity(fromId: string, toId: string): void;
 }

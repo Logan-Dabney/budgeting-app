@@ -149,16 +149,28 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
       UPDATE transactions SET stays_shared =
         MAX(stays_shared, COALESCE((SELECT stays_shared FROM transactions WHERE transaction_id = :pendingId), 0))
       WHERE transaction_id = :postedId`);
-  #setStaysShared = this.db.prepare<{ accountId: string; before: string | null }>(
-    'UPDATE transactions SET stays_shared = COALESCE(date < :before, 0) WHERE account_id = :accountId',
-  );
+  // A payment linked to what it pays back was seen with it, also one of today: apart, it would count twice.
+  #setStaysShared = this.db.prepare<{ accountId: string; before: string | null }>(`
+      UPDATE transactions SET stays_shared = CASE WHEN :before IS NULL THEN 0 ELSE
+        date < :before
+        OR EXISTS (SELECT 1 FROM paybacks p WHERE p.transaction_id = transactions.transaction_id)
+        OR EXISTS (SELECT 1 FROM transaction_splits s JOIN paybacks p ON p.split_id = s.id
+          WHERE s.transaction_id = transactions.transaction_id AND p.transaction_id IS NOT NULL) END
+      WHERE account_id = :accountId`);
+  #keepShared = this.db.prepare<[accountId: string]>(`
+      UPDATE transactions SET stays_shared = 1
+      WHERE account_id = ? AND transaction_id IN (SELECT transaction_id FROM shared_costs)`);
   #keepSharedWith = this.db.prepare<{ personId: number }>(`
       UPDATE transactions SET stays_shared = 1
       WHERE transaction_id IN (SELECT transaction_id FROM shared_costs WHERE paid_by = :personId OR owed_by = :personId)
         AND account_id IN (SELECT account_id FROM accounts WHERE private_from IS NOT NULL)`);
+  #syncedWhilePrivate = this.db.prepare<[accountId: string], ImportedTwinQuery>(`
+      SELECT transaction_id, account_id, date, amount, name FROM transactions
+      WHERE account_id = ? AND import_source IS NULL AND pending = 0 AND stays_shared = 0`);
   #anySharedOf = this.db.prepare<[accountId: string]>('SELECT 1 FROM shared_transactions WHERE account_id = ? LIMIT 1');
+  // Its bank won't say any more whether a pending one posted.
   #moveShared = this.db.prepare<{ fromId: string; toId: string }>(
-    'UPDATE transactions SET account_id = :toId, stays_shared = 0 WHERE account_id = :fromId AND stays_shared = 1',
+    'UPDATE transactions SET account_id = :toId, pending = 0 WHERE account_id = :fromId AND stays_shared = 1',
   );
   #setChecked = this.db.prepare<{ transactionId: string; categoryId: number | null }>(
     'UPDATE transactions SET checked_category_id = :categoryId WHERE transaction_id = :transactionId',
@@ -322,6 +334,14 @@ export class TransactionStore extends BaseStore implements ITransactionStore {
 
   setStaysShared(accountId: string, before: string | null): void {
     this.#setStaysShared.run({ accountId, before });
+  }
+
+  keepSharedChargesOf(accountId: string): void {
+    this.#keepShared.run(accountId);
+  }
+
+  getTransactionsSyncedWhilePrivate(accountId: string): ImportedTwinQuery[] {
+    return this.#syncedWhilePrivate.all(accountId);
   }
 
   keepTransactionsSharedWith(personId: number): void {

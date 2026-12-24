@@ -211,6 +211,23 @@ test('an account you enter yourself is private from the start', async () => {
   expect(sent()[0].body).toMatchObject({ name: 'Gift money', only_me: true });
 });
 
+test('a home only you see has no automatic value to turn on', async () => {
+  answers['/manual-accounts'] = {
+    accounts: [],
+    kinds: [{ id: 'property', label: 'Home', debt: false }],
+    property_types: ['Condo'],
+    home_value_auto: true,
+  };
+  show(setup());
+  fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+  const sheet = await screen.findByRole('dialog', { name: 'Add an account' });
+  fireEvent.change(within(sheet).getByRole('combobox'), { target: { value: 'property' } });
+  expect(within(sheet).getByLabelText(/^Update the value automatically/)).toBeTruthy();
+  fireEvent.click(sees(sheet).getByRole('radio', { name: 'Only me' }));
+  expect(within(sheet).queryByLabelText(/^Update the value automatically/)).toBeNull();
+  expect(within(sheet).getByText(/doesn’t look up the value of a home only you see/)).toBeTruthy();
+});
+
 test('a bank can be unlinked by who linked it, and says who can fix it', async () => {
   show(setup());
   await screen.findByText(/Sam can do that by unlinking it/);
