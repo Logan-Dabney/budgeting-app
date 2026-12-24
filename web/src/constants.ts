@@ -82,7 +82,7 @@ export const THEMES = [
   {
     id: 'night-blue',
     label: 'Night blue',
-    note: 'Cool blue, a color for each category',
+    note: 'Cool blue, categories in color',
     bar: { light: '#eef1f6', dark: '#000814' },
   },
 ] as const;

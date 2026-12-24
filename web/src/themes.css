@@ -31,6 +31,8 @@
   --hero-muted: var(--muted);
   --hero-chip: var(--surface-2);
   --hero-glow: none;
+  --hero-error-bg: var(--neg-soft);
+  --hero-error-text: var(--neg);
   --hero-shadow: none;
   --ring-track: var(--line);
   --ring: var(--text);
@@ -54,13 +56,13 @@
   --tint-travel: var(--surface-2);
   --tint-other: var(--surface-2);
   --class-stocks: #32302f;
-  --class-etfs: #76716e;
-  --class-funds: #a09b97;
-  --class-bonds: #c9c5c1;
-  --class-crypto: #5b5753;
-  --class-options: #8b8682;
-  --class-cash: #dcd9d6;
-  --class-other: #b5b0ac;
+  --class-etfs: #8d8885;
+  --class-funds: #b9b4b0;
+  --class-bonds: #a39e9a;
+  --class-crypto: #635e5b;
+  --class-options: #4a4644;
+  --class-cash: #cfcbc7;
+  --class-other: #767270;
   --shadow: none;
   --shadow-float: 0 0 0 1px var(--line);
   --r-xl: 20px;
@@ -102,13 +104,13 @@
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%23f3f1ef' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.5 3.5L15 7' fill='none' stroke='%23171615' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     --class-stocks: #f3f1ef;
-    --class-etfs: #a5a19e;
-    --class-funds: #7d7976;
-    --class-bonds: #5a5653;
-    --class-crypto: #c9c5c1;
-    --class-options: #908b87;
-    --class-cash: #474340;
-    --class-other: #6a6562;
+    --class-etfs: #8f8a86;
+    --class-funds: #65605d;
+    --class-bonds: #7a7571;
+    --class-crypto: #bcb7b3;
+    --class-options: #dcd9d6;
+    --class-cash: #524e4b;
+    --class-other: #a5a09c;
     --shadow: none;
     --shadow-float: 0 0 0 1px var(--line);
   }
@@ -144,6 +146,8 @@
   --hero-muted: var(--muted);
   --hero-chip: var(--surface-2);
   --hero-glow: none;
+  --hero-error-bg: var(--neg-soft);
+  --hero-error-text: var(--neg);
   --hero-shadow: var(--shadow);
   --ring-track: var(--line);
   --ring: var(--accent);
@@ -157,14 +161,14 @@
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.5 3.5L15 7' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --bar-income: #0a8a5c;
   --bar-housing: #1c6cff;
-  --bar-utilities: #c98600;
-  --bar-groceries: #12a150;
-  --bar-dining: #f07014;
+  --bar-utilities: #bb7d00;
+  --bar-groceries: #129f4f;
+  --bar-dining: #df6813;
   --bar-transportation: #0b93a5;
   --bar-shopping: #e0357c;
-  --bar-health: #12a594;
+  --bar-health: #119b8b;
   --bar-entertainment: #a14bc4;
-  --bar-travel: #2f94e0;
+  --bar-travel: #2e90d9;
   --bar-other: #7383a0;
   --tint-income: color-mix(in srgb, var(--bar-income) 16%, var(--surface));
   --tint-housing: color-mix(in srgb, var(--bar-housing) 16%, var(--surface));
@@ -179,8 +183,8 @@
   --tint-other: color-mix(in srgb, var(--bar-other) 16%, var(--surface));
   --class-stocks: #0f5cea;
   --class-etfs: #f07014;
-  --class-funds: #0b93a5;
-  --class-bonds: #c98600;
+  --class-funds: #14c0d4;
+  --class-bonds: #f5c542;
   --class-crypto: #e0357c;
   --class-options: #12a150;
   --class-cash: #a9b5c9;
@@ -191,7 +195,7 @@
   --r-lg: 18px;
   --r-md: 12px;
   --r-sm: 10px;
-  --fs-hero: 42px;
+  --fs-hero: 36px;
   --fs-screen: 30px;
   --fw-body: 450;
   --fw-text: 500;
@@ -290,6 +294,20 @@
   background-color: var(--surface-2);
   border-radius: var(--r-md);
 }
+/* A box inside a gray box takes the page's color, so it still reads as a field. */
+[data-theme='quiet'] .split-row .tag-select {
+  background-color: var(--surface);
+}
+/* Links are the text's own color here, so an underline says they can be tapped. An arrow does too. */
+[data-theme='quiet'] :is(button.link, .as-link):not(.add-btn, .danger, :has(.link-arrow)) {
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+[data-theme='quiet'] :is(.header-actions, .sheet-head, .select-bar, .toast, .receipt-viewer-top) button.link {
+  text-decoration: none;
+}
 /* A day's list, and Settings' one-row cards, have rows with their own height. */
 [data-theme='quiet'] .day .card {
   padding: 0;
@@ -335,5 +353,18 @@
 }
 [data-theme='night-blue'] .cat-icon {
   border-radius: var(--r-md);
-  background: var(--tint);
+  background: var(--tint, var(--accent-soft)); /* a fund's icon has no tint */
+}
+
+/* ---- Both: the big number on Budget stays on one line, clear of the ring on the narrowest phones. ---- */
+:is([data-theme='quiet'], [data-theme='night-blue']) .budget-hero strong {
+  white-space: nowrap;
+}
+@media (max-width: 359px) {
+  [data-theme='quiet'] {
+    --fs-hero: 38px;
+  }
+  [data-theme='night-blue'] {
+    --fs-hero: 30px;
+  }
 }

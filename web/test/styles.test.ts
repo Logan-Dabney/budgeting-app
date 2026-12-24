@@ -118,6 +118,15 @@ test("each theme's status bar color is its page background", () => {
   for (const t of themes) expect(t.bar).toEqual({ light: t.modes.light['--bg'], dark: t.modes.dark['--bg'] });
 });
 
+test("each category's bar stands out from its track", () => {
+  for (const { id, modes } of themes)
+    for (const tokens of [modes.light, modes.dark]) {
+      const bars = Object.keys(tokens).filter((k) => k.startsWith('--bar-'));
+      const faint = bars.filter((k) => contrast(tokens[k], tokens['--surface-2']) < 3);
+      expect({ [id]: faint }).toEqual({ [id]: [] });
+    }
+});
+
 test('font weights come from the tokens', () => {
   expect([...(css + themesCss).matchAll(/font-weight:\s*\d+/g)].map((m) => m[0])).toEqual([]);
 });

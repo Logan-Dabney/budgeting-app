@@ -14,6 +14,13 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- The saved theme (hooks/useTheme.ts) before the first paint, so the page doesn't flash in Original's
+         colors. The app sets the rest when it starts. -->
+    <script>
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem('budget.theme') || 'original';
+      } catch {}
+    </script>
     <!-- Original: iPhone uses its built-in rounded font, other devices get Nunito. Quiet: Hanken Grotesk.
          A browser downloads only the font the theme on screen uses. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />

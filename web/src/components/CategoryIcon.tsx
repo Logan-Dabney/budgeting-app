@@ -24,11 +24,10 @@ const CATEGORY_ART: Record<string, [emoji: string, line: string]> = {
 export function CategoryIcon({ name, small }: { name?: string | null; small?: boolean }) {
   const key = (name || 'uncategorized').toLowerCase();
   const [emoji, line] = CATEGORY_ART[key] ?? [];
-  const color = categoryColor(name);
   return (
     <span
       className={small ? 'cat-icon sm' : 'cat-icon'}
-      style={{ '--tint': `var(--tint-${color})`, '--cat-bar': `var(--bar-${color})` } as CSSProperties}
+      style={{ '--tint': `var(--tint-${categoryColor(name)})` } as CSSProperties}
       aria-hidden="true"
     >
       {line ? (
