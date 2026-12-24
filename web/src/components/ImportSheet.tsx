@@ -20,6 +20,9 @@ import type {
 const SHOWN_ROWS = 30;
 
 const TOO_LARGE = 'That file is too large. Download a shorter date range.';
+const TOO_LARGE_FOR_ANY = 'That file is too large. The app can read up to 15 MB.';
+const ZIPPED =
+  "That's a zip file. Open it first, and pick the file inside. For YNAB, that's the one with Register in its name.";
 
 const STATUS_LABEL: Record<ImportRowStatus, string> = {
   new: 'New',
@@ -41,7 +44,7 @@ export function ImportSheet({
 }: {
   accounts: ImportAccount[];
   onClose: () => void;
-  onImported: (added: number) => void;
+  onImported: (added: number, newCategories: number) => void;
 }) {
   const [accountId, setAccountId] = useState(accounts[0]?.account_id ?? '');
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
@@ -49,6 +52,8 @@ export function ImportSheet({
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [map, setMap] = useState<ImportColumnMap | null>(null);
   const [busy, setBusy] = useState(false);
+  // While an export is being added, closing the sheet would hide whether it worked.
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useError();
 
   const load = async (id: string, text: string, columnMap: ImportColumnMap | null) => {
@@ -67,17 +72,22 @@ export function ImportSheet({
   };
 
   const pickFile = async (e: ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
+    const input = e.target;
+    const f = input.files?.[0];
     if (!f) return;
+    const refuse = (err: unknown) => {
+      setError(err);
+      // Emptied, so picking the same file again is a change and tries it again.
+      input.value = '';
+    };
     setFile(null);
     setPreview(null);
     setAppPreview(null);
     setError(null);
-    if (f.size > MAX_APP_IMPORT_BYTES) {
-      setError(new Error(TOO_LARGE));
-      return;
-    }
+    if (f.size > MAX_APP_IMPORT_BYTES) return refuse(new Error(TOO_LARGE_FOR_ANY));
     const text = await f.text();
+    // How every zip starts.
+    if (text.startsWith('PK\x03\x04')) return refuse(new Error(ZIPPED));
     setBusy(true);
     try {
       const other = await previewAppImport(text, {});
@@ -87,15 +97,11 @@ export function ImportSheet({
         return;
       }
     } catch (err) {
-      setError(err);
-      return;
+      return refuse(err);
     } finally {
       setBusy(false);
     }
-    if (f.size > MAX_IMPORT_BYTES) {
-      setError(new Error(TOO_LARGE));
-      return;
-    }
+    if (f.size > MAX_IMPORT_BYTES) return refuse(new Error(TOO_LARGE));
     setFile({ name: f.name, text });
     // A new file starts from the account's saved columns, or a fresh guess.
     await load(accountId, text, null);
@@ -118,7 +124,7 @@ export function ImportSheet({
     setBusy(true);
     try {
       const res = await importTransactions(accountId, file.text, map);
-      onImported(res.added);
+      onImported(res.added, 0);
     } catch (err) {
       setError(err);
     } finally {
@@ -144,7 +150,7 @@ export function ImportSheet({
   const counts = preview?.counts;
 
   return (
-    <Sheet title="Import transactions" onClose={onClose}>
+    <Sheet title="Import transactions" onClose={() => !adding && onClose()} closeLabel={appPreview ? 'Cancel' : 'Done'}>
       <div className="form">
         {!appPreview && (
           <>
@@ -165,17 +171,27 @@ export function ImportSheet({
           type="file"
           accept=".csv,.tsv,.ofx,.qfx,.txt,text/csv"
           onChange={pickFile}
-          disabled={busy}
+          disabled={busy || adding}
         />
-        <p className="muted small">
-          CSV, OFX or QFX (Quicken) from your bank's website, or an export from YNAB, Mint or Actual. YNAB's download is
-          a zip: open it and pick the file named Register. Rows already in the app are skipped, so it's fine if the file
-          overlaps an earlier one.
-        </p>
+        {!appPreview && (
+          <p className="muted small">
+            CSV, OFX or QFX (Quicken) from your bank's website, or an export from YNAB, Mint or Actual. YNAB's download
+            is a zip: open it and pick the file with Register in its name. Rows already in the app are skipped, so it's
+            fine if the file overlaps an earlier one.
+          </p>
+        )}
         {busy && !preview && !appPreview && <p className="muted small">Reading the file…</p>}
 
         {appPreview && file && (
-          <AppImport key={file.text} text={file.text} first={appPreview} onImported={onImported} />
+          <AppImport
+            key={file.text}
+            text={file.text}
+            first={appPreview}
+            busy={busy || adding}
+            onBusy={setBusy}
+            onAdding={setAdding}
+            onImported={onImported}
+          />
         )}
 
         {preview?.format === 'csv' && map && (

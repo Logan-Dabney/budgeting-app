@@ -73,11 +73,12 @@ export async function api(
     },
     body: text !== undefined ? text : body !== undefined ? JSON.stringify(body) : undefined,
   });
+  // An answer can be null (a file from no app the server knows).
   const data = await res.json().catch(() => ({}));
   // Signed out underneath us (e.g. the Face ID session ran out): show the lock screen.
   // On the calls that check a typed passcode, a 401 means the passcode was wrong instead.
-  const wrongPasscode = data.passcode === true && PASSCODE_CHECKS.includes(path);
+  const wrongPasscode = data?.passcode === true && PASSCODE_CHECKS.includes(path);
   if (res.status === 401 && getToken() && !wrongPasscode) window.dispatchEvent(new Event('budget:locked'));
-  if (!res.ok) throw new ApiError(res.status, data.error || failedText(res.status), data);
+  if (!res.ok) throw new ApiError(res.status, data?.error || failedText(res.status), data);
   return data;
 }

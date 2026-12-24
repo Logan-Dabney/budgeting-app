@@ -24,20 +24,22 @@ One file brings in every account, with its categories, splits and notes.
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | YNAB   | On the web, use [Export Plan](https://support.ynab.com/en_us/how-to-export-plan-data-Sy_CouWA9). The download is a zip: open it and pick the file with **Register** in its name |
 | Mint   | The `transactions.csv` you saved before Mint closed                                                                                                                             |
-| Actual | Open "All accounts" (or one account) and choose Export from its three-dot menu, for a CSV|
+| Actual | Open "All accounts" (or one account) and choose Export from its three-dot menu, for a CSV                                                                                       |
 
 1. Pick the file. The app sees which app it is from.
 2. **Accounts**: say which of yours each one goes into, or leave it out. Ones with the same name are
    matched for you.
 3. **Categories**: check where each goes. The app matches yours by name, and knows common ones
-   ("Restaurants" is Dining Out). For the rest, choose one of yours, add it as a new category, or let
+   ("Restaurants" is Dining Out). For the rest, choose one of yours, add it as a new category
+   (one button does that for all of them), or let
    the app sort it: your auto-rules place those, and what no rule catches goes to Uncategorized.
 4. Check the list and press **Add**.
 
 What to know:
 
 - **The categories count as ones you picked by hand**, so auto-rules don't move them. To let a rule
-  take over, tick "Also change ones I picked by hand" when you save it.
+  take over, tick "Re-sort past transactions too" when you save it, then
+  "Also change the ones I set by hand".
 - **Transfers** between accounts go to Transfers, so they are neither spending nor income. One the
   other app had given a category (a mortgage payment, say) keeps that.
 - **Splits** stay split. A part's note is cut at 200 characters, a whole transaction's at 500.
@@ -45,7 +47,7 @@ What to know:
 - **"Couldn't read"** rows are never saved: a date or amount that isn't clear, or a split with a part
   missing.
 - **Mint writes a split as separate transactions**, so they come in that way. If the whole purchase is
-  already in the app, for example from a bank file, it would count twice. Hide or leave out one of them.
+  already in the app, for example from a bank file, it would count twice. Hide one of them in Activity afterwards.
 - Budget amounts, goals, flags and labels don't come along.
 
 ## For every file

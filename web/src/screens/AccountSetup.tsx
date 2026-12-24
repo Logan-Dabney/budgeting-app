@@ -493,9 +493,12 @@ export default function AccountSetup({ navigate, params }: { navigate: Navigate;
             mask: 'mask' in a ? a.mask : null,
           }))}
           onClose={() => setImporting(false)}
-          onImported={(added) => {
+          onImported={(added, newCategories) => {
             setImporting(false);
-            setStatus({ text: `Added ${plural(added, 'transaction')}.` });
+            const categories = newCategories ? ` and ${plural(newCategories, 'new category', 'new categories')}` : '';
+            setStatus({
+              text: `Added ${plural(added, 'transaction')}${categories}. Activity shows each under the month it happened in.`,
+            });
             reloadAll();
           }}
         />

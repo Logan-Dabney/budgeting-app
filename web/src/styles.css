@@ -802,6 +802,13 @@ p.muted a,
   flex: none;
   font-weight: 400;
 }
+/* The import sheet's parts, each heading nearer to what it heads. */
+.app-import h3 {
+  margin-top: 26px;
+}
+.app-import .txn-main .small {
+  overflow-wrap: anywhere;
+}
 .field-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
