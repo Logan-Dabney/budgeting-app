@@ -163,3 +163,87 @@ test('with Uncategorized renamed, one the app has no idea about is still to chec
   services.ruleService.categorizeAllTransactions();
   assert.deepEqual([listed(), counts()], [['unknown'], [0, 1]]);
 });
+
+test('a shop you always put in one category is not asked about again', () => {
+  const { db, services, category, add, listed, counts, check } = setUp();
+  for (const id of ['old', 'mid', 'new', 'other']) add(id);
+  db.exec("UPDATE transactions SET merchant_name = 'Kroger' WHERE transaction_id IN ('old', 'mid')");
+  // The same shop, whatever case the bank writes it in.
+  db.exec("UPDATE transactions SET merchant_name = 'KROGER' WHERE transaction_id = 'new'");
+  services.ruleService.categorizeAllTransactions();
+  assert.deepEqual(listed(), ['mid', 'new', 'old', 'other']);
+  check('new', category('Shopping'));
+  assert.deepEqual([listed(), counts()], [['other'], [0, 1]]);
+  // Undo asks about them all again.
+  check('new', null);
+  assert.deepEqual(listed(), ['mid', 'new', 'old', 'other']);
+});
+
+test('a shop you put in several categories, or that lands in a new one, is still asked about', () => {
+  const { db, stores, services, category, add, listed, check } = setUp();
+  for (const id of ['a1', 'a2', 'a3']) add(id);
+  db.exec("UPDATE transactions SET merchant_name = 'Amazon'");
+  services.ruleService.categorizeAllTransactions();
+  // You moved one to Groceries, so Shopping isn't settled by that.
+  stores.transactions.setTransactionCategory('a1', category('Groceries'), 'user');
+  assert.deepEqual(listed(), ['a2', 'a3']);
+  // One right in Shopping and one put in Groceries: it goes to several.
+  check('a2', category('Shopping'));
+  assert.deepEqual(listed(), ['a3']);
+  // All in Shopping: settled, until the bank puts one somewhere else.
+  stores.transactions.setTransactionCategory('a1', category('Shopping'), 'user');
+  assert.deepEqual(listed(), []);
+  db.exec("UPDATE transactions SET plaid_category_primary = 'TRAVEL' WHERE transaction_id = 'a3'");
+  services.ruleService.categorizeAllTransactions();
+  assert.deepEqual(listed(), ['a3']);
+});
+
+test('card payments are not asked about, but other transfers are', () => {
+  const { db, services, category, add, listed } = setUp();
+  db.exec("INSERT INTO accounts (account_id, item_id, name, type) VALUES ('card', 'i', 'Card', 'credit')");
+  for (const id of ['from-bank', 'on-card', 'venmo']) add(id, '2026-12-05', { primary: 'TRANSFER_OUT' });
+  add('refund');
+  db.exec(`UPDATE transactions SET plaid_category_detailed = 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT' WHERE transaction_id = 'from-bank';
+    UPDATE transactions SET account_id = 'card', amount = -20 WHERE transaction_id IN ('on-card', 'refund');`);
+  services.ruleService.categorizeAllTransactions();
+  assert.deepEqual(listed(), ['refund', 'venmo']);
+  // One you moved out of Transfers yourself is yours; one the app put elsewhere is asked about.
+  db.prepare('UPDATE transactions SET category_id = ? WHERE transaction_id = ?').run(category('Shopping'), 'from-bank');
+  assert.deepEqual(listed(), ['from-bank', 'refund', 'venmo']);
+});
+
+test('one the app could not place is asked about, however many you left there', () => {
+  const { db, services, category, add, listed, check } = setUp();
+  for (const id of ['x1', 'x2']) add(id, '2026-12-05', { primary: null });
+  services.ruleService.categorizeAllTransactions();
+  db.exec("UPDATE transactions SET merchant_name = 'Zelle'");
+  check('x1', category('Uncategorized'));
+  assert.deepEqual(listed(), ['x2']);
+});
+
+test('a shop whose charges you split over several categories is still asked about', () => {
+  const { db, services, category, add, listed, check } = setUp();
+  for (const id of ['t1', 't2']) add(id);
+  db.exec("UPDATE transactions SET merchant_name = 'Target'");
+  services.ruleService.categorizeAllTransactions();
+  check('t1', category('Shopping'));
+  assert.deepEqual(listed(), []);
+  services.splitService.saveSplits('t1', [
+    { category_id: category('Groceries'), amount: 5 },
+    { category_id: category('Health'), amount: 15 },
+  ]);
+  assert.deepEqual(listed(), ['t2']);
+});
+
+test('saying who owes you for one does not settle its shop', () => {
+  const { db, services, category, add, listed } = setUp();
+  for (const id of ['t1', 't2']) add(id);
+  db.exec("UPDATE transactions SET merchant_name = 'Target'");
+  services.ruleService.categorizeAllTransactions();
+  const shopping = category('Shopping');
+  services.splitService.saveSplits('t1', [
+    { category_id: shopping, amount: 15 },
+    { category_id: shopping, amount: 5, owed_by: 'Sam' },
+  ]);
+  assert.deepEqual(listed(), ['t2']);
+});

@@ -26,7 +26,8 @@ Everything the app does, screen by screen. Want to see it first? Run the
 - **Categories**: each transaction gets a budget category from Plaid's own
   categories. Your rules win over Plaid ("anything from King Soopers is Groceries"),
   and a category you pick by hand always wins. Picking one with
-  "Always put it here" creates the rule for you.
+  "Always put it here" creates the rule for you. It sorts ones dated from today on; past ones stay where they are unless
+  you tick "Move the past ones too".
 - **Auto-rules** (Settings): see every rule and how many transactions it sorts, edit or delete
   it, or add one by hand with a live preview of what it would catch. Rules apply to new
   transactions as they sync and to past ones (except ones you picked by hand). When you move the
@@ -107,8 +108,9 @@ Everything the app does, screen by screen. Want to see it first? Run the
   those minutes still holds it.
 - **Notes, names and hide**: open a transaction in Activity and tap ⋯ to give it your own name
   (the bank's stays underneath in small text), add a note (📝 in the list), or hide it so it
-  counts nowhere: for duplicates and charges refunded in full. Activity's search covers names and
-  notes, and ⋯ › Show hidden brings hidden ones back. They follow a pending charge
+  counts nowhere: for duplicates and charges refunded in full. Activity's search covers names,
+  notes, categories and amounts ("84" finds $84.00 to $84.99), a search or category shows its total above the
+  list, and ⋯ › Show hidden brings hidden ones back. They follow a pending charge
   when it posts, and so do a category and tax tag you picked.
 - **Alerts and notifications**: when a category passes 90% of its budget, a charge over $200 posts,
   a bill goes up, or a paycheck is in (with what's left to use until the next one), plus a summary every Sunday at 6 PM. They appear under the bell, and as phone
@@ -117,7 +119,8 @@ Everything the app does, screen by screen. Want to see it first? Run the
 
 - **Check the app's categories**: when the app picks a category by itself, Activity shows a "3 to check" card
   with this month's and last month's. Tap ✓ if it's right or tap the row to change it, or say all of them look
-  right; each has Undo. One it couldn't place needs a category first. What you or your rules sorted isn't asked about, so rules make the list shorter. Month
+  right; each has Undo. One it couldn't place needs a category first. What you or your rules sorted isn't asked about, nor are
+  card payments, or a shop whose transactions you've always sorted or checked in that same category. Month
   end says how many of its month are left.
 - **Change several at once**: in Activity, tap ⋯ > Select several, pick the transactions (search
   first to find one shop's in every month) and set their category, sinking fund or tax tag, or hide

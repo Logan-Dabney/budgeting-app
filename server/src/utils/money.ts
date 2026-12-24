@@ -53,3 +53,16 @@ export function parseMoney(text: string): number | null {
   const n = round2(Number(s));
   return negative && n !== 0 ? -n : n;
 }
+
+/**
+ * The amounts a search like '84', '$84.1' or '1,234.50' looks for, in cents: '84' is anything from
+ * $84.00 to $84.99, '84.1' from $84.10 to $84.19. Null when the text isn't an amount. The web app
+ * reads it the same way (web/src/utils/format.ts).
+ */
+export function parseAmountSearch(text: string): { from: number; to: number } | null {
+  const typed = /^[-−+]?\$?(\d{1,9}|\d{1,3}(?:,\d{3}){1,2})(?:\.(\d{0,2}))?$/.exec(text.trim());
+  if (!typed) return null;
+  const [, dollars, cents = ''] = typed;
+  const from = Number(dollars.replaceAll(',', '')) * 100 + Number(cents.padEnd(2, '0'));
+  return { from, to: from + 10 ** (2 - cents.length) - 1 };
+}

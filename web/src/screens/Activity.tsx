@@ -40,7 +40,7 @@ import { restoreSplits } from '../api/splits.ts';
 import type { SplitPart } from '../types/splits.ts';
 import { FundSelect, fundEmoji } from '../components/FundSelect.tsx';
 import { dayLabel, thisMonth, monthLabel, monthBounds, shiftMonth } from '../utils/dates.ts';
-import { fmt, plural, toCents } from '../utils/format.ts';
+import { fmt, parseAmountSearch, plural, toCents } from '../utils/format.ts';
 import { useSheetTop } from '../hooks/useSheetTop.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { useMonthsToCheck } from '../hooks/useMonthsToCheck.ts';
@@ -71,6 +71,8 @@ interface Txn {
   splits?: SplitPart[];
   /** How much of money that came in pays you back for charges. */
   pays_back?: number;
+  /** What of it counts when it isn't split: money that pays you back only for what is beyond that. */
+  counted?: number;
   // Your own details: a note, the name you chose over the bank's, and hidden (1: not counted).
   note: string | null;
   display_name: string | null;
@@ -100,11 +102,41 @@ const shownAmount = (t: Txn, categoryId: string) =>
 // Money that came in reads +$600.00.
 const amountText = (amount: number) => (amount < 0 ? `+${fmt(-amount)}` : fmt(amount));
 
+// What a row adds to a total: what it shows, but money that pays you back only for what is beyond that,
+// since the charge it pays back already shows just your share.
+const totalAmount = (t: Txn, categoryId: string) =>
+  t.pays_back && !categoryId ? (t.counted ?? t.amount) : shownAmount(t, categoryId);
+const totalText = (list: Txn[], categoryId: string, amountOf = totalAmount) =>
+  amountText(list.reduce((sum, t) => sum + toCents(amountOf(t, categoryId)), 0) / 100);
+
+// Whether a search finds it: by a name, your note, who owes you, its category or an amount. Searching every
+// month asks the server, which matches the same things (server/src/db/reports/activity-report.ts).
+function matchesSearch(t: Txn, needle: string) {
+  const parts = t.splits ?? [];
+  const words = [
+    t.display_name,
+    t.merchant_name,
+    t.name,
+    t.note,
+    ...(parts.length ? parts.flatMap((s) => [s.owed_by, s.category]) : [t.category || 'Uncategorized']),
+  ];
+  if (words.some((w) => w?.toLowerCase().includes(needle.toLowerCase()))) return true;
+  const amount = parseAmountSearch(needle);
+  if (!amount) return false;
+  return [t.amount, ...parts.map((s) => s.amount)].some((a) => {
+    const cents = Math.abs(toCents(a));
+    return cents >= amount.from && cents <= amount.to;
+  });
+}
+
 // The app couldn't place it: it needs a category, so there is none to say is right.
 const needsCategory = (t: Txn) => !t.category || t.category === 'Uncategorized';
 
 // A category you said is right, on one transaction. In another category it is a new question.
 const tickKey = (t: Txn) => `${t.transaction_id} ${t.category_id}`;
+
+// Its shop in this category: a ✓ can settle all of these at once.
+const shopKey = (t: Txn) => `${bankName(t).toLowerCase()} ${t.category_id}`;
 
 // "Changed 5 transactions. 1 split or owed one kept its category and fund."
 function bulkMessage({ changed, kept, missing }: BulkChange) {
@@ -152,6 +184,8 @@ interface SheetSaved {
   rules: RuleChange[];
   /** Who owes you for it was saved too: the parts it has since. */
   splits?: SplitPart[];
+  /** The new rule leaves the shop's past ones where they are. */
+  leftPast?: boolean;
 }
 
 // The value of "Let the app decide" in the category, fund and tax pickers, and its one wording.
@@ -227,17 +261,22 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
     ...(categoryId ? { category_id: categoryId } : {}),
     ...(showHidden && !checking ? { show_hidden: 'true' } : {}),
   });
+  // Which question each answer is to, since the last one stays on screen while the next loads.
+  const loadedFor = useRef(new WeakMap<Txn[], string>());
   const txns = useApi<Txn[]>(
     // All months with nothing typed: nothing to look for yet.
-    async () => (allMonths && !serverNeedle ? [] : api(`/transactions?${query}`)),
+    async () => {
+      const rows: Txn[] = allMonths && !serverNeedle ? [] : await api(`/transactions?${query}`);
+      loadedFor.current.set(rows, String(query));
+      return rows;
+    },
     [month, categoryId, showHidden, allMonths, allMonths && serverNeedle],
   );
   // Typed text the server hasn't searched yet, or is still searching.
   const searching = allMonths && Boolean(needle) && (serverNeedle !== needle || txns.loading);
   const toCheck = useMonthsToCheck();
-  const reload = () => {
-    txns.reload();
-    toCheck.reload();
+  const reload = async () => {
+    await Promise.all([txns.reload(), toCheck.reload()]);
   };
   const cats = useApi<Category[]>(() => api('/categories'), []);
   const funds = useApi<FundPlan>(() => api('/funds'), []);
@@ -245,12 +284,10 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   // The ones just said to be right, by transaction and category: gone from the list at once, while it saves.
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const filtered = useMemo(() => {
-    const lower = needle.toLowerCase();
     const list = (txns.data ?? []).filter((t) => !checking || !ticked.has(tickKey(t)));
-    const words = (t: Txn) =>
-      [t.display_name, t.merchant_name, t.name, t.note, ...(t.splits ?? []).map((s) => s.owed_by)].join(' ');
-    return lower ? list.filter((t) => words(t).toLowerCase().includes(lower)) : list;
-  }, [txns.data, needle, checking, ticked]);
+    // The server's answer to a search of every month is what it found.
+    return needle && !allMonths ? list.filter((t) => matchesSearch(t, needle)) : list;
+  }, [txns.data, needle, allMonths, checking, ticked]);
 
   // What's picked belongs to the list you picked it from: another search, filter or month starts over,
   // so nothing out of sight changes.
@@ -355,17 +392,35 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
       return now;
     });
   const undoLast = (label: string) => (marked.current.length ? { label, onSelect: undoRight } : undefined);
+  // One ✓ can settle its shop, which takes the shop's others in that category off the list too: how many.
+  const settledWith = async (list: Txn[]) => {
+    const [t] = list;
+    const others = filtered.filter((x) => x.transaction_id !== t.transaction_id && shopKey(x) === shopKey(t));
+    if (list.length > 1 || !others.length) return 0;
+    try {
+      const left = new Set((await api(`/transactions?${query}`)).map((x: Txn) => x.transaction_id));
+      return others.filter((x) => !left.has(x.transaction_id)).length;
+    } catch {
+      // It was saved all the same; the list says what is left.
+      return 0;
+    }
+  };
   const markRight = async (list: Txn[]) => {
     setGone(list, true);
     try {
       await saveChecked(list.map((t) => ({ transaction_id: t.transaction_id, category_id: t.category_id })));
       marked.current.push(list);
-      say(`Marked ${list.length} as right.`, undoLast('Undo'), BULK_TOAST_MS);
+      const also = await settledWith(list);
+      say(
+        `Marked ${list.length} as right${also ? `, and ${also} more from ${bankName(list[0])}` : ''}.`,
+        undoLast('Undo'),
+        BULK_TOAST_MS,
+      );
     } catch (err) {
       setGone(list, false);
       say(`Couldn't save: ${toError(err).message}`, { label: 'Try again', onSelect: () => markRight(list) });
     }
-    reload();
+    await reload();
   };
   const undoRight = async () => {
     const list = marked.current.pop();
@@ -384,13 +439,17 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   };
   // The row you ticked is gone: the keyboard goes on from the next one's ✓, or from the top.
   const lastTick = useRef(-TICK_PAUSE_MS);
+  const tickingShops = useRef(new Set<string>());
   const tick = (t: Txn, button: HTMLElement) => {
     if (performance.now() - lastTick.current < TICK_PAUSE_MS) return;
     lastTick.current = performance.now();
+    // The shop's last ✓ is still saving, and may take this row with it.
+    if (tickingShops.current.has(shopKey(t))) return;
     const buttons = [...(checkList.current?.querySelectorAll<HTMLElement>('.check-btn') ?? [])];
     const at = buttons.indexOf(button);
     (buttons[at + 1] ?? buttons[at - 1] ?? intro.current)?.focus({ preventScroll: true });
-    markRight([t]);
+    tickingShops.current.add(shopKey(t));
+    markRight([t]).finally(() => tickingShops.current.delete(shopKey(t)));
   };
   // The row whose sheet you had open can leave the list with what you changed: then from the top too.
   const openedRow = useRef(false);
@@ -476,6 +535,30 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
   const allChecked = checking && txns.data && !txns.error && !moreToCheck && filtered.length === 0;
   // Until it's known whether the card is there, nothing below it shows, so nothing moves under a tap.
   const settling = !checking && !toCheck.ready;
+  // What a search or a category adds up to. Not when the list came full: there are more than it shows.
+  const counted = filtered.filter((t) => !t.hidden);
+  const cameIn = counted.filter((t) => totalAmount(t, categoryId) < 0);
+  const wentOut = counted.filter((t) => totalAmount(t, categoryId) > 0);
+  const totalParts = [
+    plural(counted.length, 'transaction'),
+    ...(cameIn.length && wentOut.length
+      ? [`${totalText(wentOut, categoryId)} out`, `${totalText(cameIn, categoryId)} in`]
+      : []),
+    ...(!categoryId && counted.some((t) => t.pays_back) ? ['money that pays you back not counted'] : []),
+    ...(counted.length < filtered.length ? [`${filtered.length - counted.length} hidden not counted`] : []),
+  ];
+  const showTotal =
+    Boolean(needle || categoryId) &&
+    !checking &&
+    !selecting &&
+    !settling &&
+    !searching &&
+    !(allMonths && !needle) &&
+    counted.length > 0 &&
+    // Until the new month or category arrives, the rows are still the last one's.
+    txns.data !== null &&
+    loadedFor.current.get(txns.data) === String(query) &&
+    (txns.data?.length ?? 0) < MAX_TRANSACTIONS;
   // Back goes to the month you came from.
   const cameFrom = params.get('back');
 
@@ -505,7 +588,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
                     ? ''
                     : txns.data && filtered.length > 0 && !right.length
                       ? 'Tap a row to give it a category.'
-                      : 'Tap ✓ if the category is right, or tap the row to change it.'
+                      : 'Tap ✓ if the category is right, or tap the row to change it. After a ✓, that shop isn’t asked about again while it stays in one category.'
                 }`}
           </p>
           {allChecked && checkMonth && elsewhere > 0 && (
@@ -598,7 +681,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         // The next ones are on their way.
         (moreToCheck && !filtered.length && !txns.error)) && <LoadingRows label="Loading transactions" rows={6} />}
       {settling ? null : allMonths && !needle ? (
-        <Empty>Type what to look for.</Empty>
+        <Empty>Type what to look for: a name, a category or an amount.</Empty>
       ) : txns.data && !searching && !checking && filtered.length === 0 ? (
         <Empty>
           {needle ? (
@@ -627,6 +710,12 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
           )}
         </Empty>
       ) : null}
+      {showTotal && (
+        <p className="list-total" role="status">
+          <span className="muted">{totalParts.join(', ')}</span>
+          <strong>{totalText(counted, categoryId)}</strong>
+        </p>
+      )}
       <div ref={checkList}>
         {(settling || (allMonths && !needle) ? [] : groups).map(([date, list]) => (
           <section key={date} className="day">
@@ -758,11 +847,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
         <div className="select-bar" role="group" aria-label="Selected transactions">
           <span role="status">
             <strong>{chosen.length} selected</strong>
-            {chosen.length > 0 && (
-              <span className="muted">
-                {amountText(chosen.reduce((sum, t) => sum + toCents(shownAmount(t, categoryId)), 0) / 100)}
-              </span>
-            )}
+            {chosen.length > 0 && <span className="muted">{totalText(chosen, categoryId, shownAmount)}</span>}
           </span>
           <button className="link" onClick={stopSelecting}>
             Cancel
@@ -815,7 +900,7 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
             if (saved?.rule) {
               const n = saved.rule.recategorized;
               said.push(
-                `Rule made: “${saved.rule.pattern}” goes to ${cat}.${n ? ` ${plural(n, 'other transaction')} moved.` : ''}`,
+                `Rule made: “${saved.rule.pattern}” goes to ${cat}.${n ? ` ${plural(n, 'other transaction')} moved.` : ''}${res.leftPast ? ' Past ones stay where they are.' : ''}`,
               );
             } else if (saved) {
               said.push(cat ? `Moved to ${cat}.` : 'Saved.');
@@ -833,7 +918,11 @@ export default function Activity({ params, navigate }: { params: URLSearchParams
               funds.reload();
             }
             if (res.tax) said.push('Tax tag saved.');
-            say(said.join(' '), { label: 'Undo', onSelect: () => undoSave(txn, res) });
+            say(
+              said.join(' '),
+              { label: 'Undo', onSelect: () => undoSave(txn, res) },
+              res.rules.length ? BULK_TOAST_MS : undefined,
+            );
             reload();
           }}
           onOwedSaved={(res) => {
@@ -968,7 +1057,8 @@ function Recategorize({
   const [categoryId, setCategoryId] = useState(startCategory);
   // A rule is the usual wish for one charge, not for one you split.
   const [remember, setRemember] = useState(!split);
-  const [applyPast, setApplyPast] = useState(true);
+  // Past charges stay where they are unless you ask: changing one shouldn't rewrite other months.
+  const [applyPast, setApplyPast] = useState(false);
   const [others, setOthers] = useState<number | null>(null);
   // The auto-rule that sorted it, when one did. Its words may be shorter than this name
   // ("Shell" for "Shell Oil Change"); only the plain rule for this name is changed by "Always put".
@@ -1012,6 +1102,7 @@ function Recategorize({
     fund: sent.current.fund?.res,
     tax: Boolean(sent.current.tax),
     rules: [...ruleChanges.current],
+    leftPast: Boolean(sent.current.category?.res.rule) && !applyPast && Boolean(others),
   });
   // Closing after part of a Save went through still reports it and refreshes the list.
   const close = () => (sentAnything() ? onSaved(result()) : onClose());
@@ -1079,8 +1170,9 @@ function Recategorize({
           : {
               category_id: Number(categoryId),
               remember: showRule && remember,
-              // apply_past only when the box was shown, so an existing rule keeps its start day otherwise.
-              ...(showRule && remember && others != null && others > 0 ? { apply_past: applyPast } : {}),
+              // Left out only when there are no past ones, so an existing rule keeps its start day. While how
+              // many isn't known (the box isn't shown), they stay where they are.
+              ...(showRule && remember && others !== 0 ? { apply_past: applyPast && others !== null } : {}),
             },
       );
       const fund = fundId === AUTO ? AUTO : fundId ? Number(fundId) : null;

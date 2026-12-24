@@ -137,7 +137,7 @@ test('hiding shows a toast, and Undo shows it again', async () => {
 
 test('all months with nothing typed asks you to type, without loading everything', async () => {
   show('month=2026-12&all=1');
-  expect(await screen.findByText('Type what to look for.')).toBeTruthy();
+  expect(await screen.findByText('Type what to look for: a name, a category or an amount.')).toBeTruthy();
   expect(calls.some((c) => c.path.startsWith('/transactions?'))).toBe(false);
 });
 
@@ -159,4 +159,89 @@ test('switching to every month shows loading rows, not a false "nothing matches"
   expect(screen.getByRole('status').textContent).toBe('Loading transactions');
   expect(await screen.findByText('Target')).toBeTruthy();
   expect(screen.queryByText(/Nothing matches/)).toBeNull();
+});
+
+const search = (text: string) =>
+  fireEvent.change(screen.getByLabelText('Search transactions'), { target: { value: text } });
+const total = () => document.querySelector('.list-total')?.textContent;
+
+test('search finds an amount, a category and a split part', async () => {
+  const part = { id: 1, category_id: 3, category: 'Groceries', amount: 12.5, note: null, tax_tag: null, counted: 12.5 };
+  more = [
+    txn('t3', 'Costco', {
+      amount: 84.12,
+      splits: [part, { ...part, id: 2, category_id: 4, category: 'Gifts', amount: 71.62, counted: 71.62 }],
+    }),
+  ];
+  show('month=2026-12');
+  await screen.findByText('Costco');
+  for (const text of ['84', '$84.1', '12.50', 'grocer']) {
+    search(text);
+    expect(screen.getByText('Costco')).toBeTruthy();
+    expect(screen.queryByText('Kroger')).toBeNull();
+  }
+  search('shopping');
+  // Its own category isn't used once it's split.
+  expect(screen.queryByText('Costco')).toBeNull();
+  expect(screen.getByText('Kroger')).toBeTruthy();
+});
+
+test('a search or a category shows its total; the plain month does not', async () => {
+  more = [txn('t3', 'Kroger', { amount: -5.5 }), txn('t4', 'Kroger', { amount: 100, hidden: 1 })];
+  show('month=2026-12');
+  await screen.findByText('Amazon');
+  expect(total()).toBeUndefined();
+  search('amazon');
+  expect(total()).toBe('1 transaction$25.00');
+  search('kroger');
+  expect(total()).toBe('2 transactions, $25.00 out, +$5.50 in, 1 hidden not counted$19.50');
+  search('nothing like it');
+  expect(total()).toBeUndefined();
+  cleanup();
+  show('month=2026-12&category_id=2');
+  await screen.findByText('Amazon');
+  expect(total()).toMatch(/^3 transactions/);
+});
+
+test('searching every month shows what the server found, with its total', async () => {
+  show('month=2026-12&all=1&q=84');
+  // Found by something the app doesn't check again.
+  expect(await screen.findByText('Target')).toBeTruthy();
+  await waitFor(() => expect(total()).toBe('1 transaction$25.00'));
+});
+
+test("a charge someone owes you for adds your share, and the money that paid it back isn't taken off again", async () => {
+  const part = { id: 1, category_id: 2, category: 'Shopping', note: null, tax_tag: null };
+  more = [
+    txn('t3', 'Dinner', {
+      amount: 100,
+      splits: [
+        { ...part, amount: 40, counted: 40, owed_by: null },
+        { ...part, id: 2, amount: 60, counted: 0, owed_by: 'Sam', paid_back: 60 },
+      ],
+    }),
+    txn('t4', 'Zelle from Sam', { amount: -60, pays_back: 60, counted: 0 }),
+  ];
+  show('month=2026-12');
+  await screen.findByText('Dinner');
+  search('sam');
+  expect(total()).toBe('2 transactions, money that pays you back not counted$40.00');
+});
+
+test("a total waits for its own category's rows", async () => {
+  const at = (categoryId: string) => (
+    <Activity params={new URLSearchParams(`month=2026-12&category_id=${categoryId}`)} navigate={vi.fn()} />
+  );
+  const { rerender } = render(at('2'));
+  await waitFor(() => expect(total()).toMatch(/^2 transactions/));
+  rerender(at('3'));
+  expect(total()).toBeUndefined();
+  await waitFor(() => expect(total()).toMatch(/^2 transactions/));
+});
+
+test('Select adds up the amounts its rows show', async () => {
+  more = [txn('t4', 'Zelle from Sam', { amount: -60, pays_back: 60, counted: 0 })];
+  show('month=2026-12&select=1');
+  fireEvent.click(await screen.findByRole('checkbox', { name: /Zelle/ }));
+  expect(screen.getByText('1 selected').parentElement?.textContent).toBe('1 selected+$60.00');
 });
