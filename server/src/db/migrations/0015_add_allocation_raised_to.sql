@@ -2,3 +2,5 @@
 -- while that is still the budget. NULL: not a raise, or one from before this, which changed only the
 -- one month after; Undo still lowers just that month.
 ALTER TABLE allocations ADD COLUMN raised_to REAL;
+-- The first month ('YYYY-MM') that raise changed.
+ALTER TABLE allocations ADD COLUMN raised_from TEXT;
